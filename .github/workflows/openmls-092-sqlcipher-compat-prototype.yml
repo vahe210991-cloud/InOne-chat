@@ -3,7 +3,7 @@ name: OpenMLS 0.9.2 SQLCipher compatibility prototype
 on:
   pull_request:
     branches:
-      - security/beta1-stage5-supply-chain-main-2026-11-25
+      - main
     paths:
       - "development/prototypes/openmls-0.9.2-sqlcipher-compat/**"
       - ".github/workflows/openmls-092-sqlcipher-compat-prototype.yml"
