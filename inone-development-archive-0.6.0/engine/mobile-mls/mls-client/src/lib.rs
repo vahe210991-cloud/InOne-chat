@@ -5855,8 +5855,9 @@ mod session_persistence_tests {
             client.access_token_snapshot().unwrap(),
             "initial-access-token"
         );
-        assert_eq!(client.refresh_session().unwrap(), "rotated-access-token");
+        let refresh_result = client.refresh_session();
         server.join().expect("refresh server thread");
+        assert_eq!(refresh_result.unwrap(), "rotated-access-token");
 
         drop(client);
         let resumed =
