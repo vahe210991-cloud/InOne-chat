@@ -718,8 +718,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const roomIds = Array.isArray(operation.room_ids) ? operation.room_ids : [];
         if (roomIds.length) {
           const { rows: verified } = await client.query(
-            "SELECT COUNT(DISTINCT room_id)::int AS n FROM mls_commits WHERE room_id = ANY($1::text[]) AND changes @> $2::jsonb",
-            [roomIds, JSON.stringify({ removes: [operation.target_user_id] })],
+            "SELECT COUNT(DISTINCT room_id)::int AS n FROM mls_commits WHERE room_id = ANY($1::text[]) AND created_at >= $3 AND changes @> $2::jsonb",
+            [roomIds, JSON.stringify({ removes: [operation.target_user_id] }), Number(operation.created_at)],
           );
           if (verified[0].n !== roomIds.length) return { ok: false, reason: 'mls_commits_incomplete' };
           const { rows: remaining } = await client.query(
