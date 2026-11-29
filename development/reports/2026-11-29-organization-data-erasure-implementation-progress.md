@@ -3,7 +3,8 @@
 **Date:** 2026-11-29  
 **PR:** #207 (must remain Draft)  
 **Branch:** `feature/beta1-organization-picker-leave-main-2026-11-29`  
-**Baseline audited:** `1e808a89fe55b7a8eb7894f1546d4bd11c1c9b9e`
+**Baseline audited:** `1e808a89fe55b7a8eb7894f1546d4bd11c1c9b9e`  
+**Latest implementation SHA:** `15d3114f53f73937048afab8aca552b3ba3de921`
 
 ## Implemented source changes
 
@@ -82,7 +83,7 @@
 
 ## Queue and test policy
 
-No validation job was started during this implementation. The repository-wide queue restriction remains in force: before any future validation run, inspect the total queued workflow count and do not start a run if more than 20 are waiting.
+No validation job was started during this implementation. GitHub reports 9 workflow runs queued for the latest implementation SHA; this is not a repository-wide total. The repository-wide queue restriction remains in force: before any future validation run, inspect the total queued workflow count and do not start a run if more than 20 are waiting.
 
 ## Release decision
 
