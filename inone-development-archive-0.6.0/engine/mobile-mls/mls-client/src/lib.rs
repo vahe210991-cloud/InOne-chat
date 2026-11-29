@@ -5774,8 +5774,50 @@ mod session_persistence_tests {
             stream
                 .set_read_timeout(Some(std::time::Duration::from_secs(5)))
                 .unwrap();
-            let mut request = [0u8; 4096];
-            let _ = stream.read(&mut request);
+            // A single TCP read is not an HTTP message boundary: headers and
+            // the JSON body may arrive in separate segments. Consume the complete
+            // Content-Length framed request before replying, otherwise closing a
+            // socket with unread request bytes can reset the response connection.
+            let mut request = Vec::new();
+            let expected_request_len = loop {
+                let mut chunk = [0u8; 1024];
+                let read = stream.read(&mut chunk).expect("read refresh request");
+                assert_ne!(read, 0, "refresh client closed before sending a full request");
+                request.extend_from_slice(&chunk[..read]);
+
+                if let Some(header_end) = request.windows(4).position(|w| w == b"\\r\\n\\r\\n") {
+                    let headers = std::str::from_utf8(&request[..header_end])
+                        .expect("refresh request headers are UTF-8");
+                    let content_length = headers
+                        .lines()
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                        .map(|(_, value)| value.trim().parse::<usize>().expect("valid Content-Length"))
+                        .expect("refresh request has Content-Length");
+                    let total = header_end + 4 + content_length;
+                    if request.len() >= total {
+                        break total;
+                    }
+                }
+            };
+            let header_end = request
+                .windows(4)
+                .position(|w| w == b"\\r\\n\\r\\n")
+                .expect("complete refresh request headers");
+            let headers = std::str::from_utf8(&request[..header_end])
+                .expect("refresh request headers are UTF-8");
+            assert_eq!(headers.lines().next(), Some("POST /token/refresh HTTP/1.1"));
+            assert!(
+                headers.lines().any(|line| line.eq_ignore_ascii_case("content-type: application/json")),
+                "refresh request must use JSON"
+            );
+            assert!(
+                !headers.lines().any(|line| line.to_ascii_lowercase().starts_with("authorization:")),
+                "refresh token must not be sent as an access-token bearer header"
+            );
+            let request_body = &request[header_end + 4..expected_request_len];
+            let payload: Value = serde_json::from_slice(request_body).expect("refresh JSON body");
+            assert_eq!(payload["refreshToken"], "initial-refresh-token");
             let body = r#"{"token":"rotated-access-token","refreshToken":"rotated-refresh-token"}"#;
             write!(
                 stream,
