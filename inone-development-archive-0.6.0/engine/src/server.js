@@ -1622,28 +1622,75 @@ if (req.method === 'DELETE' && orgMemberRoute) {
   const orgId = decodeURIComponent(orgMemberRoute[1]);
   const userId = decodeURIComponent(orgMemberRoute[2]);
   if (userId === d.userId) return send(res, 400, { error: 'use leave to leave the organization' });
-  const removed = await storage.removeOrgMemberAtomic({ orgId, actor: d.userId, target: userId, action: 'member_remove', at: now() });
-  if (!removed.ok) {
-    if (removed.reason === 'not_found') return send(res, 404, { error: 'not found' });
-    if (removed.reason === 'forbidden') return send(res, 403, { error: 'org role required to remove this member', code: 'org_role_required' });
-    if (removed.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
-    if (removed.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
-    throw new Error('organization member removal failed');
+  const operationId = typeof body.operationId === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(body.operationId)
+    ? body.operationId : randomBytes(18).toString('base64url');
+  const started = await storage.createOrgPurgeOperation({ orgId, actor: d.userId, target: userId, action: 'member_remove', operationId, at: now() });
+  if (!started.ok) {
+    if (started.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (started.reason === 'forbidden') return send(res, 403, { error: 'org role required to remove this member', code: 'org_role_required' });
+    if (started.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
+    if (started.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
+    if (started.reason === 'operation_conflict') return send(res, 409, { error: 'operation id is already bound to another removal', code: 'operation_conflict' });
+    throw new Error('organization purge operation creation failed');
   }
-  return send(res, 200, { removed: true });
+  return send(res, 202, { operationId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, removed: false });
 }
 if (req.method === 'POST' && orgLeaveRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const orgId = decodeURIComponent(orgLeaveRoute[1]);
-  const left = await storage.removeOrgMemberAtomic({ orgId, actor: d.userId, target: d.userId, action: 'member_leave', at: now() });
-  if (!left.ok) {
-    if (left.reason === 'not_found') return send(res, 404, { error: 'not found' });
-    if (left.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot leave', code: 'last_owner' });
-    if (left.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
-    throw new Error('organization leave failed');
+  const operationId = typeof body.operationId === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(body.operationId)
+    ? body.operationId : randomBytes(18).toString('base64url');
+  const started = await storage.createOrgPurgeOperation({ orgId, actor: d.userId, target: d.userId, action: 'member_leave', operationId, at: now() });
+  if (!started.ok) {
+    if (started.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (started.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot leave', code: 'last_owner' });
+    if (started.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
+    if (started.reason === 'operation_conflict') return send(res, 409, { error: 'operation id is already bound to another removal', code: 'operation_conflict' });
+    throw new Error('organization purge operation creation failed');
   }
-  return send(res, 200, { left: true });
+  return send(res, 202, { operationId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, left: false });
+}
+// MLS completion is accepted only after the canonical commit endpoint has persisted
+// a remove entry for the target in every snapshotted room and removed each server room membership.
+const orgPurgeMlsRoute = p.match(/^\/org-purges\/([^/]+)\/mls-complete$/);
+const orgPurgeAckRoute = p.match(/^\/org-purges\/([^/]+)\/ack$/);
+if (req.method === 'POST' && orgPurgeMlsRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const operationId = decodeURIComponent(orgPurgeMlsRoute[1]);
+  const advanced = await storage.advanceOrgPurgeAfterMls({ operationId, actor: d.userId, at: now() });
+  if (!advanced.ok) {
+    if (advanced.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (advanced.reason === 'forbidden') return send(res, 403, { error: 'only the operation initiator can finalize MLS coordination' });
+    if (advanced.reason === 'mls_commits_incomplete') return send(res, 409, { error: 'MLS Commit is missing for one or more organization rooms', code: 'mls_commits_incomplete' });
+    if (advanced.reason === 'mls_membership_still_present') return send(res, 409, { error: 'server room membership is not fully revoked', code: 'mls_membership_still_present' });
+    return send(res, 409, { error: 'organization purge operation is not ready', code: 'purge_not_ready' });
+  }
+  if (advanced.state === 'awaiting_device_purge') {
+    const operation = await storage.listDevicesFor((await storage.deviceRecord(key(d.userId, d.deviceId)))?.userId);
+    // Device delivery is a wake-up hint only. The durable purge ledger remains authoritative.
+    const targetDevices = await storage.devicesOfUser((await storage.deviceRecord(key(d.userId, d.deviceId)))?.userId);
+    void operation; void targetDevices;
+  }
+  return send(res, 200, { operationId, state: advanced.state, pendingDevices: advanced.pendingDevices ?? 0, mlsVerified: true });
+}
+if (req.method === 'GET' && p === '/org-purges/pending') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const pending = await storage.listPendingOrgPurgesForDevice(key(d.userId, d.deviceId), now());
+  return send(res, 200, { operations: pending });
+}
+if (req.method === 'POST' && orgPurgeAckRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const operationId = decodeURIComponent(orgPurgeAckRoute[1]);
+  const ack = await storage.acknowledgeOrgPurgeForDevice({ operationId, deviceKey: key(d.userId, d.deviceId), at: now() });
+  if (!ack.ok) {
+    if (ack.reason === 'not_found') return send(res, 404, { error: 'purge operation not assigned to this device' });
+    return send(res, 409, { error: 'purge operation is not ready for device cleanup', code: 'purge_not_ready' });
+  }
+  return send(res, 200, { operationId, acknowledged: true, duplicate: !!ack.duplicate, operationCompleted: !!ack.completed });
 }
 // Настройки организации (шаг 5.5): меняют владелец и администратор; каждое изменение пишется в журнал.
 const orgSettingsRoute = p.match(/^\/orgs\/([^/]+)\/settings$/);
