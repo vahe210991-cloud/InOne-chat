@@ -5,8 +5,9 @@ import '../session/inone_session.dart';
 /// Drives initiator-owned organization purge operations through durable MLS
 /// membership Commits and asks the server to verify the complete room snapshot.
 ///
-/// This coordinator is deliberately explicit and is not a startup/resume hook yet.
-/// Callers must run it before presenting organization-scoped content.
+/// The app invokes this before authenticated organization data is loaded and
+/// before native MLS room refresh on resume. Device-side local erasure remains a
+/// separate pending-work phase and must not be acknowledged by this coordinator.
 class InOneOrganizationPurgeCoordinator {
   InOneOrganizationPurgeCoordinator({
     required InOneRepositories repositories,
