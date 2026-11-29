@@ -1,0 +1,81 @@
+import '../data/inone_organization.dart';
+import '../data/inone_repositories.dart';
+import '../mls/mls_session_bridge.dart';
+
+/// Drives initiator-owned organization purge operations through durable MLS
+/// membership Commits and asks the server to verify the complete room snapshot.
+///
+/// This coordinator is deliberately explicit and is not a startup/resume hook yet.
+/// Callers must run it before presenting organization-scoped content.
+class InOneOrganizationPurgeCoordinator {
+  InOneOrganizationPurgeCoordinator({
+    required InOneRepositories repositories,
+    required MlsSessionBridge mls,
+  })  : _repositories = repositories,
+        _mls = mls;
+
+  final InOneRepositories _repositories;
+  final MlsSessionBridge _mls;
+  bool _running = false;
+
+  Future<List<InOneOrganizationPurgeOperation>> processInitiated({
+    required String actorUserId,
+  }) async {
+    if (actorUserId.trim().isEmpty) {
+      throw ArgumentError.value(actorUserId, 'actorUserId');
+    }
+    if (_running) {
+      throw StateError('Organization purge coordination is already running');
+    }
+
+    _running = true;
+    try {
+      final operations = await _repositories.initiatedOrganizationPurges();
+      final advanced = <InOneOrganizationPurgeOperation>[];
+
+      for (final operation in operations) {
+        if (operation.state != 'awaiting_mls') continue;
+        final targetUserId = operation.targetUserId;
+        if (targetUserId == null || targetUserId.trim().isEmpty) {
+          throw const FormatException(
+            'Initiated organization purge omitted its target user identity',
+          );
+        }
+        if (operation.action == 'member_leave' && targetUserId != actorUserId) {
+          throw StateError(
+            'A member-leave purge must be initiated by the account being removed',
+          );
+        }
+
+        for (final roomId in operation.roomIds) {
+          final members = await _mls.membersOf(roomId);
+          final targetPrefix = '$targetUserId/';
+          final targetPresent = members.any((identity) =>
+              identity.startsWith(targetPrefix));
+          if (!targetPresent) {
+            // The local durable membership journal may already have been settled
+            // after the server accepted the Commit before a previous process died.
+            continue;
+          }
+          await _mls.removeMember(roomId, targetUserId);
+        }
+
+        final result = await _repositories.confirmOrganizationPurgeMls(
+          operation.operationId,
+        );
+        if (result['mlsVerified'] != true ||
+            !const {'awaiting_device_purge', 'completed'}
+                .contains(result['state'])) {
+          throw const FormatException(
+            'Server did not confirm the complete MLS purge proof',
+          );
+        }
+        advanced.add(operation);
+      }
+
+      return List<InOneOrganizationPurgeOperation>.unmodifiable(advanced);
+    } finally {
+      _running = false;
+    }
+  }
+}
