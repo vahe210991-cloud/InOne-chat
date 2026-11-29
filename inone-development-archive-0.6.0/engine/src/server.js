@@ -1594,6 +1594,7 @@ if (req.method === 'POST' && orgMembersRoute) {
     if (added.reason === 'not_found' || added.reason === 'unknown_user') return send(res, 404, { error: 'unknown user or organization' });
     if (added.reason === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
     if (added.reason === 'already_member') return send(res, 409, { error: 'already a member' });
+    if (added.reason === 'purge_in_progress') return send(res, 409, { error: 'member removal is in progress', code: 'purge_in_progress' });
     if (added.reason === 'forbidden') return send(res, 403, { error: 'org role required to add this member', code: 'org_role_required' });
     throw new Error('organization member addition failed');
   }
@@ -1611,6 +1612,7 @@ if (req.method === 'POST' && orgRoleRoute) {
   if (!changed.ok) {
     if (changed.reason === 'not_found') return send(res, 404, { error: 'not found' });
     if (changed.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be demoted', code: 'last_owner' });
+    if (changed.reason === 'purge_in_progress') return send(res, 409, { error: 'member removal is in progress', code: 'purge_in_progress' });
     if (changed.reason === 'forbidden') return send(res, 403, { error: 'only owners change roles', code: 'org_role_required' });
     throw new Error('organization role change failed');
   }
