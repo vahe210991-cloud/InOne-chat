@@ -4415,21 +4415,27 @@ impl Client {
         Ok(())
     }
 
-    fn sync_room(&mut self, room_id: &str, out: &mut Vec<Incoming>) -> Result<(), String> {
-        let events = self
-            .call(
-                "GET",
-                &format!("/rooms/{}/events", urlencoding::encode(room_id)),
-                None,
-            )
-            .map_err(|error| {
-                if is_retryable(&error) {
-                    format!("временная ошибка загрузки событий: {error}")
-                } else {
-                    error
-                }
-            })?;
+    fn sync_room(
+        &mut self,
+        room_id: &str,
+        out: &mut Vec<Incoming>,
+        include_application_events: bool,
+    ) -> Result<(), String> {
         let mut pending: Vec<(u64, String, Vec<u8>, Option<String>)> = Vec::new();
+        if include_application_events {
+            let events = self
+                .call(
+                    "GET",
+                    &format!("/rooms/{}/events", urlencoding::encode(room_id)),
+                    None,
+                )
+                .map_err(|error| {
+                    if is_retryable(&error) {
+                        format!("временная ошибка загрузки событий: {error}")
+                    } else {
+                        error
+                    }
+                })?;
         for ev in events["events"].as_array().cloned().unwrap_or_default() {
             let event_id = ev
                 .get("event_id")
@@ -4488,6 +4494,7 @@ impl Client {
                 continue;
             };
             pending.push((protocol.epoch().as_u64(), event_id, bytes, outer_file_id));
+            }
         }
         let current = self
             .groups
@@ -4722,7 +4729,7 @@ impl Client {
         let rooms: Vec<String> = self.groups.keys().cloned().collect();
         let mut out = Vec::new();
         for room in rooms {
-            match self.sync_room(&room, &mut out) {
+            match self.sync_room(&room, &mut out, true) {
                 Ok(()) => self.check_consistency(&room)?,
                 // Сервер больше не пускает устройство в комнату: это расхождение состава, а не причина остановить все комнаты.
                 Err(e) if e.contains("not a member") => self.check_consistency(&room)?,
@@ -5168,6 +5175,116 @@ impl Client {
             .collect())
     }
 
+    /// Applies only server MLS membership Commits. No room events or application
+    /// ciphertext are fetched, so this remains safe during a pending organization purge.
+    fn sync_room_membership_only(&mut self, room_id: &str) -> Result<(), String> {
+        let mut ignored = Vec::new();
+        self.sync_room(room_id, &mut ignored, false)
+    }
+
+    /// Removes every local device leaf for this account from one room through a
+    /// durable OpenMLS Commit. The server-side purge barrier authorizes this exact
+    /// self-removal only for room IDs captured by the active operation.
+    pub fn leave_room(&mut self, room_id: &str) -> Result<(), String> {
+        self.ensure_writable()?;
+        if room_id.trim().is_empty() || room_id.len() > 255 {
+            return Err("invalid room ID".to_string());
+        }
+        if let Some(reason) = self.desync_reason(room_id)? {
+            return Err(format!("RecoveryRequired: room requires recovery: {reason}"));
+        }
+
+        // Do not read room history after the server has started revoking access.
+        // Only membership Commits are fetched and applied to bring the local epoch
+        // current before staging the account-wide self-removal Commit.
+        self.flush_pending_membership_commits()?;
+        for attempt in 0..3 {
+            self.sync_room_membership_only(room_id)?;
+            let server_epoch = self.server_epoch(room_id)?;
+            let local_epoch = self.local_epoch(room_id)
+                .ok_or("room is not loaded on this device")?;
+            if local_epoch != server_epoch {
+                if attempt == 2 {
+                    return Err("epoch_outdated: unable to reconcile membership Commits before leaving".to_string());
+                }
+                continue;
+            }
+
+            let own_prefix = format!("{}/", self.user_id);
+            let operation_id = hex_encode(&self.provider.rand().random_vec(16).map_err(text)?);
+            let tx = self.meta.unchecked_transaction().map_err(text)?;
+            let staged = (|| -> Result<(), String> {
+                let group = self.groups.get_mut(room_id).ok_or("room is not loaded")?;
+                let leaves: Vec<LeafNodeIndex> = group.mls.members()
+                    .filter(|member| {
+                        std::str::from_utf8(member.credential.serialized_content())
+                            .is_ok_and(|identity| identity.starts_with(&own_prefix))
+                    })
+                    .map(|member| member.index)
+                    .collect();
+                if leaves.is_empty() {
+                    return Err("MLS membership has no device leaves for the current account".to_string());
+                }
+
+                let (commit, _, _) = group.mls
+                    .remove_members(&self.provider, &self.signer, &leaves)
+                    .map_err(text)?;
+                let commit_bytes = commit.tls_serialize_detached().map_err(text)?;
+                let changes = json!({
+                    "adds": [],
+                    "removes": [self.user_id],
+                    "removeDevices": [],
+                });
+                let payload = json!({
+                    "epoch": local_epoch,
+                    "commit": B64.encode(&commit_bytes),
+                    "changes": changes,
+                    "welcomes": [],
+                    "clientOperationId": operation_id,
+                });
+                let metadata = json!({
+                    "changes": changes,
+                    "welcomeRecipients": [],
+                });
+                let pending = group.mls.pending_commit()
+                    .ok_or("OpenMLS did not retain staged self-removal Commit")?;
+                verify_staged_membership_metadata(&group.mls, pending, &metadata)?;
+                let fingerprint = membership_commit_fingerprint(
+                    &self.provider, room_id, &operation_id, local_epoch, &payload, pending,
+                )?;
+                let payload_json = serde_json::to_string(&payload).map_err(text)?;
+                let created_at = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64;
+                tx.execute(
+                    "INSERT INTO client_membership_commits
+                     (operation_id, room_id, base_epoch, fingerprint, payload, claim_ids, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, '[]', ?6)",
+                    rusqlite::params![operation_id, room_id, local_epoch as i64, fingerprint, payload_json, created_at],
+                ).map_err(text)?;
+                Ok(())
+            })();
+
+            if let Err(error) = staged {
+                let _ = tx.rollback();
+                self.reload_group(room_id)?;
+                return Err(error);
+            }
+            if let Err(error) = tx.commit() {
+                self.reload_group(room_id)?;
+                return Err(format!("failed to persist self-removal journal: {}", text(error)));
+            }
+
+            // flush_pending_membership_commits replays the exact durable payload on
+            // retry, verifies the accepted epoch, merges locally and settles journal.
+            // Do not call sync() here: this device is no longer authorized for room data.
+            self.flush_pending_membership_commits()?;
+            return Ok(());
+        }
+        Err("epoch_outdated: self-removal exhausted safe reconciliation attempts".to_string())
+    }
+
     /// Removes every MLS leaf belonging to one account through a durable membership Commit.
     /// The server remains the authority for owner/admin capability checks; this preflight avoids
     /// staging a Commit for an operation the current actor is already known not to be allowed to do.
@@ -5177,7 +5294,7 @@ impl Client {
             return Err("invalid target user ID".to_string());
         }
         if target_user_id == self.user_id {
-            return Err("an account cannot remove itself through this operation".to_string());
+            return self.leave_room(room_id);
         }
         if let Some(reason) = self.desync_reason(room_id)? {
             return Err(format!(
