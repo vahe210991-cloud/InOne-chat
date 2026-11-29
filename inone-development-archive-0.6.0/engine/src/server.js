@@ -1669,7 +1669,7 @@ if (req.method === 'POST' && orgPurgeMlsRoute) {
   }
   if (advanced.state === 'awaiting_device_purge') {
     // Wake-up events are best-effort only; every device also polls the durable ledger on startup/resume.
-    await alertDevices(advanced.targetUserId, { kind: 'organization_purge_pending', operationId, orgId: null });
+    await alertDevices(advanced.targetUserId, { kind: 'organization_purge_pending', operationId, orgId: advanced.orgId });
   }
   return send(res, 200, { operationId, state: advanced.state, pendingDevices: advanced.pendingDevices ?? 0, mlsVerified: true });
 }
