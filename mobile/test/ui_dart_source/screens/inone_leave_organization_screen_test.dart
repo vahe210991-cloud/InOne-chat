@@ -34,6 +34,31 @@ void main() {
     expect(calls, 1);
   });
 
+  testWidgets('leave is disabled until organization data erasure is ready', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: InOneTheme.light(),
+        home: InOneLeaveOrganizationScreen(
+          organizationName: 'Alpha Studio',
+          locale: 'ru',
+          onBack: () {},
+          onTab: (_) {},
+          onLeave: () async {
+            calls++;
+          },
+        ),
+      ),
+    );
+
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Выйти из организации'),
+    );
+    expect(button.onPressed, isNull);
+    expect(find.textContaining('Выход временно недоступен'), findsOneWidget);
+    expect(calls, 0);
+  });
+
   testWidgets('last owner conflict is explained without hiding the screen', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
