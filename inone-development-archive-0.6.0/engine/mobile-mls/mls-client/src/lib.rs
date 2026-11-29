@@ -5824,8 +5824,11 @@ mod session_persistence_tests {
                     .any(|line| line.eq_ignore_ascii_case("content-type: application/json")),
                 "refresh request must use JSON"
             );
+            let has_authorization = headers
+                .lines()
+                .any(|line| line.to_ascii_lowercase().starts_with("authorization:"));
             assert!(
-                !headers.lines().any(|line| line.to_ascii_lowercase().starts_with("authorization:")),
+                !has_authorization,
                 "refresh token must not be sent as an access-token bearer header"
             );
             let request_body = &request[header_end + 4..expected_request_len];
