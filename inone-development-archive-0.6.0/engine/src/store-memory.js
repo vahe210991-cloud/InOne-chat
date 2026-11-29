@@ -474,6 +474,12 @@ export function createMemoryStore({ pinPepper }) {
       orgPurgeOperations.set(operationId, { operationId, orgId, targetUserId: target, actorUserId: actor, action, state: 'awaiting_mls', roomIds, createdAt: at, updatedAt: at, completedAt: null, deviceAcks });
       return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceAcks.size };
     },
+    listInitiatedOrgPurges(actor) {
+      return [...orgPurgeOperations.values()]
+        .filter((operation) => operation.actorUserId === actor && operation.state === 'awaiting_mls')
+        .sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId))
+        .map((operation) => ({ operationId: operation.operationId, orgId: operation.orgId, targetUserId: operation.targetUserId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt }));
+    },
     advanceOrgPurgeAfterMls({ operationId, actor, at }) {
       const operation = orgPurgeOperations.get(operationId);
       if (!operation) return { ok: false, reason: 'not_found' };
