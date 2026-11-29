@@ -557,6 +557,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const actorRole = actorRows[0]?.role;
         if (actorRole !== 'owner' && actorRole !== 'admin') return { ok: false, reason: 'forbidden' };
         if (actorRole === 'admin' && role !== 'member') return { ok: false, reason: 'forbidden' };
+        const { rows: purgeRows } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge')", [orgId, target]);
+        if (purgeRows.length) return { ok: false, reason: 'purge_in_progress' };
         const { rows: accountRows } = await client.query('SELECT user_id FROM accounts WHERE user_id = $1', [target]);
         if (!accountRows[0]) return { ok: false, reason: 'unknown_user' };
         const inserted = await client.query(
@@ -583,6 +585,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         if (roles.get(actor) !== 'owner') return { ok: false, reason: 'forbidden' };
         const current = roles.get(target);
         if (!current) return { ok: false, reason: 'not_found' };
+        const { rows: purgeRows } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge')", [orgId, target]);
+        if (purgeRows.length) return { ok: false, reason: 'purge_in_progress' };
         if (current === 'owner' && role !== 'owner') {
           const { rows: owners } = await client.query(
             "SELECT COUNT(*)::int AS n FROM org_members WHERE org_id = $1 AND role = 'owner'",
