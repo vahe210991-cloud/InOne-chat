@@ -81,9 +81,9 @@ class _InOneLeaveOrganizationScreenState
           'Leave organization?',
         )),
         content: Text(_copy(
-          'Դուք կկորցնեք այս կազմակերպության սենյակների հասանելիությունը։',
-          'После выхода доступ к комнатам этой организации будет отозван.',
-          'Leaving will revoke your access to this organization’s rooms.',
+          'Կազմակերպության սենյակների սերվերային հասանելիությունը կանջատվի։ Սարքում պահված պատմությունը չի ջնջվի։',
+          'После выхода серверный доступ к комнатам организации будет отключён. История, уже сохранённая на устройстве, не удаляется.',
+          'Leaving disables server-side access to this organization’s rooms. History already stored on your device is not erased.',
         )),
         actions: [
           TextButton(
@@ -171,9 +171,9 @@ class _InOneLeaveOrganizationScreenState
                   const SizedBox(height: 8),
                   Text(
                     _copy(
-                      'Դուրս գալուց հետո այս կազմակերպության սենյակների հասանելիությունը կդադարեցվի։',
-                      'После выхода доступ к комнатам этой организации будет отозван.',
-                      'After leaving, access to this organization’s rooms will be revoked.',
+                      'Դուրս գալուց հետո կազմակերպության սենյակների սերվերային հասանելիությունը կանջատվի։ Սարքում պահված պատմությունը չի ջնջվի։',
+                      'После выхода серверный доступ к комнатам организации будет отключён. История, уже сохранённая на устройстве, не удаляется.',
+                      'After leaving, server-side access to this organization’s rooms will be disabled. History already stored on your device is not erased.',
                     ),
                     style: InOneText.style(12, FontWeight.w400, c.sub, height: 1.5),
                   ),
