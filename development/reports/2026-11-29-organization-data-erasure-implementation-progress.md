@@ -16,7 +16,7 @@
 2. Added PostgreSQL and in-memory store methods:
    - create/replay an idempotent removal operation;
    - snapshot only rooms where the target is currently a member;
-   - snapshot all active target devices;
+   - snapshot every registered target device, including revoked devices, so a revoked/offline device cannot be silently counted as erased;
    - recover operations initiated by the authenticated actor;
    - verify accepted MLS Commit metadata for every room and verify server membership is gone;
    - finalize organization membership removal only after MLS proof;
@@ -65,6 +65,8 @@ The next implementation phase was audited against the active mobile Rust and Flu
 - `InOneEncryptedDocumentStore` uses an account/owner-scoped key and directory. `purgeAccount` removes the owner's complete document namespace and is not safe for a single-organization purge.
 - Organization request documents are a separate feature and must not be reclassified by guessing that a request ID is an organization ID.
 
+The purge ledger deliberately uses non-cascading opaque organization/account/device identifiers. Deleting a parent organization, account, or device row must not erase an unfinished purge operation or its device ACK record. A revoked device remains pending and cannot be marked complete merely because its credentials were revoked; the device-recovery/re-enrollment path still needs a safe way to deliver and prove local deletion.
+
 The accepted design direction and mandatory migration/purge gates are recorded in `development/architecture/2026-11-29-organization-isolated-storage-adr.md`.
 
 ## Required design before storage implementation
@@ -93,7 +95,7 @@ The accepted design direction and mandatory migration/purge gates are recorded i
 
 **P0 — administrator-removal coordination constraints.** The initiating device must have the relevant MLS room state and room-level `remove_members` capability in every snapshotted room. An organization administrator who is not an authorized MLS member in one of those rooms cannot create its Commit. A safe delegated per-room coordinator/authorization design is still needed.
 
-**P0 — target-device purge executor.** `GET /org-purges/pending` is available, but the mobile app does not yet poll it and execute local erasure. No device ACK is sent by the new coordinator. This is intentional: ACK must not be sent until actual local deletion is verified.
+**P0 — target-device purge executor.** `GET /org-purges/pending` is available, but the mobile app does not yet poll it and execute local erasure. Revoked devices now remain in the immutable snapshot, but cannot currently authenticate to poll; a safe device-recovery delivery path is still required. No device ACK is sent by the new coordinator. This is intentional: ACK must not be sent until actual local deletion is verified.
 
 **P0 — organization-isolated cryptographic storage.** The active MLS SQLCipher database/key remain account/device scoped. There is no production per-organization SQLCipher database with an independent platform-protected organization key.
 
@@ -105,7 +107,7 @@ The accepted design direction and mandatory migration/purge gates are recorded i
 
 ## Queue and test policy
 
-The owner explicitly authorized a **single one-time exception** to the repository-wide queued-run threshold for this delivery. This authorization applies only to this single branch update and is now consumed. Do not dispatch, rerun, or start any further validation workflow while the repository queue exceeds 20. Before any later validation run, inspect the repository-wide total again.
+The owner authorized one additional commit-triggered validation run after confirming the previous runs had completed. The repository-wide queued count was 0 immediately before this change. Do not dispatch or rerun workflows manually. Before any subsequent validation request, inspect the repository-wide queue and obtain fresh authorization if required.
 
 ## Release decision
 

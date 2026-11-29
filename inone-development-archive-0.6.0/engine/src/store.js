@@ -701,7 +701,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           "INSERT INTO org_purge_operations (operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'awaiting_mls', $6::jsonb, $7, $7)",
           [operationId, orgId, target, actor, action, JSON.stringify(roomIds), at],
         );
-        const { rows: deviceRows } = await client.query('SELECT device_key, device_id FROM devices WHERE user_id = $1 AND revoked = FALSE ORDER BY device_id FOR UPDATE', [target]);
+        const { rows: deviceRows } = await client.query('SELECT device_key, device_id FROM devices WHERE user_id = $1 ORDER BY device_id FOR UPDATE', [target]);
         for (const device of deviceRows) {
           await client.query('INSERT INTO org_purge_device_acks (operation_id, device_key, device_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [operationId, device.device_key, device.device_id]);
         }

@@ -2,9 +2,10 @@
 -- until every device captured by the operation has submitted its device-bound completion ACK.
 CREATE TABLE IF NOT EXISTS org_purge_operations (
   operation_id TEXT PRIMARY KEY CHECK (operation_id ~ '^[A-Za-z0-9_-]{16,128}$'),
-  org_id TEXT NOT NULL REFERENCES organizations (org_id) ON DELETE CASCADE,
-  target_user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
-  actor_user_id TEXT NOT NULL REFERENCES accounts (user_id),
+  -- Opaque scope identifiers are deliberately non-cascading: parent deletion must not erase an unfinished tombstone.
+  org_id TEXT NOT NULL,
+  target_user_id TEXT NOT NULL,
+  actor_user_id TEXT NOT NULL,
   action TEXT NOT NULL CHECK (action IN ('member_leave', 'member_remove')),
   state TEXT NOT NULL DEFAULT 'awaiting_mls'
     CHECK (state IN ('awaiting_mls', 'awaiting_device_purge', 'completed', 'cancelled')),
@@ -18,7 +19,8 @@ CREATE INDEX IF NOT EXISTS org_purge_operations_target
 
 CREATE TABLE IF NOT EXISTS org_purge_device_acks (
   operation_id TEXT NOT NULL REFERENCES org_purge_operations (operation_id) ON DELETE CASCADE,
-  device_key TEXT NOT NULL REFERENCES devices (device_key) ON DELETE CASCADE,
+  -- Device records may be revoked/deleted while local encrypted data still exists.
+  device_key TEXT NOT NULL,
   device_id TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'completed')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),

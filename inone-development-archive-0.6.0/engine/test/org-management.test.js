@@ -183,6 +183,31 @@ test('выход и удаление участника создают purge ope
   }
 });
 
+test('purge ledger retains a revoked device tombstone instead of silently excluding its local data', async () => {
+  const s = await start();
+  try {
+    const [device] = await s.store.devicesOfUser(CAROL);
+    assert.ok(device);
+    const deviceKey = `${CAROL}|${device.deviceId}`;
+    await s.store.revokeDevice(deviceKey);
+
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 20,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.deviceCount, 1, 'revoked devices remain in the immutable purge snapshot');
+
+    const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 21 });
+    assert.equal(advanced.state, 'awaiting_device_purge', 'an unreachable revoked device must not be counted as erased');
+    const pending = await s.store.listPendingOrgPurgesForDevice(deviceKey, 22);
+    assert.equal(pending.length, 1, 'the durable tombstone remains assigned to the revoked device');
+    assert.equal(pending[0].operationId, operationId);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('durable purge ledger waits for MLS gate, delivers only to assigned device, and completes on device ACK', async () => {
   const s = await start();
   try {
