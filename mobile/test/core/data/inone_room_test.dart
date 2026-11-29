@@ -8,6 +8,7 @@ void main() {
       'rooms': [
         {
           'roomId': 'room-1',
+          'orgId': 'org-alpha',
           'kind': 'group',
           'name': 'Project team',
           'role': 'owner',
@@ -24,6 +25,7 @@ void main() {
     expect(rooms, hasLength(2));
     expect(rooms.first.displayName, 'Project team');
     expect(rooms.first.role, 'owner');
+    expect(rooms.first.orgId, 'org-alpha');
     expect(rooms.last.displayName, 'room-2');
     expect(rooms.last.kind, 'direct');
   });
