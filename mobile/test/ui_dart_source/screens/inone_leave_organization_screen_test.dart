@@ -18,6 +18,7 @@ void main() {
           onLeave: () async {
             calls++;
           },
+          purgeReady: true,
         ),
       ),
     );
@@ -73,6 +74,7 @@ void main() {
             statusCode: 409,
             retryable: false,
           ),
+          purgeReady: true,
         ),
       ),
     );
