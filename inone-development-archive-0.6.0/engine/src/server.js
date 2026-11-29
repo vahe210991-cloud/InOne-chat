@@ -1692,7 +1692,7 @@ if (req.method === 'DELETE' && orgMemberRoute) {
     if (started.reason === 'operation_in_progress') return send(res, 409, { error: 'another removal operation is already in progress', code: 'purge_in_progress' });
     throw new Error('organization purge operation creation failed');
   }
-  return send(res, 202, { operationId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, removed: false });
+  return send(res, 202, { operationId, orgId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, removed: false });
 }
 if (req.method === 'POST' && orgLeaveRoute) {
   const d = await authed(req);
@@ -1708,7 +1708,7 @@ if (req.method === 'POST' && orgLeaveRoute) {
     if (started.reason === 'operation_conflict') return send(res, 409, { error: 'operation id is already bound to another removal', code: 'operation_conflict' });
     throw new Error('organization purge operation creation failed');
   }
-  return send(res, 202, { operationId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, left: false });
+  return send(res, 202, { operationId, orgId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, left: false });
 }
 // MLS completion is accepted only after the canonical commit endpoint has persisted
 // a remove entry for the target in every snapshotted room and removed each server room membership.
