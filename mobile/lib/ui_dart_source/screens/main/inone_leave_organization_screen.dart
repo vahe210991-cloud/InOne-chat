@@ -16,6 +16,7 @@ class InOneLeaveOrganizationScreen extends StatefulWidget {
     required this.onBack,
     required this.onTab,
     required this.onLeave,
+    this.purgeReady = false,
   });
 
   final String organizationName;
@@ -23,6 +24,8 @@ class InOneLeaveOrganizationScreen extends StatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<InOneTab> onTab;
   final Future<void> Function() onLeave;
+  /// Remains false until the full multi-device organization purge is connected.
+  final bool purgeReady;
 
   @override
   State<InOneLeaveOrganizationScreen> createState() =>
@@ -184,9 +187,20 @@ class _InOneLeaveOrganizationScreenState
               const SizedBox(height: 14),
               Text(_error!, style: InOneText.style(12, FontWeight.w600, c.danger)),
             ],
+            if (!widget.purgeReady) ...[
+              const SizedBox(height: 16),
+              Text(
+                _copy(
+                  'Անվտանգ մաքրումը դեռ միացված չէ։ Ելքը ժամանակավորապես անհասանելի է։',
+                  'Полная очистка данных на всех устройствах ещё не подключена. Выход временно недоступен.',
+                  'Complete data erasure across all devices is not connected yet. Leaving is temporarily unavailable.',
+                ),
+                style: InOneText.style(12, FontWeight.w600, c.danger, height: 1.5),
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: _submitting ? null : _confirmAndLeave,
+              onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,
               style: FilledButton.styleFrom(
                 backgroundColor: c.danger,
                 foregroundColor: Colors.white,
