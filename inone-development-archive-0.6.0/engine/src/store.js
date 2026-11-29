@@ -673,7 +673,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           if (row.org_id !== orgId || row.target_user_id !== target || row.actor_user_id !== actor || row.action !== action) return { ok: false, reason: 'operation_conflict' };
           return { ok: true, duplicate: true, operationId, state: row.state, roomIds: row.room_ids };
         }
-        const { rows: roomRows } = await client.query('SELECT room_id FROM rooms WHERE org_id = $1 ORDER BY room_id', [orgId]);
+        const { rows: roomRows } = await client.query('SELECT r.room_id FROM rooms r WHERE r.org_id = $1 AND EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.room_id AND m.user_id = $2) ORDER BY r.room_id', [orgId, target]);
         const roomIds = roomRows.map((row) => row.room_id);
         await client.query(
           "INSERT INTO org_purge_operations (operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'awaiting_mls', $6::jsonb, $7, $7)",
