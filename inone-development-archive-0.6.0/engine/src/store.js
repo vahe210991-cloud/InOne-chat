@@ -673,6 +673,15 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           if (row.org_id !== orgId || row.target_user_id !== target || row.actor_user_id !== actor || row.action !== action) return { ok: false, reason: 'operation_conflict' };
           return { ok: true, duplicate: true, operationId, state: row.state, roomIds: row.room_ids };
         }
+        const { rows: activeOperations } = await client.query(
+          "SELECT operation_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') FOR UPDATE",
+          [orgId, target],
+        );
+        if (activeOperations[0]) {
+          const active = activeOperations[0];
+          if (active.actor_user_id !== actor || active.action !== action) return { ok: false, reason: 'operation_in_progress' };
+          return { ok: true, duplicate: true, operationId: active.operation_id, state: active.state, roomIds: active.room_ids };
+        }
         const { rows: roomRows } = await client.query('SELECT r.room_id FROM rooms r WHERE r.org_id = $1 AND EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.room_id AND m.user_id = $2) ORDER BY r.room_id', [orgId, target]);
         const roomIds = roomRows.map((row) => row.room_id);
         await client.query(
