@@ -478,7 +478,7 @@ export function createMemoryStore({ pinPepper }) {
       const operation = orgPurgeOperations.get(operationId);
       if (!operation) return { ok: false, reason: 'not_found' };
       if (operation.actorUserId !== actor) return { ok: false, reason: 'forbidden' };
-      if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state };
+      if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId };
       if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
       for (const roomId of operation.roomIds) {
         const commit = mlsCommits.find((item) => item.roomId === roomId && (item.changes?.removes ?? []).includes(operation.targetUserId));
@@ -496,7 +496,7 @@ export function createMemoryStore({ pinPepper }) {
       operation.state = pendingDevices === 0 ? 'completed' : 'awaiting_device_purge';
       operation.completedAt = pendingDevices === 0 ? at : null;
       operation.updatedAt = at;
-      return { ok: true, duplicate: false, state: operation.state, pendingDevices, roomIds: [...operation.roomIds] };
+      return { ok: true, duplicate: false, state: operation.state, pendingDevices, roomIds: [...operation.roomIds], targetUserId: operation.targetUserId };
     },
     listPendingOrgPurgesForDevice(deviceKey, at) {
       const result = [];
