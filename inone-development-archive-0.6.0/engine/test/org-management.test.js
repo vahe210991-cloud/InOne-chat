@@ -151,9 +151,14 @@ test('выход и удаление участника создают purge ope
     const blockedHistory = await call(s.base, 'GET', `/rooms/${enc(room)}/events`, s.carol.token);
     assert.equal(blockedHistory.status, 403, 'purge immediately blocks room history');
     assert.equal(blockedHistory.json.code, 'org_purge_pending');
-    const blockedEpoch = await call(s.base, 'GET', `/mls/groups/${enc(room)}/epoch`, s.carol.token);
-    assert.equal(blockedEpoch.status, 403, 'purge blocks normal MLS room reads');
-    assert.equal(blockedEpoch.json.code, 'org_purge_pending');
+    const membershipEpoch = await call(s.base, 'GET', `/mls/groups/${enc(room)}/epoch`, s.carol.token);
+    assert.equal(membershipEpoch.status, 200, 'purge allows only the MLS epoch needed for membership reconciliation');
+    const membershipCommits = await call(s.base, 'GET', `/mls/groups/${enc(room)}/commits?since=0`, s.carol.token);
+    assert.equal(membershipCommits.status, 200, 'purge allows membership Commit history without room events');
+    assert.ok(Array.isArray(membershipCommits.json.commits));
+    const blockedMlsMessage = await call(s.base, 'POST', `/mls/groups/${enc(room)}/messages`, s.carol.token, { message: 'not allowed' });
+    assert.equal(blockedMlsMessage.status, 403, 'purge continues to block MLS application messages');
+    assert.equal(blockedMlsMessage.json.code, 'org_purge_pending');
     const blockedUpload = await call(s.base, 'POST', '/files', s.carol.token, { roomId: room });
     assert.equal(blockedUpload.status, 403, 'purge blocks new organization-room file uploads');
     assert.equal(blockedUpload.json.code, 'org_purge_pending');
