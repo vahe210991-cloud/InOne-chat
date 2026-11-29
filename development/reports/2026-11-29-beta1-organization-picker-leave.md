@@ -16,7 +16,7 @@
 
 - Adds a typed mobile repository call to the existing authenticated `POST /orgs/:id/leave` endpoint.
 - Requires explicit confirmation before sending the request.
-- On confirmed success, removes the organization from the in-memory picker list, clears the selected organization and roster state, and returns to the picker.
+- On confirmed success, removes the organization from the in-memory picker list, clears the selected organization, roster and active-room UI state, then refreshes the server-authorized room directory without syncing or flushing pending MLS messages.
 - The warning states the precise server-side effect: organization room authorization is removed. It also tells users that history already stored on the device is not erased.
 - Maps the verified server policy conflicts:
   - `last_owner`: the last owner cannot leave.
