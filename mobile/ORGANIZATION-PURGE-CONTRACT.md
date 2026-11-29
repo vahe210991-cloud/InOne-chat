@@ -47,6 +47,7 @@ Implemented in this branch:
 - Existing direct membership deletion routes no longer directly delete membership; they start the workflow and return 202.
 
 Not yet implemented:
+- The Flutter repository now exposes typed operation creation, initiated/pending polling, MLS-completion and device-ACK methods. It does not yet coordinate the actual native calls or persist/recover a room-by-room MLS workflow.
 - A mobile coordinator that stages/submits a real OpenMLS Commit in every affected room and resumes the workflow across app restarts.
 - Complete organization-scoped server authorization denial during the `awaiting_mls` stage. Organization role lookups and organization listing hide the pending target, and membership re-add/role changes are blocked. However, room-scoped history, MLS message, file and attachment endpoints still need a consistent deny barrier that preserves the initiator's ability to submit the required MLS Commits. Membership finalization currently occurs only after MLS proof; therefore immediate revocation is not yet complete.
 - Organization-isolated SQLCipher databases and per-organization platform-protected keys. The current active MLS database is account/device scoped.
