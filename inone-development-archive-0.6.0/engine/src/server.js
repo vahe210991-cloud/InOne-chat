@@ -535,6 +535,13 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       if (req.method === 'GET' && !downloadSession) return send(res, 401, { error: 'unauthorized' });
       const file = await storage.getFile(fileId);
       if (!file) return send(res, 404, { error: 'not found' });
+      if (file.roomId) {
+        const orgId = await storage.roomOrg(file.roomId);
+        const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
+        if (orgId && accessUserId && await storage.orgPurgeForMember(orgId, accessUserId)) {
+          return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
+        }
+      }
       if (req.method === 'PUT') {
         if (!expires || !file.ownerDeviceId || !sameSig(sig, signFor('PUT', fileId, expires, file.size, file.sha256, file.ownerId, file.ownerDeviceId))) {
           return send(res, 403, { error: 'upload link is invalid' });
@@ -685,6 +692,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       const status = await storage.orgStatus(orgId);
       if (status === null) return { status: 404, error: 'organization not found', code: 'org_not_found' };
       if (status !== 'approved') return { status: 403, error: 'organization is not approved', code: 'org_not_approved' };
+      if (await storage.orgPurgeForMember(orgId, userId)) return { status: 403, error: 'organization access is being revoked', code: 'org_purge_pending' };
       if (!(await storage.orgRoleOf(orgId, userId)) && !(await linkedMember(userId, orgId))) return { status: 403, error: 'not an organization member', code: 'org_not_member' };
       return null;
     };
@@ -792,6 +800,45 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       // Окно восстановления: устройства только читают. Исключения: чтение чужих ключей и отмена (её право проверяет маршрут, D8).
       if (req.method !== 'GET' && !WINDOW_POST_OK.has(p) && (await inRecoveryWindow(req))) {
         return send(res, 403, { error: 'device is restricted during the recovery window' });
+      }
+
+      // Organization purge is a room-scoped access barrier. It does not revoke the whole
+      // account: the target may still use personal data and rooms belonging to other orgs.
+      // The only room operation retained is a self-removal MLS Commit in a snapshotted room.
+      const scopedRoom = p.match(/^\/(?:rooms|mls\/groups)\/([^/]+)(?:\/|$)/);
+      const purgeFile = p.match(/^\/files\/([^/]+)\/(?:complete|url)$/);
+      let purgeScope = null;
+      if (req.method === 'POST' && p === '/files' && typeof body.roomId === 'string') {
+        const orgId = await storage.roomOrg(body.roomId);
+        if (orgId) purgeScope = { orgId, userId: (await authed(req))?.userId };
+      } else if (purgeFile) {
+        const d = await authed(req);
+        const file = await storage.getFile(decodeURIComponent(purgeFile[1]));
+        const orgId = file?.roomId ? await storage.roomOrg(file.roomId) : null;
+        if (orgId && d) purgeScope = { orgId, userId: d.userId };
+      } else if (scopedRoom) {
+        const d = await authed(req);
+        const orgId = await storage.roomOrg(decodeURIComponent(scopedRoom[1]));
+        if (orgId && d) purgeScope = { orgId, userId: d.userId };
+      }
+      if (purgeScope?.userId) {
+        const pendingPurge = await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
+        if (pendingPurge) {
+          const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
+          const removes = body?.changes?.removes;
+          const adds = body?.changes?.adds;
+          const removeDevices = body?.changes?.removeDevices;
+          const allowedSelfRemoval = req.method === 'POST'
+            && commitRoom
+            && pendingPurge.state === 'awaiting_mls'
+            && pendingPurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
+            && Array.isArray(removes) && removes.length === 1 && removes[0] === purgeScope.userId
+            && (adds === undefined || (Array.isArray(adds) && adds.length === 0))
+            && (removeDevices === undefined || (Array.isArray(removeDevices) && removeDevices.length === 0));
+          if (!allowedSelfRemoval) {
+            return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
+          }
+        }
       }
 
       // ---------- аккаунт и вход ----------
@@ -2447,8 +2494,13 @@ if (req.method === 'POST' && p === '/login') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
         const rows = await storage.roomsOfUser(d.userId);
+        const visibleRows = [];
+        for (const room of rows) {
+          if (room.orgId && await storage.orgPurgeForMember(room.orgId, d.userId)) continue;
+          visibleRows.push(room);
+        }
         return send(res, 200, {
-          rooms: rows.map((r) => ({
+          rooms: visibleRows.map((r) => ({
             roomId: r.roomId,
             orgId: r.orgId,
             kind: r.kind ?? 'group',
