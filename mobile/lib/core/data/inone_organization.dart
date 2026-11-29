@@ -79,6 +79,7 @@ class InOneOrganizationPurgeOperation {
     required this.state,
     required this.roomIds,
     this.action,
+    this.targetUserId,
     this.createdAt,
     this.deviceCount,
   });
@@ -88,6 +89,7 @@ class InOneOrganizationPurgeOperation {
   final String state;
   final List<String> roomIds;
   final String? action;
+  final String? targetUserId;
   final int? createdAt;
   final int? deviceCount;
 
@@ -97,6 +99,7 @@ class InOneOrganizationPurgeOperation {
     final state = json['state'];
     final roomIds = json['roomIds'];
     final action = json['action'];
+    final targetUserId = json['targetUserId'];
     final createdAt = json['createdAt'];
     final deviceCount = json['deviceCount'];
     if (operationId is! String || operationId.trim().isEmpty ||
@@ -105,6 +108,7 @@ class InOneOrganizationPurgeOperation {
         !const {'awaiting_mls', 'awaiting_device_purge', 'completed', 'cancelled'}.contains(state) ||
         roomIds is! List || roomIds.any((id) => id is! String || id.isEmpty) ||
         action != null && !const {'member_leave', 'member_remove'}.contains(action) ||
+        targetUserId != null && (targetUserId is! String || targetUserId.trim().isEmpty) ||
         createdAt != null && (createdAt is! num || !createdAt.isFinite || createdAt < 0) ||
         deviceCount != null && (deviceCount is! int || deviceCount < 0)) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
@@ -115,6 +119,7 @@ class InOneOrganizationPurgeOperation {
       state: state,
       roomIds: List<String>.unmodifiable(roomIds.cast<String>()),
       action: action as String?,
+      targetUserId: targetUserId as String?,
       createdAt: createdAt is num ? createdAt.toInt() : null,
       deviceCount: deviceCount as int?,
     );
