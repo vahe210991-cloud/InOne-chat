@@ -1,6 +1,6 @@
 # Organization purge protocol API (Beta 1)
 
-**Status:** Backend protocol foundation with an initial server-side room authorization barrier. Not approved for production use until the mobile purge executor, native MLS orchestration, cryptographic local erasure, startup/resume barrier, and validation are complete.
+**Status:** Backend protocol foundation with an initial server-side room authorization barrier. Not approved for production use until the native membership flow is wired into app lifecycle and UI, per-organization cryptographic local erasure, startup/resume barrier, and validation are complete.
 
 ## Initiating a removal
 
@@ -49,7 +49,7 @@ Implemented in this branch:
 Not yet implemented:
 - The Flutter repository now exposes typed operation creation, initiated/pending polling, MLS-completion and device-ACK methods. It does not yet coordinate the actual native calls or persist/recover a room-by-room MLS workflow.
 - A mobile coordinator that stages/submits a real OpenMLS Commit in every affected room and resumes the workflow across app restarts.
-- Validation and continued audit of the initial organization-scoped authorization barrier. The barrier is now wired into current room/history/assets/MLS/file/object routes, but tests have not been run and newly introduced endpoints must be covered before release. Ensure the MLS exception remains limited to self-removal Commits for snapshotted rooms.
+- Validation and continued audit of the initial organization-scoped authorization barrier. The allowed MLS epoch/Commit reads are membership metadata and encrypted MLS Commits only; room events remain blocked. The barrier is now wired into current room/history/assets/MLS/file/object routes, but tests have not been run and newly introduced endpoints must be covered before release. Ensure the MLS exception remains limited to self-removal Commits for snapshotted rooms.
 - Organization-isolated SQLCipher databases and per-organization platform-protected keys. The current active MLS database is account/device scoped.
 - Organization-scoped document/attachment/preview/cache/index/notification/in-memory cleanup on Android and iOS.
 - Startup/resume barrier that blocks all organization data until server authorization and purge completion.
