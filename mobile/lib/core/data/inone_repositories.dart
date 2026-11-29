@@ -802,7 +802,24 @@ class InOneRepositories {
   }
 
   Future<Map<String, dynamic>> confirmOrganizationPurgeMls(String operationId) async {
-    if (!RegExp(r'^[A-Za-z0-9_-]{16,128}
+    if (!RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(operationId)) {
+      throw ArgumentError.value(operationId, 'operationId');
+    }
+    return session.request(
+      'POST',
+      '/org-purges/${Uri.encodeComponent(operationId)}/mls-complete',
+    );
+  }
+
+  Future<void> acknowledgeOrganizationPurge(String operationId) async {
+    if (!RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(operationId)) {
+      throw ArgumentError.value(operationId, 'operationId');
+    }
+    await session.request(
+      'POST',
+      '/org-purges/${Uri.encodeComponent(operationId)}/ack',
+    );
+  }
 
   Future<InOneOrganizationSettings> organizationSettings(String orgId) async {
     final response = await session.request(
