@@ -149,3 +149,45 @@ This handoff and branch creation are repository organization/documentation opera
 - Flutter/Rust builds: **NOT RUN**.
 - Device tests: **NOT RUN**.
 - No PR was merged as part of this handoff.
+
+
+## 9. Post-handoff source verification addendum (2026-11-29)
+
+The receiving agent re-checked the handoff against GitHub after the document commit. These observations supersede stale status text above where they conflict.
+
+### Branch verification
+- All five named branches exist.
+- The four workstream branches compare identical to base `1f3dc57443967222b7c15b0a3a9e3eb38254c699` (0 ahead / 0 behind).
+- The handoff branch is one documentation commit ahead of that base.
+- No workstream source changes have been ported or committed by this verification.
+
+### PR state correction
+At the time of this verification, PRs #170, #171, #173, #174 and #175 are **closed, not merged**. PR #169 is closed because it was merged; PR #208 remains open Draft. Treat all historical heads listed in section 3 as references only. Do not assume a closed PR's branch is current or mergeable.
+
+### PR #169 merged dependency, source inventory
+The merge commit `65f65f9c6cc5250b252b325e0677271a55c9a107` changes 156 files. Its inventory confirms the merged dependency includes:
+- OpenMLS 0.9.2 and the audited RustCrypto/Libcrux dependency updates;
+- vendored OpenMLS SQLite storage adapter and Refinery core with the patched SQLCipher/rusqlite integration;
+- compatibility code and fixture for reading the legacy OpenMLS 0.8.1 storage format;
+- synchronized Rust 1.94 toolchains and native iOS/Android build configuration;
+- mobile Rust FFI crate manifests/lockfile and MLS bridge integration assets;
+- associated native validation workflows and documentation.
+
+Treat this inventory as an initial map, not permission to edit those files. Any follow-up must be additive and reviewed against the merged exact source.
+
+### PIN KDF finding correction
+The earlier note in section 4 that the historical #171 `withKdfSlot()` implementation releases the active slot before waking a waiter, and that legacy scrypt bypasses the same admission control, is **not supported by the inspected #171 head** `814e05ad68ce3ee95d843042469eee605c42aa3c`:
+- The inspected implementation dequeues and wakes the next waiter while retaining the active-slot count; it decrements the count only when no waiter is transferred. This is a slot-transfer semaphore pattern and the claimed decrement-before-wakeup race is not present in those lines.
+- Both Argon2id derivation and legacy scrypt verification call `withKdfSlot()`.
+- This correction is limited to the inspected historical file. It does not establish that the full #171 implementation is safe, that cancellation/fairness/capacity behavior is complete, or that current main has the same KDF design. Current main at the pinned base still uses synchronous scrypt in `engine/src/server.js` and serializes per-user PIN verification with a PostgreSQL row lock in `engine/src/store.js`; it has not adopted #171's Argon2id module.
+- Re-audit the complete auth implementation and resource-exhaustion model before deciding whether to port or redesign the KDF admission control. Do not carry forward the two disproven claims as established defects.
+
+### Migration collision confirmed and coordination gate strengthened
+- Current main's migration baseline is `0035-push-registration-generations` in `engine/src/migrate.js`; current main `schema.sql` ends with the 0034/0035 baseline.
+- Historical #171 assigns 0036 to recovery identity challenges and 0037 to PIN security state.
+- Historical #175 assigns 0036 to direct conversations and 0037 to contacts/blocks.
+- The historical `schema.sql` snapshots are also mutually incomplete: the #171 snapshot includes auth schema additions but not the chat additions; the #175 snapshot includes chat additions but not the auth additions. Simply selecting either snapshot would silently omit the other feature set from fresh database creation.
+- Do not add migrations on either workstream branch until a single monotonic combined migration plan is agreed and the migration owner/branch strategy is explicit. The combined schema, migration SQL, `SCHEMA_VERSION`, legacy `MARKERS`, migration registry and tests must describe the same ordered history. Fresh-install and supported-upgrade behavior require source review before validation is requested.
+
+### Validation boundary
+This addendum is source and GitHub metadata inspection only. No tests, builds, workflows, CI reruns, database operations, or PR merges were performed.
