@@ -1,3 +1,14 @@
+## 2026-11-26 — FEED / PROFILE Beta 1.0 audit and plan published
+
+- Audited publications/news feed and personal profile against source snapshot `216c6d9ea4e825182d3fc94b7aa6d9841e0ad250`; revalidated against main `920e2a2ecef244c925061348eb68c8b09fe63922`. The two intervening main commits changed only development rules, not FEED/PROFILE source, contracts, schema or Flutter files.
+- Published [FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md](FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md) in main at `8260beb7070d959dce17ee423e2768dbea4399c9`; publication-record correction followed at `9166a82448d2e06847e7212982aeecaf0acb9f19`; current plan blob `08b1f984a3ded0543d5c20670c9b4e1d5d6e07ab`. Added [dated audit report](reports/2026-11-26-feed-profile-beta1-audit.md) (initial commit `e43632e0f1e78742f193793c0dc3558cc910b689`, follow-up `06862d1458035c868ad01606bcb4dda50669a1e4`), indexed both artifacts in development README.
+- Owner selected privacy variant В: preserve the existing privacy model unchanged. No new public/private defaults, visibility settings, block/follow semantics or broader access are authorized. Current own-profile auth, relationship-gated user search, owner/device file checks and room membership controls remain the baseline.
+- Findings: P0 0; P1 1 conditional functional scope gap (feed/posts only if approved for Beta 1.0); P2 6; P3 1. No confirmed P0/P1 security vulnerability was established in the statically reviewed profile/file paths. Dynamic security testing was NOT RUN.
+- Feed/posts are absent. Own-profile GET and locale update exist; general profile edit, other-user profile API, avatar/cover binding and social media lifecycle are absent. Generic file infrastructure exists.
+- Node/PostgreSQL/Flutter/Dart/Rust/Android/iOS tests and builds, dynamic BOLA/IDOR, production, load and device tests were NOT RUN. Existing test files were inventoried but not counted as PASS.
+- No product source, schema/migration, workflow, config or UI changed. WBS v1.1, baseline percentages, privacy policy and release scope remain unchanged. Feed Beta 1.0 vs Beta 2.0 remains an owner decision.
+- Draft PR #167 was closed as superseded after direct documentation-only publication; task branch retained. No implementation task was marked complete.
+
 ## 2026-11-24 — CTO Beta 1.0 security remediation roadmap recorded
 
 - Added authoritative staged plan: `development/roadmaps/2026-11-24-beta1-cto-security-remediation-roadmap.md`.
@@ -784,3 +795,19 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Confirmed current `main` already contains device-bound signed file downloads (same class of work as PR #86); do not duplicate. PR #42 is only a PostgreSQL workflow against old `inone-engine-poc-0.6.0` paths, not a current-engine transaction fix. PR #65 only hardens one error catch, not the global request boundary.
 - Reviewed mobile code-search results for legacy KeyPackage/to-device endpoint usage; no direct mobile references surfaced in the searched source paths. This is not yet a complete API compatibility proof; inspect Rust/Flutter transport adapters and runtime traces before retiring legacy API.
 - Expanded the Stage 0 report with the updated matrix and exact PR dispositions. No source changes, test runs, issue closures, merges, secret edits or repo setting changes.
+
+
+## 2026-11-25 — Beta 1.0 Stage 5 supply-chain hardening (Draft / NOT ACCEPTED)
+
+- Read the repository agent mandate, working rules, main-first integration policy and owner-approved WBS. Canonical live main SHA at branch creation: `74169a449de182ea734049e21d8424dfc4091c88`.
+- Stage 4 PR #154 remains separate Draft/unmerged. Its exact-SHA 15/15 result on `ee787deacb051cee981ef5c76038fd71e65cd305` is historical evidence only; Stage 5 does not depend on or include Stage 4 changes.
+- Initial stacked Stage 5 PR #157 was marked superseded in its description after policy review. It remains open Draft for traceability and must not be used for acceptance.
+- Created clean main-based branch `security/beta1-stage5-supply-chain-main-2026-11-25`; active Draft PR #159: https://github.com/vahe210991-cloud/InOne-chat/pull/159.
+- The report, session log and continuity records were subsequently updated in this branch; the exact current head must always be re-fetched from PR #159 before validating or handing off. Do not reuse an earlier SHA.
+- Ported only Stage 5-specific files. Compare against main: 20 commits ahead, 0 behind, 19 changed files. No Stage 4 migration/database changes were ported; main was not modified.
+- Implemented: all external Actions pinned to full commit SHAs across 10 workflows; Node and PostgreSQL OCI image indexes pinned by digest across Dockerfiles/Compose/CI; RustSec cargo-audit 0.23.0 job for all five committed Cargo.lock files with JSON artifacts; pinned Syft/SPDX source SBOM with SHA provenance sidecar; weekly Dependabot proposals; negative tests for existing production config guards; supply-chain audit and operations runbook.
+- Docker Hub official-image metadata and upstream GitHub action refs were consulted to resolve immutable digests/SHAs. One Android emulator action commit was unsigned in GitHub's verification response; its immutable SHA is pinned but no signature-verification claim is made.
+- Source review confirmed engine Compose is development-only and no production deployment manifest is present in this repository. Do not describe CI/dev PostgreSQL image pin as production deployment acceptance.
+- WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
+- Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
+- No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.

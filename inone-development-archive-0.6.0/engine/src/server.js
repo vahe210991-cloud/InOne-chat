@@ -23,6 +23,7 @@ import { MESSAGE_KINDS, effectiveCapabilities, hasCapability, normalizeCapabilit
 import { createFsObjectStore, createMemoryObjectStore } from './object-store.js';
 import { effectiveFlags, publicFlags, validateFlag } from './flags.js';
 import http from 'node:http';
+import { isIP } from 'node:net';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { readFileSync } from 'node:fs';
@@ -101,6 +102,28 @@ function normalizeDocumentMetadata(filename, mimeType, bytes) {
   return { filename: safeName, mimeType: type };
 }
 
+const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
+const SAFE_REQUEST_LOG_ROOTS = new Set([
+  'account', 'admin', 'appearance', 'assets', 'auth', 'backup', 'biometric',
+  'config', 'devices', 'email', 'flags', 'groups', 'healthz', 'invites',
+  'keys', 'login', 'logout', 'mls', 'objects', 'operator', 'org-requests',
+  'orgs', 'phone', 'profile', 'push', 'readyz', 'recovery', 'register',
+  'rooms', 'search', 'sendToDevice', 'stickers', 'sync', 'token', 'users',
+]);
+const SAFE_LOG_SECOND_SEGMENTS = {
+  account: new Set(['email', 'phone', 'providers', 'biometric']),
+  auth: new Set(['login', 'nonce', 'provider']),
+  token: new Set(['refresh']),
+  users: new Set(['search']),
+};
+function safeRequestLogPath(pathname) {
+  const parts = String(pathname || '').split('/').filter(Boolean);
+  const first = parts[0] || '';
+  if (!SAFE_REQUEST_LOG_ROOTS.has(first)) return '/__other__';
+  if (parts.length > 1 && SAFE_LOG_SECOND_SEGMENTS[first]?.has(parts[1])) return `/${first}/${parts[1]}`;
+  return `/${first}`;
+}
+
 function contentDispositionAttachment(filename) {
   const fallback = filename.replace(/[^\x20-\x7e]/g, '_').replace(/[\\\";]/g, '_');
   const encoded = encodeURIComponent(filename).replace(/[!'()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
@@ -168,7 +191,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, trustProxy = false, sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '' } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '' } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -187,10 +210,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
     }
     return { allowed, retryAt };
   };
-  // Адрес источника. За обратным прокси берём адрес из X-Forwarded-For, только если сервер за прокси (D7).
+  // X-Forwarded-For доверяется только от непосредственного peer из явного allowlist.
+  // Цепочка обходится справа налево: первый недоверенный адрес считается клиентом.
+  const trustedProxySet = new Set(trustedProxyIps.map(normalizeProxyIp).filter((ip) => isIP(ip) !== 0));
   const clientIp = (req) => {
-    const forwarded = trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
-    return forwarded || req.socket.remoteAddress || 'unknown';
+    const remote = normalizeProxyIp(req.socket.remoteAddress || 'unknown');
+    if (!trustProxy || !trustedProxySet.has(remote)) return remote;
+    const raw = req.headers['x-forwarded-for'];
+    if (typeof raw !== 'string' || raw.length > 2048) return remote;
+    const chain = raw.split(',').map(normalizeProxyIp);
+    if (!chain.length || chain.some((ip) => isIP(ip) === 0)) return remote;
+    let candidate = remote;
+    for (let i = chain.length - 1; i >= 0 && trustedProxySet.has(candidate); i -= 1) candidate = chain[i];
+    return candidate;
   };
   if (!pinPepper || pinPepper.length < 32) {
     // Без перца сервер не запускается: иначе PIN легко перебрать после утечки базы.
@@ -700,20 +732,24 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
     
   const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
-    const pathOnly = req.url.split('?')[0];
-    if (logger) res.on('finish', () => logger.info('request', { method: req.method, path: pathOnly, status: res.statusCode, ms: Date.now() - startedAt }));
-    if (req.method === 'GET' && pathOnly === '/healthz') return send(res, 200, { status: 'ok' });
-    if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(pathOnly) && (await currentFlags())['maintenance.enabled']) return send(res, 503, { error: 'maintenance', code: 'maintenance' });
-    if (pathOnly.startsWith('/objects/')) return handleObjectRequest(req, res);
-    if (req.method === 'GET' && pathOnly === '/readyz') {
-      try {
-        await storage.ping();
-        return send(res, 200, { status: 'ready' });
-      } catch {
-        return send(res, 503, { status: 'not ready' });
-      }
-    }
+    const pathOnly = String(req.url || '/').split('?')[0];
+    const logPath = safeRequestLogPath(pathOnly);
+    if (logger) res.on('finish', () => logger.info('request', {
+      method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'].includes(req.method) ? req.method : 'OTHER',
+      path: logPath, status: res.statusCode, ms: Date.now() - startedAt,
+    }));
     try {
+      if (req.method === 'GET' && pathOnly === '/healthz') return send(res, 200, { status: 'ok' });
+      if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(pathOnly) && (await currentFlags())['maintenance.enabled']) return send(res, 503, { error: 'maintenance', code: 'maintenance' });
+      if (pathOnly.startsWith('/objects/')) return handleObjectRequest(req, res);
+      if (req.method === 'GET' && pathOnly === '/readyz') {
+        try {
+          await storage.ping();
+          return send(res, 200, { status: 'ready' });
+        } catch {
+          return send(res, 503, { status: 'not ready' });
+        }
+      }
       const chunks = [];
       let received = 0;
       const isOrganizationDocumentUpload =
@@ -729,11 +765,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       }
       const raw = Buffer.concat(chunks).toString('utf8');
       // Тела сообщений (комнаты и личные) в журнал не пишутся: иначе удалённое осталось бы на сервере.
-      const carriesMessage = /^\/(sendToDevice\/|rooms\/[^/]+\/(events|assets)|mls\/)/.test(req.url);
+      const carriesMessage = /^\/(sendToDevice\/|rooms\/[^/]+\/(events|assets)|mls\/)/.test(pathOnly);
       // Журнал в памяти ограничен: без этого он рос бы с каждым запросом.
       if (wireLog.length >= wireLogLimit) wireLog.splice(0, wireLog.length - wireLogLimit + 1);
-      const carriesDocument = /^\/org-requests\/[^/]+\/documents/.test(req.url);
-      wireLog.push(`${req.method} ${req.url} ${carriesMessage ? '[тело сообщения не записывается]' : carriesDocument ? '[тело документа не записывается]' : raw.replace(/"(password|newPassword|code|pin|currentPin|newPin|pollSecret|token|refreshToken|codeword|recoveryCode|email|phone)":"[^"]*"/g, '"$1":"***"')}`);
+      const carriesDocument = /^\/org-requests\/[^/]+\/documents/.test(pathOnly);
+      wireLog.push(`${req.method} ${logPath} ${carriesMessage ? '[тело сообщения не записывается]' : carriesDocument ? '[тело документа не записывается]' : '[тело запроса не записывается]'}`);
 
       let body = {};
       const isForm = String(req.headers['content-type'] || '').includes('application/x-www-form-urlencoded');
@@ -777,7 +813,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         const nonce = typeof body.nonce === 'string' ? body.nonce : '';
         const spent = nonce === '' ? null : await storage.consumeAuthToken('nonce', authTokenHash('nonce', nonce), now());
         if (!spent) return send(res, 401, { error: 'nonce invalid or already used' });
-        const checked = await verifyProviderToken(provider, body.idToken, nonce);
+        let checked;
+        try {
+          checked = await verifyProviderToken(provider, body.idToken, nonce);
+        } catch {
+          return send(res, 503, { error: 'identity provider verification is temporarily unavailable' });
+        }
         if (!checked.ok) return send(res, checked.reason === 'unverified-email' ? 403 : 401, { error: `provider token rejected: ${checked.reason}` });
         const linked = await storage.providerLinkFind(provider, checked.identity.sub);
         if (linked) {
@@ -1548,10 +1589,14 @@ if (req.method === 'POST' && orgMembersRoute) {
   const role = typeof body.role === 'string' ? body.role : 'member';
   if (!['owner', 'admin', 'member'].includes(role)) return send(res, 400, { error: 'role must be owner, admin or member' });
   if (myRole === 'admin' && role !== 'member') return send(res, 403, { error: 'admins add only members', code: 'org_role_required' });
-  if (!(await storage.hasAccount(userId))) return send(res, 404, { error: 'unknown user' });
-  if (await storage.orgRoleOf(orgId, userId)) return send(res, 409, { error: 'already a member' });
-  await storage.addOrgMember(orgId, userId, role, now());
-  await storage.logAdminAction({ orgId, actor: d.userId, action: 'member_add', target: userId, detail: role, at: now() });
+  const added = await storage.addOrgMemberAtomic({ orgId, actor: d.userId, target: userId, role, at: now() });
+  if (!added.ok) {
+    if (added.reason === 'not_found' || added.reason === 'unknown_user') return send(res, 404, { error: 'unknown user or organization' });
+    if (added.reason === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+    if (added.reason === 'already_member') return send(res, 409, { error: 'already a member' });
+    if (added.reason === 'forbidden') return send(res, 403, { error: 'org role required to add this member', code: 'org_role_required' });
+    throw new Error('organization member addition failed');
+  }
   return send(res, 200, { userId, role });
 }
 if (req.method === 'POST' && orgRoleRoute) {
@@ -1562,11 +1607,13 @@ if (req.method === 'POST' && orgRoleRoute) {
   if ((await storage.orgRoleOf(orgId, d.userId)) !== 'owner') return send(res, 403, { error: 'only owners change roles', code: 'org_role_required' });
   const role = body.role;
   if (!['owner', 'admin', 'member'].includes(role)) return send(res, 400, { error: 'role must be owner, admin or member' });
-  const current = await storage.orgRoleOf(orgId, userId);
-  if (!current) return send(res, 404, { error: 'not found' });
-  if (current === 'owner' && role !== 'owner' && (await storage.countOrgOwners(orgId)) <= 1) return send(res, 409, { error: 'the last owner cannot be demoted', code: 'last_owner' });
-  await storage.setOrgMemberRole(orgId, userId, role);
-  await storage.logAdminAction({ orgId, actor: d.userId, action: 'role_change', target: userId, detail: current + '->' + role, at: now() });
+  const changed = await storage.changeOrgMemberRoleAtomic({ orgId, actor: d.userId, target: userId, role, at: now() });
+  if (!changed.ok) {
+    if (changed.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (changed.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be demoted', code: 'last_owner' });
+    if (changed.reason === 'forbidden') return send(res, 403, { error: 'only owners change roles', code: 'org_role_required' });
+    throw new Error('organization role change failed');
+  }
   return send(res, 200, { userId, role });
 }
 if (req.method === 'DELETE' && orgMemberRoute) {
@@ -1575,26 +1622,27 @@ if (req.method === 'DELETE' && orgMemberRoute) {
   const orgId = decodeURIComponent(orgMemberRoute[1]);
   const userId = decodeURIComponent(orgMemberRoute[2]);
   if (userId === d.userId) return send(res, 400, { error: 'use leave to leave the organization' });
-  const myRole = await storage.orgRoleOf(orgId, d.userId);
-  const targetRole = await storage.orgRoleOf(orgId, userId);
-  if (!targetRole) return send(res, 404, { error: 'not found' });
-  if (myRole !== 'owner' && !(myRole === 'admin' && targetRole === 'member')) return send(res, 403, { error: 'org role required to remove this member', code: 'org_role_required' });
-  if (targetRole === 'owner' && (await storage.countOrgOwners(orgId)) <= 1) return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
-  if ((await storage.countOwnedRoomsInOrg(orgId, userId)) > 0) return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
-  await storage.removeOrgMember(orgId, userId);
-  await storage.logAdminAction({ orgId, actor: d.userId, action: 'member_remove', target: userId, detail: targetRole, at: now() });
+  const removed = await storage.removeOrgMemberAtomic({ orgId, actor: d.userId, target: userId, action: 'member_remove', at: now() });
+  if (!removed.ok) {
+    if (removed.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (removed.reason === 'forbidden') return send(res, 403, { error: 'org role required to remove this member', code: 'org_role_required' });
+    if (removed.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
+    if (removed.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
+    throw new Error('organization member removal failed');
+  }
   return send(res, 200, { removed: true });
 }
 if (req.method === 'POST' && orgLeaveRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const orgId = decodeURIComponent(orgLeaveRoute[1]);
-  const myRole = await storage.orgRoleOf(orgId, d.userId);
-  if (!myRole) return send(res, 404, { error: 'not found' });
-  if (myRole === 'owner' && (await storage.countOrgOwners(orgId)) <= 1) return send(res, 409, { error: 'the last owner cannot leave', code: 'last_owner' });
-  if ((await storage.countOwnedRoomsInOrg(orgId, d.userId)) > 0) return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
-  await storage.removeOrgMember(orgId, d.userId);
-  await storage.logAdminAction({ orgId, actor: d.userId, action: 'member_leave', target: d.userId, detail: myRole, at: now() });
+  const left = await storage.removeOrgMemberAtomic({ orgId, actor: d.userId, target: d.userId, action: 'member_leave', at: now() });
+  if (!left.ok) {
+    if (left.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (left.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot leave', code: 'last_owner' });
+    if (left.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
+    throw new Error('organization leave failed');
+  }
   return send(res, 200, { left: true });
 }
 // Настройки организации (шаг 5.5): меняют владелец и администратор; каждое изменение пишется в журнал.
@@ -1624,8 +1672,13 @@ if (req.method === 'POST' && orgSettingsRoute) {
   if (field === 'maxGroupMembers' && value !== null && (!Number.isInteger(value) || value < 2 || value > globalMax)) return send(res, 400, { error: `maxGroupMembers must be 2..${globalMax} or null` });
   if (field === 'channelsEnabled' && typeof value !== 'boolean') return send(res, 400, { error: 'channelsEnabled must be true or false' });
   if (field === 'fileQuotaBytes' && value !== null && (!Number.isInteger(value) || value < 1)) return send(res, 400, { error: 'fileQuotaBytes must be a positive integer or null' });
-  await storage.setOrgSetting({ orgId, field, value, actor: d.userId, at: now() });
-  await storage.logAdminAction({ orgId, actor: d.userId, action: 'setting_change', target: field, detail: JSON.stringify(value), at: now() });
+  const changed = await storage.setOrgSettingAtomic({ orgId, field, value, actor: d.userId, at: now() });
+  if (!changed.ok) {
+    if (changed.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (changed.reason === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+    if (changed.reason === 'forbidden') return send(res, 403, { error: 'only owners and admins change settings', code: 'org_role_required' });
+    throw new Error('organization setting update failed');
+  }
   return send(res, 200, { settings: await storage.orgSettings(orgId) });
 }
 if (req.method === 'GET' && orgSettingsLogRoute) {
@@ -2272,7 +2325,8 @@ if (req.method === 'POST' && p === '/login') {
         const target = typeof body?.userId === 'string' ? body.userId : '';
         if (!target || target === r.owner) return send(res, 400, { error: 'userId of another member is required' });
         if (!r.members.includes(target)) return send(res, 400, { error: 'new owner must be a member of the group' });
-        await storage.transferRoomOwner(roomId, target);
+        const transferred = await storage.transferRoomOwner(roomId, target);
+        if (!transferred) return send(res, 409, { error: 'new owner is no longer a room member', code: 'owner_transfer_conflict' });
         await markRoomChanged(roomId, r.members);
         return send(res, 200, { owner: target });
       }
@@ -3203,8 +3257,13 @@ if (req.method === 'POST' && p === '/login') {
 
       return send(res, 404, { error: 'not found' });
     } catch (e) {
-      if (e.code === 'MAIL_UNAVAILABLE' || e.code === 'EMAIL_QUEUE_UNAVAILABLE') return send(res, 503, { error: 'email delivery is temporarily unavailable, try later' });
       const errorCode = typeof e?.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(e.code) ? e.code : 'INTERNAL';
+      if (res.headersSent || res.destroyed) {
+        logger?.error('request failed after response started', { errorCode });
+        if (!res.destroyed) res.destroy();
+        return;
+      }
+      if (e.code === 'MAIL_UNAVAILABLE' || e.code === 'EMAIL_QUEUE_UNAVAILABLE') return send(res, 503, { error: 'email delivery is temporarily unavailable, try later' });
       logger?.error('request failed', { errorCode });
       return send(res, 500, { error: 'internal server error' });
     }

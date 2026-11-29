@@ -66,6 +66,12 @@ This is a handover area, not a substitute for source code. Work in Git branches 
 
 Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implementation task. The owner approved WBS v1.1 on 2026-11-09: Beta 1.0 = 42% implementation / 31% verification; Beta 2.0 = 2% / 0%. Weights, release boundaries and baseline are fixed unless the owner explicitly approves a versioned change. Every report and implementation task must map to this WBS. The root [AGENTS.md](../AGENTS.md) and Copilot instructions require it.
 
+## Current product work — FEED / PROFILE audit (2026-11-26)
+
+- [FEED / PROFILE Beta 1.0 implementation plan](FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md) — source audit, findings, task register, dependencies and acceptance criteria. Owner-approved privacy variant В: preserve existing privacy behavior without introducing new visibility rules.
+- [FEED / PROFILE audit report](reports/2026-11-26-feed-profile-beta1-audit.md) — exact source/publication SHAs, priorities, verification limits and next actions.
+- Feed Beta 1.0 scope remains an owner decision; WBS v1.1 is unchanged. Do not treat the presence of the plan as implementation or test acceptance.
+
 ## Current product work — Beta 1.0 / A2 FRB reconciliation
 
 - [A2 FRB reconciliation audit — 2026-11-19](reports/2026-11-19-A2-frb-reconciliation-audit.md). Initial source inventory is complete; generated-binding verification and the full platform matrix remain pending.
@@ -74,3 +80,11 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 
 - [Full Beta 1.0 / 2.0 audit](reports/2026-11-09-0935-full-beta-audit.md)
 - [UI source import and integration stage](reports/2026-11-09-1015-ui-integration-start.md)
+
+
+## CTO Beta 1.0 security remediation — Stage 5
+
+- Active Draft PR: [#159 — supply-chain and production hardening](https://github.com/vahe210991-cloud/InOne-chat/pull/159), based directly on main.
+- Audit: [Stage 5 supply-chain audit](reports/2026-11-25-beta1-stage5-supply-chain-audit.md).
+- Operations: [Beta 1.0 production operations runbook](runbooks/beta1-production-operations-runbook.md).
+- Current status: NOT ACCEPTED pending exact-head CI, RustSec advisory triage, SBOM review and production-platform evidence. WBS v1.1 baseline unchanged.

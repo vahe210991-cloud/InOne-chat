@@ -1,3 +1,18 @@
+# Latest source-of-truth addendum — 2026-11-26
+
+Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
+
+- FEED/PROFILE source audit snapshot: `216c6d9ea4e825182d3fc94b7aa6d9841e0ad250`.
+- Source revalidation: main `920e2a2ecef244c925061348eb68c8b09fe63922`; two intervening commits were development-rule documentation only, with no FEED/PROFILE product-source changes.
+- Plan initial publication commit: `8260beb7070d959dce17ee423e2768dbea4399c9`; follow-up publication-record correction: `9166a82448d2e06847e7212982aeecaf0acb9f19`; current plan blob: `08b1f984a3ded0543d5c20670c9b4e1d5d6e07ab`.
+- Audit report: [2026-11-26 FEED / PROFILE audit](../../development/reports/2026-11-26-feed-profile-beta1-audit.md).
+- Implementation plan: [FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md](../../development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md).
+- Owner-approved privacy variant В: preserve existing privacy behavior unchanged; no new public/private, visibility, block/follow semantics or expanded access.
+- Feed Beta 1.0 scope remains unresolved against WBS v1.1. Do not change the baseline without explicit owner approval.
+- No product source, API, schema/migration, workflow, configuration or Flutter UI was changed by this audit. Runtime and dynamic security tests were NOT RUN.
+
+---
+
 # InOne — current source of truth (2026-11-23)
 
 **Current `main` SHA:** `2430b0365ab71c60b0926b27854d17a9090e1fba`  
@@ -209,3 +224,17 @@ The owner has approved a two-application product structure:
 This is an authoritative product-boundary decision. Requirements, screen inventories, navigation, UX, and release scopes must identify which application owns each capability. Do not design the two products as one combined app/navigation.
 
 The product split does not automatically imply separate or shared identity services, databases, backends, repositories, infrastructure, or UI foundations. Those remain governed by existing approved decisions or require separate ADRs. Existing InOne Beta 1.0 screens and implementation must be audited and classified before any migration or code change. See [owner decisions](DECISIONS.md#7-product-split-inone-and-inone-business--2026-11-13).
+
+
+## Beta 1.0 Stage 5 supply-chain evidence — 2026-11-25
+
+- Active candidate PR: [#159](https://github.com/vahe210991-cloud/InOne-chat/pull/159), branch `security/beta1-stage5-supply-chain-main-2026-11-25`, based on `main` SHA `74169a449de182ea734049e21d8424dfc4091c88`.
+- Audit: [2026-11-25 Stage 5 supply-chain audit](../../development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md).
+- Operations: [Beta 1.0 production operations runbook](../../development/runbooks/beta1-production-operations-runbook.md).
+- Dependabot: `.github/dependabot.yml`; weekly reviewed update PRs only.
+- RustSec: `.github/workflows/validate-published-p0.yml`, job `rust-advisory-audit`; all five committed Cargo.lock files and JSON artifacts.
+- SBOM: same workflow, job `source-sbom`; SPDX JSON plus source SHA/checksum sidecar. CI evidence only, not release attestation.
+- Action pins: all external `uses:` references in the 10 inspected workflows are immutable 40-character SHAs; inventory and provenance notes are in the audit report.
+- Image pins: canonical/archived engine Dockerfiles, Compose and CI service image digests are recorded in the audit report. Production deployment manifest is not present.
+- Superseded historical PR: #157 (stacked Stage 5 branch); do not use for acceptance. Stage 4 PR #154 remains separate Draft/unmerged.
+- Status: Stage 5 NOT ACCEPTED until exact-head Actions and advisory/SBOM review complete.
