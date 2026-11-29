@@ -108,3 +108,10 @@ A physically offline device cannot receive a remote wipe command at the instant 
 5. Gate startup/resume and offline local-room fallback on pending purge processing and fresh server authorization.
 6. Add integration/regression tests and Android/iOS runtime acceptance.
 7. Only then remove the production blocker from the organization leave/member-removal UI and mark the PR ready.
+
+## Progress — 2026-11-29
+
+- Extended the authenticated `GET /rooms/mine` response with authoritative `orgId` for each room; updated PostgreSQL and in-memory stores, the server response, the Flutter room DTO and source regressions. This gives the client a trusted organization-to-room mapping instead of guessing from local state.
+- Removed the Flutter fallback that reconstructed the chat list from local SQLCipher room IDs after a server transport outage. The app now fails closed when it cannot confirm the current server-authorized room list. This is an immediate guardrail, not a replacement for the durable multi-device purge.
+- Added this policy and acceptance contract to the current Draft PR #207. The PR must remain Draft and must not merge until the complete erasure flow is implemented and verified.
+- Not yet implemented: organization room enumeration contract, voluntary MLS self-leave Commit, all-room removal orchestration, durable per-device purge tombstones/ACKs, organization-scoped SQLCipher isolation/key destruction, attachment/document/cache purge, and startup/resume purge gating.
