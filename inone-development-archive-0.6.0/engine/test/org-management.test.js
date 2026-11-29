@@ -247,3 +247,38 @@ test('durable purge ledger waits for MLS gate, delivers only to assigned device,
     await s.stop();
   }
 });
+test('передача владения комнатой блокируется, если новый владелец уже проходит purge организации', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-owner-transfer:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+
+    const removal = await call(
+      s.base,
+      'DELETE',
+      `/orgs/${ORG}/members/${enc(CAROL)}`,
+      s.anna.token,
+    );
+    assert.equal(removal.status, 202);
+    assert.equal(removal.json.state, 'awaiting_mls');
+
+    const transfer = await call(
+      s.base,
+      'POST',
+      `/rooms/${enc(room)}/owner`,
+      s.anna.token,
+      { userId: CAROL },
+    );
+    assert.equal(transfer.status, 409);
+    assert.equal(transfer.json.code, 'purge_in_progress');
+    const persisted = await s.store.getRoom(room);
+    assert.equal(persisted.owner, ANNA, 'purge target must not acquire room ownership');
+  } finally {
+    await s.stop();
+  }
+});

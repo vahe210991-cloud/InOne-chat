@@ -1064,12 +1064,17 @@ export function createMemoryStore({ pinPepper }) {
     },
     transferRoomOwner(roomId, newOwner) {
       const r = rooms.get(roomId);
-      if (!r || !r.members.has(newOwner)) return false;
+      if (!r || !r.members.has(newOwner)) return { ok: false, reason: 'not_member' };
+      const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === newOwner &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (pendingPurge) return { ok: false, reason: 'purge_in_progress' };
       const previous = r.owner;
       r.owner = newOwner;
       r.admins.delete(newOwner);
       r.admins.delete(previous);
-      return true;
+      return { ok: true };
     },
     channelNameTaken(name, exceptRoomId) {
       const key = channelNameKey(name);

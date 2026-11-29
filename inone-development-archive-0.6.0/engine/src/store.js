@@ -1637,21 +1637,44 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     },
 
     async transferRoomOwner(roomId, newOwner) {
-      await inTransaction(async (c) => {
-        const { rows: roomOrg } = await c.query('SELECT org_id FROM rooms WHERE room_id = $1', [roomId]);
-        if (!roomOrg[0]) return;
-        await c.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR SHARE', [roomOrg[0].org_id]);
-        const { rows } = await c.query('SELECT owner FROM rooms WHERE room_id = $1 FOR UPDATE', [roomId]);
-        if (rows.length === 0) return false;
+      return inTransaction(async (c) => {
+        const { rows: roomOrg } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1',
+          [roomId],
+        );
+        if (!roomOrg[0]) return { ok: false, reason: 'not_found' };
+        const orgId = roomOrg[0].org_id;
+        // Serialize ownership transfer with purge creation. Purge creation locks
+        // the organization row before checking room ownership; use the same order
+        // so a concurrent transfer cannot make a purging member a room owner.
+        if (orgId) {
+          await c.query(
+            'SELECT org_id FROM organizations WHERE org_id = $1 FOR SHARE',
+            [orgId],
+          );
+          const { rows: pendingPurge } = await c.query(
+            "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+            [orgId, newOwner],
+          );
+          if (pendingPurge.length) return { ok: false, reason: 'purge_in_progress' };
+        }
+        const { rows } = await c.query(
+          'SELECT owner FROM rooms WHERE room_id = $1 FOR UPDATE',
+          [roomId],
+        );
+        if (rows.length === 0) return { ok: false, reason: 'not_found' };
         const { rows: membership } = await c.query(
           'SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 FOR SHARE',
           [roomId, newOwner],
         );
-        if (!membership.length) return false;
+        if (!membership.length) return { ok: false, reason: 'not_member' };
         const previous = rows[0].owner;
         await c.query('UPDATE rooms SET owner = $2 WHERE room_id = $1', [roomId, newOwner]);
-        await c.query('UPDATE room_members SET is_admin = FALSE WHERE room_id = $1 AND user_id IN ($2, $3)', [roomId, newOwner, previous]);
-        return true;
+        await c.query(
+          'UPDATE room_members SET is_admin = FALSE WHERE room_id = $1 AND user_id IN ($2, $3)',
+          [roomId, newOwner, previous],
+        );
+        return { ok: true };
       });
     },
     async channelNameTaken(name, exceptRoomId) {
