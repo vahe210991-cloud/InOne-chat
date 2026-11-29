@@ -1169,7 +1169,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _loadMlsRooms() async {
+  Future<void> _loadMlsRooms({bool synchronize = true, bool allowLocalFallback = true}) async {
     if (mounted) {
       setState(() {
         _messagesLoading = true;
@@ -1180,7 +1180,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       // The authenticated room directory is a backend read and remains
       // available even while native MLS is opt-in/disabled. Only message
       // content, sync and outbox operations require the native Engine B session.
-      if (_session.hasNativeMlsSession) {
+      if (_session.hasNativeMlsSession && synchronize) {
         try {
           await _session.syncMlsMessages();
         } catch (error) {
@@ -1200,6 +1200,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         // Local SQLCipher room recovery is permitted only when a native
         // Engine B session is present, and only for transport outages.
         if (!_session.hasNativeMlsSession ||
+            !allowLocalFallback ||
             (error is ApiException &&
                 error.code != 'network_unavailable' &&
                 error.code != 'request_timeout')) {
@@ -2745,7 +2746,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void> _leaveOrganization() async {
     final organization = _selectedOrganization;
     if (organization == null) return;
-    await _repositories.leaveOrganization(organization.orgId);
+    try {
+      await _repositories.leaveOrganization(organization.orgId);
+    } catch (error) {
+      if (error is ApiException && error.statusCode == 401) {
+        await _handleUnauthorizedSession(
+          _documentOwnerId ?? _session.userId ?? _profile?.userId,
+        );
+      }
+      rethrow;
+    }
     if (!mounted) return;
     setState(() {
       _organizations = List<InOneOrganization>.unmodifiable(
@@ -2754,8 +2764,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _selectedOrganization = null;
       _organizationMemberCount = null;
       _organizationMembers = const [];
+      _activeMlsRoomId = null;
+      _activeMlsRoomName = '';
+      _activeMlsThread = const [];
+      _mlsChats = const [];
+      _messagesLoading = false;
+      _messagesError = null;
       _screen = 'organizations';
     });
+    // Refresh only the server-authorized room directory. Do not sync or flush
+    // pending MLS messages after server-side organization access is removed.
+    await _loadMlsRooms(synchronize: false, allowLocalFallback: false);
     _notice('Вы вышли из организации. Серверный доступ к её комнатам отключён; локальная история не удалена.');
   }
 
