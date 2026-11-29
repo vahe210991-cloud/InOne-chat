@@ -1,6 +1,6 @@
 import '../data/inone_organization.dart';
 import '../data/inone_repositories.dart';
-import '../mls/mls_session_bridge.dart';
+import '../session/inone_session.dart';
 
 /// Drives initiator-owned organization purge operations through durable MLS
 /// membership Commits and asks the server to verify the complete room snapshot.
@@ -10,12 +10,12 @@ import '../mls/mls_session_bridge.dart';
 class InOneOrganizationPurgeCoordinator {
   InOneOrganizationPurgeCoordinator({
     required InOneRepositories repositories,
-    required MlsSessionBridge mls,
+    required InOneSession session,
   })  : _repositories = repositories,
-        _mls = mls;
+        _session = session;
 
   final InOneRepositories _repositories;
-  final MlsSessionBridge _mls;
+  final InOneSession _session;
   bool _running = false;
 
   Future<List<InOneOrganizationPurgeOperation>> processInitiated({
@@ -48,7 +48,7 @@ class InOneOrganizationPurgeCoordinator {
         }
 
         for (final roomId in operation.roomIds) {
-          final members = await _mls.membersOf(roomId);
+          final members = await _session.mlsMembersOf(roomId);
           final targetPrefix = '$targetUserId/';
           final targetPresent = members.any((identity) =>
               identity.startsWith(targetPrefix));
@@ -57,7 +57,7 @@ class InOneOrganizationPurgeCoordinator {
             // after the server accepted the Commit before a previous process died.
             continue;
           }
-          await _mls.removeMember(roomId, targetUserId);
+          await _session.removeMlsMember(roomId, targetUserId);
         }
 
         final result = await _repositories.confirmOrganizationPurgeMls(
