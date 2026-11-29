@@ -39,6 +39,8 @@ test('список комнат: свои комнаты с ролью; чужи
     assert.equal(byId[ROOM_A].role, 'owner', 'созданная комната: владелец');
     assert.equal(byId[ROOM_B].role, 'member', 'комната, куда добавили: участник');
     assert.equal(byId[ROOM_A].kind, 'group');
+    assert.equal(byId[ROOM_A].orgId, 'org-default');
+    assert.equal(byId[ROOM_B].orgId, 'org-default');
     const boris = await s.boris.raw('GET', '/rooms/mine');
     assert.deepEqual(boris.rooms.map((r) => r.roomId), [ROOM_B], 'у Бориса только его комната');
     const carol = await s.carol.raw('GET', '/rooms/mine');
