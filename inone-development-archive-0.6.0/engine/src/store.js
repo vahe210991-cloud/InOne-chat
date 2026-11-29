@@ -647,6 +647,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     },
     async createOrgPurgeOperation({ orgId, actor, target, action, operationId, at }) {
       return inTransaction(async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`org-purge:${orgId}:${target}`]);
         const { rows: orgRows } = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [orgId]);
         if (!orgRows[0]) return { ok: false, reason: 'not_found' };
         const { rows: members } = await client.query(
