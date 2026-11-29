@@ -24,7 +24,7 @@ void main() {
     );
 
     expect(find.text('Alpha Studio'), findsOneWidget);
-    expect(find.textContaining('server-side access'), findsOneWidget);
+    expect(find.textContaining('erase all local data'), findsOneWidget);
     expect(calls, 0);
     await tester.tap(find.text('Leave organization').last);
     await tester.pumpAndSettle();
