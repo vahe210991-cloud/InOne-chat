@@ -2756,7 +2756,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _organizationMembers = const [];
       _screen = 'organizations';
     });
-    _notice('Вы вышли из организации. Доступ к её комнатам отозван.');
+    _notice('Вы вышли из организации. Серверный доступ к её комнатам отключён; локальная история не удалена.');
   }
 
   Future<void> _showDeviceManagement() async {
