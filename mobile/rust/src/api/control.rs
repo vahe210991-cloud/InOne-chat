@@ -24,17 +24,24 @@ struct ControlIdentityReservation {
 impl Drop for ControlIdentityReservation {
     fn drop(&mut self) {
         let active = ACTIVE_CONTROL_IDENTITIES.get_or_init(|| Mutex::new(HashSet::new()));
-        active.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&self.identity);
+        active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&self.identity);
     }
 }
 
 fn reserve_control_identity(identity: &str) -> Result<ControlIdentityReservation, String> {
     let active = ACTIVE_CONTROL_IDENTITIES.get_or_init(|| Mutex::new(HashSet::new()));
-    let mut active = active.lock().map_err(|error| format!("control identity reservation lock: {error}"))?;
+    let mut active = active
+        .lock()
+        .map_err(|error| format!("control identity reservation lock: {error}"))?;
     if !active.insert(identity.to_string()) {
         return Err("account control store is already open for this user/device".to_string());
     }
-    Ok(ControlIdentityReservation { identity: identity.to_string() })
+    Ok(ControlIdentityReservation {
+        identity: identity.to_string(),
+    })
 }
 
 fn validated_control_identity(user_id: &str, device_id: &str) -> Result<String, String> {
@@ -58,14 +65,18 @@ fn normalized_control_directory(directory: &str) -> Result<PathBuf, String> {
     if !path.is_absolute() {
         return Err("control database directory must be an absolute app-private path".to_string());
     }
-    std::fs::create_dir_all(path).map_err(|error| format!("create control database directory: {error}"))?;
-    let root = std::fs::canonicalize(path).map_err(|error| format!("canonicalize control database directory: {error}"))?;
+    std::fs::create_dir_all(path)
+        .map_err(|error| format!("create control database directory: {error}"))?;
+    let root = std::fs::canonicalize(path)
+        .map_err(|error| format!("canonicalize control database directory: {error}"))?;
     if !root.is_dir() {
         return Err("control database root is not a directory".to_string());
     }
     let control = root.join("control");
-    std::fs::create_dir_all(&control).map_err(|error| format!("create isolated control directory: {error}"))?;
-    let canonical_control = std::fs::canonicalize(&control).map_err(|error| format!("canonicalize isolated control directory: {error}"))?;
+    std::fs::create_dir_all(&control)
+        .map_err(|error| format!("create isolated control directory: {error}"))?;
+    let canonical_control = std::fs::canonicalize(&control)
+        .map_err(|error| format!("canonicalize isolated control directory: {error}"))?;
     if !canonical_control.starts_with(&root) || !canonical_control.is_dir() {
         return Err("isolated control directory escaped the app-private root".to_string());
     }
@@ -76,21 +87,32 @@ fn control_database_path(directory: &Path, storage_id: &str) -> PathBuf {
     directory.join(format!("control-{storage_id}.sqlcipher"))
 }
 
-fn open_control_database(path: &Path, mut key: [u8; 32], initialize: bool) -> Result<Connection, String> {
+fn open_control_database(
+    path: &Path,
+    mut key: [u8; 32],
+    initialize: bool,
+) -> Result<Connection, String> {
     let existed = path.exists();
     if initialize == existed {
-        return Err("control database initialization state does not match the filesystem".to_string());
+        return Err(
+            "control database initialization state does not match the filesystem".to_string(),
+        );
     }
-    let connection = Connection::open(path).map_err(|error| format!("open account control SQLCipher database: {error}"))?;
+    let connection = Connection::open(path)
+        .map_err(|error| format!("open account control SQLCipher database: {error}"))?;
     let key_hex = Zeroizing::new(hex(&key));
     key.zeroize();
-    let mut pragma_key = format!("x'{key_hex}'");
+    let mut pragma_key = format!("x'{}'", key_hex.as_str());
     let key_result = connection.pragma_update(None, "key", &pragma_key);
     pragma_key.zeroize();
     key_result.map_err(|error| format!("unlock account control SQLCipher database: {error}"))?;
-    connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))
+    connection
+        .query_row("SELECT count(*) FROM sqlite_master", [], |row| {
+            row.get::<_, i64>(0)
+        })
         .map_err(|error| format!("verify account control SQLCipher database key: {error}"))?;
-    connection.busy_timeout(std::time::Duration::from_secs(5))
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|error| format!("set control database busy timeout: {error}"))?;
 
     if initialize {
@@ -127,20 +149,29 @@ fn open_control_database(path: &Path, mut key: [u8; 32], initialize: bool) -> Re
             [], |row| row.get(0),
         ).map_err(|error| format!("verify account control tables: {error}"))?;
         if required_tables != 3 {
-            return Err("account control database is incomplete; refusing schema reconstruction".to_string());
+            return Err(
+                "account control database is incomplete; refusing schema reconstruction"
+                    .to_string(),
+            );
         }
-        let version: String = connection.query_row(
-            "SELECT value FROM control_meta WHERE key = 'schema_version'", [], |row| row.get(0),
-        ).map_err(|error| format!("read account control schema version: {error}"))?;
+        let version: String = connection
+            .query_row(
+                "SELECT value FROM control_meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("read account control schema version: {error}"))?;
         if version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
-        connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;
              PRAGMA secure_delete = ON;
              PRAGMA foreign_keys = ON;",
-        ).map_err(|error| format!("configure account control database: {error}"))?;
+            )
+            .map_err(|error| format!("configure account control database: {error}"))?;
     }
     Ok(connection)
 }
@@ -158,32 +189,58 @@ fn parse_pending_operations(source: &str) -> Result<Vec<PendingPurge>, String> {
     if source.len() > MAX_PENDING_PAYLOAD_BYTES {
         return Err("pending organization purge payload exceeds the size limit".to_string());
     }
-    let value: Value = serde_json::from_str(source).map_err(|_| "pending organization purge payload is not valid JSON".to_string())?;
-    let operations = value.as_array().ok_or_else(|| "pending organization purge payload must be an array".to_string())?;
+    let value: Value = serde_json::from_str(source)
+        .map_err(|_| "pending organization purge payload is not valid JSON".to_string())?;
+    let operations = value
+        .as_array()
+        .ok_or_else(|| "pending organization purge payload must be an array".to_string())?;
     if operations.len() > MAX_PENDING_OPERATIONS {
         return Err("too many pending organization purge operations".to_string());
     }
     let mut seen = HashSet::new();
     let mut parsed = Vec::with_capacity(operations.len());
     for operation in operations {
-        let operation_id = operation.get("operationId").and_then(Value::as_str)
-            .filter(|value| (16..=128).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'))
-            .ok_or_else(|| "pending purge has an invalid operationId".to_string())?.to_string();
+        let operation_id = operation
+            .get("operationId")
+            .and_then(Value::as_str)
+            .filter(|value| {
+                (16..=128).contains(&value.len())
+                    && value
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            })
+            .ok_or_else(|| "pending purge has an invalid operationId".to_string())?
+            .to_string();
         if !seen.insert(operation_id.clone()) {
             return Err("pending purge payload contains a duplicate operationId".to_string());
         }
-        let org_id = operation.get("orgId").and_then(Value::as_str)
-            .filter(|value| !value.trim().is_empty() && value.len() <= 256 && !value.chars().any(char::is_control))
-            .ok_or_else(|| "pending purge has an invalid orgId".to_string())?.to_string();
-        let action = operation.get("action").and_then(Value::as_str)
+        let org_id = operation
+            .get("orgId")
+            .and_then(Value::as_str)
+            .filter(|value| {
+                !value.trim().is_empty()
+                    && value.len() <= 256
+                    && !value.chars().any(char::is_control)
+            })
+            .ok_or_else(|| "pending purge has an invalid orgId".to_string())?
+            .to_string();
+        let action = operation
+            .get("action")
+            .and_then(Value::as_str)
             .filter(|value| matches!(*value, "member_leave" | "member_remove"))
-            .ok_or_else(|| "pending purge has an invalid action".to_string())?.to_string();
+            .ok_or_else(|| "pending purge has an invalid action".to_string())?
+            .to_string();
         if operation.get("state").and_then(Value::as_str) != Some("awaiting_device_purge") {
             return Err("only server-pending device purge operations may be recorded".to_string());
         }
-        let created_at = operation.get("createdAt").and_then(Value::as_i64).filter(|value| *value > 0)
+        let created_at = operation
+            .get("createdAt")
+            .and_then(Value::as_i64)
+            .filter(|value| *value > 0)
             .ok_or_else(|| "pending purge has an invalid createdAt".to_string())?;
-        let raw_rooms = operation.get("roomIds").and_then(Value::as_array)
+        let raw_rooms = operation
+            .get("roomIds")
+            .and_then(Value::as_array)
             .ok_or_else(|| "pending purge roomIds must be an array".to_string())?;
         if raw_rooms.len() > MAX_ROOMS_PER_OPERATION {
             return Err("pending purge contains too many room IDs".to_string());
@@ -191,9 +248,15 @@ fn parse_pending_operations(source: &str) -> Result<Vec<PendingPurge>, String> {
         let mut room_ids = Vec::with_capacity(raw_rooms.len());
         let mut unique_rooms = HashSet::new();
         for room in raw_rooms {
-            let room_id = room.as_str()
-                .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
-                .ok_or_else(|| "pending purge contains an invalid room ID".to_string())?.to_string();
+            let room_id = room
+                .as_str()
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 255
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| "pending purge contains an invalid room ID".to_string())?
+                .to_string();
             if !unique_rooms.insert(room_id.clone()) {
                 return Err("pending purge contains a duplicate room ID".to_string());
             }
@@ -208,10 +271,19 @@ fn parse_pending_operations(source: &str) -> Result<Vec<PendingPurge>, String> {
             "roomIds": room_ids.clone(),
             "createdAt": created_at
         });
-        let canonical_json = serde_json::to_string(&canonical).map_err(|_| "could not canonicalize pending purge".to_string())?;
+        let canonical_json = serde_json::to_string(&canonical)
+            .map_err(|_| "could not canonicalize pending purge".to_string())?;
         let payload_hash = hex(&Sha256::digest(canonical_json.as_bytes()));
-        let room_ids_json = serde_json::to_string(&room_ids).map_err(|_| "could not serialize pending purge room IDs".to_string())?;
-        parsed.push(PendingPurge { operation_id, org_id, action, room_ids_json, created_at, payload_hash });
+        let room_ids_json = serde_json::to_string(&room_ids)
+            .map_err(|_| "could not serialize pending purge room IDs".to_string())?;
+        parsed.push(PendingPurge {
+            operation_id,
+            org_id,
+            action,
+            room_ids_json,
+            created_at,
+            payload_hash,
+        });
     }
     Ok(parsed)
 }
@@ -228,13 +300,23 @@ pub struct ControlStore {
 
 impl ControlStore {
     /// Add-only persistence for server-returned pending operations. There is no tombstone-clear API.
-    pub fn record_pending_organization_purges_json(&self, operations_json: String) -> Result<(), String> {
+    pub fn record_pending_organization_purges_json(
+        &self,
+        operations_json: String,
+    ) -> Result<(), String> {
         let operations = parse_pending_operations(&operations_json)?;
-        let mut database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
-        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("begin control tombstone transaction: {error}"))?;
-        let received_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+        let received_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
 
         for operation in operations {
             let existing: Option<(String, String, String)> = transaction.query_row(
@@ -242,16 +324,32 @@ impl ControlStore {
                 [&operation.operation_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             ).optional().map_err(|error| format!("read existing purge tombstone: {error}"))?;
             if let Some((org_id, action, payload_hash)) = existing {
-                if org_id != operation.org_id || action != operation.action || payload_hash != operation.payload_hash {
-                    return Err("server reused a purge operationId with conflicting immutable data".to_string());
+                if org_id != operation.org_id
+                    || action != operation.action
+                    || payload_hash != operation.payload_hash
+                {
+                    return Err(
+                        "server reused a purge operationId with conflicting immutable data"
+                            .to_string(),
+                    );
                 }
             } else {
-                let existing_denial: Option<String> = transaction.query_row(
-                    "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
-                    [&operation.org_id], |row| row.get(0),
-                ).optional().map_err(|error| format!("read existing organization deny marker: {error}"))?;
-                if existing_denial.as_deref().is_some_and(|value| value != operation.operation_id) {
-                    return Err("organization already has a different durable purge deny marker".to_string());
+                let existing_denial: Option<String> = transaction
+                    .query_row(
+                        "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
+                        [&operation.org_id],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|error| format!("read existing organization deny marker: {error}"))?;
+                if existing_denial
+                    .as_deref()
+                    .is_some_and(|value| value != operation.operation_id)
+                {
+                    return Err(
+                        "organization already has a different durable purge deny marker"
+                            .to_string(),
+                    );
                 }
                 transaction.execute(
                     "INSERT INTO organization_purge_tombstones
@@ -266,28 +364,48 @@ impl ControlStore {
                  VALUES (?1, ?2, 'organization_purge_pending', ?3)",
                 params![operation.org_id, operation.operation_id, operation.created_at],
             ).map_err(|error| format!("persist organization scope deny marker: {error}"))?;
-            let bound_operation: String = transaction.query_row(
-                "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
-                [&operation.org_id], |row| row.get(0),
-            ).map_err(|error| format!("verify organization scope deny marker: {error}"))?;
+            let bound_operation: String = transaction
+                .query_row(
+                    "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
+                    [&operation.org_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("verify organization scope deny marker: {error}"))?;
             if bound_operation != operation.operation_id {
-                return Err("organization deny marker is bound to a different purge operation".to_string());
+                return Err(
+                    "organization deny marker is bound to a different purge operation".to_string(),
+                );
             }
         }
-        transaction.commit().map_err(|error| format!("commit organization purge tombstones: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit organization purge tombstones: {error}"))?;
         Ok(())
     }
 
     pub fn pending_organization_purges_json(&self) -> Result<String, String> {
-        let database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
-        let mut statement = database.prepare(
-            "SELECT operation_id, org_id, action, state, room_ids_json, created_at
+        let database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let mut statement = database
+            .prepare(
+                "SELECT operation_id, org_id, action, state, room_ids_json, created_at
              FROM organization_purge_tombstones ORDER BY created_at, operation_id",
-        ).map_err(|error| format!("prepare local purge tombstone read: {error}"))?;
-        let rows = statement.query_map([], |row| Ok((
-            row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?, row.get::<_, String>(4)?, row.get::<_, i64>(5)?,
-        ))).map_err(|error| format!("query local purge tombstones: {error}"))?;
+            )
+            .map_err(|error| format!("prepare local purge tombstone read: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(|error| format!("query local purge tombstones: {error}"))?;
         let mut operations = Vec::new();
         for row in rows {
             let (operation_id, org_id, action, state, room_ids_json, created_at) =
@@ -302,18 +420,25 @@ impl ControlStore {
                 "state": state, "roomIds": room_ids, "createdAt": created_at
             }));
         }
-        serde_json::to_string(&operations).map_err(|error| format!("serialize local purge tombstones: {error}"))
+        serde_json::to_string(&operations)
+            .map_err(|error| format!("serialize local purge tombstones: {error}"))
     }
 
     pub fn is_organization_denied(&self, org_id: String) -> Result<bool, String> {
         if org_id.trim().is_empty() || org_id.chars().any(char::is_control) {
             return Err("invalid organization scope identifier".to_string());
         }
-        let database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
-        database.query_row(
-            "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
-            [&org_id], |row| row.get(0),
-        ).map_err(|error| format!("check organization deny marker: {error}"))
+        let database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        database
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check organization deny marker: {error}"))
     }
 
     pub fn storage_id(&self) -> String {
@@ -327,7 +452,11 @@ impl ControlStore {
 }
 
 /// Opens only the independent control database. The legacy MLS content database is never opened.
-pub fn open_control_store(user_id: String, device_id: String, database_directory: String) -> Result<ControlStore, String> {
+pub fn open_control_store(
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+) -> Result<ControlStore, String> {
     let identity = validated_control_identity(&user_id, &device_id)?;
     let reservation = reserve_control_identity(&identity)?;
     let directory = normalized_control_directory(&database_directory)?;
@@ -336,18 +465,23 @@ pub fn open_control_store(user_id: String, device_id: String, database_directory
     if let Some(storage_id) = keys.load_control_storage_id(&identity)? {
         let path = control_database_path(&directory, &storage_id);
         if !path.is_file() {
-            return Err("account control database is missing; refusing to recreate purge state".to_string());
+            return Err(
+                "account control database is missing; refusing to recreate purge state".to_string(),
+            );
         }
         let key = keys.control_database_key(&storage_id, false)?;
         let database = open_control_database(&path, key, false)?;
         return Ok(ControlStore {
-            database: Mutex::new(database), _identity_reservation: reservation,
-            storage_id, database_path: path.to_string_lossy().into_owned(),
+            database: Mutex::new(database),
+            _identity_reservation: reservation,
+            storage_id,
+            database_path: path.to_string_lossy().into_owned(),
         });
     }
 
     let mut random_id = [0u8; 32];
-    getrandom::fill(&mut random_id).map_err(|error| format!("generate opaque control storage identity: {error}"))?;
+    getrandom::fill(&mut random_id)
+        .map_err(|error| format!("generate opaque control storage identity: {error}"))?;
     let storage_id = hex(&random_id);
     random_id.zeroize();
     let path = control_database_path(&directory, &storage_id);
@@ -358,8 +492,10 @@ pub fn open_control_store(user_id: String, device_id: String, database_directory
     let database = open_control_database(&path, key, true)?;
     keys.save_control_storage_id(&identity, &storage_id)?;
     Ok(ControlStore {
-        database: Mutex::new(database), _identity_reservation: reservation,
-        storage_id, database_path: path.to_string_lossy().into_owned(),
+        database: Mutex::new(database),
+        _identity_reservation: reservation,
+        storage_id,
+        database_path: path.to_string_lossy().into_owned(),
     })
 }
 
@@ -371,7 +507,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "inone-control-store-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir_all(&root).unwrap();
         let identity = format!("test-user/{}", root.file_name().unwrap().to_string_lossy());
@@ -380,8 +519,10 @@ mod tests {
         let path = root.join(format!("control-{storage_id}.sqlcipher"));
         let database = open_control_database(&path, [0x5a; 32], true).unwrap();
         let store = ControlStore {
-            database: Mutex::new(database), _identity_reservation: reservation,
-            storage_id, database_path: path.to_string_lossy().into_owned(),
+            database: Mutex::new(database),
+            _identity_reservation: reservation,
+            storage_id,
+            database_path: path.to_string_lossy().into_owned(),
         };
         (root, identity, store)
     }
@@ -391,23 +532,35 @@ mod tests {
             "operationId": operation_id, "orgId": org_id, "action": "member_leave",
             "state": "awaiting_device_purge", "roomIds": ["room-b", "room-a"],
             "createdAt": 1_798_000_000_000_i64
-        }]).to_string()
+        }])
+        .to_string()
     }
 
     #[test]
     fn control_store_persists_tombstones_without_creating_content_tables() {
         let (root, _identity, store) = test_store();
-        store.record_pending_organization_purges_json(operation("purge_operation_0001", "org-private")).unwrap();
-        assert!(store.is_organization_denied("org-private".to_string()).unwrap());
-        let pending: Value = serde_json::from_str(&store.pending_organization_purges_json().unwrap()).unwrap();
+        store
+            .record_pending_organization_purges_json(operation(
+                "purge_operation_0001",
+                "org-private",
+            ))
+            .unwrap();
+        assert!(store
+            .is_organization_denied("org-private".to_string())
+            .unwrap());
+        let pending: Value =
+            serde_json::from_str(&store.pending_organization_purges_json().unwrap()).unwrap();
         assert_eq!(pending[0]["operationId"], "purge_operation_0001");
         assert_eq!(pending[0]["roomIds"], json!(["room-a", "room-b"]));
         let connection = store.database.lock().unwrap();
-        let content_tables: i64 = connection.query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
+        let content_tables: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
              AND name IN ('client_rooms', 'openmls_group_data', 'client_inbox')",
-            [], |row| row.get(0),
-        ).unwrap();
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(content_tables, 0);
         drop(connection);
         drop(store);
@@ -417,10 +570,21 @@ mod tests {
     #[test]
     fn control_store_rejects_conflicting_replay_and_keeps_existing_deny_marker() {
         let (root, _identity, store) = test_store();
-        store.record_pending_organization_purges_json(operation("purge_operation_0002", "org-private")).unwrap();
-        assert!(store.record_pending_organization_purges_json(operation("purge_operation_0002", "org-other")).is_err());
-        assert!(store.is_organization_denied("org-private".to_string()).unwrap());
-        assert!(!store.is_organization_denied("org-other".to_string()).unwrap());
+        store
+            .record_pending_organization_purges_json(operation(
+                "purge_operation_0002",
+                "org-private",
+            ))
+            .unwrap();
+        assert!(store
+            .record_pending_organization_purges_json(operation("purge_operation_0002", "org-other"))
+            .is_err());
+        assert!(store
+            .is_organization_denied("org-private".to_string())
+            .unwrap());
+        assert!(!store
+            .is_organization_denied("org-other".to_string())
+            .unwrap());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -428,9 +592,15 @@ mod tests {
     #[test]
     fn control_store_rejects_untrusted_or_incomplete_server_payloads() {
         let (root, _identity, store) = test_store();
-        assert!(store.record_pending_organization_purges_json("{\"operations\":[]}".to_string()).is_err());
-        assert!(store.record_pending_organization_purges_json(operation("short", "org-private")).is_err());
-        assert!(!store.is_organization_denied("org-private".to_string()).unwrap());
+        assert!(store
+            .record_pending_organization_purges_json("{\"operations\":[]}".to_string())
+            .is_err());
+        assert!(store
+            .record_pending_organization_purges_json(operation("short", "org-private"))
+            .is_err());
+        assert!(!store
+            .is_organization_denied("org-private".to_string())
+            .unwrap());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -448,7 +618,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "inone-control-corrupt-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("existing.sqlcipher");

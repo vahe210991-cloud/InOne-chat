@@ -72,7 +72,8 @@ impl PlatformKeyStore {
                 let decoded = std::str::from_utf8(&secret);
                 let value = decoded.ok().map(str::to_string);
                 secret.zeroize();
-                let value = value.ok_or_else(|| "control storage identity is not valid UTF-8".to_string())?;
+                let value = value
+                    .ok_or_else(|| "control storage identity is not valid UTF-8".to_string())?;
                 if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                     return Err("control storage identity has an invalid format".to_string());
                 }
@@ -100,13 +101,18 @@ impl PlatformKeyStore {
                 if matches {
                     Ok(())
                 } else {
-                    Err("control storage identity is already bound and cannot be replaced".to_string())
+                    Err(
+                        "control storage identity is already bound and cannot be replaced"
+                            .to_string(),
+                    )
                 }
             }
             Err(KeyringError::NoEntry) => entry
                 .set_secret(storage_id.as_bytes())
                 .map_err(|error| format!("persist control storage identity: {error}")),
-            Err(error) => Err(format!("read control storage identity before binding: {error}")),
+            Err(error) => Err(format!(
+                "read control storage identity before binding: {error}"
+            )),
         }
     }
 
@@ -120,9 +126,10 @@ impl PlatformKeyStore {
         let entry = Self::control_database_key_entry(storage_id)?;
         match entry.get_secret() {
             Ok(mut secret) => {
-                let key = secret.as_slice().try_into().map_err(|_| {
-                    "control SQLCipher key has an invalid length".to_string()
-                });
+                let key = secret
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| "control SQLCipher key has an invalid length".to_string());
                 secret.zeroize();
                 key
             }
@@ -144,7 +151,6 @@ impl PlatformKeyStore {
             Err(error) => Err(format!("read control SQLCipher key: {error}")),
         }
     }
-
 }
 
 impl KeyStore for PlatformKeyStore {
