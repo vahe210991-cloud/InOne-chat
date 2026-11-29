@@ -5795,7 +5795,9 @@ mod session_persistence_tests {
                         .lines()
                         .filter_map(|line| line.split_once(':'))
                         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-                        .map(|(_, value)| value.trim().parse::<usize>().expect("valid Content-Length"))
+                        .map(|(_, value)| {
+                            value.trim().parse::<usize>().expect("valid Content-Length")
+                        })
                         .expect("refresh request has Content-Length");
                     let total = header_end + 4 + content_length;
                     if request.len() >= total {
