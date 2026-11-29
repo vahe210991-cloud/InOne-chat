@@ -2856,7 +2856,10 @@ if (req.method === 'POST' && p === '/login') {
               const roomId = decodeURIComponent(mlsEpochRoute[1]);
               const r = await storage.getRoom(roomId);
               if (!r) return send(res, 404, { error: 'group not found' });
-              if (!r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+              const purgeOrgId = await storage.roomOrg(roomId);
+              const purge = purgeOrgId ? await storage.orgPurgeForMember(purgeOrgId, d.userId) : null;
+              const purgeMembershipRead = !!purge && purge.state === 'awaiting_mls' && purge.roomIds.includes(roomId);
+              if (!r.members.includes(d.userId) && !purgeMembershipRead) return send(res, 403, { error: 'not a member' });
               return send(res, 200, { epoch: await storage.mlsGroupEpoch(roomId) });
             }
             const mlsCommitsRoute = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
@@ -2866,7 +2869,10 @@ if (req.method === 'POST' && p === '/login') {
               const roomId = decodeURIComponent(mlsCommitsRoute[1]);
               const r = await storage.getRoom(roomId);
               if (!r) return send(res, 404, { error: 'group not found' });
-              if (!r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+              const purgeOrgId = await storage.roomOrg(roomId);
+              const purge = purgeOrgId ? await storage.orgPurgeForMember(purgeOrgId, d.userId) : null;
+              const purgeMembershipRead = !!purge && purge.state === 'awaiting_mls' && purge.roomIds.includes(roomId);
+              if (!r.members.includes(d.userId) && !purgeMembershipRead) return send(res, 403, { error: 'not a member' });
               const since = Number(new URL(req.url, 'http://local').searchParams.get('since') ?? 0);
               if (!Number.isSafeInteger(since) || since < 0) return send(res, 400, { error: 'since must be a non-negative integer' });
               const rows = await storage.mlsCommitsSince(roomId, since, 100);
