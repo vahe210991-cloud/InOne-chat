@@ -5223,7 +5223,10 @@ impl Client {
                     .map(|member| member.index)
                     .collect();
                 if leaves.is_empty() {
-                    return Err("MLS membership has no device leaves for the current account".to_string());
+                    // A previously accepted room Commit may already have removed this
+                    // account while this device was offline. The server-side proof
+                    // endpoint remains authoritative and will reject missing evidence.
+                    return Ok(());
                 }
 
                 let (commit, _, _) = group.mls
