@@ -180,7 +180,22 @@ test('durable purge ledger waits for MLS gate, delivers only to assigned device,
     const prematureAck = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 12 });
     assert.deepEqual(prematureAck, { ok: false, reason: 'not_ready' });
     const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 13 });
-    assert.equal(advanced.ok, false, 'roomless test fixture has no rooms and must be eligible for transition');
+    assert.equal(advanced.ok, true, 'roomless organization has no MLS group requiring a Commit');
+    assert.equal(advanced.state, 'awaiting_device_purge');
+    const pending = await s.store.listPendingOrgPurgesForDevice(deviceKey, 14);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].operationId, operationId);
+    const otherDevice = (await s.store.devicesOfUser(DAVE))[0];
+    assert.deepEqual(
+      await s.store.listPendingOrgPurgesForDevice(`${DAVE}|${otherDevice.deviceId}`, 14),
+      [],
+      'another account device cannot receive this purge',
+    );
+    const acknowledged = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 15 });
+    assert.deepEqual(acknowledged, { ok: true, duplicate: false, completed: true });
+    const repeated = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 16 });
+    assert.deepEqual(repeated, { ok: true, duplicate: true });
+    assert.equal(await s.store.orgRoleOf(ORG, CAROL), null, 'membership is finalized only after MLS and device purge gates');
   } finally {
     await s.stop();
   }
