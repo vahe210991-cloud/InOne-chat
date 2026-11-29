@@ -641,6 +641,77 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         return { ok: true, role: targetRole };
       });
     },
+    async createOrgPurgeOperation({ orgId, actor, target, action, operationId, at }) {
+      return inTransaction(async (client) => {
+        const { rows: orgRows } = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [orgId]);
+        if (!orgRows[0]) return { ok: false, reason: 'not_found' };
+        const { rows: members } = await client.query(
+          'SELECT user_id, role FROM org_members WHERE org_id = $1 AND user_id = ANY($2::text[]) ORDER BY user_id FOR UPDATE',
+          [orgId, [...new Set([actor, target])]],
+        );
+        const roles = new Map(members.map((row) => [row.user_id, row.role]));
+        const actorRole = roles.get(actor);
+        const targetRole = roles.get(target);
+        if (!targetRole) return { ok: false, reason: 'not_found' };
+        if (action === 'member_leave') {
+          if (actor !== target || !actorRole) return { ok: false, reason: 'not_found' };
+        } else if (action !== 'member_remove' || (actorRole !== 'owner' && !(actorRole === 'admin' && targetRole === 'member'))) {
+          return { ok: false, reason: 'forbidden' };
+        }
+        if (targetRole === 'owner') {
+          const { rows: owners } = await client.query("SELECT COUNT(*)::int AS n FROM org_members WHERE org_id = $1 AND role = 'owner'", [orgId]);
+          if (owners[0].n <= 1) return { ok: false, reason: 'last_owner' };
+        }
+        const { rows: ownedRooms } = await client.query(
+          'SELECT room_id FROM rooms WHERE org_id = $1 AND owner = $2 ORDER BY room_id FOR UPDATE',
+          [orgId, target],
+        );
+        if (ownedRooms.length) return { ok: false, reason: 'owns_rooms' };
+        const { rows: existing } = await client.query('SELECT operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE operation_id = $1 FOR UPDATE', [operationId]);
+        if (existing[0]) {
+          const row = existing[0];
+          if (row.org_id !== orgId || row.target_user_id !== target || row.actor_user_id !== actor || row.action !== action) return { ok: false, reason: 'operation_conflict' };
+          return { ok: true, duplicate: true, operationId, state: row.state, roomIds: row.room_ids };
+        }
+        const { rows: roomRows } = await client.query('SELECT room_id FROM rooms WHERE org_id = $1 ORDER BY room_id', [orgId]);
+        const roomIds = roomRows.map((row) => row.room_id);
+        await client.query(
+          "INSERT INTO org_purge_operations (operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'awaiting_mls', $6::jsonb, $7, $7)",
+          [operationId, orgId, target, actor, action, JSON.stringify(roomIds), at],
+        );
+        const { rows: deviceRows } = await client.query('SELECT device_key, device_id FROM devices WHERE user_id = $1 AND revoked = FALSE ORDER BY device_id FOR UPDATE', [target]);
+        for (const device of deviceRows) {
+          await client.query('INSERT INTO org_purge_device_acks (operation_id, device_key, device_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [operationId, device.device_key, device.device_id]);
+        }
+        return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceRows.length };
+      });
+    },
+    async listPendingOrgPurgesForDevice(deviceKey, at) {
+      const { rows } = await pool.query(
+        "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE a.device_key = $1 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' ORDER BY o.created_at, o.operation_id",
+        [deviceKey],
+      );
+      await pool.query("UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $2 WHERE device_key = $1 AND state = 'pending' AND operation_id IN (SELECT operation_id FROM org_purge_operations WHERE state = 'awaiting_device_purge')", [deviceKey, at]);
+      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
+    },
+    async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          "SELECT o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a",
+          [operationId, deviceKey],
+        );
+        if (!rows[0]) return { ok: false, reason: 'not_found' };
+        if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
+        if (rows[0].ack_state === 'completed') return { ok: true, duplicate: true };
+        await client.query("UPDATE org_purge_device_acks SET state = 'completed', completed_at = $3 WHERE operation_id = $1 AND device_key = $2", [operationId, deviceKey, at]);
+        const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
+        if (pending[0].n === 0) {
+          await client.query("UPDATE org_purge_operations SET state = 'completed', completed_at = $2, updated_at = $2 WHERE operation_id = $1 AND state = 'awaiting_device_purge'", [operationId, at]);
+          return { ok: true, duplicate: false, completed: true };
+        }
+        return { ok: true, duplicate: false, completed: false };
+      });
+    },
     async countOrgOwners(orgId) {
       const { rows } = await pool.query("SELECT COUNT(*)::int AS n FROM org_members WHERE org_id = $1 AND role = 'owner'", [orgId]);
       return rows[0].n;
