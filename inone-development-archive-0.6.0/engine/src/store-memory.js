@@ -474,6 +474,30 @@ export function createMemoryStore({ pinPepper }) {
       orgPurgeOperations.set(operationId, { operationId, orgId, targetUserId: target, actorUserId: actor, action, state: 'awaiting_mls', roomIds, createdAt: at, updatedAt: at, completedAt: null, deviceAcks });
       return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceAcks.size };
     },
+    advanceOrgPurgeAfterMls({ operationId, actor, at }) {
+      const operation = orgPurgeOperations.get(operationId);
+      if (!operation) return { ok: false, reason: 'not_found' };
+      if (operation.actorUserId !== actor) return { ok: false, reason: 'forbidden' };
+      if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state };
+      if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
+      for (const roomId of operation.roomIds) {
+        const commit = mlsCommits.find((item) => item.roomId === roomId && (item.changes?.removes ?? []).includes(operation.targetUserId));
+        const room = rooms.get(roomId);
+        if (!commit || room?.members.has(operation.targetUserId)) return { ok: false, reason: 'mls_commits_incomplete' };
+      }
+      for (const roomId of operation.roomIds) {
+        const room = rooms.get(roomId);
+        room?.members.delete(operation.targetUserId);
+        room?.admins.delete(operation.targetUserId);
+      }
+      orgMembers.get(operation.orgId)?.delete(operation.targetUserId);
+      adminActions.push({ orgId: operation.orgId, actor, action: operation.action, target: operation.targetUserId, detail: 'MLS commits verified; device purge started', at });
+      const pendingDevices = [...operation.deviceAcks.values()].filter((item) => item.state === 'pending').length;
+      operation.state = pendingDevices === 0 ? 'completed' : 'awaiting_device_purge';
+      operation.completedAt = pendingDevices === 0 ? at : null;
+      operation.updatedAt = at;
+      return { ok: true, duplicate: false, state: operation.state, pendingDevices, roomIds: [...operation.roomIds] };
+    },
     listPendingOrgPurgesForDevice(deviceKey, at) {
       const result = [];
       for (const operation of orgPurgeOperations.values()) {
