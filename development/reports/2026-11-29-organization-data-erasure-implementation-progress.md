@@ -28,6 +28,7 @@
    - `POST /org-purges/:operationId/mls-complete`
    - `POST /org-purges/:operationId/ack`
 5. Added the API contract in `mobile/ORGANIZATION-PURGE-CONTRACT.md`.
+6. Organization-role lookups and the user's organization list now hide a target with an active purge operation; re-addition and role changes for that target are rejected until the operation completes.
 6. Updated organization-management tests to express the asynchronous, fail-closed contract and added a store-level test for per-device delivery and ACK aggregation.
 
 ## Security behavior now represented in the backend
@@ -42,7 +43,7 @@
 
 ## Critical work still outstanding
 
-**P0 — immediate authorization revocation:** During `awaiting_mls`, organization membership is not yet removed. The server does not yet enforce an organization-scoped access-denial barrier for the target during this phase. This fails the requirement to revoke access immediately and must be solved before enabling the flow. A global session ban is not acceptable because personal data and other organizations must remain available.
+**P0 — immediate authorization revocation:** During `awaiting_mls`, the target is hidden from organization-role lookups and the organization list, and re-add/role-change operations are blocked. However, the target can still potentially reach room-scoped history, MLS message, file, and attachment routes while the server room membership remains in place for MLS Commit coordination. This is only a partial authorization barrier and does not satisfy immediate revocation. Implement a room/resource-scoped deny policy that preserves the initiator's ability to submit the required self-leave or administrator-removal MLS Commits. A global session ban is not acceptable because personal data and other organizations must remain available.
 
 **P0 — MLS client orchestration:** The Flutter/Rust client does not yet automatically submit and resume a real Commit for every snapshotted room, including recovery after app restart and partial failure.
 
