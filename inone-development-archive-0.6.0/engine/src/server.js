@@ -1673,6 +1673,11 @@ if (req.method === 'POST' && orgPurgeMlsRoute) {
   }
   return send(res, 200, { operationId, state: advanced.state, pendingDevices: advanced.pendingDevices ?? 0, mlsVerified: true });
 }
+if (req.method === 'GET' && p === '/org-purges/initiated') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  return send(res, 200, { operations: await storage.listInitiatedOrgPurges(d.userId) });
+}
 if (req.method === 'GET' && p === '/org-purges/pending') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
