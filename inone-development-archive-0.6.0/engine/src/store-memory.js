@@ -466,7 +466,7 @@ export function createMemoryStore({ pinPepper }) {
         if (existing.orgId !== orgId || existing.targetUserId !== target || existing.actorUserId !== actor || existing.action !== action) return { ok: false, reason: 'operation_conflict' };
         return { ok: true, duplicate: true, operationId, state: existing.state, roomIds: [...existing.roomIds] };
       }
-      const roomIds = [...rooms.values()].filter((room) => room.orgId === orgId).map((room) => room.roomId).sort();
+      const roomIds = [...rooms.values()].filter((room) => room.orgId === orgId && room.members.has(target)).map((room) => room.roomId).sort();
       const deviceAcks = new Map();
       for (const [deviceKey, device] of devices) {
         if (device.userId === target && !device.revoked) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
