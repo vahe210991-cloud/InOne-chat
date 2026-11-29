@@ -4484,26 +4484,14 @@ impl Client {
                 // Malformed base64 or TLS payloads are persisted through the same durable
                 // inbox transaction as every other unreadable event.
                 let Ok(bytes) = B64.decode(mls_b64) else {
-                    self.process_event(
-                        room_id,
-                        &event_id,
-                        &[],
-                        outer_file_id.as_deref(),
-                        out,
-                    )?;
+                    self.process_event(room_id, &event_id, &[], outer_file_id.as_deref(), out)?;
                     continue;
                 };
                 let parsed = MlsMessageIn::tls_deserialize_exact(&bytes)
                     .ok()
                     .and_then(|message| message.try_into_protocol_message().ok());
                 let Some(protocol) = parsed else {
-                    self.process_event(
-                        room_id,
-                        &event_id,
-                        &bytes,
-                        outer_file_id.as_deref(),
-                        out,
-                    )?;
+                    self.process_event(room_id, &event_id, &bytes, outer_file_id.as_deref(), out)?;
                     continue;
                 };
                 pending.push((protocol.epoch().as_u64(), event_id, bytes, outer_file_id));
