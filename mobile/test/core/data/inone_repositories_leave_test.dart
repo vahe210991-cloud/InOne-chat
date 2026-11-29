@@ -79,7 +79,7 @@ class _RecordingSession extends InOneSession {
       'body': body,
       'authenticated': authenticated,
     });
-    if (failure case final error?) throw error;
+    if (failure != null) throw failure!;
     return response;
   }
 }
