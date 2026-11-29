@@ -5,61 +5,85 @@
 **Branch:** `feature/beta1-organization-picker-leave-main-2026-11-29`  
 **Baseline audited:** `1e808a89fe55b7a8eb7894f1546d4bd11c1c9b9e`
 
-## Implemented as source changes
+## Implemented source changes
 
 1. Added migration `0036-organization-purge-ledger.sql`:
    - durable organization purge operation rows with immutable room snapshots and state;
    - per-device ACK rows, attempt counters and delivery/completion timestamps;
    - no TTL or dependency on generic inbox cleanup;
    - uniqueness guard for one active operation per organization/account pair.
+
 2. Added PostgreSQL and in-memory store methods:
    - create/replay an idempotent removal operation;
    - snapshot only rooms where the target is currently a member;
    - snapshot all active target devices;
-   - recover initiated operations after restart;
-   - verify accepted MLS commit metadata for every room and verify server membership is gone;
+   - recover operations initiated by the authenticated actor;
+   - verify accepted MLS Commit metadata for every room and verify server membership is gone;
    - finalize organization membership only after MLS proof;
    - deliver pending purge work only to the assigned authenticated device;
    - accept idempotent device ACKs and complete only when every snapshotted device ACKs.
-3. Changed the existing leave and administrator-removal routes to return HTTP 202 and a durable operation ID rather than directly deleting membership or claiming success.
-4. Added routes:
-   - `GET /org-purges/initiated`
-   - `GET /org-purges/pending`
-   - `POST /org-purges/:operationId/mls-complete`
-   - `POST /org-purges/:operationId/ack`
-5. Added the API contract in `mobile/ORGANIZATION-PURGE-CONTRACT.md`.
-6. Organization-role lookups and the user's organization list hide a target with an active purge operation; re-addition and role changes for that target are rejected until the operation completes.\n7. Added an organization-scoped access lookup in both stores and a server authorization barrier for room routes, MLS room reads/messages, room history/assets, room-file creation/completion/download links, and signed object upload/download. The target's ordinary room list is filtered while purge is active. The only room-scoped exception is a narrowly validated MLS Commit that removes the target itself from a snapshotted room during `awaiting_mls`. The account session and unrelated organization/personal scopes are not globally revoked.
-6. Added a typed Flutter purge-operation DTO and repository methods for initiating leave/removal, resuming initiated operations, polling device-specific work, reporting MLS completion, and sending device ACKs.
-7. Updated organization-management and mobile repository tests to express the asynchronous, fail-closed contract and added a store-level test for per-device delivery and ACK aggregation.
 
-## Security behavior now represented in the backend
+3. Changed existing leave and administrator-removal routes to return HTTP 202 and a durable operation ID instead of directly deleting membership or claiming success. Added initiated-operation, per-device pending-operation, MLS-proof and device-ACK routes.
 
-- A leave/removal request is not treated as completed when the operation is merely created.
-- The operation records the affected room set and device set.
-- A device cannot fetch another device's purge command or ACK it.
-- The generic 30-day inbox expiry cannot delete the authoritative purge ledger.
-- The server refuses to advance while any snapshotted room lacks an accepted MLS commit with the target in `changes.removes`, or while server room membership remains.
-- Organization membership is removed only after that MLS proof.\n- While the purge is active, room-scoped reads/writes and file/object access are denied for the target, and organization rooms are hidden from the ordinary room list.\n- The target can reach only the constrained self-removal MLS Commit route for room IDs captured by the purge operation. The only additional GET exceptions are MLS epoch and encrypted membership Commit records for those rooms, needed to safely reconcile the local epoch; application events/messages and file routes remain blocked.
-- The operation is completed only after every device captured at initiation has ACKed.
+4. Added organization-scoped server authorization lookup and a room/resource barrier:
+   - room routes, normal MLS application messages, room events/history, room assets, room-file lifecycle routes, and signed object upload/download are denied to a target while purge is active;
+   - `/rooms/mine` hides rooms in the purging organization;
+   - the account session and personal/other-organization scopes are not globally revoked;
+   - during `awaiting_mls`, the only read exception is MLS epoch and encrypted membership Commit metadata for snapshotted rooms, allowing epoch reconciliation without fetching application events;
+   - the only write exception is a narrowly validated self-removal MLS Commit for a snapshotted room.
+
+5. The active `inone-development-archive-0.6.0/engine/mobile-mls/mls-client` already contained the durable `remove_member` implementation for removing another account. The FFI adapter already exposed it. Added a dedicated self-leave path:
+   - fetches and applies only MLS membership Commits, never room application events;
+   - reconciles the local epoch against the server;
+   - removes every local MLS leaf for the current account;
+   - persists the exact outbound Commit in the existing SQLCipher membership journal before network I/O;
+   - replays the durable journal and merges locally after server acceptance;
+   - does not attempt ordinary room sync after the account has been removed.
+   The existing FFI `remove_member` method routes self-targeted requests to this new path, so no generated bridge signature was added.
+
+6. Added Flutter `InOneOrganizationPurgeCoordinator`:
+   - loads initiator-owned operations;
+   - processes snapshotted rooms sequentially through the native MLS session;
+   - calls the server proof endpoint only after room processing;
+   - verifies the server response says `mlsVerified: true` and state is `awaiting_device_purge` or `completed`;
+   - skips a target already absent from local MLS membership, leaving the server proof endpoint authoritative.
+
+7. Wired initiator coordination before authenticated profile/organization data loading when a native MLS session is active, and before native MLS room refresh on app resume. Native MLS remains opt-in by default, and the organization leave/removal UI safety flag remains disabled.
+
+8. Repaired the organization purge repository methods for MLS proof advancement and per-device ACK, exposed `targetUserId` in the operation DTO, and added repository contract tests.
+
+9. Updated backend integration assertions for blocked application events/messages and the limited membership-only MLS read exception. Updated the API contract and this progress report.
+
+## Security behavior represented in source, not yet proven
+
+- HTTP 202 means an operation was queued, not completed.
+- Server membership is finalized only after accepted MLS Commit proof for every snapshotted room and absence of the target from all organization room memberships.
+- Per-device cleanup remains pending until every device captured at initiation acknowledges.
+- A push notification is only a wake-up hint; the durable server ledger is authoritative.
+- A target cannot read room events or send application messages while purge is active.
+- Membership-only epoch/Commit reads do not return room application events, but the authorization boundary still requires adversarial route testing and PostgreSQL-backed validation.
+- No global account ban is used.
 
 ## Critical work still outstanding
 
-**P0 — authorization barrier: initial server-side barrier is now implemented but not yet validated.** The active purge lookup is enforced across room-scoped routes, normal MLS reads/messages, room history/assets, file lifecycle routes, and signed object upload/download. `/rooms/mine` hides rooms in the purging organization. Only a self-removal Commit in a snapshotted room is allowed during `awaiting_mls`. This remains a high-risk change until route-level tests and PostgreSQL-backed behavior are run; audit any newly added room/file endpoint before release. Do not treat this as proven secure before validation.
+**P0 — authorization barrier validation.** The initial server barrier is implemented but not validated. Audit every room, file, object, media, search, notification and cache-serving route, including any alternate aliases. Verify PostgreSQL and in-memory behavior. Do not treat the current source changes as proven secure.
 
-**P0 — MLS client orchestration:** The Flutter/Rust client does not yet automatically submit and resume a real Commit for every snapshotted room, including recovery after app restart and partial failure.
+**P0 — administrator-removal coordination constraints.** The initiating device must have the relevant MLS room state and room-level `remove_members` capability in every snapshotted room. An organization administrator who is not an authorized MLS member in one of those rooms cannot create its Commit. A safe delegated per-room coordinator/authorization design is still needed for that case.
 
-**P0 — local cryptographic storage:** The active MLS SQLCipher database/key remain account/device scoped. There is no production organization-isolated SQLCipher store and independent platform-protected organization key yet.
+**P0 — target-device purge executor.** `GET /org-purges/pending` is available, but the mobile app does not yet poll it and execute local erasure. No device ACK is sent by the new coordinator. This is intentional: ACK must not be sent until actual local deletion is verified.
 
-**P0 — local purge executor:** No complete organization-scoped purge currently covers database sidecars, documents, attachments, staging/downloads, previews, caches, indexes, notification payloads, active screens, and in-memory state.
+**P0 — organization-isolated cryptographic storage.** The active MLS SQLCipher database/key remain account/device scoped. There is no production per-organization SQLCipher database with an independent platform-protected organization key.
 
-**P0 — startup/resume barrier:** The mobile app does not yet poll and execute pending purge operations before any organization data can be restored or rendered.
+**P0 — complete local erasure.** No complete executor yet removes organization-scoped SQLCipher data and sidecars, documents, attachments, staging/downloads, previews, caches, indexes, notification payloads, active screens and in-memory state while preserving personal and other-organization data.
 
-**P1 — evidence:** The new tests have been authored but intentionally not run. The added authorization-barrier integration assertions and membership-only access assertions are also unexecuted. No build or workflow was started. PostgreSQL migration behavior, multi-device offline recovery, duplicate/restart cases, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
+**P0 — target-device startup/resume barrier.** Initiator-owned MLS operations are coordinated before authenticated data loading when native MLS is enabled. However, target devices do not yet poll and execute pending device purges before restoring cached organization content. The native MLS flag defaults to false and the organization leave/removal UI safety flag remains false.
+
+**P1 — evidence.** New tests have been authored but intentionally not run. No build, test, workflow dispatch, rerun or Actions job was started. PostgreSQL migration behavior, partial failure/restart recovery, duplicate requests, offline devices, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
 
 ## Queue and test policy
 
-No tests, builds, workflow dispatches, reruns or Actions jobs were started during this implementation. The queue restriction remains in force. Validation should begin only after checking the repository-wide queue and confirming 20 or fewer queued runs.
+No validation job was started during this implementation. The repository-wide queue restriction remains in force: before any future validation run, inspect the total queued workflow count and do not start a run if more than 20 are waiting.
 
 ## Release decision
 
-Not ready to merge. Keep PR #207 Draft. Do not remove the existing UI safety block. Do not report organization deletion as successful based solely on HTTP 202, MLS proof, or a server ACK endpoint. Completion requires the missing authorization barrier, real mobile MLS orchestration, local cryptographic erasure, startup/resume barrier, and Android/iOS evidence.
+Not ready to merge. Keep PR #207 Draft. Do not remove the existing UI safety block. Do not report organization deletion as successful based solely on HTTP 202, MLS proof, or one device ACK. Completion requires the remaining authorization audit, delegated admin-removal design, target-device purge executor, organization-isolated cryptographic storage, startup/resume barrier, and Android/iOS evidence.
