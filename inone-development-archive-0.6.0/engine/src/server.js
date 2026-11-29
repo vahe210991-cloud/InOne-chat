@@ -2397,6 +2397,7 @@ if (req.method === 'POST' && p === '/login') {
         return send(res, 200, {
           rooms: rows.map((r) => ({
             roomId: r.roomId,
+            orgId: r.orgId,
             kind: r.kind ?? 'group',
             name: r.name ?? null,
             role: r.owner === d.userId ? 'owner' : r.isAdmin ? 'admin' : 'member',
