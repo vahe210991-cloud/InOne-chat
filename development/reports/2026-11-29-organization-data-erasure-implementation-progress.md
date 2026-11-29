@@ -3,8 +3,7 @@
 **Date:** 2026-11-29  
 **PR:** #207 (must remain Draft)  
 **Branch:** `feature/beta1-organization-picker-leave-main-2026-11-29`  
-**Baseline audited:** `1e808a89fe55b7a8eb7894f1546d4bd11c1c9b9e`  
-**Latest implementation SHA:** `15d3114f53f73937048afab8aca552b3ba3de921`
+**Baseline audited:** `1e808a89fe55b7a8eb7894f1546d4bd11c1c9b9e`
 
 ## Implemented source changes
 
