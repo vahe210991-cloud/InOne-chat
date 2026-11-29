@@ -18,6 +18,7 @@ void main() {
   test('leaves through the authenticated organization leave endpoint', () async {
     session.response = {
       'operationId': 'operation-12345678',
+      'orgId': 'org / one',
       'state': 'awaiting_mls',
       'roomIds': <String>[],
       'deviceCount': 1,
