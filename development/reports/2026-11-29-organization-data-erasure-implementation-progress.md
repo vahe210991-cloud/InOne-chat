@@ -39,7 +39,7 @@
 - A device cannot fetch another device's purge command or ACK it.
 - The generic 30-day inbox expiry cannot delete the authoritative purge ledger.
 - The server refuses to advance while any snapshotted room lacks an accepted MLS commit with the target in `changes.removes`, or while server room membership remains.
-- Organization membership is removed only after that MLS proof.\n- While the purge is active, room-scoped reads/writes and file/object access are denied for the target, and organization rooms are hidden from the ordinary room list.\n- The target can reach only the constrained self-removal MLS Commit route for room IDs captured by the purge operation; ordinary MLS reads and messages remain blocked.
+- Organization membership is removed only after that MLS proof.\n- While the purge is active, room-scoped reads/writes and file/object access are denied for the target, and organization rooms are hidden from the ordinary room list.\n- The target can reach only the constrained self-removal MLS Commit route for room IDs captured by the purge operation. The only additional GET exceptions are MLS epoch and encrypted membership Commit records for those rooms, needed to safely reconcile the local epoch; application events/messages and file routes remain blocked.
 - The operation is completed only after every device captured at initiation has ACKed.
 
 ## Critical work still outstanding
@@ -54,7 +54,7 @@
 
 **P0 — startup/resume barrier:** The mobile app does not yet poll and execute pending purge operations before any organization data can be restored or rendered.
 
-**P1 — evidence:** The new tests have been authored but intentionally not run. The added authorization-barrier integration assertions are also unexecuted. PostgreSQL migration behavior, multi-device offline recovery, duplicate/restart cases, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
+**P1 — evidence:** The new tests have been authored but intentionally not run. The added authorization-barrier integration assertions and membership-only access assertions are also unexecuted. No build or workflow was started. PostgreSQL migration behavior, multi-device offline recovery, duplicate/restart cases, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
 
 ## Queue and test policy
 
