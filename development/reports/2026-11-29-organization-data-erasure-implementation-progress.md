@@ -29,7 +29,8 @@
    - `POST /org-purges/:operationId/ack`
 5. Added the API contract in `mobile/ORGANIZATION-PURGE-CONTRACT.md`.
 6. Organization-role lookups and the user's organization list now hide a target with an active purge operation; re-addition and role changes for that target are rejected until the operation completes.
-6. Updated organization-management tests to express the asynchronous, fail-closed contract and added a store-level test for per-device delivery and ACK aggregation.
+6. Added a typed Flutter purge-operation DTO and repository methods for initiating leave/removal, resuming initiated operations, polling device-specific work, reporting MLS completion, and sending device ACKs.
+7. Updated organization-management and mobile repository tests to express the asynchronous, fail-closed contract and added a store-level test for per-device delivery and ACK aggregation.
 
 ## Security behavior now represented in the backend
 
