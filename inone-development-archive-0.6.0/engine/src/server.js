@@ -829,6 +829,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
           const adds = body?.changes?.adds;
           const removeDevices = body?.changes?.removeDevices;
           const welcomes = body?.welcomes;
+          const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits)$/);
+          const allowedMembershipRead = req.method === 'GET'
+            && pendingPurge.state === 'awaiting_mls'
+            && membershipRead
+            && pendingPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
           const allowedSelfRemoval = req.method === 'POST'
             && commitRoom
             && pendingPurge.state === 'awaiting_mls'
@@ -839,7 +844,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
             && (welcomes === undefined || (Array.isArray(welcomes) && welcomes.length === 0))
             && (body?.keyPackageClaimId === undefined || body.keyPackageClaimId === null)
             && (body?.joinRequestUserId === undefined || body.joinRequestUserId === null);
-          if (!allowedSelfRemoval) {
+          if (!allowedSelfRemoval && !allowedMembershipRead) {
             return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
           }
         }
