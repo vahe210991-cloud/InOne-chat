@@ -686,6 +686,13 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceRows.length };
       });
     },
+    async listInitiatedOrgPurges(actor) {
+      const { rows } = await pool.query(
+        "SELECT operation_id, org_id, target_user_id, action, state, room_ids, created_at FROM org_purge_operations WHERE actor_user_id = $1 AND state = 'awaiting_mls' ORDER BY created_at, operation_id",
+        [actor],
+      );
+      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, targetUserId: row.target_user_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
+    },
     async advanceOrgPurgeAfterMls({ operationId, actor, at }) {
       return inTransaction(async (client) => {
         const { rows } = await client.query('SELECT org_id, target_user_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE operation_id = $1 FOR UPDATE', [operationId]);
