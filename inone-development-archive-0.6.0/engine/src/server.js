@@ -1668,10 +1668,8 @@ if (req.method === 'POST' && orgPurgeMlsRoute) {
     return send(res, 409, { error: 'organization purge operation is not ready', code: 'purge_not_ready' });
   }
   if (advanced.state === 'awaiting_device_purge') {
-    const operation = await storage.listDevicesFor((await storage.deviceRecord(key(d.userId, d.deviceId)))?.userId);
-    // Device delivery is a wake-up hint only. The durable purge ledger remains authoritative.
-    const targetDevices = await storage.devicesOfUser((await storage.deviceRecord(key(d.userId, d.deviceId)))?.userId);
-    void operation; void targetDevices;
+    // Wake-up events are best-effort only; every device also polls the durable ledger on startup/resume.
+    await alertDevices(advanced.targetUserId, { kind: 'organization_purge_pending', operationId, orgId: null });
   }
   return send(res, 200, { operationId, state: advanced.state, pendingDevices: advanced.pendingDevices ?? 0, mlsVerified: true });
 }
