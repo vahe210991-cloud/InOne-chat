@@ -4436,64 +4436,77 @@ impl Client {
                         error
                     }
                 })?;
-        for ev in events["events"].as_array().cloned().unwrap_or_default() {
-            let event_id = ev
-                .get("event_id")
-                .and_then(Value::as_str)
-                .filter(|id| !id.trim().is_empty())
-                .map(str::to_string)
-                .ok_or_else(|| {
-                    "ошибка контракта ответа: event_id отсутствует, не строка или пустой"
-                        .to_string()
-                })?;
-            let content = ev
-                .get("content")
-                .and_then(Value::as_object)
-                .ok_or_else(|| {
-                    "ошибка контракта ответа: event content отсутствует или не объект".to_string()
-                })?;
-            let file_ref = content.get("file");
-            let legacy_file_ref = content.get("fileId");
-            if let (Some(Value::String(file)), Some(Value::String(legacy))) =
-                (file_ref, legacy_file_ref)
-            {
-                if file != legacy {
-                    return Err(
-                        "ошибка контракта ответа: file и fileId содержат разные идентификаторы"
-                            .to_string(),
-                    );
+            for ev in events["events"].as_array().cloned().unwrap_or_default() {
+                let event_id = ev
+                    .get("event_id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.trim().is_empty())
+                    .map(str::to_string)
+                    .ok_or_else(|| {
+                        "ошибка контракта ответа: event_id отсутствует, не строка или пустой"
+                            .to_string()
+                    })?;
+                let content = ev
+                    .get("content")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| {
+                        "ошибка контракта ответа: event content отсутствует или не объект"
+                            .to_string()
+                    })?;
+                let file_ref = content.get("file");
+                let legacy_file_ref = content.get("fileId");
+                if let (Some(Value::String(file)), Some(Value::String(legacy))) =
+                    (file_ref, legacy_file_ref)
+                {
+                    if file != legacy {
+                        return Err(
+                            "ошибка контракта ответа: file и fileId содержат разные идентификаторы"
+                                .to_string(),
+                        );
+                    }
                 }
-            }
-            let outer_file_id = match file_ref.or(legacy_file_ref) {
-                Some(Value::String(file_id)) if !file_id.trim().is_empty() => Some(file_id.clone()),
-                Some(_) => {
-                    return Err(
+                let outer_file_id = match file_ref.or(legacy_file_ref) {
+                    Some(Value::String(file_id)) if !file_id.trim().is_empty() => {
+                        Some(file_id.clone())
+                    }
+                    Some(_) => return Err(
                         "ошибка контракта ответа: event content.file должен быть непустой строкой"
                             .to_string(),
-                    )
+                    ),
+                    None => None,
+                };
+                let Some(mls_b64) = ev["content"]["mls"].as_str() else {
+                    continue;
+                };
+                if self.processed.contains(&event_id) {
+                    continue;
                 }
-                None => None,
-            };
-            let Some(mls_b64) = ev["content"]["mls"].as_str() else {
-                continue;
-            };
-            if self.processed.contains(&event_id) {
-                continue;
-            }
-            // Malformed base64 or TLS payloads are persisted through the same durable
-            // inbox transaction as every other unreadable event.
-            let Ok(bytes) = B64.decode(mls_b64) else {
-                self.process_event(room_id, &event_id, &[], outer_file_id.as_deref(), out)?;
-                continue;
-            };
-            let parsed = MlsMessageIn::tls_deserialize_exact(&bytes)
-                .ok()
-                .and_then(|message| message.try_into_protocol_message().ok());
-            let Some(protocol) = parsed else {
-                self.process_event(room_id, &event_id, &bytes, outer_file_id.as_deref(), out)?;
-                continue;
-            };
-            pending.push((protocol.epoch().as_u64(), event_id, bytes, outer_file_id));
+                // Malformed base64 or TLS payloads are persisted through the same durable
+                // inbox transaction as every other unreadable event.
+                let Ok(bytes) = B64.decode(mls_b64) else {
+                    self.process_event(
+                        room_id,
+                        &event_id,
+                        &[],
+                        outer_file_id.as_deref(),
+                        out,
+                    )?;
+                    continue;
+                };
+                let parsed = MlsMessageIn::tls_deserialize_exact(&bytes)
+                    .ok()
+                    .and_then(|message| message.try_into_protocol_message().ok());
+                let Some(protocol) = parsed else {
+                    self.process_event(
+                        room_id,
+                        &event_id,
+                        &bytes,
+                        outer_file_id.as_deref(),
+                        out,
+                    )?;
+                    continue;
+                };
+                pending.push((protocol.epoch().as_u64(), event_id, bytes, outer_file_id));
             }
         }
         let current = self
@@ -5191,7 +5204,9 @@ impl Client {
             return Err("invalid room ID".to_string());
         }
         if let Some(reason) = self.desync_reason(room_id)? {
-            return Err(format!("RecoveryRequired: room requires recovery: {reason}"));
+            return Err(format!(
+                "RecoveryRequired: room requires recovery: {reason}"
+            ));
         }
 
         // Do not read room history after the server has started revoking access.
@@ -5201,11 +5216,15 @@ impl Client {
         for attempt in 0..3 {
             self.sync_room_membership_only(room_id)?;
             let server_epoch = self.server_epoch(room_id)?;
-            let local_epoch = self.local_epoch(room_id)
+            let local_epoch = self
+                .local_epoch(room_id)
                 .ok_or("room is not loaded on this device")?;
             if local_epoch != server_epoch {
                 if attempt == 2 {
-                    return Err("epoch_outdated: unable to reconcile membership Commits before leaving".to_string());
+                    return Err(
+                        "epoch_outdated: unable to reconcile membership Commits before leaving"
+                            .to_string(),
+                    );
                 }
                 continue;
             }
@@ -5215,7 +5234,9 @@ impl Client {
             let tx = self.meta.unchecked_transaction().map_err(text)?;
             let staged = (|| -> Result<(), String> {
                 let group = self.groups.get_mut(room_id).ok_or("room is not loaded")?;
-                let leaves: Vec<LeafNodeIndex> = group.mls.members()
+                let leaves: Vec<LeafNodeIndex> = group
+                    .mls
+                    .members()
                     .filter(|member| {
                         std::str::from_utf8(member.credential.serialized_content())
                             .is_ok_and(|identity| identity.starts_with(&own_prefix))
@@ -5229,7 +5250,8 @@ impl Client {
                     return Ok(());
                 }
 
-                let (commit, _, _) = group.mls
+                let (commit, _, _) = group
+                    .mls
                     .remove_members(&self.provider, &self.signer, &leaves)
                     .map_err(text)?;
                 let commit_bytes = commit.tls_serialize_detached().map_err(text)?;
@@ -5249,11 +5271,18 @@ impl Client {
                     "changes": changes,
                     "welcomeRecipients": [],
                 });
-                let pending = group.mls.pending_commit()
+                let pending = group
+                    .mls
+                    .pending_commit()
                     .ok_or("OpenMLS did not retain staged self-removal Commit")?;
                 verify_staged_membership_metadata(&group.mls, pending, &metadata)?;
                 let fingerprint = membership_commit_fingerprint(
-                    &self.provider, room_id, &operation_id, local_epoch, &payload, pending,
+                    &self.provider,
+                    room_id,
+                    &operation_id,
+                    local_epoch,
+                    &payload,
+                    pending,
                 )?;
                 let payload_json = serde_json::to_string(&payload).map_err(text)?;
                 let created_at = std::time::SystemTime::now()
@@ -5276,7 +5305,10 @@ impl Client {
             }
             if let Err(error) = tx.commit() {
                 self.reload_group(room_id)?;
-                return Err(format!("failed to persist self-removal journal: {}", text(error)));
+                return Err(format!(
+                    "failed to persist self-removal journal: {}",
+                    text(error)
+                ));
             }
 
             // flush_pending_membership_commits replays the exact durable payload on

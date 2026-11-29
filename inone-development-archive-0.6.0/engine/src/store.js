@@ -441,7 +441,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return row ? { operationId: row.operation_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
     },
     async listUserOrgs(userId) {
-      const { rows } = await pool.query('SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id', [userId]);
+      const { rows } = await pool.query(`SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id`, [userId]);
       return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role }));
     },
     async orgStatus(orgId) {
