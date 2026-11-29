@@ -481,7 +481,7 @@ export function createMemoryStore({ pinPepper }) {
         if (active.actorUserId !== actor || active.action !== action) return { ok: false, reason: 'operation_in_progress' };
         return { ok: true, duplicate: true, operationId: active.operationId, state: active.state, roomIds: [...active.roomIds] };
       }
-      const roomIds = [...rooms.values()].filter((room) => room.orgId === orgId && room.members.has(target)).map((room) => room.roomId).sort();
+      const roomIds = [...rooms.entries()].filter(([, room]) => room.orgId === orgId && room.members.has(target)).map(([roomId]) => roomId).sort();
       const deviceAcks = new Map();
       for (const [deviceKey, device] of devices) {
         if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
