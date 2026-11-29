@@ -496,7 +496,7 @@ export function createMemoryStore({ pinPepper }) {
       operation.state = pendingDevices === 0 ? 'completed' : 'awaiting_device_purge';
       operation.completedAt = pendingDevices === 0 ? at : null;
       operation.updatedAt = at;
-      return { ok: true, duplicate: false, state: operation.state, pendingDevices, roomIds: [...operation.roomIds], targetUserId: operation.targetUserId };
+      return { ok: true, duplicate: false, state: operation.state, pendingDevices, roomIds: [...operation.roomIds], targetUserId: operation.targetUserId, orgId: operation.orgId };
     },
     listPendingOrgPurgesForDevice(deviceKey, at) {
       const result = [];
