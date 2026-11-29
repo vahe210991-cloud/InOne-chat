@@ -173,6 +173,7 @@ test('durable purge ledger waits for MLS gate, delivers only to assigned device,
     });
     assert.equal(created.ok, true);
     assert.equal(created.state, 'awaiting_mls');
+    assert.equal(await s.store.orgRoleOf(ORG, CAROL), null, 'organization-level authorization is hidden while removal is pending');
     const [device] = await s.store.devicesOfUser(CAROL);
     assert.ok(device && !device.revoked);
     const deviceKey = `${CAROL}|${device.deviceId}`;
