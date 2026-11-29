@@ -23,6 +23,7 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import '../core/organization/inone_organization_purge_coordinator.dart';
 import '../core/session/inone_push_lifecycle.dart';
 import '../core/session/inone_push_receive_lifecycle.dart';
 import '../core/session/recovery_deep_link.dart';
@@ -50,6 +51,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
   late final InOneRepositories _repositories;
+  late final InOneOrganizationPurgeCoordinator _organizationPurgeCoordinator;
   late final InOneEncryptedDocumentStore _documentStore;
   String? _documentOwnerId;
   bool _wasAuthenticated = false;
@@ -103,6 +105,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           : null,
     );
     _repositories = InOneRepositories(_session);
+    _organizationPurgeCoordinator = InOneOrganizationPurgeCoordinator(
+      repositories: _repositories,
+      session: _session,
+    );
     _documentStore = InOneEncryptedDocumentStore();
     _session.addListener(_handleSessionStateChanged);
     unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
@@ -155,12 +161,28 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
     }
     if (_session.hasNativeMlsSession) {
-      // Resume retries durable Engine B outbox work and refreshes the active
-      // room (or the room list) without creating a second logical send.
+      unawaited(_resumeNativeMlsAfterPurgeBarrier());
+    }
+  }
+
+  Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
+    final actorUserId = _session.userId;
+    if (!_session.isAuthenticated || actorUserId == null) return;
+    try {
+      await _organizationPurgeCoordinator.processInitiated(
+        actorUserId: actorUserId,
+      );
+      if (!mounted || !_session.hasNativeMlsSession) return;
+      // Resume retries durable Engine B outbox work only after initiated
+      // organization MLS purges have been advanced or safely failed closed.
       if (_activeMlsRoomId != null) {
-        unawaited(_refreshActiveMlsChat());
+        await _refreshActiveMlsChat();
       } else {
-        unawaited(_loadMlsRooms());
+        await _loadMlsRooms();
+      }
+    } catch (error) {
+      if (mounted) {
+        _notice('Не удалось завершить отзыв доступа к комнатам организации: ${_toFailure(error).message}');
       }
     }
   }
@@ -555,6 +577,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     setState(() => _screen = 'loading');
     try {
+      if (_session.hasNativeMlsSession) {
+        final actorUserId = _session.userId;
+        if (actorUserId == null) {
+          throw StateError('Authenticated native MLS session has no user identity');
+        }
+        // Resolve initiator-owned purge operations before organization data or
+        // room navigation is restored. Any failure keeps the app on loadError.
+        await _organizationPurgeCoordinator.processInitiated(
+          actorUserId: actorUserId,
+        );
+      }
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
