@@ -36,6 +36,21 @@ class InOneRepositories {
     return List<InOneOrganizationMember>.unmodifiable(raw.map((member) =>
         InOneOrganizationMember.fromJson(Map<String, dynamic>.from(member as Map))));
   }
+  Future<void> leaveOrganization(String orgId) async {
+    if (orgId.trim().isEmpty) throw ArgumentError.value(orgId, 'orgId');
+    final response = await session.request(
+      'POST',
+      '/orgs/${Uri.encodeComponent(orgId)}/leave',
+    );
+    if (response['left'] != true) {
+      throw const ApiException(
+        code: 'invalid_response',
+        statusCode: 200,
+        retryable: false,
+      );
+    }
+  }
+
   Future<InOneOrganizationSettings> organizationSettings(String orgId) async {
     final response = await session.request(
       'GET', '/orgs/${Uri.encodeComponent(orgId)}/settings',
