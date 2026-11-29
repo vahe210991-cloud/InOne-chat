@@ -2266,40 +2266,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _removeOrganizationMember(String userId) async {
-    final org = _selectedOrganization;
-    if (org == null || userId == _session.userId) return;
-    if (!_organizationPurgeReady) {
-      _notice('Удаление участника временно недоступно до подключения полной очистки данных организации на всех устройствах.');
-      return;
-    }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить участника?'),
-        content: Text('Удалить $userId из организации? Сервер проверит права, владение комнатами и наличие других владельцев.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await _repositories.removeOrganizationMember(org.orgId, userId);
-      await _refreshOrganizationMemberCount(org);
-      if (mounted) _notice('Участник удалён из организации.');
-    } catch (error) {
-      _notice('Не удалось удалить участника: ${_toFailure(error).message}');
-    }
-  }
-
   Future<void> _showOrganizationAdminLog() async {
     final org = _selectedOrganization;
     if (org == null || (org.role != 'owner' && org.role != 'admin')) return;
@@ -3162,10 +3128,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onChangeMemberRole: _organizationProfile.canChangeMemberRoles
               ? _changeOrganizationMemberRole
               : null,
-          onRemoveMember: _organizationPurgeReady &&
-                  _organizationProfile.removableMemberIds.isNotEmpty
-              ? _removeOrganizationMember
-              : null,
+          onRemoveMember: null,
         );
       case 'systemStatusLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
