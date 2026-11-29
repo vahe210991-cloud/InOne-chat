@@ -498,6 +498,11 @@ export function createMemoryStore({ pinPepper }) {
         const room = rooms.get(roomId);
         if (!commit || room?.members.has(operation.targetUserId)) return { ok: false, reason: 'mls_commits_incomplete' };
       }
+      for (const room of rooms.values()) {
+        if (room.orgId === operation.orgId && room.members.has(operation.targetUserId)) {
+          return { ok: false, reason: 'mls_membership_still_present' };
+        }
+      }
       for (const roomId of operation.roomIds) {
         const room = rooms.get(roomId);
         room?.members.delete(operation.targetUserId);
