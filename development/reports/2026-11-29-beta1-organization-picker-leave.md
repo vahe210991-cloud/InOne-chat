@@ -17,7 +17,7 @@
 - Adds a typed mobile repository call to the existing authenticated `POST /orgs/:id/leave` endpoint.
 - Requires explicit confirmation before sending the request.
 - On confirmed success, removes the organization from the in-memory picker list, clears the selected organization and roster state, and returns to the picker.
-- The warning states only the documented effect: access to the organization's rooms is revoked.
+- The warning states the precise server-side effect: organization room authorization is removed. It also tells users that history already stored on the device is not erased.
 - Maps the verified server policy conflicts:
   - `last_owner`: the last owner cannot leave.
   - `owns_rooms`: the user must transfer ownership of rooms first.
@@ -30,6 +30,12 @@
 - Organization settings: retain the existing settings flow; only `maxGroupMembers`, `channelsEnabled` and `fileQuotaBytes` are verified mutable fields.
 - Journal: retain the existing settings and admin logs; do not invent display names or categories.
 - Links: retain the existing list/propose/accept/revoke flow; do not claim unsupported project/file-sharing behavior.
+
+## Security boundary requiring a separate decision
+
+The existing `removeOrgMemberAtomic` transaction deletes the user's `room_members` rows and `org_members` row. The `POST /orgs/:id/leave` handler does not create an MLS Commit, invoke the persistent Engine B member-removal operation, or purge the local encrypted MLS database.
+
+Therefore this screen only disables **server-side room authorization**. It does not claim cryptographic removal from MLS groups or deletion of local encrypted history. A coordinated MLS-removal/local-data policy is a separate verified integration gap and must be approved before implementing backend or MLS changes. The screen is not production-ready as a complete cryptographic leave flow until that decision is made.
 
 ## Safety
 
