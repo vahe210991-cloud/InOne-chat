@@ -410,6 +410,7 @@ export function createMemoryStore({ pinPepper }) {
       if (actorRole !== 'owner' && actorRole !== 'admin') return { ok: false, reason: 'forbidden' };
       if (actorRole === 'admin' && role !== 'member') return { ok: false, reason: 'forbidden' };
       if (!accounts.has(target)) return { ok: false, reason: 'unknown_user' };
+      if ([...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === target && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) return { ok: false, reason: 'purge_in_progress' };
       if (!addOrgMembership(orgId, target, role, at)) return { ok: false, reason: 'already_member' };
       adminActions.push({ orgId, actor, action: 'member_add', target, detail: role, at });
       return { ok: true };
@@ -421,6 +422,7 @@ export function createMemoryStore({ pinPepper }) {
       const current = members?.get(target)?.role;
       if (actorRole !== 'owner') return { ok: false, reason: 'forbidden' };
       if (!current) return { ok: false, reason: 'not_found' };
+      if ([...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === target && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) return { ok: false, reason: 'purge_in_progress' };
       if (current === 'owner' && role !== 'owner' && [...members.values()].filter((m) => m.role === 'owner').length <= 1) {
         return { ok: false, reason: 'last_owner' };
       }
