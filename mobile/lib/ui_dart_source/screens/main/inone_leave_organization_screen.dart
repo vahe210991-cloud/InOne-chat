@@ -84,9 +84,9 @@ class _InOneLeaveOrganizationScreenState
           'Leave organization?',
         )),
         content: Text(_copy(
-          'Կազմակերպության սենյակների սերվերային հասանելիությունը կանջատվի։ Սարքում պահված պատմությունը չի ջնջվի։',
-          'После выхода серверный доступ к комнатам организации будет отключён. История, уже сохранённая на устройстве, не удаляется.',
-          'Leaving disables server-side access to this organization’s rooms. History already stored on your device is not erased.',
+          'Դուրս գալուց հետո կազմակերպության բոլոր տեղային տվյալները կհեռացվեն հաշվի սարքերից։ Այլ կազմակերպությունների և անձնական տվյալները կմնան։
+          'При выходе все локальные данные организации будут удалены с устройств аккаунта. Данные других организаций и личная информация сохранятся.
+          'Leaving will erase all local data belonging to this organization from the account’s devices. Personal data and other organizations remain untouched.
         )),
         actions: [
           TextButton(
