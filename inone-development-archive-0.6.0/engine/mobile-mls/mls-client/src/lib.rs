@@ -2715,7 +2715,7 @@ impl Client {
         crash_at_test_failpoint("after_membership_commit_journal_commit");
         if self.flush_pending_membership_commits()? > 0 {
             let mut incoming = Vec::new();
-            self.sync_room(room_id, &mut incoming)?;
+            self.sync_room(room_id, &mut incoming, true)?;
             self.inbox.extend(incoming);
             return Ok(false);
         }
