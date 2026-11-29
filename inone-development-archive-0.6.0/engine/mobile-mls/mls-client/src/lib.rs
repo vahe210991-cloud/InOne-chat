@@ -5788,22 +5788,14 @@ mod session_persistence_tests {
                 );
                 request.extend_from_slice(&chunk[..read]);
 
-                if let Some(header_end) = request
-                    .windows(4)
-                    .position(|w| w == b"\r\n\r\n")
-                {
+                if let Some(header_end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
                     let headers = std::str::from_utf8(&request[..header_end])
                         .expect("refresh request headers are UTF-8");
                     let content_length = headers
                         .lines()
                         .filter_map(|line| line.split_once(':'))
                         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-                        .map(|(_, value)| {
-                            value
-                                .trim()
-                                .parse::<usize>()
-                                .expect("valid Content-Length")
-                        })
+                        .map(|(_, value)| value.trim().parse::<usize>().expect("valid Content-Length"))
                         .expect("refresh request has Content-Length");
                     let total = header_end + 4 + content_length;
                     if request.len() >= total {
