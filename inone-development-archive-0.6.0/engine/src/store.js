@@ -750,8 +750,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [operationId, deviceKey],
         );
         if (!rows[0]) return { ok: false, reason: 'not_found' };
-        if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
         if (rows[0].ack_state === 'completed') return { ok: true, duplicate: true };
+        if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
         await client.query("UPDATE org_purge_device_acks SET state = 'completed', completed_at = $3 WHERE operation_id = $1 AND device_key = $2", [operationId, deviceKey, at]);
         const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
         if (pending[0].n === 0) {
