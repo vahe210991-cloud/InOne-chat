@@ -2384,6 +2384,7 @@ if (req.method === 'POST' && p === '/login') {
         const added = await storage.addRoomMember(roomId, userId);
         if (added?.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
         if (added?.status === 'org_not_member') return send(res, 403, { error: 'not an organization member', code: 'org_not_member' });
+        if (added?.status === 'org_purge_pending') return send(res, 409, { error: 'member is being removed from this organization', code: 'purge_in_progress' });
         await markRoomChanged(roomId, (await storage.getRoom(roomId)).members);
         return send(res, 200, { ok: true });
       }

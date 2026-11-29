@@ -1141,6 +1141,11 @@ export function createMemoryStore({ pinPepper }) {
       if (!r || r.members.has(userId)) return false;
       const org = organizations.get(r.orgId);
       if (!org || org.status !== 'approved') return { status: 'org_not_approved' };
+      const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === userId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (pendingPurge) return { status: 'org_purge_pending' };
       const direct = orgMembers.get(r.orgId)?.has(userId) ?? false;
       const linked = !direct && [...orgLinks.values()].some((link) => {
         if (link.status !== 'active') return false;

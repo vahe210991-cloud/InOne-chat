@@ -1860,13 +1860,30 @@ async mlsPendingRemovalsFor(userId) {
 
     async addRoomMember(roomId, userId) {
       return inTransaction(async (c) => {
-        const { rows: roomRows } = await c.query(
-          'SELECT r.org_id, o.status AS org_status FROM rooms r JOIN organizations o ON o.org_id = r.org_id WHERE r.room_id = $1 FOR SHARE OF r, o',
+        // Acquire the organization lock before the room/member locks. Purge
+        // creation uses this same serialization point, preventing a concurrent
+        // room invite from adding its target after the immutable room snapshot.
+        const { rows: scopeRows } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1',
           [roomId],
         );
-        if (!roomRows[0]) return false;
-        const orgId = roomRows[0].org_id;
-        if (roomRows[0].org_status !== 'approved') return { status: 'org_not_approved' };
+        if (!scopeRows[0]) return false;
+        const orgId = scopeRows[0].org_id;
+        const { rows: orgRows } = await c.query(
+          'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
+          [orgId],
+        );
+        if (!orgRows[0] || orgRows[0].status !== 'approved') return { status: 'org_not_approved' };
+        const { rows: roomRows } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+          [roomId],
+        );
+        if (!roomRows[0] || roomRows[0].org_id !== orgId) return false;
+        const { rows: pendingPurge } = await c.query(
+          "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+          [orgId, userId],
+        );
+        if (pendingPurge.length) return { status: 'org_purge_pending' };
 
         const { rows: directMembership } = await c.query(
           'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',

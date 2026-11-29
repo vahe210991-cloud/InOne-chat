@@ -267,6 +267,15 @@ test('передача владения комнатой блокируется,
     assert.equal(removal.status, 202);
     assert.equal(removal.json.state, 'awaiting_mls');
 
+    const secondRoom = '!purge-add-member:inone.test';
+    const secondCreated = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: secondRoom,
+      orgId: ORG,
+    });
+    assert.equal(secondCreated.status, 200);
+    const concurrentInvite = await s.store.addRoomMember(secondRoom, CAROL);
+    assert.equal(concurrentInvite?.status, 'org_purge_pending');
+
     const transfer = await call(
       s.base,
       'POST',
