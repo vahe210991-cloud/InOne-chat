@@ -1631,6 +1631,7 @@ if (req.method === 'DELETE' && orgMemberRoute) {
     if (started.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
     if (started.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
     if (started.reason === 'operation_conflict') return send(res, 409, { error: 'operation id is already bound to another removal', code: 'operation_conflict' });
+    if (started.reason === 'operation_in_progress') return send(res, 409, { error: 'another removal operation is already in progress', code: 'purge_in_progress' });
     throw new Error('organization purge operation creation failed');
   }
   return send(res, 202, { operationId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, removed: false });
