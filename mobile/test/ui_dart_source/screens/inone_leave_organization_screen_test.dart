@@ -15,14 +15,16 @@ void main() {
           locale: 'en',
           onBack: () {},
           onTab: (_) {},
-          onLeave: () async => calls++,
+          onLeave: () async {
+            calls++;
+          },
         ),
       ),
     );
 
     expect(find.text('Alpha Studio'), findsOneWidget);
     expect(calls, 0);
-    await tester.tap(find.text('Leave organization'));
+    await tester.tap(find.text('Leave organization').last);
     await tester.pumpAndSettle();
     expect(find.text('Leave organization?'), findsOneWidget);
     expect(calls, 0);
@@ -49,7 +51,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Выйти из организации'));
+    await tester.tap(find.text('Выйти из организации').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Выйти').last);
     await tester.pumpAndSettle();
