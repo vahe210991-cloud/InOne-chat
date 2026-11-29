@@ -69,6 +69,7 @@ export function createMemoryStore({ pinPepper }) {
   const mlsPackageClaims = new Map();
   const mlsGroups = new Map();
   const mlsCommitOperations = new Map();
+  const orgPurgeOperations = new Map();
   const mlsCommits = [];
   const mlsWelcomes = [];
   const deviceRemovals = [];
@@ -446,6 +447,60 @@ export function createMemoryStore({ pinPepper }) {
       members.delete(target);
       adminActions.push({ orgId, actor, action, target, detail: targetRole, at });
       return { ok: true, role: targetRole };
+    },
+    createOrgPurgeOperation({ orgId, actor, target, action, operationId, at }) {
+      const members = orgMembers.get(orgId);
+      if (!organizations.has(orgId)) return { ok: false, reason: 'not_found' };
+      const actorRole = members?.get(actor)?.role;
+      const targetRole = members?.get(target)?.role;
+      if (!targetRole) return { ok: false, reason: 'not_found' };
+      if (action === 'member_leave') {
+        if (actor !== target || !actorRole) return { ok: false, reason: 'not_found' };
+      } else if (action !== 'member_remove' || (actorRole !== 'owner' && !(actorRole === 'admin' && targetRole === 'member'))) {
+        return { ok: false, reason: 'forbidden' };
+      }
+      if (targetRole === 'owner' && [...members.values()].filter((m) => m.role === 'owner').length <= 1) return { ok: false, reason: 'last_owner' };
+      if ([...rooms.values()].some((room) => room.orgId === orgId && room.owner === target)) return { ok: false, reason: 'owns_rooms' };
+      const existing = orgPurgeOperations.get(operationId);
+      if (existing) {
+        if (existing.orgId !== orgId || existing.targetUserId !== target || existing.actorUserId !== actor || existing.action !== action) return { ok: false, reason: 'operation_conflict' };
+        return { ok: true, duplicate: true, operationId, state: existing.state, roomIds: [...existing.roomIds] };
+      }
+      const roomIds = [...rooms.values()].filter((room) => room.orgId === orgId).map((room) => room.roomId).sort();
+      const deviceAcks = new Map();
+      for (const [deviceKey, device] of devices) {
+        if (device.userId === target && !device.revoked) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
+      }
+      orgPurgeOperations.set(operationId, { operationId, orgId, targetUserId: target, actorUserId: actor, action, state: 'awaiting_mls', roomIds, createdAt: at, updatedAt: at, completedAt: null, deviceAcks });
+      return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceAcks.size };
+    },
+    listPendingOrgPurgesForDevice(deviceKey, at) {
+      const result = [];
+      for (const operation of orgPurgeOperations.values()) {
+        const ack = operation.deviceAcks.get(deviceKey);
+        if (operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') continue;
+        ack.attempts += 1;
+        ack.lastDeliveredAt = at;
+        result.push({ operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt });
+      }
+      return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
+    },
+    acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      const operation = orgPurgeOperations.get(operationId);
+      const ack = operation?.deviceAcks.get(deviceKey);
+      if (!operation || !ack) return { ok: false, reason: 'not_found' };
+      if (operation.state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
+      if (ack.state === 'completed') return { ok: true, duplicate: true };
+      ack.state = 'completed';
+      ack.completedAt = at;
+      const pending = [...operation.deviceAcks.values()].filter((item) => item.state === 'pending').length;
+      if (pending === 0) {
+        operation.state = 'completed';
+        operation.completedAt = at;
+        operation.updatedAt = at;
+        return { ok: true, duplicate: false, completed: true };
+      }
+      return { ok: true, duplicate: false, completed: false };
     },
     countOrgOwners(orgId) {
       let n = 0;
