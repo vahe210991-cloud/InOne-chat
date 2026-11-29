@@ -686,6 +686,39 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceRows.length };
       });
     },
+    async advanceOrgPurgeAfterMls({ operationId, actor, at }) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query('SELECT org_id, target_user_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE operation_id = $1 FOR UPDATE', [operationId]);
+        const operation = rows[0];
+        if (!operation) return { ok: false, reason: 'not_found' };
+        if (operation.actor_user_id !== actor) return { ok: false, reason: 'forbidden' };
+        if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state };
+        if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
+        const roomIds = Array.isArray(operation.room_ids) ? operation.room_ids : [];
+        if (roomIds.length) {
+          const { rows: verified } = await client.query(
+            "SELECT COUNT(DISTINCT room_id)::int AS n FROM mls_commits WHERE room_id = ANY($1::text[]) AND changes @> $2::jsonb",
+            [roomIds, JSON.stringify({ removes: [operation.target_user_id] })],
+          );
+          if (verified[0].n !== roomIds.length) return { ok: false, reason: 'mls_commits_incomplete' };
+          const { rows: remaining } = await client.query(
+            'SELECT COUNT(*)::int AS n FROM room_members WHERE room_id = ANY($1::text[]) AND user_id = $2',
+            [roomIds, operation.target_user_id],
+          );
+          if (remaining[0].n !== 0) return { ok: false, reason: 'mls_membership_still_present' };
+        }
+        await client.query('DELETE FROM room_members WHERE user_id = $2 AND room_id = ANY($1::text[])', [roomIds, operation.target_user_id]);
+        await client.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [operation.org_id, operation.target_user_id]);
+        await client.query(
+          'INSERT INTO admin_action_log (org_id, actor, action, target, detail, at) VALUES ($1, $2, $3, $4, $5, $6)',
+          [operation.org_id, actor, operation.action, operation.target_user_id, 'MLS commits verified; device purge started', at],
+        );
+        const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
+        const state = pending[0].n === 0 ? 'completed' : 'awaiting_device_purge';
+        await client.query('UPDATE org_purge_operations SET state = $2, completed_at = $3, updated_at = $4 WHERE operation_id = $1', [operationId, state, state === 'completed' ? at : null, at]);
+        return { ok: true, duplicate: false, state, pendingDevices: pending[0].n, roomIds };
+      });
+    },
     async listPendingOrgPurgesForDevice(deviceKey, at) {
       const { rows } = await pool.query(
         "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE a.device_key = $1 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' ORDER BY o.created_at, o.operation_id",
