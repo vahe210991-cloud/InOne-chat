@@ -191,9 +191,19 @@ fn parse_pending_operations(source: &str) -> Result<Vec<PendingPurge>, String> {
     }
     let value: Value = serde_json::from_str(source)
         .map_err(|_| "pending organization purge payload is not valid JSON".to_string())?;
-    let operations = value
+    // The authenticated GET /org-purges/pending endpoint returns
+    // { "operations": [...] }. Keep bare arrays for internal fixtures, but
+    // reject every other envelope instead of silently treating it as empty.
+    let operations_value = match &value {
+        Value::Array(_) => &value,
+        Value::Object(object) => object
+            .get("operations")
+            .ok_or_else(|| "pending organization purge response has no operations array".to_string())?,
+        _ => return Err("pending organization purge payload must be an array or server response object".to_string()),
+    };
+    let operations = operations_value
         .as_array()
-        .ok_or_else(|| "pending organization purge payload must be an array".to_string())?;
+        .ok_or_else(|| "pending organization purge operations must be an array".to_string())?;
     if operations.len() > MAX_PENDING_OPERATIONS {
         return Err("too many pending organization purge operations".to_string());
     }
@@ -299,7 +309,10 @@ pub struct ControlStore {
 }
 
 impl ControlStore {
-    /// Add-only persistence for server-returned pending operations. There is no tombstone-clear API.
+    /// Internal persistence primitive. It is deliberately excluded from FRB:
+    /// Dart must never be able to manufacture "server-pending" tombstones.
+    /// Only the authenticated Rust control flow may call this method.
+    #[frb(ignore)]
     pub fn record_pending_organization_purges_json(
         &self,
         operations_json: String,
@@ -563,6 +576,21 @@ mod tests {
             .unwrap();
         assert_eq!(content_tables, 0);
         drop(connection);
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn control_store_accepts_the_authenticated_pending_endpoint_envelope() {
+        let (root, _identity, store) = test_store();
+        let operations = operation("purge_operation_0003", "org-server");
+        let response = format!(r#"{{"operations":{operations}}}"#);
+        store
+            .record_pending_organization_purges_json(response)
+            .unwrap();
+        assert!(store
+            .is_organization_denied("org-server".to_string())
+            .unwrap());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
