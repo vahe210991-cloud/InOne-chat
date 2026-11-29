@@ -17,21 +17,28 @@ class InOneOrganizationPurgeCoordinator {
 
   final InOneRepositories _repositories;
   final InOneSession _session;
-  bool _running = false;
+  Future<List<InOneOrganizationPurgeOperation>>? _inFlight;
 
   Future<List<InOneOrganizationPurgeOperation>> processInitiated({
     required String actorUserId,
-  }) async {
+  }) {
     if (actorUserId.trim().isEmpty) {
       throw ArgumentError.value(actorUserId, 'actorUserId');
     }
-    if (_running) {
-      throw StateError('Organization purge coordination is already running');
-    }
+    final active = _inFlight;
+    if (active != null) return active;
 
-    _running = true;
-    try {
-      final operations = await _repositories.initiatedOrganizationPurges();
+    final operation = _processInitiated(actorUserId);
+    _inFlight = operation;
+    return operation.whenComplete(() {
+      if (identical(_inFlight, operation)) _inFlight = null;
+    });
+  }
+
+  Future<List<InOneOrganizationPurgeOperation>> _processInitiated(
+    String actorUserId,
+  ) async {
+    final operations = await _repositories.initiatedOrganizationPurges();
       final advanced = <InOneOrganizationPurgeOperation>[];
 
       for (final operation in operations) {
@@ -74,9 +81,6 @@ class InOneOrganizationPurgeCoordinator {
         advanced.add(operation);
       }
 
-      return List<InOneOrganizationPurgeOperation>.unmodifiable(advanced);
-    } finally {
-      _running = false;
-    }
+    return List<InOneOrganizationPurgeOperation>.unmodifiable(advanced);
   }
 }
