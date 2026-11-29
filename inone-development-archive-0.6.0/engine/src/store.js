@@ -692,7 +692,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const operation = rows[0];
         if (!operation) return { ok: false, reason: 'not_found' };
         if (operation.actor_user_id !== actor) return { ok: false, reason: 'forbidden' };
-        if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.target_user_id };
+        if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.target_user_id, orgId: operation.org_id };
         if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
         const roomIds = Array.isArray(operation.room_ids) ? operation.room_ids : [];
         if (roomIds.length) {
@@ -716,7 +716,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
         const state = pending[0].n === 0 ? 'completed' : 'awaiting_device_purge';
         await client.query('UPDATE org_purge_operations SET state = $2, completed_at = $3, updated_at = $4 WHERE operation_id = $1', [operationId, state, state === 'completed' ? at : null, at]);
-        return { ok: true, duplicate: false, state, pendingDevices: pending[0].n, roomIds, targetUserId: operation.target_user_id };
+        return { ok: true, duplicate: false, state, pendingDevices: pending[0].n, roomIds, targetUserId: operation.target_user_id, orgId: operation.org_id };
       });
     },
     async listPendingOrgPurgesForDevice(deviceKey, at) {
