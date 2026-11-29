@@ -19,7 +19,7 @@
    - snapshot all active target devices;
    - recover operations initiated by the authenticated actor;
    - verify accepted MLS Commit metadata for every room and verify server membership is gone;
-   - finalize organization membership only after MLS proof;
+   - finalize organization membership removal only after MLS proof;
    - deliver pending purge work only to the assigned authenticated device;
    - accept idempotent device ACKs and complete only when every snapshotted device ACKs.
 
@@ -54,6 +54,29 @@
 
 9. Updated backend integration assertions for blocked application events/messages and the limited membership-only MLS read exception. Updated the API contract and this progress report.
 
+## Storage isolation audit — 2026-11-29
+
+The next implementation phase was audited against the active mobile Rust and Flutter sources. No destructive storage changes were made in this pass.
+
+- `mobile/rust/src/api/session.rs` currently derives one SQLCipher filename from `user_id/device_id`; the same account/device identity is used as the platform key-store scope.
+- `ACTIVE_IDENTITIES` also reserves only `user_id/device_id`, preventing a second simultaneous native MLS session for that identity. Adding an organization-specific filename alone would therefore be incomplete and could introduce conflicting session ownership.
+- One `MlsSession` owns one OpenMLS `Client` and one SQLCipher-backed connection. The Dart bridge currently owns a single active native session.
+- The active SQLCipher database contains OpenMLS state and room/client records including `client_rooms`, `client_processed`, `client_inbox`, `client_outbox`, and `client_attachments`. This is a mixed-scope database, not an organization-isolated store.
+- `InOneEncryptedDocumentStore` uses an account/owner-scoped key and directory. `purgeAccount` removes the owner's complete document namespace and is not safe for a single-organization purge.
+- Organization request documents are a separate feature and must not be reclassified by guessing that a request ID is an organization ID.
+
+The accepted design direction and mandatory migration/purge gates are recorded in `development/architecture/2026-11-29-organization-isolated-storage-adr.md`.
+
+## Required design before storage implementation
+
+1. Introduce an explicit personal/organization storage scope and domain-separated opaque local identifiers. Use an independent random SQLCipher key per organization, protected by the platform key store; never derive encryption keys directly from public IDs.
+2. Redesign Rust session reservation and Dart ownership together. A per-organization path without a per-scope session lifecycle is not sufficient.
+3. Audit the active OpenMLS storage schema, references, journals and provider export/import capabilities. Do not raw-copy SQLite rows until completeness and referential integrity are proven.
+4. Map every room to its organization using authenticated server metadata. Never infer scope from room ID or client-provided labels.
+5. Keep the existing mixed-scope database and key intact until every destination store has been verified. If OpenMLS cannot safely export/import state, use a protocol-supported rejoin/recovery or staged re-provisioning plan.
+6. Scope every organization file, attachment, staging path, preview, cache, index, notification payload and in-memory view. Preserve personal and other-organization data.
+7. Implement a target-device tombstone and startup/resume barrier before adding any destructive executor. ACK only after all organization artifacts and the independent protected key are deleted and verified.
+
 ## Security behavior represented in source, not yet proven
 
 - HTTP 202 means an operation was queued, not completed.
@@ -68,7 +91,7 @@
 
 **P0 — authorization barrier validation.** The initial server barrier is implemented but not validated. Audit every room, file, object, media, search, notification and cache-serving route, including any alternate aliases. Verify PostgreSQL and in-memory behavior. Do not treat the current source changes as proven secure.
 
-**P0 — administrator-removal coordination constraints.** The initiating device must have the relevant MLS room state and room-level `remove_members` capability in every snapshotted room. An organization administrator who is not an authorized MLS member in one of those rooms cannot create its Commit. A safe delegated per-room coordinator/authorization design is still needed for that case.
+**P0 — administrator-removal coordination constraints.** The initiating device must have the relevant MLS room state and room-level `remove_members` capability in every snapshotted room. An organization administrator who is not an authorized MLS member in one of those rooms cannot create its Commit. A safe delegated per-room coordinator/authorization design is still needed.
 
 **P0 — target-device purge executor.** `GET /org-purges/pending` is available, but the mobile app does not yet poll it and execute local erasure. No device ACK is sent by the new coordinator. This is intentional: ACK must not be sent until actual local deletion is verified.
 
@@ -78,12 +101,12 @@
 
 **P0 — target-device startup/resume barrier.** Initiator-owned MLS operations are coordinated before authenticated data loading when native MLS is enabled. However, target devices do not yet poll and execute pending device purges before restoring cached organization content. The native MLS flag defaults to false and the organization leave/removal UI safety flag remains false.
 
-**P1 — evidence.** New tests have been authored but intentionally not run. No build, test, workflow dispatch, rerun or Actions job was started. PostgreSQL migration behavior, partial failure/restart recovery, duplicate requests, offline devices, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
+**P1 — evidence.** Tests have been authored but intentionally not run. No build, test, workflow dispatch or rerun has been started in this phase. PostgreSQL migration behavior, partial failure/restart recovery, duplicate requests, offline devices, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
 
 ## Queue and test policy
 
-No validation job was started during this implementation. GitHub reports 9 workflow runs queued for the latest implementation SHA; this is not a repository-wide total. The repository-wide queue restriction remains in force: before any future validation run, inspect the total queued workflow count and do not start a run if more than 20 are waiting.
+The owner explicitly authorized a **single one-time exception** to the repository-wide queued-run threshold for this delivery. This authorization applies only to this single branch update and is now consumed. Do not dispatch, rerun, or start any further validation workflow while the repository queue exceeds 20. Before any later validation run, inspect the repository-wide total again.
 
 ## Release decision
 
-Not ready to merge. Keep PR #207 Draft. Do not remove the existing UI safety block. Do not report organization deletion as successful based solely on HTTP 202, MLS proof, or one device ACK. Completion requires the remaining authorization audit, delegated admin-removal design, target-device purge executor, organization-isolated cryptographic storage, startup/resume barrier, and Android/iOS evidence.
+Not ready to merge. Keep PR #207 Draft. Do not remove the existing UI safety block. Do not report organization deletion as successful based solely on HTTP 202, MLS proof, or one device ACK. Completion requires the remaining authorization audit, delegated admin-removal design, target-device purge executor, organization-isolated cryptographic storage, startup/resume barrier, migration evidence, and Android/iOS validation.
