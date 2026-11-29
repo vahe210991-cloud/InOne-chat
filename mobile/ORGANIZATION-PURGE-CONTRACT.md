@@ -1,6 +1,6 @@
 # Organization purge protocol API (Beta 1)
 
-**Status:** Backend protocol foundation only. Not approved for production use until the mobile purge executor and authorization barrier are integrated.
+**Status:** Backend protocol foundation with an initial server-side room authorization barrier. Not approved for production use until the mobile purge executor, native MLS orchestration, cryptographic local erasure, startup/resume barrier, and validation are complete.
 
 ## Initiating a removal
 
@@ -44,12 +44,12 @@ Implemented in this branch:
 - PostgreSQL migration for durable operation and per-device ACK tables.
 - PostgreSQL and in-memory store operations for operation creation, idempotency, active-operation conflict handling, MLS metadata verification, per-device delivery, and ACK aggregation.
 - HTTP routes for initiating leave/removal, resuming initiator work, device-specific pending operations, MLS-completion verification, and device-specific ACK.
-- Existing direct membership deletion routes no longer directly delete membership; they start the workflow and return 202.
+- Existing direct membership deletion routes no longer directly delete membership; they start the workflow and return 202.\n- While an operation is active, server-side room-scoped access, normal MLS reads/messages, room history/assets, file lifecycle routes, and signed object upload/download are denied for the target. The normal room list hides rooms in that organization. A narrowly constrained MLS Commit that removes the target from a snapshotted room remains available during `awaiting_mls`.
 
 Not yet implemented:
 - The Flutter repository now exposes typed operation creation, initiated/pending polling, MLS-completion and device-ACK methods. It does not yet coordinate the actual native calls or persist/recover a room-by-room MLS workflow.
 - A mobile coordinator that stages/submits a real OpenMLS Commit in every affected room and resumes the workflow across app restarts.
-- Complete organization-scoped server authorization denial during the `awaiting_mls` stage. Organization role lookups and organization listing hide the pending target, and membership re-add/role changes are blocked. However, room-scoped history, MLS message, file and attachment endpoints still need a consistent deny barrier that preserves the initiator's ability to submit the required MLS Commits. Membership finalization currently occurs only after MLS proof; therefore immediate revocation is not yet complete.
+- Validation and continued audit of the initial organization-scoped authorization barrier. The barrier is now wired into current room/history/assets/MLS/file/object routes, but tests have not been run and newly introduced endpoints must be covered before release. Ensure the MLS exception remains limited to self-removal Commits for snapshotted rooms.
 - Organization-isolated SQLCipher databases and per-organization platform-protected keys. The current active MLS database is account/device scoped.
 - Organization-scoped document/attachment/preview/cache/index/notification/in-memory cleanup on Android and iOS.
 - Startup/resume barrier that blocks all organization data until server authorization and purge completion.
