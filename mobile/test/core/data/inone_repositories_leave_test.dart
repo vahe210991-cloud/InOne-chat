@@ -16,9 +16,16 @@ void main() {
   tearDown(() => session.dispose());
 
   test('leaves through the authenticated organization leave endpoint', () async {
-    session.response = {'left': true};
+    session.response = {
+      'operationId': 'operation-12345678',
+      'state': 'awaiting_mls',
+      'roomIds': <String>[],
+      'deviceCount': 1,
+    };
 
-    await repositories.leaveOrganization('org / one');
+    final operation = await repositories.leaveOrganization('org / one');
+    expect(operation.operationId, 'operation-12345678');
+    expect(operation.state, 'awaiting_mls');
 
     expect(session.requests, [
       {
@@ -38,7 +45,7 @@ void main() {
       throwsA(
         isA<ApiException>()
             .having((error) => error.code, 'code', 'invalid_response')
-            .having((error) => error.statusCode, 'statusCode', 200),
+            .having((error) => error.statusCode, 'statusCode', 502),
       ),
     );
   });
@@ -63,7 +70,12 @@ class _RecordingSession extends InOneSession {
   _RecordingSession() : super(baseUrl: 'https://api.inone.test');
 
   final requests = <Map<String, dynamic>>[];
-  Map<String, dynamic> response = {'left': true};
+  Map<String, dynamic> response = {
+    'operationId': 'operation-12345678',
+    'orgId': 'org-1',
+    'state': 'awaiting_mls',
+    'roomIds': <String>[],
+  };
   Object? failure;
 
   @override
