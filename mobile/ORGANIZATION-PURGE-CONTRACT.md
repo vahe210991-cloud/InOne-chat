@@ -48,7 +48,7 @@ Implemented in this branch:
 
 Not yet implemented:
 - A mobile coordinator that stages/submits a real OpenMLS Commit in every affected room and resumes the workflow across app restarts.
-- Immediate organization-scoped server authorization denial during the `awaiting_mls` stage. Membership finalization currently occurs only after MLS proof; therefore this stage does not yet meet the immediate-revocation requirement.
+- Complete organization-scoped server authorization denial during the `awaiting_mls` stage. Organization role lookups and organization listing hide the pending target, and membership re-add/role changes are blocked. However, room-scoped history, MLS message, file and attachment endpoints still need a consistent deny barrier that preserves the initiator's ability to submit the required MLS Commits. Membership finalization currently occurs only after MLS proof; therefore immediate revocation is not yet complete.
 - Organization-isolated SQLCipher databases and per-organization platform-protected keys. The current active MLS database is account/device scoped.
 - Organization-scoped document/attachment/preview/cache/index/notification/in-memory cleanup on Android and iOS.
 - Startup/resume barrier that blocks all organization data until server authorization and purge completion.
