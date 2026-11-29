@@ -429,11 +429,11 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return rowCount === 1;
     },
     async orgRoleOf(orgId, userId) {
-      const { rows } = await pool.query('SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, userId]);
+      const { rows } = await pool.query(`SELECT m.role FROM org_members m WHERE m.org_id = $1 AND m.user_id = $2 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge'))`, [orgId, userId]);
       return rows[0]?.role ?? null;
     },
     async listUserOrgs(userId) {
-      const { rows } = await pool.query('SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 ORDER BY o.org_id', [userId]);
+      const { rows } = await pool.query('SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id', [userId]);
       return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role }));
     },
     async orgStatus(orgId) {
@@ -718,8 +718,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           );
           if (verified[0].n !== roomIds.length) return { ok: false, reason: 'mls_commits_incomplete' };
           const { rows: remaining } = await client.query(
-            'SELECT COUNT(*)::int AS n FROM room_members WHERE room_id = ANY($1::text[]) AND user_id = $2',
-            [roomIds, operation.target_user_id],
+            'SELECT COUNT(*)::int AS n FROM room_members m JOIN rooms r ON r.room_id = m.room_id WHERE r.org_id = $1 AND m.user_id = $2',
+            [operation.org_id, operation.target_user_id],
           );
           if (remaining[0].n !== 0) return { ok: false, reason: 'mls_membership_still_present' };
         }
