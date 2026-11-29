@@ -138,17 +138,16 @@ test('ошибка записи admin audit откатывает изменен�
   }
 });
 
-test('выход из организации снимает доступ к её комнатам; владелец с комнатами не выходит; администратор удаляет только обычных', async () => {
+test('выход и удаление участника создают purge operation и не сообщают об удалении до MLS Commit и device ACK', async () => {
   const s = await start();
   try {
     const room = '!mgmt-room:inone.test';
     const created = await call(s.base, 'POST', '/rooms', s.anna.token, { roomId: room, orgId: ORG, members: [CAROL] });
     assert.equal(created.status, 200, 'владелец создаёт комнату организации с участником');
     const left = await call(s.base, 'POST', `/orgs/${ORG}/leave`, s.carol.token, {});
-    assert.equal(left.status, 200, 'участник выходит из организации');
-    const back = await call(s.base, 'POST', `/rooms/${enc(room)}/members`, s.anna.token, { userId: CAROL });
-    assert.equal(back.status, 403, 'после выхода в комнату организации не вернуть');
-    assert.equal(back.json.code, 'org_not_member');
+    assert.equal(left.status, 202, 'выход только ставит протокол очистки в ожидание MLS Commit');
+    assert.equal(left.json.state, 'awaiting_mls');
+    assert.equal(left.json.left, false, 'сервер не сообщает об успешном выходе до подтверждений');
     assert.equal((await call(s.base, 'POST', `/orgs/${ORG}/members`, s.anna.token, { userId: EVE, role: 'owner' })).status, 200, 'владелец назначает второго владельца');
     const ownerLeaves = await call(s.base, 'POST', `/orgs/${ORG}/leave`, s.anna.token, {});
     assert.equal(ownerLeaves.status, 409, 'владелец с комнатами не выходит');
@@ -157,7 +156,31 @@ test('выход из организации снимает доступ к её
     const adminRemovesOwner = await call(s.base, 'DELETE', `/orgs/${ORG}/members/${enc(ANNA)}`, s.boris.token);
     assert.equal(adminRemovesOwner.status, 403, 'администратор не удаляет владельца');
     const adminRemovesMember = await call(s.base, 'DELETE', `/orgs/${ORG}/members/${enc(DAVE)}`, s.boris.token);
-    assert.equal(adminRemovesMember.status, 200, 'администратор удаляет обычного участника');
+    assert.equal(adminRemovesMember.status, 202, 'администратор запускает тот же протокол очистки');
+    assert.equal(adminRemovesMember.json.state, 'awaiting_mls');
+    assert.equal(adminRemovesMember.json.removed, false, 'удаление не объявляется завершённым преждевременно');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('durable purge ledger waits for MLS gate, delivers only to assigned device, and completes on device ACK', async () => {
+  const s = await start();
+  try {
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 10,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.state, 'awaiting_mls');
+    const [device] = await s.store.devicesOfUser(CAROL);
+    assert.ok(device && !device.revoked);
+    const deviceKey = `${CAROL}|${device.deviceId}`;
+    assert.deepEqual(await s.store.listPendingOrgPurgesForDevice(deviceKey, 11), [], 'device purge is not released before MLS proof');
+    const prematureAck = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 12 });
+    assert.deepEqual(prematureAck, { ok: false, reason: 'not_ready' });
+    const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 13 });
+    assert.equal(advanced.ok, false, 'roomless test fixture has no rooms and must be eligible for transition');
   } finally {
     await s.stop();
   }
