@@ -196,10 +196,15 @@ fn parse_pending_operations(source: &str) -> Result<Vec<PendingPurge>, String> {
     // reject every other envelope instead of silently treating it as empty.
     let operations_value = match &value {
         Value::Array(_) => &value,
-        Value::Object(object) => object
-            .get("operations")
-            .ok_or_else(|| "pending organization purge response has no operations array".to_string())?,
-        _ => return Err("pending organization purge payload must be an array or server response object".to_string()),
+        Value::Object(object) => object.get("operations").ok_or_else(|| {
+            "pending organization purge response has no operations array".to_string()
+        })?,
+        _ => {
+            return Err(
+                "pending organization purge payload must be an array or server response object"
+                    .to_string(),
+            )
+        }
     };
     let operations = operations_value
         .as_array()
@@ -620,8 +625,12 @@ mod tests {
     #[test]
     fn control_store_rejects_untrusted_or_incomplete_server_payloads() {
         let (root, _identity, store) = test_store();
-        assert!(store
+        // An empty server response is valid: this device has no pending purges.
+        store
             .record_pending_organization_purges_json("{\"operations\":[]}".to_string())
+            .unwrap();
+        assert!(store
+            .record_pending_organization_purges_json("{\"unexpected\":[]}".to_string())
             .is_err());
         assert!(store
             .record_pending_organization_purges_json(operation("short", "org-private"))
