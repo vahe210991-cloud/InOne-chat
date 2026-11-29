@@ -1169,7 +1169,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _loadMlsRooms({bool synchronize = true, bool allowLocalFallback = true}) async {
+  Future<void> _loadMlsRooms({bool synchronize = true}) async {
     if (mounted) {
       setState(() {
         _messagesLoading = true;
@@ -1193,30 +1193,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         }
       }
 
-      late final List<InOneRoom> rows;
-      try {
-        rows = (await _repositories.myRooms()).rooms;
-      } catch (error) {
-        // Local SQLCipher room recovery is permitted only when a native
-        // Engine B session is present, and only for transport outages.
-        if (!_session.hasNativeMlsSession ||
-            !allowLocalFallback ||
-            (error is ApiException &&
-                error.code != 'network_unavailable' &&
-                error.code != 'request_timeout')) {
-          rethrow;
-        }
-        final localRoomIds = await _session.localMlsRoomIds();
-        rows = localRoomIds
-            .map((roomId) => InOneRoom(
-                  roomId: roomId,
-                  name: roomId,
-                  kind: 'group',
-                  role: 'member',
-                ))
-            .toList(growable: false);
-        _notice('Серверный список комнат недоступен; восстановлены локальные комнаты из SQLCipher: $error');
-      }
+      // Organization data must never be restored from local SQLCipher state
+      // when current server authorization cannot be confirmed. In particular,
+      // a removed member may be offline when the purge tombstone is issued.
+      final rows = (await _repositories.myRooms()).rooms;
 
       final chats = <InOneChatPreview>[];
       for (final row in rows) {
@@ -2774,7 +2754,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     });
     // Refresh only the server-authorized room directory. Do not sync or flush
     // pending MLS messages after server-side organization access is removed.
-    await _loadMlsRooms(synchronize: false, allowLocalFallback: false);
+    await _loadMlsRooms(synchronize: false);
     _notice('Вы вышли из организации. Серверный доступ к её комнатам отключён; локальная история не удалена.');
   }
 
