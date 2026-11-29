@@ -323,13 +323,15 @@ export function createMemoryStore({ pinPepper }) {
       return addOrgMembership(orgId, userId, role, joinedAt);
     },
     orgRoleOf(orgId, userId) {
-      return orgMembers.get(orgId)?.get(userId)?.role ?? null;
+      const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      return pending ? null : (orgMembers.get(orgId)?.get(userId)?.role ?? null);
     },
     listUserOrgs(userId) {
       const out = [];
       for (const [orgId, members] of orgMembers) {
         const m = members.get(userId);
-        if (m) out.push({ orgId, name: organizations.get(orgId).name, status: organizations.get(orgId).status, role: m.role });
+        const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+        if (m && !pending) out.push({ orgId, name: organizations.get(orgId).name, status: organizations.get(orgId).status, role: m.role });
       }
       return out.sort((a, b) => a.orgId.localeCompare(b.orgId));
     },
