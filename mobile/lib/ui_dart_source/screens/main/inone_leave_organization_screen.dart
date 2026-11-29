@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../../models/inone_models.dart';
 import '../../theme/inone_theme.dart';
 import '../../widgets/inone_bottom_nav.dart';
 import '../../widgets/inone_ds_widgets.dart';
