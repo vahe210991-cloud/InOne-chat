@@ -28,7 +28,7 @@
    - `POST /org-purges/:operationId/mls-complete`
    - `POST /org-purges/:operationId/ack`
 5. Added the API contract in `mobile/ORGANIZATION-PURGE-CONTRACT.md`.
-6. Organization-role lookups and the user's organization list now hide a target with an active purge operation; re-addition and role changes for that target are rejected until the operation completes.
+6. Organization-role lookups and the user's organization list hide a target with an active purge operation; re-addition and role changes for that target are rejected until the operation completes.\n7. Added an organization-scoped access lookup in both stores and a server authorization barrier for room routes, MLS room reads/messages, room history/assets, room-file creation/completion/download links, and signed object upload/download. The target's ordinary room list is filtered while purge is active. The only room-scoped exception is a narrowly validated MLS Commit that removes the target itself from a snapshotted room during `awaiting_mls`. The account session and unrelated organization/personal scopes are not globally revoked.
 6. Added a typed Flutter purge-operation DTO and repository methods for initiating leave/removal, resuming initiated operations, polling device-specific work, reporting MLS completion, and sending device ACKs.
 7. Updated organization-management and mobile repository tests to express the asynchronous, fail-closed contract and added a store-level test for per-device delivery and ACK aggregation.
 
@@ -39,12 +39,12 @@
 - A device cannot fetch another device's purge command or ACK it.
 - The generic 30-day inbox expiry cannot delete the authoritative purge ledger.
 - The server refuses to advance while any snapshotted room lacks an accepted MLS commit with the target in `changes.removes`, or while server room membership remains.
-- Organization membership is removed only after that MLS proof.
+- Organization membership is removed only after that MLS proof.\n- While the purge is active, room-scoped reads/writes and file/object access are denied for the target, and organization rooms are hidden from the ordinary room list.\n- The target can reach only the constrained self-removal MLS Commit route for room IDs captured by the purge operation; ordinary MLS reads and messages remain blocked.
 - The operation is completed only after every device captured at initiation has ACKed.
 
 ## Critical work still outstanding
 
-**P0 — immediate authorization revocation:** During `awaiting_mls`, the target is hidden from organization-role lookups and the organization list, and re-add/role-change operations are blocked. However, the target can still potentially reach room-scoped history, MLS message, file, and attachment routes while the server room membership remains in place for MLS Commit coordination. This is only a partial authorization barrier and does not satisfy immediate revocation. Implement a room/resource-scoped deny policy that preserves the initiator's ability to submit the required self-leave or administrator-removal MLS Commits. A global session ban is not acceptable because personal data and other organizations must remain available.
+**P0 — authorization barrier: initial server-side barrier is now implemented but not yet validated.** The active purge lookup is enforced across room-scoped routes, normal MLS reads/messages, room history/assets, file lifecycle routes, and signed object upload/download. `/rooms/mine` hides rooms in the purging organization. Only a self-removal Commit in a snapshotted room is allowed during `awaiting_mls`. This remains a high-risk change until route-level tests and PostgreSQL-backed behavior are run; audit any newly added room/file endpoint before release. Do not treat this as proven secure before validation.
 
 **P0 — MLS client orchestration:** The Flutter/Rust client does not yet automatically submit and resume a real Commit for every snapshotted room, including recovery after app restart and partial failure.
 
@@ -54,7 +54,7 @@
 
 **P0 — startup/resume barrier:** The mobile app does not yet poll and execute pending purge operations before any organization data can be restored or rendered.
 
-**P1 — evidence:** The new tests have been authored but intentionally not run. PostgreSQL migration behavior, multi-device offline recovery, duplicate/restart cases, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
+**P1 — evidence:** The new tests have been authored but intentionally not run. The added authorization-barrier integration assertions are also unexecuted. PostgreSQL migration behavior, multi-device offline recovery, duplicate/restart cases, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
 
 ## Queue and test policy
 
