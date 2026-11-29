@@ -158,7 +158,7 @@ The receiving agent re-checked the handoff against GitHub after the document com
 ### Branch verification
 - All five named branches exist.
 - The four workstream branches compare identical to base `1f3dc57443967222b7c15b0a3a9e3eb38254c699` (0 ahead / 0 behind).
-- The handoff branch is one documentation commit ahead of that base.
+- The handoff branch is two documentation commits ahead of that base: the original handoff and this verification addendum.
 - No workstream source changes have been ported or committed by this verification.
 
 ### PR state correction
