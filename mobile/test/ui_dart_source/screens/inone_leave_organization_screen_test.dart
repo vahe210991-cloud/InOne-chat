@@ -24,11 +24,12 @@ void main() {
     );
 
     expect(find.text('Alpha Studio'), findsOneWidget);
-    expect(find.textContaining('erase all local data'), findsOneWidget);
+    expect(find.textContaining('erase all local data'), findsNothing);
     expect(calls, 0);
     await tester.tap(find.text('Leave organization').last);
     await tester.pumpAndSettle();
     expect(find.text('Leave organization?'), findsOneWidget);
+    expect(find.textContaining('erase all local data'), findsOneWidget);
     expect(calls, 0);
     await tester.tap(find.text('Leave').last);
     await tester.pumpAndSettle();
