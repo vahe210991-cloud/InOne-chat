@@ -1,0 +1,63 @@
+# Organization data erasure — implementation progress
+
+**Date:** 2026-11-29  
+**PR:** #207 (must remain Draft)  
+**Branch:** `feature/beta1-organization-picker-leave-main-2026-11-29`  
+**Baseline audited:** `1e808a89fe55b7a8eb7894f1546d4bd11c1c9b9e`
+
+## Implemented as source changes
+
+1. Added migration `0036-organization-purge-ledger.sql`:
+   - durable organization purge operation rows with immutable room snapshots and state;
+   - per-device ACK rows, attempt counters and delivery/completion timestamps;
+   - no TTL or dependency on generic inbox cleanup;
+   - uniqueness guard for one active operation per organization/account pair.
+2. Added PostgreSQL and in-memory store methods:
+   - create/replay an idempotent removal operation;
+   - snapshot only rooms where the target is currently a member;
+   - snapshot all active target devices;
+   - recover initiated operations after restart;
+   - verify accepted MLS commit metadata for every room and verify server membership is gone;
+   - finalize organization membership only after MLS proof;
+   - deliver pending purge work only to the assigned authenticated device;
+   - accept idempotent device ACKs and complete only when every snapshotted device ACKs.
+3. Changed the existing leave and administrator-removal routes to return HTTP 202 and a durable operation ID rather than directly deleting membership or claiming success.
+4. Added routes:
+   - `GET /org-purges/initiated`
+   - `GET /org-purges/pending`
+   - `POST /org-purges/:operationId/mls-complete`
+   - `POST /org-purges/:operationId/ack`
+5. Added the API contract in `mobile/ORGANIZATION-PURGE-CONTRACT.md`.
+6. Updated organization-management tests to express the asynchronous, fail-closed contract and added a store-level test for per-device delivery and ACK aggregation.
+
+## Security behavior now represented in the backend
+
+- A leave/removal request is not treated as completed when the operation is merely created.
+- The operation records the affected room set and device set.
+- A device cannot fetch another device's purge command or ACK it.
+- The generic 30-day inbox expiry cannot delete the authoritative purge ledger.
+- The server refuses to advance while any snapshotted room lacks an accepted MLS commit with the target in `changes.removes`, or while server room membership remains.
+- Organization membership is removed only after that MLS proof.
+- The operation is completed only after every device captured at initiation has ACKed.
+
+## Critical work still outstanding
+
+**P0 — immediate authorization revocation:** During `awaiting_mls`, organization membership is not yet removed. The server does not yet enforce an organization-scoped access-denial barrier for the target during this phase. This fails the requirement to revoke access immediately and must be solved before enabling the flow. A global session ban is not acceptable because personal data and other organizations must remain available.
+
+**P0 — MLS client orchestration:** The Flutter/Rust client does not yet automatically submit and resume a real Commit for every snapshotted room, including recovery after app restart and partial failure.
+
+**P0 — local cryptographic storage:** The active MLS SQLCipher database/key remain account/device scoped. There is no production organization-isolated SQLCipher store and independent platform-protected organization key yet.
+
+**P0 — local purge executor:** No complete organization-scoped purge currently covers database sidecars, documents, attachments, staging/downloads, previews, caches, indexes, notification payloads, active screens, and in-memory state.
+
+**P0 — startup/resume barrier:** The mobile app does not yet poll and execute pending purge operations before any organization data can be restored or rendered.
+
+**P1 — evidence:** The new tests have been authored but intentionally not run. PostgreSQL migration behavior, multi-device offline recovery, duplicate/restart cases, filesystem/key-store failure handling, and preservation of personal/other-organization data remain unverified. Android and iOS physical-device tests have not been performed.
+
+## Queue and test policy
+
+No tests, builds, workflow dispatches, reruns or Actions jobs were started during this implementation. The queue restriction remains in force. Validation should begin only after checking the repository-wide queue and confirming 20 or fewer queued runs.
+
+## Release decision
+
+Not ready to merge. Keep PR #207 Draft. Do not remove the existing UI safety block. Do not report organization deletion as successful based solely on HTTP 202, MLS proof, or a server ACK endpoint. Completion requires the missing authorization barrier, real mobile MLS orchestration, local cryptographic erasure, startup/resume barrier, and Android/iOS evidence.
