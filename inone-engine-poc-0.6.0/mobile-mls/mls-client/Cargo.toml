@@ -14,7 +14,7 @@ base64 = "0.22"
 ureq = { version = "2", features = ["json"] }
 urlencoding = "2"
 openmls_sqlite_storage = { path = "../../../inone-development-archive-0.6.0/engine/mobile-mls/vendor/openmls_sqlite_storage" }
-rusqlite = { version = "=0.42.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "=0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
 serde = "1"
 zeroize = "1.9.1"
 url = "2.5.9"
