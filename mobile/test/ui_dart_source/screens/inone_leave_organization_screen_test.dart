@@ -1,0 +1,59 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:inone_mobile/core/network/api_exception.dart';
+import 'package:inone_mobile/ui_dart_source/inone.dart';
+
+void main() {
+  testWidgets('leave screen asks for confirmation before calling the API', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: InOneTheme.light(),
+        home: InOneLeaveOrganizationScreen(
+          organizationName: 'Alpha Studio',
+          locale: 'en',
+          onBack: () {},
+          onTab: (_) {},
+          onLeave: () async => calls++,
+        ),
+      ),
+    );
+
+    expect(find.text('Alpha Studio'), findsOneWidget);
+    expect(calls, 0);
+    await tester.tap(find.text('Leave organization'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave organization?'), findsOneWidget);
+    expect(calls, 0);
+    await tester.tap(find.text('Leave').last);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+  });
+
+  testWidgets('last owner conflict is explained without hiding the screen', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: InOneTheme.light(),
+        home: InOneLeaveOrganizationScreen(
+          organizationName: 'Alpha Studio',
+          locale: 'ru',
+          onBack: () {},
+          onTab: (_) {},
+          onLeave: () async => throw const ApiException(
+            code: 'last_owner',
+            statusCode: 409,
+            retryable: false,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Выйти из организации'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Выйти').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Последний владелец'), findsOneWidget);
+  });
+}
