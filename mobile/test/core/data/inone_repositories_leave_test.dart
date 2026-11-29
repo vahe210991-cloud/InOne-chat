@@ -37,6 +37,56 @@ void main() {
     ]);
   });
 
+  test('loads initiator-owned purge target identity for native MLS coordination', () async {
+    session.response = {
+      'operations': [
+        {
+          'operationId': 'operation-12345678',
+          'orgId': 'org-1',
+          'targetUserId': 'user-1',
+          'action': 'member_leave',
+          'state': 'awaiting_mls',
+          'roomIds': ['room-1'],
+          'createdAt': 123,
+        },
+      ],
+    };
+
+    final operations = await repositories.initiatedOrganizationPurges();
+    expect(operations, hasLength(1));
+    expect(operations.single.targetUserId, 'user-1');
+    expect(operations.single.action, 'member_leave');
+    expect(session.requests.single['path'], '/org-purges/initiated');
+  });
+
+  test('advances MLS proof only through the explicit operation endpoint', () async {
+    session.response = {
+      'operationId': 'operation-12345678',
+      'state': 'awaiting_device_purge',
+      'pendingDevices': 1,
+      'mlsVerified': true,
+    };
+
+    final result = await repositories.confirmOrganizationPurgeMls('operation-12345678');
+    expect(result['mlsVerified'], isTrue);
+    expect(session.requests.single, {
+      'method': 'POST',
+      'path': '/org-purges/operation-12345678/mls-complete',
+      'body': null,
+      'authenticated': true,
+    });
+  });
+
+  test('acknowledges device purge only through the explicit operation endpoint', () async {
+    await repositories.acknowledgeOrganizationPurge('operation-12345678');
+    expect(session.requests.single, {
+      'method': 'POST',
+      'path': '/org-purges/operation-12345678/ack',
+      'body': null,
+      'authenticated': true,
+    });
+  });
+
   test('rejects an invalid success payload', () async {
     session.response = {'left': false};
 
