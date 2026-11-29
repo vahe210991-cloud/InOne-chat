@@ -84,9 +84,9 @@ class _InOneLeaveOrganizationScreenState
           'Leave organization?',
         )),
         content: Text(_copy(
-          'Դուրս գալուց հետո կազմակերպության բոլոր տեղային տվյալները կհեռացվեն հաշվի սարքերից։ Այլ կազմակերպությունների և անձնական տվյալները կմնան։
-          'При выходе все локальные данные организации будут удалены с устройств аккаунта. Данные других организаций и личная информация сохранятся.
-          'Leaving will erase all local data belonging to this organization from the account’s devices. Personal data and other organizations remain untouched.
+          'Դուրս գալուց հետո կազմակերպության բոլոր տեղային տվյալները կհեռացվեն հաշվի սարքերից։ Այլ կազմակերպությունների և անձնական տվյալները կմնան։',
+          'При выходе все локальные данные организации будут удалены с устройств аккаунта. Данные других организаций и личная информация сохранятся.',
+          'Leaving will erase all local data belonging to this organization from the account’s devices. Personal data and other organizations remain untouched.',
         )),
         actions: [
           TextButton(
