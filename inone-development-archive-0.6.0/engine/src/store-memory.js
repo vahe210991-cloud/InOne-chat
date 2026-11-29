@@ -496,7 +496,7 @@ export function createMemoryStore({ pinPepper }) {
       if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId, orgId: operation.orgId };
       if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
       for (const roomId of operation.roomIds) {
-        const commit = mlsCommits.find((item) => item.roomId === roomId && (item.changes?.removes ?? []).includes(operation.targetUserId));
+        const commit = mlsCommits.find((item) => item.roomId === roomId && item.createdAt >= operation.createdAt && (item.changes?.removes ?? []).includes(operation.targetUserId));
         const room = rooms.get(roomId);
         if (!commit || room?.members.has(operation.targetUserId)) return { ok: false, reason: 'mls_commits_incomplete' };
       }
