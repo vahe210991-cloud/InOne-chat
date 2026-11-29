@@ -29,3 +29,8 @@ CREATE TABLE IF NOT EXISTS org_purge_device_acks (
 CREATE INDEX IF NOT EXISTS org_purge_device_acks_pending
   ON org_purge_device_acks (device_key, operation_id)
   WHERE state = 'pending';
+
+-- At most one unfinished removal for an organization/account pair.
+CREATE UNIQUE INDEX IF NOT EXISTS org_purge_one_active_per_target
+  ON org_purge_operations (org_id, target_user_id)
+  WHERE state IN ('awaiting_mls', 'awaiting_device_purge');
