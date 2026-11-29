@@ -5785,7 +5785,7 @@ mod session_persistence_tests {
                 assert_ne!(read, 0, "refresh client closed before sending a full request");
                 request.extend_from_slice(&chunk[..read]);
 
-                if let Some(header_end) = request.windows(4).position(|w| w == b"\\r\\n\\r\\n") {
+                if let Some(header_end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
                     let headers = std::str::from_utf8(&request[..header_end])
                         .expect("refresh request headers are UTF-8");
                     let content_length = headers
@@ -5802,7 +5802,7 @@ mod session_persistence_tests {
             };
             let header_end = request
                 .windows(4)
-                .position(|w| w == b"\\r\\n\\r\\n")
+                .position(|w| w == b"\r\n\r\n")
                 .expect("complete refresh request headers");
             let headers = std::str::from_utf8(&request[..header_end])
                 .expect("refresh request headers are UTF-8");
