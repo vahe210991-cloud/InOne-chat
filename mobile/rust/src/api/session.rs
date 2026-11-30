@@ -470,7 +470,7 @@ impl MlsSession {
             let operations = pending.as_array().ok_or_else(|| {
                 "durable local organization purge queue is not an array".to_string()
             })?;
-            let local_rooms = client.local_room_ids()?;
+            let local_rooms = client.local_room_ids();
             let mut completed = Vec::with_capacity(operation_ids.len());
             for operation_id in operation_ids {
                 if completed.contains(&operation_id) {
