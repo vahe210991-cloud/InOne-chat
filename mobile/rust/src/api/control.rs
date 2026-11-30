@@ -598,7 +598,10 @@ impl ControlStore {
             .optional()
             .map_err(|error| format!("read organization storage catalog: {error}"))?;
         if let Some((storage_id, state)) = existing {
-            if !matches!(state.as_str(), "provisioning" | "ready" | "purging") {
+            if state == "purging" {
+                return Err("organization storage is being purged".to_string());
+            }
+            if !matches!(state.as_str(), "provisioning" | "ready") {
                 return Err("organization storage catalog has an invalid state".to_string());
             }
             transaction
@@ -899,6 +902,9 @@ mod tests {
             .mark_organization_storage_purging("org-private-a".to_string())
             .unwrap();
         assert_eq!(purging, first);
+        assert!(store
+            .reserve_organization_storage("org-private-a".to_string())
+            .is_err());
         assert!(store
             .ready_organization_storage_id("org-private-a".to_string())
             .is_err());
