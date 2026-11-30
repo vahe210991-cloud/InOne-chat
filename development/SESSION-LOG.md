@@ -811,3 +811,17 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-11-30 — organization purge P0 items 1–4 source audit
+
+- Owner authorized work on: (1) route-level authorization audit, (2) delegated MLS coordination for administrator removal, (3) target-device tombstone/local purge executor, and (4) independent organization-scoped SQLCipher/key storage.
+- Re-fetched live `main` at `1f3dc57443967222b7c15b0a3a9e3eb38254c699`; created isolated audit branch `audit/beta1-org-purge-p0-1-4-2026-11-30` from that exact SHA. No changes to main.
+- Re-fetched PR #207 head `2b3203b67d6f51140eefec262ada2b827caa6681`. GitHub compare reports branch diverged from current main: 156 commits ahead / 1 behind. PR #207 remains open Draft and unmerged.
+- Identified overlapping open PR source paths: #176 changes canonical Engine B server/store/store-memory/schema and MLS client; #127 overlaps server/store/store-memory/schema/migrations; #86/#90/#116/#125 also touch overlapping backend/MLS files. A wholesale port from #207 is unsafe.
+- Source reconnaissance: current main's backend has device-token authentication and room-level member deletion, but no organization-purge routes/authorization barrier. PR #207 contains a purge ledger and route guards; its MLS-complete route remains initiator-only, so delegated admin coordination is not proven. PR #207's own description says target devices do not yet execute local erasure or send purge ACK. Its storage ADR confirms current SQLCipher is account/device scoped and the document store is account scoped; the organization-scoped target remains design, not completed implementation.
+- Created report: `development/reports/2026-11-30-organization-purge-p0-1-4-source-audit.md`, commit `defb998c576cb52c41fb071d605edada13c33a0b`.
+- Implementation is BLOCKED: repository rules require a complete clone/Codespace for broad backend/Rust/mobile multi-file changes and history-aware reconciliation. Available GitHub connector does not provide a complete working copy or code execution environment. No piecemeal product-code writes were made.
+- Tests, analyzers, builds and GitHub Actions: NOT RUN. No workflow dispatched/rerun. Physical Android/iOS acceptance: NOT RUN.
+- PR #207 remains Draft; no merge, close, release-gate enablement or WBS percentage change.
+- Next: obtain a complete repository clone or owner-authorized Codespace, re-fetch live refs/overlapping patches, then implement in small slices on a clean main-based branch. See the source-audit report for acceptance gates and five next tasks.
