@@ -526,7 +526,19 @@ export function createMemoryStore({ pinPepper }) {
       return [...orgPurgeOperations.values()]
         .filter((operation) => operation.actorUserId === actor && operation.state === 'awaiting_mls')
         .sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId))
-        .map((operation) => ({ operationId: operation.operationId, orgId: operation.orgId, targetUserId: operation.targetUserId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt }));
+        .map((operation) => ({
+          operationId: operation.operationId, orgId: operation.orgId,
+          targetUserId: operation.targetUserId, action: operation.action,
+          state: operation.state, roomIds: [...operation.roomIds],
+          coordinatorRoomIds: operation.action === 'member_leave' && operation.targetUserId === actor
+            ? [...operation.roomIds]
+            : operation.roomIds.filter((roomId) => {
+                const room = rooms.get(roomId);
+                return room?.members.has(actor)
+                  && (room.owner === actor || (room.capabilities.get(actor) ?? []).includes('remove_members'));
+              }),
+          createdAt: operation.createdAt,
+        }));
     },
     listDelegatedOrgPurges(actor) {
       const result = [];
