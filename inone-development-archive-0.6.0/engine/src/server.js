@@ -827,6 +827,13 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         const roomId = file?.roomId ?? null;
         const orgId = roomId ? await storage.roomOrg(roomId) : null;
         if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+      } else if (req.method === 'POST' && /^\\/mls\\/key-packages\\/[^/]+\\/claims$/.test(p) && typeof body.roomId === 'string') {
+        // KeyPackage claims are room-scoped even though the room ID is carried in the body.
+        // Resolve the organization from the server's room record, never from caller input.
+        const d = await authed(req);
+        const roomId = body.roomId;
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
       } else if (scopedRoom) {
         const d = await authed(req);
         const roomId = decodeURIComponent(scopedRoom[1]);
