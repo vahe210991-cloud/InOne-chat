@@ -559,6 +559,7 @@ impl ControlStore {
         Ok(())
     }
 
+    #[frb(ignore)]
     pub fn is_organization_denied(&self, org_id: String) -> Result<bool, String> {
         if org_id.trim().is_empty() || org_id.chars().any(char::is_control) {
             return Err("invalid organization scope identifier".to_string());
@@ -578,6 +579,7 @@ impl ControlStore {
 
     /// Reserves an opaque per-organization database identity in the encrypted control catalog.
     /// The returned ID is random and must be used for both the database filename and key alias.
+    #[frb(ignore)]
     pub fn reserve_organization_storage(&self, org_id: String) -> Result<String, String> {
         if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control) {
             return Err("invalid organization storage identity".to_string());
@@ -633,6 +635,7 @@ impl ControlStore {
     }
 
     /// Promotes a database only after its SQLCipher file and key have been created and verified.
+    #[frb(ignore)]
     pub fn mark_organization_storage_ready(
         &self,
         org_id: String,
@@ -666,6 +669,7 @@ impl ControlStore {
     }
 
     /// Returns only a fully provisioned organization storage identity.
+    #[frb(ignore)]
     pub fn ready_organization_storage_id(&self, org_id: String) -> Result<String, String> {
         let database = self
             .database
@@ -683,6 +687,7 @@ impl ControlStore {
     }
 
     /// A purge barrier prevents new opens while physical deletion is in progress.
+    #[frb(ignore)]
     pub fn mark_organization_storage_purging(&self, org_id: String) -> Result<String, String> {
         let database = self
             .database
@@ -721,6 +726,7 @@ impl ControlStore {
     }
 
     /// Removes the catalog row only after the caller verifies database, sidecars and key deletion.
+    #[frb(ignore)]
     pub fn complete_organization_storage_purge(
         &self,
         org_id: String,
@@ -753,6 +759,7 @@ impl ControlStore {
 }
 
 /// Opens only the independent control database. The legacy MLS content database is never opened.
+#[frb(ignore)]
 pub fn open_control_store(
     user_id: String,
     device_id: String,
