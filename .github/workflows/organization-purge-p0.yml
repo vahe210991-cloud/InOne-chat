@@ -8,6 +8,9 @@ on:
       - "inone-development-archive-0.6.0/engine/**"
       - "mobile/rust/**"
       - "mobile/lib/core/organization/**"
+      - "mobile/lib/core/mls/**"
+      - "mobile/lib/core/session/**"
+      - "mobile/lib/app/**"
       - ".github/workflows/organization-purge-p0.yml"
   pull_request:
     paths:
