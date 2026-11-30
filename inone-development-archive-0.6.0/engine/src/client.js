@@ -235,8 +235,6 @@ export class ChatClient {
 
   /** Adds a member through MLS Add Commit when the room has an MLS epoch. */
   async addMember(roomId, userId) {
-    const { members } = await this.raw('GET', `/rooms/${enc(roomId)}/members`);
-    if (members.includes(userId)) return;
     const { epoch } = await this.raw('GET', `/mls/groups/${enc(roomId)}/epoch`);
     if (epoch > 0) {
       const claimId = randomBytes(18).toString('base64url');
@@ -248,6 +246,7 @@ export class ChatClient {
       }));
       await this.raw('POST', `/mls/groups/${enc(roomId)}/commits`, {
         epoch,
+        clientOperationId: claimId,
         commit: Buffer.from(`test-add-commit:${roomId}:${userId}`).toString('base64'),
         changes: { adds: [userId], removes: [] },
         welcomes,

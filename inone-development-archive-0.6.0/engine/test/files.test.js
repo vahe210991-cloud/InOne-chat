@@ -370,8 +370,8 @@ test('upload and completion fail closed after room membership is revoked', async
     await s.alice.removeMember(ROOM, BOB);
     assert.equal((await putTo(first.uploadUrl, beforePut)).status, 403,
       'membership revoked after announce is revalidated after the stream');
-    assert.equal((await completeFile(s, s.bob.token, first.fileId)).status, 404,
-      'a rejected upload cannot be completed');
+    assert.equal((await completeFile(s, s.bob.token, first.fileId)).status, 409,
+      'an incomplete upload cannot be completed after its object PUT was rejected');
 
     await s.bob.publishMlsKeyPackages();
     await s.alice.addMember(ROOM, BOB);

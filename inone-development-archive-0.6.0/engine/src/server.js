@@ -3015,10 +3015,10 @@ if (req.method === 'POST' && p === '/login') {
         if (targetAccess) {
           return send(res, 403, { error: 'target user is not eligible for this room', code: 'target_not_authorized' });
         }
-        if (room.members.includes(targetUserId)) return send(res, 409, { error: 'already a member', code: 'already_member' });
         if (d.userId !== room.owner && !hasCapability(room, d.userId, 'invite_members')) {
           return send(res, 403, { error: 'missing capability: invite_members' });
         }
+        if (room.members.includes(targetUserId)) return send(res, 409, { error: 'already a member', code: 'already_member' });
         if (!(await storage.hasAccount(targetUserId))) return send(res, 400, { error: 'unknown account' });
         const rate = await checkRate('mlsClaimPerAccount', d.userId);
         if (!rate.allowed) return send(res, 429, { error: 'too many key requests, try later' });
