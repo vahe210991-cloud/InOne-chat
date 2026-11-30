@@ -536,16 +536,18 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       const file = await storage.getFile(fileId);
       if (!file) return send(res, 404, { error: 'not found' });
       if (file.roomId) {
-        const orgId = await storage.roomOrg(file.roomId);
         const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
-        if (orgId && accessUserId) {
+        if (accessUserId) {
           const room = await storage.getRoom(file.roomId);
           if (!room || !room.members.includes(accessUserId)) {
             return send(res, 403, { error: 'not a member', code: 'not_member' });
           }
-          const accessGate = await orgGate(accessUserId, orgId);
-          if (accessGate) {
-            return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+          const orgId = await storage.roomOrg(file.roomId);
+          if (orgId) {
+            const accessGate = await orgGate(accessUserId, orgId);
+            if (accessGate) {
+              return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+            }
           }
         }
       }
@@ -816,17 +818,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       const purgeFile = p.match(/^\/files\/([^/]+)\/(?:complete|url)$/);
       let purgeScope = null;
       if (req.method === 'POST' && p === '/files' && typeof body.roomId === 'string') {
-        const orgId = await storage.roomOrg(body.roomId);
-        if (orgId) purgeScope = { orgId, userId: (await authed(req))?.userId };
+        const roomId = body.roomId;
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId) purgeScope = { orgId, roomId, userId: (await authed(req))?.userId };
       } else if (purgeFile) {
         const d = await authed(req);
         const file = await storage.getFile(decodeURIComponent(purgeFile[1]));
-        const orgId = file?.roomId ? await storage.roomOrg(file.roomId) : null;
-        if (orgId && d) purgeScope = { orgId, userId: d.userId };
+        const roomId = file?.roomId ?? null;
+        const orgId = roomId ? await storage.roomOrg(roomId) : null;
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
       } else if (scopedRoom) {
         const d = await authed(req);
-        const orgId = await storage.roomOrg(decodeURIComponent(scopedRoom[1]));
-        if (orgId && d) purgeScope = { orgId, userId: d.userId };
+        const roomId = decodeURIComponent(scopedRoom[1]);
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
       }
       if (purgeScope?.userId) {
         const pendingPurge = await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
@@ -854,13 +859,15 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
           if (!allowedSelfRemoval && !allowedMembershipRead) {
             return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
           }
-        } else {
-          // A room member can outlive the organization/link membership that originally
-          // authorized them. Revalidate the authoritative organization relationship on
-          // every room-scoped route, not just against a purge in the room's own org.
-          const accessGate = await orgGate(purgeScope.userId, purgeScope.orgId);
-          if (accessGate) {
-            return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+        } else if (purgeScope.roomId) {
+          // Revalidate the organization/link relationship for an existing room member.
+          // Non-members still reach route-specific handling, e.g. public join requests.
+          const scopedRoomRecord = await storage.getRoom(purgeScope.roomId);
+          if (scopedRoomRecord?.members?.includes(purgeScope.userId)) {
+            const accessGate = await orgGate(purgeScope.userId, purgeScope.orgId);
+            if (accessGate) {
+              return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+            }
           }
         }
       }
@@ -2928,6 +2935,8 @@ if (req.method === 'POST' && p === '/login') {
               const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
               const visible = [];
               for (const welcome of rows) {
+                const room = await storage.getRoom(welcome.roomId);
+                if (!room || !room.members.includes(d.userId)) continue;
                 const orgId = await storage.roomOrg(welcome.roomId);
                 if (!orgId) {
                   visible.push(welcome);
@@ -2946,6 +2955,8 @@ if (req.method === 'POST' && p === '/login') {
               const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
               const welcome = pending.find((item) => item.id === welcomeId);
               if (!welcome) return send(res, 404, { error: 'welcome not found' });
+              const room = await storage.getRoom(welcome.roomId);
+              if (!room || !room.members.includes(d.userId)) return send(res, 404, { error: 'welcome not found' });
               const orgId = await storage.roomOrg(welcome.roomId);
               if (orgId) {
                 const accessGate = await orgGate(d.userId, orgId);
