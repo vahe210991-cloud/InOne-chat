@@ -469,7 +469,7 @@ impl ControlStore {
             .optional()
             .map_err(|error| format!("read completed purge tombstone: {error}"))?;
         let Some(org_id) = org_id else {
-            return Ok(());
+            return Err("organization purge tombstone does not exist".to_string());
         };
         let marker: Option<String> = transaction
             .query_row(

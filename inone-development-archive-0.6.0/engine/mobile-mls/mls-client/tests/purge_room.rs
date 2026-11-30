@@ -29,6 +29,8 @@ fn purge_room_removes_openmls_group_and_room_scoped_content_across_restart() {
         &db("purge-alice"),
     );
     let mut bob: Client = login(&engine, &keys, "@bob:inone.test", "B_PHONE", &db_path);
+    // Invitations consume a recipient KeyPackage. Publish one before Alice invites Bob.
+    bob.ensure_key_packages(1).unwrap();
 
     alice.create_room(ROOM).unwrap();
     alice.invite(ROOM, "@bob:inone.test").unwrap();
