@@ -311,11 +311,21 @@ test('organization purge revokes stale room access inherited through an organiza
 
     const epoch = await call(s.base, 'GET', `/mls/groups/${enc(room)}/epoch`, s.carol.token);
     assert.equal(epoch.status, 200, 'target device may read the MLS epoch needed for its own removal Commit');
-    const selfRemovalAttempt = await call(
+    const selfRemoval = await call(
       s.base, 'POST', `/mls/groups/${enc(room)}/commits`, s.carol.token,
-      { epoch: epoch.json.epoch, changes: { adds: [], removes: [CAROL] } },
+      {
+        epoch: epoch.json.epoch,
+        clientOperationId: randomBytes(18).toString('base64url'),
+        commit: Buffer.from('linked-room-self-removal').toString('base64'),
+        changes: { adds: [], removes: [CAROL] },
+      },
     );
-    assert.notEqual(selfRemovalAttempt.status, 403, 'the narrow self-removal path remains available for linked rooms in the purge snapshot');
+    assert.equal(selfRemoval.status, 200, 'target device can submit its own MLS Remove Commit for a linked room');
+    const advanced = await s.store.advanceOrgPurgeAfterMls({
+      operationId: operation.operationId, actor: ANNA, at: 11,
+    });
+    assert.equal(advanced.ok, true);
+    assert.equal(advanced.state, 'awaiting_device_purge');
 
     const after = await call(s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token);
     assert.equal(after.status, 403, 'the linked room remains blocked while its MLS removal is pending');
