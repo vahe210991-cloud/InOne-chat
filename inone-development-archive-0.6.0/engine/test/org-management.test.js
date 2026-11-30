@@ -217,6 +217,34 @@ test('выход и удаление участника создают purge ope
   }
 });
 
+test('organization purge blocks room-scoped MLS KeyPackage claims', async () => {
+  const s = await start();
+  try {
+    await s.store.addOrgMember(ORG, DAVE, 'member', 5);
+    const room = '!purge-key-package-claim:inone.test';
+    const createdRoom = await call(
+      s.base, 'POST', '/rooms', s.carol.token,
+      { roomId: room, orgId: ORG },
+    );
+    assert.equal(createdRoom.status, 200, 'the target owns an organization room');
+
+    const operationId = randomBytes(18).toString('base64url');
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: BORIS, target: CAROL, action: 'member_remove', operationId, at: 6,
+    });
+    assert.equal(operation.ok, true, 'the target purge is active for the room');
+
+    const claim = await call(
+      s.base, 'POST', `/mls/key-packages/${enc(DAVE)}/claims`, s.carol.token,
+      { claimId: 'claim-id-0123456789', roomId: room },
+    );
+    assert.equal(claim.status, 403, 'a purging member cannot reserve KeyPackages for an organization room');
+    assert.equal(claim.json.code, 'org_purge_pending');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('room creation and public open-join cannot add a member after organization purge starts', async () => {
   const s = await start();
   try {
