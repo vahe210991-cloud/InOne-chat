@@ -466,6 +466,34 @@ test('organization purge blocks room metadata and previously issued file URLs th
   }
 });
 
+test('initiating admin receives only MLS purge rooms it is authorized to coordinate', async () => {
+  const s = await start();
+  try {
+    const roomA = '!initiator-assignment-a:inone.test';
+    const roomB = '!initiator-assignment-b:inone.test';
+    assert.equal(await s.store.createRoom(roomA, ANNA, [ANNA, CAROL], { orgId: ORG }), true);
+    assert.equal(await s.store.createRoom(roomB, BORIS, [BORIS, CAROL], { orgId: ORG }), true);
+
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: BORIS, target: CAROL, action: 'member_remove', operationId, at: 10,
+    });
+    assert.equal(created.ok, true);
+    assert.deepEqual(new Set(created.roomIds), new Set([roomA, roomB]));
+
+    const [initiated] = await s.store.listInitiatedOrgPurges(BORIS);
+    assert.deepEqual(new Set(initiated.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(initiated.coordinatorRoomIds, [roomB],
+      'the initiating admin coordinates only the room it owns');
+    const [delegated] = await s.store.listDelegatedOrgPurges(ANNA);
+    assert.equal(delegated.operationId, operationId);
+    assert.deepEqual(delegated.roomIds, [roomA],
+      'the other room is assigned to its authorized owner');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('delegated MLS coordinators can split an immutable organization purge snapshot across authorized room owners', async () => {
   const s = await start();
   try {
