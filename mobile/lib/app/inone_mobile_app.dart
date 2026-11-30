@@ -172,9 +172,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _organizationPurgeCoordinator.processInitiated(
         actorUserId: actorUserId,
       );
+      await _organizationPurgeCoordinator.processDelegated();
       if (!mounted || !_session.hasNativeMlsSession) return;
-      // Resume retries durable Engine B outbox work only after initiated
-      // organization MLS purges have been advanced or safely failed closed.
+      // Resume retries durable Engine B outbox work only after initiated and
+      // delegated organization MLS purge work has been processed or left pending.
       if (_activeMlsRoomId != null) {
         await _refreshActiveMlsChat();
       } else {
@@ -582,11 +583,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         if (actorUserId == null) {
           throw StateError('Authenticated native MLS session has no user identity');
         }
-        // Resolve initiator-owned purge operations before organization data or
-        // room navigation is restored. Any failure keeps the app on loadError.
+        // Resolve initiator-owned and delegated MLS purge work before
+        // organization data or room navigation is restored. Any failure keeps
+        // the app on loadError.
         await _organizationPurgeCoordinator.processInitiated(
           actorUserId: actorUserId,
         );
+        await _organizationPurgeCoordinator.processDelegated();
       }
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
