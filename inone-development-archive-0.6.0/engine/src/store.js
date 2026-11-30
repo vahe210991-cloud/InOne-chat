@@ -795,10 +795,28 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     },
     async listInitiatedOrgPurges(actor) {
       const { rows } = await pool.query(
-        "SELECT operation_id, org_id, target_user_id, action, state, room_ids, created_at FROM org_purge_operations WHERE actor_user_id = $1 AND state = 'awaiting_mls' ORDER BY created_at, operation_id",
+        `SELECT o.operation_id, o.org_id, o.target_user_id, o.action, o.state, o.room_ids,
+                CASE
+                  WHEN o.action = 'member_leave' AND o.actor_user_id = $1 THEN o.room_ids
+                  ELSE COALESCE((
+                    SELECT jsonb_agg(room_ref.room_id ORDER BY room_ref.room_id)
+                      FROM jsonb_array_elements_text(o.room_ids) AS room_ref(room_id)
+                      JOIN rooms r ON r.room_id = room_ref.room_id
+                      JOIN room_members m ON m.room_id = r.room_id AND m.user_id = $1
+                     WHERE r.owner = $1 OR m.capabilities @> ARRAY['remove_members']::text[]
+                  ), '[]'::jsonb)
+                END AS coordinator_room_ids,
+                o.created_at
+           FROM org_purge_operations o
+          WHERE o.actor_user_id = $1 AND o.state = 'awaiting_mls'
+          ORDER BY o.created_at, o.operation_id`,
         [actor],
       );
-      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, targetUserId: row.target_user_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
+      return rows.map((row) => ({
+        operationId: row.operation_id, orgId: row.org_id, targetUserId: row.target_user_id,
+        action: row.action, state: row.state, roomIds: row.room_ids,
+        coordinatorRoomIds: row.coordinator_room_ids, createdAt: Number(row.created_at),
+      }));
     },
     async listDelegatedOrgPurges(actor) {
       const { rows } = await pool.query(
