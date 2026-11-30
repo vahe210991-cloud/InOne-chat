@@ -144,6 +144,12 @@ test('выход и удаление участника создают purge ope
     const room = '!mgmt-room:inone.test';
     const created = await call(s.base, 'POST', '/rooms', s.anna.token, { roomId: room, orgId: ORG, members: [CAROL] });
     assert.equal(created.status, 200, 'владелец создаёт комнату организации с участником');
+    const rawAddition = await call(
+      s.base, 'POST', `/rooms/${enc(room)}/members`, s.anna.token, { userId: DAVE },
+    );
+    assert.equal(rawAddition.status, 409, 'raw server membership addition cannot bypass MLS');
+    assert.equal(rawAddition.json.code, 'mls_commit_required');
+    assert.equal((await s.store.getRoom(room)).members.includes(DAVE), false);
     const rawRemoval = await call(
       s.base, 'DELETE', `/rooms/${enc(room)}/members/${enc(CAROL)}`, s.anna.token,
     );

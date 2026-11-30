@@ -2370,24 +2370,12 @@ if (req.method === 'POST' && p === '/login') {
       if (memberRoute && req.method === 'POST') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const roomId = decodeURIComponent(memberRoute[1]);
-        const r = await storage.getRoom(roomId);
-        if (!r || !hasCapability(r, d.userId, 'invite_members')) {
-          return send(res, 403, { error: 'missing capability: invite_members' });
-        }
-        const userId = String(body.userId ?? '');
-        if (!(await storage.hasAccount(userId))) return send(res, 404, { error: 'unknown user' });
-        // Новый участник видит только то, что придёт после его добавления (C-07).
-        if (await groupFull(roomId)) return send(res, 409, { error: 'group is full' });
-        const memberOrgId = await storage.roomOrg(roomId);
-        const memberGate = await orgGate(userId, memberOrgId);
-        if (memberGate) return send(res, memberGate.status, { error: memberGate.error, code: memberGate.code });
-        const added = await storage.addRoomMember(roomId, userId);
-        if (added?.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
-        if (added?.status === 'org_not_member') return send(res, 403, { error: 'not an organization member', code: 'org_not_member' });
-        if (added?.status === 'org_purge_pending') return send(res, 409, { error: 'member is being removed from this organization', code: 'purge_in_progress' });
-        await markRoomChanged(roomId, (await storage.getRoom(roomId)).members);
-        return send(res, 200, { ok: true });
+        // Direct roster mutation cannot provision an MLS Welcome. Invitations must
+        // use the native MLS Add Commit path so server and cryptographic membership agree.
+        return send(res, 409, {
+          error: 'room member addition requires an MLS Add Commit and Welcome',
+          code: 'mls_commit_required',
+        });
       }
 
       const roleRoute = p.match(/^\/rooms\/([^/]+)\/roles$/);
