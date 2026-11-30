@@ -2449,20 +2449,12 @@ if (req.method === 'POST' && p === '/login') {
       if (memberOne && req.method === 'DELETE') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const roomId = decodeURIComponent(memberOne[1]);
-        const target = decodeURIComponent(memberOne[2]);
-        const r = await storage.getRoom(roomId);
-        if (!r || !r.members.includes(target)) return send(res, 404, { error: 'not a member' });
-        if (target === r.owner) return send(res, 409, { error: 'owner cannot be removed' });
-        const isOwner = d.userId === r.owner;
-        const isSelf = d.userId === target;
-        if (!isOwner && !isSelf) {
-          if (!hasCapability(r, d.userId, 'remove_members')) return send(res, 403, { error: 'missing capability: remove_members' });
-          if (r.admins.includes(target)) return send(res, 403, { error: 'an admin cannot remove another admin' });
-        }
-        await storage.removeRoomMember(roomId, target); // при повторном добавлении история начинается заново
-        await markRoomChanged(roomId, r.members);       // прежние участники, включая удалённого, узнают об изменении
-        return send(res, 200, { ok: true });
+        // A server-side membership DELETE desynchronizes the room roster from MLS.
+        // Every removal, including self-leave, must be represented by a native MLS Commit.
+        return send(res, 409, {
+          error: 'room member removal requires an MLS Commit',
+          code: 'mls_commit_required',
+        });
       }
 
       // Правка и удаление сообщения. Автор правит своё сообщение; удаляет своё или чужое по праву.
