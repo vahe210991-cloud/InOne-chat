@@ -5565,7 +5565,11 @@ impl Client {
         transaction.commit().map_err(text)?;
 
         self.groups.remove(room_id);
-        self.inbox.retain(|message| message.room_id != room_id);
+        self.inbox.retain(|message| match message {
+            Incoming::Text { room_id: stored, .. }
+            | Incoming::Attachment { room_id: stored, .. }
+            | Incoming::Unreadable { room_id: stored, .. } => stored != room_id,
+        });
         Ok(file_ids)
     }
 
