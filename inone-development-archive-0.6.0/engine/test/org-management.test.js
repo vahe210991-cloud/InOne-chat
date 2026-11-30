@@ -406,10 +406,16 @@ test('delegated MLS coordinators can split an immutable organization purge snaps
     }, Date.now());
     assert.equal(annaCommit.ok, true);
 
-    const incomplete = await s.store.advanceOrgPurgeAfterMls({
-      operationId, actor: ANNA, at: 11,
-    });
-    assert.deepEqual(incomplete, { ok: false, reason: 'mls_commits_incomplete' });
+    const unauthenticatedFinalize = await call(
+      s.base, 'POST', `/org-purges/${operationId}/mls-complete`,
+    );
+    assert.equal(unauthenticatedFinalize.status, 401);
+
+    const incomplete = await call(
+      s.base, 'POST', `/org-purges/${operationId}/mls-complete`, s.anna.token,
+    );
+    assert.equal(incomplete.status, 409);
+    assert.equal(incomplete.json.code, 'mls_commits_incomplete');
 
     const [borisDevice] = await s.store.devicesOfUser(BORIS);
     const borisCommit = await s.store.mlsApplyCommit(roomB, 1, {
@@ -421,12 +427,32 @@ test('delegated MLS coordinators can split an immutable organization purge snaps
     }, Date.now());
     assert.equal(borisCommit.ok, true);
 
-    const completed = await s.store.advanceOrgPurgeAfterMls({
-      operationId, actor: BORIS, at: 12,
-    });
-    assert.equal(completed.ok, true);
-    assert.equal(completed.state, 'awaiting_device_purge');
-    assert.equal(completed.pendingDevices, 1);
+    const completed = await call(
+      s.base, 'POST', `/org-purges/${operationId}/mls-complete`, s.boris.token,
+    );
+    assert.equal(completed.status, 200);
+    assert.equal(completed.json.state, 'awaiting_device_purge');
+    assert.equal(completed.json.pendingDevices, 1);
+
+    const unauthenticatedPending = await call(s.base, 'GET', '/org-purges/pending');
+    assert.equal(unauthenticatedPending.status, 401);
+    const targetPending = await call(s.base, 'GET', '/org-purges/pending', s.carol.token);
+    assert.equal(targetPending.status, 200);
+    assert.equal(targetPending.json.operations.length, 1);
+    assert.equal(targetPending.json.operations[0].operationId, operationId);
+    const otherDevicePending = await call(s.base, 'GET', '/org-purges/pending', s.dave.token);
+    assert.deepEqual(otherDevicePending.json.operations, []);
+
+    const wrongDeviceAck = await call(
+      s.base, 'POST', `/org-purges/${operationId}/ack`, s.dave.token,
+    );
+    assert.equal(wrongDeviceAck.status, 404);
+    const targetAck = await call(
+      s.base, 'POST', `/org-purges/${operationId}/ack`, s.carol.token,
+    );
+    assert.equal(targetAck.status, 200);
+    assert.equal(targetAck.json.acknowledged, true);
+    assert.equal(targetAck.json.operationCompleted, true);
   } finally {
     await s.stop();
   }
