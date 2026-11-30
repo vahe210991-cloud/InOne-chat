@@ -515,3 +515,77 @@ test('sync does not disclose room IDs from an organization while the member purg
     await s.stop();
   }
 });
+
+
+test('room owner can coordinate an admin-initiated organization purge when the initiator is not in the MLS room', async () => {
+  const s = await start();
+  try {
+    const room = '!delegated-purge-room:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initialized = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA,
+      deviceId: ownerDevice.deviceId,
+      clientOperationId: null,
+      requestFingerprint: null,
+      keyPackageClaimId: null,
+      joinRequestUserId: null,
+      commit: Buffer.from('delegated-initial-commit'),
+      welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, 100);
+    assert.equal(initialized.ok, true);
+
+    // Boris is an organization admin but is not a member of this room.
+    const removal = await call(
+      s.base,
+      'DELETE',
+      `/orgs/${ORG}/members/${enc(CAROL)}`,
+      s.boris.token,
+    );
+    assert.equal(removal.status, 202);
+    assert.equal(removal.json.state, 'awaiting_mls');
+
+    const outsiderTasks = await call(s.base, 'GET', '/org-purges/delegated', s.dave.token);
+    assert.equal(outsiderTasks.status, 200);
+    assert.equal(outsiderTasks.json.operations.length, 0, 'non-member receives no delegated work');
+
+    const delegatedTasks = await call(s.base, 'GET', '/org-purges/delegated', s.anna.token);
+    assert.equal(delegatedTasks.status, 200);
+    const task = delegatedTasks.json.operations.find((item) => item.operationId === removal.json.operationId);
+    assert.ok(task, 'authorized room owner receives the durable delegated task');
+    assert.deepEqual(task.roomIds, [room]);
+
+    const commit = await call(
+      s.base,
+      'POST',
+      `/mls/groups/${enc(room)}/commits`,
+      s.anna.token,
+      {
+        epoch: 1,
+        commit: Buffer.from('delegated-remove-target').toString('base64'),
+        changes: { adds: [], removes: [CAROL], removeDevices: [] },
+      },
+    );
+    assert.equal(commit.status, 200, 'room owner submits the real MLS removal through the canonical Commit route');
+
+    const completed = await call(
+      s.base,
+      'POST',
+      `/org-purges/${enc(removal.json.operationId)}/mls-complete`,
+      s.anna.token,
+      {},
+    );
+    assert.equal(completed.status, 200, 'delegated room owner may finalize after every room Commit is verified');
+    assert.equal(completed.json.state, 'awaiting_device_purge');
+    assert.equal(completed.json.mlsVerified, true);
+  } finally {
+    await s.stop();
+  }
+});
