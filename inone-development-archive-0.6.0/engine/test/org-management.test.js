@@ -362,6 +362,76 @@ test('purge ledger retains a revoked device tombstone instead of silently exclud
   }
 });
 
+test('delegated MLS coordinators can split an immutable organization purge snapshot across authorized room owners', async () => {
+  const s = await start();
+  try {
+    const roomA = '!delegated-purge-a:inone.test';
+    const roomB = '!delegated-purge-b:inone.test';
+    assert.equal(await s.store.createRoom(roomA, ANNA, [ANNA, CAROL], { orgId: ORG }), true);
+    assert.equal(await s.store.createRoom(roomB, BORIS, [BORIS, CAROL], { orgId: ORG }), true);
+
+    for (const [roomId, ownerId] of [[roomA, ANNA], [roomB, BORIS]]) {
+      const [device] = await s.store.devicesOfUser(ownerId);
+      const initialized = await s.store.mlsApplyCommit(roomId, 0, {
+        senderId: ownerId, deviceId: device.deviceId,
+        clientOperationId: null, requestFingerprint: null,
+        keyPackageClaimId: null, joinRequestUserId: null,
+        commit: Buffer.from(`initial-${roomId}`), welcomes: [],
+        changes: { adds: [], removes: [], removeDevices: [] },
+      }, Date.now());
+      assert.equal(initialized.ok, true);
+    }
+
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: CAROL, target: CAROL, action: 'member_leave', operationId, at: 10,
+    });
+    assert.equal(created.ok, true);
+    assert.deepEqual(new Set(created.roomIds), new Set([roomA, roomB]));
+
+    const [annaWork] = await s.store.listDelegatedOrgPurges(ANNA);
+    const [borisWork] = await s.store.listDelegatedOrgPurges(BORIS);
+    assert.equal(annaWork.operationId, operationId);
+    assert.deepEqual(annaWork.roomIds, [roomA]);
+    assert.equal(borisWork.operationId, operationId);
+    assert.deepEqual(borisWork.roomIds, [roomB]);
+
+    const [annaDevice] = await s.store.devicesOfUser(ANNA);
+    const annaCommit = await s.store.mlsApplyCommit(roomA, 1, {
+      senderId: ANNA, deviceId: annaDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('delegated-remove-carol-a'), welcomes: [],
+      changes: { adds: [], removes: [CAROL], removeDevices: [] },
+    }, Date.now());
+    assert.equal(annaCommit.ok, true);
+
+    const incomplete = await s.store.advanceOrgPurgeAfterMls({
+      operationId, actor: ANNA, at: 11,
+    });
+    assert.deepEqual(incomplete, { ok: false, reason: 'mls_commits_incomplete' });
+
+    const [borisDevice] = await s.store.devicesOfUser(BORIS);
+    const borisCommit = await s.store.mlsApplyCommit(roomB, 1, {
+      senderId: BORIS, deviceId: borisDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('delegated-remove-carol-b'), welcomes: [],
+      changes: { adds: [], removes: [CAROL], removeDevices: [] },
+    }, Date.now());
+    assert.equal(borisCommit.ok, true);
+
+    const completed = await s.store.advanceOrgPurgeAfterMls({
+      operationId, actor: BORIS, at: 12,
+    });
+    assert.equal(completed.ok, true);
+    assert.equal(completed.state, 'awaiting_device_purge');
+    assert.equal(completed.pendingDevices, 1);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('durable purge ledger waits for MLS gate, delivers only to assigned device, and completes on device ACK', async () => {
   const s = await start();
   try {
