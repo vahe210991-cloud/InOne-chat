@@ -405,6 +405,13 @@ impl MlsSession {
         self.with_client(|client| client.remove_member(&room_id, &user_id))
     }
 
+    /// Deletes one room's OpenMLS group state and all room-scoped client rows.
+    /// The caller must retain a durable organization purge tombstone until the
+    /// server confirms the device-bound cleanup ACK.
+    pub fn purge_room(&self, room_id: String) -> Result<Vec<String>, String> {
+        self.with_client(|client| client.purge_room(&room_id))
+    }
+
     pub fn revoke_device(&self, device_id: String) -> Result<(), String> {
         self.with_client(|client| client.revoke_device(&device_id))
     }
