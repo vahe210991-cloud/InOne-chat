@@ -1,3 +1,5 @@
+name: Organization purge P0 validation
+
 on:
   pull_request:
     branches:
@@ -10,6 +12,9 @@ on:
       - "mobile/test/**"
       - "development/reports/**"
       - ".github/workflows/organization-purge-p0.yml"
+
+permissions:
+  contents: read
 
 concurrency:
   group: organization-purge-p0-pr-${{ github.event.pull_request.number }}
