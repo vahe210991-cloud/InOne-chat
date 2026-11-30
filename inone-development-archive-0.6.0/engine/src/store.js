@@ -808,10 +808,15 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
                SELECT DISTINCT ON (room_id) room_id, changes
                  FROM mls_commits
                 WHERE room_id = ANY($1::text[])
+                  AND (changes @> $2::jsonb OR changes @> $3::jsonb)
                 ORDER BY room_id, epoch DESC
              ) latest
-             WHERE latest.changes @> $2::jsonb`,
-            [roomIds, JSON.stringify({ removes: [operation.target_user_id] })],
+             WHERE latest.changes @> $3::jsonb`,
+            [
+              roomIds,
+              JSON.stringify({ adds: [operation.target_user_id] }),
+              JSON.stringify({ removes: [operation.target_user_id] }),
+            ],
           );
           if (verified[0].n !== roomIds.length) return { ok: false, reason: 'mls_commits_incomplete' };
         }

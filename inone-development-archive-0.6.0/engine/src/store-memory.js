@@ -530,7 +530,10 @@ export function createMemoryStore({ pinPepper }) {
       if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId, orgId: operation.orgId };
       if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
       for (const roomId of operation.roomIds) {
-        const commits = mlsCommits.filter((item) => item.roomId === roomId);
+        const commits = mlsCommits.filter((item) =>
+          item.roomId === roomId &&
+          ((item.changes?.adds ?? []).includes(operation.targetUserId) ||
+           (item.changes?.removes ?? []).includes(operation.targetUserId)));
         const latestCommit = commits[commits.length - 1];
         const room = rooms.get(roomId);
         if (!latestCommit || !(latestCommit.changes?.removes ?? []).includes(operation.targetUserId) || room?.members.has(operation.targetUserId)) {
