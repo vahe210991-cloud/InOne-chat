@@ -209,6 +209,14 @@ fn open_control_database(
         } else if version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
+        let organization_tables: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
+             AND name IN ('organization_database_catalog', 'organization_migration_journal')",
+            [], |row| row.get(0),
+        ).map_err(|error| format!("verify organization storage catalog tables: {error}"))?;
+        if organization_tables != 2 {
+            return Err("organization storage catalog is incomplete".to_string());
+        }
         connection
             .execute_batch(
                 "PRAGMA journal_mode = WAL;
@@ -808,7 +816,7 @@ mod tests {
         assert!(store.mark_organization_storage_ready("org-private-a".to_string(), purging.clone()).is_err());
         store.complete_organization_storage_purge("org-private-a".to_string(), purging).unwrap();
         assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
-        assert_eq!(store.ready_organization_storage_id("org-private-b".to_string()).is_err(), true);
+        assert!(store.ready_organization_storage_id("org-private-b".to_string()).is_err());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
