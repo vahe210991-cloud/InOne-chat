@@ -470,3 +470,48 @@ test('передача владения комнатой блокируется,
     await s.stop();
   }
 });
+
+
+test('sync does not disclose room IDs from an organization while the member purge barrier is active', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-sync-signal:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+
+    const before = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.equal(before.status, 200);
+    assert.ok(before.json.rooms.changed.includes(room), 'control: active member receives the room signal');
+
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG,
+      actor: ANNA,
+      target: CAROL,
+      action: 'member_remove',
+      operationId: randomBytes(18).toString('base64url'),
+      at: 100,
+    });
+    assert.equal(operation.ok, true);
+
+    // Re-read from the same cursor to model a client that has not yet ACKed
+    // the earlier notification when the server-side purge barrier is created.
+    const during = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.equal(during.status, 200);
+    assert.equal(during.json.rooms.changed.includes(room), false);
+    assert.equal(
+      during.json.signals.items.some((item) => item.roomId === room),
+      false,
+      'the room identifier is hidden from the raw signal stream too',
+    );
+    assert.ok(
+      Number(during.json.signals.next_batch) >= Number(before.json.signals.next_batch),
+      'the hidden signal still advances the delivery cursor so it is not replayed forever',
+    );
+  } finally {
+    await s.stop();
+  }
+});
