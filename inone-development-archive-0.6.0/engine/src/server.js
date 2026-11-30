@@ -2277,6 +2277,17 @@ if (req.method === 'POST' && p === '/login') {
         const events = queued.map((e) => ({ id: e.id, stream: e.stream, dedupeKey: e.dedupeKey, ...e.body }));
         const toDevice = events.filter((e) => e.stream === 'to_device');
         const signals = events.filter((e) => e.stream !== 'to_device');
+        // A pending organization purge must not disclose even room IDs through
+        // the compatibility sync stream. Keep delivery/ACK cursors based on the
+        // complete fetched batch so hidden notifications are consumed, not replayed.
+        const visibleSignals = [];
+        for (const signal of signals) {
+          if (signal.stream === 'room' && typeof signal.roomId === 'string'
+              && await storage.orgPurgeForRoom(signal.roomId, d.userId)) {
+            continue;
+          }
+          visibleSignals.push(signal);
+        }
         // Отмечаем, что отдано в этом ответе: подтверждения принимаются только до этой отметки.
         await storage.markDelivered(k, 'to_device', toDevice.reduce((m, e) => Math.max(m, Number(e.id)), 0));
         await storage.markDelivered(k, 'signal', signals.reduce((m, e) => Math.max(m, Number(e.id)), 0));
@@ -2293,12 +2304,12 @@ if (req.method === 'POST' && p === '/login') {
             events: toDevice.map(({ id, type, sender, content }) => ({ id, type, sender, content })),
             next_batch: last(toDevice, acked),
           },
-          signals: { items: signals.map(wireSignal), next_batch: last(signals, signalAcked) },
+          signals: { items: visibleSignals.map(wireSignal), next_batch: last(signals, signalAcked) },
           device_one_time_keys_count: { signed_curve25519: count },
           // Прежние поля, оставлены для совместимости с версией 0.5.x. Новому клиенту они не нужны.
           security: signals.filter((e) => e.stream === 'security').map((e) => e.body),
           device_lists: { changed: uniq(signals.filter((e) => e.stream === 'device_list').map((e) => e.userId)), left: [] },
-          rooms: { changed: uniq(signals.filter((e) => e.stream === 'room').map((e) => e.roomId)) },
+          rooms: { changed: uniq(visibleSignals.filter((e) => e.stream === 'room').map((e) => e.roomId)) },
         });
       }
 
