@@ -40,6 +40,7 @@ class InOneOrganizationPurgeCoordinator {
     String actorUserId,
   ) async {
     final operations = await _repositories.initiatedOrganizationPurges();
+    final localRoomIds = (await _session.localMlsRoomIds()).toSet();
     final advanced = <InOneOrganizationPurgeOperation>[];
 
     for (final operation in operations) {
@@ -57,6 +58,14 @@ class InOneOrganizationPurgeCoordinator {
       }
 
       for (final roomId in operation.roomIds) {
+        if (!localRoomIds.contains(roomId)) {
+          if (operation.action == 'member_leave') {
+            throw StateError('Self-leave purge room is missing from the local MLS store: $roomId');
+          }
+          // An administrator may not be a member of every affected room.
+          // Those rooms are handled by their authorized delegated coordinators.
+          continue;
+        }
         final members = await _session.mlsMembersOf(roomId);
         final targetPrefix = '$targetUserId/';
         final targetPresent = members.any(
@@ -70,17 +79,22 @@ class InOneOrganizationPurgeCoordinator {
         await _session.removeMlsMember(roomId, targetUserId);
       }
 
-      final result = await _repositories.confirmOrganizationPurgeMls(
-        operation.operationId,
-      );
-      if (result['mlsVerified'] != true ||
-          !const {'awaiting_device_purge', 'completed'}
-              .contains(result['state'])) {
-        throw const FormatException(
-          'Server did not confirm the complete MLS purge proof',
+      try {
+        final result = await _repositories.confirmOrganizationPurgeMls(
+          operation.operationId,
         );
+        if (result['mlsVerified'] == true &&
+            const {'awaiting_device_purge', 'completed'}
+                .contains(result['state'])) {
+          advanced.add(operation);
+        }
+      } on ApiException catch (error) {
+        if (error.statusCode == 409 &&
+            error.code == 'mls_commits_incomplete') {
+          continue;
+        }
+        rethrow;
       }
-      advanced.add(operation);
     }
 
     return List<InOneOrganizationPurgeOperation>.unmodifiable(advanced);
@@ -102,6 +116,7 @@ class InOneOrganizationPurgeCoordinator {
 
   Future<List<InOneOrganizationPurgeOperation>> _processDelegated() async {
     final operations = await _repositories.delegatedOrganizationPurges();
+    final localRoomIds = (await _session.localMlsRoomIds()).toSet();
     final advanced = <InOneOrganizationPurgeOperation>[];
 
     for (final operation in operations) {
@@ -114,6 +129,7 @@ class InOneOrganizationPurgeCoordinator {
       }
 
       for (final roomId in operation.roomIds) {
+        if (!localRoomIds.contains(roomId)) continue;
         final members = await _session.mlsMembersOf(roomId);
         final targetPrefix = '$targetUserId/';
         if (!members.any((identity) => identity.startsWith(targetPrefix))) {
