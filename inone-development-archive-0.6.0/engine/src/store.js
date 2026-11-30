@@ -1595,6 +1595,14 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [orgId],
         );
         if (!orgRows[0] || orgRows[0].status !== 'approved') return { status: 'org_not_approved' };
+        const initialMembers = [...new Set([owner, ...memberIds])].sort();
+        const { rows: pendingPurges } = await c.query(
+          "SELECT target_user_id FROM org_purge_operations WHERE org_id = $1 AND target_user_id = ANY($2::text[]) AND state IN ('awaiting_mls', 'awaiting_device_purge') ORDER BY target_user_id LIMIT 1",
+          [orgId, initialMembers],
+        );
+        if (pendingPurges[0]) {
+          return { status: 'org_purge_pending', userId: pendingPurges[0].target_user_id };
+        }
         for (const userId of [...new Set(memberIds)].sort()) {
           const { rows: directMembership } = await c.query(
             'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
@@ -1802,25 +1810,41 @@ async mlsPendingRemovalsFor(userId) {
     },
     async joinPublicRoomOpen({ roomId, userId, maxMembers }) {
       return inTransaction(async (c) => {
-        // The room row is the serialization point for every open-join attempt and
-        // for concurrent visibility/join-policy updates.
+        // Acquire the organization lock before the room lock, matching purge creation.
+        // This prevents a concurrent open join from escaping the immutable room snapshot.
+        const { rows: scopeRows } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1',
+          [roomId],
+        );
+        if (!scopeRows[0]) return { status: 'not_found' };
+        const orgId = scopeRows[0].org_id;
+        const { rows: orgRows } = await c.query(
+          'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
+          [orgId],
+        );
+        if (!orgRows[0] || orgRows[0].status !== 'approved') {
+          return { status: 'org_not_approved' };
+        }
         const { rows: roomRows } = await c.query(
-          `SELECT r.kind, r.visibility, r.join_policy, r.org_id, o.status AS org_status
-             FROM rooms r JOIN organizations o ON o.org_id = r.org_id
-            WHERE r.room_id = $1 FOR UPDATE OF r`,
+          'SELECT kind, visibility, join_policy, org_id FROM rooms WHERE room_id = $1 FOR UPDATE',
           [roomId],
         );
         const room = roomRows[0];
-        if (!room) return { status: 'not_found' };
+        if (!room || room.org_id !== orgId) return { status: 'not_found' };
         if (room.visibility !== 'public') return { status: 'not_public' };
         if (room.join_policy !== 'open') return { status: 'not_open' };
+
+        const { rows: pendingPurges } = await c.query(
+          "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+          [orgId, userId],
+        );
+        if (pendingPurges.length) return { status: 'org_purge_pending' };
 
         const { rows: existing } = await c.query(
           'SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2',
           [roomId, userId],
         );
         if (existing.length) return { status: 'already_member' };
-        if (room.org_status !== 'approved') return { status: 'org_not_approved' };
 
         // Re-check organization access inside the same transaction. Share locks
         // prevent membership removal or link revocation from overtaking this join.

@@ -196,6 +196,43 @@ test('выход и удаление участника создают purge ope
   }
 });
 
+test('room creation and public open-join cannot add a member after organization purge starts', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-open-join:inone.test';
+    const created = await s.store.createRoom(room, ANNA, [ANNA], { orgId: ORG });
+    assert.equal(created, true);
+    await s.store.setRoomSettings(room, { visibility: 'public', joinPolicy: 'open' });
+
+    const operationId = randomBytes(18).toString('base64url');
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 10,
+    });
+    assert.equal(operation.ok, true);
+
+    const createdWithPurgingMember = await s.store.createRoom(
+      '!purge-new-room:inone.test', ANNA, [ANNA, CAROL], { orgId: ORG },
+    );
+    assert.deepEqual(
+      createdWithPurgingMember,
+      { status: 'org_purge_pending', userId: CAROL },
+      'new room creation rejects every purging initial member inside the storage transaction',
+    );
+
+    const joined = await s.store.joinPublicRoomOpen({
+      roomId: room, userId: CAROL, maxMembers: 20,
+    });
+    assert.deepEqual(
+      joined,
+      { status: 'org_purge_pending' },
+      'public open-join rejects a purging member inside the storage transaction',
+    );
+    assert.equal((await s.store.getRoom(room)).members.includes(CAROL), false);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('purge ledger retains a revoked device tombstone instead of silently excluding its local data', async () => {
   const s = await start();
   try {

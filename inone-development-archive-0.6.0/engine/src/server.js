@@ -2318,6 +2318,7 @@ if (req.method === 'POST' && p === '/login') {
           throw e;
         }
         if (created?.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+        if (created?.status === 'org_purge_pending') return send(res, 409, { error: 'an initial room member is being removed from this organization', code: 'org_purge_pending' });
         if (created?.status === 'org_not_member') return send(res, 403, { error: 'initial room member is not eligible for this organization', code: 'org_not_member' });
         if (!created) return send(res, 409, { error: 'room exists' });
         await markRoomChanged(roomId, [...memberSet]);
@@ -2554,6 +2555,7 @@ if (req.method === 'POST' && p === '/login') {
           if (joined.status === 'not_open') return send(res, 409, { error: 'room is no longer open for joining' });
           if (joined.status === 'already_member') return send(res, 409, { error: 'already a member' });
           if (joined.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+          if (joined.status === 'org_purge_pending') return send(res, 409, { error: 'member is being removed from this organization', code: 'org_purge_pending' });
           if (joined.status === 'org_not_member') return send(res, 403, { error: 'not an organization member', code: 'org_not_member' });
           if (joined.status === 'full') return send(res, 409, { error: 'group is full' });
           if (joined.status !== 'joined') throw new Error(`unexpected open-join result: ${joined.status}`);
