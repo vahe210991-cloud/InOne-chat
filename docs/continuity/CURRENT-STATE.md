@@ -737,3 +737,15 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+
+## 2026-11-30 — organization purge P0 items 1–4
+
+- Active owner-authorized scope: route-level authorization audit; delegated MLS coordination for administrator removal; target-device tombstone and durable local purge executor; independent organization-scoped SQLCipher databases and random protected keys.
+- Current main inspected: `1f3dc57443967222b7c15b0a3a9e3eb38254c699`. Isolated source-audit branch: `audit/beta1-org-purge-p0-1-4-2026-11-30`.
+- Related PR #207 head: `2b3203b67d6f51140eefec262ada2b827caa6681`; branch diverged from current main (156 ahead / 1 behind). PR remains Draft and unmerged.
+- Main does not yet contain the PR #207 organization-purge routes/barriers. Existing room member deletion remains a separate route requiring coverage in the complete authorization matrix.
+- PR #207 has partial server ledger/route work, but delegated admin MLS coordination, target-device local erase/ACK and independent organization SQLCipher/key migration remain unaccepted.
+- Overlapping PRs #176 and #127 (plus #86/#90/#116/#125) touch canonical backend/MLS files. Selective port review is mandatory.
+- Detailed evidence and blocker: [2026-11-30 organization purge P0 source audit](../../development/reports/2026-11-30-organization-purge-p0-1-4-source-audit.md).
+- Status: source reconnaissance PASS for inspected files; implementation BLOCKED pending a complete clone/Codespace and patch reconciliation. Tests/Actions NOT RUN. Main unchanged. PR #207 remains Draft. WBS v1.1 unchanged.
