@@ -148,6 +148,19 @@ test('выход и удаление участника создают purge ope
     assert.equal(left.status, 202, 'выход только ставит протокол очистки в ожидание MLS Commit');
     assert.equal(left.json.state, 'awaiting_mls');
     assert.equal(left.json.left, false, 'сервер не сообщает об успешном выходе до подтверждений');
+    const concurrentStoreWrite = await s.store.appendRoomEvent(
+      room, CAROL, 'm.room.message', { body: 'must not be persisted' }, Date.now(),
+    );
+    assert.deepEqual(
+      concurrentStoreWrite,
+      { state: 'org_purge_pending' },
+      'the storage transaction itself rejects writes after purge creation',
+    );
+    assert.equal(
+      (await s.store.roomEventRows(room, 0)).length,
+      0,
+      'a rejected write leaves no room event behind',
+    );
     const blockedHistory = await call(s.base, 'GET', `/rooms/${enc(room)}/events`, s.carol.token);
     assert.equal(blockedHistory.status, 403, 'purge immediately blocks room history');
     assert.equal(blockedHistory.json.code, 'org_purge_pending');

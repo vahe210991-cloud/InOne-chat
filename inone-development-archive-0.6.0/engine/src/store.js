@@ -43,21 +43,31 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     }
   }
 
-  // Lock organization membership/link before the room_members row. Revocation uses the
-  // same order (link -> room_members), so an in-flight write either commits before revoke
-  // or observes the revoked relationship and is rejected.
+  // Lock the organization before the room, matching purge creation's lock order.
+  // This serializes room writes with the transaction that creates the purge tombstone:
+  // a write either commits before purge creation or observes the active purge and fails.
   async function lockRoomWriteAccess(client, roomId, userId) {
-    const { rows: roomRows } = await client.query(
-      'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+    const { rows: initialRoomRows } = await client.query(
+      'SELECT org_id FROM rooms WHERE room_id = $1',
       [roomId],
     );
-    if (!roomRows[0]) return 'room_not_found';
-    const orgId = roomRows[0].org_id;
+    if (!initialRoomRows[0]) return 'room_not_found';
+    const orgId = initialRoomRows[0].org_id;
     const { rows: orgRows } = await client.query(
       'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
       [orgId],
     );
     if (!orgRows[0] || orgRows[0].status !== 'approved') return 'org_not_approved';
+    const { rows: roomRows } = await client.query(
+      'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+      [roomId],
+    );
+    if (!roomRows[0] || roomRows[0].org_id !== orgId) return 'room_scope_changed';
+    const { rows: pendingPurges } = await client.query(
+      "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+      [orgId, userId],
+    );
+    if (pendingPurges.length) return 'org_purge_pending';
     const { rows: directMembership } = await client.query(
       'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
       [orgId, userId],

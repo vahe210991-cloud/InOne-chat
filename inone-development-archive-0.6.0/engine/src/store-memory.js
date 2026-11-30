@@ -175,6 +175,12 @@ export function createMemoryStore({ pinPepper }) {
         if (!room || !room.members.has(ownerId)) return false;
         const org = organizations.get(room.orgId);
         if (!org || org.status !== 'approved') return false;
+        if ([...orgPurgeOperations.values()].some((operation) =>
+          operation.orgId === room.orgId &&
+          operation.targetUserId === ownerId &&
+          ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) {
+          return false;
+        }
         let eligible = orgMembers.get(room.orgId)?.has(ownerId) ?? false;
         if (!eligible) {
           for (const [memberOrgId, members] of orgMembers) {
@@ -1436,6 +1442,12 @@ export function createMemoryStore({ pinPepper }) {
       if (!r) return { state: 'room_not_found' };
       const roomOrg = organizations.get(r.orgId);
       if (!roomOrg || roomOrg.status !== 'approved') return { state: 'org_not_approved' };
+      if ([...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === sender &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) {
+        return { state: 'org_purge_pending' };
+      }
       const direct = orgMembers.get(r.orgId)?.has(sender) ?? false;
       const linked = !direct && [...orgLinks.values()].some((link) => {
         if (link.status !== 'active') return false;
