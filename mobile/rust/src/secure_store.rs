@@ -1,9 +1,32 @@
 use std::sync::{Mutex, OnceLock};
+use sha2::{Digest, Sha256};
 
 use zeroize::Zeroize;
 
 use keyring_core::{Entry, Error as KeyringError};
 use mls_client::KeyStore;
+
+/// Returns a stable, non-identifying key namespace for one
+/// (account, device, organization) SQLCipher database.
+pub fn organization_database_scope(
+    user_id: &str,
+    device_id: &str,
+    org_id: &str,
+) -> Result<String, String> {
+    for (label, value) in [("user", user_id), ("device", device_id), ("organization", org_id)] {
+        if value.is_empty() || value.len() > 255 || value.chars().any(char::is_control) {
+            return Err(format!("invalid {label} storage scope component"));
+        }
+    }
+    let mut digest = Sha256::new();
+    digest.update(b"InOne.organization-sqlcipher-key.v1\0");
+    for value in [user_id, device_id, org_id] {
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value.as_bytes());
+    }
+    let encoded = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    Ok(format!("org-v1-{encoded}"))
+}
 
 /// Serialize reads, creation and deletion so a concurrent logout cannot race
 /// a session open and replace the SQLCipher key underneath an existing DB.
@@ -240,5 +263,23 @@ fn initialize_native_store() -> Result<(), String> {
     {
         drop(initialized);
         Err("защищённое хранилище MLS доступно только на Android и iOS".to_string())
+    }
+}
+
+
+#[cfg(test)]
+mod organization_scope_tests {
+    use super::organization_database_scope;
+
+    #[test]
+    fn organization_scope_is_stable_private_and_separates_tuple_components() {
+        let base = organization_database_scope("@alice:inone.test", "device-1", "org-a").unwrap();
+        assert_eq!(base, organization_database_scope("@alice:inone.test", "device-1", "org-a").unwrap());
+        assert_ne!(base, organization_database_scope("@alice:inone.test", "device-1", "org-b").unwrap());
+        assert_ne!(base, organization_database_scope("@alice:inone.test", "device-2", "org-a").unwrap());
+        assert_ne!(base, organization_database_scope("@bob:inone.test", "device-1", "org-a").unwrap());
+        assert!(!base.contains("alice"));
+        assert!(!base.contains("device-1"));
+        assert!(!base.contains("org-a"));
     }
 }

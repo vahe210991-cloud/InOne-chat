@@ -2194,6 +2194,11 @@ if (req.method === 'POST' && p === '/login') {
       if (req.method === 'PUT' && p.startsWith('/sendToDevice/')) {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
+        // To-device payloads are opaque and may carry MLS material for a room.
+        // Fail closed for the duration of any organization purge.
+        if (await storage.hasActiveOrgPurgeForUser(d.userId)) {
+          return send(res, 403, { error: 'organization purge is in progress', code: 'purge_in_progress' });
+        }
         const [, , rawType = '', rawTxn = ''] = p.split('/');
         const type = decodeURIComponent(rawType);
         const txn = decodeURIComponent(rawTxn);
@@ -2237,6 +2242,7 @@ if (req.method === 'POST' && p === '/login') {
         if (!(await storage.recordSend(senderKey, type, txn, now(), SEND_DEDUP_MS))) return send(res, 200, {});
         const dedupeKey = `${d.userId}|${d.deviceId}|${type}|${txn}`;
         for (const item of normalized) {
+          if (await storage.hasActiveOrgPurgeForUser(item.user)) continue;
           if (!(await sharesOrgOrLink(d.userId, item.user))) continue;
           const recipientKey = key(item.user, item.deviceId);
           const target = await storage.deviceRecord(recipientKey);
@@ -2280,7 +2286,8 @@ if (req.method === 'POST' && p === '/login') {
         const deliveredSignal = await storage.deliveredMax(k, 'signal');
         const queued = await storage.drainQueue(k, Math.min(acked, deliveredTo), Math.min(signalAcked, deliveredSignal), now());
         const events = queued.map((e) => ({ id: e.id, stream: e.stream, dedupeKey: e.dedupeKey, ...e.body }));
-        const toDevice = events.filter((e) => e.stream === 'to_device');
+        const queuedToDevice = events.filter((e) => e.stream === 'to_device');
+        const toDevice = await storage.hasActiveOrgPurgeForUser(d.userId) ? [] : queuedToDevice;
         const signals = events.filter((e) => e.stream !== 'to_device');
         // A pending organization purge must not disclose even room IDs through
         // the compatibility sync stream. Keep delivery/ACK cursors based on the
@@ -2294,7 +2301,7 @@ if (req.method === 'POST' && p === '/login') {
           visibleSignals.push(signal);
         }
         // Отмечаем, что отдано в этом ответе: подтверждения принимаются только до этой отметки.
-        await storage.markDelivered(k, 'to_device', toDevice.reduce((m, e) => Math.max(m, Number(e.id)), 0));
+        await storage.markDelivered(k, 'to_device', queuedToDevice.reduce((m, e) => Math.max(m, Number(e.id)), 0));
         await storage.markDelivered(k, 'signal', signals.reduce((m, e) => Math.max(m, Number(e.id)), 0));
         const last = (list, fallback) => String(list.length ? list.at(-1).id : fallback);
         const wireSignal = (e) => {
@@ -2307,7 +2314,7 @@ if (req.method === 'POST' && p === '/login') {
         return send(res, 200, {
           to_device: {
             events: toDevice.map(({ id, type, sender, content }) => ({ id, type, sender, content })),
-            next_batch: last(toDevice, acked),
+            next_batch: last(queuedToDevice, acked),
           },
           signals: { items: visibleSignals.map(wireSignal), next_batch: last(signals, signalAcked) },
           device_one_time_keys_count: { signed_curve25519: count },

@@ -589,3 +589,45 @@ test('room owner can coordinate an admin-initiated organization purge when the i
     await s.stop();
   }
 });
+
+
+test('opaque to-device traffic is blocked and queued payloads are hidden during an organization purge', async () => {
+  const s = await start();
+  try {
+    const sharedOrg = 'org-shared-to-device';
+    await s.store.createOrganization({
+      orgId: sharedOrg, name: 'Shared fallback', status: 'approved',
+      createdBy: ANNA, createdAt: 10,
+    });
+    await s.store.addOrgMember(sharedOrg, ANNA, 'owner', 11);
+    await s.store.addOrgMember(sharedOrg, CAROL, 'member', 12);
+    const [carolDevice] = await s.store.devicesOfUser(CAROL);
+    assert.ok(carolDevice?.deviceId);
+
+    const queuedBefore = await call(
+      s.base, 'PUT', '/sendToDevice/org.mls.encrypted/txn-before-purge', s.anna.token,
+      { messages: { [CAROL]: { [carolDevice.deviceId]: { roomId: '!purged:inone.test', payload: 'secret-before' } } } },
+    );
+    assert.equal(queuedBefore.status, 200);
+
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.boris.token,
+    );
+    assert.equal(removal.status, 202);
+
+    const sync = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.equal(sync.status, 200);
+    assert.deepEqual(sync.json.to_device.events, []);
+    assert.ok(Number(sync.json.to_device.next_batch) > 0, 'hidden queued messages are consumed, not replayed');
+
+    const queuedDuring = await call(
+      s.base, 'PUT', '/sendToDevice/org.mls.encrypted/txn-during-purge', s.anna.token,
+      { messages: { [CAROL]: { [carolDevice.deviceId]: { roomId: '!purged:inone.test', payload: 'secret-during' } } } },
+    );
+    assert.equal(queuedDuring.status, 200);
+    const after = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.deepEqual(after.json.to_device.events, []);
+  } finally {
+    await s.stop();
+  }
+});

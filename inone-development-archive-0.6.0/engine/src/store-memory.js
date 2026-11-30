@@ -332,6 +332,11 @@ export function createMemoryStore({ pinPepper }) {
       const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
       return pending ? null : (orgMembers.get(orgId)?.get(userId)?.role ?? null);
     },
+    hasActiveOrgPurgeForUser(userId) {
+      return [...orgPurgeOperations.values()].some((operation) =>
+        operation.targetUserId === userId
+        && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+    },
     orgPurgeForMember(orgId, userId) {
       const operation = [...orgPurgeOperations.values()]
         .filter((item) => item.orgId === orgId && item.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(item.state))

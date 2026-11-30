@@ -442,6 +442,13 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const { rows } = await pool.query(`SELECT m.role FROM org_members m WHERE m.org_id = $1 AND m.user_id = $2 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge'))`, [orgId, userId]);
       return rows[0]?.role ?? null;
     },
+    async hasActiveOrgPurgeForUser(userId) {
+      const { rows } = await pool.query(
+        "SELECT 1 FROM org_purge_operations WHERE target_user_id = $1 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+        [userId],
+      );
+      return rows.length > 0;
+    },
     async orgPurgeForMember(orgId, userId) {
       const { rows } = await pool.query(
         "SELECT operation_id, action, state, room_ids, created_at FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') ORDER BY created_at DESC LIMIT 1",

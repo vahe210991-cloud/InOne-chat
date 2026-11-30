@@ -1,29 +1,18 @@
-name: Organization purge P0 validation
-
 on:
-  push:
-    branches:
-      - "feature/beta1-org-purge-p0-execution-2026-11-30"
-    paths:
-      - "inone-development-archive-0.6.0/engine/**"
-      - "mobile/rust/**"
-      - "mobile/lib/core/organization/**"
-      - "mobile/lib/core/mls/**"
-      - "mobile/lib/core/session/**"
-      - "mobile/lib/app/**"
-      - ".github/workflows/organization-purge-p0.yml"
   pull_request:
+    branches:
+      - "feature/beta1-organization-picker-leave-main-2026-11-29"
     paths:
       - "inone-development-archive-0.6.0/engine/**"
       - "mobile/rust/**"
-      - "mobile/lib/core/organization/**"
+      - "mobile/lib/core/**"
+      - "mobile/lib/app/**"
+      - "mobile/test/**"
+      - "development/reports/**"
       - ".github/workflows/organization-purge-p0.yml"
-
-permissions:
-  contents: read
 
 concurrency:
-  group: organization-purge-p0-${{ github.event.pull_request.head.sha || github.sha }}
+  group: organization-purge-p0-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
