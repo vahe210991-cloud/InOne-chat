@@ -223,10 +223,15 @@ test('organization purge blocks room-scoped MLS KeyPackage claims', async () => 
     await s.store.addOrgMember(ORG, DAVE, 'member', 5);
     const room = '!purge-key-package-claim:inone.test';
     const createdRoom = await call(
-      s.base, 'POST', '/rooms', s.carol.token,
-      { roomId: room, orgId: ORG },
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: room, orgId: ORG, members: [CAROL] },
     );
-    assert.equal(createdRoom.status, 200, 'the target owns an organization room');
+    assert.equal(createdRoom.status, 200, 'the target is a member of an organization room');
+    const granted = await call(
+      s.base, 'POST', `/rooms/${enc(room)}/capabilities`, s.anna.token,
+      { userId: CAROL, capabilities: ['invite_members'] },
+    );
+    assert.equal(granted.status, 200, 'the target has permission to claim room KeyPackages before purge');
 
     const operationId = randomBytes(18).toString('base64url');
     const operation = await s.store.createOrgPurgeOperation({
