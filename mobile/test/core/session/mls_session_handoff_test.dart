@@ -245,6 +245,40 @@ void main() {
     session.dispose();
   });
 
+  test('target-device organization purge execution is delegated to the native Rust bridge', () async {
+    final httpClient = MockClient((request) async {
+      if (request.url.path == '/login') {
+        return http.Response(
+          jsonEncode({'token': 'access-1', 'refreshToken': 'refresh-1'}),
+          200,
+        );
+      }
+      if (request.url.path == '/profile') {
+        return http.Response(jsonEncode({'userId': '@alice:inone.test'}), 200);
+      }
+      return http.Response('{}', 404);
+    });
+    final bridge = _FakeMlsSessionBridge()
+      ..completedOrganizationPurgeIds = const ['purge_operation_0001'];
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      httpClient: httpClient,
+      nativeMlsBridge: bridge,
+      readDeviceId: () async => 'device-1',
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => null,
+      writeMlsUserId: (_) async {},
+      deleteMlsUserId: () async {},
+    );
+
+    await session.login(email: 'alice@example.test', password: 'not-used-in-test');
+    final completed = await session.processPendingOrganizationPurges();
+
+    expect(completed, ['purge_operation_0001']);
+    expect(bridge.organizationPurgeCalls, 1);
+    session.dispose();
+  });
+
   test('logout waits for an in-flight login and native MLS handoff', () async {
     final httpClient = MockClient((request) async {
       if (request.url.path == '/login') {
@@ -696,6 +730,8 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   int logoutCalls = 0;
   int purgeCalls = 0;
   int closeCalls = 0;
+  int organizationPurgeCalls = 0;
+  List<String> completedOrganizationPurgeIds = const [];
   Object? refreshError;
   int openCalls = 0;
   Completer<void>? openStarted;
@@ -857,6 +893,12 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
 
   @override
   Future<void> revokeDevice(String deviceId) async {}
+
+  @override
+  Future<List<String>> processPendingOrganizationPurges() async {
+    organizationPurgeCalls++;
+    return completedOrganizationPurgeIds;
+  }
 
   @override
   Future<int> removeRevokedDevices() async => 0;
