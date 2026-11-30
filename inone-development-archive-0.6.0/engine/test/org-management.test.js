@@ -306,10 +306,20 @@ test('organization purge revokes stale room access inherited through an organiza
       operationId: randomBytes(18).toString('base64url'), at: 10,
     });
     assert.equal(operation.ok, true);
+    const initiated = await s.store.listInitiatedOrgPurges(ANNA);
+    assert.ok(initiated[0].roomIds.includes(room), 'purge snapshot includes rooms accessible only through the revoked organization link');
+
+    const epoch = await call(s.base, 'GET', `/mls/groups/${enc(room)}/epoch`, s.carol.token);
+    assert.equal(epoch.status, 200, 'target device may read the MLS epoch needed for its own removal Commit');
+    const selfRemovalAttempt = await call(
+      s.base, 'POST', `/mls/groups/${enc(room)}/commits`, s.carol.token,
+      { epoch: epoch.json.epoch, changes: { adds: [], removes: [CAROL] } },
+    );
+    assert.notEqual(selfRemovalAttempt.status, 403, 'the narrow self-removal path remains available for linked rooms in the purge snapshot');
 
     const after = await call(s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token);
-    assert.equal(after.status, 403, 'stale room membership cannot bypass the revoked organization link');
-    assert.equal(after.json.code, 'org_not_member');
+    assert.equal(after.status, 403, 'the linked room remains blocked while its MLS removal is pending');
+    assert.equal(after.json.code, 'org_purge_pending');
     const myRooms = await call(s.base, 'GET', '/rooms/mine', s.carol.token);
     assert.equal(myRooms.json.rooms.some((item) => item.roomId === room), false);
   } finally {

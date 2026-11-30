@@ -450,6 +450,14 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const row = rows[0];
       return row ? { operationId: row.operation_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
     },
+    async orgPurgeForRoom(roomId, userId) {
+      const { rows } = await pool.query(
+        "SELECT operation_id, org_id, action, state, room_ids, created_at FROM org_purge_operations WHERE target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') AND room_ids @> jsonb_build_array($1::text) ORDER BY created_at DESC LIMIT 1",
+        [roomId, userId],
+      );
+      const row = rows[0];
+      return row ? { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
+    },
     async listUserOrgs(userId) {
       const { rows } = await pool.query(`SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id`, [userId]);
       return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role }));
@@ -705,7 +713,67 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           if (active.actor_user_id !== actor || active.action !== action) return { ok: false, reason: 'operation_in_progress' };
           return { ok: true, duplicate: true, operationId: active.operation_id, state: active.state, roomIds: active.room_ids };
         }
-        const { rows: roomRows } = await client.query('SELECT r.room_id FROM rooms r WHERE r.org_id = $1 AND EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.room_id AND m.user_id = $2) ORDER BY r.room_id', [orgId, target]);
+        const { rows: linkedRows } = await client.query(
+          `SELECT CASE WHEN l.org_a = $1 THEN l.org_b ELSE l.org_a END AS linked_org_id
+             FROM org_links l
+             JOIN organizations linked_org
+               ON linked_org.org_id = CASE WHEN l.org_a = $1 THEN l.org_b ELSE l.org_a END
+              AND linked_org.status = 'approved'
+            WHERE l.status = 'active' AND (l.org_a = $1 OR l.org_b = $1)
+            ORDER BY linked_org_id
+            FOR SHARE OF l, linked_org`,
+          [orgId],
+        );
+        const linkedOrgIds = [...new Set(linkedRows.map((row) => row.linked_org_id))];
+        if (linkedOrgIds.length) {
+          await client.query(
+            'SELECT org_id FROM organizations WHERE org_id = ANY($1::text[]) ORDER BY org_id FOR SHARE',
+            [linkedOrgIds],
+          );
+          await client.query(
+            'SELECT org_id FROM org_members WHERE org_id = ANY($1::text[]) AND user_id = $2 ORDER BY org_id FOR SHARE',
+            [linkedOrgIds, target],
+          );
+          await client.query(
+            `SELECT l.link_id
+               FROM org_links l
+               JOIN org_members m ON m.user_id = $2 AND m.org_id <> $1
+               JOIN organizations other_org ON other_org.org_id = m.org_id AND other_org.status = 'approved'
+              WHERE l.status = 'active'
+                AND ((l.org_a = m.org_id AND l.org_b = ANY($3::text[]))
+                  OR (l.org_b = m.org_id AND l.org_a = ANY($3::text[])))
+              ORDER BY l.link_id
+              FOR SHARE OF l, m, other_org`,
+            [orgId, target, linkedOrgIds],
+          );
+        }
+        const { rows: roomRows } = await client.query(
+          `SELECT r.room_id, r.owner
+             FROM rooms r
+             JOIN room_members target_member ON target_member.room_id = r.room_id AND target_member.user_id = $2
+            WHERE r.org_id = $1
+               OR (
+                 r.org_id = ANY($3::text[])
+                 AND NOT EXISTS (
+                   SELECT 1 FROM org_members direct_member
+                    WHERE direct_member.org_id = r.org_id AND direct_member.user_id = $2
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1
+                     FROM org_members other_member
+                     JOIN organizations other_org ON other_org.org_id = other_member.org_id AND other_org.status = 'approved'
+                     JOIN org_links other_link
+                       ON other_link.status = 'active'
+                      AND ((other_link.org_a = other_member.org_id AND other_link.org_b = r.org_id)
+                        OR (other_link.org_b = other_member.org_id AND other_link.org_a = r.org_id))
+                    WHERE other_member.user_id = $2 AND other_member.org_id <> $1
+                 )
+               )
+            ORDER BY r.room_id
+            FOR UPDATE OF r, target_member`,
+          [orgId, target, linkedOrgIds],
+        );
+        if (roomRows.some((row) => row.owner === target)) return { ok: false, reason: 'owns_rooms' };
         const roomIds = roomRows.map((row) => row.room_id);
         await client.query(
           "INSERT INTO org_purge_operations (operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'awaiting_mls', $6::jsonb, $7, $7)",
@@ -736,16 +804,22 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const roomIds = Array.isArray(operation.room_ids) ? operation.room_ids : [];
         if (roomIds.length) {
           const { rows: verified } = await client.query(
-            "SELECT COUNT(DISTINCT room_id)::int AS n FROM mls_commits WHERE room_id = ANY($1::text[]) AND created_at >= $3 AND changes @> $2::jsonb",
-            [roomIds, JSON.stringify({ removes: [operation.target_user_id] }), Number(operation.created_at)],
+            `SELECT COUNT(*)::int AS n FROM (
+               SELECT DISTINCT ON (room_id) room_id, changes
+                 FROM mls_commits
+                WHERE room_id = ANY($1::text[])
+                ORDER BY room_id, epoch DESC
+             ) latest
+             WHERE latest.changes @> $2::jsonb`,
+            [roomIds, JSON.stringify({ removes: [operation.target_user_id] })],
           );
           if (verified[0].n !== roomIds.length) return { ok: false, reason: 'mls_commits_incomplete' };
-          const { rows: remaining } = await client.query(
-            'SELECT COUNT(*)::int AS n FROM room_members m JOIN rooms r ON r.room_id = m.room_id WHERE r.org_id = $1 AND m.user_id = $2',
-            [operation.org_id, operation.target_user_id],
-          );
-          if (remaining[0].n !== 0) return { ok: false, reason: 'mls_membership_still_present' };
         }
+        const { rows: remaining } = await client.query(
+          'SELECT COUNT(*)::int AS n FROM room_members m JOIN rooms r ON r.room_id = m.room_id WHERE m.user_id = $2 AND (r.org_id = $1 OR r.room_id = ANY($3::text[]))',
+          [operation.org_id, operation.target_user_id, roomIds],
+        );
+        if (remaining[0].n !== 0) return { ok: false, reason: 'mls_membership_still_present' };
         await client.query('DELETE FROM room_members WHERE user_id = $2 AND room_id = ANY($1::text[])', [roomIds, operation.target_user_id]);
         await client.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [operation.org_id, operation.target_user_id]);
         await client.query(

@@ -338,6 +338,12 @@ export function createMemoryStore({ pinPepper }) {
         .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
       return operation ? { operationId: operation.operationId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
     },
+    orgPurgeForRoom(roomId, userId) {
+      const operation = [...orgPurgeOperations.values()]
+        .filter((item) => item.targetUserId === userId && item.roomIds.includes(roomId) && ['awaiting_mls', 'awaiting_device_purge'].includes(item.state))
+        .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
+      return operation ? { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
+    },
     listUserOrgs(userId) {
       const out = [];
       for (const [orgId, members] of orgMembers) {
@@ -487,7 +493,23 @@ export function createMemoryStore({ pinPepper }) {
         if (active.actorUserId !== actor || active.action !== action) return { ok: false, reason: 'operation_in_progress' };
         return { ok: true, duplicate: true, operationId: active.operationId, state: active.state, roomIds: [...active.roomIds] };
       }
-      const roomIds = [...rooms.entries()].filter(([, room]) => room.orgId === orgId && room.members.has(target)).map(([roomId]) => roomId).sort();
+      const linkedOrgIds = new Set([...orgLinks.values()]
+        .filter((link) => link.status === 'active' && (link.orgA === orgId || link.orgB === orgId))
+        .map((link) => link.orgA === orgId ? link.orgB : link.orgA)
+        .filter((linkedOrgId) => organizations.get(linkedOrgId)?.status === 'approved'));
+      const roomIds = [...rooms.entries()].filter(([, room]) => {
+        if (!room.members.has(target)) return false;
+        if (room.orgId === orgId) return true;
+        if (!linkedOrgIds.has(room.orgId)) return false;
+        if (orgMembers.get(room.orgId)?.has(target)) return false;
+        const hasOtherGrant = [...orgMembers.entries()].some(([otherOrgId, members]) =>
+          otherOrgId !== orgId && members.has(target) && [...orgLinks.values()].some((link) =>
+            link.status === 'active' &&
+            ((link.orgA === otherOrgId && link.orgB === room.orgId) ||
+             (link.orgB === otherOrgId && link.orgA === room.orgId))));
+        return !hasOtherGrant;
+      }).map(([roomId]) => roomId).sort();
+      if (roomIds.some((roomId) => rooms.get(roomId)?.owner === target)) return { ok: false, reason: 'owns_rooms' };
       const deviceAcks = new Map();
       for (const [deviceKey, device] of devices) {
         if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
@@ -508,12 +530,15 @@ export function createMemoryStore({ pinPepper }) {
       if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId, orgId: operation.orgId };
       if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
       for (const roomId of operation.roomIds) {
-        const commit = mlsCommits.find((item) => item.roomId === roomId && item.createdAt >= operation.createdAt && (item.changes?.removes ?? []).includes(operation.targetUserId));
+        const commits = mlsCommits.filter((item) => item.roomId === roomId);
+        const latestCommit = commits[commits.length - 1];
         const room = rooms.get(roomId);
-        if (!commit || room?.members.has(operation.targetUserId)) return { ok: false, reason: 'mls_commits_incomplete' };
+        if (!latestCommit || !(latestCommit.changes?.removes ?? []).includes(operation.targetUserId) || room?.members.has(operation.targetUserId)) {
+          return { ok: false, reason: 'mls_commits_incomplete' };
+        }
       }
-      for (const room of rooms.values()) {
-        if (room.orgId === operation.orgId && room.members.has(operation.targetUserId)) {
+      for (const [roomId, room] of rooms) {
+        if ((room.orgId === operation.orgId || operation.roomIds.includes(roomId)) && room.members.has(operation.targetUserId)) {
           return { ok: false, reason: 'mls_membership_still_present' };
         }
       }

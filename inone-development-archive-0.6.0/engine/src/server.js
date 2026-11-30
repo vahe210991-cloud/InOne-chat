@@ -834,7 +834,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
       }
       if (purgeScope?.userId) {
-        const pendingPurge = await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
+        const pendingPurge = purgeScope.roomId
+          ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
+          : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
         if (pendingPurge) {
           const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
           const removes = body?.changes?.removes;
@@ -2907,8 +2909,7 @@ if (req.method === 'POST' && p === '/login') {
               const roomId = decodeURIComponent(mlsEpochRoute[1]);
               const r = await storage.getRoom(roomId);
               if (!r) return send(res, 404, { error: 'group not found' });
-              const purgeOrgId = await storage.roomOrg(roomId);
-              const purge = purgeOrgId ? await storage.orgPurgeForMember(purgeOrgId, d.userId) : null;
+              const purge = await storage.orgPurgeForRoom(roomId, d.userId);
               const purgeMembershipRead = !!purge && purge.state === 'awaiting_mls' && purge.roomIds.includes(roomId);
               if (!r.members.includes(d.userId) && !purgeMembershipRead) return send(res, 403, { error: 'not a member' });
               return send(res, 200, { epoch: await storage.mlsGroupEpoch(roomId) });
@@ -2920,8 +2921,7 @@ if (req.method === 'POST' && p === '/login') {
               const roomId = decodeURIComponent(mlsCommitsRoute[1]);
               const r = await storage.getRoom(roomId);
               if (!r) return send(res, 404, { error: 'group not found' });
-              const purgeOrgId = await storage.roomOrg(roomId);
-              const purge = purgeOrgId ? await storage.orgPurgeForMember(purgeOrgId, d.userId) : null;
+              const purge = await storage.orgPurgeForRoom(roomId, d.userId);
               const purgeMembershipRead = !!purge && purge.state === 'awaiting_mls' && purge.roomIds.includes(roomId);
               if (!r.members.includes(d.userId) && !purgeMembershipRead) return send(res, 403, { error: 'not a member' });
               const since = Number(new URL(req.url, 'http://local').searchParams.get('since') ?? 0);
