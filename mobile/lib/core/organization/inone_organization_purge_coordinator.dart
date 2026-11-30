@@ -57,13 +57,19 @@ class InOneOrganizationPurgeCoordinator {
         );
       }
 
-      for (final roomId in operation.roomIds) {
+      // A self-leave coordinator must remove itself from every snapshotted room.
+      // For admin-initiated removal, the server supplies only rooms this account
+      // may coordinate (owner or remove_members); all others belong to delegates.
+      final assignedRoomIds = operation.action == 'member_leave'
+          ? operation.roomIds
+          : operation.coordinatorRoomIds;
+      for (final roomId in assignedRoomIds) {
         if (!localRoomIds.contains(roomId)) {
           if (operation.action == 'member_leave') {
             throw StateError('Self-leave purge room is missing from the local MLS store: $roomId');
           }
-          // An administrator may not be a member of every affected room.
-          // Those rooms are handled by their authorized delegated coordinators.
+          // An assigned room without local MLS state remains unverified. The server
+          // will keep the operation pending until a valid coordinator submits its Commit.
           continue;
         }
         final members = await _session.mlsMembersOf(roomId);
