@@ -627,3 +627,17 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## Next actions — organization purge P0 items 1–4 (2026-11-30)
+
+1. Obtain a complete clone or owner-authorized Codespace for `vahe210991-cloud/InOne-chat`, including commit history and any required submodules/LFS. The current GitHub connector is insufficient for the broad backend/Rust/mobile changes.
+2. Re-fetch live `main`, PR #207, and overlapping PRs #176/#127/#86/#90/#116/#125. Inspect complete patches and ancestry before porting. PR #207 head `2b3203b67d6f51140eefec262ada2b827caa6681` is 156 commits ahead / 1 behind current main and must not be wholesale-merged.
+3. Complete a route-by-route authorization inventory from the current canonical Engine B `server.js`: organization profile/roster/admin, room history/events/messages, MLS Commit, files/object storage, search, sync, notifications, deep links and all membership mutation routes. Add negative tests for every alternate access path.
+4. Design/implement delegated per-room MLS coordinator selection for admin removal. Never fabricate server-side MLS Commits; keep membership pending until every room's real Commit is persisted and verified.
+5. Implement target-device pending purge polling, durable tombstone-first executor, complete organization-scoped cleanup and ACK only after verified key/data deletion. Define revoked/offline-device recovery without silently treating devices as erased.
+6. Implement independent personal/organization SQLCipher stores and random protected keys with explicit storage-scope/session ownership and a crash-safe OpenMLS-supported migration/re-provisioning plan. Never raw-copy mixed-scope SQLite rows or delete the account-wide database/key.
+7. Do not dispatch/rerun Actions or claim test acceptance until the repository-wide queue policy is satisfied. Run applicable tests on one exact final SHA; physical Android/iOS acceptance remains separate.
+8. Keep PR #207 Draft; no merge or release-gate enablement without separate owner approval.
+
+Source report: `development/reports/2026-11-30-organization-purge-p0-1-4-source-audit.md`.
