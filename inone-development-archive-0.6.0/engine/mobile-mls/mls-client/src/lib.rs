@@ -5517,30 +5517,41 @@ impl Client {
         }
 
         let file_ids = {
-            let mut statement = self.meta.prepare(
-                "SELECT file_id FROM client_attachments WHERE room_id = ?1
+            let mut statement = self
+                .meta
+                .prepare(
+                    "SELECT file_id FROM client_attachments WHERE room_id = ?1
                  UNION
                  SELECT file_id FROM client_attachment_outbox WHERE room_id = ?1",
-            ).map_err(text)?;
-            let rows = statement.query_map([room_id], |row| row.get::<_, String>(0)).map_err(text)?;
+                )
+                .map_err(text)?;
+            let rows = statement
+                .query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(text)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(text)?
         };
 
         let transaction = self.meta.unchecked_transaction().map_err(text)?;
         let event_ids = {
-            let mut statement = transaction.prepare(
-                "SELECT event_id FROM client_inbox WHERE room_id = ?1
+            let mut statement = transaction
+                .prepare(
+                    "SELECT event_id FROM client_inbox WHERE room_id = ?1
                  UNION
                  SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
-            ).map_err(text)?;
-            let rows = statement.query_map([room_id], |row| row.get::<_, String>(0)).map_err(text)?;
+                )
+                .map_err(text)?;
+            let rows = statement
+                .query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(text)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(text)?
         };
         for event_id in &event_ids {
-            transaction.execute(
-                "DELETE FROM client_processed WHERE event_id = ?1",
-                [event_id],
-            ).map_err(text)?;
+            transaction
+                .execute(
+                    "DELETE FROM client_processed WHERE event_id = ?1",
+                    [event_id],
+                )
+                .map_err(text)?;
             self.processed.remove(event_id);
         }
 
@@ -5566,9 +5577,15 @@ impl Client {
 
         self.groups.remove(room_id);
         self.inbox.retain(|message| match message {
-            Incoming::Text { room_id: stored, .. }
-            | Incoming::Attachment { room_id: stored, .. }
-            | Incoming::Unreadable { room_id: stored, .. } => stored != room_id,
+            Incoming::Text {
+                room_id: stored, ..
+            }
+            | Incoming::Attachment {
+                room_id: stored, ..
+            }
+            | Incoming::Unreadable {
+                room_id: stored, ..
+            } => stored != room_id,
         });
         Ok(file_ids)
     }
@@ -5581,9 +5598,14 @@ impl Client {
 
     /// ACKs only after the caller has completed local room erasure.
     pub fn acknowledge_organization_purge(&self, operation_id: &str) -> Result<(), String> {
-        if operation_id.len() < 16 || operation_id.len() > 128
-            || !operation_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-        { return Err("invalid organization purge operation ID".to_string()); }
+        if operation_id.len() < 16
+            || operation_id.len() > 128
+            || !operation_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid organization purge operation ID".to_string());
+        }
         let path = format!("/org-purges/{operation_id}/ack");
         self.call("POST", &path, None)?;
         Ok(())

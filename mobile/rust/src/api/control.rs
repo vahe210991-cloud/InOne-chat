@@ -445,29 +445,60 @@ impl ControlStore {
     /// Clears a local tombstone only after the authenticated server ACK succeeds.
     #[frb(ignore)]
     pub fn clear_completed_organization_purge(&self, operation_id: String) -> Result<(), String> {
-        if operation_id.len() < 16 || operation_id.len() > 128
-            || !operation_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-        { return Err("invalid organization purge operation ID".to_string()); }
-        let mut database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
-        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| format!("begin completed purge cleanup: {error}"))?;
-        let org_id: Option<String> = transaction.query_row(
-            "SELECT org_id FROM organization_purge_tombstones WHERE operation_id = ?1",
-            [&operation_id], |row| row.get(0),
-        ).optional().map_err(|error| format!("read completed purge tombstone: {error}"))?;
-        let Some(org_id) = org_id else { return Ok(()); };
-        let marker: Option<String> = transaction.query_row(
-            "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
-            [&org_id], |row| row.get(0),
-        ).optional().map_err(|error| format!("verify completed purge deny marker: {error}"))?;
-        if marker.as_deref() != Some(operation_id.as_str()) {
-            return Err("organization purge deny marker does not match completed operation".to_string());
+        if operation_id.len() < 16
+            || operation_id.len() > 128
+            || !operation_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid organization purge operation ID".to_string());
         }
-        transaction.execute("DELETE FROM organization_scope_denials WHERE org_id = ?1 AND operation_id = ?2", rusqlite::params![org_id, operation_id])
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin completed purge cleanup: {error}"))?;
+        let org_id: Option<String> = transaction
+            .query_row(
+                "SELECT org_id FROM organization_purge_tombstones WHERE operation_id = ?1",
+                [&operation_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("read completed purge tombstone: {error}"))?;
+        let Some(org_id) = org_id else {
+            return Ok(());
+        };
+        let marker: Option<String> = transaction
+            .query_row(
+                "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("verify completed purge deny marker: {error}"))?;
+        if marker.as_deref() != Some(operation_id.as_str()) {
+            return Err(
+                "organization purge deny marker does not match completed operation".to_string(),
+            );
+        }
+        transaction
+            .execute(
+                "DELETE FROM organization_scope_denials WHERE org_id = ?1 AND operation_id = ?2",
+                rusqlite::params![org_id, operation_id],
+            )
             .map_err(|error| format!("clear completed organization deny marker: {error}"))?;
-        transaction.execute("DELETE FROM organization_purge_tombstones WHERE operation_id = ?1", [&operation_id])
+        transaction
+            .execute(
+                "DELETE FROM organization_purge_tombstones WHERE operation_id = ?1",
+                [&operation_id],
+            )
             .map_err(|error| format!("clear completed organization purge tombstone: {error}"))?;
-        transaction.commit().map_err(|error| format!("commit completed purge cleanup: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit completed purge cleanup: {error}"))?;
         Ok(())
     }
 
@@ -638,17 +669,23 @@ mod tests {
                 "org-complete",
             ))
             .unwrap();
-        assert!(store.is_organization_denied("org-complete".to_string()).unwrap());
+        assert!(store
+            .is_organization_denied("org-complete".to_string())
+            .unwrap());
 
         assert!(store
             .clear_completed_organization_purge("purge_operation_0005".to_string())
             .is_err());
-        assert!(store.is_organization_denied("org-complete".to_string()).unwrap());
+        assert!(store
+            .is_organization_denied("org-complete".to_string())
+            .unwrap());
 
         store
             .clear_completed_organization_purge("purge_operation_0004".to_string())
             .unwrap();
-        assert!(!store.is_organization_denied("org-complete".to_string()).unwrap());
+        assert!(!store
+            .is_organization_denied("org-complete".to_string())
+            .unwrap());
         let pending: Value =
             serde_json::from_str(&store.pending_organization_purges_json().unwrap()).unwrap();
         assert!(pending.as_array().unwrap().is_empty());

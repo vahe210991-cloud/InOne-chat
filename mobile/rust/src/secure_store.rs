@@ -1,5 +1,5 @@
-use std::sync::{Mutex, OnceLock};
 use sha2::{Digest, Sha256};
+use std::sync::{Mutex, OnceLock};
 
 use zeroize::Zeroize;
 
@@ -13,7 +13,11 @@ pub fn organization_database_scope(
     device_id: &str,
     org_id: &str,
 ) -> Result<String, String> {
-    for (label, value) in [("user", user_id), ("device", device_id), ("organization", org_id)] {
+    for (label, value) in [
+        ("user", user_id),
+        ("device", device_id),
+        ("organization", org_id),
+    ] {
         if value.is_empty() || value.len() > 255 || value.chars().any(char::is_control) {
             return Err(format!("invalid {label} storage scope component"));
         }
@@ -24,7 +28,12 @@ pub fn organization_database_scope(
         digest.update((value.len() as u64).to_be_bytes());
         digest.update(value.as_bytes());
     }
-    let encoded = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join("");
+    let encoded = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join("");
     Ok(format!("org-v1-{encoded}"))
 }
 
@@ -266,7 +275,6 @@ fn initialize_native_store() -> Result<(), String> {
     }
 }
 
-
 #[cfg(test)]
 mod organization_scope_tests {
     use super::organization_database_scope;
@@ -274,10 +282,22 @@ mod organization_scope_tests {
     #[test]
     fn organization_scope_is_stable_private_and_separates_tuple_components() {
         let base = organization_database_scope("@alice:inone.test", "device-1", "org-a").unwrap();
-        assert_eq!(base, organization_database_scope("@alice:inone.test", "device-1", "org-a").unwrap());
-        assert_ne!(base, organization_database_scope("@alice:inone.test", "device-1", "org-b").unwrap());
-        assert_ne!(base, organization_database_scope("@alice:inone.test", "device-2", "org-a").unwrap());
-        assert_ne!(base, organization_database_scope("@bob:inone.test", "device-1", "org-a").unwrap());
+        assert_eq!(
+            base,
+            organization_database_scope("@alice:inone.test", "device-1", "org-a").unwrap()
+        );
+        assert_ne!(
+            base,
+            organization_database_scope("@alice:inone.test", "device-1", "org-b").unwrap()
+        );
+        assert_ne!(
+            base,
+            organization_database_scope("@alice:inone.test", "device-2", "org-a").unwrap()
+        );
+        assert_ne!(
+            base,
+            organization_database_scope("@bob:inone.test", "device-1", "org-a").unwrap()
+        );
         assert!(!base.contains("alice"));
         assert!(!base.contains("device-1"));
         assert!(!base.contains("org-a"));
