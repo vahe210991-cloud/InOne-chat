@@ -627,6 +627,13 @@ test('opaque to-device traffic is blocked and queued payloads are hidden during 
     assert.equal(queuedDuring.status, 200);
     const after = await call(s.base, 'GET', '/sync', s.carol.token);
     assert.deepEqual(after.json.to_device.events, []);
+
+    const ack = await call(
+      s.base, 'POST', `/org-purges/${removal.json.operationId}/ack`, s.carol.token,
+    );
+    assert.equal(ack.status, 200);
+    const afterCompletion = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.deepEqual(afterCompletion.json.to_device.events, [], 'pre-purge opaque payloads are deleted, not replayed after completion');
   } finally {
     await s.stop();
   }

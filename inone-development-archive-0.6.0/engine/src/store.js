@@ -889,7 +889,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
       return inTransaction(async (client) => {
         const { rows } = await client.query(
-          "SELECT o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a",
+          "SELECT o.target_user_id, o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a",
           [operationId, deviceKey],
         );
         if (!rows[0]) return { ok: false, reason: 'not_found' };
@@ -899,6 +899,13 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
         if (pending[0].n === 0) {
           await client.query("UPDATE org_purge_operations SET state = 'completed', completed_at = $2, updated_at = $2 WHERE operation_id = $1 AND state = 'awaiting_device_purge'", [operationId, at]);
+          // A device may have been offline while opaque to-device payloads were
+          // hidden. Delete the user's queued payloads at completion so they
+          // cannot be replayed after the purge barrier is lifted.
+          await client.query(
+            "DELETE FROM inbox i USING devices d WHERE i.device_key = d.device_key AND d.user_id = $1 AND i.stream = 'to_device'",
+            [rows[0].target_user_id],
+          );
           return { ok: true, duplicate: false, completed: true };
         }
         return { ok: true, duplicate: false, completed: false };

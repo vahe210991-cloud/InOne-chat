@@ -613,6 +613,12 @@ export function createMemoryStore({ pinPepper }) {
         operation.state = 'completed';
         operation.completedAt = at;
         operation.updatedAt = at;
+        // Remove opaque queued payloads so an offline device cannot replay
+        // them after the purge barrier is lifted.
+        for (const [key, device] of devices.entries()) {
+          if (device.userId !== operation.targetUserId) continue;
+          inbox.set(key, (inbox.get(key) ?? []).filter((entry) => entry.stream !== 'to_device'));
+        }
         return { ok: true, duplicate: false, completed: true };
       }
       return { ok: true, duplicate: false, completed: false };
