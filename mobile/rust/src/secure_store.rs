@@ -37,6 +37,15 @@ pub fn organization_database_scope(
     Ok(format!("org-v1-{encoded}"))
 }
 
+/// Opaque key alias for a random organization storage ID from the encrypted control catalog.
+/// Raw account, device and organization identifiers must never be used as key aliases.
+pub fn organization_storage_key_scope(storage_id: &str) -> Result<String, String> {
+    if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("invalid opaque organization storage ID".to_string());
+    }
+    Ok(format!("org-db-v1-{storage_id}"))
+}
+
 /// Serialize reads, creation and deletion so a concurrent logout cannot race
 /// a session open and replace the SQLCipher key underneath an existing DB.
 static KEY_STORE_LOCK: Mutex<()> = Mutex::new(());
@@ -278,6 +287,16 @@ fn initialize_native_store() -> Result<(), String> {
 #[cfg(test)]
 mod organization_scope_tests {
     use super::organization_database_scope;
+
+    #[test]
+    fn organization_key_alias_requires_random_opaque_storage_id() {
+        assert_eq!(
+            super::organization_storage_key_scope(&"a".repeat(64)).unwrap(),
+            format!("org-db-v1-{}", "a".repeat(64))
+        );
+        assert!(super::organization_storage_key_scope("@alice:inone.test").is_err());
+        assert!(super::organization_storage_key_scope(&"g".repeat(64)).is_err());
+    }
 
     #[test]
     fn organization_scope_is_stable_private_and_separates_tuple_components() {

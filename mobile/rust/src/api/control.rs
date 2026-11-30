@@ -10,7 +10,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::secure_store::PlatformKeyStore;
 
-const CONTROL_SCHEMA_VERSION: &str = "1";
+const CONTROL_SCHEMA_VERSION: &str = "2";
 const MAX_PENDING_PAYLOAD_BYTES: usize = 1_048_576;
 const MAX_PENDING_OPERATIONS: usize = 256;
 const MAX_ROOMS_PER_OPERATION: usize = 10_000;
@@ -140,7 +140,25 @@ fn open_control_database(
              );
              CREATE INDEX organization_purge_tombstones_created
                ON organization_purge_tombstones(created_at, operation_id);
-             INSERT INTO control_meta(key, value) VALUES ('schema_version', '1');",
+             CREATE TABLE organization_database_catalog (
+               org_id TEXT PRIMARY KEY,
+               storage_id TEXT NOT NULL UNIQUE,
+               state TEXT NOT NULL CHECK (state IN ('provisioning', 'ready', 'purging')),
+               created_at INTEGER NOT NULL,
+               updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE organization_migration_journal (
+               migration_id TEXT PRIMARY KEY,
+               org_id TEXT NOT NULL,
+               source_storage_id TEXT NOT NULL,
+               destination_storage_id TEXT NOT NULL,
+               state TEXT NOT NULL CHECK (state IN ('planned', 'copying', 'verifying', 'committed', 'failed')),
+               checkpoint TEXT NOT NULL,
+               updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX organization_migration_journal_org
+               ON organization_migration_journal(org_id, updated_at);
+             INSERT INTO control_meta(key, value) VALUES ('schema_version', '2');",
         ).map_err(|error| format!("initialize account control schema: {error}"))?;
     } else {
         let required_tables: i64 = connection.query_row(
@@ -161,7 +179,34 @@ fn open_control_database(
                 |row| row.get(0),
             )
             .map_err(|error| format!("read account control schema version: {error}"))?;
-        if version != CONTROL_SCHEMA_VERSION {
+        if version == "1" {
+            let transaction = connection
+                .unchecked_transaction()
+                .map_err(|error| format!("begin account control schema migration: {error}"))?;
+            transaction.execute_batch(
+                "CREATE TABLE organization_database_catalog (
+                   org_id TEXT PRIMARY KEY,
+                   storage_id TEXT NOT NULL UNIQUE,
+                   state TEXT NOT NULL CHECK (state IN ('provisioning', 'ready', 'purging')),
+                   created_at INTEGER NOT NULL,
+                   updated_at INTEGER NOT NULL
+                 );
+                 CREATE TABLE organization_migration_journal (
+                   migration_id TEXT PRIMARY KEY,
+                   org_id TEXT NOT NULL,
+                   source_storage_id TEXT NOT NULL,
+                   destination_storage_id TEXT NOT NULL,
+                   state TEXT NOT NULL CHECK (state IN ('planned', 'copying', 'verifying', 'committed', 'failed')),
+                   checkpoint TEXT NOT NULL,
+                   updated_at INTEGER NOT NULL
+                 );
+                 CREATE INDEX organization_migration_journal_org
+                   ON organization_migration_journal(org_id, updated_at);
+                 UPDATE control_meta SET value = '2' WHERE key = 'schema_version';"
+            ).map_err(|error| format!("migrate account control schema to v2: {error}"))?;
+            transaction.commit()
+                .map_err(|error| format!("commit account control schema migration: {error}"))?;
+        } else if version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
         connection
@@ -519,6 +564,106 @@ impl ControlStore {
             .map_err(|error| format!("check organization deny marker: {error}"))
     }
 
+    /// Reserves an opaque per-organization database identity in the encrypted control catalog.
+    /// The returned ID is random and must be used for both the database filename and key alias.
+    pub fn reserve_organization_storage(&self, org_id: String) -> Result<String, String> {
+        if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control) {
+            return Err("invalid organization storage identity".to_string());
+        }
+        let mut database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin organization storage reservation: {error}"))?;
+        let existing: Option<(String, String)> = transaction.query_row(
+            "SELECT storage_id, state FROM organization_database_catalog WHERE org_id = ?1",
+            [&org_id], |row| Ok((row.get(0)?, row.get(1)?))
+        ).optional().map_err(|error| format!("read organization storage catalog: {error}"))?;
+        if let Some((storage_id, state)) = existing {
+            if !matches!(state.as_str(), "provisioning" | "ready" | "purging") {
+                return Err("organization storage catalog has an invalid state".to_string());
+            }
+            transaction.commit().map_err(|error| format!("finish organization storage lookup: {error}"))?;
+            return Ok(storage_id);
+        }
+        let mut random_id = [0u8; 32];
+        getrandom::fill(&mut random_id)
+            .map_err(|error| format!("generate opaque organization storage ID: {error}"))?;
+        let storage_id = hex(&random_id);
+        random_id.zeroize();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+        transaction.execute(
+            "INSERT INTO organization_database_catalog(org_id, storage_id, state, created_at, updated_at)
+             VALUES (?1, ?2, 'provisioning', ?3, ?3)",
+            params![org_id, storage_id, now]
+        ).map_err(|error| format!("persist organization storage reservation: {error}"))?;
+        transaction.commit().map_err(|error| format!("commit organization storage reservation: {error}"))?;
+        Ok(storage_id)
+    }
+
+    /// Promotes a database only after its SQLCipher file and key have been created and verified.
+    pub fn mark_organization_storage_ready(&self, org_id: String, storage_id: String) -> Result<(), String> {
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let changed = database.execute(
+            "UPDATE organization_database_catalog SET state = 'ready', updated_at = ?3
+             WHERE org_id = ?1 AND storage_id = ?2 AND state IN ('provisioning', 'ready')",
+            params![org_id, storage_id, std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+                .as_millis().min(i64::MAX as u128) as i64]
+        ).map_err(|error| format!("mark organization database ready: {error}"))?;
+        if changed != 1 {
+            return Err("organization storage reservation is missing or no longer writable".to_string());
+        }
+        Ok(())
+    }
+
+    /// Returns only a fully provisioned organization storage identity.
+    pub fn ready_organization_storage_id(&self, org_id: String) -> Result<String, String> {
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        database.query_row(
+            "SELECT storage_id FROM organization_database_catalog WHERE org_id = ?1 AND state = 'ready'",
+            [&org_id], |row| row.get(0)
+        ).optional().map_err(|error| format!("read ready organization storage: {error}"))?
+            .ok_or_else(|| "organization database is not provisioned and ready".to_string())
+    }
+
+    /// A purge barrier prevents new opens while physical deletion is in progress.
+    pub fn mark_organization_storage_purging(&self, org_id: String) -> Result<String, String> {
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database.unchecked_transaction()
+            .map_err(|error| format!("begin organization storage purge barrier: {error}"))?;
+        let storage_id: Option<String> = transaction.query_row(
+            "SELECT storage_id FROM organization_database_catalog WHERE org_id = ?1 AND state IN ('ready', 'purging')",
+            [&org_id], |row| row.get(0)
+        ).optional().map_err(|error| format!("read organization storage before purge: {error}"))?;
+        let storage_id = storage_id.ok_or_else(|| "ready organization database does not exist".to_string())?;
+        transaction.execute(
+            "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?2 WHERE org_id = ?1",
+            params![org_id, std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+                .as_millis().min(i64::MAX as u128) as i64]
+        ).map_err(|error| format!("persist organization storage purge barrier: {error}"))?;
+        transaction.commit().map_err(|error| format!("commit organization storage purge barrier: {error}"))?;
+        Ok(storage_id)
+    }
+
+    /// Removes the catalog row only after the caller verifies database, sidecars and key deletion.
+    pub fn complete_organization_storage_purge(&self, org_id: String, storage_id: String) -> Result<(), String> {
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let changed = database.execute(
+            "DELETE FROM organization_database_catalog WHERE org_id = ?1 AND storage_id = ?2 AND state = 'purging'",
+            params![org_id, storage_id]
+        ).map_err(|error| format!("complete organization storage purge: {error}"))?;
+        if changed != 1 {
+            return Err("organization storage purge barrier is missing or mismatched".to_string());
+        }
+        Ok(())
+    }
+
     pub fn storage_id(&self) -> String {
         self.storage_id.clone()
     }
@@ -641,6 +786,29 @@ mod tests {
             .unwrap();
         assert_eq!(content_tables, 0);
         drop(connection);
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn organization_storage_catalog_uses_opaque_ids_and_fail_closed_states() {
+        let (root, _identity, store) = test_store();
+        let first = store.reserve_organization_storage("org-private-a".to_string()).unwrap();
+        let second = store.reserve_organization_storage("org-private-b".to_string()).unwrap();
+        assert_eq!(first.len(), 64);
+        assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first, second);
+        assert_eq!(store.reserve_organization_storage("org-private-a".to_string()).unwrap(), first);
+        assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
+        store.mark_organization_storage_ready("org-private-a".to_string(), first.clone()).unwrap();
+        assert_eq!(store.ready_organization_storage_id("org-private-a".to_string()).unwrap(), first);
+        let purging = store.mark_organization_storage_purging("org-private-a".to_string()).unwrap();
+        assert_eq!(purging, first);
+        assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
+        assert!(store.mark_organization_storage_ready("org-private-a".to_string(), purging.clone()).is_err());
+        store.complete_organization_storage_purge("org-private-a".to_string(), purging).unwrap();
+        assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
+        assert_eq!(store.ready_organization_storage_id("org-private-b".to_string()).is_err(), true);
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
