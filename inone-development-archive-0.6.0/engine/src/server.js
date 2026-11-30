@@ -1761,6 +1761,11 @@ if (req.method === 'GET' && p === '/org-purges/initiated') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   return send(res, 200, { operations: await storage.listInitiatedOrgPurges(d.userId) });
 }
+if (req.method === 'GET' && p === '/org-purges/delegated') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  return send(res, 200, { operations: await storage.listDelegatedOrgPurges(d.userId) });
+}
 if (req.method === 'GET' && p === '/org-purges/pending') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
