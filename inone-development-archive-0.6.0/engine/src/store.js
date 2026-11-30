@@ -824,12 +824,12 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         if (operation.actor_user_id !== actor) {
           const { rows: delegated } = await client.query(
             `SELECT 1
-               FROM jsonb_array_elements_text($2::jsonb) AS room_ref(room_id)
+               FROM jsonb_array_elements_text($1::jsonb) AS room_ref(room_id)
                JOIN rooms r ON r.room_id = room_ref.room_id
-               JOIN room_members m ON m.room_id = r.room_id AND m.user_id = $3
-              WHERE r.owner = $3 OR m.capabilities @> ARRAY['remove_members']::text[]
+               JOIN room_members m ON m.room_id = r.room_id AND m.user_id = $2
+              WHERE r.owner = $2 OR m.capabilities @> ARRAY['remove_members']::text[]
               LIMIT 1`,
-            [operationId, JSON.stringify(operation.room_ids), actor],
+            [JSON.stringify(operation.room_ids), actor],
           );
           if (!delegated.length) return { ok: false, reason: 'forbidden' };
         }
