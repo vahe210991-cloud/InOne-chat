@@ -2572,7 +2572,13 @@ if (req.method === 'POST' && p === '/login') {
         if (!d) return send(res, 401, { error: 'unauthorized' });
         const q = (new URL(req.url, 'http://localhost').searchParams.get('q') ?? '').trim();
         if (q.length < 2 || q.length > 50) return send(res, 400, { error: 'q must be 2 to 50 characters' });
-        return send(res, 200, { rooms: await storage.searchPublicRooms(q, 20) });
+        const found = await storage.searchPublicRooms(q, 20);
+        const visible = [];
+        for (const room of found) {
+          if (room.orgId && await storage.orgPurgeForMember(room.orgId, d.userId)) continue;
+          visible.push(room);
+        }
+        return send(res, 200, { rooms: visible });
       }
 
       // Вступление в публичную группу: свободно или по заявке, как настроено в группе.

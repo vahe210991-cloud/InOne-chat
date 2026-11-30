@@ -2358,11 +2358,11 @@ async mlsPendingRemovalsFor(userId) {
     async searchPublicRooms(query, limit) {
       const pattern = `%${query.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
       const { rows } = await pool.query(
-        `SELECT r.room_id, r.name, r.join_policy, (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.room_id) AS members
+        `SELECT r.room_id, r.org_id, r.name, r.join_policy, (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.room_id) AS members
            FROM rooms r WHERE r.visibility = 'public' AND r.name IS NOT NULL AND lower(r.name) LIKE $1 ORDER BY r.name LIMIT $2`,
         [pattern, limit],
       );
-      return rows.map((r) => ({ roomId: r.room_id, name: r.name, join_policy: r.join_policy, members: Number(r.members) }));
+      return rows.map((r) => ({ roomId: r.room_id, orgId: r.org_id ?? null, name: r.name, join_policy: r.join_policy, members: Number(r.members) }));
     },
 
     async setRoomSettings(roomId, settings) {

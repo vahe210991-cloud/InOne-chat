@@ -1438,7 +1438,7 @@ export function createMemoryStore({ pinPepper }) {
       const found = [];
       for (const [roomId, r] of rooms) {
         if (r.visibility !== 'public' || !r.name || !r.name.toLowerCase().includes(needle)) continue;
-        found.push({ roomId, name: r.name, join_policy: r.joinPolicy, members: r.members.size });
+        found.push({ roomId, orgId: r.orgId ?? null, name: r.name, join_policy: r.joinPolicy, members: r.members.size });
       }
       return found.sort((a, b) => a.name.localeCompare(b.name)).slice(0, limit);
     },

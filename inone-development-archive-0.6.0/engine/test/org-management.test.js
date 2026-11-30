@@ -401,6 +401,31 @@ test('durable purge ledger waits for MLS gate, delivers only to assigned device,
     await s.stop();
   }
 });
+test('поиск публичных комнат не раскрывает комнаты организации во время purge участника', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-search-visibility:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+    await s.store.setRoomSettings(room, { name: 'Purge visibility room', visibility: 'public', joinPolicy: 'open' });
+
+    const before = await call(s.base, 'GET', '/rooms/search?q=Purge%20visibility', s.carol.token);
+    assert.ok(before.json.rooms.some((item) => item.roomId === room));
+
+    const removal = await call(s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.anna.token);
+    assert.equal(removal.status, 202);
+    const during = await call(s.base, 'GET', '/rooms/search?q=Purge%20visibility', s.carol.token);
+    assert.equal(during.status, 200);
+    assert.equal(during.json.rooms.some((item) => item.roomId === room), false);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('передача владения комнатой блокируется, если новый владелец уже проходит purge организации', async () => {
   const s = await start();
   try {
