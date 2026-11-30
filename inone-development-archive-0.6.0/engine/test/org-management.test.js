@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 // Управление организацией (шаг 5.4): владелец меняет роли; владелец и администратор добавляют и удаляют участников;
 // выход из организации снимает доступ к её комнатам; владелец с комнатами не выходит.
 import { test } from 'node:test';
@@ -357,6 +357,77 @@ test('purge ledger retains a revoked device tombstone instead of silently exclud
     const pending = await s.store.listPendingOrgPurgesForDevice(deviceKey, 22);
     assert.equal(pending.length, 1, 'the durable tombstone remains assigned to the revoked device');
     assert.equal(pending[0].operationId, operationId);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('organization purge blocks room metadata and previously issued file URLs through alternate routes', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-alternate-file-access:inone.test';
+    const createdRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: room, orgId: ORG, members: [ANNA, CAROL] },
+    );
+    assert.equal(createdRoom.status, 200);
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initialized = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('initial-purge-file-room'), welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, Date.now());
+    assert.equal(initialized.ok, true);
+
+    const bytes = Buffer.from('encrypted-room-attachment-fixture');
+    const upload = await call(s.base, 'POST', '/files', s.carol.token, {
+      kind: 'file', size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      roomId: room,
+    });
+    assert.equal(upload.status, 200);
+    const uploadUrl = new URL(upload.json.uploadUrl);
+    const uploaded = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'content-length': String(bytes.length), 'content-type': 'application/octet-stream' },
+      body: bytes,
+    });
+    assert.equal(uploaded.status, 200);
+    const completed = await call(
+      s.base, 'POST', `/files/${enc(upload.json.fileId)}/complete`, s.carol.token, {},
+    );
+    assert.equal(completed.status, 200);
+    const download = await call(
+      s.base, 'GET', `/files/${enc(upload.json.fileId)}/url`, s.carol.token,
+    );
+    assert.equal(download.status, 200);
+    const issuedObjectUrl = new URL(download.json.downloadUrl);
+
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.boris.token,
+    );
+    assert.equal(removal.status, 202);
+    assert.equal(removal.json.state, 'awaiting_mls');
+
+    const metadata = await call(
+      s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token,
+    );
+    assert.equal(metadata.status, 403);
+    assert.equal(metadata.json.code, 'org_purge_pending');
+
+    const newDownloadLink = await call(
+      s.base, 'GET', `/files/${enc(upload.json.fileId)}/url`, s.carol.token,
+    );
+    assert.equal(newDownloadLink.status, 403);
+    assert.equal(newDownloadLink.json.code, 'org_purge_pending');
+
+    const oldSignedUrl = await fetch(issuedObjectUrl, {
+      headers: { authorization: `Bearer ${s.carol.token}` },
+    });
+    assert.equal(oldSignedUrl.status, 403,
+      'a previously issued object URL cannot bypass the active organization purge barrier');
   } finally {
     await s.stop();
   }
