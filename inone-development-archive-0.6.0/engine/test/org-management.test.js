@@ -264,6 +264,50 @@ test('room creation and public open-join cannot add a member after organization 
   }
 });
 
+test('organization purge revokes stale room access inherited through an organization link', async () => {
+  const s = await start();
+  try {
+    const linkedOrg = 'org-linked-purge-test';
+    await s.store.createOrganization({
+      orgId: linkedOrg, name: 'Linked organization', status: 'approved',
+      createdBy: EVE, createdAt: 5,
+    });
+    await s.store.addOrgMember(linkedOrg, EVE, 'owner', 6);
+
+    const proposed = await call(
+      s.base, 'POST', `/orgs/${ORG}/links`, s.anna.token, { targetOrgId: linkedOrg },
+    );
+    assert.equal(proposed.status, 200);
+    const accepted = await call(
+      s.base, 'POST', `/orgs/${linkedOrg}/links/${proposed.json.linkId}/accept`, s.eve.token,
+    );
+    assert.equal(accepted.status, 200);
+
+    const room = '!linked-purge-room:inone.test';
+    const created = await call(
+      s.base, 'POST', '/rooms', s.eve.token,
+      { roomId: room, orgId: linkedOrg, members: [CAROL] },
+    );
+    assert.equal(created.status, 200);
+    const before = await call(s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token);
+    assert.equal(before.status, 200, 'active organization link grants room access');
+
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove',
+      operationId: randomBytes(18).toString('base64url'), at: 10,
+    });
+    assert.equal(operation.ok, true);
+
+    const after = await call(s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token);
+    assert.equal(after.status, 403, 'stale room membership cannot bypass the revoked organization link');
+    assert.equal(after.json.code, 'org_not_member');
+    const myRooms = await call(s.base, 'GET', '/rooms/mine', s.carol.token);
+    assert.equal(myRooms.json.rooms.some((item) => item.roomId === room), false);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('purge ledger retains a revoked device tombstone instead of silently excluding its local data', async () => {
   const s = await start();
   try {

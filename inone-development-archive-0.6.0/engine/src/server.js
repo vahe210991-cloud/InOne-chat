@@ -538,8 +538,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       if (file.roomId) {
         const orgId = await storage.roomOrg(file.roomId);
         const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
-        if (orgId && accessUserId && await storage.orgPurgeForMember(orgId, accessUserId)) {
-          return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
+        if (orgId && accessUserId) {
+          const accessGate = await orgGate(accessUserId, orgId);
+          if (accessGate) {
+            return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+          }
         }
       }
       if (req.method === 'PUT') {
@@ -846,6 +849,14 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
             && (body?.joinRequestUserId === undefined || body.joinRequestUserId === null);
           if (!allowedSelfRemoval && !allowedMembershipRead) {
             return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
+          }
+        } else {
+          // A room member can outlive the organization/link membership that originally
+          // authorized them. Revalidate the authoritative organization relationship on
+          // every room-scoped route, not just against a purge in the room's own org.
+          const accessGate = await orgGate(purgeScope.userId, purgeScope.orgId);
+          if (accessGate) {
+            return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
           }
         }
       }
@@ -2492,7 +2503,10 @@ if (req.method === 'POST' && p === '/login') {
         const rows = await storage.roomsOfUser(d.userId);
         const visibleRows = [];
         for (const room of rows) {
-          if (room.orgId && await storage.orgPurgeForMember(room.orgId, d.userId)) continue;
+          if (room.orgId) {
+            const accessGate = await orgGate(d.userId, room.orgId);
+            if (accessGate) continue;
+          }
           visibleRows.push(room);
         }
         return send(res, 200, {
@@ -2873,13 +2887,34 @@ if (req.method === 'POST' && p === '/login') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
               const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
-              return send(res, 200, { welcomes: rows.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
+              const visible = [];
+              for (const welcome of rows) {
+                const orgId = await storage.roomOrg(welcome.roomId);
+                if (!orgId) {
+                  visible.push(welcome);
+                  continue;
+                }
+                const accessGate = await orgGate(d.userId, orgId);
+                if (!accessGate) visible.push(welcome);
+              }
+              return send(res, 200, { welcomes: visible.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
             }
             const mlsAckRoute = p.match(/^\/mls\/welcomes\/(\d+)\/ack$/);
             if (mlsAckRoute && req.method === 'POST') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
-              if (!(await storage.mlsAckWelcome(Number(mlsAckRoute[1]), d.userId, d.deviceId, now()))) return send(res, 404, { error: 'welcome not found' });
+              const welcomeId = Number(mlsAckRoute[1]);
+              const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
+              const welcome = pending.find((item) => item.id === welcomeId);
+              if (!welcome) return send(res, 404, { error: 'welcome not found' });
+              const orgId = await storage.roomOrg(welcome.roomId);
+              if (orgId) {
+                const accessGate = await orgGate(d.userId, orgId);
+                if (accessGate) {
+                  return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+                }
+              }
+              if (!(await storage.mlsAckWelcome(welcomeId, d.userId, d.deviceId, now()))) return send(res, 404, { error: 'welcome not found' });
               return send(res, 200, { ok: true });
             }
       // Ключевые пакеты MLS. Устройство загружает свои пакеты; другой участник получает по одному на устройство.
