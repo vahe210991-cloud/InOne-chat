@@ -995,10 +995,14 @@ class InOneSession extends ChangeNotifier {
     return _requireNativeMlsBridge().removeMember(roomId, userId);
   }
 
-  /// Runs tombstone-first target-device organization cleanup before room data
-  /// is loaded or synchronized. Rust owns the control tombstone and ACK order.
-  Future<List<String>> processPendingOrganizationPurges() async {
-    return _requireNativeMlsBridge().processPendingOrganizationPurges();
+  /// Stages server purge work into the encrypted native control store and
+  /// deletes local MLS room data. The app must clear caches before ACK.
+  Future<List<String>> stagePendingOrganizationPurges() async {
+    return _requireNativeMlsBridge().stagePendingOrganizationPurges();
+  }
+
+  Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds) async {
+    return _requireNativeMlsBridge().acknowledgeOrganizationPurges(operationIds);
   }
 
   Future<void> revokeMlsDevice(String deviceId) {

@@ -165,12 +165,37 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _runTargetDeviceOrganizationPurges() async {
+    if (!_session.hasNativeMlsSession) return;
+    final before = (await _session.localMlsRoomIds()).toSet();
+    final staged = await _session.stagePendingOrganizationPurges();
+    if (staged.isEmpty) return;
+
+    final after = (await _session.localMlsRoomIds()).toSet();
+    final purgedRooms = before.difference(after);
+    // Cache deletion must succeed before the native layer is allowed to ACK.
+    await _clearDocumentPreviewCache();
+    if (mounted) {
+      setState(() {
+        _mlsChats = _mlsChats.where((chat) => !purgedRooms.contains(chat.id)).toList();
+        if (_activeMlsRoomId != null && purgedRooms.contains(_activeMlsRoomId)) {
+          _activeMlsRoomId = null;
+          _activeMlsRoomName = '';
+          _activeMlsThread = const [];
+          _messagesLoading = false;
+          _messagesError = null;
+          if (_screen == 'chatThread') _screen = 'messages';
+        }
+      });
+    }
+    await _session.acknowledgeOrganizationPurges(staged);
+  }
+
   Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
     final actorUserId = _session.userId;
     if (!_session.isAuthenticated || actorUserId == null) return;
     try {
-      final locallyPurged = await _session.processPendingOrganizationPurges();
-      if (locallyPurged.isNotEmpty) await _clearDocumentPreviewCache();
+      await _runTargetDeviceOrganizationPurges();
       await _organizationPurgeCoordinator.processInitiated(
         actorUserId: actorUserId,
       );
@@ -587,8 +612,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         }
         // Execute target-device tombstones before any organization data or
         // room navigation is restored. Any failure keeps the app on loadError.
-        final locallyPurged = await _session.processPendingOrganizationPurges();
-        if (locallyPurged.isNotEmpty) await _clearDocumentPreviewCache();
+        await _runTargetDeviceOrganizationPurges();
         await _organizationPurgeCoordinator.processInitiated(
           actorUserId: actorUserId,
         );

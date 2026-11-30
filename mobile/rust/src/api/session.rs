@@ -412,9 +412,10 @@ impl MlsSession {
     /// Deletes one room's OpenMLS group state and all room-scoped client rows.
     /// The caller must retain a durable organization purge tombstone until the
     /// server confirms the device-bound cleanup ACK.
-    /// Processes target-device organization purge work. Server work is persisted
-    /// as an encrypted control tombstone before any room content is deleted.
-    pub fn process_pending_organization_purges(&self) -> Result<Vec<String>, String> {
+    /// Persists server work as an encrypted tombstone and removes room-scoped
+    /// MLS data. It deliberately does not ACK; the app must clear its caches and
+    /// in-memory state before calling acknowledge_organization_purges.
+    pub fn stage_pending_organization_purges(&self) -> Result<Vec<String>, String> {
         let directory = Path::new(&self.database_path).parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy().into_owned();
@@ -427,7 +428,7 @@ impl MlsSession {
                 .map_err(|error| format!("decode durable local organization purge queue: {error}"))?;
             let operations = pending.as_array()
                 .ok_or_else(|| "durable local organization purge queue is not an array".to_string())?;
-            let mut completed = Vec::with_capacity(operations.len());
+            let mut staged = Vec::with_capacity(operations.len());
             for operation in operations {
                 let operation_id = operation.get("operationId").and_then(Value::as_str)
                     .ok_or_else(|| "local organization purge has no operation ID".to_string())?;
@@ -438,9 +439,45 @@ impl MlsSession {
                         .ok_or_else(|| "local organization purge contains an invalid room ID".to_string())?;
                     client.purge_room(room_id)?;
                 }
-                client.acknowledge_organization_purge(operation_id)?;
-                control.clear_completed_organization_purge(operation_id.to_string())?;
-                completed.push(operation_id.to_string());
+                staged.push(operation_id.to_string());
+            }
+            Ok(staged)
+        })
+    }
+
+    /// Sends device ACKs only after the app confirms its cache/state cleanup.
+    /// The native layer independently verifies that every room is absent from
+    /// the SQLCipher client store before allowing the server ACK.
+    pub fn acknowledge_organization_purges(&self, operation_ids: Vec<String>) -> Result<Vec<String>, String> {
+        let directory = Path::new(&self.database_path).parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy().into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        self.with_client(|client| {
+            let pending_json = control.pending_organization_purges_json()?;
+            let pending: Value = serde_json::from_str(&pending_json)
+                .map_err(|error| format!("decode durable local organization purge queue: {error}"))?;
+            let operations = pending.as_array()
+                .ok_or_else(|| "durable local organization purge queue is not an array".to_string())?;
+            let local_rooms = client.local_room_ids()?;
+            let mut completed = Vec::with_capacity(operation_ids.len());
+            for operation_id in operation_ids {
+                if completed.contains(&operation_id) { continue; }
+                let operation = operations.iter().find(|item|
+                    item.get("operationId").and_then(Value::as_str) == Some(operation_id.as_str()))
+                    .ok_or_else(|| "ACK requested without a durable local purge tombstone".to_string())?;
+                let room_ids = operation.get("roomIds").and_then(Value::as_array)
+                    .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+                for room in room_ids {
+                    let room_id = room.as_str()
+                        .ok_or_else(|| "local organization purge contains an invalid room ID".to_string())?;
+                    if local_rooms.iter().any(|stored| stored == room_id) {
+                        return Err("room remains in the local MLS store; refusing device ACK".to_string());
+                    }
+                }
+                client.acknowledge_organization_purge(&operation_id)?;
+                control.clear_completed_organization_purge(operation_id.clone())?;
+                completed.push(operation_id);
             }
             Ok(completed)
         })

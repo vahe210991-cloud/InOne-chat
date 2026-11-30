@@ -186,7 +186,8 @@ abstract interface class MlsSessionBridge {
   Future<List<String>> membersOf(String roomId);
   Future<void> removeMember(String roomId, String userId);
   Future<void> revokeDevice(String deviceId);
-  Future<List<String>> processPendingOrganizationPurges();
+  Future<List<String>> stagePendingOrganizationPurges();
+  Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds);
   Future<int> removeRevokedDevices();
 
   /// Removes a local session even when it cannot be reopened.

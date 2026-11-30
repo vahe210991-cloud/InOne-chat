@@ -272,10 +272,12 @@ void main() {
     );
 
     await session.login(email: 'alice@example.test', password: 'not-used-in-test');
-    final completed = await session.processPendingOrganizationPurges();
-
+    final staged = await session.stagePendingOrganizationPurges();
+    expect(staged, ['purge_operation_0001']);
+    expect(bridge.organizationPurgeStageCalls, 1);
+    final completed = await session.acknowledgeOrganizationPurges(staged);
     expect(completed, ['purge_operation_0001']);
-    expect(bridge.organizationPurgeCalls, 1);
+    expect(bridge.organizationPurgeAckCalls, 1);
     session.dispose();
   });
 
@@ -730,7 +732,8 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   int logoutCalls = 0;
   int purgeCalls = 0;
   int closeCalls = 0;
-  int organizationPurgeCalls = 0;
+  int organizationPurgeStageCalls = 0;
+  int organizationPurgeAckCalls = 0;
   List<String> completedOrganizationPurgeIds = const [];
   Object? refreshError;
   int openCalls = 0;
@@ -895,9 +898,15 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   Future<void> revokeDevice(String deviceId) async {}
 
   @override
-  Future<List<String>> processPendingOrganizationPurges() async {
-    organizationPurgeCalls++;
+  Future<List<String>> stagePendingOrganizationPurges() async {
+    organizationPurgeStageCalls++;
     return completedOrganizationPurgeIds;
+  }
+
+  @override
+  Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds) async {
+    organizationPurgeAckCalls++;
+    return operationIds;
   }
 
   @override
