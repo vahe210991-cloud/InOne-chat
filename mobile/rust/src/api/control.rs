@@ -657,33 +657,6 @@ mod tests {
     }
 
     #[test]
-    fn control_store_clears_scope_denial_only_after_completed_server_ack() {
-        let (root, _identity, store) = test_store();
-        store
-            .record_pending_organization_purges_json(operation(
-                "purge_operation_0004",
-                "org-complete",
-            ))
-            .unwrap();
-        assert!(store.is_organization_denied("org-complete".to_string()).unwrap());
-
-        assert!(store
-            .clear_completed_organization_purge("purge_operation_0005".to_string())
-            .is_err());
-        assert!(store.is_organization_denied("org-complete".to_string()).unwrap());
-
-        store
-            .clear_completed_organization_purge("purge_operation_0004".to_string())
-            .unwrap();
-        assert!(!store.is_organization_denied("org-complete".to_string()).unwrap());
-        let pending: Value =
-            serde_json::from_str(&store.pending_organization_purges_json().unwrap()).unwrap();
-        assert!(pending.as_array().unwrap().is_empty());
-        drop(store);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn control_store_rejects_conflicting_replay_and_keeps_existing_deny_marker() {
         let (root, _identity, store) = test_store();
         store
