@@ -2428,15 +2428,17 @@ async mlsPendingRemovalsFor(userId) {
           return { ok: false, reason: 'epoch_outdated', epoch: current };
         }
         if ((changes.adds ?? []).length > 0) {
-          const { rows: roomRows } = await client.query(
-            'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+          // Match organization-purge lock order: organization first, then room.
+          // A purge either snapshots this completed Add Commit or is visible here.
+          const { rows: scopeRows } = await client.query(
+            'SELECT org_id FROM rooms WHERE room_id = $1',
             [roomId],
           );
-          if (!roomRows[0]) {
+          if (!scopeRows[0]) {
             await client.query('ROLLBACK');
             return { ok: false, reason: 'room_not_found', epoch: current };
           }
-          const roomOrgId = roomRows[0].org_id;
+          const roomOrgId = scopeRows[0].org_id;
           const { rows: roomOrgRows } = await client.query(
             'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
             [roomOrgId],
@@ -2445,10 +2447,25 @@ async mlsPendingRemovalsFor(userId) {
             await client.query('ROLLBACK');
             return { ok: false, reason: 'org_not_approved', epoch: current };
           }
-          // Recheck every new member's organization eligibility under locks in the same
-          // transaction as the MLS commit. This closes the gap between HTTP authorization
-          // and membership mutation when an organization link is revoked concurrently.
+          const { rows: roomRows } = await client.query(
+            'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+            [roomId],
+          );
+          if (!roomRows[0] || roomRows[0].org_id !== roomOrgId) {
+            await client.query('ROLLBACK');
+            return { ok: false, reason: 'room_scope_changed', epoch: current };
+          }
+          // Recheck every new member's organization eligibility and purge state under
+          // the same locks as the MLS epoch and roster mutation.
           for (const targetUserId of [...changes.adds].sort()) {
+            const { rows: pendingPurges } = await client.query(
+              "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+              [roomOrgId, targetUserId],
+            );
+            if (pendingPurges.length) {
+              await client.query('ROLLBACK');
+              return { ok: false, reason: 'org_purge_pending', epoch: current };
+            }
             const { rows: directMembership } = await client.query(
               'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
               [roomOrgId, targetUserId],

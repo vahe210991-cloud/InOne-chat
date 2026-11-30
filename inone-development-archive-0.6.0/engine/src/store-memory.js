@@ -1537,6 +1537,11 @@ export function createMemoryStore({ pinPepper }) {
         const roomOrg = organizations.get(room.orgId);
         if (!roomOrg || roomOrg.status !== 'approved') return { ok: false, reason: 'org_not_approved', epoch: current };
         for (const targetUserId of [...changes.adds].sort()) {
+          const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+            operation.orgId === room.orgId &&
+            operation.targetUserId === targetUserId &&
+            ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+          if (pendingPurge) return { ok: false, reason: 'org_purge_pending', epoch: current };
           const direct = orgMembers.get(room.orgId)?.has(targetUserId) ?? false;
           const linked = !direct && [...orgLinks.values()].some((link) => {
             if (link.status !== 'active') return false;

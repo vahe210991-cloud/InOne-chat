@@ -2749,6 +2749,9 @@ if (req.method === 'POST' && p === '/login') {
               if (!result.ok && result.reason === 'org_not_member') {
                 return send(res, 403, { error: 'target user is not eligible for this room', code: 'target_not_authorized' });
               }
+              if (!result.ok && result.reason === 'org_purge_pending') {
+                return send(res, 409, { error: 'target user is being removed from this organization', code: 'purge_in_progress' });
+              }
               if (!result.ok && result.reason === 'org_not_approved') {
                 return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
               }

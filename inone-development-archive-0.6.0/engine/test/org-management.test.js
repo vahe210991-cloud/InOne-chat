@@ -240,6 +240,25 @@ test('room creation and public open-join cannot add a member after organization 
       'public open-join rejects a purging member inside the storage transaction',
     );
     assert.equal((await s.store.getRoom(room)).members.includes(CAROL), false);
+
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const mlsAdd = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA,
+      deviceId: ownerDevice.deviceId,
+      clientOperationId: null,
+      requestFingerprint: null,
+      keyPackageClaimId: null,
+      joinRequestUserId: null,
+      commit: Buffer.from('test-commit-payload'),
+      welcomes: [],
+      changes: { adds: [CAROL], removes: [], removeDevices: [] },
+    }, 11);
+    assert.deepEqual(
+      mlsAdd,
+      { ok: false, reason: 'org_purge_pending', epoch: 0 },
+      'the canonical MLS Add Commit transaction also rejects a purging target',
+    );
+    assert.equal((await s.store.getRoom(room)).members.includes(CAROL), false);
   } finally {
     await s.stop();
   }
