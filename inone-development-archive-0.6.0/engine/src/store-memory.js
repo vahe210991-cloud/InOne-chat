@@ -523,10 +523,36 @@ export function createMemoryStore({ pinPepper }) {
         .sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId))
         .map((operation) => ({ operationId: operation.operationId, orgId: operation.orgId, targetUserId: operation.targetUserId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt }));
     },
+    listDelegatedOrgPurges(actor) {
+      const result = [];
+      for (const operation of orgPurgeOperations.values()) {
+        if (operation.state !== 'awaiting_mls' || operation.actorUserId === actor || operation.targetUserId === actor) continue;
+        const eligibleRoomIds = operation.roomIds.filter((roomId) => {
+          const room = rooms.get(roomId);
+          if (!room || !room.members.has(actor)) return false;
+          return room.owner === actor || (room.capabilities.get(actor) ?? []).includes('remove_members');
+        });
+        if (eligibleRoomIds.length) {
+          result.push({
+            operationId: operation.operationId, orgId: operation.orgId,
+            targetUserId: operation.targetUserId, action: operation.action,
+            state: operation.state, roomIds: eligibleRoomIds, createdAt: operation.createdAt,
+          });
+        }
+      }
+      return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
+    },
     advanceOrgPurgeAfterMls({ operationId, actor, at }) {
       const operation = orgPurgeOperations.get(operationId);
       if (!operation) return { ok: false, reason: 'not_found' };
-      if (operation.actorUserId !== actor) return { ok: false, reason: 'forbidden' };
+      if (operation.actorUserId !== actor) {
+        const delegated = operation.roomIds.some((roomId) => {
+          const room = rooms.get(roomId);
+          return room?.members.has(actor)
+            && (room.owner === actor || (room.capabilities.get(actor) ?? []).includes('remove_members'));
+        });
+        if (!delegated) return { ok: false, reason: 'forbidden' };
+      }
       if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId, orgId: operation.orgId };
       if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
       for (const roomId of operation.roomIds) {
