@@ -1,5 +1,6 @@
 import '../data/inone_organization.dart';
 import '../data/inone_repositories.dart';
+import '../network/api_exception.dart';
 import '../session/inone_session.dart';
 
 /// Drives initiator-owned organization purge operations through durable MLS
@@ -80,6 +81,65 @@ class InOneOrganizationPurgeCoordinator {
         );
       }
       advanced.add(operation);
+    }
+
+    return List<InOneOrganizationPurgeOperation>.unmodifiable(advanced);
+  }
+
+  /// Processes room-scoped tasks delegated to this account by the server.
+  /// Each room Commit is submitted through the canonical OpenMLS client; the
+  /// server advances only after every room in the immutable snapshot is proven.
+  Future<List<InOneOrganizationPurgeOperation>> processDelegated() {
+    final active = _inFlight;
+    if (active != null) return active;
+
+    final operation = _processDelegated();
+    _inFlight = operation;
+    return operation.whenComplete(() {
+      if (identical(_inFlight, operation)) _inFlight = null;
+    });
+  }
+
+  Future<List<InOneOrganizationPurgeOperation>> _processDelegated() async {
+    final operations = await _repositories.delegatedOrganizationPurges();
+    final advanced = <InOneOrganizationPurgeOperation>[];
+
+    for (final operation in operations) {
+      if (operation.state != 'awaiting_mls') continue;
+      final targetUserId = operation.targetUserId;
+      if (targetUserId == null || targetUserId.trim().isEmpty) {
+        throw const FormatException(
+          'Delegated organization purge omitted its target user identity',
+        );
+      }
+
+      for (final roomId in operation.roomIds) {
+        final members = await _session.mlsMembersOf(roomId);
+        final targetPrefix = '$targetUserId/';
+        if (!members.any((identity) => identity.startsWith(targetPrefix))) {
+          continue;
+        }
+        await _session.removeMlsMember(roomId, targetUserId);
+      }
+
+      try {
+        final result = await _repositories.confirmOrganizationPurgeMls(
+          operation.operationId,
+        );
+        if (result['mlsVerified'] == true &&
+            const {'awaiting_device_purge', 'completed'}
+                .contains(result['state'])) {
+          advanced.add(operation);
+        }
+      } on ApiException catch (error) {
+        // Another room coordinator may still be processing the same immutable
+        // snapshot. A 409/incomplete proof is pending work, not success or failure.
+        if (error.statusCode == 409 &&
+            error.code == 'mls_commits_incomplete') {
+          continue;
+        }
+        rethrow;
+      }
     }
 
     return List<InOneOrganizationPurgeOperation>.unmodifiable(advanced);
