@@ -204,16 +204,20 @@ fn open_control_database(
                    ON organization_migration_journal(org_id, updated_at);
                  UPDATE control_meta SET value = '2' WHERE key = 'schema_version';"
             ).map_err(|error| format!("migrate account control schema to v2: {error}"))?;
-            transaction.commit()
+            transaction
+                .commit()
                 .map_err(|error| format!("commit account control schema migration: {error}"))?;
         } else if version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
-        let organization_tables: i64 = connection.query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
-             AND name IN ('organization_database_catalog', 'organization_migration_journal')",
-            [], |row| row.get(0),
-        ).map_err(|error| format!("verify organization storage catalog tables: {error}"))?;
+        let organization_tables: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
+                 AND name IN ('organization_database_catalog', 'organization_migration_journal')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("verify organization storage catalog tables: {error}"))?;
         if organization_tables != 2 {
             return Err("organization storage catalog is incomplete".to_string());
         }
@@ -692,8 +696,8 @@ impl ControlStore {
             )
             .optional()
             .map_err(|error| format!("read organization storage before purge: {error}"))?;
-        let storage_id = storage_id
-            .ok_or_else(|| "ready organization database does not exist".to_string())?;
+        let storage_id =
+            storage_id.ok_or_else(|| "ready organization database does not exist".to_string())?;
         transaction
             .execute(
                 "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?2 WHERE org_id = ?1",
@@ -864,22 +868,52 @@ mod tests {
     #[test]
     fn organization_storage_catalog_uses_opaque_ids_and_fail_closed_states() {
         let (root, _identity, store) = test_store();
-        let first = store.reserve_organization_storage("org-private-a".to_string()).unwrap();
-        let second = store.reserve_organization_storage("org-private-b".to_string()).unwrap();
+        let first = store
+            .reserve_organization_storage("org-private-a".to_string())
+            .unwrap();
+        let second = store
+            .reserve_organization_storage("org-private-b".to_string())
+            .unwrap();
         assert_eq!(first.len(), 64);
         assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
         assert_ne!(first, second);
-        assert_eq!(store.reserve_organization_storage("org-private-a".to_string()).unwrap(), first);
-        assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
-        store.mark_organization_storage_ready("org-private-a".to_string(), first.clone()).unwrap();
-        assert_eq!(store.ready_organization_storage_id("org-private-a".to_string()).unwrap(), first);
-        let purging = store.mark_organization_storage_purging("org-private-a".to_string()).unwrap();
+        assert_eq!(
+            store
+                .reserve_organization_storage("org-private-a".to_string())
+                .unwrap(),
+            first
+        );
+        assert!(store
+            .ready_organization_storage_id("org-private-a".to_string())
+            .is_err());
+        store
+            .mark_organization_storage_ready("org-private-a".to_string(), first.clone())
+            .unwrap();
+        assert_eq!(
+            store
+                .ready_organization_storage_id("org-private-a".to_string())
+                .unwrap(),
+            first
+        );
+        let purging = store
+            .mark_organization_storage_purging("org-private-a".to_string())
+            .unwrap();
         assert_eq!(purging, first);
-        assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
-        assert!(store.mark_organization_storage_ready("org-private-a".to_string(), purging.clone()).is_err());
-        store.complete_organization_storage_purge("org-private-a".to_string(), purging).unwrap();
-        assert!(store.ready_organization_storage_id("org-private-a".to_string()).is_err());
-        assert!(store.ready_organization_storage_id("org-private-b".to_string()).is_err());
+        assert!(store
+            .ready_organization_storage_id("org-private-a".to_string())
+            .is_err());
+        assert!(store
+            .mark_organization_storage_ready("org-private-a".to_string(), purging.clone())
+            .is_err());
+        store
+            .complete_organization_storage_purge("org-private-a".to_string(), purging)
+            .unwrap();
+        assert!(store
+            .ready_organization_storage_id("org-private-a".to_string())
+            .is_err());
+        assert!(store
+            .ready_organization_storage_id("org-private-b".to_string())
+            .is_err());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
