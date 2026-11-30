@@ -184,6 +184,12 @@ export class ChatClient {
     await this.drainOutgoing();
   }
 
+  async publishMlsKeyPackages(count = 1) {
+    const packages = Array.from({ length: count }, () =>
+      randomBytes(32).toString('base64'));
+    return this.raw('POST', '/mls/key-packages', { packages });
+  }
+
   async addPeers(userIds) {
     await this.engine.updateTrackedUsers(userIds);
     await this.drainOutgoing();
@@ -227,15 +233,44 @@ export class ChatClient {
     return this.raw('GET', `/rooms/${enc(roomId)}/members`);
   }
 
-  /** Владелец добавляет участника. Текущий ключ отправителя получает новичок, историю — нет. */
+  /** Adds a member through MLS Add Commit when the room has an MLS epoch. */
   async addMember(roomId, userId) {
-    await this.raw('POST', `/rooms/${enc(roomId)}/members`, { userId });
+    const { members } = await this.raw('GET', `/rooms/${enc(roomId)}/members`);
+    if (members.includes(userId)) return;
+    const { epoch } = await this.raw('GET', `/mls/groups/${enc(roomId)}/epoch`);
+    if (epoch > 0) {
+      const claimId = randomBytes(18).toString('base64url');
+      const claim = await this.raw('POST', `/mls/key-packages/${enc(userId)}/claims`, { claimId, roomId });
+      const welcomes = claim.packages.map((item) => ({
+        userId,
+        deviceId: item.deviceId,
+        welcome: Buffer.from(`test-welcome:${roomId}:${item.deviceId}`).toString('base64'),
+      }));
+      await this.raw('POST', `/mls/groups/${enc(roomId)}/commits`, {
+        epoch,
+        commit: Buffer.from(`test-add-commit:${roomId}:${userId}`).toString('base64'),
+        changes: { adds: [userId], removes: [] },
+        welcomes,
+        keyPackageClaimId: claimId,
+      });
+    } else {
+      await this.raw('POST', `/rooms/${enc(roomId)}/members`, { userId });
+    }
     await this.applyMembership(roomId);
   }
 
-  /** Удаляет участника (владелец) или выходит сам (участник). После удаления ключи меняются. */
+  /** Removes a member through an MLS Remove Commit whenever the room has an MLS epoch. */
   async removeMember(roomId, userId) {
-    await this.raw('DELETE', `/rooms/${enc(roomId)}/members/${enc(userId)}`);
+    const { epoch } = await this.raw('GET', `/mls/groups/${enc(roomId)}/epoch`);
+    if (epoch > 0) {
+      await this.raw('POST', `/mls/groups/${enc(roomId)}/commits`, {
+        epoch,
+        commit: Buffer.from(`test-remove-commit:${roomId}:${userId}`).toString('base64'),
+        changes: { adds: [], removes: [userId] },
+      });
+    } else {
+      await this.raw('DELETE', `/rooms/${enc(roomId)}/members/${enc(userId)}`);
+    }
     await this.applyMembership(roomId);
   }
 
