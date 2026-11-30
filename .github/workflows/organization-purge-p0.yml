@@ -144,5 +144,13 @@ jobs:
           cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
       - name: Run Flutter Rust bridge secure storage tests
         run: cargo test --locked --manifest-path mobile/rust/Cargo.toml
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Install canonical Engine B test dependencies
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
       - name: Run canonical OpenMLS client tests
         run: cargo test --locked --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
