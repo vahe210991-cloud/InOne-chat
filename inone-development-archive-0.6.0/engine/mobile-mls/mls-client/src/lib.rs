@@ -5569,6 +5569,22 @@ impl Client {
         Ok(file_ids)
     }
 
+    /// Fetches device-bound organization purge work from the authenticated server.
+    pub fn pending_organization_purges_json(&self) -> Result<String, String> {
+        let response = self.call("GET", "/org-purges/pending", None)?;
+        serde_json::to_string(&response).map_err(text)
+    }
+
+    /// ACKs only after the caller has completed local room erasure.
+    pub fn acknowledge_organization_purge(&self, operation_id: &str) -> Result<(), String> {
+        if operation_id.len() < 16 || operation_id.len() > 128
+            || !operation_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        { return Err("invalid organization purge operation ID".to_string()); }
+        let path = format!("/org-purges/{operation_id}/ack");
+        self.call("POST", &path, None)?;
+        Ok(())
+    }
+
     pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
         self.call(
             "DELETE",

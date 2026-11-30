@@ -169,6 +169,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     final actorUserId = _session.userId;
     if (!_session.isAuthenticated || actorUserId == null) return;
     try {
+      final locallyPurged = await _session.processPendingOrganizationPurges();
+      if (locallyPurged.isNotEmpty) await _clearDocumentPreviewCache();
       await _organizationPurgeCoordinator.processInitiated(
         actorUserId: actorUserId,
       );
@@ -583,9 +585,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         if (actorUserId == null) {
           throw StateError('Authenticated native MLS session has no user identity');
         }
-        // Resolve initiator-owned and delegated MLS purge work before
-        // organization data or room navigation is restored. Any failure keeps
-        // the app on loadError.
+        // Execute target-device tombstones before any organization data or
+        // room navigation is restored. Any failure keeps the app on loadError.
+        final locallyPurged = await _session.processPendingOrganizationPurges();
+        if (locallyPurged.isNotEmpty) await _clearDocumentPreviewCache();
         await _organizationPurgeCoordinator.processInitiated(
           actorUserId: actorUserId,
         );

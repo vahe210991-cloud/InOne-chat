@@ -11,7 +11,9 @@ use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
 use mls_client::{connect_with_session, resume_with_session, Client, Incoming, KeyStore};
+use serde_json::Value;
 
+use super::control::open_control_store;
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -20,6 +22,8 @@ use crate::secure_store::PlatformKeyStore;
 pub struct MlsSession {
     client: Mutex<Option<Client>>,
     database_path: String,
+    user_id: String,
+    device_id: String,
     identity_scope: String,
     keys: Arc<dyn KeyStore>,
     // Declared after `client`: SQLite/OpenMLS drops before this reservation releases.
@@ -408,6 +412,40 @@ impl MlsSession {
     /// Deletes one room's OpenMLS group state and all room-scoped client rows.
     /// The caller must retain a durable organization purge tombstone until the
     /// server confirms the device-bound cleanup ACK.
+    /// Processes target-device organization purge work. Server work is persisted
+    /// as an encrypted control tombstone before any room content is deleted.
+    pub fn process_pending_organization_purges(&self) -> Result<Vec<String>, String> {
+        let directory = Path::new(&self.database_path).parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy().into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        self.with_client(|client| {
+            let server_response = client.pending_organization_purges_json()?;
+            control.record_pending_organization_purges_json(server_response)?;
+            let pending_json = control.pending_organization_purges_json()?;
+            let pending: Value = serde_json::from_str(&pending_json)
+                .map_err(|error| format!("decode durable local organization purge queue: {error}"))?;
+            let operations = pending.as_array()
+                .ok_or_else(|| "durable local organization purge queue is not an array".to_string())?;
+            let mut completed = Vec::with_capacity(operations.len());
+            for operation in operations {
+                let operation_id = operation.get("operationId").and_then(Value::as_str)
+                    .ok_or_else(|| "local organization purge has no operation ID".to_string())?;
+                let room_ids = operation.get("roomIds").and_then(Value::as_array)
+                    .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+                for room in room_ids {
+                    let room_id = room.as_str()
+                        .ok_or_else(|| "local organization purge contains an invalid room ID".to_string())?;
+                    client.purge_room(room_id)?;
+                }
+                client.acknowledge_organization_purge(operation_id)?;
+                control.clear_completed_organization_purge(operation_id.to_string())?;
+                completed.push(operation_id.to_string());
+            }
+            Ok(completed)
+        })
+    }
+
     pub fn purge_room(&self, room_id: String) -> Result<Vec<String>, String> {
         self.with_client(|client| client.purge_room(&room_id))
     }
@@ -608,6 +646,8 @@ pub fn open_session(
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
             database_path,
+            user_id: user_id.clone(),
+            device_id: device_id.clone(),
             identity_scope: identity,
             keys,
             identity_reservation: Mutex::new(Some(reservation)),
@@ -639,6 +679,8 @@ pub fn resume_session(
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
             database_path,
+            user_id: user_id.clone(),
+            device_id: device_id.clone(),
             identity_scope: identity,
             keys,
             identity_reservation: Mutex::new(Some(reservation)),
@@ -717,6 +759,8 @@ mod tests {
         let session = MlsSession {
             client: Mutex::new(None),
             database_path: database.to_string_lossy().into_owned(),
+            user_id: "@test:inone.test".to_string(),
+            device_id: "test-device".to_string(),
             identity_scope,
             keys: keys.clone(),
             identity_reservation: Mutex::new(Some(reservation)),

@@ -337,6 +337,10 @@ class RustMlsSessionBridge implements MlsSessionBridge {
       _requireSession().revokeDevice(deviceId: deviceId);
 
   @override
+  Future<List<String>> processPendingOrganizationPurges() =>
+      _requireSession().processPendingOrganizationPurges();
+
+  @override
   Future<int> removeRevokedDevices() async => _checkedNativeCount(
         await _requireSession().removeRevokedDevices(),
         'removeRevokedDevices',
