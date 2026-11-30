@@ -144,6 +144,15 @@ test('выход и удаление участника создают purge ope
     const room = '!mgmt-room:inone.test';
     const created = await call(s.base, 'POST', '/rooms', s.anna.token, { roomId: room, orgId: ORG, members: [CAROL] });
     assert.equal(created.status, 200, 'владелец создаёт комнату организации с участником');
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initializedMls = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('test-initial-commit'), welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, Date.now());
+    assert.equal(initializedMls.ok, true);
     const rawAddition = await call(
       s.base, 'POST', `/rooms/${enc(room)}/members`, s.anna.token, { userId: DAVE },
     );

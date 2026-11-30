@@ -1512,6 +1512,9 @@ export function createMemoryStore({ pinPepper }) {
       return { ok: true, epoch: previous.epoch, replayed: true };
     },
     /** Применяет коммит и idempotency receipt одним синхронным шагом. */
+    mlsGroupEpoch(roomId) {
+      return mlsGroups.get(roomId) ?? 0;
+    },
     mlsApplyCommit(roomId, baseEpoch, { senderId, deviceId, clientOperationId, requestFingerprint, keyPackageClaimId, joinRequestUserId, commit, welcomes, changes = { adds: [], removes: [] } }, nowMs) {
       const operationKey = clientOperationId ? JSON.stringify([roomId, senderId, deviceId, clientOperationId]) : null;
       if (operationKey) {

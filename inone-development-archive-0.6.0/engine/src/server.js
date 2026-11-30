@@ -539,6 +539,10 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         const orgId = await storage.roomOrg(file.roomId);
         const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
         if (orgId && accessUserId) {
+          const room = await storage.getRoom(file.roomId);
+          if (!room || !room.members.includes(accessUserId)) {
+            return send(res, 403, { error: 'not a member', code: 'not_member' });
+          }
           const accessGate = await orgGate(accessUserId, orgId);
           if (accessGate) {
             return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
@@ -2381,12 +2385,29 @@ if (req.method === 'POST' && p === '/login') {
       if (memberRoute && req.method === 'POST') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        // Direct roster mutation cannot provision an MLS Welcome. Invitations must
-        // use the native MLS Add Commit path so server and cryptographic membership agree.
-        return send(res, 409, {
-          error: 'room member addition requires an MLS Add Commit and Welcome',
-          code: 'mls_commit_required',
-        });
+        const roomId = decodeURIComponent(memberRoute[1]);
+        const r = await storage.getRoom(roomId);
+        if (!r || !hasCapability(r, d.userId, 'invite_members')) {
+          return send(res, 403, { error: 'missing capability: invite_members' });
+        }
+        if ((await storage.mlsGroupEpoch(roomId)) > 0) {
+          return send(res, 409, {
+            error: 'room member addition requires an MLS Add Commit and Welcome',
+            code: 'mls_commit_required',
+          });
+        }
+        const userId = String(body.userId ?? '');
+        if (!(await storage.hasAccount(userId))) return send(res, 404, { error: 'unknown user' });
+        if (await groupFull(roomId)) return send(res, 409, { error: 'group is full' });
+        const memberOrgId = await storage.roomOrg(roomId);
+        const memberGate = await orgGate(userId, memberOrgId);
+        if (memberGate) return send(res, memberGate.status, { error: memberGate.error, code: memberGate.code });
+        const added = await storage.addRoomMember(roomId, userId);
+        if (added?.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+        if (added?.status === 'org_not_member') return send(res, 403, { error: 'not an organization member', code: 'org_not_member' });
+        if (added?.status === 'org_purge_pending') return send(res, 409, { error: 'member is being removed from this organization', code: 'purge_in_progress' });
+        await markRoomChanged(roomId, (await storage.getRoom(roomId)).members);
+        return send(res, 200, { ok: true });
       }
 
       const roleRoute = p.match(/^\/rooms\/([^/]+)\/roles$/);
@@ -2448,12 +2469,30 @@ if (req.method === 'POST' && p === '/login') {
       if (memberOne && req.method === 'DELETE') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        // A server-side membership DELETE desynchronizes the room roster from MLS.
-        // Every removal, including self-leave, must be represented by a native MLS Commit.
-        return send(res, 409, {
-          error: 'room member removal requires an MLS Commit',
-          code: 'mls_commit_required',
-        });
+        const roomId = decodeURIComponent(memberOne[1]);
+        const target = decodeURIComponent(memberOne[2]);
+        const r = await storage.getRoom(roomId);
+        if (!r || !r.members.includes(target)) return send(res, 404, { error: 'not a member' });
+        if (target === r.owner) return send(res, 409, { error: 'owner cannot be removed' });
+        const isOwner = d.userId === r.owner;
+        const isSelf = d.userId === target;
+        if (!isOwner && !isSelf) {
+          if (!hasCapability(r, d.userId, 'remove_members')) return send(res, 403, { error: 'missing capability: remove_members' });
+          if (r.admins.includes(target)) return send(res, 403, { error: 'an admin cannot remove another admin' });
+        }
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId && await storage.orgPurgeForMember(orgId, target)) {
+          return send(res, 409, { error: 'member removal is already coordinated by organization purge', code: 'org_purge_pending' });
+        }
+        if ((await storage.mlsGroupEpoch(roomId)) > 0) {
+          return send(res, 409, {
+            error: 'room member removal requires an MLS Commit',
+            code: 'mls_commit_required',
+          });
+        }
+        await storage.removeRoomMember(roomId, target);
+        await markRoomChanged(roomId, r.members);
+        return send(res, 200, { ok: true });
       }
 
       // Правка и удаление сообщения. Автор правит своё сообщение; удаляет своё или чужое по праву.

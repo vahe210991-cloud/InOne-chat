@@ -178,7 +178,7 @@ The fixes are independently implemented against the committed repository source.
 - Connected owner-only member role changes through `POST /rooms/:id/roles`; only `admin` and `member` are selectable, while owner transfer remains a separate server operation.
 - Connected the capability-gated join-request list through `GET /rooms/:id/requests` and rejection through `POST /rooms/:id/requests/:userId/reject`.
 - Approval is intentionally not exposed: the current server approval route inserts the account into the room and emits a room-change signal but does not require or deliver an MLS Welcome. Enabling it would desynchronize server membership from encrypted group membership.
-- Direct `POST /rooms/:id/members` and `DELETE /rooms/:id/members/:userId` are intentionally rejected with `409 mls_commit_required`: they mutate the server roster without an MLS Add/Remove Commit and corresponding Welcome. Membership changes must use the native MLS Commit path.
+- For rooms with an active MLS epoch, direct `POST /rooms/:id/members` and `DELETE /rooms/:id/members/:userId` return `409 mls_commit_required`; membership changes must use the native MLS Add/Remove Commit and corresponding Welcome. Legacy rooms without an MLS group retain their compatibility routes. Organization purge blocks direct removal while its MLS coordination is pending.
 
 
 ### Native MLS account removal
