@@ -724,6 +724,10 @@ test('opaque to-device traffic is blocked and queued payloads are hidden during 
     const after = await call(s.base, 'GET', '/sync', s.carol.token);
     assert.deepEqual(after.json.to_device.events, []);
 
+    const mlsComplete = await call(
+      s.base, 'POST', `/org-purges/${enc(removal.json.operationId)}/mls-complete`, s.boris.token,
+    );
+    assert.equal(mlsComplete.status, 200);
     const ack = await call(
       s.base, 'POST', `/org-purges/${removal.json.operationId}/ack`, s.carol.token,
     );

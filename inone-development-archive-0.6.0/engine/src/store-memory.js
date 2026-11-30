@@ -604,7 +604,15 @@ export function createMemoryStore({ pinPepper }) {
       const operation = orgPurgeOperations.get(operationId);
       const ack = operation?.deviceAcks.get(deviceKey);
       if (!operation || !ack) return { ok: false, reason: 'not_found' };
-      if (ack.state === 'completed') return { ok: true, duplicate: true };
+      if (ack.state === 'completed') {
+        if (operation.state === 'completed') {
+          for (const [key, device] of devices.entries()) {
+            if (device.userId !== operation.targetUserId) continue;
+            inbox.set(key, (inbox.get(key) ?? []).filter((entry) => entry.stream !== 'to_device'));
+          }
+        }
+        return { ok: true, duplicate: true };
+      }
       if (operation.state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
       ack.state = 'completed';
       ack.completedAt = at;

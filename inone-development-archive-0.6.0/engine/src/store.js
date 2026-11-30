@@ -893,7 +893,15 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [operationId, deviceKey],
         );
         if (!rows[0]) return { ok: false, reason: 'not_found' };
-        if (rows[0].ack_state === 'completed') return { ok: true, duplicate: true };
+        if (rows[0].ack_state === 'completed') {
+          if (rows[0].state === 'completed') {
+            await client.query(
+              "DELETE FROM inbox i USING devices d WHERE i.device_key = d.device_key AND d.user_id = $1 AND i.stream = 'to_device'",
+              [rows[0].target_user_id],
+            );
+          }
+          return { ok: true, duplicate: true };
+        }
         if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
         await client.query("UPDATE org_purge_device_acks SET state = 'completed', completed_at = $3 WHERE operation_id = $1 AND device_key = $2", [operationId, deviceKey, at]);
         const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);

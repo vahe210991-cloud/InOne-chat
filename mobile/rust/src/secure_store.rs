@@ -24,7 +24,7 @@ pub fn organization_database_scope(
         digest.update((value.len() as u64).to_be_bytes());
         digest.update(value.as_bytes());
     }
-    let encoded = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let encoded = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join("");
     Ok(format!("org-v1-{encoded}"))
 }
 

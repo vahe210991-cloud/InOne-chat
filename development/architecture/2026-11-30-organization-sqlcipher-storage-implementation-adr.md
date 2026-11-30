@@ -6,7 +6,7 @@
 
 ## Required boundary
 
-Every organization-owned local data store must be independently encrypted and keyed by `(account, device, organization)`. Key namespaces and database filenames must not contain raw account IDs, device IDs, organization IDs, email addresses, or phone numbers. The Rust helper `organization_database_scope` uses domain-separated, length-prefixed SHA-256 over the tuple to create a stable opaque namespace. The platform key store must create an independent random SQLCipher key for each namespace, protected by Android Keystore or iOS Keychain.
+Every organization-owned local data store must be independently encrypted and keyed by `(account, device, organization)`. Key namespaces and database filenames must not contain raw account IDs, device IDs, organization IDs, email addresses, or phone numbers. The Rust helper `organization_database_scope` uses domain-separated, length-prefixed SHA-256 over the tuple to create a stable opaque lookup namespace. This digest is not a secret or a strong anonymization primitive; production database filenames and key aliases must use random per-scope identifiers persisted inside the encrypted account control store (or a keyed HMAC namespace). The platform key store must create an independent random SQLCipher key for each scope, protected by Android Keystore or iOS Keychain.
 
 ## Target layout
 
