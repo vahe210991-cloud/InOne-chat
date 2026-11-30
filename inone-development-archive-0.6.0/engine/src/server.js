@@ -2578,7 +2578,7 @@ if (req.method === 'POST' && p === '/login') {
           if (room.orgId && await storage.orgPurgeForMember(room.orgId, d.userId)) continue;
           visible.push(room);
         }
-        return send(res, 200, { rooms: visible });
+        return send(res, 200, { rooms: visible.map(({ roomId, name, join_policy, members }) => ({ roomId, name, join_policy, members })) });
       }
 
       // Вступление в публичную группу: свободно или по заявке, как настроено в группе.
