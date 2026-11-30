@@ -434,13 +434,18 @@ impl MlsSession {
             })?;
             let mut staged = Vec::with_capacity(operations.len());
             for operation in operations {
-                let operation_id = operation.get("operationId").and_then(Value::as_str)
+                let operation_id = operation
+                    .get("operationId")
+                    .and_then(Value::as_str)
                     .ok_or_else(|| "local organization purge has no operation ID".to_string())?;
-                let room_ids = operation.get("roomIds").and_then(Value::as_array)
+                let room_ids = operation
+                    .get("roomIds")
+                    .and_then(Value::as_array)
                     .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
                 for room in room_ids {
-                    let room_id = room.as_str()
-                        .ok_or_else(|| "local organization purge contains an invalid room ID".to_string())?;
+                    let room_id = room.as_str().ok_or_else(|| {
+                        "local organization purge contains an invalid room ID".to_string()
+                    })?;
                     client.purge_room(room_id)?;
                 }
                 staged.push(operation_id.to_string());
