@@ -5502,6 +5502,73 @@ impl Client {
     }
 
     /// Отзывает устройство аккаунта на сервере: его сессии перестают работать.
+    /// Permanently removes one room's OpenMLS group state and all room-scoped
+    /// client content. The caller must persist a durable purge tombstone before
+    /// invoking this method and must not ACK until every room has been purged.
+    pub fn purge_room(&mut self, room_id: &str) -> Result<Vec<String>, String> {
+        self.ensure_writable()?;
+        if room_id.trim().is_empty() || room_id.len() > 255 {
+            return Err("invalid room ID".to_string());
+        }
+
+        let group_id = GroupId::from_slice(room_id.as_bytes());
+        if let Some(mut group) = MlsGroup::load(self.provider.storage(), &group_id).map_err(text)? {
+            group.delete(self.provider.storage()).map_err(text)?;
+        }
+
+        let file_ids = {
+            let mut statement = self.meta.prepare(
+                "SELECT file_id FROM client_attachments WHERE room_id = ?1
+                 UNION
+                 SELECT file_id FROM client_attachment_outbox WHERE room_id = ?1",
+            ).map_err(text)?;
+            let rows = statement.query_map([room_id], |row| row.get::<_, String>(0)).map_err(text)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(text)?
+        };
+
+        let transaction = self.meta.unchecked_transaction().map_err(text)?;
+        let event_ids = {
+            let mut statement = transaction.prepare(
+                "SELECT event_id FROM client_inbox WHERE room_id = ?1
+                 UNION
+                 SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
+            ).map_err(text)?;
+            let rows = statement.query_map([room_id], |row| row.get::<_, String>(0)).map_err(text)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(text)?
+        };
+        for event_id in &event_ids {
+            transaction.execute(
+                "DELETE FROM client_processed WHERE event_id = ?1",
+                [event_id],
+            ).map_err(text)?;
+            self.processed.remove(event_id);
+        }
+
+        for table in [
+            "client_inbox",
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+            "client_membership_commits",
+            "client_invite_intents",
+            "client_key_package_claims",
+            "client_rooms",
+        ] {
+            let sql = format!("DELETE FROM {table} WHERE room_id = ?1");
+            transaction.execute(&sql, [room_id]).map_err(text)?;
+        }
+        transaction.commit().map_err(text)?;
+
+        self.groups.remove(room_id);
+        self.inbox.retain(|message| message.room_id != room_id);
+        Ok(file_ids)
+    }
+
     pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
         self.call(
             "DELETE",
