@@ -49,3 +49,21 @@ Until the organization-scoped database executor is implemented, the client MUST 
 - rejects non-empty organization purge ACK requests with an explicit error.
 
 This is an intentional safety barrier, not completion of purge. It prevents data loss and false server acknowledgement while the storage layout is still mixed. The organization remains blocked locally until the full per-organization database purge is implemented and verified. Do not remove this guard as a workaround to make CI or the UI pass.
+
+
+## Release gate update (2026-12-01)
+
+The Flutter startup/resume path now treats any staged target-device purge as a hard access barrier. It does not infer physical deletion from a room-ID diff, does not clear the account-wide document preview cache, and does not send a purge ACK. Authenticated data loading stops with a recoverable load error until the organization-scoped purge executor exists. This avoids both false server acknowledgement and collateral deletion of personal previews.
+
+This is still an interim containment measure. It does not implement per-organization MLS routing, storage migration, or physical purge. The following remain mandatory before PR #210 can leave Draft:
+
+1. Route every room operation through a server-verified typed organization scope; reject missing, stale, mismatched, or revoked scope.
+2. Provision one SQLCipher database and independent platform-protected random key per account/device/organization, using the random opaque storage ID from the encrypted control catalog.
+3. Keep account authentication and refresh-token rotation serialized while organization stores are independently opened and closed.
+4. Inventory and route every OpenMLS provider table and client-owned table; do not raw-copy mixed-scope SQLite rows.
+5. Implement a crash-resumable migration journal with source retention until destination integrity, membership, epoch, inbox/outbox and attachment metadata are verified.
+6. Implement a purge executor that closes the selected organization client, establishes a durable purge barrier, removes only that organization's DB/WAL/SHM/journal, scoped attachments/caches and key, verifies absence, then allows authenticated server ACK.
+7. Prove that personal and other-organization data remain unchanged across purge and interrupted migration.
+8. Run Android Keystore and iOS Keychain acceptance on supported physical devices, plus fault-injection coverage for missing keys, key-store errors, corruption, disk-full, process death, offline retry and concurrent operations.
+
+No ACK guard may be relaxed until item 6 is implemented and independently verified. CI success alone is not evidence of physical-device key lifecycle correctness.
