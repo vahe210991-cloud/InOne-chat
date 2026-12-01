@@ -67,3 +67,15 @@ This is still an interim containment measure. It does not implement per-organiza
 8. Run Android Keystore and iOS Keychain acceptance on supported physical devices, plus fault-injection coverage for missing keys, key-store errors, corruption, disk-full, process death, offline retry and concurrent operations.
 
 No ACK guard may be relaxed until item 6 is implemented and independently verified. CI success alone is not evidence of physical-device key lifecycle correctness.
+
+## Additional containment hardening (2026-12-02)
+
+The implementation branch adds the following safeguards while the full organization-scoped MLS executor remains incomplete:
+
+- A durable organization purge deny marker now blocks storage reservation, readiness promotion and ready-store lookup. A previously provisioned organization database cannot be reopened through the catalog after its purge barrier is recorded.
+- Control-store Keychain/Keystore mapping aliases no longer use raw account/device identifiers. Existing installations migrate the prior raw alias to the opaque domain-separated alias before the control store is opened; the legacy alias is deleted only after the new mapping is persisted.
+- An organization SQLCipher key cannot be generated when the corresponding database already exists but its protected key is missing.
+- Organization key deletion refuses to proceed while the database file or SQLite WAL/SHM/rollback-journal sidecars remain present.
+- Android CI retries only transient Maven/Gradle repository throttling and server errors, with bounded backoff. Source, compiler and dependency configuration failures remain hard failures.
+
+These changes reduce unsafe reopening, key replacement and metadata exposure. They do not substitute for server-verified organization routing, isolated OpenMLS clients/providers, crash-safe data migration, or the physical purge executor. P0 #4 remains BLOCKED until those components and platform acceptance tests are complete.
