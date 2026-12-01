@@ -1239,9 +1239,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _loadMlsRooms({bool synchronize = true}) async {
     if (_organizationPurgeBlocked) {
-      throw StateError(
-        'MLS room access is blocked while an organization purge is pending',
-      );
+      if (mounted) {
+        setState(() {
+          _mlsChats = const [];
+          _messagesLoading = false;
+          _messagesError =
+              'Доступ к локальным данным организации заблокирован до безопасной очистки.';
+        });
+      }
+      return;
     }
     if (mounted) {
       setState(() {
