@@ -141,7 +141,7 @@ Dependencies: Beta 1.0 Call Core, authenticated device model, push wake-up and v
 
 - Scheduled conference with authenticated registered participants only.
 - Invite expiry/revocation, waiting room, role enforcement.
-- Basic conference capacity of 5 total participants including organizer, if retained as the Beta 2.0 launch baseline; no paid expansion before Beta 3.0.
+- Free baseline conference capacity of 5 total participants including organizer; paid capacity expansion remains disabled until Beta 3.0.
 - SFU sees encrypted media only.
 - E2EE key rotation on participant membership changes.
 - Screen sharing tested on supported platform combinations.
