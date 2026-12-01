@@ -18,19 +18,16 @@ adb start-server
 timeout 90 adb wait-for-device
 adb -s emulator-5554 get-state
 timeout 60 flutter devices --device-timeout 60
-# Install the single-ABI APK built specifically for the integration test. Do not
-# install a split APK and then invoke flutter drive: flutter drive rebuilds the
-# app with a different versionCode and Android rejects that downgrade.
-apk="build/app/outputs/flutter-apk/app-debug.apk"
-test -s "$apk"
-adb install -r "$apk"
-adb shell pm grant com.inone.app android.permission.POST_NOTIFICATIONS
+# flutter drive builds the integration-test APK itself. Remove any emulator
+# image that may carry a higher versionCode so Android cannot reject the install
+# as a downgrade. The secure-store smoke does not require notification grants.
+adb uninstall com.inone.app >/dev/null 2>&1 || true
 adb logcat -c || true
 adb logcat -b all -v threadtime > "$diag_dir/logcat.txt" 2>&1 &
 logcat_pid=$!
 
 set +e
-timeout --signal=TERM --kill-after=30s 8m flutter test integration_test/mls_secure_store_test.dart -d emulator-5554
+timeout --signal=TERM --kill-after=30s 8m flutter drive --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
 smoke_status=$?
 set -e
 

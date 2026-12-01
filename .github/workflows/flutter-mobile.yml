@@ -194,8 +194,6 @@ jobs:
             echo "Verified libinone_mls_frb.so and $dart_arch in $apk"
           done
 
-      - name: Build single-ABI APK for Android integration instrumentation
-        run: flutter build apk --debug --target-platform android-x64
 
       - name: Verify and grant access to KVM on the ephemeral runner
         working-directory: .

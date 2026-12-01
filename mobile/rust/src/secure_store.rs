@@ -193,7 +193,6 @@ impl PlatformKeyStore {
         }
     }
 
-
     /// Creates or loads an independent SQLCipher key for one opaque organization
     /// storage ID. The alias is never derived from account, device or org IDs.
     pub fn organization_database_key(
@@ -209,7 +208,9 @@ impl PlatformKeyStore {
             return Ok(key);
         }
         if !create {
-            return Err("organization SQLCipher key is missing; refusing to replace it".to_string());
+            return Err(
+                "organization SQLCipher key is missing; refusing to replace it".to_string(),
+            );
         }
         let entry = Self::entry(&alias)?;
         let mut key = [0u8; 32];
