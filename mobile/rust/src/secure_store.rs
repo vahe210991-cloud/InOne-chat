@@ -47,8 +47,8 @@ pub fn organization_storage_key_scope(storage_id: &str) -> Result<String, String
 }
 
 /// Key creation is allowed only for a database that does not yet exist.
-fn organization_key_creation_allowed(key_exists: bool, database_exists: bool) -> bool {
-    !key_exists && !database_exists
+fn organization_key_creation_allowed(database_exists: bool) -> bool {
+    !database_exists
 }
 
 /// Serialize reads, creation and deletion so a concurrent logout cannot race
@@ -212,7 +212,7 @@ impl PlatformKeyStore {
         if let Some(key) = self.existing_database_key_unlocked(&alias)? {
             return Ok(key);
         }
-        if database_exists {
+        if !organization_key_creation_allowed(database_exists) {
             return Err(
                 "organization SQLCipher database exists but its protected key is missing; refusing to regenerate it"
                     .to_string(),
@@ -351,10 +351,8 @@ mod organization_scope_tests {
 
     #[test]
     fn missing_organization_key_is_never_regenerated_for_an_existing_database() {
-        assert!(super::organization_key_creation_allowed(false, false));
-        assert!(!super::organization_key_creation_allowed(false, true));
-        assert!(!super::organization_key_creation_allowed(true, true));
-        assert!(!super::organization_key_creation_allowed(true, false));
+        assert!(super::organization_key_creation_allowed(false));
+        assert!(!super::organization_key_creation_allowed(true));
     }
 
     #[test]
