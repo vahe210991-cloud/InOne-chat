@@ -1,3 +1,16 @@
+## 2026-12-01 — InOne Calls architecture archive published
+
+- Owner approved release order: Beta 1.0 personal 1:1 voice/video; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.
+- Recorded codec/adaptive quality baseline: Opus; negotiated H.264 Constrained Baseline/VP8; degrade video before audio and support audio-only continuity.
+- Audited main at 1f3dc57443967222b7c15b0a3a9e3eb38254c699. Scoped tree search found no Calls/WebRTC implementation and mobile/pubspec.yaml has no Flutter WebRTC dependency at that SHA.
+- Preserved existing FCM/FID message push and ADR-004. Documented separate iOS PushKit VoIP/APNs call wake-up path and Android FCM call wake-up path; both wake-up only.
+- Published development/architecture/calls/ with release ADRs, media quality, E2EE, push, recording, threat model, roadmap, role workstreams and draft API contracts.
+- Added dated report development/reports/2026-12-01-calls-architecture-archive.md.
+- Updated owner decisions and continuity handoff. WBS v1.1 weights/percentages unchanged; Calls WBS addendum remains required before implementation.
+- No product code, dependencies, migrations, workflows, infrastructure, secrets or branches changed. Documentation-only commit 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447 was published to main with expected-SHA protection.
+- Tests, builds, codec prototypes, network impairment, PushKit/FCM physical-device checks and cryptographic review: NOT RUN. Architecture documentation is not implementation acceptance.
+- Agent roles are defined, but current AI-AGENT-MANDATE.md still names ChatGPT as sole actual executor; no external agents are assigned.
+
 ## 2026-11-26 — FEED / PROFILE Beta 1.0 audit and plan published
 
 - Audited publications/news feed and personal profile against source snapshot `216c6d9ea4e825182d3fc94b7aa6d9841e0ad250`; revalidated against main `920e2a2ecef244c925061348eb68c8b09fe63922`. The two intervening main commits changed only development rules, not FEED/PROFILE source, contracts, schema or Flutter files.

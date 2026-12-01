@@ -53,3 +53,6 @@ WBS v1.1 weights and percentages were not modified. Before implementation, Calls
 - Main tree at start: 44299308f8cab2aa44d9786a92fcd8e1546bb06b
 - Publication commit: recorded in docs/continuity/CURRENT-STATE.md after commit creation.
 - Product source, migrations, workflows, secrets, mobile dependencies and runtime configuration were not changed.
+
+- Archive publication commit: 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447 (documentation-only commit on main; expected starting SHA verified).
+- Continuity/index follow-up commit: recorded in SESSION-LOG and CURRENT-STATE after publication.

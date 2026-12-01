@@ -188,3 +188,25 @@ This decision is strategic and does not authorize changes to Beta 1.0 code, APIs
 Canonical details:
 - [ADR-005 — Free-first growth, monetization and Creator Economy](../../development/architecture/ADR-005-FREE-FIRST-MONETIZATION-AND-CREATOR-ECONOMY.md)
 - [InOne Monetization & Growth Strategy v2.0](../../development/roadmaps/2026-11-25-inone-monetization-growth-strategy-v2.md)
+
+
+## 9. InOne Calls release sequence and architecture — 2026-12-01
+
+**Owner decisions (approved 2026-12-01):**
+
+- **Beta 1.0:** voice and video calls 1:1 from individual chats only.
+- **Beta 2.0:** separate InOne Conference product with scheduled conferences, invitations and group conferencing.
+- **Beta 3.0:** commercial tariffs and paid conference capacity expansion.
+- Ordinary group voice/video calls are not implemented in group chats; group communication uses InOne Conference from Beta 2.0.
+- Conference capacity counts the organizer.
+- Planned total capacities including organizer: Basic 5, Plus 10, Smart 25, Enterprise 50. Paid tiers are not enabled before Beta 3.0.
+- Guest/anonymous conference admission is prohibited; all participants must have a registered InOne account.
+- Organizer may start conference recording after participants are notified. Applicable legal requirements may require additional consent or prohibit recording; regional policy must fail closed.
+- APNs and FCM are permitted only for system wake-up. They must not carry media, keys, SDP, ICE candidates or conversation content.
+- Calls use a separate cryptographic lifecycle. Do not modify MLS chat protocol or reuse chat secrets.
+- Beta 1.0 targets P2P WebRTC with InOne signaling and self-hosted coturn. SFU is deferred to Beta 2.0 conferences.
+- Codec design baseline: Opus audio; negotiate H.264 Constrained Baseline / VP8 video; adapt video bitrate/FPS/resolution before degrading audio; allow audio-only fallback.
+- The repository architecture archive is under development/architecture/calls/.
+
+**WBS note:** These decisions establish feature scope and sequence. They do not retroactively change WBS v1.1 weights or percentages. Before implementation, create a versioned owner-approved WBS addendum and acceptance mapping.
+

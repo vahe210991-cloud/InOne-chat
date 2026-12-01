@@ -88,3 +88,9 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 - Audit: [Stage 5 supply-chain audit](reports/2026-11-25-beta1-stage5-supply-chain-audit.md).
 - Operations: [Beta 1.0 production operations runbook](runbooks/beta1-production-operations-runbook.md).
 - Current status: NOT ACCEPTED pending exact-head CI, RustSec advisory triage, SBOM review and production-platform evidence. WBS v1.1 baseline unchanged.
+
+
+## Calls architecture archive (2026-12-01)
+
+- [InOne Calls architecture index](architecture/calls/README.md) — approved release boundaries, codec/adaptive quality baseline, E2EE, APNs/FCM wake-up, conference recording, threat model, role workstreams, draft contracts and Beta 1.0/2.0/3.0 roadmap.
+- [Calls architecture archive report](reports/2026-12-01-calls-architecture-archive.md) — source baseline, scope, publication and verification status.
