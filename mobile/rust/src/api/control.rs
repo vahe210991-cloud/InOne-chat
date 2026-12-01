@@ -597,7 +597,9 @@ impl ControlStore {
                 [&org_id],
                 |row| row.get(0),
             )
-            .map_err(|error| format!("check organization deny marker before storage reservation: {error}"))?;
+            .map_err(|error| {
+                format!("check organization deny marker before storage reservation: {error}")
+            })?;
         if denied {
             return Err("organization storage is denied by a pending purge barrier".to_string());
         }
@@ -958,7 +960,9 @@ mod tests {
             .mark_organization_storage_ready("org-denied".to_string(), storage_id.clone())
             .unwrap();
         assert_eq!(
-            store.ready_organization_storage_id("org-denied".to_string()).unwrap(),
+            store
+                .ready_organization_storage_id("org-denied".to_string())
+                .unwrap(),
             storage_id
         );
 
@@ -969,8 +973,12 @@ mod tests {
             ))
             .unwrap();
 
-        assert!(store.ready_organization_storage_id("org-denied".to_string()).is_err());
-        assert!(store.reserve_organization_storage("org-denied".to_string()).is_err());
+        assert!(store
+            .ready_organization_storage_id("org-denied".to_string())
+            .is_err());
+        assert!(store
+            .reserve_organization_storage("org-denied".to_string())
+            .is_err());
         assert!(store
             .mark_organization_storage_ready("org-denied".to_string(), storage_id)
             .is_err());
