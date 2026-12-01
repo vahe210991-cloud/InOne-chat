@@ -46,6 +46,16 @@ pub fn organization_storage_key_scope(storage_id: &str) -> Result<String, String
     Ok(format!("org-db-v1-{storage_id}"))
 }
 
+fn decode_control_storage_id(secret: &mut Vec<u8>) -> Result<String, String> {
+    let decoded = std::str::from_utf8(secret).ok().map(str::to_string);
+    secret.zeroize();
+    let value = decoded.ok_or_else(|| "control storage identity is not valid UTF-8".to_string())?;
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("control storage identity has an invalid format".to_string());
+    }
+    Ok(value)
+}
+
 /// Opaque, stable keyring account for the control-store mapping.
 /// Raw account and device identifiers must never appear in platform key aliases.
 fn control_storage_id_scope(identity: &str) -> String {
@@ -133,6 +143,13 @@ impl PlatformKeyStore {
             .map_err(|error| format!("create control storage identity entry: {error}"))
     }
 
+    /// Legacy v1 entries used the raw account/device identity as the Keychain
+    /// account. Read them only for one-time migration to the opaque alias.
+    fn legacy_control_storage_id_entry(identity: &str) -> Result<Entry, String> {
+        Entry::new("com.inone.control.storage-id.v1", identity)
+            .map_err(|error| format!("create legacy control storage identity entry: {error}"))
+    }
+
     fn control_database_key_entry(storage_id: &str) -> Result<Entry, String> {
         Entry::new("com.inone.control.sqlcipher-key.v1", storage_id)
             .map_err(|error| format!("create control database key entry: {error}"))
@@ -143,21 +160,33 @@ impl PlatformKeyStore {
             .lock()
             .map_err(|error| format!("control key store lock: {error}"))?;
         let entry = Self::control_storage_id_entry(identity)?;
-        match entry.get_secret() {
-            Ok(mut secret) => {
-                let decoded = std::str::from_utf8(&secret);
-                let value = decoded.ok().map(str::to_string);
-                secret.zeroize();
-                let value = value
-                    .ok_or_else(|| "control storage identity is not valid UTF-8".to_string())?;
-                if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                    return Err("control storage identity has an invalid format".to_string());
+        let legacy = Self::legacy_control_storage_id_entry(identity)?;
+
+        let mut secret = match entry.get_secret() {
+            Ok(secret) => secret,
+            Err(KeyringError::NoEntry) => match legacy.get_secret() {
+                Ok(mut legacy_secret) => {
+                    let value = decode_control_storage_id(&mut legacy_secret)?;
+                    entry
+                        .set_secret(value.as_bytes())
+                        .map_err(|error| format!("migrate opaque control storage identity: {error}"))?;
+                    legacy
+                        .delete_credential()
+                        .map_err(|error| format!("remove legacy raw control key alias: {error}"))?;
+                    return Ok(Some(value));
                 }
-                Ok(Some(value))
-            }
-            Err(KeyringError::NoEntry) => Ok(None),
-            Err(error) => Err(format!("read control storage identity: {error}")),
+                Err(KeyringError::NoEntry) => return Ok(None),
+                Err(error) => return Err(format!("read legacy control storage identity: {error}")),
+            },
+            Err(error) => return Err(format!("read control storage identity: {error}")),
+        };
+
+        let value = decode_control_storage_id(&mut secret)?;
+        match legacy.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => {}
+            Err(error) => return Err(format!("remove legacy raw control key alias: {error}")),
         }
+        Ok(Some(value))
     }
 
     /// The mapping is persisted only after the encrypted database schema exists.
