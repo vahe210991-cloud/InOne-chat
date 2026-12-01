@@ -1,6 +1,6 @@
 # Organization-scoped SQLCipher storage implementation
 
-**Status:** P0 #4 IN PROGRESS, NOT ACCEPTED  
+**Status:** P0 #4 BLOCKED, NOT ACCEPTED  
 **Date:** 2026-11-30  
 **Implementation branch:** `feature/beta1-org-purge-p0-execution-2026-11-30`
 
@@ -39,4 +39,13 @@ The current Engine B client uses one account/device SQLCipher database for all M
 
 ## Current limitation
 
-This change establishes only the opaque scope primitive. The canonical MLS client still uses one account/device database and the encrypted document store remains account-owner scoped. P0 #4 remains open until provider/session routing and crash-safe migration are implemented and tested.
+This change establishes only the opaque scope primitive and encrypted control-store catalog. The canonical MLS client still uses one account/device database and the encrypted document store remains account-owner scoped. P0 #4 remains open until provider/session routing and crash-safe migration are implemented and tested.
+
+## Fail-closed purge guard (2026-12-01)
+
+Until the organization-scoped database executor is implemented, the client MUST NOT delete room rows from the legacy mixed-scope database and MUST NOT send a device purge ACK. The current native implementation therefore:
+- persists and validates the server tombstone and keeps the organization deny marker;
+- does not destructively purge rooms from the mixed account/device database;
+- rejects non-empty organization purge ACK requests with an explicit error.
+
+This is an intentional safety barrier, not completion of purge. It prevents data loss and false server acknowledgement while the storage layout is still mixed. The organization remains blocked locally until the full per-organization database purge is implemented and verified. Do not remove this guard as a workaround to make CI or the UI pass.
