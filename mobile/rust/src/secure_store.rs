@@ -50,10 +50,15 @@ pub fn organization_storage_key_scope(storage_id: &str) -> Result<String, String
 /// Raw account and device identifiers must never appear in platform key aliases.
 fn control_storage_id_scope(identity: &str) -> String {
     let mut digest = Sha256::new();
-    digest.update(b"InOne.control-storage-id-alias.v1\\0");
+    digest.update(b"InOne.control-storage-id-alias.v1\0");
     digest.update((identity.len() as u64).to_be_bytes());
     digest.update(identity.as_bytes());
-    let encoded = digest\n        .finalize()\n        .iter()\n        .map(|byte| format!("{byte:02x}"))\n        .collect::<String>();\n    format!("control-v1-{encoded}")
+    let encoded = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    format!("control-v1-{encoded}")
 }
 
 /// Key creation is allowed only for a database that does not yet exist.
