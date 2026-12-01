@@ -46,6 +46,11 @@ pub fn organization_storage_key_scope(storage_id: &str) -> Result<String, String
     Ok(format!("org-db-v1-{storage_id}"))
 }
 
+/// Key creation is allowed only for a database that does not yet exist.
+fn organization_key_creation_allowed(key_exists: bool, database_exists: bool) -> bool {
+    !key_exists && !database_exists
+}
+
 /// Serialize reads, creation and deletion so a concurrent logout cannot race
 /// a session open and replace the SQLCipher key underneath an existing DB.
 static KEY_STORE_LOCK: Mutex<()> = Mutex::new(());
@@ -198,7 +203,7 @@ impl PlatformKeyStore {
     pub fn organization_database_key(
         &self,
         storage_id: &str,
-        create: bool,
+        database_exists: bool,
     ) -> Result<[u8; 32], String> {
         let alias = organization_storage_key_scope(storage_id)?;
         let _guard = KEY_STORE_LOCK
@@ -207,9 +212,10 @@ impl PlatformKeyStore {
         if let Some(key) = self.existing_database_key_unlocked(&alias)? {
             return Ok(key);
         }
-        if !create {
+        if database_exists {
             return Err(
-                "organization SQLCipher key is missing; refusing to replace it".to_string(),
+                "organization SQLCipher database exists but its protected key is missing; refusing to regenerate it"
+                    .to_string(),
             );
         }
         let entry = Self::entry(&alias)?;
@@ -341,6 +347,14 @@ mod organization_scope_tests {
         );
         assert!(super::organization_storage_key_scope("@alice:inone.test").is_err());
         assert!(super::organization_storage_key_scope(&"g".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn missing_organization_key_is_never_regenerated_for_an_existing_database() {
+        assert!(super::organization_key_creation_allowed(false, false));
+        assert!(!super::organization_key_creation_allowed(false, true));
+        assert!(!super::organization_key_creation_allowed(true, true));
+        assert!(!super::organization_key_creation_allowed(true, false));
     }
 
     #[test]
