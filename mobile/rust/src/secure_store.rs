@@ -51,6 +51,20 @@ fn organization_key_creation_allowed(database_exists: bool) -> bool {
     !database_exists
 }
 
+/// A protected key may be deleted only after the database and SQLite sidecars
+/// have all been physically removed.
+fn organization_database_artifacts_exist(path: &std::path::Path) -> bool {
+    let base = path.to_string_lossy();
+    [
+        base.to_string(),
+        format!("{base}-wal"),
+        format!("{base}-shm"),
+        format!("{base}-journal"),
+    ]
+    .iter()
+    .any(|candidate| std::path::Path::new(candidate).exists())
+}
+
 /// Serialize reads, creation and deletion so a concurrent logout cannot race
 /// a session open and replace the SQLCipher key underneath an existing DB.
 static KEY_STORE_LOCK: Mutex<()> = Mutex::new(());
@@ -232,7 +246,19 @@ impl PlatformKeyStore {
     }
 
     /// Deletes only the key bound to the supplied opaque organization storage ID.
-    pub fn delete_organization_database_key(&self, storage_id: &str) -> Result<(), String> {
+    /// The database and every SQLite sidecar must already be absent.
+    pub fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
+        let path = std::path::Path::new(database_path);
+        if organization_database_artifacts_exist(path) {
+            return Err(
+                "organization SQLCipher database or sidecars still exist; refusing to delete its protected key"
+                    .to_string(),
+            );
+        }
         let alias = organization_storage_key_scope(storage_id)?;
         let _guard = KEY_STORE_LOCK
             .lock()
@@ -353,6 +379,28 @@ mod organization_scope_tests {
     fn missing_organization_key_is_never_regenerated_for_an_existing_database() {
         assert!(super::organization_key_creation_allowed(false));
         assert!(!super::organization_key_creation_allowed(true));
+    }
+
+    #[test]
+    fn organization_key_deletion_requires_all_database_artifacts_to_be_absent() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-org-key-delete-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let database = root.join("opaque.sqlcipher");
+        assert!(!super::organization_database_artifacts_exist(&database));
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let path = format!("{}{suffix}", database.display());
+            std::fs::write(&path, b"artifact").unwrap();
+            assert!(super::organization_database_artifacts_exist(&database));
+            std::fs::remove_file(path).unwrap();
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
