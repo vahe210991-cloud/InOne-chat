@@ -409,12 +409,13 @@ impl MlsSession {
         self.with_client(|client| client.remove_member(&room_id, &user_id))
     }
 
-    /// Deletes one room's OpenMLS group state and all room-scoped client rows.
-    /// The caller must retain a durable organization purge tombstone until the
-    /// server confirms the device-bound cleanup ACK.
-    /// Persists server work as an encrypted tombstone and removes room-scoped
-    /// MLS data. It deliberately does not ACK; the app must clear its caches and
-    /// in-memory state before calling acknowledge_organization_purges.
+    /// Persists server purge work as a durable tombstone.
+    ///
+    /// The current Engine B database is account/device-scoped and can contain
+    /// personal rooms and multiple organizations. Deleting room rows here would
+    /// destroy data before organization-scoped migration has been verified.
+    /// Therefore this method records the deny barrier only. Physical deletion
+    /// is deliberately deferred until the organization database executor exists.
     pub fn stage_pending_organization_purges(&self) -> Result<Vec<String>, String> {
         let directory = Path::new(&self.database_path)
             .parent()
@@ -442,11 +443,12 @@ impl MlsSession {
                     .get("roomIds")
                     .and_then(Value::as_array)
                     .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+                // Validate the complete server snapshot, but do not erase rows
+                // from the legacy mixed-scope database.
                 for room in room_ids {
-                    let room_id = room.as_str().ok_or_else(|| {
-                        "local organization purge contains an invalid room ID".to_string()
-                    })?;
-                    client.purge_room(room_id)?;
+                    room.as_str()
+                        .filter(|room_id| !room_id.trim().is_empty())
+                        .ok_or_else(|| "local organization purge contains an invalid room ID".to_string())?;
                 }
                 staged.push(operation_id.to_string());
             }
@@ -454,62 +456,21 @@ impl MlsSession {
         })
     }
 
-    /// Sends device ACKs only after the app confirms its cache/state cleanup.
-    /// The native layer independently verifies that every room is absent from
-    /// the SQLCipher client store before allowing the server ACK.
+    /// A device ACK is forbidden while organization data still shares the
+    /// legacy account/device SQLCipher database. Room absence alone does not
+    /// prove that organization inbox, outbox, provider state, attachments,
+    /// metadata, sidecars and key material have been erased.
     pub fn acknowledge_organization_purges(
         &self,
         operation_ids: Vec<String>,
     ) -> Result<Vec<String>, String> {
-        let directory = Path::new(&self.database_path)
-            .parent()
-            .ok_or_else(|| "MLS database has no parent directory".to_string())?
-            .to_string_lossy()
-            .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
-        self.with_client(|client| {
-            let pending_json = control.pending_organization_purges_json()?;
-            let pending: Value = serde_json::from_str(&pending_json).map_err(|error| {
-                format!("decode durable local organization purge queue: {error}")
-            })?;
-            let operations = pending.as_array().ok_or_else(|| {
-                "durable local organization purge queue is not an array".to_string()
-            })?;
-            let local_rooms = client.local_room_ids();
-            let mut completed = Vec::with_capacity(operation_ids.len());
-            for operation_id in operation_ids {
-                if completed.contains(&operation_id) {
-                    continue;
-                }
-                let operation = operations
-                    .iter()
-                    .find(|item| {
-                        item.get("operationId").and_then(Value::as_str)
-                            == Some(operation_id.as_str())
-                    })
-                    .ok_or_else(|| {
-                        "ACK requested without a durable local purge tombstone".to_string()
-                    })?;
-                let room_ids = operation
-                    .get("roomIds")
-                    .and_then(Value::as_array)
-                    .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
-                for room in room_ids {
-                    let room_id = room.as_str().ok_or_else(|| {
-                        "local organization purge contains an invalid room ID".to_string()
-                    })?;
-                    if local_rooms.iter().any(|stored| stored == room_id) {
-                        return Err(
-                            "room remains in the local MLS store; refusing device ACK".to_string()
-                        );
-                    }
-                }
-                client.acknowledge_organization_purge(&operation_id)?;
-                control.clear_completed_organization_purge(operation_id.clone())?;
-                completed.push(operation_id);
-            }
-            Ok(completed)
-        })
+        if operation_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        Err(
+            "organization purge ACK is blocked: organization-scoped SQLCipher storage and verified physical purge are not implemented"
+                .to_string(),
+        )
     }
 
     /// Internal room erasure is orchestrated by the durable purge executor.
