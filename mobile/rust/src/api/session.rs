@@ -448,7 +448,9 @@ impl MlsSession {
                 for room in room_ids {
                     room.as_str()
                         .filter(|room_id| !room_id.trim().is_empty())
-                        .ok_or_else(|| "local organization purge contains an invalid room ID".to_string())?;
+                        .ok_or_else(|| {
+                            "local organization purge contains an invalid room ID".to_string()
+                        })?;
                 }
                 staged.push(operation_id.to_string());
             }
