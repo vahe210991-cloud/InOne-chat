@@ -91,6 +91,15 @@ jobs:
           test -s "$wrapper" || { echo "::error::Generated Gradle wrapper properties are missing"; exit 1; }
           cp "$wrapper" "$RUNNER_TEMP/android-gradle-wrapper.properties"
           grep -E '^distributionUrl=' "$wrapper"
+      - name: Verify Kotlin Gradle BOM mirror availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          bom_url="https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.20/kotlin-gradle-plugins-bom-2.2.20.pom"
+          bom="$RUNNER_TEMP/kotlin-gradle-plugins-bom-2.2.20.pom"
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "$bom_url" --output "$bom"
+          grep -Fq '<artifactId>kotlin-gradle-plugins-bom</artifactId>' "$bom"
+          sha256sum "$bom"
       - name: Verify Gradle Kotlin DSL plugin marker availability
         shell: bash
         run: |
