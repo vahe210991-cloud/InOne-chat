@@ -46,6 +46,16 @@ pub fn organization_storage_key_scope(storage_id: &str) -> Result<String, String
     Ok(format!("org-db-v1-{storage_id}"))
 }
 
+/// Opaque, stable keyring account for the control-store mapping.
+/// Raw account and device identifiers must never appear in platform key aliases.
+fn control_storage_id_scope(identity: &str) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"InOne.control-storage-id-alias.v1\\0");
+    digest.update((identity.len() as u64).to_be_bytes());
+    digest.update(identity.as_bytes());
+    format!("control-v1-{}", digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+}
+
 /// Key creation is allowed only for a database that does not yet exist.
 fn organization_key_creation_allowed(database_exists: bool) -> bool {
     !database_exists
@@ -113,7 +123,8 @@ impl PlatformKeyStore {
     }
 
     fn control_storage_id_entry(identity: &str) -> Result<Entry, String> {
-        Entry::new("com.inone.control.storage-id.v1", identity)
+        let scope = control_storage_id_scope(identity);
+        Entry::new("com.inone.control.storage-id.v1", &scope)
             .map_err(|error| format!("create control storage identity entry: {error}"))
     }
 
@@ -373,6 +384,20 @@ mod organization_scope_tests {
         );
         assert!(super::organization_storage_key_scope("@alice:inone.test").is_err());
         assert!(super::organization_storage_key_scope(&"g".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn control_storage_keyring_alias_does_not_expose_account_or_device_ids() {
+        let identity = "@alice:inone.test/device-secret-123";
+        let alias = super::control_storage_id_scope(identity);
+        assert!(alias.starts_with("control-v1-"));
+        assert!(!alias.contains("alice"));
+        assert!(!alias.contains("device-secret-123"));
+        assert_eq!(alias, super::control_storage_id_scope(identity));
+        assert_ne!(
+            alias,
+            super::control_storage_id_scope("@alice:inone.test/device-secret-124")
+        );
     }
 
     #[test]
