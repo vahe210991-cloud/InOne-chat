@@ -194,7 +194,31 @@ jobs:
 
       - name: Build Android with native OpenMLS assets
         working-directory: mobile
-        run: flutter build apk --debug --target-platform android-x64
+        shell: bash
+        run: |
+          set -uo pipefail
+          log_file="$RUNNER_TEMP/inone-android-gradle-build.log"
+          for attempt in 1 2 3 4; do
+            echo "Android build attempt $attempt/4"
+            if flutter build apk --debug --target-platform android-x64 2>&1 | tee "$log_file"; then
+              exit 0
+            else
+              status="${PIPESTATUS[0]}"
+            fi
+            # Retry only transient Maven/Gradle repository throttling or server
+            # failures. Compiler, source, dependency-conflict and configuration
+            # errors remain immediate failures.
+            if ! grep -Eqi 'status code (429|5[0-9][0-9])|HTTP (429|5[0-9][0-9])|Too Many Requests|temporarily unavailable|Connection reset|Read timed out' "$log_file"; then
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Android dependency repositories remained unavailable after four attempts."
+              exit "$status"
+            fi
+            delay=$((attempt * 30))
+            echo "Transient repository failure; retrying after ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Enable KVM for Android emulator
         run: |
