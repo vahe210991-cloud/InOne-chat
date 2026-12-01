@@ -591,6 +591,16 @@ impl ControlStore {
         let transaction = database
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("begin organization storage reservation: {error}"))?;
+        let denied: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check organization deny marker before storage reservation: {error}"))?;
+        if denied {
+            return Err("organization storage is denied by a pending purge barrier".to_string());
+        }
         let existing: Option<(String, String)> = transaction
             .query_row(
                 "SELECT storage_id, state FROM organization_database_catalog WHERE org_id = ?1",
@@ -648,7 +658,10 @@ impl ControlStore {
         let changed = database
             .execute(
                 "UPDATE organization_database_catalog SET state = 'ready', updated_at = ?3
-                 WHERE org_id = ?1 AND storage_id = ?2 AND state IN ('provisioning', 'ready')",
+                 WHERE org_id = ?1 AND storage_id = ?2 AND state IN ('provisioning', 'ready')
+                   AND NOT EXISTS (
+                       SELECT 1 FROM organization_scope_denials WHERE org_id = ?1
+                   )",
                 params![
                     org_id,
                     storage_id,
@@ -677,7 +690,11 @@ impl ControlStore {
             .map_err(|error| format!("account control database lock: {error}"))?;
         database
             .query_row(
-                "SELECT storage_id FROM organization_database_catalog WHERE org_id = ?1 AND state = 'ready'",
+                "SELECT storage_id FROM organization_database_catalog
+                 WHERE org_id = ?1 AND state = 'ready'
+                   AND NOT EXISTS (
+                       SELECT 1 FROM organization_scope_denials WHERE org_id = ?1
+                   )",
                 [&org_id],
                 |row| row.get(0),
             )
@@ -927,6 +944,37 @@ mod tests {
         assert!(store
             .ready_organization_storage_id("org-private-b".to_string())
             .is_err());
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn pending_purge_deny_marker_blocks_existing_and_new_organization_storage_opens() {
+        let (root, _identity, store) = test_store();
+        let storage_id = store
+            .reserve_organization_storage("org-denied".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-denied".to_string(), storage_id.clone())
+            .unwrap();
+        assert_eq!(
+            store.ready_organization_storage_id("org-denied".to_string()).unwrap(),
+            storage_id
+        );
+
+        store
+            .record_pending_organization_purges_json(operation(
+                "purge_operation_0010",
+                "org-denied",
+            ))
+            .unwrap();
+
+        assert!(store.ready_organization_storage_id("org-denied".to_string()).is_err());
+        assert!(store.reserve_organization_storage("org-denied".to_string()).is_err());
+        assert!(store
+            .mark_organization_storage_ready("org-denied".to_string(), storage_id)
+            .is_err());
+
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
