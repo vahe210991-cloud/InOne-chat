@@ -48,6 +48,7 @@ class InOneMobileApp extends StatefulWidget {
 
 class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObserver {
   static const bool _organizationPurgeReady = false;
+  bool _organizationPurgeBlocked = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
   late final InOneRepositories _repositories;
@@ -173,8 +174,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     // The native layer currently persists a deny tombstone but deliberately
     // does not erase the legacy mixed-scope database. Do not infer physical
     // deletion from a room-ID snapshot, clear account-wide caches, or ACK the
-    // server. Keep authenticated data loading blocked until isolated storage
-    // and the verified organization purge executor are available.
+    // server. Hide cached MLS room content until isolated storage and verified
+    // physical purge are implemented.
+    if (mounted) {
+      setState(() {
+        _organizationPurgeBlocked = true;
+        _mlsChats = const [];
+        _activeMlsRoomId = null;
+        _activeMlsRoomName = '';
+        _activeMlsThread = const [];
+        _messagesLoading = false;
+        _messagesError = 'Доступ к данным организации заблокирован до безопасного удаления.';
+        _screen = 'loadError';
+      });
+    }
     throw StateError(
       'Organization access is blocked: local organization-scoped storage '
       'and verified physical purge are not implemented. '
@@ -1225,6 +1238,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<void> _loadMlsRooms({bool synchronize = true}) async {
+    if (_organizationPurgeBlocked) {
+      throw StateError(
+        'MLS room access is blocked while an organization purge is pending',
+      );
+    }
     if (mounted) {
       setState(() {
         _messagesLoading = true;
