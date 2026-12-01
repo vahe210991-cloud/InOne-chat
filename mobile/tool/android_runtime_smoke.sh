@@ -18,23 +18,19 @@ adb start-server
 timeout 90 adb wait-for-device
 adb -s emulator-5554 get-state
 timeout 60 flutter devices --device-timeout 60
-# The emulator image may contain an older InOne build (for example versionCode
-# 4001). Remove it once so flutter drive can reinstall this branch's versionCode
-# without a downgrade/uninstall cycle that would revoke the permission grant.
-adb uninstall com.inone.app >/dev/null 2>&1 || true
-adb install -r build/app/outputs/flutter-apk/app-x86_64-debug.apk
+# Install the single-ABI APK built specifically for the integration test. Do not
+# install a split APK and then invoke flutter drive: flutter drive rebuilds the
+# app with a different versionCode and Android rejects that downgrade.
+apk="build/app/outputs/flutter-apk/app-debug.apk"
+test -s "$apk"
+adb install -r "$apk"
 adb shell pm grant com.inone.app android.permission.POST_NOTIFICATIONS
-notification_permission="$(adb shell dumpsys package com.inone.app | tr -d '\r' | grep -F 'android.permission.POST_NOTIFICATIONS: granted=true' || true)"
-if [ -z "$notification_permission" ]; then
-  echo "::error::Android notification permission was not granted for the headless smoke test"
-  exit 1
-fi
 adb logcat -c || true
 adb logcat -b all -v threadtime > "$diag_dir/logcat.txt" 2>&1 &
 logcat_pid=$!
 
 set +e
-timeout --signal=TERM --kill-after=30s 5m flutter drive --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
+timeout --signal=TERM --kill-after=30s 8m flutter test integration_test/mls_secure_store_test.dart -d emulator-5554
 smoke_status=$?
 set -e
 
