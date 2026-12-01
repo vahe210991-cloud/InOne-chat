@@ -321,7 +321,7 @@ jobs:
         working-directory: mobile
         run: |
           bash tool/generate_flutter_platforms.sh ios
-          node tool/prepare_ios_deep_links.mjs
+          node tool/prepare_ios_deep_links.mjs\n          node tool/prepare_ios_build.mjs
 
       - name: Resolve Flutter dependencies without lockfile drift
         working-directory: mobile
