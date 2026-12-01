@@ -11,7 +11,7 @@
 - Static source audit completed; full clone, builds, tests, native devices, codec/FrameCryptor prototype, PushKit delivery and security review are NOT RUN.
 - WBS v1.1 remains unchanged at Beta 1.0 42% implementation / 31% verification. Calls WBS addendum remains a P0 planning gate.
 - No product code, dependencies, migrations, workflows, infrastructure, secrets, deployment or main branch changes. No external agent assigned; current mandate names ChatGPT as sole executor.
-- Publication commit: pending at time of this addendum.
+- Audit publication commit: `cf9d174bfee309b23d1226ecb1790e348be64692` (continuity reference follow-up commit recorded in the branch head).
 
 ---
 

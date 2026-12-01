@@ -56,3 +56,10 @@ Confirmed:
 5. Design coturn and platform-specific call wake-up delivery.
 
 See the full [Gate 0 source audit](../architecture/calls/CALLS-GATE0-SOURCE-AUDIT.md) for source references, recommendations and verification limits.
+
+
+## Publication
+
+- Audit content commit: `cf9d174bfee309b23d1226ecb1790e348be64692`.
+- Branch: `audit/calls-gate0-source-audit-2026-12-01`.
+- The report and architecture audit are available on the task branch; main was not modified.

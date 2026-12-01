@@ -10,7 +10,7 @@
 - No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/physical-device/codec/crypto checks were run. Gate 0 remains NOT COMPLETE.
 - WBS v1.1 unchanged at 42% implementation / 31% verification. Calls WBS addendum requires owner approval before implementation.
 - External agents not assigned; mandate still names ChatGPT as sole executor.
-- Task branch PR/commit SHA: pending publication.
+- Audit commit: `cf9d174bfee309b23d1226ecb1790e348be64692`; continuity reference follow-up commit: recorded in the final branch head.
 
 ## 2026-12-01 — InOne Calls architecture archive published
 
