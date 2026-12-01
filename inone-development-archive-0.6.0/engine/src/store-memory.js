@@ -553,7 +553,8 @@ export function createMemoryStore({ pinPepper }) {
           result.push({
             operationId: operation.operationId, orgId: operation.orgId,
             targetUserId: operation.targetUserId, action: operation.action,
-            state: operation.state, roomIds: eligibleRoomIds, createdAt: operation.createdAt,
+            state: operation.state, roomIds: [...operation.roomIds],
+            coordinatorRoomIds: eligibleRoomIds, createdAt: operation.createdAt,
           });
         }
       }

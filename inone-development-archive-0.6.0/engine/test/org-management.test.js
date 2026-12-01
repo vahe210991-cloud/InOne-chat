@@ -395,6 +395,31 @@ test('purge ledger retains a revoked device tombstone instead of silently exclud
   }
 });
 
+test('organization purge blocks organization-level member, settings and membership-list routes', async () => {
+  const s = await start();
+  try {
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.anna.token,
+    );
+    assert.equal(removal.status, 202);
+
+    const members = await call(s.base, 'GET', `/orgs/${ORG}/members`, s.carol.token);
+    assert.equal(members.status, 403);
+    assert.equal(members.json.code, 'org_purge_pending');
+
+    const settings = await call(s.base, 'GET', `/orgs/${ORG}/settings`, s.carol.token);
+    assert.equal(settings.status, 403);
+    assert.equal(settings.json.code, 'org_purge_pending');
+
+    const mine = await call(s.base, 'GET', '/orgs/mine', s.carol.token);
+    assert.equal(mine.status, 200);
+    assert.equal(mine.json.orgs.some((item) => item.orgId === ORG), false,
+      'the purging organization is hidden from the target account membership list');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('organization purge blocks room metadata and previously issued file URLs through alternate routes', async () => {
   const s = await start();
   try {
@@ -487,8 +512,10 @@ test('initiating admin receives only MLS purge rooms it is authorized to coordin
       'the initiating admin coordinates only the room it owns');
     const [delegated] = await s.store.listDelegatedOrgPurges(ANNA);
     assert.equal(delegated.operationId, operationId);
-    assert.deepEqual(delegated.roomIds, [roomA],
-      'the other room is assigned to its authorized owner');
+    assert.deepEqual(new Set(delegated.roomIds), new Set([roomA, roomB]),
+      'the delegated response preserves the immutable full room snapshot');
+    assert.deepEqual(delegated.coordinatorRoomIds, [roomA],
+      'the server separately identifies the room assigned to this coordinator');
   } finally {
     await s.stop();
   }
@@ -524,9 +551,20 @@ test('delegated MLS coordinators can split an immutable organization purge snaps
     const [annaWork] = await s.store.listDelegatedOrgPurges(ANNA);
     const [borisWork] = await s.store.listDelegatedOrgPurges(BORIS);
     assert.equal(annaWork.operationId, operationId);
-    assert.deepEqual(annaWork.roomIds, [roomA]);
+    assert.deepEqual(new Set(annaWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(annaWork.coordinatorRoomIds, [roomA]);
     assert.equal(borisWork.operationId, operationId);
-    assert.deepEqual(borisWork.roomIds, [roomB]);
+    assert.deepEqual(new Set(borisWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(borisWork.coordinatorRoomIds, [roomB]);
+
+    const annaApi = await call(s.base, 'GET', '/org-purges/delegated', s.anna.token);
+    const annaApiWork = annaApi.json.operations.find((item) => item.operationId === operationId);
+    assert.deepEqual(new Set(annaApiWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(annaApiWork.coordinatorRoomIds, [roomA]);
+    const borisApi = await call(s.base, 'GET', '/org-purges/delegated', s.boris.token);
+    const borisApiWork = borisApi.json.operations.find((item) => item.operationId === operationId);
+    assert.deepEqual(new Set(borisApiWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(borisApiWork.coordinatorRoomIds, [roomB]);
 
     const [annaDevice] = await s.store.devicesOfUser(ANNA);
     const annaCommit = await s.store.mlsApplyCommit(roomA, 1, {

@@ -821,7 +821,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async listDelegatedOrgPurges(actor) {
       const { rows } = await pool.query(
         `SELECT o.operation_id, o.org_id, o.target_user_id, o.action, o.state,
-                jsonb_agg(room_ref.room_id ORDER BY room_ref.room_id) AS eligible_room_ids,
+                o.room_ids,
+                jsonb_agg(room_ref.room_id ORDER BY room_ref.room_id) AS coordinator_room_ids,
                 o.created_at
            FROM org_purge_operations o
            JOIN LATERAL jsonb_array_elements_text(o.room_ids) AS room_ref(room_id) ON TRUE
@@ -837,7 +838,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       );
       return rows.map((row) => ({
         operationId: row.operation_id, orgId: row.org_id, targetUserId: row.target_user_id,
-        action: row.action, state: row.state, roomIds: row.eligible_room_ids,
+        action: row.action, state: row.state, roomIds: row.room_ids,
+        coordinatorRoomIds: row.coordinator_room_ids,
         createdAt: Number(row.created_at),
       }));
     },

@@ -881,6 +881,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         }
       }
 
+      // Organization-level routes must use the same purge barrier as room routes.
+      // A pending removal must not leave membership, settings, links or admin logs
+      // readable merely because those endpoints do not carry a room ID.
+      const scopedOrganization = p.match(/^\/orgs\/([^/]+)(?:\/|$)/);
+      if (scopedOrganization) {
+        const d = await authed(req);
+        if (d && await storage.orgPurgeForMember(decodeURIComponent(scopedOrganization[1]), d.userId)) {
+          return send(res, 403, {
+            error: 'organization access is being revoked',
+            code: 'org_purge_pending',
+          });
+        }
+      }
+
       // ---------- аккаунт и вход ----------
       // ---------- вход и регистрация через Google и Apple (модель аккаунта, этап 2) ----------
       if (req.method === 'POST' && p === '/auth/nonce') {
@@ -1901,7 +1915,13 @@ if (req.method === 'GET' && orgAdminLogRoute) {
 if (req.method === 'GET' && p === '/orgs/mine') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
-  return send(res, 200, { orgs: await storage.listUserOrgs(d.userId) });
+  const memberships = await storage.listUserOrgs(d.userId);
+  const visible = [];
+  for (const membership of memberships) {
+    if (await storage.orgPurgeForMember(membership.orgId, d.userId)) continue;
+    visible.push(membership);
+  }
+  return send(res, 200, { orgs: visible });
 }
 if (req.method === 'POST' && p === '/login') {
         // Вход по почте (подтверждённый аккаунт) или по внутреннему идентификатору (режим open и старые аккаунты).
