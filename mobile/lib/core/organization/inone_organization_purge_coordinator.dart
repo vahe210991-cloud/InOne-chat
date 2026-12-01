@@ -134,8 +134,27 @@ class InOneOrganizationPurgeCoordinator {
         );
       }
 
-      for (final roomId in operation.roomIds) {
-        if (!localRoomIds.contains(roomId)) continue;
+      // The immutable roomIds snapshot describes the complete operation.
+      // coordinatorRoomIds is the server-assigned subset this device is
+      // authorized to coordinate. Never process the full snapshot here:
+      // doing so would let a delegate attempt MLS Commits for rooms assigned
+      // to another coordinator.
+      final assignedRoomIds = operation.coordinatorRoomIds;
+      final snapshotRoomIds = operation.roomIds.toSet();
+      if (assignedRoomIds.toSet().length != assignedRoomIds.length ||
+          assignedRoomIds.any((roomId) => !snapshotRoomIds.contains(roomId))) {
+        throw StateError(
+          'Delegated MLS coordinator assignment is not a valid subset of the purge snapshot',
+        );
+      }
+      if (assignedRoomIds.isEmpty) continue;
+
+      for (final roomId in assignedRoomIds) {
+        if (!localRoomIds.contains(roomId)) {
+          throw StateError(
+            'Server-assigned MLS coordinator room is missing from the local MLS store: $roomId',
+          );
+        }
         final members = await _session.mlsMembersOf(roomId);
         final targetPrefix = '$targetUserId/';
         if (!members.any((identity) => identity.startsWith(targetPrefix))) {
