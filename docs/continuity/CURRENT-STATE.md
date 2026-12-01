@@ -10,7 +10,7 @@
 - Agent workstreams are documented; the current repository mandate still identifies ChatGPT as the sole actual executor. No external agent has been assigned.
 - No product source, dependencies, migrations, workflows, infrastructure, secrets or WBS weights changed. No tests/builds/device checks were run. Architecture archive is documentation, not implementation acceptance.
 - WBS v1.1 and its percentages remain unchanged. A versioned owner-approved WBS addendum is required before implementation starts.
-- Follow-up documentation/continuity commit: pending at time of this addendum.
+- Follow-up documentation/continuity/index commit: 09f132f677ab6f510a72787d5526468d07ac1bf0.
 
 ---
 

@@ -55,4 +55,4 @@ WBS v1.1 weights and percentages were not modified. Before implementation, Calls
 - Product source, migrations, workflows, secrets, mobile dependencies and runtime configuration were not changed.
 
 - Archive publication commit: 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447 (documentation-only commit on main; expected starting SHA verified).
-- Continuity/index follow-up commit: recorded in SESSION-LOG and CURRENT-STATE after publication.
+- Continuity/index follow-up commit: 09f132f677ab6f510a72787d5526468d07ac1bf0.
