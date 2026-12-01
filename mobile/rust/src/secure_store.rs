@@ -192,6 +192,50 @@ impl PlatformKeyStore {
             Err(error) => Err(format!("read control SQLCipher key: {error}")),
         }
     }
+
+
+    /// Creates or loads an independent SQLCipher key for one opaque organization
+    /// storage ID. The alias is never derived from account, device or org IDs.
+    pub fn organization_database_key(
+        &self,
+        storage_id: &str,
+        create: bool,
+    ) -> Result<[u8; 32], String> {
+        let alias = organization_storage_key_scope(storage_id)?;
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("organization key store lock: {error}"))?;
+        if let Some(key) = self.existing_database_key_unlocked(&alias)? {
+            return Ok(key);
+        }
+        if !create {
+            return Err("organization SQLCipher key is missing; refusing to replace it".to_string());
+        }
+        let entry = Self::entry(&alias)?;
+        let mut key = [0u8; 32];
+        if let Err(error) = getrandom::fill(&mut key) {
+            key.zeroize();
+            return Err(format!("generate organization SQLCipher key: {error}"));
+        }
+        if let Err(error) = entry.set_secret(&key) {
+            key.zeroize();
+            return Err(format!("persist organization SQLCipher key: {error}"));
+        }
+        Ok(key)
+    }
+
+    /// Deletes only the key bound to the supplied opaque organization storage ID.
+    pub fn delete_organization_database_key(&self, storage_id: &str) -> Result<(), String> {
+        let alias = organization_storage_key_scope(storage_id)?;
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("organization key store lock: {error}"))?;
+        let entry = Self::entry(&alias)?;
+        match entry.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(format!("delete organization SQLCipher key: {error}")),
+        }
+    }
 }
 
 impl KeyStore for PlatformKeyStore {
