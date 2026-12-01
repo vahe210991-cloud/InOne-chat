@@ -53,7 +53,7 @@ fn control_storage_id_scope(identity: &str) -> String {
     digest.update(b"InOne.control-storage-id-alias.v1\\0");
     digest.update((identity.len() as u64).to_be_bytes());
     digest.update(identity.as_bytes());
-    format!("control-v1-{}", digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+    let encoded = digest\n        .finalize()\n        .iter()\n        .map(|byte| format!("{byte:02x}"))\n        .collect::<String>();\n    format!("control-v1-{encoded}")
 }
 
 /// Key creation is allowed only for a database that does not yet exist.
