@@ -10,8 +10,19 @@ for (const file of [projectFile, podfile]) {
   }
 }
 
-const projectSetting = 'EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64;';
+// OpenStep property-list keys containing brackets or wildcard characters must
+// be quoted. An unquoted key makes CocoaPods' Xcode project parser fail.
+const projectSetting = '"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;';
 let projectSource = fs.readFileSync(projectFile, 'utf8');
+
+// Repair the malformed line emitted by earlier versions of this script. This
+// also makes reruns safe when the generated project already contains the bad
+// entry from a previous invocation.
+projectSource = projectSource.replace(
+  /^(\s*)EXCLUDED_ARCHS\[sdk=iphonesimulator\*\](\s*=\s*x86_64;)/gm,
+  '$1"EXCLUDED_ARCHS[sdk=iphonesimulator*]"$2',
+);
+
 if (!projectSource.includes(projectSetting)) {
   const blocks = projectSource.match(/buildSettings = \{/g) ?? [];
   if (blocks.length < 3) {
@@ -24,6 +35,9 @@ if (!projectSource.includes(projectSetting)) {
 }
 if (!projectSource.includes(projectSetting)) {
   throw new Error('Failed to restrict iOS Simulator builds to Apple Silicon arm64');
+}
+if (/^\s*EXCLUDED_ARCHS\[sdk=iphonesimulator\*\]/m.test(projectSource)) {
+  throw new Error('Xcode project still contains an unquoted EXCLUDED_ARCHS build setting');
 }
 fs.writeFileSync(projectFile, projectSource, 'utf8');
 
