@@ -245,3 +245,16 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 
 - Startup recovery is serialized by a dedicated discovery mutex so concurrent sync/inbox/local-room requests cannot race the same ControlStore reservation or open duplicate clients.
 - Each authenticated inventory refresh replaces the discovery snapshot transactionally, removing rooms no longer returned by the server. Existing catalog bindings remain separate and are still revalidated; discovery never deletes local data.
+
+
+### Crash-resumable first-time organization provisioning (2026-12-02)
+
+- Startup now provisions every freshly discovered organization room before attempting to route it. The operation is serialized by the existing organization lifecycle mutex and starts with a new authenticated room-scope/grant lookup; persisted discovery values are never accepted as authorization.
+- The encrypted ControlStore creates or reuses an opaque random storage ID in the durable `provisioning` state. A new native-only binding resolves that reservation to the canonical app-private `organizations/org-{storage_id}.sqlcipher` path while explicitly refusing symlinks and path escape. It does not make the store routable.
+- The canonical MLS client opens the store using the protected platform SQLCipher key alias derived only from the opaque storage ID, the existing protected account/device token pair, and the shared account/device MLS signing identity. OpenMLS migrations and client-owned schema initialization must complete before the client is accepted.
+- Native readiness verification checks the required client-owned tables and SQLCipher `PRAGMA quick_check(1)`. The opened client is dropped before the ControlStore is reopened. Only then may the catalog transition from `provisioning` to `ready`; the room-to-storage mapping is persisted after that transition.
+- A crash before key creation can retry from the reservation. A crash after key creation but before database creation can reuse the existing protected key. A crash after database creation can resume only by opening the existing file with its existing protected key and completing migrations/verification. An existing database with a missing key, a malformed database, a symlink, a path mismatch, or a failed integrity/schema check remains unavailable and is never promoted to ready.
+- Purge barrier transition now accepts `provisioning` as well as `ready`/already-`purging`, so an interrupted partial store can enter the existing purge lifecycle rather than being stranded outside its state machine.
+- This does not implement legacy mixed-scope migration or claim verified physical deletion/ACK. Those remain separate P0 work. Physical Android/iOS device acceptance remains post-release only.
+
+**Status:** authenticated discovery and first-time SQLCipher/OpenMLS provisioning are now connected. Provisioning failures remain fail-closed. PR #210 remains Draft and unmerged; tests have not been run.
