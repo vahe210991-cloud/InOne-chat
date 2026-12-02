@@ -1388,14 +1388,15 @@ pub fn open_organization_client(
     if user_id.trim().is_empty() || device_id.trim().is_empty() {
         return Err("user_id и device_id обязательны".to_string());
     }
-    let storage_id = grant.storage_id;
     if grant.org_id.trim().is_empty() {
         return Err("organization storage grant has no organization identity".to_string());
     }
+    let storage_id = grant.storage_id;
+    let expected_filename = format!("org-{storage_id}.sqlcipher");
     let database_path = Path::new(db_path);
     if !database_path.is_absolute()
         || database_path.file_name().and_then(|name| name.to_str())
-            != Some(format!("org-{storage_id}.sqlcipher").as_str())
+            != Some(expected_filename.as_str())
     {
         return Err("organization database path must use its opaque storage ID filename".to_string());
     }
