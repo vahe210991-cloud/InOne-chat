@@ -1130,17 +1130,27 @@ impl ControlStore {
                 .map_err(|error| format!("finish empty organization purge barrier: {error}"))?;
             return Ok(None);
         };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        let purge_checkpoint = serde_json::to_string(&json!({
+            "reason": "superseded_by_verified_organization_purge"
+        }))
+        .map_err(|error| format!("serialize purge migration checkpoint: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE organization_migration_journal
+                 SET state = 'failed', checkpoint = ?2, updated_at = ?3
+                 WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying')",
+                params![org_id, purge_checkpoint, now],
+            )
+            .map_err(|error| format!("stop active organization migration before purge: {error}"))?;
         transaction
             .execute(
                 "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?2 WHERE org_id = ?1",
-                params![
-                    org_id,
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis()
-                        .min(i64::MAX as u128) as i64
-                ],
+                params![org_id, now],
             )
             .map_err(|error| format!("persist organization storage purge barrier: {error}"))?;
         transaction
