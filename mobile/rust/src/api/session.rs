@@ -1665,7 +1665,7 @@ mod tests {
     }
 
     #[test]
-    fn purge_can_delete_protected_key_when_database_directory_is_missing() {
+    fn purge_refuses_key_cleanup_when_database_directory_is_missing() {
         let root = std::env::temp_dir().join(format!(
             "inone-mls-missing-purge-dir-{}-{}",
             std::process::id(),
@@ -1675,15 +1675,16 @@ mod tests {
                 .as_nanos()
         ));
         let missing_directory = root.join("missing");
-        let normalized = purge_database_directory(&missing_directory.to_string_lossy()).unwrap();
-        let expected = missing_directory.to_string_lossy().into_owned();
-        assert_eq!(normalized, expected);
-
-        let identity = "user/missing-directory-purge";
-        let database_path = database_path_for_identity(&normalized, identity);
         let keys = TestKeyStore::default();
-        cleanup_local_session(&database_path, identity, &keys).unwrap();
-        assert!(keys.deleted.load(Ordering::SeqCst));
+
+        let error = purge_database_directory(&missing_directory.to_string_lossy())
+            .expect_err("missing lock directory must block protected-key cleanup");
+
+        assert!(error.contains("cross-process lifecycle exclusion"));
+        assert!(
+            !keys.deleted.load(Ordering::SeqCst),
+            "protected key must remain when cross-process exclusion cannot be proven"
+        );
         assert!(!missing_directory.exists());
     }
 
