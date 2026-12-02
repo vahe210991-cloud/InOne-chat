@@ -22,7 +22,7 @@ export function createContactCardHttpHandler({ service, authenticate, checkRate 
     const path = url.pathname;
     const isRoute = path === '/contact-cards/me' || path === '/contact-cards/shares' ||
       path.startsWith('/contact-cards/shares/') || path === '/contact-cards/resolve' ||
-      path.startsWith('/contact-cards/subjects/');
+      path.startsWith('/contact-cards/subjects/') || path === '/contact-cards/contacts';
     if (!isRoute) return false;
 
     const auth = session ?? await authenticate(req);
@@ -53,6 +53,10 @@ export function createContactCardHttpHandler({ service, authenticate, checkRate 
     }
     if (req.method === 'POST' && path === '/contact-cards/resolve') {
       result = await service.resolveShare(body.token);
+      return json(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && path === '/contact-cards/contacts') {
+      result = await service.addContact(auth.userId, body.contactUserId);
       return json(res, result.status, result.body);
     }
     const subject = path.match(/^\/contact-cards\/subjects\/(personal|business|organization)\/([^/]{1,256})$/);
