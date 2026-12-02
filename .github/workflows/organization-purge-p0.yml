@@ -1,6 +1,17 @@
 name: Organization purge P0 validation
 
 on:
+  push:
+    branches:
+      - "feature/beta1-org-purge-p0-execution-2026-11-30"
+    paths:
+      - "inone-development-archive-0.6.0/engine/**"
+      - "mobile/rust/**"
+      - "mobile/lib/core/**"
+      - "mobile/lib/app/**"
+      - "mobile/test/**"
+      - "development/reports/**"
+      - ".github/workflows/organization-purge-p0.yml"
   pull_request:
     branches:
       - "feature/beta1-organization-picker-leave-main-2026-11-29"
