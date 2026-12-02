@@ -110,7 +110,7 @@ The first implementation slice for step B is now present:
 - Added protected Keychain/Keystore storage for the serialized access/refresh token pair, under a hashed opaque account/device alias. Raw account and device IDs are not used as platform account names.
 - Added a native account/device coordinator registry. MLS clients opened for the same account/device in one process share one in-memory token mutex; personal and organization clients therefore observe the same rotated token pair.
 - Refresh reloads the protected canonical pair before rotating. When a request returns token_expired, it carries the rejected access-token snapshot; if another client has already rotated that token, the redundant refresh is skipped and the request retries with the new access token.
-- A successful rotation is written to protected storage before updating the legacy per-database token cache. Logout removes the protected account/device token pair as well as the local DB copy.
+- A successful rotation is written to protected storage before updating the legacy per-database token cache. Logout removes the protected account/device token pair as well as the local DB copy. The common local-session cleanup path also deletes protected session tokens when a partially initialized session is purged.
 - Coordinated resume prefers protected tokens and adopts the encrypted legacy DB token pair into protected storage only when no protected pair exists.
 - Added regression coverage for two organization clients reusing one coordinator and observing the rotated pair. Tests remain unrun pending implementation completion.
 
