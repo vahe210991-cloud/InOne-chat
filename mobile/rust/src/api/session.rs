@@ -246,8 +246,6 @@ impl MlsSession {
     ) -> Result<T, String> {
         let _lifecycle = self.organization_lifecycle.lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
-        self.ensure_no_pending_organization_purge()?;
-
         let resolved = self.with_client(|personal| {
             match personal.room_storage_scope(room_id)? {
                 RoomStorageScope::Personal => Ok(None),
@@ -256,22 +254,26 @@ impl MlsSession {
                     if grant.organization_id() != org_id {
                         return Err("organization room scope changed during grant resolution".to_string());
                     }
-                    Ok(Some(grant))
+                    let directory = Path::new(&self.database_path)
+                        .parent()
+                        .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                        .to_string_lossy()
+                        .into_owned();
+                    let control = open_control_store(
+                        self.user_id.clone(),
+                        self.device_id.clone(),
+                        directory,
+                    )?;
+                    let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
+                    Ok(Some((bound, database_path)))
                 }
             }
         })?;
-        let grant = match resolved {
+        let (bound, database_path) = match resolved {
             None => return self.with_client(operation),
-            Some(grant) => grant,
+            Some(resolved) => resolved,
         };
 
-        let directory = Path::new(&self.database_path)
-            .parent()
-            .ok_or_else(|| "MLS database has no parent directory".to_string())?
-            .to_string_lossy()
-            .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
-        let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
         let storage_id = bound.storage_id().to_string();
         let mut clients = self.organization_clients.lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
