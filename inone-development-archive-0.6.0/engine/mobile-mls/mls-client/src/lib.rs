@@ -1343,12 +1343,19 @@ fn build_client(
     )
     .map_err(text)?;
 
-    let stored_public: Option<Vec<u8>> = meta.query_row(
-        "SELECT value FROM client_meta WHERE key = 'signer_public'", [], |r| r.get(0)
-    ).optional().map_err(text)?;
+    let stored_public: Option<Vec<u8>> = meta
+        .query_row(
+            "SELECT value FROM client_meta WHERE key = 'signer_public'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(text)?;
     let legacy_signer = match stored_public.as_deref() {
-        Some(public) => Some(SignatureKeyPair::read(provider.storage(), public, CIPHERSUITE.signature_algorithm())
-            .ok_or("legacy device signing key is missing from the existing MLS database")?),
+        Some(public) => Some(
+            SignatureKeyPair::read(provider.storage(), public, CIPHERSUITE.signature_algorithm())
+                .ok_or("legacy device signing key is missing from the existing MLS database")?,
+        ),
         None => None,
     };
     let identity_scope = format!("{user_id}/{device_id}");
@@ -1361,13 +1368,19 @@ fn build_client(
             let signer: SignatureKeyPair = serde_json::from_slice(serialized.as_slice())
                 .map_err(|_| "protected MLS device identity is malformed".to_string())?;
             if signer.signature_scheme() != CIPHERSUITE.signature_algorithm() {
-                return Err("protected MLS device identity uses an unexpected signature scheme".to_string());
+                return Err(
+                    "protected MLS device identity uses an unexpected signature scheme"
+                        .to_string(),
+                );
             }
             if stored_public
                 .as_deref()
                 .is_some_and(|public| public != signer.public())
             {
-                return Err("protected MLS device identity conflicts with the legacy public key".to_string());
+                return Err(
+                    "protected MLS device identity conflicts with the legacy public key"
+                        .to_string(),
+                );
             }
             if let Some(legacy) = legacy_signer.as_ref() {
                 let legacy_bytes = Zeroizing::new(serde_json::to_vec(legacy).map_err(text)?);
@@ -1375,7 +1388,10 @@ fn build_client(
                     || legacy.signature_scheme() != signer.signature_scheme()
                     || legacy_bytes.as_slice() != serialized.as_slice()
                 {
-                    return Err("protected MLS device identity conflicts with the legacy signing key".to_string());
+                    return Err(
+                        "protected MLS device identity conflicts with the legacy signing key"
+                            .to_string(),
+                    );
                 }
             }
             if SignatureKeyPair::read(
@@ -1399,26 +1415,49 @@ fn build_client(
         None => {
             let adopted = match legacy_signer {
                 Some(legacy) => legacy,
-                None if allow_identity_creation => SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(text)?,
-                None => return Err("shared MLS device identity is missing and no legacy signer can be adopted; refusing to generate a replacement".to_string()),
+                None if allow_identity_creation => {
+                    SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(text)?
+                }
+                None => {
+                    return Err(
+                        "shared MLS device identity is missing and no legacy signer can be adopted; refusing to generate a replacement"
+                            .to_string(),
+                    )
+                }
             };
             let serialized = Zeroizing::new(serde_json::to_vec(&adopted).map_err(text)?);
             keys.save_device_signing_identity(&identity_scope, serialized.as_slice())?;
-            let read_back = Zeroizing::new(keys.load_device_signing_identity(&identity_scope)?
-                .ok_or("protected MLS device identity was not readable after persistence")?);
+            let read_back = Zeroizing::new(
+                keys.load_device_signing_identity(&identity_scope)?
+                    .ok_or("protected MLS device identity was not readable after persistence")?,
+            );
             let verified: SignatureKeyPair = serde_json::from_slice(read_back.as_slice())
                 .map_err(|_| "protected MLS device identity read-back is malformed".to_string())?;
             if verified.public() != adopted.public()
                 || verified.signature_scheme() != adopted.signature_scheme()
                 || verified.signature_scheme() != CIPHERSUITE.signature_algorithm()
-                || read_back.as_slice() != serialized.as_slice() {
-                return Err("protected MLS device identity read-back does not match the adopted key".to_string());
+                || read_back.as_slice() != serialized.as_slice()
+            {
+                return Err(
+                    "protected MLS device identity read-back does not match the adopted key"
+                        .to_string(),
+                );
             }
-            if SignatureKeyPair::read(provider.storage(), verified.public(), CIPHERSUITE.signature_algorithm()).is_none() {
+            if SignatureKeyPair::read(
+                provider.storage(),
+                verified.public(),
+                CIPHERSUITE.signature_algorithm(),
+            )
+            .is_none()
+            {
                 verified.store(provider.storage()).map_err(text)?;
             }
             if stored_public.is_none() {
-                meta.execute("INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)", [verified.to_public_vec()]).map_err(text)?;
+                meta.execute(
+                    "INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)",
+                    [verified.to_public_vec()],
+                )
+                .map_err(text)?;
             }
             verified
         }
