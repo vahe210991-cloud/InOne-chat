@@ -147,6 +147,15 @@ fn ffi_guard<T>(operation: impl FnOnce() -> Result<T, String>) -> Result<T, Stri
         .unwrap_or_else(|_| Err("panic at the MLS Rust FFI boundary".to_string()))
 }
 
+fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool, String> {
+    let pending: Value = serde_json::from_str(pending_json)
+        .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
+    let operations = pending.as_array().ok_or_else(|| {
+        "local organization purge barriers are not a valid array".to_string()
+    })?;
+    Ok(!operations.is_empty())
+}
+
 fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
     items
         .into_iter()
@@ -205,12 +214,7 @@ impl MlsSession {
             directory,
         )?;
         let pending_json = control.pending_organization_purges_json()?;
-        let pending: Value = serde_json::from_str(&pending_json)
-            .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
-        let operations = pending.as_array().ok_or_else(|| {
-            "local organization purge barriers are not a valid array".to_string()
-        })?;
-        if !operations.is_empty() {
+        if pending_organization_purge_barrier_active(&pending_json)? {
             return Err(
                 "MLS operations are blocked by a pending organization purge barrier".to_string(),
             );
@@ -781,6 +785,16 @@ pub fn init_app() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_purge_barrier_fails_closed_for_nonempty_or_malformed_state() {
+        assert!(!pending_organization_purge_barrier_active("[]").unwrap());
+        assert!(pending_organization_purge_barrier_active(
+            r#"[{"operationId":"purge_operation_0001"}]"#
+        ).unwrap());
+        assert!(pending_organization_purge_barrier_active("{}").is_err());
+        assert!(pending_organization_purge_barrier_active("not-json").is_err());
+    }
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[derive(Default)]
