@@ -1648,6 +1648,10 @@ mod tests {
             self.deleted.store(true, Ordering::SeqCst);
             Ok(())
         }
+
+        fn delete_account_session_tokens(&self, _identity: &str) -> Result<(), String> {
+            Ok(())
+        }
     }
 
     fn fixture() -> (std::path::PathBuf, Arc<TestKeyStore>, MlsSession) {
