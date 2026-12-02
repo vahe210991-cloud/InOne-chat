@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::fs::OpenOptions;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -11,11 +11,11 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
-use rusqlite::Connection;
 use mls_client::{
-    connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated, Client, Incoming, KeyStore,
-    RoomStorageScope,
+    connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated,
+    Client, Incoming, KeyStore, RoomStorageScope,
 };
+use rusqlite::Connection;
 use serde_json::Value;
 
 use super::control::open_control_store;
@@ -75,11 +75,7 @@ struct CrossProcessLifecycleLock {
 
 impl CrossProcessLifecycleLock {
     fn acquire(directory: &str, identity: &str) -> Result<Self, String> {
-        Self::acquire_with_timeout(
-            directory,
-            identity,
-            std::time::Duration::from_secs(5),
-        )
+        Self::acquire_with_timeout(directory, identity, std::time::Duration::from_secs(5))
     }
 
     fn acquire_with_timeout(
@@ -88,8 +84,7 @@ impl CrossProcessLifecycleLock {
         timeout: std::time::Duration,
     ) -> Result<Self, String> {
         let digest = format!("{:x}", Sha256::digest(identity.as_bytes()));
-        let path = Path::new(directory)
-            .join(format!(".inone-session-{digest}.lock.sqlite"));
+        let path = Path::new(directory).join(format!(".inone-session-{digest}.lock.sqlite"));
         match std::fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
                 return Err("MLS lifecycle lock path is not a regular file".to_string());
@@ -118,8 +113,8 @@ impl CrossProcessLifecycleLock {
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err("MLS lifecycle lock path is not a regular file".to_string());
         }
-        let connection = Connection::open(&path)
-            .map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
+        let connection =
+            Connection::open(&path).map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
         connection
             .busy_timeout(timeout)
             .map_err(|error| format!("configure MLS lifecycle lock timeout: {error}"))?;
@@ -133,7 +128,9 @@ impl CrossProcessLifecycleLock {
                  BEGIN IMMEDIATE;",
             )
             .map_err(|error| format!("acquire cross-process MLS lifecycle lock: {error}"))?;
-        Ok(Self { _connection: connection })
+        Ok(Self {
+            _connection: connection,
+        })
     }
 }
 
@@ -321,7 +318,9 @@ impl MlsSession {
         room_id: &str,
         expected_org: &str,
     ) -> Result<(), String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let grant = self.with_client(|personal| {
             match personal.room_storage_scope(room_id)? {
@@ -345,12 +344,12 @@ impl MlsSession {
             }
         })?;
 
-        let directory = Path::new(&self.database_path).parent()
+        let directory = Path::new(&self.database_path)
+            .parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
-            .to_string_lossy().into_owned();
-        let control = open_control_store(
-            self.user_id.clone(), self.device_id.clone(), directory,
-        )?;
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
         match control.ready_organization_storage_id(expected_org.to_string()) {
             Ok(_) => return Ok(()),
             Err(error) if error == "organization database is not provisioned and ready" => {}
@@ -359,14 +358,19 @@ impl MlsSession {
         let storage_id = control.reserve_organization_storage(expected_org.to_string())?;
         let (bound, database_path) = control.bind_provisioning_organization_storage(grant)?;
         if bound.storage_id() != storage_id || bound.organization_id() != expected_org {
-            return Err("organization provisioning reservation does not match the authenticated grant".to_string());
+            return Err(
+                "organization provisioning reservation does not match the authenticated grant"
+                    .to_string(),
+            );
         }
         drop(control);
 
         let database = Path::new(&database_path);
         if let Ok(metadata) = std::fs::symlink_metadata(database) {
             if !metadata.is_file() || metadata.file_type().is_symlink() {
-                return Err("organization provisioning path is not a regular database file".to_string());
+                return Err(
+                    "organization provisioning path is not a regular database file".to_string(),
+                );
             }
         }
         let mut client = open_organization_client(
@@ -383,28 +387,37 @@ impl MlsSession {
         let metadata = std::fs::symlink_metadata(database)
             .map_err(|error| format!("verify provisioned organization database file: {error}"))?;
         if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() == 0 {
-            return Err("provisioned organization database is not a non-empty regular file".to_string());
+            return Err(
+                "provisioned organization database is not a non-empty regular file".to_string(),
+            );
         }
         let canonical_database = std::fs::canonicalize(database)
             .map_err(|error| format!("canonicalize provisioned organization database: {error}"))?;
-        let canonical_parent = database.parent()
+        let canonical_parent = database
+            .parent()
             .ok_or_else(|| "organization database path has no parent".to_string())?;
         let canonical_parent = std::fs::canonicalize(canonical_parent)
             .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
         if canonical_database.parent() != Some(canonical_parent.as_path()) {
-            return Err("provisioned organization database escaped its catalog directory".to_string());
+            return Err(
+                "provisioned organization database escaped its catalog directory".to_string(),
+            );
         }
 
         let control = open_control_store(
             self.user_id.clone(),
             self.device_id.clone(),
-            canonical_parent.parent()
+            canonical_parent
+                .parent()
                 .ok_or_else(|| "organization directory has no app-private parent".to_string())?
-                .to_string_lossy().into_owned(),
+                .to_string_lossy()
+                .into_owned(),
         )?;
         control.mark_organization_storage_ready(expected_org.to_string(), storage_id.clone())?;
         control.record_organization_room_binding(
-            room_id.to_string(), expected_org.to_string(), storage_id,
+            room_id.to_string(),
+            expected_org.to_string(),
+            storage_id,
         )?;
         Ok(())
     }
@@ -412,34 +425,47 @@ impl MlsSession {
     /// Reopens previously catalogued organization stores after process restart.
     /// Every persisted hint is re-authorized against the server before a database is opened.
     fn restore_catalogued_organization_clients(&self) -> Result<(), String> {
-        let _discovery = self.organization_discovery_lock.lock()
+        let _discovery = self
+            .organization_discovery_lock
+            .lock()
             .map_err(|error| format!("organization discovery lock: {error}"))?;
-        let directory = Path::new(&self.database_path).parent()
+        let directory = Path::new(&self.database_path)
+            .parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
-            .to_string_lossy().into_owned();
-        let inventory_json = self.with_client(|personal| personal.organization_room_inventory_json())?;
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
+            .to_string_lossy()
+            .into_owned();
+        let inventory_json =
+            self.with_client(|personal| personal.organization_room_inventory_json())?;
+        let control = open_control_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory.clone(),
+        )?;
         control.record_organization_room_discovery_json(inventory_json)?;
         let discovery_json = control.organization_room_discovery_json()?;
         drop(control);
 
         let discovered: Value = serde_json::from_str(&discovery_json)
             .map_err(|error| format!("decode persisted organization room discovery: {error}"))?;
-        let discovered_rooms = discovered.as_array()
+        let discovered_rooms = discovered
+            .as_array()
             .ok_or_else(|| "persisted organization room discovery is not an array".to_string())?;
         for room in discovered_rooms {
-            let room_id = room.get("roomId").and_then(Value::as_str)
-                .ok_or_else(|| "persisted organization discovery has an invalid room ID".to_string())?;
-            let expected_org = room.get("orgId").and_then(Value::as_str)
-                .ok_or_else(|| "persisted organization discovery has an invalid organization ID".to_string())?;
-            self.with_client(|personal| {
-                match personal.room_storage_scope(room_id)? {
-                    RoomStorageScope::Organization { org_id } if org_id == expected_org => Ok(()),
-                    RoomStorageScope::Organization { .. } =>
-                        Err("server organization scope conflicts with discovered room inventory".to_string()),
-                    RoomStorageScope::Personal =>
-                        Err("server reclassified a discovered organization room as personal".to_string()),
-                }
+            let room_id = room.get("roomId").and_then(Value::as_str).ok_or_else(|| {
+                "persisted organization discovery has an invalid room ID".to_string()
+            })?;
+            let expected_org = room.get("orgId").and_then(Value::as_str).ok_or_else(|| {
+                "persisted organization discovery has an invalid organization ID".to_string()
+            })?;
+            self.with_client(|personal| match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => Ok(()),
+                RoomStorageScope::Organization { .. } => Err(
+                    "server organization scope conflicts with discovered room inventory"
+                        .to_string(),
+                ),
+                RoomStorageScope::Personal => Err(
+                    "server reclassified a discovered organization room as personal".to_string(),
+                ),
             })?;
             self.provision_discovered_organization_storage(room_id, expected_org)?;
             self.with_room_client(room_id, |_| Ok(()))?;
@@ -450,47 +476,72 @@ impl MlsSession {
         drop(control);
         let catalog: Value = serde_json::from_str(&catalog_json)
             .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
-        let rows = catalog.as_array()
+        let rows = catalog
+            .as_array()
             .ok_or_else(|| "durable organization room catalog is not an array".to_string())?;
         let mut rooms = Vec::with_capacity(rows.len());
         for row in rows {
-            let room_id = row.get("roomId").and_then(Value::as_str)
+            let room_id = row
+                .get("roomId")
+                .and_then(Value::as_str)
                 .filter(|value| !value.trim().is_empty())
-                .ok_or_else(|| "durable organization room catalog has an invalid room ID".to_string())?;
-            let org_id = row.get("orgId").and_then(Value::as_str)
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid room ID".to_string()
+                })?;
+            let org_id = row
+                .get("orgId")
+                .and_then(Value::as_str)
                 .filter(|value| !value.trim().is_empty())
-                .ok_or_else(|| "durable organization room catalog has an invalid organization ID".to_string())?;
-            let storage_id = row.get("storageId").and_then(Value::as_str)
-                .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                .ok_or_else(|| "durable organization room catalog has an invalid storage ID".to_string())?;
-            rooms.push((room_id.to_string(), org_id.to_string(), storage_id.to_string()));
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid organization ID".to_string()
+                })?;
+            let storage_id = row
+                .get("storageId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid storage ID".to_string()
+                })?;
+            rooms.push((
+                room_id.to_string(),
+                org_id.to_string(),
+                storage_id.to_string(),
+            ));
         }
         for (room_id, expected_org, expected_storage) in rooms {
-            self.with_client(|personal| {
-                match personal.room_storage_scope(&room_id)? {
-                    RoomStorageScope::Organization { org_id } if org_id == expected_org => {
-                        let grant = personal.organization_storage_grant(&room_id)?;
-                        if grant.organization_id() != expected_org {
-                            return Err("organization room scope changed during startup recovery".to_string());
-                        }
-                        Ok(())
+            self.with_client(|personal| match personal.room_storage_scope(&room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    let grant = personal.organization_storage_grant(&room_id)?;
+                    if grant.organization_id() != expected_org {
+                        return Err(
+                            "organization room scope changed during startup recovery".to_string()
+                        );
                     }
-                    RoomStorageScope::Organization { .. } =>
-                        Err("server organization scope conflicts with durable room catalog".to_string()),
-                    RoomStorageScope::Personal =>
-                        Err("server now classifies a catalogued organization room as personal".to_string()),
+                    Ok(())
                 }
+                RoomStorageScope::Organization { .. } => {
+                    Err("server organization scope conflicts with durable room catalog".to_string())
+                }
+                RoomStorageScope::Personal => Err(
+                    "server now classifies a catalogued organization room as personal".to_string(),
+                ),
             })?;
             self.with_room_client(&room_id, |_| Ok(()))?;
             // with_room_client enforces immutable room-to-store bindings. Compare the
             // catalog hint explicitly so a changed local ready-store identity fails closed.
             let current = open_control_store(
-                self.user_id.clone(), self.device_id.clone(),
-                Path::new(&self.database_path).parent()
+                self.user_id.clone(),
+                self.device_id.clone(),
+                Path::new(&self.database_path)
+                    .parent()
                     .ok_or_else(|| "MLS database has no parent directory".to_string())?
-                    .to_string_lossy().into_owned(),
+                    .to_string_lossy()
+                    .into_owned(),
             )?;
-            let grant = self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
+            let grant =
+                self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
             let (bound, _) = current.bind_ready_organization_storage(grant)?;
             if bound.organization_id() != expected_org || bound.storage_id() != expected_storage {
                 return Err("durable organization room catalog no longer matches the ready server-authorized store".to_string());
@@ -506,7 +557,9 @@ impl MlsSession {
         room_id: &str,
         operation: impl FnOnce(&mut Client) -> Result<T, String>,
     ) -> Result<T, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let resolved = self.with_client(|personal| {
             match personal.room_storage_scope(room_id)? {
@@ -548,21 +601,29 @@ impl MlsSession {
         };
 
         let storage_id = bound.storage_id().to_string();
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         if !clients.contains_key(&storage_id) {
             let database = Path::new(&database_path);
-            let metadata = std::fs::symlink_metadata(database)
-                .map_err(|error| format!("ready organization database is missing or inaccessible: {error}"))?;
+            let metadata = std::fs::symlink_metadata(database).map_err(|error| {
+                format!("ready organization database is missing or inaccessible: {error}")
+            })?;
             if !metadata.is_file() || metadata.file_type().is_symlink() {
-                return Err("ready organization database must be an existing regular file, not a symlink".to_string());
+                return Err(
+                    "ready organization database must be an existing regular file, not a symlink"
+                        .to_string(),
+                );
             }
             let canonical_database = std::fs::canonicalize(database)
                 .map_err(|error| format!("canonicalize ready organization database: {error}"))?;
-            let canonical_parent = database.parent()
+            let canonical_parent = database
+                .parent()
                 .ok_or_else(|| "organization database path has no parent".to_string())?;
-            let canonical_parent = std::fs::canonicalize(canonical_parent)
-                .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+            let canonical_parent = std::fs::canonicalize(canonical_parent).map_err(|error| {
+                format!("canonicalize organization database directory: {error}")
+            })?;
             if canonical_database.parent() != Some(canonical_parent.as_path()) {
                 return Err("organization database path escaped its catalog directory".to_string());
             }
@@ -577,7 +638,8 @@ impl MlsSession {
             )?;
             clients.insert(storage_id.clone(), client);
         }
-        let client = clients.get_mut(&storage_id)
+        let client = clients
+            .get_mut(&storage_id)
             .ok_or_else(|| "organization client registration failed".to_string())?;
         match catch_unwind(AssertUnwindSafe(|| operation(client))) {
             Ok(result) => result,
@@ -641,7 +703,9 @@ impl MlsSession {
 
     /// Approves a pending room join request through a durable MLS Add Commit + Welcome.
     pub fn approve_join_request(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_room_client(&room_id, |client| client.approve_join_request(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| {
+            client.approve_join_request(&room_id, &user_id)
+        })
     }
 
     /// Cancels an invite only when its server-side KeyPackage claim can be safely released.
@@ -656,10 +720,14 @@ impl MlsSession {
 
     /// Returns durable diagnostics for unreadable MLS events without exposing plaintext keys.
     pub fn undecryptable_json(&self) -> Result<String, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut items = self.with_client(|client| client.undecryptable())?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             items.extend(client.undecryptable()?);
@@ -671,10 +739,14 @@ impl MlsSession {
     // Rust-only helper; no production Dart bridge contract currently consumes this DTO.
     #[frb(ignore)]
     pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut found = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             if let Some(status) = client.welcome_receipt_status(welcome_id)? {
@@ -693,12 +765,16 @@ impl MlsSession {
         room_id: String,
         epoch: u64,
     ) -> Result<Option<String>, String> {
-        self.with_room_client(&room_id, |client| client.quarantined_commit_reason(&room_id, epoch))
+        self.with_room_client(&room_id, |client| {
+            client.quarantined_commit_reason(&room_id, epoch)
+        })
     }
 
     pub fn send_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_room_client(&room_id, |client| client.send_text(&room_id, plaintext.as_str()))
+        self.with_room_client(&room_id, |client| {
+            client.send_text(&room_id, plaintext.as_str())
+        })
     }
 
     /// Sends text with a caller-stable operation ID for exact retry after restart.
@@ -716,7 +792,9 @@ impl MlsSession {
 
     /// Returns durable pending text/opaque/attachment bubbles for one room.
     pub fn pending_outbox_for_room_json(&self, room_id: String) -> Result<String, String> {
-        self.with_room_client(&room_id, |client| client.pending_outbox_for_room_json(&room_id))
+        self.with_room_client(&room_id, |client| {
+            client.pending_outbox_for_room_json(&room_id)
+        })
     }
 
     pub fn send_attachment(
@@ -753,19 +831,21 @@ impl MlsSession {
     }
 
     pub fn download_attachment(&self, file_id: String) -> Result<Vec<u8>, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
-        let personal = self.with_client(|client| {
-            match client.attachment_room_id(&file_id)? {
-                Some(_) => Ok(Some(client.download_attachment(&file_id)?)),
-                None => Ok(None),
-            }
+        let personal = self.with_client(|client| match client.attachment_room_id(&file_id)? {
+            Some(_) => Ok(Some(client.download_attachment(&file_id)?)),
+            None => Ok(None),
         })?;
         if let Some(plaintext) = personal {
             return Ok(Zeroizing::new(plaintext).to_vec());
         }
 
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             if client.attachment_room_id(&file_id)?.is_some() {
@@ -778,17 +858,23 @@ impl MlsSession {
 
     pub fn enqueue_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_room_client(&room_id, |client| client.enqueue_text(&room_id, plaintext.as_str()))
+        self.with_room_client(&room_id, |client| {
+            client.enqueue_text(&room_id, plaintext.as_str())
+        })
     }
 
     // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn sync(&self) -> Result<Vec<IncomingMessage>, String> {
         self.restore_catalogued_organization_clients()?;
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut items = self.with_client(|client| client.sync())?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             items.extend(client.sync()?);
@@ -807,10 +893,14 @@ impl MlsSession {
     #[frb(ignore)]
     pub fn pending_incoming(&self) -> Result<Vec<IncomingMessage>, String> {
         self.restore_catalogued_organization_clients()?;
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut items = self.with_client(|client| client.pending_incoming())?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             items.extend(client.pending_incoming()?);
@@ -825,18 +915,23 @@ impl MlsSession {
 
     /// Returns decrypted message history for a room from the SQLCipher inbox.
     pub fn messages_for_room_json(&self, room_id: String) -> Result<String, String> {
-        let items =
-            self.with_room_client(&room_id, |client| client.messages_for_room(&room_id).map(map_incoming))?;
+        let items = self.with_room_client(&room_id, |client| {
+            client.messages_for_room(&room_id).map(map_incoming)
+        })?;
         serde_json::to_string(&items).map_err(|error| error.to_string())
     }
 
     /// Returns room IDs persisted in the local SQLCipher-backed OpenMLS store.
     pub fn local_room_ids(&self) -> Result<Vec<String>, String> {
         self.restore_catalogued_organization_clients()?;
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut rooms = self.with_client(|client| Ok(client.local_room_ids()))?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             rooms.extend(client.local_room_ids());
@@ -848,10 +943,14 @@ impl MlsSession {
 
     /// Marks inbox entries acknowledged after the app confirms durable acceptance; history remains available.
     pub fn acknowledge_incoming(&self, event_ids: Vec<String>) -> Result<(), String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         self.with_client(|client| client.acknowledge_incoming(&event_ids))?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
             client.acknowledge_incoming(&event_ids)?;
@@ -860,26 +959,36 @@ impl MlsSession {
     }
 
     pub fn outbox_len(&self) -> Result<u64, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut total = self.with_client(|client| client.outbox_len())?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
-            total = total.checked_add(client.outbox_len()?)
+            total = total
+                .checked_add(client.outbox_len()?)
                 .ok_or_else(|| "combined MLS outbox length overflow".to_string())?;
         }
         Ok(total)
     }
 
     pub fn flush_outbox(&self) -> Result<usize, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut total = self.with_client(Client::flush_outbox)?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
-            total = total.checked_add(client.flush_outbox()?)
+            total = total
+                .checked_add(client.flush_outbox()?)
                 .ok_or_else(|| "combined MLS flush count overflow".to_string())?;
         }
         Ok(total)
@@ -908,7 +1017,9 @@ impl MlsSession {
     pub fn stage_pending_organization_purges(&self) -> Result<Vec<String>, String> {
         // Serialize the durable deny-marker transition with every organization
         // client open and room operation. Once recorded, drop all org clients.
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let directory = Path::new(&self.database_path)
             .parent()
@@ -952,7 +1063,8 @@ impl MlsSession {
             }
             Ok(staged)
         })?;
-        self.organization_clients.lock()
+        self.organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?
             .clear();
         Ok(staged)
@@ -997,11 +1109,7 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        let control = open_control_store(
-            self.user_id.clone(),
-            self.device_id.clone(),
-            directory,
-        )?;
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
         let pending_json = control.pending_organization_purges_json()?;
         let pending: Value = serde_json::from_str(&pending_json)
             .map_err(|error| format!("decode durable organization purge queue: {error}"))?;
@@ -1014,9 +1122,7 @@ impl MlsSession {
             let operation = operations
                 .iter()
                 .find(|operation| {
-                    operation
-                        .get("operationId")
-                        .and_then(Value::as_str)
+                    operation.get("operationId").and_then(Value::as_str)
                         == Some(operation_id.as_str())
                 })
                 .ok_or_else(|| {
@@ -1037,11 +1143,7 @@ impl MlsSession {
                 .get("roomIds")
                 .and_then(Value::as_array)
                 .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
-            if operation
-                .get("state")
-                .and_then(Value::as_str)
-                != Some("awaiting_device_purge")
-            {
+            if operation.get("state").and_then(Value::as_str) != Some("awaiting_device_purge") {
                 return Err("local organization purge is not awaiting device cleanup".to_string());
             }
             let mut unique_rooms = HashSet::new();
@@ -1091,7 +1193,7 @@ impl MlsSession {
                 }
                 if self.keys.has_database_key(&key_alias)? {
                     return Err(
-                        "organization SQLCipher protected key remains after purge".to_string(),
+                        "organization SQLCipher protected key remains after purge".to_string()
                     );
                 }
             }
@@ -1136,13 +1238,18 @@ impl MlsSession {
     }
 
     pub fn remove_revoked_devices(&self) -> Result<usize, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut total = self.with_client(Client::remove_revoked_devices)?;
-        let mut clients = self.organization_clients.lock()
+        let mut clients = self
+            .organization_clients
+            .lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
-            total = total.checked_add(client.remove_revoked_devices()?)
+            total = total
+                .checked_add(client.remove_revoked_devices()?)
                 .ok_or_else(|| "combined revoked-device removal count overflow".to_string())?;
         }
         Ok(total)
@@ -1292,8 +1399,10 @@ impl MlsSession {
             }
         };
         reservation.take();
-        self.cross_process_lock.lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+        self.cross_process_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
         result
     }
 }
@@ -1446,7 +1555,8 @@ pub fn resume_session(
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
         let database_directory = normalized_database_directory(&database_directory, false)?;
-        let cross_process_lock = CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
         let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
@@ -1594,7 +1704,8 @@ mod tests {
             &directory,
             "user/device-lock-test",
             std::time::Duration::from_millis(20),
-        ).is_err());
+        )
+        .is_err());
         drop(first);
         let second = CrossProcessLifecycleLock::acquire_with_timeout(
             &directory,

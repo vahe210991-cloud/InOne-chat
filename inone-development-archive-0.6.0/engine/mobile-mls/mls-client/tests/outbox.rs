@@ -1,5 +1,6 @@
 // Очередь без связи, повторы при сбоях сети и отправка с идентификатором клиента.
 // Прокси между клиентом и сервером можно выключить: тогда связи нет.
+use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -7,7 +8,6 @@ use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use sha2::{Digest, Sha256};
 
 use mls_client::{connect, is_retryable, Incoming, KeyStore, MemoryKeyStore};
 
@@ -601,7 +601,10 @@ struct FixedCrashKeyStore;
 impl FixedCrashKeyStore {
     fn identity_path(identity: &str) -> std::path::PathBuf {
         let digest = Sha256::digest(identity.as_bytes());
-        let suffix = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let suffix = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
         std::env::temp_dir().join(format!("inone-test-device-identity-{suffix}.json"))
     }
 }
@@ -632,7 +635,11 @@ impl KeyStore for FixedCrashKeyStore {
         }
     }
 
-    fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+    fn save_device_signing_identity(
+        &self,
+        identity: &str,
+        serialized: &[u8],
+    ) -> Result<(), String> {
         let path = Self::identity_path(identity);
         match std::fs::read(&path) {
             Ok(existing) if existing == serialized => Ok(()),

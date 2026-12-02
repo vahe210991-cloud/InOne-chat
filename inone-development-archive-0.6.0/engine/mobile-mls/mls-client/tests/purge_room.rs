@@ -67,7 +67,6 @@ fn purge_room_removes_openmls_group_and_room_scoped_content_across_restart() {
     assert_eq!(pending_outbox_len(&reopened, ROOM), 0);
 }
 
-
 #[test]
 fn legacy_room_purge_removes_only_room_owned_rows_and_survives_restart() {
     let engine = start_engine();

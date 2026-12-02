@@ -163,7 +163,9 @@ impl OrganizationStorageGrant {
 
 fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStorageScope, String> {
     if response.get("roomId").and_then(Value::as_str) != Some(room_id) {
-        return Err("server room storage scope response does not match the requested room".to_string());
+        return Err(
+            "server room storage scope response does not match the requested room".to_string(),
+        );
     }
     let scope = response
         .get("scope")
@@ -181,8 +183,12 @@ fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStora
                         && !value.chars().any(char::is_control)
                         && *value != "org-default"
                 })
-                .ok_or_else(|| "server returned an invalid organization storage scope".to_string())?;
-            Ok(RoomStorageScope::Organization { org_id: org_id.to_string() })
+                .ok_or_else(|| {
+                    "server returned an invalid organization storage scope".to_string()
+                })?;
+            Ok(RoomStorageScope::Organization {
+                org_id: org_id.to_string(),
+            })
         }
         _ => Err("server returned an unsupported room storage scope".to_string()),
     }
@@ -650,10 +656,7 @@ pub trait KeyStore: Send + Sync {
     fn delete_database_key(&self, scope: &str) -> Result<(), String>;
 
     /// Loads the account/device-scoped serialized OpenMLS signing identity.
-    fn load_device_signing_identity(
-        &self,
-        _identity: &str,
-    ) -> Result<Option<Vec<u8>>, String> {
+    fn load_device_signing_identity(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> {
         Ok(None)
     }
 
@@ -778,9 +781,18 @@ impl KeyStore for MemoryKeyStore {
         Ok(())
     }
     fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
-        Ok(self.device_identities.lock().map_err(text)?.get(identity).cloned())
+        Ok(self
+            .device_identities
+            .lock()
+            .map_err(text)?
+            .get(identity)
+            .cloned())
     }
-    fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+    fn save_device_signing_identity(
+        &self,
+        identity: &str,
+        serialized: &[u8],
+    ) -> Result<(), String> {
         if serialized.is_empty() || serialized.len() > 4096 {
             return Err("serialized MLS device identity has an invalid size".to_string());
         }
@@ -797,7 +809,7 @@ impl KeyStore for MemoryKeyStore {
             }
         }
     }
- 
+
     fn load_account_session_tokens(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
         Ok(self
             .account_sessions
@@ -807,18 +819,12 @@ impl KeyStore for MemoryKeyStore {
             .cloned())
     }
 
-    fn save_account_session_tokens(
-        &self,
-        identity: &str,
-        serialized: &[u8],
-    ) -> Result<(), String> {
+    fn save_account_session_tokens(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
         if serialized.is_empty() || serialized.len() > 16 * 1024 {
             return Err("serialized account session has an invalid size".to_string());
         }
         let mut sessions = self.account_sessions.lock().map_err(text)?;
-        if let Some(mut previous) =
-            sessions.insert(identity.to_string(), serialized.to_vec())
-        {
+        if let Some(mut previous) = sessions.insert(identity.to_string(), serialized.to_vec()) {
             previous.zeroize();
         }
         Ok(())
@@ -1267,9 +1273,7 @@ fn shared_account_session_tokens(
     initial: SessionTokens,
     store: &dyn KeyStore,
 ) -> Result<Arc<Mutex<SessionTokens>>, String> {
-    if identity.trim().is_empty()
-        || identity.len() > 512
-        || identity.chars().any(char::is_control)
+    if identity.trim().is_empty() || identity.len() > 512 || identity.chars().any(char::is_control)
     {
         return Err("invalid account/device session identity".to_string());
     }
@@ -1417,7 +1421,9 @@ pub fn open_organization_client(
         || database_path.file_name().and_then(|name| name.to_str())
             != Some(expected_filename.as_str())
     {
-        return Err("organization database path must use its opaque storage ID filename".to_string());
+        return Err(
+            "organization database path must use its opaque storage ID filename".to_string(),
+        );
     }
 
     let identity = format!("{user_id}/{device_id}");
@@ -1682,8 +1688,12 @@ fn build_client(
         .map_err(text)?;
     let legacy_signer = match stored_public.as_deref() {
         Some(public) => Some(
-            SignatureKeyPair::read(provider.storage(), public, CIPHERSUITE.signature_algorithm())
-                .ok_or("legacy device signing key is missing from the existing MLS database")?,
+            SignatureKeyPair::read(
+                provider.storage(),
+                public,
+                CIPHERSUITE.signature_algorithm(),
+            )
+            .ok_or("legacy device signing key is missing from the existing MLS database")?,
         ),
         None => None,
     };
@@ -1698,8 +1708,7 @@ fn build_client(
                 .map_err(|_| "protected MLS device identity is malformed".to_string())?;
             if signer.signature_scheme() != CIPHERSUITE.signature_algorithm() {
                 return Err(
-                    "protected MLS device identity uses an unexpected signature scheme"
-                        .to_string(),
+                    "protected MLS device identity uses an unexpected signature scheme".to_string(),
                 );
             }
             if stored_public
@@ -2119,33 +2128,42 @@ impl Client {
             "client_invite_intents",
         ];
         for table in required {
-            let exists: bool = self.meta.query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
-                [table],
-                |row| row.get(0),
-            ).map_err(|error| format!("verify organization client schema table {table}: {error}"))?;
+            let exists: bool = self
+                .meta
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                    [table],
+                    |row| row.get(0),
+                )
+                .map_err(|error| {
+                    format!("verify organization client schema table {table}: {error}")
+                })?;
             if !exists {
-                return Err(format!("organization client schema is incomplete: missing {table}"));
+                return Err(format!(
+                    "organization client schema is incomplete: missing {table}"
+                ));
             }
         }
-        self.meta.query_row("PRAGMA quick_check(1)", [], |row| {
-            let result: String = row.get(0)?;
-            Ok(result)
-        }).map_err(|error| format!("verify organization SQLCipher database integrity: {error}"))
-        .and_then(|result| {
-            if result == "ok" { Ok(()) } else {
-                Err("organization SQLCipher database integrity check failed".to_string())
-            }
-        })
+        self.meta
+            .query_row("PRAGMA quick_check(1)", [], |row| {
+                let result: String = row.get(0)?;
+                Ok(result)
+            })
+            .map_err(|error| format!("verify organization SQLCipher database integrity: {error}"))
+            .and_then(|result| {
+                if result == "ok" {
+                    Ok(())
+                } else {
+                    Err("organization SQLCipher database integrity check failed".to_string())
+                }
+            })
     }
 
     /// Deletes only records explicitly owned by one room. Global provider
     /// records are never guessed or deleted. Unsupported virtual-client state
     /// blocks the purge until its epoch ownership can be proven.
     pub fn purge_room_state(&mut self, room_id: &str) -> Result<usize, String> {
-        if room_id.trim().is_empty()
-            || room_id.len() > 255
-            || room_id.chars().any(char::is_control)
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
         {
             return Err("invalid room ID for MLS purge".to_string());
         }
@@ -2315,22 +2333,23 @@ impl Client {
             })
             .map_err(|error| format!("checkpoint MLS database after room purge: {error}"))?;
         if busy != 0 {
-            return Err("MLS WAL checkpoint is busy; room purge cannot be acknowledged".to_string());
+            return Err(
+                "MLS WAL checkpoint is busy; room purge cannot be acknowledged".to_string(),
+            );
         }
         if self.has_local_room_state(room_id)? {
-            return Err("room-owned MLS rows remain after purge; refusing acknowledgement".to_string());
+            return Err(
+                "room-owned MLS rows remain after purge; refusing acknowledgement".to_string(),
+            );
         }
         Ok(deleted_rows)
     }
-
 
     /// Detects any persisted legacy state owned by a room. GroupId is
     /// derived from room_id bytes in this client; any matching provider/client
     /// row blocks first-time provisioning until migration has moved that state.
     pub fn has_local_room_state(&self, room_id: &str) -> Result<bool, String> {
-        if room_id.trim().is_empty()
-            || room_id.len() > 255
-            || room_id.chars().any(char::is_control)
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
         {
             return Err("invalid room ID for legacy MLS state check".to_string());
         }
@@ -2512,8 +2531,8 @@ impl Client {
                     })
                     .map_err(|error| format!("query group ownership for {name}: {error}"))?;
                 for row in rows {
-                    let (group_id, row_count) = row
-                        .map_err(|error| format!("read group ownership for {name}: {error}"))?;
+                    let (group_id, row_count) =
+                        row.map_err(|error| format!("read group ownership for {name}: {error}"))?;
                     let room_id = String::from_utf8(group_id.clone()).ok();
                     let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
                     let group_id_hex = group_id
@@ -2539,8 +2558,8 @@ impl Client {
                     })
                     .map_err(|error| format!("query room ownership for {name}: {error}"))?;
                 for row in rows {
-                    let (room_id, row_count) = row
-                        .map_err(|error| format!("read room ownership for {name}: {error}"))?;
+                    let (room_id, row_count) =
+                        row.map_err(|error| format!("read room ownership for {name}: {error}"))?;
                     let known_room = rooms.contains(&room_id);
                     ownership.push(json!({
                         "table": name.clone(),
@@ -2554,9 +2573,7 @@ impl Client {
                     .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
                         row.get(0)
                     })
-                    .map_err(|error| {
-                        format!("count unclassified MLS rows in {name}: {error}")
-                    })?;
+                    .map_err(|error| format!("count unclassified MLS rows in {name}: {error}"))?;
                 if row_count > 0 {
                     ownership.push(json!({
                         "table": name.clone(),
@@ -2590,9 +2607,7 @@ impl Client {
             path,
             body.clone(),
         ) {
-            Err(error)
-                if classify_api_failure(&error).code.as_deref() == Some("token_expired") =>
-            {
+            Err(error) if classify_api_failure(&error).code.as_deref() == Some("token_expired") => {
                 self.renew_after_rejection(Some(attempted_token.as_str()))?;
                 self.call_once(method, path, body)
             }
@@ -2714,9 +2729,10 @@ impl Client {
         if rejected_access_token.is_some_and(|rejected| tokens.0 != rejected) {
             return Ok(());
         }
-        if let (Some(store), Some(identity)) =
-            (self.session_store.as_ref(), self.session_identity.as_deref())
-        {
+        if let (Some(store), Some(identity)) = (
+            self.session_store.as_ref(),
+            self.session_identity.as_deref(),
+        ) {
             if let Some(serialized) = store.load_account_session_tokens(identity)? {
                 let serialized = Zeroizing::new(serialized);
                 let latest = deserialize_session_tokens(serialized.as_slice())?;
@@ -2753,9 +2769,10 @@ impl Client {
         let next_pair = next_pair?;
         // The protected account/device store is canonical and shared by every organization
         // client. Persist there before updating the in-memory coordinator or DB cache.
-        if let (Some(store), Some(identity)) =
-            (self.session_store.as_ref(), self.session_identity.as_deref())
-        {
+        if let (Some(store), Some(identity)) = (
+            self.session_store.as_ref(),
+            self.session_identity.as_deref(),
+        ) {
             let serialized = serialize_session_tokens(&next_pair)?;
             store.save_account_session_tokens(identity, serialized.as_slice())?;
             // Protected storage is authoritative. Keep the live coordinator on the
@@ -2812,9 +2829,9 @@ impl Client {
         let local_result = match (database_result, protected_result) {
             (Ok(()), Ok(())) => Ok(()),
             (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-            (Err(database), Err(protected)) => {
-                Err(format!("{database}; protected session cleanup: {protected}"))
-            }
+            (Err(database), Err(protected)) => Err(format!(
+                "{database}; protected session cleanup: {protected}"
+            )),
         };
         let empty = SessionTokens(String::new(), String::new());
         match self.tokens.lock() {
@@ -4714,11 +4731,14 @@ impl Client {
         if file_id.trim().is_empty() || file_id.len() > 128 {
             return Err("invalid attachment fileId".to_string());
         }
-        self.meta.query_row(
-            "SELECT room_id FROM client_attachments WHERE file_id = ?1",
-            [file_id],
-            |row| row.get(0),
-        ).optional().map_err(text)
+        self.meta
+            .query_row(
+                "SELECT room_id FROM client_attachments WHERE file_id = ?1",
+                [file_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)
     }
 
     /// Fetches the encrypted object only for the active authenticated device, then verifies and decrypts locally.
@@ -6736,28 +6756,52 @@ impl Client {
     /// The existing server room directory applies membership, organization and purge gates.
     pub fn organization_room_inventory_json(&self) -> Result<String, String> {
         let response = self.call("GET", "/rooms/mine", None)?;
-        let rooms = response.get("rooms").and_then(Value::as_array)
-            .ok_or_else(|| "authenticated room directory response has no rooms array".to_string())?;
+        let rooms = response
+            .get("rooms")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                "authenticated room directory response has no rooms array".to_string()
+            })?;
         if rooms.len() > 10_000 {
-            return Err("authenticated room directory exceeds the organization inventory limit".to_string());
+            return Err(
+                "authenticated room directory exceeds the organization inventory limit".to_string(),
+            );
         }
         let mut inventory = Vec::new();
         let mut seen = HashSet::new();
         for room in rooms {
-            let room_id = room.get("roomId").and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
-                .ok_or_else(|| "authenticated room directory contains an invalid room ID".to_string())?;
+            let room_id = room
+                .get("roomId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 255
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| {
+                    "authenticated room directory contains an invalid room ID".to_string()
+                })?;
             match room.get("orgId") {
                 None | Some(Value::Null) => continue,
                 Some(Value::String(org_id)) if org_id == "org-default" => continue,
-                Some(Value::String(org_id)) if !org_id.trim().is_empty()
-                    && org_id.len() <= 256 && !org_id.chars().any(char::is_control) => {
+                Some(Value::String(org_id))
+                    if !org_id.trim().is_empty()
+                        && org_id.len() <= 256
+                        && !org_id.chars().any(char::is_control) =>
+                {
                     if !seen.insert(room_id.to_string()) {
-                        return Err("authenticated room directory contains duplicate room IDs".to_string());
+                        return Err(
+                            "authenticated room directory contains duplicate room IDs".to_string()
+                        );
                     }
                     inventory.push(json!({ "roomId": room_id, "orgId": org_id }));
                 }
-                _ => return Err("authenticated room directory contains an invalid organization ID".to_string()),
+                _ => {
+                    return Err(
+                        "authenticated room directory contains an invalid organization ID"
+                            .to_string(),
+                    )
+                }
             }
         }
         serde_json::to_string(&inventory).map_err(text)
@@ -6766,16 +6810,11 @@ impl Client {
     /// Resolves the room's storage partition from the authenticated server record.
     /// Caller-supplied organization IDs are never accepted as routing authority.
     pub fn room_storage_scope(&self, room_id: &str) -> Result<RoomStorageScope, String> {
-        if room_id.trim().is_empty()
-            || room_id.len() > 255
-            || room_id.chars().any(char::is_control)
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
         {
             return Err("invalid room ID for storage-scope resolution".to_string());
         }
-        let path = format!(
-            "/mls/groups/{}/storage-scope",
-            urlencoding::encode(room_id)
-        );
+        let path = format!("/mls/groups/{}/storage-scope", urlencoding::encode(room_id));
         let response = self.call("GET", &path, None)?;
         parse_room_storage_scope(room_id, &response)
     }
@@ -6959,39 +6998,65 @@ mod room_storage_scope_tests {
     #[test]
     fn accepts_only_server_bound_personal_and_organization_scopes() {
         assert_eq!(
-            parse_room_storage_scope("!personal:inone.test", &json!({
-                "roomId": "!personal:inone.test",
-                "scope": { "type": "personal" }
-            })).unwrap(),
+            parse_room_storage_scope(
+                "!personal:inone.test",
+                &json!({
+                    "roomId": "!personal:inone.test",
+                    "scope": { "type": "personal" }
+                })
+            )
+            .unwrap(),
             RoomStorageScope::Personal
         );
         assert_eq!(
-            parse_room_storage_scope("!org:inone.test", &json!({
-                "roomId": "!org:inone.test",
-                "scope": { "type": "organization", "orgId": "org-opaque-1" }
-            })).unwrap(),
-            RoomStorageScope::Organization { org_id: "org-opaque-1".to_string() }
+            parse_room_storage_scope(
+                "!org:inone.test",
+                &json!({
+                    "roomId": "!org:inone.test",
+                    "scope": { "type": "organization", "orgId": "org-opaque-1" }
+                })
+            )
+            .unwrap(),
+            RoomStorageScope::Organization {
+                org_id: "org-opaque-1".to_string()
+            }
         );
     }
 
     #[test]
     fn rejects_mismatched_room_untrusted_org_default_and_malformed_scope() {
-        assert!(parse_room_storage_scope("!expected:inone.test", &json!({
-            "roomId": "!attacker:inone.test",
-            "scope": { "type": "organization", "orgId": "org-1" }
-        })).is_err());
-        assert!(parse_room_storage_scope("!room:inone.test", &json!({
-            "roomId": "!room:inone.test",
-            "scope": { "type": "organization", "orgId": "org-default" }
-        })).is_err());
-        assert!(parse_room_storage_scope("!room:inone.test", &json!({
-            "roomId": "!room:inone.test",
-            "scope": { "type": "organization", "orgId": " " }
-        })).is_err());
-        assert!(parse_room_storage_scope("!room:inone.test", &json!({
-            "roomId": "!room:inone.test",
-            "scope": { "type": "unknown" }
-        })).is_err());
+        assert!(parse_room_storage_scope(
+            "!expected:inone.test",
+            &json!({
+                "roomId": "!attacker:inone.test",
+                "scope": { "type": "organization", "orgId": "org-1" }
+            })
+        )
+        .is_err());
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "organization", "orgId": "org-default" }
+            })
+        )
+        .is_err());
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "organization", "orgId": " " }
+            })
+        )
+        .is_err());
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "unknown" }
+            })
+        )
+        .is_err());
     }
 }
 
@@ -7007,8 +7072,13 @@ mod organization_key_store_tests {
         let first_key = keys.organization_database_key(&first, false).unwrap();
         let second_key = keys.organization_database_key(&second, false).unwrap();
         assert_ne!(first_key, second_key);
-        assert_eq!(keys.organization_database_key(&first, true).unwrap(), first_key);
-        assert!(keys.organization_database_key(&"c".repeat(64), true).is_err());
+        assert_eq!(
+            keys.organization_database_key(&first, true).unwrap(),
+            first_key
+        );
+        assert!(keys
+            .organization_database_key(&"c".repeat(64), true)
+            .is_err());
         assert!(keys.organization_database_key("org-raw-id", false).is_err());
     }
 
@@ -7020,12 +7090,18 @@ mod organization_key_store_tests {
         let root = std::env::temp_dir().join(format!(
             "inone-org-key-delete-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::write(&root, b"encrypted-db-placeholder").unwrap();
-        assert!(keys.delete_organization_database_key(&storage_id, root.to_str().unwrap()).is_err());
+        assert!(keys
+            .delete_organization_database_key(&storage_id, root.to_str().unwrap())
+            .is_err());
         std::fs::remove_file(&root).unwrap();
-        keys.delete_organization_database_key(&storage_id, root.to_str().unwrap()).unwrap();
+        keys.delete_organization_database_key(&storage_id, root.to_str().unwrap())
+            .unwrap();
         assert!(keys.organization_database_key(&storage_id, true).is_err());
         let _ = key;
     }
@@ -7181,12 +7257,7 @@ mod session_persistence_tests {
 
         // Simulate an installation that still has the legacy SQLCipher signer
         // but has not yet completed protected-store adoption.
-        if let Some(mut old) = keys
-            .device_identities
-            .lock()
-            .unwrap()
-            .remove(identity)
-        {
+        if let Some(mut old) = keys.device_identities.lock().unwrap().remove(identity) {
             old.zeroize();
         }
 
@@ -7204,7 +7275,10 @@ mod session_persistence_tests {
         )
         .expect("adopt exact legacy signer");
         assert_eq!(resumed.signer.public(), original_public.as_slice());
-        assert!(keys.load_device_signing_identity(identity).unwrap().is_some());
+        assert!(keys
+            .load_device_signing_identity(identity)
+            .unwrap()
+            .is_some());
         drop(resumed);
         remove_db(&database);
     }
@@ -7520,7 +7594,6 @@ mod security_policy_tests {
     }
 }
 
-
 #[cfg(test)]
 mod account_session_coordinator_tests {
     use super::{
@@ -7541,10 +7614,7 @@ mod account_session_coordinator_tests {
         )
         .expect("create account session coordinator");
 
-        let rotated = SessionTokens(
-            "access-rotated".to_string(),
-            "refresh-rotated".to_string(),
-        );
+        let rotated = SessionTokens("access-rotated".to_string(), "refresh-rotated".to_string());
         let serialized = serialize_session_tokens(&rotated).expect("serialize rotated tokens");
         store
             .save_account_session_tokens(identity, serialized.as_slice())

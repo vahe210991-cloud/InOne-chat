@@ -236,13 +236,18 @@ impl PlatformKeyStore {
                 if matches {
                     Ok(())
                 } else {
-                    Err("protected MLS device identity already exists with different key material".to_string())
+                    Err(
+                        "protected MLS device identity already exists with different key material"
+                            .to_string(),
+                    )
                 }
             }
             Err(KeyringError::NoEntry) => entry
                 .set_secret(serialized_key_pair)
                 .map_err(|error| format!("persist protected MLS device identity: {error}")),
-            Err(error) => Err(format!("read protected MLS device identity before save: {error}")),
+            Err(error) => Err(format!(
+                "read protected MLS device identity before save: {error}"
+            )),
         }
     }
 
@@ -531,7 +536,11 @@ impl KeyStore for PlatformKeyStore {
         PlatformKeyStore::load_device_signing_identity(self, identity)
     }
 
-    fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+    fn save_device_signing_identity(
+        &self,
+        identity: &str,
+        serialized: &[u8],
+    ) -> Result<(), String> {
         PlatformKeyStore::save_device_signing_identity(self, identity, serialized)
     }
 
@@ -602,7 +611,6 @@ mod organization_scope_tests {
         assert!(super::organization_storage_key_scope(&"g".repeat(64)).is_err());
     }
 
-
     #[test]
     fn device_signing_identity_alias_is_opaque_and_account_device_scoped() {
         let identity = "@alice:inone.test/device-secret-123";
@@ -610,7 +618,10 @@ mod organization_scope_tests {
         assert!(alias.starts_with("mls-device-identity-v1-"));
         assert!(!alias.contains("alice"));
         assert!(!alias.contains("device-secret-123"));
-        assert_eq!(alias, super::device_signing_identity_scope(identity).unwrap());
+        assert_eq!(
+            alias,
+            super::device_signing_identity_scope(identity).unwrap()
+        );
         assert_ne!(
             alias,
             super::device_signing_identity_scope("@alice:inone.test/device-secret-124").unwrap()

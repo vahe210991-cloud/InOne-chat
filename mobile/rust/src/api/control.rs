@@ -198,7 +198,8 @@ fn open_control_database(
             )
             .map_err(|error| format!("read account control schema version: {error}"))?;
         if version == "1" {
-            let transaction = connection.unchecked_transaction()
+            let transaction = connection
+                .unchecked_transaction()
                 .map_err(|error| format!("begin account control schema migration: {error}"))?;
             transaction.execute_batch(
                 "CREATE TABLE organization_database_catalog (
@@ -215,14 +216,21 @@ fn open_control_database(
                  CREATE INDEX organization_migration_journal_org ON organization_migration_journal(org_id, updated_at);
                  UPDATE control_meta SET value = '2' WHERE key = 'schema_version';"
             ).map_err(|error| format!("migrate account control schema to v2: {error}"))?;
-            transaction.commit().map_err(|error| format!("commit account control schema migration to v2: {error}"))?;
+            transaction.commit().map_err(|error| {
+                format!("commit account control schema migration to v2: {error}")
+            })?;
         }
-        let current_version: String = connection.query_row(
-            "SELECT value FROM control_meta WHERE key = 'schema_version'", [], |row| row.get(0)
-        ).map_err(|error| format!("read migrated account control schema version: {error}"))?;
+        let current_version: String = connection
+            .query_row(
+                "SELECT value FROM control_meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("read migrated account control schema version: {error}"))?;
         if current_version == "2" {
-            let transaction = connection.unchecked_transaction()
-                .map_err(|error| format!("begin account control schema migration to v3: {error}"))?;
+            let transaction = connection.unchecked_transaction().map_err(|error| {
+                format!("begin account control schema migration to v3: {error}")
+            })?;
             transaction.execute_batch(
                 "CREATE TABLE organization_room_catalog (
                    room_id TEXT PRIMARY KEY,
@@ -234,14 +242,21 @@ fn open_control_database(
                  CREATE INDEX organization_room_catalog_storage ON organization_room_catalog(storage_id, room_id);
                  UPDATE control_meta SET value = '3' WHERE key = 'schema_version';"
             ).map_err(|error| format!("migrate account control schema to v3: {error}"))?;
-            transaction.commit().map_err(|error| format!("commit account control schema migration to v3: {error}"))?;
+            transaction.commit().map_err(|error| {
+                format!("commit account control schema migration to v3: {error}")
+            })?;
         }
-        let current_version: String = connection.query_row(
-            "SELECT value FROM control_meta WHERE key = 'schema_version'", [], |row| row.get(0)
-        ).map_err(|error| format!("read account control schema version: {error}"))?;
+        let current_version: String = connection
+            .query_row(
+                "SELECT value FROM control_meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("read account control schema version: {error}"))?;
         if current_version == "3" {
-            let transaction = connection.unchecked_transaction()
-                .map_err(|error| format!("begin account control schema migration to v4: {error}"))?;
+            let transaction = connection.unchecked_transaction().map_err(|error| {
+                format!("begin account control schema migration to v4: {error}")
+            })?;
             transaction.execute_batch(
                 "CREATE TABLE organization_room_discovery (
                    room_id TEXT PRIMARY KEY,
@@ -251,7 +266,9 @@ fn open_control_database(
                  CREATE INDEX organization_room_discovery_org ON organization_room_discovery(org_id, discovered_at);
                  UPDATE control_meta SET value = '4' WHERE key = 'schema_version';"
             ).map_err(|error| format!("migrate account control schema to v4: {error}"))?;
-            transaction.commit().map_err(|error| format!("commit account control schema migration to v4: {error}"))?;
+            transaction.commit().map_err(|error| {
+                format!("commit account control schema migration to v4: {error}")
+            })?;
         } else if current_version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
@@ -753,44 +770,81 @@ impl ControlStore {
     /// Records organization rooms returned by the authenticated server room directory.
     /// Discovery rows are hints only and never authorize opening a local database.
     #[frb(ignore)]
-    pub fn record_organization_room_discovery_json(&self, inventory_json: String) -> Result<(), String> {
+    pub fn record_organization_room_discovery_json(
+        &self,
+        inventory_json: String,
+    ) -> Result<(), String> {
         if inventory_json.len() > 2_097_152 {
             return Err("organization room inventory exceeds the size limit".to_string());
         }
         let value: Value = serde_json::from_str(&inventory_json)
             .map_err(|_| "organization room inventory is invalid JSON".to_string())?;
-        let rooms = value.as_array()
+        let rooms = value
+            .as_array()
             .ok_or_else(|| "organization room inventory must be an array".to_string())?;
-        if rooms.len() > 10_000 { return Err("organization room inventory is too large".to_string()); }
+        if rooms.len() > 10_000 {
+            return Err("organization room inventory is too large".to_string());
+        }
         let mut parsed = Vec::with_capacity(rooms.len());
         let mut seen = HashSet::new();
         for room in rooms {
-            let room_id = room.get("roomId").and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
-                .ok_or_else(|| "organization room inventory contains an invalid room ID".to_string())?;
-            let org_id = room.get("orgId").and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty() && value.len() <= 256 && !value.chars().any(char::is_control))
-                .ok_or_else(|| "organization room inventory contains an invalid organization ID".to_string())?;
+            let room_id = room
+                .get("roomId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 255
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| {
+                    "organization room inventory contains an invalid room ID".to_string()
+                })?;
+            let org_id = room
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 256
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| {
+                    "organization room inventory contains an invalid organization ID".to_string()
+                })?;
             if !seen.insert(room_id.to_string()) {
                 return Err("organization room inventory contains duplicate room IDs".to_string());
             }
             parsed.push((room_id.to_string(), org_id.to_string()));
         }
-        let mut database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
-        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("begin organization room discovery update: {error}"))?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
-        transaction.execute("DELETE FROM organization_room_discovery", [])
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        transaction
+            .execute("DELETE FROM organization_room_discovery", [])
             .map_err(|error| format!("replace organization room discovery snapshot: {error}"))?;
         for (room_id, org_id) in parsed {
-            let existing: Option<String> = transaction.query_row(
-                "SELECT org_id FROM organization_room_catalog WHERE room_id = ?1",
-                [&room_id], |row| row.get(0)
-            ).optional().map_err(|error| format!("check ready room binding during discovery: {error}"))?;
+            let existing: Option<String> = transaction
+                .query_row(
+                    "SELECT org_id FROM organization_room_catalog WHERE room_id = ?1",
+                    [&room_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("check ready room binding during discovery: {error}"))?;
             if let Some(bound_org) = existing {
                 if bound_org != org_id {
-                    return Err("server room inventory conflicts with an existing local room binding".to_string());
+                    return Err(
+                        "server room inventory conflicts with an existing local room binding"
+                            .to_string(),
+                    );
                 }
             }
             transaction.execute(
@@ -800,76 +854,130 @@ impl ControlStore {
                 params![room_id, org_id, now]
             ).map_err(|error| format!("persist discovered organization room: {error}"))?;
         }
-        transaction.commit().map_err(|error| format!("commit organization room discovery: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit organization room discovery: {error}"))?;
         Ok(())
     }
 
     #[frb(ignore)]
     pub fn organization_room_discovery_json(&self) -> Result<String, String> {
-        let database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
+        let database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
         let mut statement = database.prepare(
             "SELECT room_id, org_id, discovered_at FROM organization_room_discovery ORDER BY org_id, room_id"
         ).map_err(|error| format!("prepare organization room discovery read: {error}"))?;
-        let rows = statement.query_map([], |row| Ok(json!({
-            "roomId": row.get::<_, String>(0)?, "orgId": row.get::<_, String>(1)?,
-            "discoveredAt": row.get::<_, i64>(2)?
-        }))).map_err(|error| format!("query organization room discovery: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(json!({
+                    "roomId": row.get::<_, String>(0)?, "orgId": row.get::<_, String>(1)?,
+                    "discoveredAt": row.get::<_, i64>(2)?
+                }))
+            })
+            .map_err(|error| format!("query organization room discovery: {error}"))?;
         let mut result = Vec::new();
-        for row in rows { result.push(row.map_err(|error| format!("decode discovered room: {error}"))?); }
-        serde_json::to_string(&result).map_err(|error| format!("serialize organization room discovery: {error}"))
+        for row in rows {
+            result.push(row.map_err(|error| format!("decode discovered room: {error}"))?);
+        }
+        serde_json::to_string(&result)
+            .map_err(|error| format!("serialize organization room discovery: {error}"))
     }
 
     /// Persist a room mapping only after server-authenticated scope and ready catalog binding.
     #[frb(ignore)]
-    pub fn record_organization_room_binding(&self, room_id: String, org_id: String, storage_id: String) -> Result<(), String> {
-        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
-            || org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control)
-            || storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    pub fn record_organization_room_binding(
+        &self,
+        room_id: String,
+        org_id: String,
+        storage_id: String,
+    ) -> Result<(), String> {
+        if room_id.trim().is_empty()
+            || room_id.len() > 255
+            || room_id.chars().any(char::is_control)
+            || org_id.trim().is_empty()
+            || org_id.len() > 256
+            || org_id.chars().any(char::is_control)
+            || storage_id.len() != 64
+            || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
             return Err("invalid organization room catalog binding".to_string());
         }
-        let mut database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
-        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("begin organization room catalog update: {error}"))?;
         let ready: bool = transaction.query_row(
             "SELECT EXISTS(SELECT 1 FROM organization_database_catalog WHERE org_id = ?1 AND storage_id = ?2 AND state = 'ready')
              AND NOT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
             params![org_id, storage_id], |row| row.get(0)
         ).map_err(|error| format!("verify ready organization catalog binding: {error}"))?;
-        if !ready { return Err("organization room cannot be catalogued without a ready, non-denied store".to_string()); }
-        let existing: Option<(String, String)> = transaction.query_row(
-            "SELECT org_id, storage_id FROM organization_room_catalog WHERE room_id = ?1",
-            [&room_id], |row| Ok((row.get(0)?, row.get(1)?))
-        ).optional().map_err(|error| format!("read existing organization room binding: {error}"))?;
+        if !ready {
+            return Err(
+                "organization room cannot be catalogued without a ready, non-denied store"
+                    .to_string(),
+            );
+        }
+        let existing: Option<(String, String)> = transaction
+            .query_row(
+                "SELECT org_id, storage_id FROM organization_room_catalog WHERE room_id = ?1",
+                [&room_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| format!("read existing organization room binding: {error}"))?;
         if let Some((old_org, old_storage)) = existing {
             if old_org != org_id || old_storage != storage_id {
-                return Err("room already has a conflicting organization storage binding".to_string());
+                return Err(
+                    "room already has a conflicting organization storage binding".to_string(),
+                );
             }
         } else {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                .min(i64::MAX as u128) as i64;
             transaction.execute(
                 "INSERT INTO organization_room_catalog(room_id, org_id, storage_id, updated_at) VALUES (?1, ?2, ?3, ?4)",
                 params![room_id, org_id, storage_id, now]
             ).map_err(|error| format!("persist organization room binding: {error}"))?;
         }
-        transaction.commit().map_err(|error| format!("commit organization room binding: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit organization room binding: {error}"))?;
         Ok(())
     }
 
     /// Durable hints only; every row must be revalidated against the authenticated server on startup.
     #[frb(ignore)]
     pub fn organization_room_catalog_json(&self) -> Result<String, String> {
-        let database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
+        let database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
         let mut statement = database.prepare(
             "SELECT room_id, org_id, storage_id FROM organization_room_catalog ORDER BY storage_id, room_id"
         ).map_err(|error| format!("prepare organization room catalog read: {error}"))?;
-        let rows = statement.query_map([], |row| Ok(json!({
-            "roomId": row.get::<_, String>(0)?, "orgId": row.get::<_, String>(1)?,
-            "storageId": row.get::<_, String>(2)?
-        }))).map_err(|error| format!("query organization room catalog: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(json!({
+                    "roomId": row.get::<_, String>(0)?, "orgId": row.get::<_, String>(1)?,
+                    "storageId": row.get::<_, String>(2)?
+                }))
+            })
+            .map_err(|error| format!("query organization room catalog: {error}"))?;
         let mut bindings = Vec::new();
-        for row in rows { bindings.push(row.map_err(|error| format!("decode organization room binding: {error}"))?); }
-        serde_json::to_string(&bindings).map_err(|error| format!("serialize organization room catalog: {error}"))
+        for row in rows {
+            bindings
+                .push(row.map_err(|error| format!("decode organization room binding: {error}"))?);
+        }
+        serde_json::to_string(&bindings)
+            .map_err(|error| format!("serialize organization room catalog: {error}"))
     }
 
     /// Binds a server-authenticated room grant to a ready opaque storage ID.
@@ -894,7 +1002,9 @@ impl ControlStore {
         let root = control_path
             .parent()
             .and_then(Path::parent)
-            .ok_or_else(|| "control database is outside the app-private storage root".to_string())?;
+            .ok_or_else(|| {
+                "control database is outside the app-private storage root".to_string()
+            })?;
         let organization_directory = root.join("organizations");
         std::fs::create_dir_all(&organization_directory)
             .map_err(|error| format!("create organization database directory: {error}"))?;
@@ -925,16 +1035,22 @@ impl ControlStore {
         if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control) {
             return Err("invalid server organization scope".to_string());
         }
-        let database = self.database.lock()
+        let database = self
+            .database
+            .lock()
             .map_err(|error| format!("account control database lock: {error}"))?;
-        let row: Option<(String, String)> = database.query_row(
-            "SELECT storage_id, state FROM organization_database_catalog WHERE org_id = ?1
+        let row: Option<(String, String)> = database
+            .query_row(
+                "SELECT storage_id, state FROM organization_database_catalog WHERE org_id = ?1
              AND NOT EXISTS (SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
-            [&org_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        ).optional().map_err(|error| format!("read organization provisioning reservation: {error}"))?;
-        let (storage_id, state) = row
-            .ok_or_else(|| "organization provisioning reservation is missing or denied".to_string())?;
+                [&org_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| format!("read organization provisioning reservation: {error}"))?;
+        let (storage_id, state) = row.ok_or_else(|| {
+            "organization provisioning reservation is missing or denied".to_string()
+        })?;
         if state != "provisioning" {
             return Err("organization storage is not in the provisioning state".to_string());
         }
@@ -944,8 +1060,12 @@ impl ControlStore {
         drop(database);
 
         let control_path = Path::new(&self.database_path);
-        let root = control_path.parent().and_then(Path::parent)
-            .ok_or_else(|| "control database is outside the app-private storage root".to_string())?;
+        let root = control_path
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| {
+                "control database is outside the app-private storage root".to_string()
+            })?;
         let organization_directory = root.join("organizations");
         std::fs::create_dir_all(&organization_directory)
             .map_err(|error| format!("create organization database directory: {error}"))?;
@@ -959,7 +1079,9 @@ impl ControlStore {
         let database_path = canonical_directory.join(format!("org-{storage_id}.sqlcipher"));
         if let Ok(metadata) = std::fs::symlink_metadata(&database_path) {
             if !metadata.is_file() || metadata.file_type().is_symlink() {
-                return Err("provisioning database path must be a regular file, not a symlink".to_string());
+                return Err(
+                    "provisioning database path must be a regular file, not a symlink".to_string(),
+                );
             }
         }
         let bound = grant.bind_catalog_storage_id(&storage_id)?;
@@ -975,11 +1097,16 @@ impl ControlStore {
         destination_storage_id: String,
         checkpoint_json: String,
     ) -> Result<String, String> {
-        if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control)
-            || source_storage_id.trim().is_empty() || source_storage_id.len() > 256
+        if org_id.trim().is_empty()
+            || org_id.len() > 256
+            || org_id.chars().any(char::is_control)
+            || source_storage_id.trim().is_empty()
+            || source_storage_id.len() > 256
             || source_storage_id.chars().any(char::is_control)
             || destination_storage_id.len() != 64
-            || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !destination_storage_id
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
             || source_storage_id == destination_storage_id
             || checkpoint_json.len() > 65_536
         {
@@ -990,43 +1117,66 @@ impl ControlStore {
         if !checkpoint.is_object() {
             return Err("organization migration checkpoint must be a JSON object".to_string());
         }
-        let mut database = self.database.lock()
+        let mut database = self
+            .database
+            .lock()
             .map_err(|error| format!("account control database lock: {error}"))?;
-        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|error| format!("begin organization migration journal: {error}"))?;
-        let denied: bool = transaction.query_row(
-            "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
-            [&org_id], |row| row.get(0),
-        ).map_err(|error| format!("check migration purge barrier: {error}"))?;
-        if denied { return Err("organization migration is blocked by a purge barrier".to_string()); }
-        let destination_valid: bool = transaction.query_row(
-            "SELECT EXISTS(SELECT 1 FROM organization_database_catalog
-             WHERE org_id = ?1 AND storage_id = ?2 AND state = 'provisioning')",
-            params![org_id, destination_storage_id], |row| row.get(0),
-        ).map_err(|error| format!("verify migration destination reservation: {error}"))?;
-        if !destination_valid {
-            return Err("organization migration destination is not a provisioning reservation".to_string());
+        let denied: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check migration purge barrier: {error}"))?;
+        if denied {
+            return Err("organization migration is blocked by a purge barrier".to_string());
         }
-        let active: bool = transaction.query_row(
-            "SELECT EXISTS(SELECT 1 FROM organization_migration_journal
+        let destination_valid: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_database_catalog
+             WHERE org_id = ?1 AND storage_id = ?2 AND state = 'provisioning')",
+                params![org_id, destination_storage_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("verify migration destination reservation: {error}"))?;
+        if !destination_valid {
+            return Err(
+                "organization migration destination is not a provisioning reservation".to_string(),
+            );
+        }
+        let active: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_migration_journal
              WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying'))",
-            [&org_id], |row| row.get(0),
-        ).map_err(|error| format!("check active organization migration: {error}"))?;
-        if active { return Err("an organization migration is already active".to_string()); }
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check active organization migration: {error}"))?;
+        if active {
+            return Err("an organization migration is already active".to_string());
+        }
         let mut random_id = [0u8; 16];
         getrandom::fill(&mut random_id)
             .map_err(|error| format!("generate migration operation ID: {error}"))?;
         let migration_id = hex(&random_id);
         random_id.zeroize();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
         transaction.execute(
             "INSERT INTO organization_migration_journal
              (migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at)
              VALUES (?1, ?2, ?3, ?4, 'planned', ?5, ?6)",
             params![migration_id, org_id, source_storage_id, destination_storage_id, checkpoint_json, now],
         ).map_err(|error| format!("persist organization migration plan: {error}"))?;
-        transaction.commit().map_err(|error| format!("commit organization migration plan: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit organization migration plan: {error}"))?;
         Ok(migration_id)
     }
 
@@ -1039,7 +1189,8 @@ impl ControlStore {
         next_state: String,
         checkpoint_json: String,
     ) -> Result<(), String> {
-        if migration_id.len() != 32 || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        if migration_id.len() != 32
+            || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
             || checkpoint_json.len() > 65_536
         {
             return Err("invalid organization migration transition".to_string());
@@ -1051,12 +1202,19 @@ impl ControlStore {
         }
         let allowed = matches!(
             (expected_state.as_str(), next_state.as_str()),
-            ("planned", "copying") | ("copying", "verifying")
+            ("planned", "copying")
+                | ("copying", "verifying")
                 | ("verifying", "committed")
-                | ("planned", "failed") | ("copying", "failed") | ("verifying", "failed")
+                | ("planned", "failed")
+                | ("copying", "failed")
+                | ("verifying", "failed")
         );
-        if !allowed { return Err("organization migration transition is not allowed".to_string()); }
-        let database = self.database.lock()
+        if !allowed {
+            return Err("organization migration transition is not allowed".to_string());
+        }
+        let database = self
+            .database
+            .lock()
             .map_err(|error| format!("account control database lock: {error}"))?;
         let changed = database.execute(
             "UPDATE organization_migration_journal SET state = ?3, checkpoint = ?4, updated_at = ?5
@@ -1070,7 +1228,10 @@ impl ControlStore {
             ],
         ).map_err(|error| format!("advance organization migration journal: {error}"))?;
         if changed != 1 {
-            return Err("organization migration state changed, is missing, or is blocked by purge".to_string());
+            return Err(
+                "organization migration state changed, is missing, or is blocked by purge"
+                    .to_string(),
+            );
         }
         Ok(())
     }
@@ -1078,7 +1239,9 @@ impl ControlStore {
     /// Returns non-terminal migration records for deterministic startup recovery.
     #[frb(ignore)]
     pub fn pending_organization_migrations_json(&self) -> Result<String, String> {
-        let database = self.database.lock()
+        let database = self
+            .database
+            .lock()
             .map_err(|error| format!("account control database lock: {error}"))?;
         let mut statement = database.prepare(
             "SELECT migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at
@@ -1086,18 +1249,24 @@ impl ControlStore {
              WHERE state IN ('planned', 'copying', 'verifying')
              ORDER BY updated_at, migration_id"
         ).map_err(|error| format!("prepare pending organization migrations: {error}"))?;
-        let rows = statement.query_map([], |row| Ok(json!({
-            "migrationId": row.get::<_, String>(0)?,
-            "orgId": row.get::<_, String>(1)?,
-            "sourceStorageId": row.get::<_, String>(2)?,
-            "destinationStorageId": row.get::<_, String>(3)?,
-            "state": row.get::<_, String>(4)?,
-            "checkpoint": row.get::<_, String>(5)?,
-            "updatedAt": row.get::<_, i64>(6)?
-        }))).map_err(|error| format!("query pending organization migrations: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(json!({
+                    "migrationId": row.get::<_, String>(0)?,
+                    "orgId": row.get::<_, String>(1)?,
+                    "sourceStorageId": row.get::<_, String>(2)?,
+                    "destinationStorageId": row.get::<_, String>(3)?,
+                    "state": row.get::<_, String>(4)?,
+                    "checkpoint": row.get::<_, String>(5)?,
+                    "updatedAt": row.get::<_, i64>(6)?
+                }))
+            })
+            .map_err(|error| format!("query pending organization migrations: {error}"))?;
         let mut migrations = Vec::new();
         for row in rows {
-            migrations.push(row.map_err(|error| format!("decode pending organization migration: {error}"))?);
+            migrations.push(
+                row.map_err(|error| format!("decode pending organization migration: {error}"))?,
+            );
         }
         serde_json::to_string(&migrations)
             .map_err(|error| format!("serialize pending organization migrations: {error}"))
@@ -1237,13 +1406,17 @@ impl ControlStore {
         let root = control_path
             .parent()
             .and_then(Path::parent)
-            .ok_or_else(|| "control database is outside the app-private storage root".to_string())?;
+            .ok_or_else(|| {
+                "control database is outside the app-private storage root".to_string()
+            })?;
         let canonical_root = std::fs::canonicalize(root)
             .map_err(|error| format!("canonicalize app-private storage root: {error}"))?;
         let organization_directory = canonical_root.join("organizations");
         let canonical_directory = match std::fs::symlink_metadata(&organization_directory) {
             Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
-                return Err("organization database directory is not a regular directory".to_string());
+                return Err(
+                    "organization database directory is not a regular directory".to_string()
+                );
             }
             Ok(_) => std::fs::canonicalize(&organization_directory)
                 .map_err(|error| format!("canonicalize organization purge directory: {error}"))?,
@@ -1259,8 +1432,9 @@ impl ControlStore {
                 return Err("organization purge database path is not a regular file".to_string());
             }
             Ok(_) => {
-                let canonical_file = std::fs::canonicalize(&path)
-                    .map_err(|error| format!("canonicalize organization purge database: {error}"))?;
+                let canonical_file = std::fs::canonicalize(&path).map_err(|error| {
+                    format!("canonicalize organization purge database: {error}")
+                })?;
                 if canonical_file.parent() != Some(canonical_directory.as_path()) {
                     return Err("organization purge database escaped its directory".to_string());
                 }
@@ -1290,7 +1464,9 @@ impl ControlStore {
         }
         if let Some(storage_id) = storage_id.as_deref() {
             if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err("invalid opaque organization storage ID for purge completion".to_string());
+                return Err(
+                    "invalid opaque organization storage ID for purge completion".to_string(),
+                );
             }
         }
         let mut database = self
@@ -1309,7 +1485,9 @@ impl ControlStore {
             .optional()
             .map_err(|error| format!("verify organization purge tombstone: {error}"))?;
         if tombstone_org.as_deref() != Some(org_id.as_str()) {
-            return Err("organization purge tombstone does not match the requested operation".to_string());
+            return Err(
+                "organization purge tombstone does not match the requested operation".to_string(),
+            );
         }
         let marker: Option<String> = transaction
             .query_row(
@@ -1340,9 +1518,13 @@ impl ControlStore {
                     [&org_id],
                     |row| row.get(0),
                 )
-                .map_err(|error| format!("verify absent organization purge catalog entry: {error}"))?;
+                .map_err(|error| {
+                    format!("verify absent organization purge catalog entry: {error}")
+                })?;
             if catalog_exists {
-                return Err("organization purge storage exists but no storage ID was supplied".to_string());
+                return Err(
+                    "organization purge storage exists but no storage ID was supplied".to_string(),
+                );
             }
         }
         transaction
