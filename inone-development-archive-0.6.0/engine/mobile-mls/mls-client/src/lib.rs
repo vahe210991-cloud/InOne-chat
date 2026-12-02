@@ -2211,7 +2211,22 @@ impl Client {
             }
         }
 
-        self.groups.remove(room_id);
+        let event_ids = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT event_id FROM client_inbox WHERE room_id = ?1
+                     UNION
+                     SELECT event_id FROM client_undecryptable WHERE room_id = ?1
+                     UNION
+                     SELECT event_id FROM client_attachments WHERE room_id = ?1",
+                )
+                .map_err(|error| format!("prepare room event ID inventory: {error}"))?;
+            let rows = statement
+                .query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("query room event ID inventory: {error}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read room event ID inventory: {error}"))?
+        };
         let mut deleted_rows = 0usize;
 
         // Remove event-dedup markers only when their corresponding room-owned
@@ -2268,6 +2283,22 @@ impl Client {
         transaction
             .commit()
             .map_err(|error| format!("commit room-scoped MLS purge: {error}"))?;
+
+        self.groups.remove(room_id);
+        for event_id in event_ids {
+            self.processed.remove(&event_id);
+        }
+        self.inbox.retain(|message| match message {
+            Incoming::Text {
+                room_id: stored, ..
+            }
+            | Incoming::Attachment {
+                room_id: stored, ..
+            }
+            | Incoming::Unreadable {
+                room_id: stored, ..
+            } => stored != room_id,
+        });
 
         let (busy, _log_frames, _checkpointed_frames): (i64, i64, i64) = self
             .meta
