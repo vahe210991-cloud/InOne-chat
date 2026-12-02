@@ -1165,6 +1165,166 @@ impl ControlStore {
         Ok(())
     }
 
+    /// Resolves a purging catalog entry to its canonical app-private database path.
+    /// No grant is required because the authenticated purge tombstone is the authority.
+    #[frb(ignore)]
+    pub fn organization_purge_database_path(
+        &self,
+        org_id: String,
+        storage_id: String,
+    ) -> Result<String, String> {
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid opaque organization storage ID for purge".to_string());
+        }
+        let database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let catalogued: bool = database
+            .query_row(
+                "SELECT EXISTS(
+                   SELECT 1 FROM organization_database_catalog
+                   WHERE org_id = ?1 AND storage_id = ?2 AND state = 'purging'
+                 )",
+                params![org_id, storage_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("verify organization purge catalog binding: {error}"))?;
+        if !catalogued {
+            return Err("organization purge catalog binding is missing or not purging".to_string());
+        }
+        drop(database);
+
+        let control_path = Path::new(&self.database_path);
+        let root = control_path
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| "control database is outside the app-private storage root".to_string())?;
+        let canonical_root = std::fs::canonicalize(root)
+            .map_err(|error| format!("canonicalize app-private storage root: {error}"))?;
+        let organization_directory = canonical_root.join("organizations");
+        let canonical_directory = match std::fs::symlink_metadata(&organization_directory) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err("organization database directory is not a regular directory".to_string());
+            }
+            Ok(_) => std::fs::canonicalize(&organization_directory)
+                .map_err(|error| format!("canonicalize organization purge directory: {error}"))?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => organization_directory,
+            Err(error) => return Err(format!("inspect organization purge directory: {error}")),
+        };
+        if !canonical_directory.starts_with(&canonical_root) {
+            return Err("organization purge directory escaped app-private storage".to_string());
+        }
+        let path = canonical_directory.join(format!("org-{storage_id}.sqlcipher"));
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+                return Err("organization purge database path is not a regular file".to_string());
+            }
+            Ok(_) => {
+                let canonical_file = std::fs::canonicalize(&path)
+                    .map_err(|error| format!("canonicalize organization purge database: {error}"))?;
+                if canonical_file.parent() != Some(canonical_directory.as_path()) {
+                    return Err("organization purge database escaped its directory".to_string());
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("inspect organization purge database: {error}")),
+        }
+        Ok(path.to_string_lossy().into_owned())
+    }
+
+    /// Atomically clears the catalog and deny tombstone after the server ACK.
+    /// A crash before this transaction leaves both records available for retry.
+    #[frb(ignore)]
+    pub fn complete_organization_purge_after_ack(
+        &self,
+        org_id: String,
+        storage_id: Option<String>,
+        operation_id: String,
+    ) -> Result<(), String> {
+        if operation_id.len() < 16
+            || operation_id.len() > 128
+            || !operation_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid organization purge operation ID".to_string());
+        }
+        if let Some(storage_id) = storage_id.as_deref() {
+            if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err("invalid opaque organization storage ID for purge completion".to_string());
+            }
+        }
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin atomic organization purge completion: {error}"))?;
+        let tombstone_org: Option<String> = transaction
+            .query_row(
+                "SELECT org_id FROM organization_purge_tombstones WHERE operation_id = ?1",
+                [&operation_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("verify organization purge tombstone: {error}"))?;
+        if tombstone_org.as_deref() != Some(org_id.as_str()) {
+            return Err("organization purge tombstone does not match the requested operation".to_string());
+        }
+        let marker: Option<String> = transaction
+            .query_row(
+                "SELECT operation_id FROM organization_scope_denials WHERE org_id = ?1",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("verify organization purge deny marker: {error}"))?;
+        if marker.as_deref() != Some(operation_id.as_str()) {
+            return Err("organization purge deny marker does not match the operation".to_string());
+        }
+        if let Some(storage_id) = storage_id {
+            let changed = transaction
+                .execute(
+                    "DELETE FROM organization_database_catalog
+                     WHERE org_id = ?1 AND storage_id = ?2 AND state = 'purging'",
+                    params![org_id, storage_id],
+                )
+                .map_err(|error| format!("remove purged organization catalog entry: {error}"))?;
+            if changed != 1 {
+                return Err("organization purge catalog entry is missing or mismatched".to_string());
+            }
+        } else {
+            let catalog_exists: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM organization_database_catalog WHERE org_id = ?1)",
+                    [&org_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("verify absent organization purge catalog entry: {error}"))?;
+            if catalog_exists {
+                return Err("organization purge storage exists but no storage ID was supplied".to_string());
+            }
+        }
+        transaction
+            .execute(
+                "DELETE FROM organization_scope_denials WHERE org_id = ?1 AND operation_id = ?2",
+                params![org_id, operation_id],
+            )
+            .map_err(|error| format!("clear organization purge deny marker: {error}"))?;
+        transaction
+            .execute(
+                "DELETE FROM organization_purge_tombstones WHERE operation_id = ?1",
+                [&operation_id],
+            )
+            .map_err(|error| format!("clear organization purge tombstone: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit atomic organization purge completion: {error}"))?;
+        Ok(())
+    }
+
     pub fn storage_id(&self) -> String {
         self.storage_id.clone()
     }
