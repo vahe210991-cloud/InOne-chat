@@ -248,7 +248,7 @@ impl MlsSession {
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         self.ensure_no_pending_organization_purge()?;
 
-        let (organization_id, grant) = self.with_client(|personal| {
+        let resolved = self.with_client(|personal| {
             match personal.room_storage_scope(room_id)? {
                 RoomStorageScope::Personal => Ok(None),
                 RoomStorageScope::Organization { org_id } => {
@@ -256,44 +256,45 @@ impl MlsSession {
                     if grant.organization_id() != org_id {
                         return Err("organization room scope changed during grant resolution".to_string());
                     }
-                    Ok(Some((org_id, grant)))
+                    Ok(Some(grant))
                 }
             }
-        })?.map_or_else(
-            || self.with_client(operation),
-            |(organization_id, grant)| {
-                let directory = Path::new(&self.database_path)
-                    .parent()
-                    .ok_or_else(|| "MLS database has no parent directory".to_string())?
-                    .to_string_lossy()
-                    .into_owned();
-                let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
-                let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
-                let storage_id = bound.storage_id().to_string();
-                let mut clients = self.organization_clients.lock()
-                    .map_err(|error| format!("organization client registry lock: {error}"))?;
-                if !clients.contains_key(&storage_id) {
-                    let client = open_organization_client(
-                        &self.base_url,
-                        &self.user_id,
-                        &self.device_id,
-                        bound,
-                        &database_path,
-                        Arc::clone(&self.keys),
-                    )?;
-                    clients.insert(storage_id.clone(), client);
-                }
-                let client = clients.get_mut(&storage_id)
-                    .ok_or_else(|| "organization client registration failed".to_string())?;
-                match catch_unwind(AssertUnwindSafe(|| operation(client))) {
-                    Ok(result) => result,
-                    Err(_) => {
-                        clients.remove(&storage_id);
-                        Err("panic inside organization MLS operation; client was invalidated".to_string())
-                    }
-                }
+        })?;
+        let grant = match resolved {
+            None => return self.with_client(operation),
+            Some(grant) => grant,
+        };
+
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
+        let storage_id = bound.storage_id().to_string();
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        if !clients.contains_key(&storage_id) {
+            let client = open_organization_client(
+                &self.base_url,
+                &self.user_id,
+                &self.device_id,
+                bound,
+                &database_path,
+                Arc::clone(&self.keys),
+            )?;
+            clients.insert(storage_id.clone(), client);
+        }
+        let client = clients.get_mut(&storage_id)
+            .ok_or_else(|| "organization client registration failed".to_string())?;
+        match catch_unwind(AssertUnwindSafe(|| operation(client))) {
+            Ok(result) => result,
+            Err(_) => {
+                clients.remove(&storage_id);
+                Err("panic inside organization MLS operation; client was invalidated".to_string())
             }
-        )
+        }
     }
 
     // Only the authenticated purge synchronization path may bypass the local
@@ -636,6 +637,11 @@ impl MlsSession {
     /// Logs out remotely when possible, then always destroys local MLS state.
     /// A network error is returned after local database and key cleanup.
     pub fn logout(&self) -> Result<(), String> {
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
         let mut reservation = self
             .identity_reservation
             .lock()
@@ -689,6 +695,11 @@ impl MlsSession {
     /// Drops the Rust client and releases the encrypted database connection.
     /// It does not revoke the server session; call logout first when required.
     pub fn close(&self) -> Result<(), String> {
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
         let mut reservation = self
             .identity_reservation
             .lock()
