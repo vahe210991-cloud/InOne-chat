@@ -6095,6 +6095,58 @@ mod session_persistence_tests {
     }
 
     #[test]
+    fn legacy_signer_is_adopted_into_shared_store_without_public_key_rotation() {
+        let database = temp_db("shared-identity-adoption");
+        let identity = "user-shared-identity/device-shared-identity";
+        let keys = MemoryKeyStore::default();
+        let db_key = keys.database_key(identity).unwrap();
+        let agent = ureq::AgentBuilder::new().redirects(0).build();
+
+        let first = build_client(
+            agent.clone(),
+            "https://identity.example.invalid",
+            SessionTokens("access".to_string(), "refresh".to_string()),
+            "user-shared-identity",
+            "device-shared-identity",
+            &database,
+            &db_key,
+            &keys,
+            true,
+        )
+        .expect("create initial device identity");
+        let original_public = first.signer.to_public_vec();
+        drop(first);
+
+        // Simulate an installation that still has the legacy SQLCipher signer
+        // but has not yet completed protected-store adoption.
+        if let Some(mut old) = keys
+            .device_identities
+            .lock()
+            .unwrap()
+            .remove(identity)
+        {
+            old.zeroize();
+        }
+
+        let resumed = build_client(
+            agent,
+            "https://identity.example.invalid",
+            SessionTokens("access-2".to_string(), "refresh-2".to_string()),
+            "user-shared-identity",
+            "device-shared-identity",
+            &database,
+            &db_key,
+            &keys,
+            false,
+        )
+        .expect("adopt exact legacy signer");
+        assert_eq!(resumed.signer.public(), original_public.as_slice());
+        assert!(keys.load_device_signing_identity(identity).unwrap().is_some());
+        drop(resumed);
+        remove_db(&database);
+    }
+
+    #[test]
     fn adopted_session_resumes_and_refresh_rotation_is_durable_and_encrypted() {
         let database = temp_db("rotation");
         let keys = MemoryKeyStore::default();
