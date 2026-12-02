@@ -106,6 +106,40 @@ pub enum Incoming {
     },
 }
 
+/// Server-verified routing scope for a room. Never construct this from Flutter input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoomStorageScope {
+    Personal,
+    Organization { org_id: String },
+}
+
+fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStorageScope, String> {
+    if response.get("roomId").and_then(Value::as_str) != Some(room_id) {
+        return Err("server room storage scope response does not match the requested room".to_string());
+    }
+    let scope = response
+        .get("scope")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "server room storage scope is missing".to_string())?;
+    match scope.get("type").and_then(Value::as_str) {
+        Some("personal") if scope.get("orgId").is_none() => Ok(RoomStorageScope::Personal),
+        Some("organization") => {
+            let org_id = scope
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 256
+                        && !value.chars().any(char::is_control)
+                        && *value != "org-default"
+                })
+                .ok_or_else(|| "server returned an invalid organization storage scope".to_string())?;
+            Ok(RoomStorageScope::Organization { org_id: org_id.to_string() })
+        }
+        _ => Err("server returned an unsupported room storage scope".to_string()),
+    }
+}
+
 /// Кодек хранилища OpenMLS: JSON.
 #[derive(Default)]
 pub struct JsonCodec;
@@ -5590,6 +5624,23 @@ impl Client {
         Ok(file_ids)
     }
 
+    /// Resolves the room's storage partition from the authenticated server record.
+    /// Caller-supplied organization IDs are never accepted as routing authority.
+    pub fn room_storage_scope(&self, room_id: &str) -> Result<RoomStorageScope, String> {
+        if room_id.trim().is_empty()
+            || room_id.len() > 255
+            || room_id.chars().any(char::is_control)
+        {
+            return Err("invalid room ID for storage-scope resolution".to_string());
+        }
+        let path = format!(
+            "/mls/groups/{}/storage-scope",
+            urlencoding::encode(room_id)
+        );
+        let response = self.call("GET", &path, None)?;
+        parse_room_storage_scope(room_id, &response)
+    }
+
     /// Fetches device-bound organization purge work from the authenticated server.
     pub fn pending_organization_purges_json(&self) -> Result<String, String> {
         let response = self.call("GET", "/org-purges/pending", None)?;
@@ -5745,6 +5796,50 @@ impl Client {
             }
         }
         Err("device removal не удалось применить после rebasing".to_string())
+    }
+}
+
+#[cfg(test)]
+mod room_storage_scope_tests {
+    use super::{parse_room_storage_scope, RoomStorageScope};
+    use serde_json::json;
+
+    #[test]
+    fn accepts_only_server_bound_personal_and_organization_scopes() {
+        assert_eq!(
+            parse_room_storage_scope("!personal:inone.test", &json!({
+                "roomId": "!personal:inone.test",
+                "scope": { "type": "personal" }
+            })).unwrap(),
+            RoomStorageScope::Personal
+        );
+        assert_eq!(
+            parse_room_storage_scope("!org:inone.test", &json!({
+                "roomId": "!org:inone.test",
+                "scope": { "type": "organization", "orgId": "org-opaque-1" }
+            })).unwrap(),
+            RoomStorageScope::Organization { org_id: "org-opaque-1".to_string() }
+        );
+    }
+
+    #[test]
+    fn rejects_mismatched_room_untrusted_org_default_and_malformed_scope() {
+        assert!(parse_room_storage_scope("!expected:inone.test", &json!({
+            "roomId": "!attacker:inone.test",
+            "scope": { "type": "organization", "orgId": "org-1" }
+        })).is_err());
+        assert!(parse_room_storage_scope("!room:inone.test", &json!({
+            "roomId": "!room:inone.test",
+            "scope": { "type": "organization", "orgId": "org-default" }
+        })).is_err());
+        assert!(parse_room_storage_scope("!room:inone.test", &json!({
+            "roomId": "!room:inone.test",
+            "scope": { "type": "organization", "orgId": " " }
+        })).is_err());
+        assert!(parse_room_storage_scope("!room:inone.test", &json!({
+            "roomId": "!room:inone.test",
+            "scope": { "type": "unknown" }
+        })).is_err());
     }
 }
 
