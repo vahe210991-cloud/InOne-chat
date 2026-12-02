@@ -4226,6 +4226,19 @@ impl Client {
         }
     }
 
+    /// Resolves an attachment's owning room from this client's encrypted metadata.
+    /// Used by the native multi-store router; caller-provided room IDs are not trusted.
+    pub fn attachment_room_id(&self, file_id: &str) -> Result<Option<String>, String> {
+        if file_id.trim().is_empty() || file_id.len() > 128 {
+            return Err("invalid attachment fileId".to_string());
+        }
+        self.meta.query_row(
+            "SELECT room_id FROM client_attachments WHERE file_id = ?1",
+            [file_id],
+            |row| row.get(0),
+        ).optional().map_err(text)
+    }
+
     /// Fetches the encrypted object only for the active authenticated device, then verifies and decrypts locally.
     pub fn download_attachment(&self, file_id: &str) -> Result<Vec<u8>, String> {
         if file_id.trim().is_empty() || file_id.len() > 128 {
