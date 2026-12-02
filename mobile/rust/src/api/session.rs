@@ -75,7 +75,11 @@ struct CrossProcessLifecycleLock {
 
 impl CrossProcessLifecycleLock {
     fn acquire(directory: &str, identity: &str) -> Result<Self, String> {
-        Self::acquire_with_timeout(directory, identity, std::time::Duration::from_secs(5))
+        Self::acquire_with_timeout(
+            directory,
+            identity,
+            std::time::Duration::from_secs(5),
+        )
     }
 
     fn acquire_with_timeout(
@@ -84,7 +88,8 @@ impl CrossProcessLifecycleLock {
         timeout: std::time::Duration,
     ) -> Result<Self, String> {
         let digest = format!("{:x}", Sha256::digest(identity.as_bytes()));
-        let path = Path::new(directory).join(format!(".inone-session-{digest}.lock.sqlite"));
+        let path = Path::new(directory)
+            .join(format!(".inone-session-{digest}.lock.sqlite"));
         match std::fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
                 return Err("MLS lifecycle lock path is not a regular file".to_string());
@@ -101,7 +106,9 @@ impl CrossProcessLifecycleLock {
                 match options.open(&path) {
                     Ok(file) => drop(file),
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                    Err(error) => return Err(format!("create MLS lifecycle lock file: {error}")),
+                    Err(error) => {
+                        return Err(format!("create MLS lifecycle lock file: {error}"));
+                    }
                 }
             }
             Err(error) => return Err(format!("inspect MLS lifecycle lock file: {error}")),
@@ -1004,7 +1011,8 @@ impl MlsSession {
             .client
             .lock()
             .map_err(|error| format!("MLS client lock: {error}"))?;
-        client.as_ref()
+        client
+            .as_ref()
             .ok_or_else(|| "MLS session is closed".to_string())?
             .storage_inventory_json()
     }
@@ -1014,11 +1022,16 @@ impl MlsSession {
     /// remains false until every record has an explicit, reviewed owner.
     #[frb(ignore)]
     pub fn legacy_migration_ownership_json(&self) -> Result<String, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
-        let client = self.client.lock()
+        let client = self
+            .client
+            .lock()
             .map_err(|error| format!("MLS client lock: {error}"))?;
-        client.as_ref()
+        client
+            .as_ref()
             .ok_or_else(|| "MLS session is closed".to_string())?
             .migration_ownership_inventory_json()
     }
@@ -1431,7 +1444,8 @@ mod tests {
             &directory,
             "user/device-lock-test",
             std::time::Duration::from_millis(20),
-        ).unwrap();
+        )
+        .unwrap();
         assert!(CrossProcessLifecycleLock::acquire_with_timeout(
             &directory,
             "user/device-lock-test",
@@ -1442,7 +1456,8 @@ mod tests {
             &directory,
             "user/device-lock-test",
             std::time::Duration::from_millis(20),
-        ).unwrap();
+        )
+        .unwrap();
         drop(second);
         std::fs::remove_dir_all(root).unwrap();
     }
