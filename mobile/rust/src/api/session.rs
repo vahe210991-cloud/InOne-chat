@@ -694,7 +694,14 @@ impl MlsSession {
     }
 
     pub fn create_room(&self, room_id: String) -> Result<(), String> {
-        self.with_client(|client| client.create_room(&room_id))
+        // Resolve ownership from the authenticated server before touching MLS state.
+        // A newly-created organization room must be provisioned into its own SQLCipher
+        // store; never fall back to the personal database when its catalog is absent.
+        let scope = self.with_client(|client| client.room_storage_scope(&room_id))?;
+        if let RoomStorageScope::Organization { org_id } = scope {
+            self.provision_discovered_organization_storage(&room_id, &org_id)?;
+        }
+        self.with_room_client(&room_id, |client| client.create_room(&room_id))
     }
 
     pub fn invite(&self, room_id: String, user_id: String) -> Result<(), String> {
@@ -831,6 +838,10 @@ impl MlsSession {
     }
 
     pub fn download_attachment(&self, file_id: String) -> Result<Vec<u8>, String> {
+        // Restore authorized organization clients before searching their manifests.
+        // Otherwise an attachment in an organization store would appear missing
+        // immediately after process restart until an unrelated sync happened.
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
