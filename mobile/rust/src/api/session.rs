@@ -401,7 +401,14 @@ impl MlsSession {
 
     /// Returns durable diagnostics for unreadable MLS events without exposing plaintext keys.
     pub fn undecryptable_json(&self) -> Result<String, String> {
-        let items = self.with_client(|client| client.undecryptable())?;
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.undecryptable())?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.undecryptable()?);
+        }
         serde_json::to_string(&items).map_err(|error| error.to_string())
     }
 
@@ -492,7 +499,15 @@ impl MlsSession {
     // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn sync(&self) -> Result<Vec<IncomingMessage>, String> {
-        self.with_client(|client| client.sync().map(map_incoming))
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.sync())?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.sync()?);
+        }
+        Ok(map_incoming(items))
     }
 
     /// JSON form keeps the Dart API stable without exposing MLS internals.
@@ -505,7 +520,15 @@ impl MlsSession {
     // The Dart adapter consumes pending_incoming_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn pending_incoming(&self) -> Result<Vec<IncomingMessage>, String> {
-        self.with_client(|client| client.pending_incoming().map(map_incoming))
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.pending_incoming())?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.pending_incoming()?);
+        }
+        Ok(map_incoming(items))
     }
 
     pub fn pending_incoming_json(&self) -> Result<String, String> {
@@ -522,20 +545,56 @@ impl MlsSession {
 
     /// Returns room IDs persisted in the local SQLCipher-backed OpenMLS store.
     pub fn local_room_ids(&self) -> Result<Vec<String>, String> {
-        self.with_client(|client| Ok(client.local_room_ids()))
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut rooms = self.with_client(|client| Ok(client.local_room_ids()))?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            rooms.extend(client.local_room_ids());
+        }
+        rooms.sort();
+        rooms.dedup();
+        Ok(rooms)
     }
 
     /// Marks inbox entries acknowledged after the app confirms durable acceptance; history remains available.
     pub fn acknowledge_incoming(&self, event_ids: Vec<String>) -> Result<(), String> {
-        self.with_client(|client| client.acknowledge_incoming(&event_ids))
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.with_client(|client| client.acknowledge_incoming(&event_ids))?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            client.acknowledge_incoming(&event_ids)?;
+        }
+        Ok(())
     }
 
     pub fn outbox_len(&self) -> Result<u64, String> {
-        self.with_client(|client| client.outbox_len())
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(|client| client.outbox_len())?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total.checked_add(client.outbox_len()?)
+                .ok_or_else(|| "combined MLS outbox length overflow".to_string())?;
+        }
+        Ok(total)
     }
 
     pub fn flush_outbox(&self) -> Result<usize, String> {
-        self.with_client(Client::flush_outbox)
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(Client::flush_outbox)?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total.checked_add(client.flush_outbox()?)
+                .ok_or_else(|| "combined MLS flush count overflow".to_string())?;
+        }
+        Ok(total)
     }
 
     pub fn local_epoch(&self, room_id: String) -> Result<Option<u64>, String> {
