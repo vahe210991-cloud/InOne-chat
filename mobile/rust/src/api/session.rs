@@ -911,6 +911,20 @@ impl MlsSession {
         Ok(total)
     }
 
+    /// Native-only, read-only inventory of the legacy mixed-scope database.
+    /// This is diagnostic input for the migration planner, never an authorization
+    /// source and never exposed through the Flutter bridge.
+    #[frb(ignore)]
+    pub fn legacy_storage_inventory_json(&self) -> Result<String, String> {
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
+        let client = self.client.lock()
+            .map_err(|error| format!("MLS client lock: {error}"))?;
+        client.as_ref()
+            .ok_or_else(|| "MLS session is closed".to_string())?
+            .storage_inventory_json()
+    }
+
     /// Logs out remotely when possible, then always destroys local MLS state.
     /// A network error is returned after local database and key cleanup.
     pub fn logout(&self) -> Result<(), String> {
