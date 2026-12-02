@@ -1342,6 +1342,7 @@ pub fn resume_with_session_coordinated(
         &db_key,
         keys.as_ref(),
         false,
+        true,
     )?;
     attach_account_session_coordinator(client, keys)
 }
@@ -6579,6 +6580,7 @@ mod session_persistence_tests {
             &db_key,
             &keys,
             true,
+            true,
         )
         .expect("create initial device identity");
         let original_public = first.signer.to_public_vec();
@@ -6605,6 +6607,7 @@ mod session_persistence_tests {
             &db_key,
             &keys,
             false,
+            true,
         )
         .expect("adopt exact legacy signer");
         assert_eq!(resumed.signer.public(), original_public.as_slice());
