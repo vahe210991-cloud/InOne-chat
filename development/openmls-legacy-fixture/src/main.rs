@@ -33,29 +33,55 @@ impl<'a> OpenMlsProvider for Provider<'a> {
     type RandProvider = RustCrypto;
     type StorageProvider = SqliteStorageProvider<JsonCodec, &'a mut Connection>;
 
-    fn storage(&self) -> &Self::StorageProvider { &self.storage }
-    fn crypto(&self) -> &Self::CryptoProvider { &self.crypto }
-    fn rand(&self) -> &Self::RandProvider { &self.crypto }
+    fn storage(&self) -> &Self::StorageProvider {
+        &self.storage
+    }
+
+    fn crypto(&self) -> &Self::CryptoProvider {
+        &self.crypto
+    }
+
+    fn rand(&self) -> &Self::RandProvider {
+        &self.crypto
+    }
 }
 
 fn main() {
     let output = env::args_os().nth(1).expect("output SQLCipher path");
     let path = Path::new(&output);
-    if path.exists() { std::fs::remove_file(path).expect("remove previous fixture"); }
+    if path.exists() {
+        std::fs::remove_file(path).expect("remove previous fixture");
+    }
+
     let mut connection = Connection::open(path).expect("create fixture database");
     let key = [0x31u8; 32];
-    let key_hex = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-    connection.pragma_update(None, "key", format!("x'{key_hex}'")).expect("set fixture SQLCipher key");
-    let cipher_version: String = connection.query_row("PRAGMA cipher_version", [], |row| row.get(0)).expect("verify SQLCipher");
+    let key_hex = key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    connection
+        .pragma_update(None, "key", format!("x'{key_hex}'"))
+        .expect("set fixture SQLCipher key");
+    let cipher_version: String = connection
+        .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+        .expect("verify SQLCipher");
     assert!(!cipher_version.is_empty(), "SQLCipher must be active");
 
     let storage = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connection);
     let mut storage = storage;
-    storage.run_migrations().expect("initialize legacy OpenMLS storage");
-    let provider = Provider { crypto: RustCrypto::default(), storage };
+    storage
+        .run_migrations()
+        .expect("initialize legacy OpenMLS storage");
+    let provider = Provider {
+        crypto: RustCrypto::default(),
+        storage,
+    };
+
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
-    let signer = SignatureKeyPair::new(ciphersuite.signature_algorithm()).expect("create legacy signer");
+    let signer = SignatureKeyPair::new(ciphersuite.signature_algorithm())
+        .expect("create legacy signer");
     signer.store(provider.storage()).expect("store legacy signer");
+
     let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
     let credential_with_key = CredentialWithKey {
         credential: credential.into(),
@@ -71,9 +97,14 @@ fn main() {
         &config,
         openmls::prelude::GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
         credential_with_key,
-    ).expect("create legacy OpenMLS group");
+    )
+    .expect("create legacy OpenMLS group");
+
     assert_eq!(group.epoch().as_u64(), 0);
     drop(group);
     drop(provider);
-    println!("Generated OpenMLS 0.8.1 SQLCipher fixture at {}", path.display());
+    println!(
+        "Generated OpenMLS 0.8.1 SQLCipher fixture at {}",
+        path.display()
+    );
 }

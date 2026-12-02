@@ -12,6 +12,7 @@ use openmls_sqlite_storage_0_8_1::{
     Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
 };
 use serde::Serialize;
+use std::path::PathBuf;
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -42,6 +43,28 @@ pub(crate) struct GroupMigrationReceipt {
 /// The caller must hold the account/device lifecycle lock, provide independently
 /// keyed SQLCipher connections, and keep the source authoritative until the
 /// application-level journal commits the route switch.
+fn canonical_database_path(connection: &Connection) -> Result<PathBuf, String> {
+    let path: String = connection
+        .query_row("PRAGMA database_list", [], |row| row.get(2))
+        .map_err(|error| format!("inspect SQLCipher database path: {error}"))?;
+    if path.is_empty() {
+        return Err("legacy MLS migration requires file-backed SQLCipher databases".to_string());
+    }
+    std::path::Path::new(&path)
+        .canonicalize()
+        .map_err(|error| format!("resolve SQLCipher database path: {error}"))
+}
+
+fn verify_sqlcipher(connection: &Connection, label: &str) -> Result<(), String> {
+    let version: String = connection
+        .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+        .map_err(|error| format!("{label} SQLCipher is unavailable: {error}"))?;
+    if version.trim().is_empty() {
+        return Err(format!("{label} SQLCipher is unavailable"));
+    }
+    Ok(())
+}
+
 pub(crate) fn migrate_legacy_group(
     source_connection: &Connection,
     destination_connection: &Connection,
@@ -49,6 +72,11 @@ pub(crate) fn migrate_legacy_group(
 ) -> Result<GroupMigrationReceipt, String> {
     if room_id.is_empty() {
         return Err("legacy MLS migration requires a non-empty room ID".to_string());
+    }
+    verify_sqlcipher(source_connection, "source")?;
+    verify_sqlcipher(destination_connection, "destination")?;
+    if canonical_database_path(source_connection)? == canonical_database_path(destination_connection)? {
+        return Err("legacy MLS migration source and destination must be different databases".to_string());
     }
 
     let source_storage =
@@ -78,6 +106,12 @@ pub(crate) fn migrate_legacy_group(
         .map_err(|error| format!("deserialize current OpenMLS migration bundle: {error}"))?;
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
+    if MlsGroup::load(&destination_storage, &current_group_id)
+        .map_err(|error| format!("check destination MLS group: {error}"))?
+        .is_some()
+    {
+        return Err("destination already contains this MLS GroupId".to_string());
+    }
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
@@ -155,14 +189,16 @@ mod tests {
 
         let source = open_sqlcipher(&source_path, &source_key);
         let destination = open_sqlcipher(&destination_path, &destination_key);
-        let destination_storage =
+        let mut destination_storage =
             SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination);
         destination_storage
             .run_migrations()
             .expect("initialize current provider schema");
 
+        assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
+        assert!(migrate_legacy_group(&source, &destination, room_id).is_err());
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
