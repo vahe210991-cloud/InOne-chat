@@ -1332,21 +1332,45 @@ fn build_client(
     let identity_scope = format!("{user_id}/{device_id}");
     let signer = match keys.load_device_signing_identity(&identity_scope)? {
         Some(serialized) => {
+            if serialized.is_empty() || serialized.len() > 4096 {
+                return Err("protected MLS device identity has an invalid size".to_string());
+            }
             let serialized = Zeroizing::new(serialized);
             let signer: SignatureKeyPair = serde_json::from_slice(serialized.as_slice())
                 .map_err(|_| "protected MLS device identity is malformed".to_string())?;
             if signer.signature_scheme() != CIPHERSUITE.signature_algorithm() {
                 return Err("protected MLS device identity uses an unexpected signature scheme".to_string());
             }
-            if stored_public.as_deref().is_some_and(|public| public != signer.public())
-                || legacy_signer.as_ref().is_some_and(|legacy| legacy.public() != signer.public()) {
+            if stored_public
+                .as_deref()
+                .is_some_and(|public| public != signer.public())
+            {
                 return Err("protected MLS device identity conflicts with the legacy public key".to_string());
             }
-            if SignatureKeyPair::read(provider.storage(), signer.public(), CIPHERSUITE.signature_algorithm()).is_none() {
+            if let Some(legacy) = legacy_signer.as_ref() {
+                let legacy_bytes = Zeroizing::new(serde_json::to_vec(legacy).map_err(text)?);
+                if legacy.public() != signer.public()
+                    || legacy.signature_scheme() != signer.signature_scheme()
+                    || legacy_bytes.as_slice() != serialized.as_slice()
+                {
+                    return Err("protected MLS device identity conflicts with the legacy signing key".to_string());
+                }
+            }
+            if SignatureKeyPair::read(
+                provider.storage(),
+                signer.public(),
+                CIPHERSUITE.signature_algorithm(),
+            )
+            .is_none()
+            {
                 signer.store(provider.storage()).map_err(text)?;
             }
             if stored_public.is_none() {
-                meta.execute("INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)", [signer.to_public_vec()]).map_err(text)?;
+                meta.execute(
+                    "INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)",
+                    [signer.to_public_vec()],
+                )
+                .map_err(text)?;
             }
             signer
         }
