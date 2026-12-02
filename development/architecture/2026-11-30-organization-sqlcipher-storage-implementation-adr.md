@@ -184,3 +184,25 @@ The native session now connects the server-authenticated organization-room capab
 - This method does not create the database, generate a key, mark storage ready, or enable room writes. It is a routing prerequisite only.
 
 **Remaining:** the binding is not yet protected by a shared lifecycle lock spanning catalog lookup through client registration. A purge can race a future open unless the forthcoming registry serializes open/close/purge transitions. The multi-organization client registry and room-operation routing are still not implemented. Keep all organization storage writes disabled until that registry and the migration gate are complete.
+
+### Multi-organization client registry and room routing progress (2026-12-02)
+
+The native `MlsSession` now owns a lazy organization-client registry keyed by the opaque storage ID from the encrypted control catalog:
+
+- First access to an organization room resolves its storage scope from the authenticated server through the personal account client, obtains a non-forgeable organization grant, and binds it to a catalog entry that must still be `ready` and not denied by a purge marker.
+- The organization client is opened only when the catalog-derived database already exists as a regular file. Symlinks, missing files, non-canonical paths, missing protected keys, or invalid grants fail closed; this route cannot silently create a replacement database/key for a supposedly ready store.
+- Each organization client uses the existing protected account/device signing identity and shared account/device token coordinator, while its OpenMLS provider and client-owned tables are opened against that organization's SQLCipher database.
+- The registry serializes first-open, room operations, sync, close, and logout with a per-session lifecycle mutex. A panic invalidates the affected organization client. Closing/logging out drops organization clients before personal-session cleanup.
+- Room-scoped invite/join approval, invite cancellation, recovery diagnostics, quarantined-commit lookup, text and attachment sends, outbox lookup, enqueue, message history, epoch/member lookup, membership removal, and internal room purge now resolve the owning client by server-verified room scope.
+- Global sync, pending inbox, inbox acknowledgement, room inventory, outbox flush/count, undecryptable diagnostics, attachment download, Welcome receipt lookup, and revoked-device removal now include currently opened organization clients as well as the personal client.
+- Staging a server-authenticated purge queue takes the same lifecycle lock, persists deny markers first, and drops all opened organization clients before returning. The existing no-ACK guard remains in place.
+
+**Remaining limitations:**
+
+- The registry is lazy and process-local. Startup discovery/reopening of every ready organization store and cross-process lifecycle arbitration are not yet implemented.
+- `create_room` remains personal-only because the current create-room API does not carry a server-established organization scope. Organization room creation must be wired to an authenticated organization context before it can be enabled.
+- A ready catalog row must be provisioned by a separate lifecycle path; this router deliberately refuses to create missing ready databases. Database provisioning and readiness promotion are not yet integrated end-to-end.
+- Legacy mixed-scope migration, complete OpenMLS/client-table inventory, crash recovery, and verified per-organization purge/ACK remain outstanding. Organization purge ACK is still blocked.
+- The physical Android/iOS device acceptance stage remains post-release only, as explicitly decided by the owner.
+
+**Status:** this is the first active multi-store routing slice, not completion of P0 #4. Keep PR #210 Draft and do not merge.
