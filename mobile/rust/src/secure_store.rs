@@ -627,7 +627,7 @@ mod organization_scope_tests {
             super::device_signing_identity_scope("@alice:inone.test/device-secret-124").unwrap()
         );
         assert!(super::device_signing_identity_scope("").is_err());
-        assert!(super::device_signing_identity_scope("bad\\nidentity").is_err());
+        assert!(super::device_signing_identity_scope("bad\nidentity").is_err());
     }
 
     #[test]
