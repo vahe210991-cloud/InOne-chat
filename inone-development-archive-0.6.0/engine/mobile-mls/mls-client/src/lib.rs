@@ -2139,6 +2139,64 @@ impl Client {
         })
     }
 
+    /// Detects any persisted legacy state owned by a room. GroupId is
+    /// derived from room_id bytes in this client; any matching provider/client
+    /// row blocks first-time provisioning until migration has moved that state.
+    pub fn has_local_room_state(&self, room_id: &str) -> Result<bool, String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("invalid room ID for legacy MLS state check".to_string());
+        }
+        if self.groups.contains_key(room_id) {
+            return Ok(true);
+        }
+        let transaction = self.meta.unchecked_transaction()
+            .map_err(|error| format!("begin legacy room-state check: {error}"))?;
+        let mut statement = transaction.prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+             ORDER BY name"
+        ).map_err(|error| format!("prepare legacy room-state table scan: {error}"))?;
+        let names = statement.query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query legacy room-state tables: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read legacy room-state tables: {error}"))?;
+        drop(statement);
+
+        for name in names {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let mut columns_statement = transaction.prepare(&format!("PRAGMA table_info({quoted})"))
+                .map_err(|error| format!("inspect legacy room-state table {name}: {error}"))?;
+            let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("query legacy room-state columns {name}: {error}"))?
+                .collect::<Result<HashSet<_>, _>>()
+                .map_err(|error| format!("read legacy room-state columns {name}: {error}"))?;
+            drop(columns_statement);
+
+            let exists_sql = if columns.contains("group_id") {
+                Some(format!("SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"))
+            } else if columns.contains("room_id") {
+                Some(format!("SELECT EXISTS(SELECT 1 FROM {quoted} WHERE room_id = ?1)"))
+            } else {
+                None
+            };
+            if let Some(sql) = exists_sql {
+                let exists: bool = if columns.contains("group_id") {
+                    transaction.query_row(&sql, [room_id.as_bytes()], |row| row.get(0))
+                } else {
+                    transaction.query_row(&sql, [room_id], |row| row.get(0))
+                }.map_err(|error| format!("check legacy room state in {name}: {error}"))?;
+                if exists {
+                    transaction.commit()
+                        .map_err(|error| format!("finish legacy room-state check: {error}"))?;
+                    return Ok(true);
+                }
+            }
+        }
+        transaction.commit()
+            .map_err(|error| format!("finish legacy room-state check: {error}"))?;
+        Ok(false)
+    }
+
     /// Returns a metadata-only inventory of every persisted table. No row values,
     /// MLS secrets, credentials, message bodies, or key material are exported.
     /// This is the first migration-planning primitive; it deliberately does not
