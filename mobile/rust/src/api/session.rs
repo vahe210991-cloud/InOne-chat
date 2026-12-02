@@ -724,11 +724,21 @@ impl MlsSession {
     /// Logs out remotely when possible, then always destroys local MLS state.
     /// A network error is returned after local database and key cleanup.
     pub fn logout(&self) -> Result<(), String> {
-        let _lifecycle = self.organization_lifecycle.lock()
-            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
-        self.organization_clients.lock()
-            .map_err(|error| format!("organization client registry lock: {error}"))?
-            .clear();
+        let _lifecycle = match self.organization_lifecycle.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                self.organization_lifecycle.clear_poison();
+                poisoned.into_inner()
+            }
+        };
+        match self.organization_clients.lock() {
+            Ok(mut clients) => clients.clear(),
+            Err(poisoned) => {
+                let mut clients = poisoned.into_inner();
+                clients.clear();
+                self.organization_clients.clear_poison();
+            }
+        }
         let mut reservation = self
             .identity_reservation
             .lock()
@@ -782,11 +792,21 @@ impl MlsSession {
     /// Drops the Rust client and releases the encrypted database connection.
     /// It does not revoke the server session; call logout first when required.
     pub fn close(&self) -> Result<(), String> {
-        let _lifecycle = self.organization_lifecycle.lock()
-            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
-        self.organization_clients.lock()
-            .map_err(|error| format!("organization client registry lock: {error}"))?
-            .clear();
+        let _lifecycle = match self.organization_lifecycle.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                self.organization_lifecycle.clear_poison();
+                poisoned.into_inner()
+            }
+        };
+        match self.organization_clients.lock() {
+            Ok(mut clients) => clients.clear(),
+            Err(poisoned) => {
+                let mut clients = poisoned.into_inner();
+                clients.clear();
+                self.organization_clients.clear_poison();
+            }
+        }
         let mut reservation = self
             .identity_reservation
             .lock()
