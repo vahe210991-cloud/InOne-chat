@@ -2171,37 +2171,23 @@ impl Client {
             .map_err(|error| format!("read room purge table inventory: {error}"))?;
         drop(names_statement);
 
-        let mut room_has_virtual_client_bindings = false;
-        for name in ["vc_emulation_bindings", "registered_vc_emulation_epochs"] {
+        for name in [
+            "vc_emulation_group_secrets",
+            "vc_emulation_bindings",
+            "vc_operation_trees",
+            "vc_retained_key_package_material",
+            "registered_vc_emulation_epochs",
+        ] {
             if names.iter().any(|table| table == name) {
                 let quoted = format!("\"{}\"", name);
-                let exists: bool = transaction
-                    .query_row(
-                        &format!("SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"),
-                        [room_id.as_bytes()],
-                        |row| row.get(0),
-                    )
-                    .map_err(|error| format!("inspect virtual-client room binding {name}: {error}"))?;
-                room_has_virtual_client_bindings |= exists;
-            }
-        }
-        if room_has_virtual_client_bindings {
-            for name in [
-                "vc_emulation_group_secrets",
-                "vc_operation_trees",
-                "vc_retained_key_package_material",
-            ] {
-                if names.iter().any(|table| table == name) {
-                    let quoted = format!("\"{}\"", name);
-                    let count: i64 = transaction
-                        .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
-                        .map_err(|error| format!("inspect virtual-client purge dependency {name}: {error}"))?;
-                    if count > 0 {
-                        return Err(
-                            "room has virtual-client provider state whose epoch ownership is not yet safely partitionable"
-                                .to_string(),
-                        );
-                    }
+                let count: i64 = transaction
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                    .map_err(|error| format!("inspect virtual-client purge dependency {name}: {error}"))?;
+                if count > 0 {
+                    return Err(
+                        "legacy database contains virtual-client provider state with unresolved epoch ownership; refusing room purge"
+                            .to_string(),
+                    );
                 }
             }
         }
