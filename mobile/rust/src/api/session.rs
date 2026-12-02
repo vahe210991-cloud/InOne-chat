@@ -1,0 +1,1927 @@
+use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use zeroize::Zeroizing;
+
+use serde::Serialize;
+
+use sha2::{Digest, Sha256};
+
+use flutter_rust_bridge::frb;
+use mls_client::{
+    connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated,
+    Client, Incoming, KeyStore, RoomStorageScope,
+};
+use rusqlite::Connection;
+use serde_json::Value;
+
+use super::control::open_control_store;
+use crate::secure_store::PlatformKeyStore;
+
+/// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
+/// database key never have getters in the Dart-facing API.
+#[frb(opaque)]
+pub struct MlsSession {
+    client: Mutex<Option<Client>>,
+    base_url: String,
+    organization_lifecycle: Mutex<()>,
+    organization_discovery_lock: Mutex<()>,
+    organization_clients: Mutex<HashMap<String, Client>>,
+    database_path: String,
+    user_id: String,
+    device_id: String,
+    identity_scope: String,
+    keys: Arc<dyn KeyStore>,
+    // Declared after `client`: SQLite/OpenMLS drops before this reservation releases.
+    identity_reservation: Mutex<Option<IdentityReservation>>,
+    // Held for the complete live-session lifetime; SQLite releases it on crash.
+    cross_process_lock: Mutex<Option<CrossProcessLifecycleLock>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum IncomingMessage {
+    Text {
+        room_id: String,
+        event_id: String,
+        text: String,
+        mine: bool,
+    },
+    Attachment {
+        room_id: String,
+        event_id: String,
+        file_id: String,
+        name: String,
+        mime_type: String,
+        size: u64,
+        mine: bool,
+    },
+    Unreadable {
+        room_id: String,
+        event_id: String,
+        mine: bool,
+    },
+}
+
+/// Cross-process account/device exclusion backed by SQLite's OS-managed
+/// database locking. BEGIN IMMEDIATE is held for the live session lifetime;
+/// process termination releases it without a stale lease or timeout race.
+struct CrossProcessLifecycleLock {
+    _connection: Connection,
+}
+
+impl CrossProcessLifecycleLock {
+    fn acquire(directory: &str, identity: &str) -> Result<Self, String> {
+        Self::acquire_with_timeout(directory, identity, std::time::Duration::from_secs(5))
+    }
+
+    fn acquire_with_timeout(
+        directory: &str,
+        identity: &str,
+        timeout: std::time::Duration,
+    ) -> Result<Self, String> {
+        let digest = format!("{:x}", Sha256::digest(identity.as_bytes()));
+        let path = Path::new(directory).join(format!(".inone-session-{digest}.lock.sqlite"));
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+                return Err("MLS lifecycle lock path is not a regular file".to_string());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut options = OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                match options.open(&path) {
+                    Ok(file) => drop(file),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) => {
+                        return Err(format!("create MLS lifecycle lock file: {error}"));
+                    }
+                }
+            }
+            Err(error) => return Err(format!("inspect MLS lifecycle lock file: {error}")),
+        }
+        let metadata = std::fs::symlink_metadata(&path)
+            .map_err(|error| format!("verify MLS lifecycle lock file: {error}"))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err("MLS lifecycle lock path is not a regular file".to_string());
+        }
+        let connection =
+            Connection::open(&path).map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
+        connection
+            .busy_timeout(timeout)
+            .map_err(|error| format!("configure MLS lifecycle lock timeout: {error}"))?;
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode = DELETE;
+                 PRAGMA synchronous = FULL;
+                 CREATE TABLE IF NOT EXISTS lifecycle_lock_meta (
+                   singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
+                 );
+                 BEGIN IMMEDIATE;",
+            )
+            .map_err(|error| format!("acquire cross-process MLS lifecycle lock: {error}"))?;
+        Ok(Self {
+            _connection: connection,
+        })
+    }
+}
+
+static ACTIVE_IDENTITIES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+struct IdentityReservation {
+    identity: String,
+}
+
+impl Drop for IdentityReservation {
+    fn drop(&mut self) {
+        let active = ACTIVE_IDENTITIES.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut active = active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        active.remove(&self.identity);
+    }
+}
+
+fn reserve_identity(identity: &str) -> Result<IdentityReservation, String> {
+    let active = ACTIVE_IDENTITIES.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut active = active
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !active.insert(identity.to_string()) {
+        return Err("MLS session is already active for this user/device identity".to_string());
+    }
+    Ok(IdentityReservation {
+        identity: identity.to_string(),
+    })
+}
+
+fn validated_identity(user_id: &str, device_id: &str) -> Result<String, String> {
+    for (name, value) in [("user_id", user_id), ("device_id", device_id)] {
+        if value.trim().is_empty() {
+            return Err(format!("{name} is required"));
+        }
+        if (name == "device_id" && value.contains('/')) || value.chars().any(char::is_control) {
+            return Err(format!("{name} contains a forbidden character"));
+        }
+    }
+    Ok(format!("{user_id}/{device_id}"))
+}
+
+fn normalized_database_directory(directory: &str, create: bool) -> Result<String, String> {
+    let path = Path::new(directory);
+    if !path.is_absolute() {
+        return Err("MLS database directory must be an absolute app-private path".to_string());
+    }
+    if create {
+        std::fs::create_dir_all(path)
+            .map_err(|error| format!("создание каталога базы MLS: {error}"))?;
+    }
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|error| format!("проверка каталога базы MLS: {error}"))?;
+    if !canonical.is_dir() {
+        return Err("MLS database path is not a directory".to_string());
+    }
+    Ok(canonical.to_string_lossy().into_owned())
+}
+
+fn purge_database_directory(directory: &str) -> Result<String, String> {
+    let path = Path::new(directory);
+    if !path.is_absolute() {
+        return Err("MLS database directory must be an absolute app-private path".to_string());
+    }
+    match std::fs::canonicalize(path) {
+        Ok(canonical) if canonical.is_dir() => Ok(canonical.to_string_lossy().into_owned()),
+        Ok(_) => Err("MLS database path is not a directory".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Without the stable lock directory, cross-process exclusion cannot
+            // be proven. Never delete a protected key through an unlocked path.
+            Err("MLS database directory is missing; refusing key cleanup without cross-process lifecycle exclusion".to_string())
+        }
+        Err(error) => Err(format!("проверка каталога базы MLS: {error}")),
+    }
+}
+
+fn database_path_for_identity(directory: &str, identity: &str) -> String {
+    let digest = Sha256::digest(identity.as_bytes());
+    let filename = digest
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    PathBuf::from(directory)
+        .join(format!("{filename}.sqlcipher"))
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn ffi_guard<T>(operation: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(operation))
+        .unwrap_or_else(|_| Err("panic at the MLS Rust FFI boundary".to_string()))
+}
+
+fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool, String> {
+    let pending: Value = serde_json::from_str(pending_json)
+        .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
+    let operations = pending
+        .as_array()
+        .ok_or_else(|| "local organization purge barriers are not a valid array".to_string())?;
+    Ok(!operations.is_empty())
+}
+
+fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
+    items
+        .into_iter()
+        .map(|item| match item {
+            Incoming::Text {
+                room_id,
+                event_id,
+                text,
+                mine,
+            } => IncomingMessage::Text {
+                room_id,
+                event_id,
+                text,
+                mine,
+            },
+            Incoming::Attachment {
+                room_id,
+                event_id,
+                file_id,
+                name,
+                mime_type,
+                size,
+                mine,
+            } => IncomingMessage::Attachment {
+                room_id,
+                event_id,
+                file_id,
+                name,
+                mime_type,
+                size,
+                mine,
+            },
+            Incoming::Unreadable {
+                room_id,
+                event_id,
+                mine,
+            } => IncomingMessage::Unreadable {
+                room_id,
+                event_id,
+                mine,
+            },
+        })
+        .collect()
+}
+
+impl MlsSession {
+    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let pending_json = control.pending_organization_purges_json()?;
+        if pending_organization_purge_barrier_active(&pending_json)? {
+            return Err(
+                "MLS operations are blocked by a pending organization purge barrier".to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    fn with_client<T>(
+        &self,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        // Check after acquiring the client mutex. The purge synchronization
+        // path holds the same mutex until its durable tombstones are committed,
+        // preventing an operation from passing a stale pre-lock barrier check.
+        self.with_client_unchecked(|client| {
+            self.ensure_no_pending_organization_purge()?;
+            operation(client)
+        })
+    }
+
+    /// Creates or resumes an organization store only from a fresh authenticated room grant.
+    /// The catalog remains provisioning until SQLCipher, OpenMLS migrations, client schema,
+    /// and database integrity have all been verified.
+    fn provision_discovered_organization_storage(
+        &self,
+        room_id: &str,
+        expected_org: &str,
+    ) -> Result<(), String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let grant = self.with_client(|personal| {
+            match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    if personal.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy MLS room state is still present in the personal database; organization provisioning is blocked until verified migration"
+                                .to_string(),
+                        );
+                    }
+                    let grant = personal.organization_storage_grant(room_id)?;
+                    if grant.organization_id() != expected_org {
+                        return Err("organization room scope changed during provisioning grant resolution".to_string());
+                    }
+                    Ok(grant)
+                }
+                RoomStorageScope::Organization { .. } =>
+                    Err("server organization scope conflicts with provisioning inventory".to_string()),
+                RoomStorageScope::Personal =>
+                    Err("server reclassified a provisioning room as personal".to_string()),
+            }
+        })?;
+
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        match control.ready_organization_storage_id(expected_org.to_string()) {
+            Ok(_) => return Ok(()),
+            Err(error) if error == "organization database is not provisioned and ready" => {}
+            Err(error) => return Err(error),
+        }
+        let storage_id = control.reserve_organization_storage(expected_org.to_string())?;
+        let (bound, database_path) = control.bind_provisioning_organization_storage(grant)?;
+        if bound.storage_id() != storage_id || bound.organization_id() != expected_org {
+            return Err(
+                "organization provisioning reservation does not match the authenticated grant"
+                    .to_string(),
+            );
+        }
+        drop(control);
+
+        let database = Path::new(&database_path);
+        if let Ok(metadata) = std::fs::symlink_metadata(database) {
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err(
+                    "organization provisioning path is not a regular database file".to_string(),
+                );
+            }
+        }
+        let mut client = open_organization_client(
+            &self.base_url,
+            &self.user_id,
+            &self.device_id,
+            bound,
+            &database_path,
+            Arc::clone(&self.keys),
+        )?;
+        client.verify_storage_ready()?;
+        drop(client);
+
+        let metadata = std::fs::symlink_metadata(database)
+            .map_err(|error| format!("verify provisioned organization database file: {error}"))?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() == 0 {
+            return Err(
+                "provisioned organization database is not a non-empty regular file".to_string(),
+            );
+        }
+        let canonical_database = std::fs::canonicalize(database)
+            .map_err(|error| format!("canonicalize provisioned organization database: {error}"))?;
+        let canonical_parent = database
+            .parent()
+            .ok_or_else(|| "organization database path has no parent".to_string())?;
+        let canonical_parent = std::fs::canonicalize(canonical_parent)
+            .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+        if canonical_database.parent() != Some(canonical_parent.as_path()) {
+            return Err(
+                "provisioned organization database escaped its catalog directory".to_string(),
+            );
+        }
+
+        let control = open_control_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            canonical_parent
+                .parent()
+                .ok_or_else(|| "organization directory has no app-private parent".to_string())?
+                .to_string_lossy()
+                .into_owned(),
+        )?;
+        control.mark_organization_storage_ready(expected_org.to_string(), storage_id.clone())?;
+        control.record_organization_room_binding(
+            room_id.to_string(),
+            expected_org.to_string(),
+            storage_id,
+        )?;
+        Ok(())
+    }
+
+    /// Reopens previously catalogued organization stores after process restart.
+    /// Every persisted hint is re-authorized against the server before a database is opened.
+    fn restore_catalogued_organization_clients(&self) -> Result<(), String> {
+        let _discovery = self
+            .organization_discovery_lock
+            .lock()
+            .map_err(|error| format!("organization discovery lock: {error}"))?;
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let inventory_json =
+            self.with_client(|personal| personal.organization_room_inventory_json())?;
+        let control = open_control_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory.clone(),
+        )?;
+        control.record_organization_room_discovery_json(inventory_json)?;
+        let discovery_json = control.organization_room_discovery_json()?;
+        drop(control);
+
+        let discovered: Value = serde_json::from_str(&discovery_json)
+            .map_err(|error| format!("decode persisted organization room discovery: {error}"))?;
+        let discovered_rooms = discovered
+            .as_array()
+            .ok_or_else(|| "persisted organization room discovery is not an array".to_string())?;
+        for room in discovered_rooms {
+            let room_id = room.get("roomId").and_then(Value::as_str).ok_or_else(|| {
+                "persisted organization discovery has an invalid room ID".to_string()
+            })?;
+            let expected_org = room.get("orgId").and_then(Value::as_str).ok_or_else(|| {
+                "persisted organization discovery has an invalid organization ID".to_string()
+            })?;
+            self.with_client(|personal| match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => Ok(()),
+                RoomStorageScope::Organization { .. } => Err(
+                    "server organization scope conflicts with discovered room inventory"
+                        .to_string(),
+                ),
+                RoomStorageScope::Personal => Err(
+                    "server reclassified a discovered organization room as personal".to_string(),
+                ),
+            })?;
+            self.provision_discovered_organization_storage(room_id, expected_org)?;
+            self.with_room_client(room_id, |_| Ok(()))?;
+        }
+
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let catalog_json = control.organization_room_catalog_json()?;
+        drop(control);
+        let catalog: Value = serde_json::from_str(&catalog_json)
+            .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
+        let rows = catalog
+            .as_array()
+            .ok_or_else(|| "durable organization room catalog is not an array".to_string())?;
+        let mut rooms = Vec::with_capacity(rows.len());
+        for row in rows {
+            let room_id = row
+                .get("roomId")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid room ID".to_string()
+                })?;
+            let org_id = row
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid organization ID".to_string()
+                })?;
+            let storage_id = row
+                .get("storageId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid storage ID".to_string()
+                })?;
+            rooms.push((
+                room_id.to_string(),
+                org_id.to_string(),
+                storage_id.to_string(),
+            ));
+        }
+        for (room_id, expected_org, expected_storage) in rooms {
+            self.with_client(|personal| match personal.room_storage_scope(&room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    let grant = personal.organization_storage_grant(&room_id)?;
+                    if grant.organization_id() != expected_org {
+                        return Err(
+                            "organization room scope changed during startup recovery".to_string()
+                        );
+                    }
+                    Ok(())
+                }
+                RoomStorageScope::Organization { .. } => {
+                    Err("server organization scope conflicts with durable room catalog".to_string())
+                }
+                RoomStorageScope::Personal => Err(
+                    "server now classifies a catalogued organization room as personal".to_string(),
+                ),
+            })?;
+            self.with_room_client(&room_id, |_| Ok(()))?;
+            // with_room_client enforces immutable room-to-store bindings. Compare the
+            // catalog hint explicitly so a changed local ready-store identity fails closed.
+            let current = open_control_store(
+                self.user_id.clone(),
+                self.device_id.clone(),
+                Path::new(&self.database_path)
+                    .parent()
+                    .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                    .to_string_lossy()
+                    .into_owned(),
+            )?;
+            let grant =
+                self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
+            let (bound, _) = current.bind_ready_organization_storage(grant)?;
+            if bound.organization_id() != expected_org || bound.storage_id() != expected_storage {
+                return Err("durable organization room catalog no longer matches the ready server-authorized store".to_string());
+            }
+        }
+        Ok(())
+    }
+
+    /// Routes a room operation to the personal client or its ready organization store.
+    /// The lifecycle mutex serializes first-open and future close/purge transitions.
+    fn with_room_client<T>(
+        &self,
+        room_id: &str,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let resolved = self.with_client(|personal| {
+            match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Personal => Ok(None),
+                RoomStorageScope::Organization { org_id } => {
+                    if personal.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy MLS room state remains in the personal database; organization routing is blocked until verified migration"
+                                .to_string(),
+                        );
+                    }
+                    let grant = personal.organization_storage_grant(room_id)?;
+                    if grant.organization_id() != org_id {
+                        return Err("organization room scope changed during grant resolution".to_string());
+                    }
+                    let directory = Path::new(&self.database_path)
+                        .parent()
+                        .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                        .to_string_lossy()
+                        .into_owned();
+                    let control = open_control_store(
+                        self.user_id.clone(),
+                        self.device_id.clone(),
+                        directory,
+                    )?;
+                    let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
+                    control.record_organization_room_binding(
+                        room_id.to_string(),
+                        bound.organization_id().to_string(),
+                        bound.storage_id().to_string(),
+                    )?;
+                    Ok(Some((bound, database_path)))
+                }
+            }
+        })?;
+        let (bound, database_path) = match resolved {
+            None => return self.with_client(operation),
+            Some(resolved) => resolved,
+        };
+
+        let storage_id = bound.storage_id().to_string();
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        if !clients.contains_key(&storage_id) {
+            let database = Path::new(&database_path);
+            let metadata = std::fs::symlink_metadata(database).map_err(|error| {
+                format!("ready organization database is missing or inaccessible: {error}")
+            })?;
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err(
+                    "ready organization database must be an existing regular file, not a symlink"
+                        .to_string(),
+                );
+            }
+            let canonical_database = std::fs::canonicalize(database)
+                .map_err(|error| format!("canonicalize ready organization database: {error}"))?;
+            let canonical_parent = database
+                .parent()
+                .ok_or_else(|| "organization database path has no parent".to_string())?;
+            let canonical_parent = std::fs::canonicalize(canonical_parent).map_err(|error| {
+                format!("canonicalize organization database directory: {error}")
+            })?;
+            if canonical_database.parent() != Some(canonical_parent.as_path()) {
+                return Err("organization database path escaped its catalog directory".to_string());
+            }
+
+            let client = open_organization_client(
+                &self.base_url,
+                &self.user_id,
+                &self.device_id,
+                bound,
+                &database_path,
+                Arc::clone(&self.keys),
+            )?;
+            clients.insert(storage_id.clone(), client);
+        }
+        let client = clients
+            .get_mut(&storage_id)
+            .ok_or_else(|| "organization client registration failed".to_string())?;
+        match catch_unwind(AssertUnwindSafe(|| operation(client))) {
+            Ok(result) => result,
+            Err(_) => {
+                clients.remove(&storage_id);
+                Err("panic inside organization MLS operation; client was invalidated".to_string())
+            }
+        }
+    }
+
+    // Only the authenticated purge synchronization path may bypass the local
+    // barrier, so it can refresh the server queue and persist new tombstones.
+    fn with_client_unchecked<T>(
+        &self,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut guard = match self.client.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                let mut guard = poisoned.into_inner();
+                *guard = None;
+                self.client.clear_poison();
+                return Err(
+                    "MLS session mutex was poisoned; the client was invalidated".to_string()
+                );
+            }
+        };
+        let client = guard
+            .as_mut()
+            .ok_or_else(|| "MLS session is closed".to_string())?;
+        match catch_unwind(AssertUnwindSafe(|| operation(client))) {
+            Ok(result) => result,
+            Err(_) => {
+                *guard = None;
+                Err("panic inside MLS client operation; the client was invalidated".to_string())
+            }
+        }
+    }
+
+    /// Current short-lived access token only. Refresh token stays in Rust.
+    pub fn access_token_snapshot(&self) -> Result<String, String> {
+        self.with_client(|client| client.access_token_snapshot())
+    }
+
+    /// Rotate the session in Rust and return only the new access token.
+    pub fn refresh_session(&self) -> Result<String, String> {
+        self.with_client(|client| client.refresh_session())
+    }
+
+    pub fn ensure_key_packages(&self, target: u64) -> Result<(), String> {
+        self.with_client(|client| client.ensure_key_packages(target))
+    }
+
+    /// Creates a personal room. The canonical endpoint omits orgId and the server
+    /// assigns org-default; organization room creation must use an explicit server
+    /// organization creation flow and may not be inferred from a caller-supplied ID.
+    pub fn create_room(&self, room_id: String) -> Result<(), String> {
+        self.with_client(|client| client.create_room(&room_id))
+    }
+
+    pub fn invite(&self, room_id: String, user_id: String) -> Result<(), String> {
+        self.with_room_client(&room_id, |client| client.invite(&room_id, &user_id))
+    }
+
+    /// Approves a pending room join request through a durable MLS Add Commit + Welcome.
+    pub fn approve_join_request(&self, room_id: String, user_id: String) -> Result<(), String> {
+        self.with_room_client(&room_id, |client| {
+            client.approve_join_request(&room_id, &user_id)
+        })
+    }
+
+    /// Cancels an invite only when its server-side KeyPackage claim can be safely released.
+    pub fn cancel_invite(&self, room_id: String, user_id: String) -> Result<(), String> {
+        self.with_room_client(&room_id, |client| client.cancel_invite(&room_id, &user_id))
+    }
+
+    /// Returns a room-scoped RecoveryRequired, WaitingForCommit or membership mismatch reason.
+    pub fn room_recovery_status(&self, room_id: String) -> Result<Option<String>, String> {
+        self.with_room_client(&room_id, |client| client.desync_reason(&room_id))
+    }
+
+    /// Returns durable diagnostics for unreadable MLS events without exposing plaintext keys.
+    pub fn undecryptable_json(&self) -> Result<String, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.undecryptable())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.undecryptable()?);
+        }
+        serde_json::to_string(&items).map_err(|error| error.to_string())
+    }
+
+    /// Returns the durable Welcome receipt outcome and ACK state for diagnostics.
+    // Rust-only helper; no production Dart bridge contract currently consumes this DTO.
+    #[frb(ignore)]
+    pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut found = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            if let Some(status) = client.welcome_receipt_status(welcome_id)? {
+                if found.as_ref().is_some_and(|existing| existing != &status) {
+                    return Err("Welcome receipt ID is ambiguous across MLS stores".to_string());
+                }
+                found = Some(status);
+            }
+        }
+        serde_json::to_string(&found).map_err(|error| error.to_string())
+    }
+
+    /// Returns a quarantined Commit reason for the requested room epoch.
+    pub fn quarantined_commit_reason(
+        &self,
+        room_id: String,
+        epoch: u64,
+    ) -> Result<Option<String>, String> {
+        self.with_room_client(&room_id, |client| {
+            client.quarantined_commit_reason(&room_id, epoch)
+        })
+    }
+
+    pub fn send_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
+        let plaintext = Zeroizing::new(plaintext);
+        self.with_room_client(&room_id, |client| {
+            client.send_text(&room_id, plaintext.as_str())
+        })
+    }
+
+    /// Sends text with a caller-stable operation ID for exact retry after restart.
+    pub fn send_text_with_id(
+        &self,
+        room_id: String,
+        plaintext: String,
+        client_message_id: String,
+    ) -> Result<String, String> {
+        let plaintext = Zeroizing::new(plaintext);
+        self.with_room_client(&room_id, |client| {
+            client.send_text_with_id(&room_id, plaintext.as_str(), &client_message_id)
+        })
+    }
+
+    /// Returns durable pending text/opaque/attachment bubbles for one room.
+    pub fn pending_outbox_for_room_json(&self, room_id: String) -> Result<String, String> {
+        self.with_room_client(&room_id, |client| {
+            client.pending_outbox_for_room_json(&room_id)
+        })
+    }
+
+    pub fn send_attachment(
+        &self,
+        room_id: String,
+        name: String,
+        mime_type: String,
+        plaintext: Vec<u8>,
+    ) -> Result<String, String> {
+        let plaintext = Zeroizing::new(plaintext);
+        self.with_room_client(&room_id, |client| {
+            client.send_attachment(&room_id, &name, &mime_type, plaintext.as_slice())
+        })
+    }
+
+    pub fn send_attachment_with_id(
+        &self,
+        room_id: String,
+        name: String,
+        mime_type: String,
+        plaintext: Vec<u8>,
+        client_message_id: String,
+    ) -> Result<String, String> {
+        let plaintext = Zeroizing::new(plaintext);
+        self.with_room_client(&room_id, |client| {
+            client.send_attachment_with_id(
+                &room_id,
+                &name,
+                &mime_type,
+                plaintext.as_slice(),
+                &client_message_id,
+            )
+        })
+    }
+
+    pub fn download_attachment(&self, file_id: String) -> Result<Vec<u8>, String> {
+        // Restore authorized organization clients before searching their manifests.
+        // Otherwise an attachment in an organization store would appear missing
+        // immediately after process restart until an unrelated sync happened.
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let personal = self.with_client(|client| match client.attachment_room_id(&file_id)? {
+            Some(_) => Ok(Some(client.download_attachment(&file_id)?)),
+            None => Ok(None),
+        })?;
+        if let Some(plaintext) = personal {
+            return Ok(Zeroizing::new(plaintext).to_vec());
+        }
+
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            if client.attachment_room_id(&file_id)?.is_some() {
+                let plaintext = Zeroizing::new(client.download_attachment(&file_id)?);
+                return Ok(plaintext.to_vec());
+            }
+        }
+        Err("attachment manifest is not available in any authorized local MLS store".to_string())
+    }
+
+    pub fn enqueue_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
+        let plaintext = Zeroizing::new(plaintext);
+        self.with_room_client(&room_id, |client| {
+            client.enqueue_text(&room_id, plaintext.as_str())
+        })
+    }
+
+    // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
+    #[frb(ignore)]
+    pub fn sync(&self) -> Result<Vec<IncomingMessage>, String> {
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.sync())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.sync()?);
+        }
+        Ok(map_incoming(items))
+    }
+
+    /// JSON form keeps the Dart API stable without exposing MLS internals.
+    pub fn sync_json(&self) -> Result<String, String> {
+        let items = self.sync()?;
+        serde_json::to_string(&items).map_err(|error| error.to_string())
+    }
+
+    /// Returns pending decrypted messages without consuming them.
+    // The Dart adapter consumes pending_incoming_json() to preserve the stable JSON DTO boundary.
+    #[frb(ignore)]
+    pub fn pending_incoming(&self) -> Result<Vec<IncomingMessage>, String> {
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.pending_incoming())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.pending_incoming()?);
+        }
+        Ok(map_incoming(items))
+    }
+
+    pub fn pending_incoming_json(&self) -> Result<String, String> {
+        let items = self.pending_incoming()?;
+        serde_json::to_string(&items).map_err(|error| error.to_string())
+    }
+
+    /// Returns decrypted message history for a room from the SQLCipher inbox.
+    pub fn messages_for_room_json(&self, room_id: String) -> Result<String, String> {
+        let items = self.with_room_client(&room_id, |client| {
+            client.messages_for_room(&room_id).map(map_incoming)
+        })?;
+        serde_json::to_string(&items).map_err(|error| error.to_string())
+    }
+
+    /// Returns room IDs persisted in the local SQLCipher-backed OpenMLS store.
+    pub fn local_room_ids(&self) -> Result<Vec<String>, String> {
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut rooms = self.with_client(|client| Ok(client.local_room_ids()))?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            rooms.extend(client.local_room_ids());
+        }
+        rooms.sort();
+        rooms.dedup();
+        Ok(rooms)
+    }
+
+    /// Marks inbox entries acknowledged after the app confirms durable acceptance; history remains available.
+    pub fn acknowledge_incoming(&self, event_ids: Vec<String>) -> Result<(), String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.with_client(|client| client.acknowledge_incoming(&event_ids))?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            client.acknowledge_incoming(&event_ids)?;
+        }
+        Ok(())
+    }
+
+    pub fn outbox_len(&self) -> Result<u64, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(|client| client.outbox_len())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total
+                .checked_add(client.outbox_len()?)
+                .ok_or_else(|| "combined MLS outbox length overflow".to_string())?;
+        }
+        Ok(total)
+    }
+
+    pub fn flush_outbox(&self) -> Result<usize, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(Client::flush_outbox)?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total
+                .checked_add(client.flush_outbox()?)
+                .ok_or_else(|| "combined MLS flush count overflow".to_string())?;
+        }
+        Ok(total)
+    }
+
+    pub fn local_epoch(&self, room_id: String) -> Result<Option<u64>, String> {
+        self.with_room_client(&room_id, |client| Ok(client.local_epoch(&room_id)))
+    }
+
+    pub fn members_of(&self, room_id: String) -> Result<Vec<String>, String> {
+        self.with_room_client(&room_id, |client| client.members_of(&room_id))
+    }
+
+    /// Removes an account from an MLS room using a durable OpenMLS membership Commit.
+    pub fn remove_member(&self, room_id: String, user_id: String) -> Result<(), String> {
+        self.with_room_client(&room_id, |client| client.remove_member(&room_id, &user_id))
+    }
+
+    /// Persists server purge work as a durable tombstone.
+    ///
+    /// The current Engine B database is account/device-scoped and can contain
+    /// personal rooms and multiple organizations. Deleting room rows here would
+    /// destroy data before organization-scoped migration has been verified.
+    /// Therefore this method records the deny barrier only. Physical deletion
+    /// is deliberately deferred until the organization database executor exists.
+    pub fn stage_pending_organization_purges(&self) -> Result<Vec<String>, String> {
+        // Serialize the durable deny-marker transition with every organization
+        // client open and room operation. Once recorded, drop all org clients.
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let staged = self.with_client_unchecked(|client| {
+            // Acquire the client mutex before opening the control store. This
+            // serializes purge staging with every guarded client operation.
+            let control =
+                open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+            let server_response = client.pending_organization_purges_json()?;
+            control.record_pending_organization_purges_json(server_response)?;
+            let pending_json = control.pending_organization_purges_json()?;
+            let pending: Value = serde_json::from_str(&pending_json).map_err(|error| {
+                format!("decode durable local organization purge queue: {error}")
+            })?;
+            let operations = pending.as_array().ok_or_else(|| {
+                "durable local organization purge queue is not an array".to_string()
+            })?;
+            let mut staged = Vec::with_capacity(operations.len());
+            for operation in operations {
+                let operation_id = operation
+                    .get("operationId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "local organization purge has no operation ID".to_string())?;
+                let room_ids = operation
+                    .get("roomIds")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+                // Validate the complete server snapshot, but do not erase rows
+                // from the legacy mixed-scope database.
+                for room in room_ids {
+                    room.as_str()
+                        .filter(|room_id| !room_id.trim().is_empty())
+                        .ok_or_else(|| {
+                            "local organization purge contains an invalid room ID".to_string()
+                        })?;
+                }
+                staged.push(operation_id.to_string());
+            }
+            Ok(staged)
+        })?;
+        self.organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+        Ok(staged)
+    }
+
+    /// Executes tombstone-first organization purge. Legacy room rows are
+    /// deleted transactionally; ambiguous global provider key material blocks
+    /// ACK. Organization databases, sidecars and protected keys are removed
+    /// before the authenticated server ACK.
+    pub fn acknowledge_organization_purges(
+        &self,
+        operation_ids: Vec<String>,
+    ) -> Result<Vec<String>, String> {
+        if operation_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut requested = HashSet::new();
+        for operation_id in &operation_ids {
+            if !(16..=128).contains(&operation_id.len())
+                || !operation_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            {
+                return Err("invalid organization purge operation ID".to_string());
+            }
+            if !requested.insert(operation_id.clone()) {
+                return Err("duplicate organization purge operation ID".to_string());
+            }
+        }
+
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let pending_json = control.pending_organization_purges_json()?;
+        let pending: Value = serde_json::from_str(&pending_json)
+            .map_err(|error| format!("decode durable organization purge queue: {error}"))?;
+        let operations = pending
+            .as_array()
+            .ok_or_else(|| "durable organization purge queue is not an array".to_string())?;
+
+        let mut completed = Vec::with_capacity(operation_ids.len());
+        for operation_id in operation_ids {
+            let operation = operations
+                .iter()
+                .find(|operation| {
+                    operation.get("operationId").and_then(Value::as_str)
+                        == Some(operation_id.as_str())
+                })
+                .ok_or_else(|| {
+                    "requested organization purge is not present in the durable local queue"
+                        .to_string()
+                })?;
+            let org_id = operation
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 256
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| "local organization purge has an invalid org ID".to_string())?
+                .to_string();
+            let room_ids = operation
+                .get("roomIds")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+            if operation.get("state").and_then(Value::as_str) != Some("awaiting_device_purge") {
+                return Err("local organization purge is not awaiting device cleanup".to_string());
+            }
+            let mut unique_rooms = HashSet::new();
+            let mut validated_rooms = Vec::with_capacity(room_ids.len());
+            for room in room_ids {
+                let room_id = room
+                    .as_str()
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 255
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| "local organization purge has an invalid room ID".to_string())?
+                    .to_string();
+                if !unique_rooms.insert(room_id.clone()) {
+                    return Err("local organization purge contains duplicate room IDs".to_string());
+                }
+                validated_rooms.push(room_id);
+            }
+
+            // Persist the catalog purge state before deleting any local data.
+            // The state and tombstone survive a crash and are reused on retry.
+            let storage_id = control.mark_organization_storage_purging(org_id.clone())?;
+
+            self.with_client_unchecked(|client| {
+                for room_id in &validated_rooms {
+                    client.purge_room_state(room_id)?;
+                }
+                Ok(())
+            })?;
+
+            if let Some(storage_id) = storage_id.as_deref() {
+                let database_path = control
+                    .organization_purge_database_path(org_id.clone(), storage_id.to_string())?;
+                remove_database_files(&database_path)?;
+                if database_artifacts_exist(&database_path) {
+                    return Err(
+                        "organization SQLCipher database or sidecars remain after purge"
+                            .to_string(),
+                    );
+                }
+
+                let key_alias = format!("org-db-v1-{storage_id}");
+                if self.keys.has_database_key(&key_alias)? {
+                    self.keys
+                        .delete_organization_database_key(storage_id, &database_path)?;
+                }
+                if self.keys.has_database_key(&key_alias)? {
+                    return Err(
+                        "organization SQLCipher protected key remains after purge".to_string()
+                    );
+                }
+            }
+
+            // The personal database must no longer contain any room-owned rows.
+            self.with_client_unchecked(|client| {
+                for room_id in &validated_rooms {
+                    if client.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy organization room state remains after purge; refusing ACK"
+                                .to_string(),
+                        );
+                    }
+                }
+                Ok(())
+            })?;
+
+            // Server ACK follows verified deletion only. A retry after a lost
+            // response is safe because the server endpoint treats duplicate ACKs idempotently.
+            self.with_client_unchecked(|client| {
+                client.acknowledge_organization_purge(&operation_id)
+            })?;
+
+            control.complete_organization_purge_after_ack(
+                org_id,
+                storage_id,
+                operation_id.clone(),
+            )?;
+            completed.push(operation_id);
+        }
+        Ok(completed)
+    }
+
+    /// Room erasure for organization purge is orchestrated by the durable executor.
+    #[frb(ignore)]
+    pub fn purge_room(&self, room_id: String) -> Result<Vec<String>, String> {
+        self.with_room_client(&room_id, |client| client.purge_room(&room_id))
+    }
+
+    pub fn revoke_device(&self, device_id: String) -> Result<(), String> {
+        self.with_client(|client| client.revoke_device(&device_id))
+    }
+
+    pub fn remove_revoked_devices(&self) -> Result<usize, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(Client::remove_revoked_devices)?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total
+                .checked_add(client.remove_revoked_devices()?)
+                .ok_or_else(|| "combined revoked-device removal count overflow".to_string())?;
+        }
+        Ok(total)
+    }
+
+    /// Native-only, read-only inventory of the legacy mixed-scope database.
+    /// This is diagnostic input for the migration planner, never an authorization
+    /// source and never exposed through the Flutter bridge.
+    #[frb(ignore)]
+    pub fn legacy_storage_inventory_json(&self) -> Result<String, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
+        let client = self
+            .client
+            .lock()
+            .map_err(|error| format!("MLS client lock: {error}"))?;
+        client
+            .as_ref()
+            .ok_or_else(|| "MLS session is closed".to_string())?
+            .storage_inventory_json()
+    }
+
+    /// Native-only ownership map for the legacy mixed-scope MLS database.
+    /// Ambiguous/global records are reported as unclassified; safeToPartition
+    /// remains false until every record has an explicit, reviewed owner.
+    #[frb(ignore)]
+    pub fn legacy_migration_ownership_json(&self) -> Result<String, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
+        let client = self
+            .client
+            .lock()
+            .map_err(|error| format!("MLS client lock: {error}"))?;
+        client
+            .as_ref()
+            .ok_or_else(|| "MLS session is closed".to_string())?
+            .migration_ownership_inventory_json()
+    }
+
+    /// Logs out remotely when possible, then always destroys local MLS state.
+    /// A network error is returned after local database and key cleanup.
+    pub fn logout(&self) -> Result<(), String> {
+        let _lifecycle = match self.organization_lifecycle.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                self.organization_lifecycle.clear_poison();
+                poisoned.into_inner()
+            }
+        };
+        match self.organization_clients.lock() {
+            Ok(mut clients) => clients.clear(),
+            Err(poisoned) => {
+                let mut clients = poisoned.into_inner();
+                clients.clear();
+                self.organization_clients.clear_poison();
+            }
+        }
+        let mut reservation = self
+            .identity_reservation
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if reservation.is_none() {
+            return Err("MLS session is closed; logout cannot purge a later session".to_string());
+        }
+        // A poisoned lock or a panic in remote logout must never bypass local
+        // SQLCipher/key destruction.
+        let remote_result = match self.client.lock() {
+            Ok(mut guard) => {
+                let result = match guard.as_ref() {
+                    Some(client) => catch_unwind(AssertUnwindSafe(|| client.logout()))
+                        .unwrap_or_else(|_| Err("panic during remote MLS logout".to_string())),
+                    None => Ok(()),
+                };
+                *guard = None;
+                result
+            }
+            Err(poisoned) => {
+                let mut guard = poisoned.into_inner();
+                *guard = None;
+                Err(
+                    "MLS session lock was poisoned; server logout could not be confirmed"
+                        .to_string(),
+                )
+            }
+        };
+
+        let cleanup_result = cleanup_local_session(
+            &self.database_path,
+            &self.identity_scope,
+            self.keys.as_ref(),
+        );
+        // Release only after the client handle and local cleanup attempt are complete.
+        reservation.take();
+        self.cross_process_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let mut errors = Vec::new();
+        if let Err(error) = cleanup_result {
+            errors.push(error);
+        }
+        if let Err(error) = remote_result {
+            errors.push(format!("серверный logout не подтверждён: {error}"));
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
+    }
+
+    /// Drops the Rust client and releases the encrypted database connection.
+    /// It does not revoke the server session; call logout first when required.
+    pub fn close(&self) -> Result<(), String> {
+        let _lifecycle = match self.organization_lifecycle.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                self.organization_lifecycle.clear_poison();
+                poisoned.into_inner()
+            }
+        };
+        match self.organization_clients.lock() {
+            Ok(mut clients) => clients.clear(),
+            Err(poisoned) => {
+                let mut clients = poisoned.into_inner();
+                clients.clear();
+                self.organization_clients.clear_poison();
+            }
+        }
+        let mut reservation = self
+            .identity_reservation
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let result = match self.client.lock() {
+            Ok(mut guard) => {
+                *guard = None;
+                Ok(())
+            }
+            Err(poisoned) => {
+                let mut guard = poisoned.into_inner();
+                *guard = None;
+                Err("MLS session lock was poisoned; client was dropped".to_string())
+            }
+        };
+        reservation.take();
+        self.cross_process_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        result
+    }
+}
+
+fn remove_database_files(database_path: &str) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let path = format!("{database_path}{suffix}");
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => errors.push(format!("удаление локальной MLS-базы {path}: {error}")),
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+fn database_artifacts_exist(database_path: &str) -> bool {
+    ["", "-wal", "-shm", "-journal"]
+        .iter()
+        .any(|suffix| Path::new(&format!("{database_path}{suffix}")).exists())
+}
+
+fn cleanup_local_session_with_key_store(
+    database_path: &str,
+    identity_scope: &str,
+    keys: Result<&dyn KeyStore, String>,
+) -> Result<(), String> {
+    // Delete the encrypted database even if the platform store cannot be
+    // initialized. A remaining protected key is reported so cleanup can be
+    // retried, but a transient Keystore/Keychain failure must not preserve
+    // decrypted local history on disk.
+    let database_result = remove_database_files(database_path);
+    let (key_result, session_result) = match keys {
+        Ok(keys) => (
+            keys.delete_database_key(identity_scope),
+            keys.delete_account_session_tokens(identity_scope),
+        ),
+        Err(error) => {
+            let error = format!("инициализация защищённого хранилища: {error}");
+            (Err(error.clone()), Err(error))
+        }
+    };
+    let mut errors = Vec::new();
+    if let Err(error) = database_result {
+        errors.push(error);
+    }
+    if let Err(error) = key_result {
+        errors.push(format!("удаление ключа SQLCipher: {error}"));
+    }
+    if let Err(error) = session_result {
+        errors.push(format!("удаление защищённой сессии: {error}"));
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+fn cleanup_local_session(
+    database_path: &str,
+    identity_scope: &str,
+    keys: &dyn KeyStore,
+) -> Result<(), String> {
+    cleanup_local_session_with_key_store(database_path, identity_scope, Ok(keys))
+}
+
+/// Adopt a session created by Flutter, or restore the encrypted session through `resume_session`.
+/// The refresh token is passed into Rust
+/// once and is not returned by any method on MlsSession.
+pub fn open_session(
+    base_url: String,
+    user_id: String,
+    device_id: String,
+    access_token: String,
+    refresh_token: String,
+    database_directory: String,
+) -> Result<MlsSession, String> {
+    ffi_guard(|| {
+        let access_token = Zeroizing::new(access_token);
+        let refresh_token = Zeroizing::new(refresh_token);
+        let identity = validated_identity(&user_id, &device_id)?;
+        let database_directory = normalized_database_directory(&database_directory, true)?;
+        let cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let reservation = reserve_identity(&identity)?;
+        let database_path = database_path_for_identity(&database_directory, &identity);
+        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+        let has_existing_key = keys.has_database_key(&identity)?;
+        let database_existed = database_artifacts_exist(&database_path);
+        if database_existed && !has_existing_key {
+            return Err(
+            "файл SQLCipher существует, но защищённый ключ отсутствует; автоматическая генерация нового ключа запрещена, требуется явное восстановление"
+                .to_string(),
+        );
+        }
+        let client = match connect_with_session_coordinated(
+            &base_url,
+            &user_id,
+            &device_id,
+            access_token.as_str(),
+            refresh_token.as_str(),
+            &database_path,
+            Arc::clone(&keys),
+        ) {
+            Ok(client) => client,
+            Err(error) => {
+                if !has_existing_key && !database_existed {
+                    if let Err(cleanup_error) =
+                        cleanup_local_session(&database_path, &identity, keys.as_ref())
+                    {
+                        return Err(format!(
+                        "{error}; очистка частично созданной MLS-сессии не завершена: {cleanup_error}"
+                    ));
+                    }
+                }
+                return Err(error);
+            }
+        };
+        Ok(MlsSession {
+            client: Mutex::new(Some(client)),
+            base_url: base_url.clone(),
+            organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
+            database_path,
+            user_id: user_id.clone(),
+            device_id: device_id.clone(),
+            identity_scope: identity,
+            keys,
+            identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(Some(cross_process_lock)),
+        })
+    })
+}
+
+/// Resume a previously adopted session from the encrypted SQLCipher database.
+/// Flutter supplies no access or refresh token on this path.
+pub fn resume_session(
+    base_url: String,
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+) -> Result<MlsSession, String> {
+    ffi_guard(|| {
+        let identity = validated_identity(&user_id, &device_id)?;
+        let database_directory = normalized_database_directory(&database_directory, false)?;
+        let cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let reservation = reserve_identity(&identity)?;
+        let database_path = database_path_for_identity(&database_directory, &identity);
+        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+        let client = resume_with_session_coordinated(
+            &base_url,
+            &user_id,
+            &device_id,
+            &database_path,
+            Arc::clone(&keys),
+        )?;
+        Ok(MlsSession {
+            client: Mutex::new(Some(client)),
+            base_url: base_url.clone(),
+            organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
+            database_path,
+            user_id: user_id.clone(),
+            device_id: device_id.clone(),
+            identity_scope: identity,
+            keys,
+            identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(Some(cross_process_lock)),
+        })
+    })
+}
+
+/// Purges an MLS database whose session could not be resumed. This is local
+/// cleanup only; it does not claim that the server-side session was revoked.
+pub fn purge_local_session(
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+) -> Result<(), String> {
+    ffi_guard(|| {
+        let identity = validated_identity(&user_id, &device_id)?;
+        let database_directory = purge_database_directory(&database_directory)?;
+        let _cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let _reservation = reserve_identity(&identity)?;
+        let database_path = database_path_for_identity(&database_directory, &identity);
+        let platform_keys = PlatformKeyStore::new();
+        let keys: Result<&dyn KeyStore, String> = match &platform_keys {
+            Ok(keys) => Ok(keys),
+            Err(error) => Err(error.clone()),
+        };
+        cleanup_local_session_with_key_store(&database_path, &identity, keys)
+    })
+}
+
+#[frb(init)]
+pub fn init_app() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_purge_barrier_fails_closed_for_nonempty_or_malformed_state() {
+        assert!(!pending_organization_purge_barrier_active("[]").unwrap());
+        assert!(pending_organization_purge_barrier_active(
+            r#"[{"operationId":"purge_operation_0001"}]"#
+        )
+        .unwrap());
+        assert!(pending_organization_purge_barrier_active("{}").is_err());
+        assert!(pending_organization_purge_barrier_active("not-json").is_err());
+    }
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[derive(Default)]
+    struct TestKeyStore {
+        deleted: AtomicBool,
+    }
+
+    impl KeyStore for TestKeyStore {
+        fn has_database_key(&self, _scope: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+
+        fn existing_database_key(&self, _scope: &str) -> Result<Option<[u8; 32]>, String> {
+            Ok(Some([7u8; 32]))
+        }
+
+        fn database_key(&self, _scope: &str) -> Result<[u8; 32], String> {
+            Ok([7u8; 32])
+        }
+
+        fn delete_database_key(&self, _scope: &str) -> Result<(), String> {
+            self.deleted.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn delete_account_session_tokens(&self, _identity: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    fn fixture() -> (std::path::PathBuf, Arc<TestKeyStore>, MlsSession) {
+        let root = std::env::temp_dir().join(format!(
+            "inone-mls-session-lifecycle-{}-{}",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let database = root.join("device.sqlcipher");
+        std::fs::write(&database, b"encrypted-database-fixture").unwrap();
+        std::fs::write(format!("{}-wal", database.display()), b"wal").unwrap();
+        std::fs::write(format!("{}-shm", database.display()), b"shm").unwrap();
+        std::fs::write(format!("{}-journal", database.display()), b"journal").unwrap();
+        let keys = Arc::new(TestKeyStore::default());
+        let identity_scope = format!("user/{}", root.file_name().unwrap().to_string_lossy());
+        let reservation = reserve_identity(&identity_scope).unwrap();
+        let session = MlsSession {
+            client: Mutex::new(None),
+            base_url: "https://test.invalid".to_string(),
+            organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
+            database_path: database.to_string_lossy().into_owned(),
+            user_id: "@test:inone.test".to_string(),
+            device_id: "test-device".to_string(),
+            identity_scope,
+            keys: keys.clone(),
+            identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(None),
+        };
+        (database, keys, session)
+    }
+
+    #[test]
+    fn cross_process_lifecycle_lock_excludes_competing_database_owners() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-cross-process-lock-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let directory = root.to_string_lossy().into_owned();
+        let first = CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        )
+        .unwrap();
+        assert!(CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        )
+        .is_err());
+        drop(first);
+        let second = CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        )
+        .unwrap();
+        drop(second);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn persistent_session_is_safe_for_frb_worker_thread_handoff() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<MlsSession>();
+    }
+
+    #[test]
+    fn duplicate_active_identity_reservation_is_rejected_until_release() {
+        let identity = "user/device-a1-reservation";
+        let first = reserve_identity(identity).unwrap();
+        assert!(reserve_identity(identity).is_err());
+        drop(first);
+        assert!(reserve_identity(identity).is_ok());
+    }
+
+    #[test]
+    fn concurrent_reservations_allow_only_one_live_client_per_identity() {
+        use std::sync::{mpsc, Barrier};
+
+        let identity = "user/device-a1-concurrent-reservation";
+        let start = Arc::new(Barrier::new(3));
+        let release_winner = Arc::new(Barrier::new(2));
+        let (tx, rx) = mpsc::channel();
+
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let start = start.clone();
+            let release_winner = release_winner.clone();
+            let tx = tx.clone();
+            handles.push(std::thread::spawn(move || {
+                start.wait();
+                let reservation = reserve_identity(identity);
+                let won = reservation.is_ok();
+                tx.send(won).unwrap();
+                if let Ok(reservation) = reservation {
+                    release_winner.wait();
+                    drop(reservation);
+                }
+            }));
+        }
+        drop(tx);
+        start.wait();
+        let outcomes = [rx.recv().unwrap(), rx.recv().unwrap()];
+        assert_eq!(outcomes.iter().filter(|won| **won).count(), 1);
+        release_winner.wait();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn identity_and_database_directory_inputs_fail_closed() {
+        assert!(validated_identity("", "device").is_err());
+        assert!(validated_identity("user", "device/other").is_err());
+        assert!(validated_identity("user/with/slash", "device").is_ok());
+        assert!(normalized_database_directory("relative/path", true).is_err());
+    }
+
+    #[test]
+    fn purge_refuses_key_cleanup_when_database_directory_is_missing() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-mls-missing-purge-dir-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let missing_directory = root.join("missing");
+        let keys = TestKeyStore::default();
+
+        let error = purge_database_directory(&missing_directory.to_string_lossy())
+            .expect_err("missing lock directory must block protected-key cleanup");
+
+        assert!(error.contains("cross-process lifecycle exclusion"));
+        assert!(
+            !keys.deleted.load(Ordering::SeqCst),
+            "protected key must remain when cross-process exclusion cannot be proven"
+        );
+        assert!(!missing_directory.exists());
+    }
+
+    #[test]
+    fn database_artifacts_include_all_sqlite_sidecars() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-mls-artifact-check-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let database = root.join("device.sqlcipher").to_string_lossy().into_owned();
+        assert!(!database_artifacts_exist(&database));
+        std::fs::write(format!("{database}-wal"), b"wal").unwrap();
+        assert!(database_artifacts_exist(&database));
+        remove_database_files(&database).unwrap();
+        assert!(!database_artifacts_exist(&database));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn logout_still_cleans_local_state_when_client_lock_is_poisoned() {
+        let (database, keys, session) = fixture();
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let _guard = session.client.lock().unwrap();
+            panic!("poison the client lock for the regression test");
+        }));
+
+        assert!(session.logout().is_err());
+        assert!(!database.exists());
+        assert!(!std::path::PathBuf::from(format!("{}-wal", database.display())).exists());
+        assert!(keys.deleted.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn logout_removes_database_sidecars_and_platform_key() {
+        let (database, keys, session) = fixture();
+        session.logout().unwrap();
+        assert!(reserve_identity(&session.identity_scope).is_ok());
+        assert!(!database.exists());
+        assert!(!std::path::PathBuf::from(format!("{}-wal", database.display())).exists());
+        assert!(!std::path::PathBuf::from(format!("{}-shm", database.display())).exists());
+        assert!(!std::path::PathBuf::from(format!("{}-journal", database.display())).exists());
+        assert!(keys.deleted.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn logout_attempts_key_deletion_even_when_database_file_cannot_be_removed() {
+        let (database, keys, session) = fixture();
+        std::fs::remove_file(&database).unwrap();
+        std::fs::create_dir(&database).unwrap();
+
+        let result = session.logout();
+
+        assert!(
+            result.is_err(),
+            "the directory at the database path cannot be removed as a file"
+        );
+        assert!(
+            keys.deleted.load(Ordering::SeqCst),
+            "the platform key must still be deleted when database cleanup fails"
+        );
+        std::fs::remove_dir(&database).unwrap();
+    }
+
+    #[test]
+    fn close_releases_handle_without_deleting_persistent_session() {
+        let (database, keys, session) = fixture();
+        session.close().unwrap();
+        assert!(reserve_identity(&session.identity_scope).is_ok());
+        assert!(database.exists());
+        assert!(!keys.deleted.load(Ordering::SeqCst));
+        let _ = std::fs::remove_file(&database);
+        let _ = std::fs::remove_file(format!("{}-wal", database.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", database.display()));
+        let _ = std::fs::remove_file(format!("{}-journal", database.display()));
+    }
+    #[test]
+    fn logout_after_close_cannot_purge_a_newer_session() {
+        let (database, _keys, session) = fixture();
+        session.close().unwrap();
+        assert!(database.exists());
+        assert!(session.logout().is_err());
+        assert!(database.exists());
+    }
+
+    #[test]
+    fn purge_removes_database_even_when_platform_key_store_initialization_fails() {
+        let (database, keys, _session) = fixture();
+        let database_path = database.to_string_lossy().into_owned();
+
+        let result = cleanup_local_session_with_key_store(
+            &database_path,
+            "user/device",
+            Err("protected store unavailable".to_string()),
+        );
+
+        let error = result.expect_err("key deletion must remain explicitly unconfirmed");
+        assert!(error.contains("protected store unavailable"));
+        assert!(
+            !database.exists(),
+            "encrypted database must still be removed"
+        );
+        for suffix in ["-wal", "-shm", "-journal"] {
+            assert!(
+                !std::path::PathBuf::from(format!("{}{}", database.display(), suffix)).exists(),
+                "SQLite sidecar {suffix} must also be removed"
+            );
+        }
+        assert!(
+            !keys.deleted.load(Ordering::SeqCst),
+            "a failed platform-store initialization cannot claim key deletion"
+        );
+    }
+}

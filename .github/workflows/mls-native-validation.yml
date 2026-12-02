@@ -1,0 +1,242 @@
+name: Native MLS client validation
+# This workflow is part of the synchronized exact-HEAD CI gate for this PR.
+
+# This workflow validates the persistent MLS bridge and client on the exact PR branch head.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "inone-engine-poc-0.6.0/mobile-mls/**"
+      - "inone-development-archive-0.6.0/engine/**"
+      - "mobile/rust/**"
+      - ".github/workflows/mls-native-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "inone-engine-poc-0.6.0/mobile-mls/**"
+      - "inone-development-archive-0.6.0/engine/mobile-mls/**"
+      - "mobile/rust/**"
+      - ".github/workflows/mls-native-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-mls-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+env:
+  INONE_ENGINE_DIR: ${{ github.workspace }}/inone-development-archive-0.6.0/engine
+
+jobs:
+  prepare:
+    name: Verify exact-head MLS sources without mutation
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+      - name: Verify committed lockfiles and Rust formatting without modifying the checkout
+        run: |
+          set -euo pipefail
+          test -s inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
+          test -s mobile/rust/Cargo.lock
+          cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
+          cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Install canonical engine dependencies for real-server MLS tests
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
+      - name: Run locked canonical MLS and persistent bridge validation
+        run: |
+          set -euo pipefail
+          cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+          cargo test --locked --no-fail-fast --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
+          cargo check --locked --all-targets --manifest-path mobile/rust/Cargo.toml
+          cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml
+      - name: Assert validation did not modify tracked or untracked source files
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          git diff --cached --exit-code
+          echo "Working-tree status after validation:"
+          git status --short --untracked-files=all
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Validation modified the checkout; see the exact paths above."
+            exit 1
+          fi
+      - name: Publish validated source SHA
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  mls-client:
+    needs: prepare
+    name: OpenMLS attachment and session integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Validated source SHA: $actual"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+      - name: Install canonical engine dependencies for real-server integration tests
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
+      - name: Verify committed MLS client lockfile
+        run: test -s inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock
+      - name: Check every MLS client target
+        run: cargo check --locked --all-targets --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml
+      - name: Run MLS client unit and canonical-engine integration tests
+        run: cargo test --locked --no-fail-fast --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
+
+
+  canonical-mls-client:
+    needs: prepare
+    name: Canonical B MLS client regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Validated canonical B source SHA: $actual"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+      - name: Install canonical engine dependencies for real-server integration tests
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
+      - name: Verify canonical B lockfile
+        run: test -s inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
+      - name: Verify canonical B Rust formatting
+        run: cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
+      - name: Check every canonical B MLS client target
+        run: cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+      - name: Run canonical B P1 MLS regression tests
+        run: cargo test --locked --no-fail-fast --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
+
+  ios-keychain:
+    needs: prepare
+    name: iOS Keychain native target build
+    runs-on: macos-15
+    timeout-minutes: 45
+    # Rust defaults aarch64-apple-ios to 10.0. OpenSSL/SQLCipher objects built
+    # by the Xcode 18.5 SDK reference ___chkstk_darwin, available from iOS 13.
+    # Match the app's supported minimum (15.0) for both C compilation and rustc.
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Validated source SHA: $actual"
+      - name: Detect persistent bridge crate
+        id: bridge
+        run: |
+          if [ -f mobile/rust/Cargo.toml ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        if: steps.bridge.outputs.available == 'true'
+        with:
+          toolchain: "1.94.0"
+          targets: "aarch64-apple-ios"
+      - name: Verify committed iOS bridge lockfile
+        if: steps.bridge.outputs.available == 'true'
+        run: test -s mobile/rust/Cargo.lock
+      - name: Build iOS Keychain bridge target
+        if: steps.bridge.outputs.available == 'true'
+        run: cargo build --locked --target aarch64-apple-ios --manifest-path mobile/rust/Cargo.toml
+
+  rust-bridge:
+    needs: prepare
+    name: Persistent Flutter Rust bridge host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Validated source SHA: $actual"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+      - name: Detect whether the persistent bridge crate exists on this branch
+        id: bridge
+        run: |
+          if [ -f mobile/rust/Cargo.toml ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify committed bridge lockfile
+        if: steps.bridge.outputs.available == 'true'
+        run: test -s mobile/rust/Cargo.lock
+      - name: Verify bridge formatting
+        if: steps.bridge.outputs.available == 'true'
+        run: cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
+      - name: Check bridge crate
+        if: steps.bridge.outputs.available == 'true'
+        run: cargo check --locked --all-targets --manifest-path mobile/rust/Cargo.toml
+      - name: Run bridge lifecycle and persistence tests
+        if: steps.bridge.outputs.available == 'true'
+        run: cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml

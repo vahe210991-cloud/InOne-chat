@@ -1,0 +1,111 @@
+use openmls::prelude::{
+    BasicCredential, Ciphersuite, CredentialWithKey, MlsGroup, MlsGroupCreateConfig,
+    OpenMlsProvider,
+};
+use openmls_basic_credential::SignatureKeyPair;
+use openmls_rust_crypto::RustCrypto;
+use openmls_sqlite_storage_0_8_1::{Codec, SqliteStorageProvider};
+use rusqlite::Connection;
+use serde::Serialize;
+use std::{env, path::Path};
+
+#[derive(Default)]
+struct JsonCodec;
+
+impl Codec for JsonCodec {
+    type Error = serde_json::Error;
+
+    fn to_vec<T: Serialize>(value: &T) -> Result<Vec<u8>, Self::Error> {
+        serde_json::to_vec(value)
+    }
+
+    fn from_slice<T: serde::de::DeserializeOwned>(slice: &[u8]) -> Result<T, Self::Error> {
+        serde_json::from_slice(slice)
+    }
+}
+
+struct Provider<'a> {
+    crypto: RustCrypto,
+    storage: SqliteStorageProvider<JsonCodec, &'a mut Connection>,
+}
+
+impl<'a> OpenMlsProvider for Provider<'a> {
+    type CryptoProvider = RustCrypto;
+    type RandProvider = RustCrypto;
+    type StorageProvider = SqliteStorageProvider<JsonCodec, &'a mut Connection>;
+
+    fn storage(&self) -> &Self::StorageProvider {
+        &self.storage
+    }
+
+    fn crypto(&self) -> &Self::CryptoProvider {
+        &self.crypto
+    }
+
+    fn rand(&self) -> &Self::RandProvider {
+        &self.crypto
+    }
+}
+
+fn main() {
+    let output = env::args_os().nth(1).expect("output SQLCipher path");
+    let path = Path::new(&output);
+    if path.exists() {
+        std::fs::remove_file(path).expect("remove previous fixture");
+    }
+
+    let mut connection = Connection::open(path).expect("create fixture database");
+    let key = [0x31u8; 32];
+    let key_hex = key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    connection
+        .pragma_update(None, "key", format!("x'{key_hex}'"))
+        .expect("set fixture SQLCipher key");
+    let cipher_version: String = connection
+        .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+        .expect("verify SQLCipher");
+    assert!(!cipher_version.is_empty(), "SQLCipher must be active");
+
+    let storage = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connection);
+    let mut storage = storage;
+    storage
+        .run_migrations()
+        .expect("initialize legacy OpenMLS storage");
+    let provider = Provider {
+        crypto: RustCrypto::default(),
+        storage,
+    };
+
+    let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    let signer = SignatureKeyPair::new(ciphersuite.signature_algorithm())
+        .expect("create legacy signer");
+    signer.store(provider.storage()).expect("store legacy signer");
+
+    let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
+    let credential_with_key = CredentialWithKey {
+        credential: credential.into(),
+        signature_key: signer.to_public_vec().into(),
+    };
+    let config = MlsGroupCreateConfig::builder()
+        .ciphersuite(ciphersuite)
+        .use_ratchet_tree_extension(true)
+        .build();
+    let group = MlsGroup::new_with_group_id(
+        &provider,
+        &signer,
+        &config,
+        openmls::prelude::GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+        credential_with_key,
+    )
+    .expect("create legacy OpenMLS group");
+
+    assert_eq!(group.epoch().as_u64(), 0);
+    drop(group);
+    drop(provider);
+    println!(
+        "Generated OpenMLS 0.8.1 SQLCipher fixture at {}",
+        path.display()
+    );
+}
