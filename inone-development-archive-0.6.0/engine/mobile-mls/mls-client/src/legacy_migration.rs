@@ -6,7 +6,8 @@
 use openmls::prelude::{GroupId, MlsGroup};
 use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
 use openmls_0_8_1::prelude::{GroupId as LegacyGroupId, MlsGroup as LegacyMlsGroup};
-use openmls_sqlite_storage::{Connection, JsonCodec, SqliteStorageProvider};
+use crate::JsonCodec;
+use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use openmls_sqlite_storage_0_8_1::{
     Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
 };
@@ -59,7 +60,6 @@ pub(crate) fn migrate_legacy_group(
     let expected_epoch = legacy_group.epoch().as_u64();
     let mut expected_members: Vec<Vec<u8>> = legacy_group
         .members()
-        .iter()
         .map(|member| member.signature_key.clone())
         .collect();
     expected_members.sort();
