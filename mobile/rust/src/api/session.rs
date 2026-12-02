@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use flutter_rust_bridge::frb;
 use mls_client::{
     connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated, Client, Incoming, KeyStore,
-    BoundOrganizationStorageGrant, OrganizationStorageGrant, RoomStorageScope,
+    RoomStorageScope,
 };
 use serde_json::Value;
 
@@ -342,42 +342,6 @@ impl MlsSession {
                 Err("panic inside MLS client operation; the client was invalidated".to_string())
             }
         }
-    }
-
-    /// Internal routing primitive: only the authenticated server may assign a room's storage scope.
-    #[frb(ignore)]
-    pub fn server_verified_room_storage_scope(
-        &self,
-        room_id: String,
-    ) -> Result<RoomStorageScope, String> {
-        self.with_client(|client| client.room_storage_scope(&room_id))
-    }
-
-    /// Internal capability for native organization DB routing. It is created only
-    /// from the authenticated server's room storage-scope response.
-    #[frb(ignore)]
-    pub fn server_verified_organization_storage_grant(
-        &self,
-        room_id: String,
-    ) -> Result<OrganizationStorageGrant, String> {
-        self.with_client(|client| client.organization_storage_grant(&room_id))
-    }
-
-    /// Resolves a server-assigned organization room to its ready native storage.
-    /// No organization ID or storage ID is accepted from the Dart caller.
-    #[frb(ignore)]
-    pub fn bind_ready_organization_room_storage(
-        &self,
-        room_id: String,
-    ) -> Result<(BoundOrganizationStorageGrant, String), String> {
-        let grant = self.server_verified_organization_storage_grant(room_id)?;
-        let directory = Path::new(&self.database_path)
-            .parent()
-            .ok_or_else(|| "MLS database has no parent directory".to_string())?
-            .to_string_lossy()
-            .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
-        control.bind_ready_organization_storage(grant)
     }
 
     /// Current short-lived access token only. Refresh token stays in Rust.
