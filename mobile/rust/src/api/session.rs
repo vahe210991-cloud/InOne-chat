@@ -304,7 +304,7 @@ impl MlsSession {
         // Check after acquiring the client mutex. The purge synchronization
         // path holds the same mutex until its durable tombstones are committed,
         // preventing an operation from passing a stale pre-lock barrier check.
-        let staged = self.with_client_unchecked(|client| {
+        self.with_client_unchecked(|client| {
             self.ensure_no_pending_organization_purge()?;
             operation(client)
         })
@@ -1026,7 +1026,7 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        self.with_client_unchecked(|client| {
+        let staged = self.with_client_unchecked(|client| {
             // Acquire the client mutex before opening the control store. This
             // serializes purge staging with every guarded client operation.
             let control =
