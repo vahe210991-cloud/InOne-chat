@@ -172,3 +172,15 @@ The next implementation must split these lifetimes before enabling organization 
 - E. Implement close-and-purge for one organization, verify database and sidecar absence, delete only its protected key, and ACK only after successful verification.
 
 **Status remains BLOCKED.** This section records the required architecture and implementation order; it does not claim that shared identity, shared token coordination, multi-store routing, migration, or purge execution is implemented. Physical Android/iOS device verification remains post-release acceptance only, per the owner decision above.
+
+### Ready-catalog grant binding progress (2026-12-02)
+
+The native session now connects the server-authenticated organization-room capability to the encrypted account control catalog:
+
+- `OrganizationStorageGrant` exposes its server-derived organization scope only to native Rust code; Dart cannot construct or supply this capability.
+- `MlsSession.bind_ready_organization_room_storage(room_id)` obtains the grant from the authenticated room-scope endpoint, then opens the account control store and requires a matching catalog entry in the `ready` state with no purge denial.
+- The storage ID is read from that catalog, validated as a 64-character opaque hexadecimal identifier, and bound to the non-forgeable grant. No organization ID or storage ID is accepted from Flutter.
+- The organization database path is derived under the canonical app-private `organizations/` directory as `org-{opaque_storage_id}.sqlcipher`; path containment is checked before returning it.
+- This method does not create the database, generate a key, mark storage ready, or enable room writes. It is a routing prerequisite only.
+
+**Remaining:** the binding is not yet protected by a shared lifecycle lock spanning catalog lookup through client registration. A purge can race a future open unless the forthcoming registry serializes open/close/purge transitions. The multi-organization client registry and room-operation routing are still not implemented. Keep all organization storage writes disabled until that registry and the migration gate are complete.
