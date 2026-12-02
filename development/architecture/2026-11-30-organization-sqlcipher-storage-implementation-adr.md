@@ -206,3 +206,27 @@ The native `MlsSession` now owns a lazy organization-client registry keyed by th
 - The physical Android/iOS device acceptance stage remains post-release only, as explicitly decided by the owner.
 
 **Status:** this is the first active multi-store routing slice, not completion of P0 #4. Keep PR #210 Draft and do not merge.
+
+### Durable organization room catalog (2026-12-02)
+
+- Control-store schema v3 adds an encrypted `organization_room_catalog` mapping of `room_id` to server-derived `org_id` and opaque ready-catalog `storage_id`.
+- Existing v1 and v2 control stores migrate transactionally to v3. Fresh control stores create the v3 schema directly.
+- A mapping is recorded only after the authenticated room-scope endpoint issues an organization grant and the control catalog binds it to a ready, non-denied store.
+- A room ID already mapped to a different organization or storage ID is rejected. The mapping is not accepted from Flutter.
+- Native API exposes the persisted catalog only as an internal Rust hint for later startup recovery. **A persisted mapping is not authorization**: startup must obtain a fresh server grant, compare organization and storage identities, and verify the existing database file/key before opening any client.
+- The current change does not yet implement startup rediscovery/reopening, and global sync after process restart still cannot discover organization clients until that recovery path is completed.
+
+### Legacy MLS persistence inventory (2026-12-02)
+
+The canonical client database contains OpenMLS provider state plus client-owned tables. The inventory includes:
+
+- OpenMLS provider-managed group state, epochs, key material, key packages and signer storage.
+- `client_meta` (including legacy signer reference and legacy session-token cache).
+- `client_rooms`, `client_processed`, `client_inbox`, `client_undecryptable`.
+- `client_desync`, `client_waiting_for_commit`, `client_commit_quarantine`.
+- `client_welcome_receipts`, `client_outbox`, `client_attachments`, `client_attachment_outbox`.
+- `client_remote_config`, `client_key_package_claims`, `client_membership_commits`, `client_invite_intents`.
+
+Several tables are directly room-scoped; OpenMLS provider records and some metadata use provider-specific storage keys/relationships rather than a simple `room_id` column. A safe migration therefore cannot be implemented as a table-by-table SQL copy alone. It requires a complete provider storage inventory, ownership mapping, consistent snapshot/copy, integrity verification, and a durable cutover journal. No legacy rows, signer, token cache, database or key are deleted by this stage.
+
+**Status:** durable room mapping groundwork is implemented; startup rediscovery and crash-safe legacy migration remain blocked. PR #210 remains Draft and unmerged. Tests remain unrun until implementation and review are complete. Physical-device acceptance remains post-release only.
