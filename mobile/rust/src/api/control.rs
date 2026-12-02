@@ -1212,10 +1212,15 @@ impl ControlStore {
         }
         let cross_organization_binding: bool = database
             .query_row(
-                "SELECT EXISTS(
-                   SELECT 1 FROM organization_room_catalog
-                   WHERE storage_id = ?1 AND org_id <> ?2
-                 )",
+                "SELECT
+                   EXISTS(
+                     SELECT 1 FROM organization_room_catalog
+                     WHERE storage_id = ?1 AND org_id <> ?2
+                   )
+                   OR EXISTS(
+                     SELECT 1 FROM organization_database_catalog
+                     WHERE storage_id = ?1 AND org_id <> ?2
+                   )",
                 params![storage_id, org_id],
                 |row| row.get(0),
             )
