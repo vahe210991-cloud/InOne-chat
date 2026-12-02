@@ -92,3 +92,13 @@ The operation-level local barrier is containment only. Server-verified typed org
 ## Post-release physical acceptance (owner decision 2026-12-02)
 
 Manual verification on supported physical Android and iOS devices, including Android Keystore and iOS Keychain lifecycle checks, is a separate acceptance stage **after release**. It is explicitly excluded from this development stage and must not block implementation, code review, automated validation, PR readiness, or the release-candidate development gate. Keep the post-release acceptance task visible for the separate device-acceptance phase.
+
+## Server-verified room scope resolution (2026-12-02)
+
+The first routing prerequisite is now implemented in this branch:
+
+- The authenticated endpoint `GET /mls/groups/:roomId/storage-scope` derives ownership only from the persisted server room record; it does not accept a caller-supplied organization ID.
+- The endpoint requires current room membership, applies the existing organization authorization and purge barriers, returns a personal scope for the reserved `org-default` namespace, and returns an organization scope only for an authorized organization room.
+- The native MLS client validates the returned room ID and scope shape and rejects malformed responses, mismatched rooms, empty organization IDs, and attempts to classify `org-default` as a business organization.
+
+**This is only the trusted scope-resolution boundary. It does not yet route OpenMLS/provider or client-owned tables into independent organization databases.** The canonical client still uses the legacy account/device database; P0 #4 remains blocked. Next implementation work is the multi-store session/provider router, shared device signing identity and serialized account token state, followed by safe migration and target-store purge.
