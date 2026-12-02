@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use flutter_rust_bridge::frb;
 use mls_client::{
     connect_with_session_coordinated, resume_with_session_coordinated, Client, Incoming, KeyStore,
-    RoomStorageScope,
+    OrganizationStorageGrant, RoomStorageScope,
 };
 use serde_json::Value;
 
@@ -270,6 +270,16 @@ impl MlsSession {
         room_id: String,
     ) -> Result<RoomStorageScope, String> {
         self.with_client(|client| client.room_storage_scope(&room_id))
+    }
+
+    /// Internal capability for native organization DB routing. It is created only
+    /// from the authenticated server's room storage-scope response.
+    #[frb(ignore)]
+    pub fn server_verified_organization_storage_grant(
+        &self,
+        room_id: String,
+    ) -> Result<OrganizationStorageGrant, String> {
+        self.with_client(|client| client.organization_storage_grant(&room_id))
     }
 
     /// Current short-lived access token only. Refresh token stays in Rust.
