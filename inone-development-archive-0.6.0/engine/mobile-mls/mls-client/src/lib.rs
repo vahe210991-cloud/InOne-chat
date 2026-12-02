@@ -2158,7 +2158,7 @@ impl Client {
         let mut tables = Vec::with_capacity(names.len());
         for name in names {
             // Identifiers originate from sqlite_master, not from a caller.
-            let quoted = format!("\\"{}\\" ", name.replace('"', "\\"\\"")).trim().to_string();
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let count_sql = format!("SELECT COUNT(*) FROM {quoted}");
             let row_count: i64 = self.meta.query_row(&count_sql, [], |row| row.get(0))
                 .map_err(|error| format!("count MLS storage table {name}: {error}"))?;
