@@ -1263,7 +1263,54 @@ pub fn resume_with_session_coordinated(
     db_path: &str,
     keys: Arc<dyn KeyStore>,
 ) -> Result<Client, String> {
-    let client = resume_with_session(base, user_id, device_id, db_path, keys.as_ref())?;
+    validate_session_base(base)?;
+    if user_id.trim().is_empty() || device_id.trim().is_empty() {
+        return Err("user_id и device_id обязательны".to_string());
+    }
+    if !Path::new(db_path).is_file() {
+        return Err("сохранённая MLS-сессия не найдена на этом устройстве".to_string());
+    }
+    let identity = format!("{user_id}/{device_id}");
+    let db_key = Zeroizing::new(keys.existing_database_key(&identity)?.ok_or_else(|| {
+        "ключ SQLCipher сохранённой MLS-сессии отсутствует; создание нового ключа запрещено"
+            .to_string()
+    })?);
+    let meta = open_db(db_path, &db_key)?;
+    let has_meta: bool = meta
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'client_meta')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(text)?;
+    if !has_meta {
+        return Err("в базе нет сохранённой MLS-сессии".to_string());
+    }
+    let tokens = match keys.load_account_session_tokens(&identity)? {
+        Some(serialized) => {
+            let serialized = Zeroizing::new(serialized);
+            deserialize_session_tokens(serialized.as_slice())?
+        }
+        None => {
+            let legacy = load_session_tokens(&meta)?;
+            let serialized = serialize_session_tokens(&legacy)?;
+            keys.save_account_session_tokens(&identity, serialized.as_slice())?;
+            legacy
+        }
+    };
+    drop(meta);
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let client = build_client(
+        agent,
+        base.trim(),
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys.as_ref(),
+        false,
+    )?;
     attach_account_session_coordinator(client, keys)
 }
 
@@ -2072,6 +2119,9 @@ impl Client {
         {
             let serialized = serialize_session_tokens(&next_pair)?;
             store.save_account_session_tokens(identity, serialized.as_slice())?;
+            // Protected storage is authoritative. Keep the live coordinator on the
+            // rotated pair even if updating the legacy per-database cache subsequently fails.
+            *tokens = SessionTokens(next_pair.0.clone(), next_pair.1.clone());
         }
         store_session_tokens(&self.meta, &next_pair)?;
         *tokens = next_pair;
