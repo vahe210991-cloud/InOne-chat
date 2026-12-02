@@ -209,13 +209,13 @@ The native `MlsSession` now owns a lazy organization-client registry keyed by th
 
 ### Durable organization room catalog (2026-12-02)
 
-- Control-store schema v3 adds an encrypted `organization_room_catalog` mapping of `room_id` to server-derived `org_id` and opaque ready-catalog `storage_id`.
-- Existing v1 and v2 control stores migrate transactionally to v3. Fresh control stores create the v3 schema directly.
+- Control-store schema v4 includes the encrypted `organization_room_catalog` mapping of `room_id` to server-derived `org_id` and opaque ready-catalog `storage_id`.
+- Existing v1, v2 and v3 control stores migrate transactionally to v4. Fresh control stores create the v4 schema directly.
 - A mapping is recorded only after the authenticated room-scope endpoint issues an organization grant and the control catalog binds it to a ready, non-denied store.
 - A room ID already mapped to a different organization or storage ID is rejected. The mapping is not accepted from Flutter.
 - Native API exposes the persisted catalog only as an internal Rust hint for later startup recovery. **A persisted mapping is not authorization**: startup must obtain a fresh server grant, compare organization and storage identities, and verify the existing database file/key before opening any client.
-- Startup recovery now reads persisted room mappings before sync, pending-inbox reads and local-room inventory. Each hint is revalidated through the authenticated server scope and grant, then compared with the current ready catalog storage ID before the existing regular database file is opened. Conflicts, personal-scope reclassification, missing stores, or mismatched IDs fail closed.
-- Startup now discovers all organization rooms visible in the authenticated room directory and persists discovery hints. Only rooms with a previously provisioned ready local store can be reopened; first-time provisioning remains separate.
+- Startup recovery refreshes the authenticated server room inventory before sync, pending-inbox reads and local-room inventory. Every discovered organization room is revalidated through the authenticated room-scope endpoint. Rooms with a ready catalog entry are opened and mapped; rooms without a ready store remain closed for provisioning. Previously catalogued mappings are independently revalidated and compared with the current ready catalog storage ID before the existing regular database file is opened. Conflicts, personal-scope reclassification, missing stores, or mismatched IDs fail closed.
+- Startup discovers all organization rooms visible in the authenticated room directory and persists a replaceable encrypted discovery snapshot. Any room with an existing ready local store can be reopened even if it had never previously been opened on this device; first-time provisioning remains separate.
 
 ### Legacy MLS persistence inventory (2026-12-02)
 
@@ -230,7 +230,7 @@ The canonical client database contains OpenMLS provider state plus client-owned 
 
 Several tables are directly room-scoped; OpenMLS provider records and some metadata use provider-specific storage keys/relationships rather than a simple `room_id` column. A safe migration therefore cannot be implemented as a table-by-table SQL copy alone. It requires a complete provider storage inventory, ownership mapping, consistent snapshot/copy, integrity verification, and a durable cutover journal. No legacy rows, signer, token cache, database or key are deleted by this stage.
 
-**Status:** durable room mapping and authenticated startup discovery are implemented; first-time provisioning and crash-safe legacy migration remain blocked. PR #210 remains Draft and unmerged. Tests remain unrun until implementation and review are complete. Physical-device acceptance remains post-release only.
+**Status:** durable room mapping, authenticated startup discovery and automatic reopening of already-ready stores are implemented; first-time provisioning and crash-safe legacy migration remain blocked. PR #210 remains Draft and unmerged. Tests remain unrun until implementation and review are complete. Physical-device acceptance remains post-release only.
 
 ### Authenticated organization-room discovery (2026-12-02)
 
@@ -242,3 +242,6 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - The server directory is the discovery authority; no organization IDs or room inventory are accepted from Flutter.
 
 **Remaining:** first-time store provisioning and complete migration of pre-existing mixed-scope MLS state are still required before all discovered organization rooms can be opened. A full backend-specific inventory endpoint is unnecessary for current membership discovery because the existing `/rooms/mine` response already carries the required room and organization IDs under the existing authorization gates.
+
+- Startup recovery is serialized by a dedicated discovery mutex so concurrent sync/inbox/local-room requests cannot race the same ControlStore reservation or open duplicate clients.
+- Each authenticated inventory refresh replaces the discovery snapshot transactionally, removing rooms no longer returned by the server. Existing catalog bindings remain separate and are still revalidated; discovery never deletes local data.
