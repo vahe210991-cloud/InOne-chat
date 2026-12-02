@@ -1963,9 +1963,19 @@ fn is_account_removal_policy_rejection(payload: &Value, error: &str) -> bool {
 impl Client {
     /// Вызов API. Если токен доступа истёк, токен обновляется и запрос повторяется один раз.
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
-        match self.call_once(method, path, body.clone()) {
-            Err(e) if classify_api_failure(&e).code.as_deref() == Some("token_expired") => {
-                self.renew()?;
+        let attempted_token = Zeroizing::new(self.tokens.lock().map_err(text)?.0.clone());
+        match request(
+            &self.agent,
+            &self.base,
+            attempted_token.as_str(),
+            method,
+            path,
+            body.clone(),
+        ) {
+            Err(error)
+                if classify_api_failure(&error).code.as_deref() == Some("token_expired") =>
+            {
+                self.renew_after_rejection(Some(attempted_token.as_str()))?;
                 self.call_once(method, path, body)
             }
             other => other,
@@ -2073,10 +2083,18 @@ impl Client {
 
     /// Rotates the refresh token and persists the complete replacement before updating memory.
     fn renew(&self) -> Result<(), String> {
-        // Serialize rotations so concurrent 401 responses cannot spend one refresh token twice.
+        self.renew_after_rejection(None)
+    }
+
+    /// A 401-triggered refresh is skipped when another organization client has
+    /// already rotated the rejected access token while this request was in flight.
+    fn renew_after_rejection(&self, rejected_access_token: Option<&str>) -> Result<(), String> {
         let mut tokens = self.tokens.lock().map_err(text)?;
         if tokens.1.is_empty() {
             return Err("сессия MLS завершена; требуется повторный вход".to_string());
+        }
+        if rejected_access_token.is_some_and(|rejected| tokens.0 != rejected) {
+            return Ok(());
         }
         if let (Some(store), Some(identity)) =
             (self.session_store.as_ref(), self.session_identity.as_deref())
@@ -2084,10 +2102,13 @@ impl Client {
             if let Some(serialized) = store.load_account_session_tokens(identity)? {
                 let serialized = Zeroizing::new(serialized);
                 let latest = deserialize_session_tokens(serialized.as_slice())?;
-                if latest.1 != tokens.1 {
+                if latest.1 != tokens.1 || latest.0 != tokens.0 {
                     *tokens = latest;
                 }
             }
+        }
+        if rejected_access_token.is_some_and(|rejected| tokens.0 != rejected) {
+            return Ok(());
         }
         let refresh = Zeroizing::new(tokens.1.clone());
         let mut response = request(
