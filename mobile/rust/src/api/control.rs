@@ -781,6 +781,8 @@ impl ControlStore {
             .map_err(|error| format!("begin organization room discovery update: {error}"))?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+        transaction.execute("DELETE FROM organization_room_discovery", [])
+            .map_err(|error| format!("replace organization room discovery snapshot: {error}"))?;
         for (room_id, org_id) in parsed {
             let existing: Option<String> = transaction.query_row(
                 "SELECT org_id FROM organization_room_catalog WHERE room_id = ?1",
