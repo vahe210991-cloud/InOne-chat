@@ -669,3 +669,24 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+# Next execution addendum — Contact Card package integration (2026-12-03)
+
+Start by fetching live main and the task branch head. Continue on integration/contact-card-claude-package-2026-12-03 unless a new isolated branch is required by the latest main-first policy. Read the intake report development/reports/2026-12-03-contact-card-claude-package-integration-intake.md and this branch's current-state addendum.
+
+## Immediate order
+
+1. Inspect the existing backend contacts controller/service and privacy projection before deciding whether /contacts/{subjectType}/{subjectId} can reuse a verified route.
+2. Adapt Contact Card backend DTOs/service to OpenAPI 1.1: share context/channel/organizationId/ttlSeconds; complete ContactCard with required viewer flags and updatedAt; implement safe idempotency replay response (409 SHARE_TOKEN_ALREADY_ISSUED + shareId) without storing raw tokens.
+3. Import original package source and tests under mobile/packages/inone_contact_card; add the local dependency only after confirming the package files are complete and compatible with the app's Flutter/Dart toolchain.
+4. Implement ContactCardTransport over the existing ApiClient; do not create a second HTTP/session stack. Bind package style to InOneColors, icons and avatar to app widgets, and merge EN/HY/RU ARB keys into the actual localization source.
+5. Connect the profile entry point and deep links only to verified routes. Keep vCard-only cards separate from InOne contact creation.
+6. Then run package, Flutter app, backend, migration and security tests on one immutable SHA. Do not run tests before implementation is ready; no prior results count as PASS.
+
+## Invariants
+
+- Do not touch PR #210, MLS, secure storage or unknown-sender first-message behavior.
+- Card viewing, adding to InOne contacts, saving to phone contacts and permission to message remain separate.
+- Never store/log raw share tokens; resolve stays public only with host IP/device-aware rate limiting and indistinguishable 404s.
+- No merge without explicit owner authorization. WBS v1.1 unchanged.
