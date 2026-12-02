@@ -575,10 +575,19 @@ pub trait KeyStore: Send + Sync {
     fn delete_database_key(&self, scope: &str) -> Result<(), String>;
 
     /// Loads the account/device-scoped serialized OpenMLS signing identity.
-    fn load_device_signing_identity(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> { Ok(None) }
+    fn load_device_signing_identity(
+        &self,
+        _identity: &str,
+    ) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
 
     /// Persists a serialized signing identity once; replacement is forbidden.
-    fn save_device_signing_identity(&self, _identity: &str, _serialized: &[u8]) -> Result<(), String> {
+    fn save_device_signing_identity(
+        &self,
+        _identity: &str,
+        _serialized: &[u8],
+    ) -> Result<(), String> {
         Err("protected shared device identity storage is unavailable".to_string())
     }
 
@@ -630,12 +639,16 @@ impl Drop for MemoryKeyStore {
             Ok(keys) => keys,
             Err(poisoned) => poisoned.into_inner(),
         };
-        for key in keys.values_mut() { key.zeroize(); }
+        for key in keys.values_mut() {
+            key.zeroize();
+        }
         let identities = match self.device_identities.get_mut() {
             Ok(identities) => identities,
             Err(poisoned) => poisoned.into_inner(),
         };
-        for identity in identities.values_mut() { identity.zeroize(); }
+        for identity in identities.values_mut() {
+            identity.zeroize();
+        }
     }
 }
 
@@ -657,19 +670,29 @@ impl KeyStore for MemoryKeyStore {
     }
 
     fn delete_database_key(&self, scope: &str) -> Result<(), String> {
-        if let Some(mut key) = self.keys.lock().map_err(text)?.remove(scope) { key.zeroize(); }
+        if let Some(mut key) = self.keys.lock().map_err(text)?.remove(scope) {
+            key.zeroize();
+        }
         Ok(())
     }
     fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
         Ok(self.device_identities.lock().map_err(text)?.get(identity).cloned())
     }
     fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
-        if serialized.is_empty() || serialized.len() > 4096 { return Err("serialized MLS device identity has an invalid size".to_string()); }
+        if serialized.is_empty() || serialized.len() > 4096 {
+            return Err("serialized MLS device identity has an invalid size".to_string());
+        }
         let mut identities = self.device_identities.lock().map_err(text)?;
         match identities.get(identity) {
             Some(existing) if existing.as_slice() == serialized => Ok(()),
-            Some(_) => Err("protected MLS device identity already exists with different key material".to_string()),
-            None => { identities.insert(identity.to_string(), serialized.to_vec()); Ok(()) }
+            Some(_) => Err(
+                "protected MLS device identity already exists with different key material"
+                    .to_string(),
+            ),
+            None => {
+                identities.insert(identity.to_string(), serialized.to_vec());
+                Ok(())
+            }
         }
     }
 }
@@ -928,6 +951,12 @@ fn session_database_key(
     }
 }
 
+fn database_artifacts_exist(database_path: &str) -> bool {
+    ["", "-wal", "-shm", "-journal"]
+        .iter()
+        .any(|suffix| Path::new(&format!("{database_path}{suffix}")).exists())
+}
+
 fn validate_session_base(base: &str) -> Result<(), String> {
     let base = base.trim();
     let local_http = cfg!(debug_assertions)
@@ -1006,11 +1035,21 @@ pub fn connect_with_session(
         return Err("user_id, device_id, access_token и refresh_token обязательны".to_string());
     }
     let scope = format!("{user_id}/{device_id}");
-    let allow_identity_creation = !Path::new(db_path).is_file();
+    let allow_identity_creation = !database_artifacts_exist(db_path);
     let tokens = SessionTokens(access_token.to_string(), refresh_token.to_string());
     let db_key = session_database_key(&scope, db_path, keys)?;
     let agent = ureq::AgentBuilder::new().redirects(0).build();
-    build_client(agent, base.trim(), tokens, user_id, device_id, db_path, &db_key, keys, allow_identity_creation)
+    build_client(
+        agent,
+        base.trim(),
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys,
+        allow_identity_creation,
+    )
 }
 
 /// Reopens an existing SQLCipher session. It never creates a replacement database key.
