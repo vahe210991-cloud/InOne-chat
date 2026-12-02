@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
+use mls_client::{BoundOrganizationStorageGrant, OrganizationStorageGrant};
+
 use crate::secure_store::PlatformKeyStore;
 
 const CONTROL_SCHEMA_VERSION: &str = "2";
@@ -703,6 +705,48 @@ impl ControlStore {
             .optional()
             .map_err(|error| format!("read ready organization storage: {error}"))?
             .ok_or_else(|| "organization database is not provisioned and ready".to_string())
+    }
+
+    /// Binds a server-authenticated room grant to a ready opaque storage ID.
+    /// The ID is read only from the encrypted control catalog, never from Flutter.
+    /// Returns a canonical app-private database path without opening or creating the DB.
+    #[frb(ignore)]
+    pub fn bind_ready_organization_storage(
+        &self,
+        grant: OrganizationStorageGrant,
+    ) -> Result<(BoundOrganizationStorageGrant, String), String> {
+        let org_id = grant.organization_id().to_string();
+        if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control) {
+            return Err("invalid server organization scope".to_string());
+        }
+
+        let storage_id = self.ready_organization_storage_id(org_id)?;
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("organization catalog contains an invalid opaque storage ID".to_string());
+        }
+
+        let control_path = Path::new(&self.database_path);
+        let root = control_path
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| "control database is outside the app-private storage root".to_string())?;
+        let organization_directory = root.join("organizations");
+        std::fs::create_dir_all(&organization_directory)
+            .map_err(|error| format!("create organization database directory: {error}"))?;
+        let canonical_root = std::fs::canonicalize(root)
+            .map_err(|error| format!("canonicalize app-private storage root: {error}"))?;
+        let canonical_directory = std::fs::canonicalize(&organization_directory)
+            .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+        if !canonical_directory.starts_with(&canonical_root) || !canonical_directory.is_dir() {
+            return Err("organization database directory escaped app-private storage".to_string());
+        }
+
+        let database_path = canonical_directory
+            .join(format!("org-{storage_id}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        let bound = grant.bind_catalog_storage_id(&storage_id)?;
+        Ok((bound, database_path))
     }
 
     /// A purge barrier prevents new opens while physical deletion is in progress.
