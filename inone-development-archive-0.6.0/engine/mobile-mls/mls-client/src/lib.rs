@@ -115,6 +115,33 @@ pub enum RoomStorageScope {
     Organization { org_id: String },
 }
 
+/// Capability proving that the authenticated server assigned a room to an organization.
+/// Its fields are private so callers cannot manufacture a grant from Flutter input.
+pub struct OrganizationStorageGrant {
+    org_id: String,
+}
+
+/// Bound only after the encrypted account control catalog confirms a ready storage ID.
+pub struct BoundOrganizationStorageGrant {
+    org_id: String,
+    storage_id: String,
+}
+
+impl OrganizationStorageGrant {
+    pub fn bind_catalog_storage_id(
+        self,
+        storage_id: &str,
+    ) -> Result<BoundOrganizationStorageGrant, String> {
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid opaque organization storage ID".to_string());
+        }
+        Ok(BoundOrganizationStorageGrant {
+            org_id: self.org_id,
+            storage_id: storage_id.to_string(),
+        })
+    }
+}
+
 fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStorageScope, String> {
     if response.get("roomId").and_then(Value::as_str) != Some(room_id) {
         return Err("server room storage scope response does not match the requested room".to_string());
@@ -1353,7 +1380,7 @@ pub fn open_organization_client(
     base: &str,
     user_id: &str,
     device_id: &str,
-    storage_id: &str,
+    grant: BoundOrganizationStorageGrant,
     db_path: &str,
     keys: Arc<dyn KeyStore>,
 ) -> Result<Client, String> {
@@ -1361,8 +1388,9 @@ pub fn open_organization_client(
     if user_id.trim().is_empty() || device_id.trim().is_empty() {
         return Err("user_id и device_id обязательны".to_string());
     }
-    if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("invalid opaque organization storage ID".to_string());
+    let storage_id = grant.storage_id;
+    if grant.org_id.trim().is_empty() {
+        return Err("organization storage grant has no organization identity".to_string());
     }
     let database_path = Path::new(db_path);
     if !database_path.is_absolute()
@@ -6198,6 +6226,19 @@ impl Client {
         );
         let response = self.call("GET", &path, None)?;
         parse_room_storage_scope(room_id, &response)
+    }
+
+    /// Creates an unforgeable organization storage grant from the authenticated server scope.
+    pub fn organization_storage_grant(
+        &self,
+        room_id: &str,
+    ) -> Result<OrganizationStorageGrant, String> {
+        match self.room_storage_scope(room_id)? {
+            RoomStorageScope::Organization { org_id } => Ok(OrganizationStorageGrant { org_id }),
+            RoomStorageScope::Personal => {
+                Err("personal rooms cannot open an organization database".to_string())
+            }
+        }
     }
 
     /// Fetches device-bound organization purge work from the authenticated server.
