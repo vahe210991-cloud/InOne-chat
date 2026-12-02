@@ -395,6 +395,64 @@ test('purge ledger retains a revoked device tombstone instead of silently exclud
   }
 });
 
+test('MLS storage scope is server-derived, membership-checked and separates personal from organization rooms', async () => {
+  const s = await start();
+  try {
+    const orgRoom = '!org-storage-scope:inone.test';
+    const personalRoom = '!personal-storage-scope:inone.test';
+    const createdOrgRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: orgRoom, orgId: ORG, members: [CAROL] },
+    );
+    assert.equal(createdOrgRoom.status, 200);
+    const createdPersonalRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: personalRoom, members: [CAROL] },
+    );
+    assert.equal(createdPersonalRoom.status, 200);
+
+    const organizationScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(orgRoom)}/storage-scope?orgId=org-attacker-controlled`,
+      s.carol.token,
+    );
+    assert.equal(organizationScope.status, 200);
+    assert.deepEqual(organizationScope.json, {
+      roomId: orgRoom,
+      scope: { type: 'organization', orgId: ORG },
+    }, 'scope is derived from the persisted server room, not caller input');
+
+    const personalScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(personalRoom)}/storage-scope`,
+      s.carol.token,
+    );
+    assert.equal(personalScope.status, 200);
+    assert.deepEqual(personalScope.json, {
+      roomId: personalRoom,
+      scope: { type: 'personal' },
+    });
+
+    const outsider = await call(
+      s.base, 'GET', `/mls/groups/${enc(orgRoom)}/storage-scope`,
+      s.dave.token,
+    );
+    assert.equal(outsider.status, 404, 'non-members cannot probe room storage scope');
+
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`,
+      s.anna.token,
+    );
+    assert.equal(removal.status, 202);
+    const revokedScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(orgRoom)}/storage-scope`,
+      s.carol.token,
+    );
+    assert.equal(revokedScope.status, 403);
+    assert.equal(revokedScope.json.code, 'org_purge_pending');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('organization purge blocks organization-level member, settings and membership-list routes', async () => {
   const s = await start();
   try {
