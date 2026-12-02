@@ -5,7 +5,7 @@ use std::borrow::Borrow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -212,6 +212,27 @@ struct Group {
 
 struct SessionTokens(String, String);
 
+static ACCOUNT_SESSION_REGISTRY: OnceLock<Mutex<HashMap<String, Weak<Mutex<SessionTokens>>>>> =
+    OnceLock::new();
+
+fn serialize_session_tokens(tokens: &SessionTokens) -> Result<Zeroizing<Vec<u8>>, String> {
+    Ok(Zeroizing::new(
+        serde_json::to_vec(&(tokens.0.as_str(), tokens.1.as_str())).map_err(text)?,
+    ))
+}
+
+fn deserialize_session_tokens(serialized: &[u8]) -> Result<SessionTokens, String> {
+    if serialized.is_empty() || serialized.len() > 16 * 1024 {
+        return Err("protected account session has an invalid size".to_string());
+    }
+    let (access, refresh): (String, String) = serde_json::from_slice(serialized)
+        .map_err(|_| "protected account session is malformed".to_string())?;
+    if access.is_empty() || refresh.is_empty() {
+        return Err("protected account session is incomplete".to_string());
+    }
+    Ok(SessionTokens(access, refresh))
+}
+
 impl Drop for SessionTokens {
     fn drop(&mut self) {
         self.0.zeroize();
@@ -222,7 +243,9 @@ impl Drop for SessionTokens {
 pub struct Client {
     base: String,
     /// Access/refresh tokens are retained only in Rust and zeroized when replaced or dropped.
-    tokens: Mutex<SessionTokens>,
+    tokens: Arc<Mutex<SessionTokens>>,
+    session_store: Option<Arc<dyn KeyStore>>,
+    session_identity: Option<String>,
     user_id: String,
     device_id: String,
     agent: ureq::Agent,
@@ -1557,7 +1580,9 @@ fn build_client(
 
     Ok(Client {
         base: base.to_string(),
-        tokens: Mutex::new(tokens),
+        tokens: Arc::new(Mutex::new(tokens)),
+        session_store: None,
+        session_identity: None,
         user_id: user_id.to_string(),
         device_id: device_id.to_string(),
         agent,
