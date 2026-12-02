@@ -2186,6 +2186,106 @@ impl Client {
         })).map_err(|error| format!("serialize MLS storage inventory: {error}"))
     }
 
+    /// Read-only ownership inventory for migration planning. GroupId is
+    /// intentionally interpreted as UTF-8 room_id only because this client
+    /// creates MLS GroupId directly from room_id.as_bytes().
+    pub fn migration_ownership_inventory_json(&self) -> Result<String, String> {
+        let transaction = self.meta.unchecked_transaction()
+            .map_err(|error| format!("begin MLS ownership inventory: {error}"))?;
+        let mut room_statement = transaction.prepare(
+            "SELECT room_id FROM client_rooms ORDER BY room_id"
+        ).map_err(|error| format!("prepare MLS room ownership inventory: {error}"))?;
+        let rooms = room_statement.query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query MLS room ownership inventory: {error}"))?
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(|error| format!("read MLS room ownership inventory: {error}"))?;
+        drop(room_statement);
+
+        let mut names_statement = transaction.prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+             ORDER BY name"
+        ).map_err(|error| format!("prepare MLS ownership table inventory: {error}"))?;
+        let names = names_statement.query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query MLS ownership table inventory: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read MLS ownership table inventory: {error}"))?;
+        drop(names_statement);
+
+        let mut ownership = Vec::new();
+        for name in names {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let mut columns_statement = transaction.prepare(&format!("PRAGMA table_info({quoted})"))
+                .map_err(|error| format!("inspect ownership columns for {name}: {error}"))?;
+            let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("query ownership columns for {name}: {error}"))?
+                .collect::<Result<HashSet<_>, _>>()
+                .map_err(|error| format!("read ownership columns for {name}: {error}"))?;
+            drop(columns_statement);
+
+            if columns.contains("group_id") {
+                let sql = format!("SELECT group_id, COUNT(*) FROM {quoted} GROUP BY group_id");
+                let mut statement = transaction.prepare(&sql)
+                    .map_err(|error| format!("prepare group ownership for {name}: {error}"))?;
+                let rows = statement.query_map([], |row| {
+                    Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+                }).map_err(|error| format!("query group ownership for {name}: {error}"))?;
+                for row in rows {
+                    let (group_id, row_count) = row
+                        .map_err(|error| format!("read group ownership for {name}: {error}"))?;
+                    let room_id = String::from_utf8(group_id.clone()).ok();
+                    let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
+                    let group_id_hex = group_id.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+                    ownership.push(json!({
+                        "table": name,
+                        "scope": if known_room { "room" } else { "unmapped_group" },
+                        "roomId": if known_room { room_id } else { None::<String> },
+                        "groupIdHex": if known_room { None::<String> } else { Some(group_id_hex) },
+                        "rowCount": row_count
+                    }));
+                }
+            } else if columns.contains("room_id") {
+                let sql = format!("SELECT room_id, COUNT(*) FROM {quoted} GROUP BY room_id");
+                let mut statement = transaction.prepare(&sql)
+                    .map_err(|error| format!("prepare room ownership for {name}: {error}"))?;
+                let rows = statement.query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                }).map_err(|error| format!("query room ownership for {name}: {error}"))?;
+                for row in rows {
+                    let (room_id, row_count) = row
+                        .map_err(|error| format!("read room ownership for {name}: {error}"))?;
+                    let known_room = rooms.contains(&room_id);
+                    ownership.push(json!({
+                        "table": name,
+                        "scope": if known_room { "room" } else { "unmapped_room" },
+                        "roomId": room_id,
+                        "rowCount": row_count
+                    }));
+                }
+            } else {
+                let row_count: i64 = transaction.query_row(
+                    &format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0)
+                ).map_err(|error| format!("count unclassified MLS rows in {name}: {error}"))?;
+                if row_count > 0 {
+                    ownership.push(json!({
+                        "table": name,
+                        "scope": "unclassified",
+                        "rowCount": row_count
+                    }));
+                }
+            }
+        }
+
+        transaction.commit()
+            .map_err(|error| format!("finish MLS ownership inventory: {error}"))?;
+        serde_json::to_string(&json!({
+            "formatVersion": 1,
+            "roomIds": rooms,
+            "ownership": ownership,
+            "safeToPartition": false
+        })).map_err(|error| format!("serialize MLS ownership inventory: {error}"))
+    }
+
     /// Вызов API. Если токен доступа истёк, токен обновляется и запрос повторяется один раз.
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
         let attempted_token = Zeroizing::new(self.tokens.lock().map_err(text)?.0.clone());
