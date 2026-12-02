@@ -110,6 +110,7 @@ The first implementation slice for step A is now present in the native MLS clien
 - Added an account/device-scoped opaque Keychain/Keystore alias for the serialized OpenMLS signing identity. Raw account and device identifiers are not used as platform aliases.
 - The platform store supports bounded load and immutable save of the serialized signing key pair. A different existing value is rejected; the store does not silently replace device identity material.
 - The MLS client adopts the existing legacy signer into protected storage, reads it back, and verifies the exact serialized bytes, public key and signature scheme before continuing. The same signer is restored into the current provider when needed.
+- All native session entry paths (password login, approved-device login, Flutter session adoption and resume) use the same adoption path. An in-process identity lock serializes concurrent client opens so they cannot race to create different signing keys.
 - New identity creation is allowed only when the SQLCipher database did not exist before the initial session open. Existing databases with no recoverable legacy signer and no protected identity fail closed rather than generating a replacement.
 - Added a regression test for adopting the legacy signer while preserving its public key. Tests have not yet been run, per the current development sequencing instruction.
 
