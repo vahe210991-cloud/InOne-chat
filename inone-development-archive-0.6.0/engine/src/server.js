@@ -1793,7 +1793,7 @@ if (req.method === 'GET' && p === '/org-purges/pending') {
   const pending = await storage.listPendingOrgPurgesForDevice(key(d.userId, d.deviceId), now());
   return send(res, 200, { operations: pending });
 }
-const mlsStorageScopeRoute = p.match(/^\\/mls\\/groups\\/([^/]+)\\/storage-scope$/);
+const mlsStorageScopeRoute = p.match(/^\/mls\/groups\/([^/]+)\/storage-scope$/);
 if (req.method === 'GET' && mlsStorageScopeRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
