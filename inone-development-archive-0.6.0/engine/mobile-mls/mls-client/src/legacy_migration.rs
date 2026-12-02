@@ -91,7 +91,6 @@ pub(crate) fn migrate_legacy_group(
     let actual_epoch = migrated_group.epoch().as_u64();
     let mut actual_members: Vec<Vec<u8>> = migrated_group
         .members()
-        .iter()
         .map(|member| member.signature_key.clone())
         .collect();
     actual_members.sort();
