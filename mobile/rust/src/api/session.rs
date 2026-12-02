@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
 use mls_client::{
-    connect_with_session_coordinated, resume_with_session_coordinated, Client, Incoming, KeyStore,
+    connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated, Client, Incoming, KeyStore,
     BoundOrganizationStorageGrant, OrganizationStorageGrant, RoomStorageScope,
 };
 use serde_json::Value;
@@ -24,6 +24,9 @@ use crate::secure_store::PlatformKeyStore;
 #[frb(opaque)]
 pub struct MlsSession {
     client: Mutex<Option<Client>>,
+    base_url: String,
+    organization_lifecycle: Mutex<()>,
+    organization_clients: Mutex<HashMap<String, Client>>,
     database_path: String,
     user_id: String,
     device_id: String,
@@ -234,6 +237,65 @@ impl MlsSession {
         })
     }
 
+    /// Routes a room operation to the personal client or its ready organization store.
+    /// The lifecycle mutex serializes first-open and future close/purge transitions.
+    fn with_room_client<T>(
+        &self,
+        room_id: &str,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.ensure_no_pending_organization_purge()?;
+
+        let (organization_id, grant) = self.with_client(|personal| {
+            match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Personal => Ok(None),
+                RoomStorageScope::Organization { org_id } => {
+                    let grant = personal.organization_storage_grant(room_id)?;
+                    if grant.organization_id() != org_id {
+                        return Err("organization room scope changed during grant resolution".to_string());
+                    }
+                    Ok(Some((org_id, grant)))
+                }
+            }
+        })?.map_or_else(
+            || self.with_client(operation),
+            |(organization_id, grant)| {
+                let directory = Path::new(&self.database_path)
+                    .parent()
+                    .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                    .to_string_lossy()
+                    .into_owned();
+                let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+                let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
+                let storage_id = bound.storage_id().to_string();
+                let mut clients = self.organization_clients.lock()
+                    .map_err(|error| format!("organization client registry lock: {error}"))?;
+                if !clients.contains_key(&storage_id) {
+                    let client = open_organization_client(
+                        &self.base_url,
+                        &self.user_id,
+                        &self.device_id,
+                        bound,
+                        &database_path,
+                        Arc::clone(&self.keys),
+                    )?;
+                    clients.insert(storage_id.clone(), client);
+                }
+                let client = clients.get_mut(&storage_id)
+                    .ok_or_else(|| "organization client registration failed".to_string())?;
+                match catch_unwind(AssertUnwindSafe(|| operation(client))) {
+                    Ok(result) => result,
+                    Err(_) => {
+                        clients.remove(&storage_id);
+                        Err("panic inside organization MLS operation; client was invalidated".to_string())
+                    }
+                }
+            }
+        )
+    }
+
     // Only the authenticated purge synchronization path may bypass the local
     // barrier, so it can refresh the server queue and persist new tombstones.
     fn with_client_unchecked<T>(
@@ -318,22 +380,22 @@ impl MlsSession {
     }
 
     pub fn invite(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.invite(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.invite(&room_id, &user_id))
     }
 
     /// Approves a pending room join request through a durable MLS Add Commit + Welcome.
     pub fn approve_join_request(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.approve_join_request(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.approve_join_request(&room_id, &user_id))
     }
 
     /// Cancels an invite only when its server-side KeyPackage claim can be safely released.
     pub fn cancel_invite(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.cancel_invite(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.cancel_invite(&room_id, &user_id))
     }
 
     /// Returns a room-scoped RecoveryRequired, WaitingForCommit or membership mismatch reason.
     pub fn room_recovery_status(&self, room_id: String) -> Result<Option<String>, String> {
-        self.with_client(|client| client.desync_reason(&room_id))
+        self.with_room_client(&room_id, |client| client.desync_reason(&room_id))
     }
 
     /// Returns durable diagnostics for unreadable MLS events without exposing plaintext keys.
@@ -356,12 +418,12 @@ impl MlsSession {
         room_id: String,
         epoch: u64,
     ) -> Result<Option<String>, String> {
-        self.with_client(|client| client.quarantined_commit_reason(&room_id, epoch))
+        self.with_room_client(&room_id, |client| client.quarantined_commit_reason(&room_id, epoch))
     }
 
     pub fn send_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| client.send_text(&room_id, plaintext.as_str()))
+        self.with_room_client(&room_id, |client| client.send_text(&room_id, plaintext.as_str()))
     }
 
     /// Sends text with a caller-stable operation ID for exact retry after restart.
@@ -372,14 +434,14 @@ impl MlsSession {
         client_message_id: String,
     ) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| {
+        self.with_room_client(&room_id, |client| {
             client.send_text_with_id(&room_id, plaintext.as_str(), &client_message_id)
         })
     }
 
     /// Returns durable pending text/opaque/attachment bubbles for one room.
     pub fn pending_outbox_for_room_json(&self, room_id: String) -> Result<String, String> {
-        self.with_client(|client| client.pending_outbox_for_room_json(&room_id))
+        self.with_room_client(&room_id, |client| client.pending_outbox_for_room_json(&room_id))
     }
 
     pub fn send_attachment(
@@ -390,7 +452,7 @@ impl MlsSession {
         plaintext: Vec<u8>,
     ) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| {
+        self.with_room_client(&room_id, |client| {
             client.send_attachment(&room_id, &name, &mime_type, plaintext.as_slice())
         })
     }
@@ -404,7 +466,7 @@ impl MlsSession {
         client_message_id: String,
     ) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| {
+        self.with_room_client(&room_id, |client| {
             client.send_attachment_with_id(
                 &room_id,
                 &name,
@@ -423,7 +485,7 @@ impl MlsSession {
 
     pub fn enqueue_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| client.enqueue_text(&room_id, plaintext.as_str()))
+        self.with_room_client(&room_id, |client| client.enqueue_text(&room_id, plaintext.as_str()))
     }
 
     // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
@@ -453,7 +515,7 @@ impl MlsSession {
     /// Returns decrypted message history for a room from the SQLCipher inbox.
     pub fn messages_for_room_json(&self, room_id: String) -> Result<String, String> {
         let items =
-            self.with_client(|client| client.messages_for_room(&room_id).map(map_incoming))?;
+            self.with_room_client(&room_id, |client| client.messages_for_room(&room_id).map(map_incoming))?;
         serde_json::to_string(&items).map_err(|error| error.to_string())
     }
 
@@ -476,16 +538,16 @@ impl MlsSession {
     }
 
     pub fn local_epoch(&self, room_id: String) -> Result<Option<u64>, String> {
-        self.with_client(|client| Ok(client.local_epoch(&room_id)))
+        self.with_room_client(&room_id, |client| Ok(client.local_epoch(&room_id)))
     }
 
     pub fn members_of(&self, room_id: String) -> Result<Vec<String>, String> {
-        self.with_client(|client| client.members_of(&room_id))
+        self.with_room_client(&room_id, |client| client.members_of(&room_id))
     }
 
     /// Removes an account from an MLS room using a durable OpenMLS membership Commit.
     pub fn remove_member(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.remove_member(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.remove_member(&room_id, &user_id))
     }
 
     /// Persists server purge work as a durable tombstone.
@@ -560,7 +622,7 @@ impl MlsSession {
     /// Internal room erasure is orchestrated by the durable purge executor.
     #[frb(ignore)]
     pub fn purge_room(&self, room_id: String) -> Result<Vec<String>, String> {
-        self.with_client(|client| client.purge_room(&room_id))
+        self.with_room_client(&room_id, |client| client.purge_room(&room_id))
     }
 
     pub fn revoke_device(&self, device_id: String) -> Result<(), String> {
@@ -767,6 +829,9 @@ pub fn open_session(
         };
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
+            base_url: base_url.clone(),
+            organization_lifecycle: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
             database_path,
             user_id: user_id.clone(),
             device_id: device_id.clone(),
@@ -800,6 +865,9 @@ pub fn resume_session(
         )?;
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
+            base_url: base_url.clone(),
+            organization_lifecycle: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
             database_path,
             user_id: user_id.clone(),
             device_id: device_id.clone(),
@@ -891,6 +959,9 @@ mod tests {
         let reservation = reserve_identity(&identity_scope).unwrap();
         let session = MlsSession {
             client: Mutex::new(None),
+            base_url: "https://test.invalid".to_string(),
+            organization_lifecycle: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
             database_path: database.to_string_lossy().into_owned(),
             user_id: "@test:inone.test".to_string(),
             device_id: "test-device".to_string(),
