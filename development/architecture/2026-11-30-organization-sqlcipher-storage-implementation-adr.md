@@ -396,3 +396,25 @@ The pinned vendored `openmls_sqlite_storage` implementation was inspected direct
 #### Implementation gate
 
 This API audit is not a router implementation and closes no P0. The exact OpenMLS `GroupId` trait serialization contract and the complete enabled trait surface must be verified against the pinned dependency source before writing the router. Do not infer GroupId bytes from display/debug formatting or assume that the current room-id byte construction is a stable serialization API. Keep the existing mixed-database routing barrier and purge/ACK fail-closed behavior unchanged until the router and two-database tests pass on the exact PR head.
+
+
+### Stage 2 implementation correction: routing boundary (2026-12-02)
+
+A follow-up source audit found that the production integration already has a stronger boundary than a custom OpenMLS trait adapter:
+
+- `MlsSession::with_room_client` resolves each room's scope from a fresh authenticated server response and routes the complete operation to either the personal `Client` or one organization `Client`.
+- `organization_clients` is keyed by the opaque, catalog-bound storage ID. Each organization `Client` opens its own SQLCipher connection and its own `SqliteStorageProvider`; no OpenMLS provider operation is multiplexed across connections.
+- `open_organization_client` requires the exact opaque `org-<storage-id>.sqlcipher` filename, obtains an independent organization key, and attaches the shared account/device session-token coordinator.
+- The device signing identity is loaded from the protected account/device key store and checked against any legacy public key before use. It is not generated independently for each organization.
+
+**Decision:** do not add a custom `openmls_traits::StorageProvider` router. It would duplicate the existing per-room Client routing layer and create a second routing mechanism. Keep routing at the `MlsSession` boundary, where the entire MLS operation, provider, and client-owned tables share one database connection and transaction.
+
+#### Remaining code-level gaps for this boundary
+
+1. Add integration tests that exercise two organization clients backed by different SQLCipher databases, proving independent keys, same device signing identity, shared rotated session tokens, and no cross-store room/inbox/outbox visibility.
+2. Add route-dispatch tests proving personal rooms never open organization clients and organization rooms never execute against the personal Client.
+3. Exercise startup restore with changed, missing, duplicate, stale, and revoked room-to-organization bindings; every invalid mapping must fail before organization database access.
+4. Audit all public session methods and classify them as account-scoped, room-scoped, or aggregate-across-stores. Aggregate operations must not silently omit a store or acknowledge an event in an unrelated store.
+5. Add crash/restart tests around provisioning catalog state transitions and client registry invalidation.
+
+The current code already provides the routing skeleton; these tests are the next implementation gate. This correction supersedes the earlier proposal to implement a custom OpenMLS Provider Router. No P0 is closed by this audit or by the missing-directory purge test correction.
