@@ -1194,39 +1194,42 @@ pub fn resume_with_session(
 
 /// Attaches a device-scoped session coordinator shared by every personal/organization
 /// MLS client opened for this account and device in the current process.
+fn shared_account_session_tokens(
+    identity: &str,
+    initial: SessionTokens,
+    store: &dyn KeyStore,
+) -> Result<Arc<Mutex<SessionTokens>>, String> {
+    let registry = ACCOUNT_SESSION_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut sessions = registry.lock().map_err(text)?;
+    if let Some(shared) = sessions.get(identity).and_then(Weak::upgrade) {
+        return Ok(shared);
+    }
+    let tokens = match store.load_account_session_tokens(identity)? {
+        Some(serialized) => {
+            let serialized = Zeroizing::new(serialized);
+            deserialize_session_tokens(serialized.as_slice())?
+        }
+        None => {
+            let serialized = serialize_session_tokens(&initial)?;
+            store.save_account_session_tokens(identity, serialized.as_slice())?;
+            initial
+        }
+    };
+    let shared = Arc::new(Mutex::new(tokens));
+    sessions.insert(identity.to_string(), Arc::downgrade(&shared));
+    Ok(shared)
+}
+
 fn attach_account_session_coordinator(
     mut client: Client,
     store: Arc<dyn KeyStore>,
 ) -> Result<Client, String> {
     let identity = format!("{}/{}", client.user_id, client.device_id);
-    let registry = ACCOUNT_SESSION_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut sessions = registry.lock().map_err(text)?;
-
-    let shared = match sessions.get(&identity).and_then(Weak::upgrade) {
-        Some(shared) => shared,
-        None => {
-            let initial = {
-                let tokens = client.tokens.lock().map_err(text)?;
-                SessionTokens(tokens.0.clone(), tokens.1.clone())
-            };
-            let tokens = match store.load_account_session_tokens(&identity)? {
-                Some(serialized) => {
-                    let serialized = Zeroizing::new(serialized);
-                    deserialize_session_tokens(serialized.as_slice())?
-                }
-                None => {
-                    let serialized = serialize_session_tokens(&initial)?;
-                    store.save_account_session_tokens(&identity, serialized.as_slice())?;
-                    initial
-                }
-            };
-            let shared = Arc::new(Mutex::new(tokens));
-            sessions.insert(identity.clone(), Arc::downgrade(&shared));
-            shared
-        }
+    let initial = {
+        let tokens = client.tokens.lock().map_err(text)?;
+        SessionTokens(tokens.0.clone(), tokens.1.clone())
     };
-
-    client.tokens = shared;
+    client.tokens = shared_account_session_tokens(&identity, initial, store.as_ref())?;
     client.session_store = Some(store);
     client.session_identity = Some(identity);
     Ok(client)
