@@ -2139,6 +2139,146 @@ impl Client {
         })
     }
 
+    /// Deletes only records explicitly owned by one room. Global provider
+    /// records are never guessed or deleted. Unsupported virtual-client state
+    /// blocks the purge until its epoch ownership can be proven.
+    pub fn purge_room_state(&mut self, room_id: &str) -> Result<usize, String> {
+        if room_id.trim().is_empty()
+            || room_id.len() > 255
+            || room_id.chars().any(char::is_control)
+        {
+            return Err("invalid room ID for MLS purge".to_string());
+        }
+
+        self.meta
+            .pragma_update(None, "secure_delete", "ON")
+            .map_err(|error| format!("enable secure deletion for room purge: {error}"))?;
+        let transaction = self
+            .meta
+            .unchecked_transaction()
+            .map_err(|error| format!("begin room-scoped MLS purge: {error}"))?;
+        let mut names_statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare room purge table inventory: {error}"))?;
+        let names = names_statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query room purge table inventory: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read room purge table inventory: {error}"))?;
+        drop(names_statement);
+
+        let mut room_has_virtual_client_bindings = false;
+        for name in ["vc_emulation_bindings", "registered_vc_emulation_epochs"] {
+            if names.iter().any(|table| table == name) {
+                let quoted = format!("\"{}\"", name);
+                let exists: bool = transaction
+                    .query_row(
+                        &format!("SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"),
+                        [room_id.as_bytes()],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| format!("inspect virtual-client room binding {name}: {error}"))?;
+                room_has_virtual_client_bindings |= exists;
+            }
+        }
+        if room_has_virtual_client_bindings {
+            for name in [
+                "vc_emulation_group_secrets",
+                "vc_operation_trees",
+                "vc_retained_key_package_material",
+            ] {
+                if names.iter().any(|table| table == name) {
+                    let quoted = format!("\"{}\"", name);
+                    let count: i64 = transaction
+                        .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                        .map_err(|error| format!("inspect virtual-client purge dependency {name}: {error}"))?;
+                    if count > 0 {
+                        return Err(
+                            "room has virtual-client provider state whose epoch ownership is not yet safely partitionable"
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+        }
+
+        self.groups.remove(room_id);
+        let mut deleted_rows = 0usize;
+
+        // Remove event-dedup markers only when their corresponding room-owned
+        // payload is still present and can be identified before the room rows go.
+        transaction
+            .execute(
+                "DELETE FROM client_processed
+                 WHERE event_id IN (
+                   SELECT event_id FROM client_inbox WHERE room_id = ?1
+                   UNION
+                   SELECT event_id FROM client_undecryptable WHERE room_id = ?1
+                   UNION
+                   SELECT event_id FROM client_attachments WHERE room_id = ?1
+                 )",
+                [room_id],
+            )
+            .map_err(|error| format!("delete room event deduplication markers: {error}"))?;
+
+        for name in names {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let mut columns_statement = transaction
+                .prepare(&format!("PRAGMA table_info({quoted})"))
+                .map_err(|error| format!("inspect room purge table {name}: {error}"))?;
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("query room purge columns for {name}: {error}"))?
+                .collect::<Result<HashSet<_>, _>>()
+                .map_err(|error| format!("read room purge columns for {name}: {error}"))?;
+            drop(columns_statement);
+
+            let has_group_id = columns.contains("group_id");
+            let has_room_id = columns.contains("room_id");
+            let changed = match (has_group_id, has_room_id) {
+                (true, true) => transaction.execute(
+                    &format!("DELETE FROM {quoted} WHERE group_id = ?1 OR room_id = ?2"),
+                    rusqlite::params![room_id.as_bytes(), room_id],
+                ),
+                (true, false) => transaction.execute(
+                    &format!("DELETE FROM {quoted} WHERE group_id = ?1"),
+                    [room_id.as_bytes()],
+                ),
+                (false, true) => transaction.execute(
+                    &format!("DELETE FROM {quoted} WHERE room_id = ?1"),
+                    [room_id],
+                ),
+                (false, false) => continue,
+            }
+            .map_err(|error| format!("delete room-owned MLS rows from {name}: {error}"))?;
+            deleted_rows = deleted_rows
+                .checked_add(changed)
+                .ok_or_else(|| "room purge deleted-row count overflow".to_string())?;
+        }
+
+        transaction
+            .commit()
+            .map_err(|error| format!("commit room-scoped MLS purge: {error}"))?;
+
+        let (busy, _log_frames, _checkpointed_frames): (i64, i64, i64) = self
+            .meta
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .map_err(|error| format!("checkpoint MLS database after room purge: {error}"))?;
+        if busy != 0 {
+            return Err("MLS WAL checkpoint is busy; room purge cannot be acknowledged".to_string());
+        }
+        if self.has_local_room_state(room_id)? {
+            return Err("room-owned MLS rows remain after purge; refusing acknowledgement".to_string());
+        }
+        Ok(deleted_rows)
+    }
+
     /// Detects any persisted legacy state owned by a room. GroupId is
     /// derived from room_id bytes in this client; any matching provider/client
     /// row blocks first-time provisioning until migration has moved that state.
