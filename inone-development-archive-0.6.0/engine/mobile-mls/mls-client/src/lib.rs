@@ -6250,6 +6250,37 @@ impl Client {
         Ok(file_ids)
     }
 
+    /// Returns every organization room currently visible to this authenticated account.
+    /// The existing server room directory applies membership, organization and purge gates.
+    pub fn organization_room_inventory_json(&self) -> Result<String, String> {
+        let response = self.call("GET", "/rooms/mine", None)?;
+        let rooms = response.get("rooms").and_then(Value::as_array)
+            .ok_or_else(|| "authenticated room directory response has no rooms array".to_string())?;
+        if rooms.len() > 10_000 {
+            return Err("authenticated room directory exceeds the organization inventory limit".to_string());
+        }
+        let mut inventory = Vec::new();
+        let mut seen = HashSet::new();
+        for room in rooms {
+            let room_id = room.get("roomId").and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
+                .ok_or_else(|| "authenticated room directory contains an invalid room ID".to_string())?;
+            match room.get("orgId") {
+                None | Some(Value::Null) => continue,
+                Some(Value::String(org_id)) if org_id == "org-default" => continue,
+                Some(Value::String(org_id)) if !org_id.trim().is_empty()
+                    && org_id.len() <= 256 && !org_id.chars().any(char::is_control) => {
+                    if !seen.insert(room_id.to_string()) {
+                        return Err("authenticated room directory contains duplicate room IDs".to_string());
+                    }
+                    inventory.push(json!({ "roomId": room_id, "orgId": org_id }));
+                }
+                _ => return Err("authenticated room directory contains an invalid organization ID".to_string()),
+            }
+        }
+        serde_json::to_string(&inventory).map_err(text)
+    }
+
     /// Resolves the room's storage partition from the authenticated server record.
     /// Caller-supplied organization IDs are never accepted as routing authority.
     pub fn room_storage_scope(&self, room_id: &str) -> Result<RoomStorageScope, String> {
