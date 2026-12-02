@@ -1210,6 +1210,22 @@ impl ControlStore {
         if !catalogued {
             return Err("organization purge catalog binding is missing or not purging".to_string());
         }
+        let cross_organization_binding: bool = database
+            .query_row(
+                "SELECT EXISTS(
+                   SELECT 1 FROM organization_room_catalog
+                   WHERE storage_id = ?1 AND org_id <> ?2
+                 )",
+                params![storage_id, org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("verify organization purge room bindings: {error}"))?;
+        if cross_organization_binding {
+            return Err(
+                "organization storage ID is bound to another organization; refusing deletion"
+                    .to_string(),
+            );
+        }
         drop(database);
 
         let control_path = Path::new(&self.database_path);
