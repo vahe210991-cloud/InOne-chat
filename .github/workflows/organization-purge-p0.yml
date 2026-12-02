@@ -146,7 +146,7 @@ jobs:
           toolchain: "1.94.0"
           components: rustfmt
       - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
-        run: cargo run --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
+        run: cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
       - name: Validate Rust formatting
         run: |
           cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
