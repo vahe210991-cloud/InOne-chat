@@ -768,10 +768,12 @@ impl KeyStore for MemoryKeyStore {
         if serialized.is_empty() || serialized.len() > 16 * 1024 {
             return Err("serialized account session has an invalid size".to_string());
         }
-        self.account_sessions
-            .lock()
-            .map_err(text)?
-            .insert(identity.to_string(), serialized.to_vec());
+        let mut sessions = self.account_sessions.lock().map_err(text)?;
+        if let Some(mut previous) =
+            sessions.insert(identity.to_string(), serialized.to_vec())
+        {
+            previous.zeroize();
+        }
         Ok(())
     }
 
