@@ -434,8 +434,22 @@ impl MlsSession {
     // Rust-only helper; no production Dart bridge contract currently consumes this DTO.
     #[frb(ignore)]
     pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
-        let status = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
-        serde_json::to_string(&status).map_err(|error| error.to_string())
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let personal = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
+        if personal.is_some() {
+            return serde_json::to_string(&personal).map_err(|error| error.to_string());
+        }
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            let status = client.welcome_receipt_status(welcome_id)?;
+            if status.is_some() {
+                return serde_json::to_string(&status).map_err(|error| error.to_string());
+            }
+        }
+        serde_json::to_string(&Option::<(String, Option<String>, bool)>::None)
+            .map_err(|error| error.to_string())
     }
 
     /// Returns a quarantined Commit reason for the requested room epoch.
@@ -734,7 +748,16 @@ impl MlsSession {
     }
 
     pub fn remove_revoked_devices(&self) -> Result<usize, String> {
-        self.with_client(Client::remove_revoked_devices)
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(Client::remove_revoked_devices)?;
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total.checked_add(client.remove_revoked_devices()?)
+                .ok_or_else(|| "combined revoked-device removal count overflow".to_string())?;
+        }
+        Ok(total)
     }
 
     /// Logs out remotely when possible, then always destroys local MLS state.
