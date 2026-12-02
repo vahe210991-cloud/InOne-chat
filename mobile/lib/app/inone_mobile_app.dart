@@ -169,13 +169,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void> _runTargetDeviceOrganizationPurges() async {
     if (!_session.hasNativeMlsSession) return;
     final staged = await _session.stagePendingOrganizationPurges();
-    if (staged.isEmpty) return;
+    if (staged.isEmpty) {
+      if (mounted && _organizationPurgeBlocked) {
+        setState(() => _organizationPurgeBlocked = false);
+      }
+      return;
+    }
 
-    // The native layer currently persists a deny tombstone but deliberately
-    // does not erase the legacy mixed-scope database. Do not infer physical
-    // deletion from a room-ID snapshot, clear account-wide caches, or ACK the
-    // server. Hide cached MLS room content until isolated storage and verified
-    // physical purge are implemented.
+    // Hide cached room content immediately. The native executor keeps this
+    // barrier active until legacy rows, isolated databases, sidecars and keys
+    // are verified absent and the authenticated server ACK succeeds.
     if (mounted) {
       setState(() {
         _organizationPurgeBlocked = true;
@@ -188,11 +191,18 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _screen = 'loadError';
       });
     }
-    throw StateError(
-      'Organization access is blocked: local organization-scoped storage '
-      'and verified physical purge are not implemented. '
-      'Pending purge operations: ${staged.length}',
-    );
+
+    final completed = await _session.acknowledgeOrganizationPurges(staged);
+    final completedSet = completed.toSet();
+    if (completed.length != staged.length ||
+        !staged.every(completedSet.contains)) {
+      throw StateError(
+        'Native organization purge executor did not complete every staged operation',
+      );
+    }
+    if (mounted) {
+      setState(() => _organizationPurgeBlocked = false);
+    }
   }
 
   Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
