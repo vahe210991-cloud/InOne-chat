@@ -2097,6 +2097,44 @@ fn is_account_removal_policy_rejection(payload: &Value, error: &str) -> bool {
 }
 
 impl Client {
+    /// Verifies the client-owned schema after a new or resumed organization store is opened.
+    /// OpenMLS migrations have already completed in build_client before this check is reachable.
+    pub fn verify_storage_ready(&self) -> Result<(), String> {
+        let required = [
+            "client_meta",
+            "client_rooms",
+            "client_processed",
+            "client_inbox",
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+        ];
+        for table in required {
+            let exists: bool = self.meta.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                [table],
+                |row| row.get(0),
+            ).map_err(|error| format!("verify organization client schema table {table}: {error}"))?;
+            if !exists {
+                return Err(format!("organization client schema is incomplete: missing {table}"));
+            }
+        }
+        self.meta.query_row("PRAGMA quick_check(1)", [], |row| {
+            let result: String = row.get(0)?;
+            Ok(result)
+        }).map_err(|error| format!("verify organization SQLCipher database integrity: {error}"))
+        .and_then(|result| {
+            if result == "ok" { Ok(()) } else {
+                Err("organization SQLCipher database integrity check failed".to_string())
+            }
+        })
+    }
+
     /// Вызов API. Если токен доступа истёк, токен обновляется и запрос повторяется один раз.
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
         let attempted_token = Zeroizing::new(self.tokens.lock().map_err(text)?.0.clone());
