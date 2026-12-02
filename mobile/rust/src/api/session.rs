@@ -10,7 +10,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
-use mls_client::{connect_with_session, resume_with_session, Client, Incoming, KeyStore, RoomStorageScope};
+use mls_client::{connect_with_session_coordinated, resume_with_session_coordinated, Client, Incoming, KeyStore, RoomStorageScope};
 use serde_json::Value;
 
 use super::control::open_control_store;
@@ -703,14 +703,14 @@ pub fn open_session(
                 .to_string(),
         );
         }
-        let client = match connect_with_session(
+        let client = match connect_with_session_coordinated(
             &base_url,
             &user_id,
             &device_id,
             access_token.as_str(),
             refresh_token.as_str(),
             &database_path,
-            keys.as_ref(),
+            Arc::clone(&keys),
         ) {
             Ok(client) => client,
             Err(error) => {
@@ -752,12 +752,12 @@ pub fn resume_session(
         let database_directory = normalized_database_directory(&database_directory, false)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
-        let client = resume_with_session(
+        let client = resume_with_session_coordinated(
             &base_url,
             &user_id,
             &device_id,
             &database_path,
-            keys.as_ref(),
+            Arc::clone(&keys),
         )?;
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
