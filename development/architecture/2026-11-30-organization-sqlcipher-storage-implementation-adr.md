@@ -102,3 +102,9 @@ The first routing prerequisite is now implemented in this branch:
 - The native MLS client validates the returned room ID and scope shape and rejects malformed responses, mismatched rooms, empty organization IDs, and attempts to classify `org-default` as a business organization.
 
 **This is only the trusted scope-resolution boundary. It does not yet route OpenMLS/provider or client-owned tables into independent organization databases.** The canonical client still uses the legacy account/device database; P0 #4 remains blocked. Next implementation work is the multi-store session/provider router, shared device signing identity and serialized account token state, followed by safe migration and target-store purge.
+
+### Organization key-store contract progress (2026-12-02)
+
+The native MLS `KeyStore` contract now has explicit organization-database key operations keyed only by the random opaque catalog `storage_id`. Existing database files can only load an existing protected key; missing keys fail closed. Key deletion is rejected until the database and all SQLite sidecars are absent. The platform implementation delegates to the existing Keychain/Keystore methods, and the in-memory implementation has regression coverage for independent keys, no key regeneration, and deletion ordering.
+
+**Not yet complete:** no room operation is routed to an organization-specific OpenMLS provider/database by this change. The canonical `Client` still owns one legacy account/device connection and one signer stored with that connection. Do not mark organization storage ready or enable organization room writes until the shared device signing identity and account token state are separated from per-organization provider/client stores, all client-owned tables are initialized and routed, and crash-safe migration is in place.
