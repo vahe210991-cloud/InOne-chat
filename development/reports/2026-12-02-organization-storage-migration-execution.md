@@ -52,3 +52,46 @@ Before enabling the migration features, verify the exact compatibility crate ver
 ## Current disposition
 
 Do not remove the legacy-state guard, do not send purge ACK for an unverified deletion, and do not merge PR #210. Physical/manual device deletion verification is excluded from development and remains a post-release acceptance activity per owner decision.
+
+## Source database ownership inventory (verified against committed schema)
+
+The active vendored OpenMLS SQLite provider creates the following OpenMLS-owned tables (V1-V6 migrations):
+
+| Table | Ownership / migration rule |
+|---|---|
+| `openmls_group_data` | Group-scoped by `group_id`; migrate only through typed group export/import, never row copy |
+| `openmls_epoch_keys_pairs` | Group + epoch + leaf scoped; typed group migration |
+| `openmls_own_leaf_nodes` | Group scoped; typed group migration |
+| `openmls_proposals` | Group scoped; typed group migration, including queued proposals |
+| `openmls_encryption_keys` | Key-pair table keyed only by public key; determine ownership through group references and typed API, do not infer from room ID |
+| `openmls_signature_keys` | Device identity / application-managed key material; keep under shared protected device identity policy and migrate separately only when required |
+| `openmls_key_packages` | Account/device inventory, not a single-room resource; do not copy wholesale into each organization database |
+| `openmls_psks` | No room key in table; external PSK ownership is unresolved unless the application tracks its ID and secret |
+| `vc_emulation_group_secrets`, `vc_emulation_bindings`, `vc_operation_trees`, `vc_retained_key_package_material`, `registered_vc_emulation_epochs` | Cross-group/epoch virtual-client state; current purge code already refuses destructive cleanup when unresolved records exist. Must remain a hard migration blocker until ownership is typed and tested |
+
+The current `openmls_sqlite_storage` vendor is version 0.3.0 and uses `openmls_traits` 0.6.0 / `rusqlite` 0.42.0. Its schema has six migrations. The upstream OpenMLS 0.8.1 migration-helper branch provides an old `openmls_sqlite_storage` 0.2.0 with `openmls_traits` 0.5.0 and `rusqlite` 0.32.0. This is the concrete compatibility route to investigate for the source provider; it is not yet wired into the app. SQLCipher feature unification and old-provider opening of the existing encrypted file must be proven in CI before enabling it.
+
+### Application-owned table inventory
+
+The client schema is created in `mls-client/src/lib.rs` and shares the same database file as OpenMLS provider state.
+
+| Table | Ownership / migration rule |
+|---|---|
+| `client_rooms` | Room-scoped mapping and join epoch; migrate by authorized room |
+| `client_inbox`, `client_outbox` | Room-scoped messages and pending delivery; migrate by room |
+| `client_attachments`, `client_attachment_outbox` | Room-scoped manifests and pending ciphertext; migrate by room |
+| `client_undecryptable`, `client_desync`, `client_waiting_for_commit`, `client_commit_quarantine`, `client_welcome_receipts` | Room-scoped recovery/diagnostic state; migrate by room |
+| `client_key_package_claims`, `client_membership_commits`, `client_invite_intents` | Room-scoped membership operations; migrate by room and preserve idempotency |
+| `client_processed` | Currently keyed only by `event_id`, with no `room_id`. Existing rows cannot all be safely assigned to an organization by schema alone. Add a room-aware index for future writes and reconcile legacy rows from authoritative event/inbox data; unresolved IDs block destructive source cleanup |
+| `client_meta.session_tokens` | Account session secret; never copy into organization stores. Use protected account session coordination |
+| `client_meta.signer_public` and provider signature key | Device identity; shared identity, not organization-owned. Keep protected and avoid creating divergent signers |
+| `client_remote_config` | Account/server-wide cache, not room-owned; do not duplicate or treat as organization content |
+
+### Implementation decision
+
+The migration executor must have two explicit phases, not one generic database copy:
+
+1. **OpenMLS phase:** compile the upstream 0.8.1 export side against its own traits/provider types, bridge through a zeroizing serialized buffer, import with OpenMLS 0.9.2 `migration-import`, then load and verify the destination group.
+2. **Application phase:** transfer only rows whose schema has a verified room ownership key. Keep account/device state in the control store. Legacy `client_processed` rows without resolvable room ownership and any external PSK without application-held secret remain fail-closed blockers.
+
+Do not enable `migration-import` or add the old provider dependency until a committed Cargo.lock can be regenerated and the exact old SQLCipher database can be opened by the old provider. Do not attempt an in-place migration: the organization destination must be a fresh SQLCipher database with its own key.
