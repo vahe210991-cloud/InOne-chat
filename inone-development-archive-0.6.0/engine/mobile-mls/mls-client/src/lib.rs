@@ -1467,6 +1467,7 @@ fn build_client(
             verified
         }
     };
+    drop(_identity_guard);
     let credential = CredentialWithKey {
         credential: BasicCredential::new(format!("{user_id}/{device_id}").into_bytes()).into(),
         signature_key: signer.to_public_vec().into(),
