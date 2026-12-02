@@ -362,3 +362,37 @@ The current `migration_ownership_inventory_json` is deliberately metadata-only a
 Implement the typed group-scoped provider router and its storage-contract tests first. Do not implement a SQL-level copy shortcut. Then add a two-database fixture with two organizations and prove cross-scope reads/writes, group reload, epoch continuity and key isolation before wiring migration cutover.
 
 This stage does not close any P0. The existing tombstone/ACK fail-closed barrier remains mandatory.
+
+
+### Stage 2 provider API audit (2026-12-02)
+
+The pinned vendored `openmls_sqlite_storage` implementation was inspected directly. Its `SqliteStorageProvider<C, ConnectionRef>` implements the OpenMLS `StorageProvider<1>` trait and is currently the concrete associated storage type of `DeviceProvider`. The current client therefore has no organization-aware dispatch boundary yet.
+
+#### Operation classes that the router must preserve
+
+- **GroupId-keyed operations:** join config; own leaf nodes; proposal refs and queued proposals; tree; group context; interim transcript hash; confirmation tag; group state; message secrets; resumption PSK store; own leaf index; group epoch secrets; encryption epoch key pairs; all corresponding delete/clear operations; application export tree when the feature is enabled; VC emulation bindings and registered VC epochs when enabled.
+- **Account/device-keyed operations:** signature key pairs, HPKE encryption key pairs, key packages and PSKs. These must remain on the account provider unless a separately reviewed ownership model proves otherwise. They must not silently fall through to an organization database.
+- **Epoch-keyed virtual-client operations:** VC epoch state, operation trees, retained key-package material and the atomic retained-material batch operation. Their keys do not expose an organization boundary in the current schema. These operations must be rejected by organization routing until an explicit verified epoch-to-room/org ownership relation exists.
+
+#### Required router contract
+
+1. The associated storage type must become a typed router, not a wrapper around raw SQL. For every GroupId-keyed method, resolve the canonical GroupId bytes using the pinned OpenMLS trait contract, then require exactly one active, server-verified, non-revoked room-to-organization mapping.
+2. Missing, duplicate, stale, revoked, malformed or ambiguous mappings return a storage error. No default-to-personal or default-to-account fallback is allowed for group operations.
+3. Account/device-keyed operations delegate only to the account provider. Epoch-keyed virtual-client operations fail closed until ownership is modeled.
+4. Route selection must be stable for the duration of each OpenMLS operation/transaction. A catalog generation change cannot redirect half of a commit across databases.
+5. Both organization databases and the account provider must use the same crypto/rand provider instance and device identity. Organization routing must not duplicate or independently rotate device signing identity.
+6. The router must cover every enabled trait method, including feature-gated methods. A compile-time implementation of the full trait plus method-by-method tests is required; partial forwarding is not acceptable.
+
+#### Required storage-contract tests
+
+- Every GroupId read/write/delete method dispatches only to the database selected by the verified mapping.
+- A/B organization isolation: writes, reads, proposal queue, epoch secrets and deletes for A are invisible to B and vice versa.
+- Unknown, duplicate, stale and revoked mappings reject both reads and writes without touching any database.
+- Account-level signing/encryption keys and key packages remain available across organization stores without copying them.
+- PSKs and virtual-client epoch operations cannot be misrouted to an organization store.
+- Route generation remains pinned for a complete commit transaction; a concurrent catalog update cannot split a commit.
+- Reopening a group from its selected organization provider preserves GroupId, epoch, members, queued proposals and all OpenMLS-required state.
+
+#### Implementation gate
+
+This API audit is not a router implementation and closes no P0. The exact OpenMLS `GroupId` trait serialization contract and the complete enabled trait surface must be verified against the pinned dependency source before writing the router. Do not infer GroupId bytes from display/debug formatting or assume that the current room-id byte construction is a stable serialization API. Keep the existing mixed-database routing barrier and purge/ACK fail-closed behavior unchanged until the router and two-database tests pass on the exact PR head.
