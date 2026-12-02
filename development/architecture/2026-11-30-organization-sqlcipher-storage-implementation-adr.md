@@ -269,3 +269,16 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - **This is journal infrastructure only. It does not copy OpenMLS provider records or client tables and does not switch room ownership.** Source databases remain authoritative and untouched.
 
 **Next implementation work:** cross-process lifecycle exclusion for open/provision/purge; complete provider key/value inventory and room ownership mapping; supported per-room state transfer/rejoin; transactional copy verification (counts, checksums, epochs, membership and content); crash-resumable cutover; only then source cleanup. Physical device acceptance remains post-release.
+
+
+### OpenMLS provider inventory primitive (2026-12-02)
+
+- Added native Client::storage_inventory_json() to enumerate every non-internal SQLite table in the currently opened MLS database.
+- The report contains table names, row counts and column names only. It never exports row values, serialized MLS state, message bodies, credentials, signer material or cryptographic secrets.
+- Identifiers are read from sqlite_master and SQL-quoted before metadata queries.
+- The inventory is intentionally metadata-only. It does not infer room ownership from opaque provider keys, does not copy records, and cannot be used as migration authorization.
+- The vendored OpenMLS provider schema is confirmed by migrations V1–V6. Core tables include openmls_group_data, openmls_epoch_keys_pairs, openmls_own_leaf_nodes, openmls_proposals, openmls_encryption_keys, openmls_signature_keys, openmls_key_packages, and openmls_psks. Additional provider feature tables include vc_emulation_group_secrets, vc_emulation_bindings, vc_operation_trees, vc_retained_key_package_material, and registered_vc_emulation_epochs.
+- Provider records with a group_id are potentially group-associated, but global key-package, PSK, signer/encryption-key, and virtual-client epoch records cannot be assigned to an organization by table name alone. Migration must establish explicit references and ownership before transfer.
+- The next required migration slice is a read-only, transactionally consistent provider/client ownership report that joins client room metadata to provider group identifiers, identifies unassigned/global records, and rejects ambiguous ownership. No legacy data is copied or deleted until that report is complete and reviewed.
+
+**Cross-process coordination remains a P0 blocker.** The existing lifecycle mutex and identity reservation are process-local. A crash-safe OS-level lock must cover session open, organization open/provision, migration, purge and logout across all processes before multi-process use is considered safe. No lock implementation is claimed by this change.
