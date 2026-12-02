@@ -1423,7 +1423,7 @@ pub fn open_organization_client(
     let identity = format!("{user_id}/{device_id}");
     let database_exists = database_artifacts_exist(db_path);
     let db_key = Zeroizing::new(
-        keys.organization_database_key(storage_id, database_exists)?,
+        keys.organization_database_key(&storage_id, database_exists)?,
     );
     let serialized_tokens = Zeroizing::new(
         keys.load_account_session_tokens(&identity)?
