@@ -78,7 +78,9 @@ pub(crate) fn migrate_legacy_group(
     if canonical_database_path(source_connection)?
         == canonical_database_path(destination_connection)?
     {
-        return Err("legacy MLS migration source and destination must be different databases".to_string());
+        return Err(
+            "legacy MLS migration source and destination must be different databases".to_string(),
+        );
     }
 
     let source_storage =
