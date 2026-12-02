@@ -436,20 +436,18 @@ impl MlsSession {
     pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
         let _lifecycle = self.organization_lifecycle.lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
-        let personal = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
-        if personal.is_some() {
-            return serde_json::to_string(&personal).map_err(|error| error.to_string());
-        }
+        let mut found = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
         let mut clients = self.organization_clients.lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         for client in clients.values_mut() {
-            let status = client.welcome_receipt_status(welcome_id)?;
-            if status.is_some() {
-                return serde_json::to_string(&status).map_err(|error| error.to_string());
+            if let Some(status) = client.welcome_receipt_status(welcome_id)? {
+                if found.as_ref().is_some_and(|existing| existing != &status) {
+                    return Err("Welcome receipt ID is ambiguous across MLS stores".to_string());
+                }
+                found = Some(status);
             }
         }
-        serde_json::to_string(&Option::<(String, Option<String>, bool)>::None)
-            .map_err(|error| error.to_string())
+        serde_json::to_string(&found).map_err(|error| error.to_string())
     }
 
     /// Returns a quarantined Commit reason for the requested room epoch.
