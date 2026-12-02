@@ -32,7 +32,3 @@ openmls_libcrux_crypto = { path = "../vendor/openmls_libcrux_crypto" }
 openmls_sqlite_storage = { path = "../vendor/openmls_sqlite_storage" }
 refinery-core = { path = "../vendor/refinery-core" }
 
-[dev-dependencies]
-openmls_basic_credential_0_8_1 = { package = "openmls_basic_credential", git = "https://github.com/openmls/openmls", rev = "c2fc93330d4b0d40518920e253ea3645f2adb3af" }
-openmls_rust_crypto_0_8_1 = { package = "openmls_rust_crypto", git = "https://github.com/openmls/openmls", rev = "c2fc93330d4b0d40518920e253ea3645f2adb3af" }
-tempfile = "3"
