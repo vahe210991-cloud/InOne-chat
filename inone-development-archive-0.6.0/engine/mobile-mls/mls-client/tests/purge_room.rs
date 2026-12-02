@@ -66,3 +66,66 @@ fn purge_room_removes_openmls_group_and_room_scoped_content_across_restart() {
     assert!(reopened.pending_incoming().unwrap().is_empty());
     assert_eq!(pending_outbox_len(&reopened, ROOM), 0);
 }
+
+
+#[test]
+fn legacy_room_purge_removes_only_room_owned_rows_and_survives_restart() {
+    let engine = start_engine();
+    let keys = MemoryKeyStore::default();
+    let db_path = db("legacy-room-purge");
+    let mut client = login(
+        &engine,
+        &keys,
+        "@legacy:inone.test",
+        "LEGACY_PHONE",
+        &db_path,
+    );
+
+    client.create_room(ROOM).unwrap();
+    client
+        .enqueue_text(ROOM, "legacy organization outbox secret")
+        .unwrap();
+    assert!(client.has_local_room_state(ROOM).unwrap());
+
+    let deleted_rows = client.purge_room_state(ROOM).unwrap();
+
+    assert!(deleted_rows > 0);
+    assert!(!client.has_local_room_state(ROOM).unwrap());
+    assert!(client.local_room_ids().is_empty());
+    assert!(client.messages_for_room(ROOM).unwrap().is_empty());
+    assert_eq!(pending_outbox_len(&client, ROOM), 0);
+
+    drop(client);
+    let reopened = login(
+        &engine,
+        &keys,
+        "@legacy:inone.test",
+        "LEGACY_PHONE",
+        &db_path,
+    );
+    assert!(reopened.local_room_ids().is_empty());
+    assert!(!reopened.has_local_room_state(ROOM).unwrap());
+}
+
+#[test]
+fn legacy_room_purge_fails_closed_when_global_key_package_ownership_is_ambiguous() {
+    let engine = start_engine();
+    let keys = MemoryKeyStore::default();
+    let mut client = login(
+        &engine,
+        &keys,
+        "@legacy-keys:inone.test",
+        "LEGACY_KEYS_PHONE",
+        &db("legacy-room-purge-global-keys"),
+    );
+
+    client.create_room(ROOM).unwrap();
+    client.ensure_key_packages(1).unwrap();
+
+    let error = client
+        .purge_room_state(ROOM)
+        .expect_err("unassigned OpenMLS key material must block room purge");
+    assert!(error.contains("unassigned OpenMLS key material"));
+    assert!(client.has_local_room_state(ROOM).unwrap());
+    assert_eq!(client.local_room_ids(), vec![ROOM.to_string()]);
+}
