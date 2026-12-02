@@ -1105,7 +1105,10 @@ impl ControlStore {
 
     /// A purge barrier prevents new opens while physical deletion is in progress.
     #[frb(ignore)]
-    pub fn mark_organization_storage_purging(&self, org_id: String) -> Result<String, String> {
+    pub fn mark_organization_storage_purging(
+        &self,
+        org_id: String,
+    ) -> Result<Option<String>, String> {
         let database = self
             .database
             .lock()
@@ -1121,8 +1124,12 @@ impl ControlStore {
             )
             .optional()
             .map_err(|error| format!("read organization storage before purge: {error}"))?;
-        let storage_id =
-            storage_id.ok_or_else(|| "ready organization database does not exist".to_string())?;
+        let Some(storage_id) = storage_id else {
+            transaction
+                .commit()
+                .map_err(|error| format!("finish empty organization purge barrier: {error}"))?;
+            return Ok(None);
+        };
         transaction
             .execute(
                 "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?2 WHERE org_id = ?1",
@@ -1139,7 +1146,7 @@ impl ControlStore {
         transaction
             .commit()
             .map_err(|error| format!("commit organization storage purge barrier: {error}"))?;
-        Ok(storage_id)
+        Ok(Some(storage_id))
     }
 
     /// Removes the catalog row only after the caller verifies database, sidecars and key deletion.
