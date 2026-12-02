@@ -112,3 +112,64 @@ pub(crate) fn migrate_legacy_group(
     })
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, path::PathBuf};
+
+    fn open_sqlcipher(path: &std::path::Path, key: &[u8; 32]) -> Connection {
+        let connection = Connection::open(path).expect("open SQLCipher database");
+        let key_hex = key
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        connection
+            .pragma_update(None, "key", format!("x'{key_hex}'"))
+            .expect("apply SQLCipher key");
+        let cipher_version: String = connection
+            .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+            .expect("verify SQLCipher is active");
+        assert!(!cipher_version.is_empty());
+        connection
+    }
+
+    #[test]
+    fn migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store() {
+        let source_path = PathBuf::from(
+            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+        );
+        assert!(source_path.is_file(), "legacy fixture must exist");
+        let destination_path = std::env::temp_dir().join(format!(
+            "inone-openmls-migration-{}-{}.sqlcipher",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos()
+        ));
+        let source_key = [0x31; 32];
+        let destination_key = [0x72; 32];
+        let room_id = b"legacy-openmls-0.8.1-room";
+
+        let source = open_sqlcipher(&source_path, &source_key);
+        let destination = open_sqlcipher(&destination_path, &destination_key);
+        let destination_storage =
+            SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination);
+        destination_storage
+            .run_migrations()
+            .expect("initialize current provider schema");
+
+        let receipt = migrate_legacy_group(&source, &destination, room_id)
+            .expect("migrate and verify legacy MLS group");
+        assert_eq!(receipt.group_id, room_id);
+        assert_eq!(receipt.epoch, 0);
+        assert_eq!(receipt.member_signature_keys.len(), 1);
+
+        drop(destination_storage);
+        drop(destination);
+        drop(source);
+        let _ = fs::remove_file(destination_path);
+    }
+}

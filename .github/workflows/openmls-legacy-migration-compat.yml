@@ -23,6 +23,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: "1.94.0"
+      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
       - name: Resolve current and legacy provider lockfiles
         shell: bash
         run: |
@@ -31,6 +36,10 @@ jobs:
           cargo generate-lockfile --manifest-path mobile/rust/Cargo.toml
       - name: Compile typed OpenMLS migration bridge
         run: cargo check --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+      - name: Run real SQLCipher OpenMLS migration test
+        env:
+          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
+        run: cargo test --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store -- --exact --nocapture
       - name: Compile Flutter Rust bridge integration
         run: cargo check --manifest-path mobile/rust/Cargo.toml
       - name: Publish generated lockfile digests and content for exact commit
