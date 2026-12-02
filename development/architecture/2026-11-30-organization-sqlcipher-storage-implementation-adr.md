@@ -108,3 +108,29 @@ The first routing prerequisite is now implemented in this branch:
 The native MLS `KeyStore` contract now has explicit organization-database key operations keyed only by the random opaque catalog `storage_id`. Existing database files can only load an existing protected key; missing keys fail closed. Key deletion is rejected until the database and all SQLite sidecars are absent. The platform implementation delegates to the existing Keychain/Keystore methods, and the in-memory implementation has regression coverage for independent keys, no key regeneration, and deletion ordering.
 
 **Not yet complete:** no room operation is routed to an organization-specific OpenMLS provider/database by this change. The canonical `Client` still owns one legacy account/device connection and one signer stored with that connection. Do not mark organization storage ready or enable organization room writes until the shared device signing identity and account token state are separated from per-organization provider/client stores, all client-owned tables are initialized and routed, and crash-safe migration is in place.
+
+
+## Shared identity and account-session split design (2026-12-02)
+
+The implementation review of the canonical Rust client confirms two concrete coupling points:
+
+- `SignatureKeyPair` is currently loaded from or generated into the OpenMLS provider storage of the single legacy database. A fresh `Client` per organization would otherwise generate a different device signing key and credential.
+- Each `Client` owns its own `Mutex<SessionTokens>`; token refresh persists the rotated pair into that client's `client_meta` table. Independent organization clients would therefore be able to race refresh-token rotation and would duplicate account credentials in organization databases.
+
+The next implementation must split these lifetimes before enabling organization routing:
+
+1. **Device identity authority:** introduce one account/device-scoped identity provider backed by the platform-protected store. It must preserve the exact existing MLS signing key during migration. On an existing installation, read the current public-key reference and private key from the legacy OpenMLS provider, persist the same key in the protected identity store, read it back, and compare the public key and signature scheme before any organization client is opened. Never silently generate a replacement identity when a legacy key is expected. New installations may create the identity once. The keyring alias must be domain-separated and opaque, not a raw account/device identifier. Organization providers receive the same signer handle; they must not independently create signer identities.
+2. **Account session authority:** introduce one account/device session coordinator shared by all organization clients. It owns the access/refresh pair, serializes refresh across all clients, and persists the rotated pair exactly once in the encrypted account control store. Per-organization databases must not contain refresh tokens or independent token-refresh state. Client requests obtain the current access token from this coordinator; refresh must be single-flight and update in-memory and durable state atomically from the coordinator's perspective.
+3. **Organization client lifecycle:** each organization client owns only its SQLCipher connection, OpenMLS provider, and organization-owned client tables. It receives the shared signer and account-session coordinator as injected dependencies. The personal client remains on its personal database. All opens must use the ready opaque storage ID from the control catalog and the server-verified room scope; caller-supplied org IDs are never routing authority.
+4. **Legacy compatibility:** the legacy mixed-scope database remains authoritative until identity adoption, account-token adoption, room/table inventory, and migration journal are complete. The first migration step must be reversible and idempotent. Do not delete the legacy signer, tokens, database, or key until every destination has been verified and the cutover marker is durable.
+5. **Concurrency and failure:** enforce one account/device coordinator per active session. A poisoned coordinator lock, failed durable token write, unavailable protected identity store, missing legacy signer, or mismatched signer read-back must stop organization-store creation. Do not downgrade to per-client token refresh or local signer generation.
+
+### Implementation order
+
+- A. Add protected shared device-identity load/adopt/read-back contract and migrate the legacy signer without changing its public key.
+- B. Move session-token persistence and refresh serialization into the account control store/coordinator; keep tokens out of organization DBs.
+- C. Introduce a multi-store client registry and route room operations only after the scope endpoint has returned a validated organization scope and the corresponding catalog entry is ready.
+- D. Inventory all OpenMLS and client-owned tables, then implement journaled migration and recovery.
+- E. Implement close-and-purge for one organization, verify database and sidecar absence, delete only its protected key, and ACK only after successful verification.
+
+**Status remains BLOCKED.** This section records the required architecture and implementation order; it does not claim that shared identity, shared token coordination, multi-store routing, migration, or purge execution is implemented. Physical Android/iOS device verification remains post-release acceptance only, per the owner decision above.
