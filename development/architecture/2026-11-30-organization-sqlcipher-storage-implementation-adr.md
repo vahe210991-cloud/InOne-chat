@@ -214,7 +214,8 @@ The native `MlsSession` now owns a lazy organization-client registry keyed by th
 - A mapping is recorded only after the authenticated room-scope endpoint issues an organization grant and the control catalog binds it to a ready, non-denied store.
 - A room ID already mapped to a different organization or storage ID is rejected. The mapping is not accepted from Flutter.
 - Native API exposes the persisted catalog only as an internal Rust hint for later startup recovery. **A persisted mapping is not authorization**: startup must obtain a fresh server grant, compare organization and storage identities, and verify the existing database file/key before opening any client.
-- The current change does not yet implement startup rediscovery/reopening, and global sync after process restart still cannot discover organization clients until that recovery path is completed.
+- Startup recovery now reads persisted room mappings before sync, pending-inbox reads and local-room inventory. Each hint is revalidated through the authenticated server scope and grant, then compared with the current ready catalog storage ID before the existing regular database file is opened. Conflicts, personal-scope reclassification, missing stores, or mismatched IDs fail closed.
+- Recovery is limited to rooms previously catalogued on this device. It cannot discover organization rooms never opened/catalogued locally; a server-authorized organization-room inventory endpoint is still required for complete first-start discovery.
 
 ### Legacy MLS persistence inventory (2026-12-02)
 
