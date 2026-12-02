@@ -9,20 +9,32 @@ const json = (res, status, body) => {
   return res.end(JSON.stringify(body));
 };
 
-/** Mount after the canonical server's authentication and JSON body parsing. */
-export function createContactCardHttpHandler({ service, authenticate, checkRate = async () => true }) {
-  if (!service || typeof authenticate !== 'function') throw new TypeError('service and authenticate are required');
+/**
+ * Mount after canonical JSON body parsing.
+ * Public share resolution deliberately does not require an InOne account.
+ * The host MUST provide an IP-aware rate limiter for public requests.
+ */
+export function createContactCardHttpHandler({ service, authenticate, checkRate }) {
+  if (!service || typeof authenticate !== 'function' || typeof checkRate !== 'function') {
+    throw new TypeError('service, authenticate and checkRate are required');
+  }
 
   return async function handleContactCard(req, res, { body = {}, session = null } = {}) {
     const url = new URL(req.url, 'http://localhost');
     const path = url.pathname;
+    const isResolve = req.method === 'POST' && path === '/contact-cards/resolve';
     const isRoute = path === '/contact-cards/me' || path === '/contact-cards/shares' ||
-      path.startsWith('/contact-cards/shares/') || path === '/contact-cards/resolve' ||
+      path.startsWith('/contact-cards/shares/') || isResolve ||
       path.startsWith('/contact-cards/subjects/') || path === '/contact-cards/contacts';
     if (!isRoute) return false;
-    const auth = session ?? await authenticate(req);
-    if (!auth?.userId) return json(res, 401, { error: 'unauthorized' });
-    if (!(await checkRate(auth.userId, req))) return json(res, 429, { error: 'too_many_requests' });
+
+    // Resolve is a bearer-link operation. Do not force sign-in, but rate-limit it
+    // by client IP/device at the host boundary to prevent token guessing/scraping.
+    const auth = isResolve ? null : (session ?? await authenticate(req));
+    if (!isResolve && !auth?.userId) return json(res, 401, { error: 'unauthorized' });
+    if (!(await checkRate(auth?.userId ?? null, req, { publicRoute: isResolve }))) {
+      return json(res, 429, { error: 'too_many_requests' });
+    }
 
     let result;
     if (req.method === 'GET' && path === '/contact-cards/me') {
@@ -43,7 +55,7 @@ export function createContactCardHttpHandler({ service, authenticate, checkRate 
       result = await service.revokeShare(auth.userId, revoke[1]);
       return json(res, result.status, result.body);
     }
-    if (req.method === 'POST' && path === '/contact-cards/resolve') {
+    if (isResolve) {
       result = await service.resolveShare(body.token);
       return json(res, result.status, result.body);
     }
