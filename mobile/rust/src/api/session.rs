@@ -278,6 +278,22 @@ impl MlsSession {
         let mut clients = self.organization_clients.lock()
             .map_err(|error| format!("organization client registry lock: {error}"))?;
         if !clients.contains_key(&storage_id) {
+            let database = Path::new(&database_path);
+            let metadata = std::fs::symlink_metadata(database)
+                .map_err(|error| format!("ready organization database is missing or inaccessible: {error}"))?;
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err("ready organization database must be an existing regular file, not a symlink".to_string());
+            }
+            let canonical_database = std::fs::canonicalize(database)
+                .map_err(|error| format!("canonicalize ready organization database: {error}"))?;
+            let canonical_parent = database.parent()
+                .ok_or_else(|| "organization database path has no parent".to_string())?;
+            let canonical_parent = std::fs::canonicalize(canonical_parent)
+                .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+            if canonical_database.parent() != Some(canonical_parent.as_path()) {
+                return Err("organization database path escaped its catalog directory".to_string());
+            }
+
             let client = open_organization_client(
                 &self.base_url,
                 &self.user_id,
