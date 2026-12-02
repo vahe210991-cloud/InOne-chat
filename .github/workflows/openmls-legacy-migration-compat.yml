@@ -1,12 +1,21 @@
 name: OpenMLS legacy migration compatibility
 
 on:
+  push:
+    branches:
+      - "feature/beta1-org-purge-p0-execution-2026-11-30"
+    paths:
+      - "inone-development-archive-0.6.0/engine/mobile-mls/**"
+      - "mobile/rust/Cargo.toml"
+      - "development/openmls-legacy-fixture/**"
+      - ".github/workflows/openmls-legacy-migration-compat.yml"
   pull_request:
     branches:
       - "feature/beta1-organization-picker-leave-main-2026-11-29"
     paths:
       - "inone-development-archive-0.6.0/engine/mobile-mls/**"
       - "mobile/rust/Cargo.toml"
+      - "development/openmls-legacy-fixture/**"
       - ".github/workflows/openmls-legacy-migration-compat.yml"
 
 permissions:
