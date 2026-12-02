@@ -243,9 +243,45 @@ impl MlsSession {
         let directory = Path::new(&self.database_path).parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy().into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
         let inventory_json = self.with_client(|personal| personal.organization_room_inventory_json())?;
         control.record_organization_room_discovery_json(inventory_json)?;
+        let discovery_json = control.organization_room_discovery_json()?;
+        drop(control);
+
+        let discovered: Value = serde_json::from_str(&discovery_json)
+            .map_err(|error| format!("decode persisted organization room discovery: {error}"))?;
+        let discovered_rooms = discovered.as_array()
+            .ok_or_else(|| "persisted organization room discovery is not an array".to_string())?;
+        for room in discovered_rooms {
+            let room_id = room.get("roomId").and_then(Value::as_str)
+                .ok_or_else(|| "persisted organization discovery has an invalid room ID".to_string())?;
+            let expected_org = room.get("orgId").and_then(Value::as_str)
+                .ok_or_else(|| "persisted organization discovery has an invalid organization ID".to_string())?;
+            self.with_client(|personal| {
+                match personal.room_storage_scope(room_id)? {
+                    RoomStorageScope::Organization { org_id } if org_id == expected_org => Ok(()),
+                    RoomStorageScope::Organization { .. } =>
+                        Err("server organization scope conflicts with discovered room inventory".to_string()),
+                    RoomStorageScope::Personal =>
+                        Err("server reclassified a discovered organization room as personal".to_string()),
+                }
+            })?;
+            let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
+            match control.ready_organization_storage_id(expected_org.to_string()) {
+                Ok(_) => {
+                    drop(control);
+                    self.with_room_client(room_id, |_| Ok(()))?;
+                }
+                Err(error) if error == "organization database is not provisioned and ready" => {
+                    // Discovered rooms without a ready store remain closed pending provisioning.
+                    drop(control);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
         let catalog_json = control.organization_room_catalog_json()?;
         let catalog: Value = serde_json::from_str(&catalog_json)
             .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
