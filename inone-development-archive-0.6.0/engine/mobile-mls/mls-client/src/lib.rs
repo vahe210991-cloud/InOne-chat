@@ -593,6 +593,21 @@ pub trait KeyStore: Send + Sync {
         Err("protected shared device identity storage is unavailable".to_string())
     }
 
+    /// Loads the account/device-scoped opaque session token pair from protected storage.
+    fn load_account_session_tokens(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
+    /// Atomically replaces the protected account/device session token pair.
+    fn save_account_session_tokens(&self, _identity: &str, _serialized: &[u8]) -> Result<(), String> {
+        Err("protected account session storage is unavailable".to_string())
+    }
+
+    /// Removes the protected account/device session token pair on logout.
+    fn delete_account_session_tokens(&self, _identity: &str) -> Result<(), String> {
+        Err("protected account session storage is unavailable".to_string())
+    }
+
     /// Organization databases use a random opaque catalog storage ID, never an org/user/device ID.
     /// Existing files may only load an existing key; a missing key is a hard failure.
     fn organization_database_key(
