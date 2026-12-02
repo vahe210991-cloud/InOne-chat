@@ -95,3 +95,18 @@ The migration executor must have two explicit phases, not one generic database c
 2. **Application phase:** transfer only rows whose schema has a verified room ownership key. Keep account/device state in the control store. Legacy `client_processed` rows without resolvable room ownership and any external PSK without application-held secret remain fail-closed blockers.
 
 Do not enable `migration-import` or add the old provider dependency until a committed Cargo.lock can be regenerated and the exact old SQLCipher database can be opened by the old provider. Do not attempt an in-place migration: the organization destination must be a fresh SQLCipher database with its own key.
+
+
+## Follow-up implementation: isolated legacy fixture and migration guard
+
+**Commit series:** `6457d67` → `1f95963` → `fc42798` → `a991ca3` → `2d8d1f2` → `2247f12`.
+
+- Removed the OpenMLS 0.8.1 crypto test dependencies from the current 0.9.2 MLS client dependency graph. Their HPKE/Libcrux dependency chain caused Cargo to select incompatible `hax-lib` packages with conflicting native `links` metadata.
+- Added `development/openmls-legacy-fixture`, a separate Cargo package that builds a real OpenMLS 0.8.1 group in its own dependency graph and writes it to an independently keyed SQLCipher database. This keeps old and current crypto dependency graphs out of the same Cargo resolution.
+- Updated `.github/workflows/openmls-legacy-migration-compat.yml` to generate that fixture, run the current typed migration test against it, compile the bridge and Flutter Rust integration, check formatting, and publish all generated lockfiles for exact-SHA commit.
+- Hardened `migrate_legacy_group`: both connections must expose SQLCipher, source and destination must be distinct canonical file paths, and the destination must not already contain the target GroupId. The test also exercises same-database rejection and duplicate destination rejection.
+- Corrected Rust formatting in the migration source.
+
+**Validation status:** these changes are committed, but no GitHub Actions run has yet been observed for the new head. The latest available Actions run still targets the previous SHA `6d41e345`; therefore the fixture generator, Cargo resolution, formatting, and real SQLCipher migration test are **not yet confirmed passing**. Do not treat the migration as accepted until the exact-SHA workflow passes.
+
+**Remaining:** obtain CI execution for the current head; commit generated lockfiles; address any compile/runtime failures; then integrate the verified migration primitive with organization storage provisioning, application-owned room tables, migration journal, atomic routing, and verified purge cleanup. P0 #4 remains blocked.
