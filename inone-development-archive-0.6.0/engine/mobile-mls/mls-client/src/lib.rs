@@ -2113,6 +2113,10 @@ impl Client {
             "client_outbox",
             "client_attachments",
             "client_attachment_outbox",
+            "client_remote_config",
+            "client_key_package_claims",
+            "client_membership_commits",
+            "client_invite_intents",
         ];
         for table in required {
             let exists: bool = self.meta.query_row(
