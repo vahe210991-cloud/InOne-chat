@@ -79,7 +79,7 @@ fn account_session_scope(identity: &str) -> Result<String, String> {
         return Err("invalid account/device session scope".to_string());
     }
     let mut digest = Sha256::new();
-    digest.update(b"InOne.account-device-session.v1\\0");
+    digest.update(b"InOne.account-device-session.v1\x5c0");
     digest.update((identity.len() as u64).to_be_bytes());
     digest.update(identity.as_bytes());
     let encoded = digest
