@@ -2283,6 +2283,12 @@ impl Client {
 
     /// Logout always clears the persisted and in-memory token pair, even if the server is offline.
     pub fn logout(&self) -> Result<(), String> {
+        if !self.persist_session_tokens_in_database {
+            return Err(
+                "organization MLS clients cannot terminate the shared account session; close the organization client instead"
+                    .to_string(),
+            );
+        }
         let server_result = match self.call("POST", "/logout", Some(json!({}))) {
             Ok(mut response) => {
                 zeroize_json_value(&mut response);
