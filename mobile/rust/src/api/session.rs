@@ -204,9 +204,9 @@ fn purge_database_directory(directory: &str) -> Result<String, String> {
         Ok(canonical) if canonical.is_dir() => Ok(canonical.to_string_lossy().into_owned()),
         Ok(_) => Err("MLS database path is not a directory".to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // Preserve key deletion even if the app-private database directory
-            // itself has already disappeared.
-            Ok(path.to_string_lossy().into_owned())
+            // Without the stable lock directory, cross-process exclusion cannot
+            // be proven. Never delete a protected key through an unlocked path.
+            Err("MLS database directory is missing; refusing key cleanup without cross-process lifecycle exclusion".to_string())
         }
         Err(error) => Err(format!("проверка каталога базы MLS: {error}")),
     }
@@ -1484,14 +1484,8 @@ pub fn purge_local_session(
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
         let database_directory = purge_database_directory(&database_directory)?;
-        let _cross_process_lock = if Path::new(&database_directory).is_dir() {
-            Some(CrossProcessLifecycleLock::acquire(
-                &database_directory,
-                &identity,
-            )?)
-        } else {
-            None
-        };
+        let _cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
         let _reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let platform_keys = PlatformKeyStore::new();
