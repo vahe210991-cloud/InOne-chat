@@ -534,6 +534,18 @@ impl KeyStore for PlatformKeyStore {
     fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
         PlatformKeyStore::save_device_signing_identity(self, identity, serialized)
     }
+
+    fn load_account_session_tokens(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        PlatformKeyStore::load_account_session_tokens(self, identity)
+    }
+
+    fn save_account_session_tokens(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+        PlatformKeyStore::save_account_session_tokens(self, identity, serialized)
+    }
+
+    fn delete_account_session_tokens(&self, identity: &str) -> Result<(), String> {
+        PlatformKeyStore::delete_account_session_tokens(self, identity)
+    }
 }
 
 fn initialize_native_store() -> Result<(), String> {
