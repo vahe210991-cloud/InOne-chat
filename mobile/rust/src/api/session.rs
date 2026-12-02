@@ -265,6 +265,11 @@ impl MlsSession {
                         directory,
                     )?;
                     let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
+                    control.record_organization_room_binding(
+                        room_id.to_string(),
+                        bound.organization_id().to_string(),
+                        bound.storage_id().to_string(),
+                    )?;
                     Ok(Some((bound, database_path)))
                 }
             }
