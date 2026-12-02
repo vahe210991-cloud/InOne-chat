@@ -10,7 +10,10 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
-use mls_client::{connect_with_session_coordinated, resume_with_session_coordinated, Client, Incoming, KeyStore, RoomStorageScope};
+use mls_client::{
+    connect_with_session_coordinated, resume_with_session_coordinated, Client, Incoming, KeyStore,
+    RoomStorageScope,
+};
 use serde_json::Value;
 
 use super::control::open_control_store;
