@@ -824,3 +824,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+## 2026-12-03 — Claude Contact Card package intake
+
+- Received owner upload files.zip: Claude package inone_contact_card 0.2.0, OpenAPI 1.1.0, integration status, tests/fixtures, EN/HY/RU localization snippets and merge-candidate docs.
+- Re-fetched live main at f3a14d6c0871dbd050b321bc7215c560ba64cab6; created isolated branch integration/contact-card-claude-package-2026-12-03 from that exact SHA, following main-first integration policy.
+- Inspected repository Flutter app under mobile/, existing ApiClient, light/dark InOneColors/InOneTheme, and profile screen. No package dependency or Contact Card app wiring exists in the inspected files.
+- Reconciled OpenAPI 1.1 against the earlier backend foundation: idempotency replay response, share request shape, card projection/viewer flags, add-contact route and business/organization context are incompatible or incomplete. Public resolve needs host IP/device rate limiting. Do not mount routes until reconciled.
+- Added development/reports/2026-12-03-contact-card-claude-package-integration-intake.md (commit 79fbf8d298a3d53eec64ba5caa4a4b1473349430).
+- Package source import, backend contract adaptation, Flutter adapter/theme/localization/navigation, QR/NFC/BLE/deep links/Wallet remain BLOCKED/not implemented. Tests/builds/migrations/Actions NOT RUN. No WBS progress increase.
+- PR #210 and MLS/secure-storage files remain untouched. No PR opened, no merge performed.
