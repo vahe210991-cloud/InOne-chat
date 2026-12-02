@@ -302,3 +302,11 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - GroupId-to-room mapping is grounded in the existing group creation path: the MLS GroupId is created from room_id.as_bytes(). Invalid UTF-8 or group IDs absent from client_rooms are reported as unmapped, never silently assigned.
 - The report contains IDs, table names and row counts only. It does not export record payloads or cryptographic material.
 - safeToPartition is always false at this stage. Global key packages, PSKs, signer/encryption keys, event-only indexes and epoch-linked virtual-client records still require explicit ownership analysis. This report is not permission to copy, delete, or ACK.
+
+
+### Legacy-state routing barrier (2026-12-02)
+
+- Added Client::has_local_room_state(room_id), which checks the in-memory group cache and a consistent SQLite snapshot of every table with room_id or group_id ownership columns.
+- Because the canonical client constructs GroupId directly from room_id.as_bytes(), matching provider group_id BLOBs are treated as legacy room state. Any matching row blocks provisioning or routing to a newly provisioned organization database.
+- This closes a dangerous cutover gap: a blank organization database can no longer be promoted/routed while that room's pre-existing MLS state remains in the personal database.
+- The block is fail-closed and intentionally keeps legacy rooms unavailable through the organization router until a verified migration moves all required state. It does not delete or mutate the source database.
