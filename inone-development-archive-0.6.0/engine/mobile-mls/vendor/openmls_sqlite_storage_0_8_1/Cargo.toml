@@ -8,7 +8,7 @@ description = "OpenMLS 0.8.1 SQLite storage reader for isolated legacy-group mig
 license = "MIT"
 
 [dependencies]
-openmls_traits = { git = "https://github.com/openmls/openmls", branch = "openmls-v0.8.1-migration-helpers" }
+openmls_traits = { git = "https://github.com/openmls/openmls", rev = "c2fc93330d4b0d40518920e253ea3645f2adb3af" }
 serde = { version = "1", features = ["derive"] }
 rusqlite = { version = "=0.42.0", features = ["bundled-sqlcipher-vendored-openssl"] }
 refinery = { version = "=0.10.0", features = ["rusqlite", "enums"] }

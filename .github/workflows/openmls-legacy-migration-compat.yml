@@ -1,0 +1,47 @@
+name: OpenMLS legacy migration compatibility
+
+on:
+  pull_request:
+    branches:
+      - "feature/beta1-organization-picker-leave-main-2026-11-29"
+    paths:
+      - "inone-development-archive-0.6.0/engine/mobile-mls/**"
+      - "mobile/rust/Cargo.toml"
+      - ".github/workflows/openmls-legacy-migration-compat.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compile-migration-bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.94.0"
+      - name: Resolve current and legacy provider lockfiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo generate-lockfile --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+          cargo generate-lockfile --manifest-path mobile/rust/Cargo.toml
+      - name: Compile typed OpenMLS migration bridge
+        run: cargo check --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+      - name: Compile Flutter Rust bridge integration
+        run: cargo check --manifest-path mobile/rust/Cargo.toml
+      - name: Publish generated lockfile digests and content for exact commit
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock mobile/rust/Cargo.lock; do
+            echo "LOCKFILE_BEGIN:$file"
+            sha256sum "$file"
+            base64 -w0 "$file"
+            echo
+            echo "LOCKFILE_END:$file"
+          done
