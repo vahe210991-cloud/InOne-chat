@@ -282,3 +282,14 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - The next required migration slice is a read-only, transactionally consistent provider/client ownership report that joins client room metadata to provider group identifiers, identifies unassigned/global records, and rejects ambiguous ownership. No legacy data is copied or deleted until that report is complete and reviewed.
 
 **Cross-process coordination remains a P0 blocker.** The existing lifecycle mutex and identity reservation are process-local. A crash-safe OS-level lock must cover session open, organization open/provision, migration, purge and logout across all processes before multi-process use is considered safe. No lock implementation is claimed by this change.
+
+
+### Cross-process account/device lifecycle exclusion (2026-12-02)
+
+- Added a native SQLite-backed lifecycle lock keyed by a SHA-256 digest of the account/device identity. The lock filename contains no raw account or device identifier.
+- The lock database is created inside the canonical app-private database directory, rejects symlink/non-regular lock paths, and is created with owner-only permissions on Unix targets.
+- A SQLite BEGIN IMMEDIATE transaction remains open for the full lifetime of the MLS session. This uses SQLite's OS-managed cross-process locking and has no lease expiry window; process termination releases the transaction automatically.
+- Session open and resume acquire the lock before opening the MLS database. A second process cannot open the same account/device session while the first is live. Explicit close/logout release it only after client handles are dropped and local cleanup has been attempted.
+- Standalone local purge acquires the same lock when the database directory exists. If another process owns the live session, purge fails closed on lock timeout and does not delete the database or protected key.
+- The lock is a session-wide exclusion boundary rather than a per-organization lock. This deliberately favors safety over simultaneous multi-process sessions. The app must use a single active Rust MLS session per account/device.
+- This is code-level coordination only. It does not claim verified organization migration or purge/ACK completion. Physical Android/iOS acceptance remains post-release.
