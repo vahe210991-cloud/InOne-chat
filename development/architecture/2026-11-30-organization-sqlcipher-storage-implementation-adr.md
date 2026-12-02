@@ -103,6 +103,19 @@ The first routing prerequisite is now implemented in this branch:
 
 **This is only the trusted scope-resolution boundary. It does not yet route OpenMLS/provider or client-owned tables into independent organization databases.** The canonical client still uses the legacy account/device database; P0 #4 remains blocked. Next implementation work is the multi-store session/provider router, shared device signing identity and serialized account token state, followed by safe migration and target-store purge.
 
+### Account/device session coordinator progress (2026-12-02)
+
+The first implementation slice for step B is now present:
+
+- Added protected Keychain/Keystore storage for the serialized access/refresh token pair, under a hashed opaque account/device alias. Raw account and device IDs are not used as platform account names.
+- Added a native account/device coordinator registry. MLS clients opened for the same account/device in one process share one in-memory token mutex; personal and organization clients therefore observe the same rotated token pair.
+- Refresh reloads the protected canonical pair before rotating. When a request returns token_expired, it carries the rejected access-token snapshot; if another client has already rotated that token, the redundant refresh is skipped and the request retries with the new access token.
+- A successful rotation is written to protected storage before updating the legacy per-database token cache. Logout removes the protected account/device token pair as well as the local DB copy.
+- Coordinated resume prefers protected tokens and adopts the encrypted legacy DB token pair into protected storage only when no protected pair exists.
+- Added regression coverage for two organization clients reusing one coordinator and observing the rotated pair. Tests remain unrun pending implementation completion.
+
+**Scope limitation:** this is the account/device token persistence and in-process coordination foundation. It does not yet remove token duplication from legacy client_meta, implement cross-process refresh arbitration, or inject the coordinator into every organization database lifecycle. The current Flutter session API still reserves one active account/device MlsSession; multi-organization Client lifecycle integration remains part of full routing. P0 #4 remains BLOCKED.
+
 ### Shared device signing identity adoption progress (2026-12-02)
 
 The first implementation slice for step A is now present in the native MLS client and mobile platform key store:
