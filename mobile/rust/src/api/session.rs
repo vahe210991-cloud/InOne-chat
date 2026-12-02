@@ -113,16 +113,19 @@ impl CrossProcessLifecycleLock {
         }
         let connection = Connection::open(&path)
             .map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
-        connection.busy_timeout(timeout)
+        connection
+            .busy_timeout(timeout)
             .map_err(|error| format!("configure MLS lifecycle lock timeout: {error}"))?;
-        connection.execute_batch(
-            "PRAGMA journal_mode = DELETE;
-             PRAGMA synchronous = FULL;
-             CREATE TABLE IF NOT EXISTS lifecycle_lock_meta (
-               singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
-             );
-             BEGIN IMMEDIATE;"
-        ).map_err(|error| format!("acquire cross-process MLS lifecycle lock: {error}"))?;
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode = DELETE;
+                 PRAGMA synchronous = FULL;
+                 CREATE TABLE IF NOT EXISTS lifecycle_lock_meta (
+                   singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
+                 );
+                 BEGIN IMMEDIATE;",
+            )
+            .map_err(|error| format!("acquire cross-process MLS lifecycle lock: {error}"))?;
         Ok(Self { _connection: connection })
     }
 }
@@ -317,7 +320,10 @@ impl MlsSession {
             match personal.room_storage_scope(room_id)? {
                 RoomStorageScope::Organization { org_id } if org_id == expected_org => {
                     if personal.has_local_room_state(room_id)? {
-                        return Err("legacy MLS room state is still present in the personal database; organization provisioning is blocked until verified migration".to_string());
+                        return Err(
+                            "legacy MLS room state is still present in the personal database; organization provisioning is blocked until verified migration"
+                                .to_string(),
+                        );
                     }
                     let grant = personal.organization_storage_grant(room_id)?;
                     if grant.organization_id() != expected_org {
@@ -500,7 +506,10 @@ impl MlsSession {
                 RoomStorageScope::Personal => Ok(None),
                 RoomStorageScope::Organization { org_id } => {
                     if personal.has_local_room_state(room_id)? {
-                        return Err("legacy MLS room state remains in the personal database; organization routing is blocked until verified migration".to_string());
+                        return Err(
+                            "legacy MLS room state remains in the personal database; organization routing is blocked until verified migration"
+                                .to_string(),
+                        );
                     }
                     let grant = personal.organization_storage_grant(room_id)?;
                     if grant.organization_id() != org_id {
@@ -987,9 +996,13 @@ impl MlsSession {
     /// source and never exposed through the Flutter bridge.
     #[frb(ignore)]
     pub fn legacy_storage_inventory_json(&self) -> Result<String, String> {
-        let _lifecycle = self.organization_lifecycle.lock()
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
             .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
-        let client = self.client.lock()
+        let client = self
+            .client
+            .lock()
             .map_err(|error| format!("MLS client lock: {error}"))?;
         client.as_ref()
             .ok_or_else(|| "MLS session is closed".to_string())?
@@ -1064,8 +1077,10 @@ impl MlsSession {
         );
         // Release only after the client handle and local cleanup attempt are complete.
         reservation.take();
-        self.cross_process_lock.lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+        self.cross_process_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
         let mut errors = Vec::new();
         if let Err(error) = cleanup_result {
             errors.push(error);
@@ -1204,7 +1219,8 @@ pub fn open_session(
         let refresh_token = Zeroizing::new(refresh_token);
         let identity = validated_identity(&user_id, &device_id)?;
         let database_directory = normalized_database_directory(&database_directory, true)?;
-        let cross_process_lock = CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
         let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
@@ -1307,7 +1323,10 @@ pub fn purge_local_session(
         let _reservation = reserve_identity(&identity)?;
         let database_directory = purge_database_directory(&database_directory)?;
         let _cross_process_lock = if Path::new(&database_directory).is_dir() {
-            Some(CrossProcessLifecycleLock::acquire(&database_directory, &identity)?)
+            Some(CrossProcessLifecycleLock::acquire(
+                &database_directory,
+                &identity,
+            )?)
         } else {
             None
         };
