@@ -60,7 +60,11 @@ jobs:
       - name: Install canonical engine dependencies for real-server MLS tests
         run: npm ci
         working-directory: inone-development-archive-0.6.0/engine
+      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
+        run: cargo run --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
       - name: Run locked canonical MLS and persistent bridge validation
+        env:
+          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
         run: |
           set -euo pipefail
           cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
@@ -152,9 +156,13 @@ jobs:
         run: test -s inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
       - name: Verify canonical B Rust formatting
         run: cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
+      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
+        run: cargo run --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
       - name: Check every canonical B MLS client target
         run: cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
       - name: Run canonical B P1 MLS regression tests
+        env:
+          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
         run: cargo test --locked --no-fail-fast --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
 
   ios-keychain:

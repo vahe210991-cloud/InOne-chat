@@ -79,9 +79,11 @@ fn main() {
     };
 
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
-    let signer = SignatureKeyPair::new(ciphersuite.signature_algorithm())
-        .expect("create legacy signer");
-    signer.store(provider.storage()).expect("store legacy signer");
+    let signer =
+        SignatureKeyPair::new(ciphersuite.signature_algorithm()).expect("create legacy signer");
+    signer
+        .store(provider.storage())
+        .expect("store legacy signer");
 
     let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
     let credential_with_key = CredentialWithKey {
