@@ -58,6 +58,23 @@ fn decode_control_storage_id(secret: &mut Vec<u8>) -> Result<String, String> {
 
 /// Opaque, stable keyring account for the control-store mapping.
 /// Raw account and device identifiers must never appear in platform key aliases.
+/// Stable opaque Keychain/Keystore namespace for one account/device MLS signing identity.
+fn device_signing_identity_scope(identity: &str) -> Result<String, String> {
+    if identity.is_empty() || identity.len() > 512 || identity.chars().any(char::is_control) {
+        return Err("invalid account/device identity scope".to_string());
+    }
+    let mut digest = Sha256::new();
+    digest.update(b"InOne.mls-device-signing-identity.v1\\0");
+    digest.update((identity.len() as u64).to_be_bytes());
+    digest.update(identity.as_bytes());
+    let encoded = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    Ok(format!("mls-device-identity-v1-{encoded}"))
+}
+
 fn control_storage_id_scope(identity: &str) -> String {
     let mut digest = Sha256::new();
     digest.update(b"InOne.control-storage-id-alias.v1\0");
@@ -153,6 +170,63 @@ impl PlatformKeyStore {
     fn control_database_key_entry(storage_id: &str) -> Result<Entry, String> {
         Entry::new("com.inone.control.sqlcipher-key.v1", storage_id)
             .map_err(|error| format!("create control database key entry: {error}"))
+    }
+
+    fn device_signing_identity_entry(identity: &str) -> Result<Entry, String> {
+        let scope = device_signing_identity_scope(identity)?;
+        Entry::new("com.inone.mls.device-signing-identity.v1", &scope)
+            .map_err(|error| format!("create protected MLS device identity entry: {error}"))
+    }
+
+    /// Loads the serialized OpenMLS SignatureKeyPair from protected platform storage.
+    /// The caller must deserialize it and verify both public key and signature scheme.
+    pub fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("device identity key store lock: {error}"))?;
+        let entry = Self::device_signing_identity_entry(identity)?;
+        match entry.get_secret() {
+            Ok(mut secret) => {
+                if secret.is_empty() || secret.len() > 4096 {
+                    secret.zeroize();
+                    return Err("protected MLS device identity has an invalid size".to_string());
+                }
+                Ok(Some(std::mem::take(&mut secret)))
+            }
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(format!("read protected MLS device identity: {error}")),
+        }
+    }
+
+    /// Persists an adopted or newly provisioned serialized key pair exactly once.
+    /// A different existing value is a hard conflict; identity material is never overwritten.
+    pub fn save_device_signing_identity(
+        &self,
+        identity: &str,
+        serialized_key_pair: &[u8],
+    ) -> Result<(), String> {
+        if serialized_key_pair.is_empty() || serialized_key_pair.len() > 4096 {
+            return Err("serialized MLS device identity has an invalid size".to_string());
+        }
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("device identity key store lock: {error}"))?;
+        let entry = Self::device_signing_identity_entry(identity)?;
+        match entry.get_secret() {
+            Ok(mut existing) => {
+                let matches = existing.as_slice() == serialized_key_pair;
+                existing.zeroize();
+                if matches {
+                    Ok(())
+                } else {
+                    Err("protected MLS device identity already exists with different key material".to_string())
+                }
+            }
+            Err(KeyringError::NoEntry) => entry
+                .set_secret(serialized_key_pair)
+                .map_err(|error| format!("persist protected MLS device identity: {error}")),
+            Err(error) => Err(format!("read protected MLS device identity before save: {error}")),
+        }
     }
 
     pub fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String> {
@@ -434,6 +508,23 @@ mod organization_scope_tests {
         );
         assert!(super::organization_storage_key_scope("@alice:inone.test").is_err());
         assert!(super::organization_storage_key_scope(&"g".repeat(64)).is_err());
+    }
+
+
+    #[test]
+    fn device_signing_identity_alias_is_opaque_and_account_device_scoped() {
+        let identity = "@alice:inone.test/device-secret-123";
+        let alias = super::device_signing_identity_scope(identity).unwrap();
+        assert!(alias.starts_with("mls-device-identity-v1-"));
+        assert!(!alias.contains("alice"));
+        assert!(!alias.contains("device-secret-123"));
+        assert_eq!(alias, super::device_signing_identity_scope(identity).unwrap());
+        assert_ne!(
+            alias,
+            super::device_signing_identity_scope("@alice:inone.test/device-secret-124").unwrap()
+        );
+        assert!(super::device_signing_identity_scope("").is_err());
+        assert!(super::device_signing_identity_scope("bad\\nidentity").is_err());
     }
 
     #[test]
