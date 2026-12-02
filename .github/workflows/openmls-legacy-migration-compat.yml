@@ -62,8 +62,12 @@ jobs:
           set -euo pipefail
           for file in development/openmls-legacy-fixture/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock mobile/rust/Cargo.lock; do
             echo "LOCKFILE_BEGIN:$file"
-            sha256sum "$file"
-            base64 -w0 "$file"
-            echo
+            if [[ -f "$file" ]]; then
+              sha256sum "$file"
+              base64 -w0 "$file"
+              echo
+            else
+              echo "LOCKFILE_MISSING:$file"
+            fi
             echo "LOCKFILE_END:$file"
           done

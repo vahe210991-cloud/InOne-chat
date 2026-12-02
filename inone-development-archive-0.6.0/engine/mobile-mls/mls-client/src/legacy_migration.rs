@@ -191,12 +191,13 @@ mod tests {
         let room_id = b"legacy-openmls-0.8.1-room";
 
         let source = open_sqlcipher(&source_path, &source_key);
-        let destination = open_sqlcipher(&destination_path, &destination_key);
+        let mut destination = open_sqlcipher(&destination_path, &destination_key);
         let mut destination_storage =
-            SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination);
+            SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
         destination_storage
             .run_migrations()
             .expect("initialize current provider schema");
+        drop(destination_storage);
 
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
