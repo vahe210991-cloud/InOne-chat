@@ -286,6 +286,7 @@ impl MlsSession {
 
         let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
         let catalog_json = control.organization_room_catalog_json()?;
+        drop(control);
         let catalog: Value = serde_json::from_str(&catalog_json)
             .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
         let rows = catalog.as_array()
