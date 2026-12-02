@@ -128,6 +128,13 @@ pub struct BoundOrganizationStorageGrant {
 }
 
 impl OrganizationStorageGrant {
+    /// Returns the server-authenticated organization scope carried by this capability.
+    /// The value is for native control-catalog lookup only; it is never a routing input
+    /// accepted from Flutter.
+    pub fn organization_id(&self) -> &str {
+        &self.org_id
+    }
+
     pub fn bind_catalog_storage_id(
         self,
         storage_id: &str,
