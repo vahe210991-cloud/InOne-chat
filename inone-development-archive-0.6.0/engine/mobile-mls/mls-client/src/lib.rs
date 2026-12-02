@@ -2139,6 +2139,49 @@ impl Client {
         })
     }
 
+    /// Returns a metadata-only inventory of every persisted table. No row values,
+    /// MLS secrets, credentials, message bodies, or key material are exported.
+    /// This is the first migration-planning primitive; it deliberately does not
+    /// infer room ownership for provider records whose keys are not room-scoped.
+    pub fn storage_inventory_json(&self) -> Result<String, String> {
+        let mut statement = self.meta.prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+             ORDER BY name"
+        ).map_err(|error| format!("prepare MLS storage inventory: {error}"))?;
+        let names = statement.query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query MLS storage inventory: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read MLS storage inventory: {error}"))?;
+        drop(statement);
+
+        let mut tables = Vec::with_capacity(names.len());
+        for name in names {
+            // Identifiers originate from sqlite_master, not from a caller.
+            let quoted = format!("\\"{}\\" ", name.replace('"', "\\"\\"")).trim().to_string();
+            let count_sql = format!("SELECT COUNT(*) FROM {quoted}");
+            let row_count: i64 = self.meta.query_row(&count_sql, [], |row| row.get(0))
+                .map_err(|error| format!("count MLS storage table {name}: {error}"))?;
+            let pragma_sql = format!("PRAGMA table_info({quoted})");
+            let mut columns_statement = self.meta.prepare(&pragma_sql)
+                .map_err(|error| format!("inspect MLS storage table {name}: {error}"))?;
+            let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("read MLS storage columns {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("collect MLS storage columns {name}: {error}"))?;
+            tables.push(json!({
+                "name": name,
+                "rowCount": row_count,
+                "columns": columns
+            }));
+        }
+        serde_json::to_string(&json!({
+            "formatVersion": 1,
+            "metadataOnly": true,
+            "tables": tables
+        })).map_err(|error| format!("serialize MLS storage inventory: {error}"))
+    }
+
     /// Вызов API. Если токен доступа истёк, токен обновляется и запрос повторяется один раз.
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
         let attempted_token = Zeroizing::new(self.tokens.lock().map_err(text)?.0.clone());
