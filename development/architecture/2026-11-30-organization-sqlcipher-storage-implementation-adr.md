@@ -320,3 +320,10 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - The session executor persists the server tombstone/deny marker first, closes organization clients, purges every snapshotted legacy room, deletes the organization SQLCipher database and sidecars, deletes and verifies the protected organization key, then sends the authenticated server ACK.
 - ControlStore now resolves the canonical purge path only from a catalog entry already in the purging state. After server ACK, catalog removal and tombstone/deny-marker removal happen in one SQLite transaction. A crash before that transaction leaves the operation recoverable; duplicate server ACKs are safe to retry.
 - If any ownership, WAL checkpoint, file, key-store or verification step fails, the executor returns an error and does not ACK. Physical device inspection remains post-release only.
+
+
+### Missing-directory purge lock fail-closed rule (2026-12-02)
+
+- Standalone local MLS purge now requires the canonical app-private database directory to exist and acquires the same account/device SQLite lifecycle lock before touching database files or protected keys.
+- If the directory is missing, cleanup stops without deleting the protected key. A missing lock directory cannot prove that another process does not still hold an open database handle, so key deletion is deferred rather than bypassing cross-process exclusion.
+- This is an intentional safety-over-cleanup choice. Recovery must restore the app-private directory and retry the locked cleanup path. No physical-device acceptance is added to development scope.
