@@ -574,6 +574,14 @@ pub trait KeyStore: Send + Sync {
     /// Removes the platform-protected key after the encrypted database is deleted.
     fn delete_database_key(&self, scope: &str) -> Result<(), String>;
 
+    /// Loads the account/device-scoped serialized OpenMLS signing identity.
+    fn load_device_signing_identity(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> { Ok(None) }
+
+    /// Persists a serialized signing identity once; replacement is forbidden.
+    fn save_device_signing_identity(&self, _identity: &str, _serialized: &[u8]) -> Result<(), String> {
+        Err("protected shared device identity storage is unavailable".to_string())
+    }
+
     /// Organization databases use a random opaque catalog storage ID, never an org/user/device ID.
     /// Existing files may only load an existing key; a missing key is a hard failure.
     fn organization_database_key(
@@ -613,6 +621,7 @@ pub trait KeyStore: Send + Sync {
 #[derive(Default)]
 pub struct MemoryKeyStore {
     keys: std::sync::Mutex<HashMap<String, [u8; 32]>>,
+    device_identities: std::sync::Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl Drop for MemoryKeyStore {
@@ -621,9 +630,12 @@ impl Drop for MemoryKeyStore {
             Ok(keys) => keys,
             Err(poisoned) => poisoned.into_inner(),
         };
-        for key in keys.values_mut() {
-            key.zeroize();
-        }
+        for key in keys.values_mut() { key.zeroize(); }
+        let identities = match self.device_identities.get_mut() {
+            Ok(identities) => identities,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for identity in identities.values_mut() { identity.zeroize(); }
     }
 }
 
@@ -645,10 +657,20 @@ impl KeyStore for MemoryKeyStore {
     }
 
     fn delete_database_key(&self, scope: &str) -> Result<(), String> {
-        if let Some(mut key) = self.keys.lock().map_err(text)?.remove(scope) {
-            key.zeroize();
-        }
+        if let Some(mut key) = self.keys.lock().map_err(text)?.remove(scope) { key.zeroize(); }
         Ok(())
+    }
+    fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.device_identities.lock().map_err(text)?.get(identity).cloned())
+    }
+    fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+        if serialized.is_empty() || serialized.len() > 4096 { return Err("serialized MLS device identity has an invalid size".to_string()); }
+        let mut identities = self.device_identities.lock().map_err(text)?;
+        match identities.get(identity) {
+            Some(existing) if existing.as_slice() == serialized => Ok(()),
+            Some(_) => Err("protected MLS device identity already exists with different key material".to_string()),
+            None => { identities.insert(identity.to_string(), serialized.to_vec()); Ok(()) }
+        }
     }
 }
 
@@ -984,18 +1006,11 @@ pub fn connect_with_session(
         return Err("user_id, device_id, access_token и refresh_token обязательны".to_string());
     }
     let scope = format!("{user_id}/{device_id}");
+    let allow_identity_creation = !Path::new(db_path).is_file();
     let tokens = SessionTokens(access_token.to_string(), refresh_token.to_string());
     let db_key = session_database_key(&scope, db_path, keys)?;
     let agent = ureq::AgentBuilder::new().redirects(0).build();
-    build_client(
-        agent,
-        base.trim(),
-        tokens,
-        user_id,
-        device_id,
-        db_path,
-        &db_key,
-    )
+    build_client(agent, base.trim(), tokens, user_id, device_id, db_path, &db_key, keys, allow_identity_creation)
 }
 
 /// Reopens an existing SQLCipher session. It never creates a replacement database key.
@@ -1040,6 +1055,8 @@ pub fn resume_with_session(
         device_id,
         db_path,
         &db_key,
+        keys,
+        false,
     )
 }
 
@@ -1051,6 +1068,8 @@ fn build_client(
     device_id: &str,
     db_path: &str,
     db_key: &[u8; 32],
+    keys: &dyn KeyStore,
+    allow_identity_creation: bool,
 ) -> Result<Client, String> {
     // OpenMLS migrations require an owned mutable connection. Run them before
     // sharing the long-lived connection used by OpenMLS and the client journal.
@@ -1263,29 +1282,60 @@ fn build_client(
     )
     .map_err(text)?;
 
-    let stored_public: Option<Vec<u8>> = meta
-        .query_row(
-            "SELECT value FROM client_meta WHERE key = 'signer_public'",
-            [],
-            |r| r.get(0),
-        )
-        .ok();
-    let signer = match stored_public {
-        Some(public) => SignatureKeyPair::read(
-            provider.storage(),
-            &public,
-            CIPHERSUITE.signature_algorithm(),
-        )
-        .ok_or("ключ подписи устройства не найден в базе")?,
-        None => {
-            let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(text)?;
-            signer.store(provider.storage()).map_err(text)?;
-            meta.execute(
-                "INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)",
-                [signer.to_public_vec()],
-            )
-            .map_err(text)?;
+    let stored_public: Option<Vec<u8>> = meta.query_row(
+        "SELECT value FROM client_meta WHERE key = 'signer_public'", [], |r| r.get(0)
+    ).optional().map_err(text)?;
+    let legacy_signer = match stored_public.as_deref() {
+        Some(public) => Some(SignatureKeyPair::read(provider.storage(), public, CIPHERSUITE.signature_algorithm())
+            .ok_or("legacy device signing key is missing from the existing MLS database")?),
+        None => None,
+    };
+    let identity_scope = format!("{user_id}/{device_id}");
+    let signer = match keys.load_device_signing_identity(&identity_scope)? {
+        Some(serialized) => {
+            let serialized = Zeroizing::new(serialized);
+            let signer: SignatureKeyPair = serde_json::from_slice(serialized.as_slice())
+                .map_err(|_| "protected MLS device identity is malformed".to_string())?;
+            if signer.signature_scheme() != CIPHERSUITE.signature_algorithm() {
+                return Err("protected MLS device identity uses an unexpected signature scheme".to_string());
+            }
+            if stored_public.as_deref().is_some_and(|public| public != signer.public())
+                || legacy_signer.as_ref().is_some_and(|legacy| legacy.public() != signer.public()) {
+                return Err("protected MLS device identity conflicts with the legacy public key".to_string());
+            }
+            if SignatureKeyPair::read(provider.storage(), signer.public(), CIPHERSUITE.signature_algorithm()).is_none() {
+                signer.store(provider.storage()).map_err(text)?;
+            }
+            if stored_public.is_none() {
+                meta.execute("INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)", [signer.to_public_vec()]).map_err(text)?;
+            }
             signer
+        }
+        None => {
+            let adopted = match legacy_signer {
+                Some(legacy) => legacy,
+                None if allow_identity_creation => SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(text)?,
+                None => return Err("shared MLS device identity is missing and no legacy signer can be adopted; refusing to generate a replacement".to_string()),
+            };
+            let serialized = Zeroizing::new(serde_json::to_vec(&adopted).map_err(text)?);
+            keys.save_device_signing_identity(&identity_scope, serialized.as_slice())?;
+            let read_back = Zeroizing::new(keys.load_device_signing_identity(&identity_scope)?
+                .ok_or("protected MLS device identity was not readable after persistence")?);
+            let verified: SignatureKeyPair = serde_json::from_slice(read_back.as_slice())
+                .map_err(|_| "protected MLS device identity read-back is malformed".to_string())?;
+            if verified.public() != adopted.public()
+                || verified.signature_scheme() != adopted.signature_scheme()
+                || verified.signature_scheme() != CIPHERSUITE.signature_algorithm()
+                || read_back.as_slice() != serialized.as_slice() {
+                return Err("protected MLS device identity read-back does not match the adopted key".to_string());
+            }
+            if SignatureKeyPair::read(provider.storage(), verified.public(), CIPHERSUITE.signature_algorithm()).is_none() {
+                verified.store(provider.storage()).map_err(text)?;
+            }
+            if stored_public.is_none() {
+                meta.execute("INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)", [verified.to_public_vec()]).map_err(text)?;
+            }
+            verified
         }
     };
     let credential = CredentialWithKey {
