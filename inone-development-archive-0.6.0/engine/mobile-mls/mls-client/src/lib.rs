@@ -2143,20 +2143,28 @@ impl Client {
     /// derived from room_id bytes in this client; any matching provider/client
     /// row blocks first-time provisioning until migration has moved that state.
     pub fn has_local_room_state(&self, room_id: &str) -> Result<bool, String> {
-        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+        if room_id.trim().is_empty()
+            || room_id.len() > 255
+            || room_id.chars().any(char::is_control)
+        {
             return Err("invalid room ID for legacy MLS state check".to_string());
         }
         if self.groups.contains_key(room_id) {
             return Ok(true);
         }
-        let transaction = self.meta.unchecked_transaction()
+        let transaction = self
+            .meta
+            .unchecked_transaction()
             .map_err(|error| format!("begin legacy room-state check: {error}"))?;
-        let mut statement = transaction.prepare(
-            "SELECT name FROM sqlite_master
-             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-             ORDER BY name"
-        ).map_err(|error| format!("prepare legacy room-state table scan: {error}"))?;
-        let names = statement.query_map([], |row| row.get::<_, String>(0))
+        let mut statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare legacy room-state table scan: {error}"))?;
+        let names = statement
+            .query_map([], |row| row.get::<_, String>(0))
             .map_err(|error| format!("query legacy room-state tables: {error}"))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("read legacy room-state tables: {error}"))?;
@@ -2164,18 +2172,24 @@ impl Client {
 
         for name in names {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
-            let mut columns_statement = transaction.prepare(&format!("PRAGMA table_info({quoted})"))
+            let mut columns_statement = transaction
+                .prepare(&format!("PRAGMA table_info({quoted})"))
                 .map_err(|error| format!("inspect legacy room-state table {name}: {error}"))?;
-            let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
                 .map_err(|error| format!("query legacy room-state columns {name}: {error}"))?
                 .collect::<Result<HashSet<_>, _>>()
                 .map_err(|error| format!("read legacy room-state columns {name}: {error}"))?;
             drop(columns_statement);
 
             let exists_sql = if columns.contains("group_id") {
-                Some(format!("SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"))
+                Some(format!(
+                    "SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"
+                ))
             } else if columns.contains("room_id") {
-                Some(format!("SELECT EXISTS(SELECT 1 FROM {quoted} WHERE room_id = ?1)"))
+                Some(format!(
+                    "SELECT EXISTS(SELECT 1 FROM {quoted} WHERE room_id = ?1)"
+                ))
             } else {
                 None
             };
@@ -2184,15 +2198,18 @@ impl Client {
                     transaction.query_row(&sql, [room_id.as_bytes()], |row| row.get(0))
                 } else {
                     transaction.query_row(&sql, [room_id], |row| row.get(0))
-                }.map_err(|error| format!("check legacy room state in {name}: {error}"))?;
+                }
+                .map_err(|error| format!("check legacy room state in {name}: {error}"))?;
                 if exists {
-                    transaction.commit()
+                    transaction
+                        .commit()
                         .map_err(|error| format!("finish legacy room-state check: {error}"))?;
                     return Ok(true);
                 }
             }
         }
-        transaction.commit()
+        transaction
+            .commit()
             .map_err(|error| format!("finish legacy room-state check: {error}"))?;
         Ok(false)
     }
@@ -2202,14 +2219,19 @@ impl Client {
     /// This is the first migration-planning primitive; it deliberately does not
     /// infer room ownership for provider records whose keys are not room-scoped.
     pub fn storage_inventory_json(&self) -> Result<String, String> {
-        let transaction = self.meta.unchecked_transaction()
+        let transaction = self
+            .meta
+            .unchecked_transaction()
             .map_err(|error| format!("begin consistent MLS storage inventory: {error}"))?;
-        let mut statement = transaction.prepare(
-            "SELECT name FROM sqlite_master
-             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-             ORDER BY name"
-        ).map_err(|error| format!("prepare MLS storage inventory: {error}"))?;
-        let names = statement.query_map([], |row| row.get::<_, String>(0))
+        let mut statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare MLS storage inventory: {error}"))?;
+        let names = statement
+            .query_map([], |row| row.get::<_, String>(0))
             .map_err(|error| format!("query MLS storage inventory: {error}"))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("read MLS storage inventory: {error}"))?;
@@ -2220,12 +2242,15 @@ impl Client {
             // Identifiers originate from sqlite_master, not from a caller.
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let count_sql = format!("SELECT COUNT(*) FROM {quoted}");
-            let row_count: i64 = transaction.query_row(&count_sql, [], |row| row.get(0))
+            let row_count: i64 = transaction
+                .query_row(&count_sql, [], |row| row.get(0))
                 .map_err(|error| format!("count MLS storage table {name}: {error}"))?;
             let pragma_sql = format!("PRAGMA table_info({quoted})");
-            let mut columns_statement = transaction.prepare(&pragma_sql)
+            let mut columns_statement = transaction
+                .prepare(&pragma_sql)
                 .map_err(|error| format!("inspect MLS storage table {name}: {error}"))?;
-            let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
                 .map_err(|error| format!("read MLS storage columns {name}: {error}"))?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| format!("collect MLS storage columns {name}: {error}"))?;
@@ -2235,36 +2260,44 @@ impl Client {
                 "columns": columns
             }));
         }
-        transaction.commit()
+        transaction
+            .commit()
             .map_err(|error| format!("finish consistent MLS storage inventory: {error}"))?;
         serde_json::to_string(&json!({
             "formatVersion": 1,
             "metadataOnly": true,
             "tables": tables
-        })).map_err(|error| format!("serialize MLS storage inventory: {error}"))
+        }))
+        .map_err(|error| format!("serialize MLS storage inventory: {error}"))
     }
 
     /// Read-only ownership inventory for migration planning. GroupId is
     /// intentionally interpreted as UTF-8 room_id only because this client
     /// creates MLS GroupId directly from room_id.as_bytes().
     pub fn migration_ownership_inventory_json(&self) -> Result<String, String> {
-        let transaction = self.meta.unchecked_transaction()
+        let transaction = self
+            .meta
+            .unchecked_transaction()
             .map_err(|error| format!("begin MLS ownership inventory: {error}"))?;
-        let mut room_statement = transaction.prepare(
-            "SELECT room_id FROM client_rooms ORDER BY room_id"
-        ).map_err(|error| format!("prepare MLS room ownership inventory: {error}"))?;
-        let rooms = room_statement.query_map([], |row| row.get::<_, String>(0))
+        let mut room_statement = transaction
+            .prepare("SELECT room_id FROM client_rooms ORDER BY room_id")
+            .map_err(|error| format!("prepare MLS room ownership inventory: {error}"))?;
+        let rooms = room_statement
+            .query_map([], |row| row.get::<_, String>(0))
             .map_err(|error| format!("query MLS room ownership inventory: {error}"))?
             .collect::<Result<HashSet<_>, _>>()
             .map_err(|error| format!("read MLS room ownership inventory: {error}"))?;
         drop(room_statement);
 
-        let mut names_statement = transaction.prepare(
-            "SELECT name FROM sqlite_master
-             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-             ORDER BY name"
-        ).map_err(|error| format!("prepare MLS ownership table inventory: {error}"))?;
-        let names = names_statement.query_map([], |row| row.get::<_, String>(0))
+        let mut names_statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare MLS ownership table inventory: {error}"))?;
+        let names = names_statement
+            .query_map([], |row| row.get::<_, String>(0))
             .map_err(|error| format!("query MLS ownership table inventory: {error}"))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("read MLS ownership table inventory: {error}"))?;
@@ -2273,9 +2306,11 @@ impl Client {
         let mut ownership = Vec::new();
         for name in names {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
-            let mut columns_statement = transaction.prepare(&format!("PRAGMA table_info({quoted})"))
+            let mut columns_statement = transaction
+                .prepare(&format!("PRAGMA table_info({quoted})"))
                 .map_err(|error| format!("inspect ownership columns for {name}: {error}"))?;
-            let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
                 .map_err(|error| format!("query ownership columns for {name}: {error}"))?
                 .collect::<Result<HashSet<_>, _>>()
                 .map_err(|error| format!("read ownership columns for {name}: {error}"))?;
@@ -2283,17 +2318,23 @@ impl Client {
 
             if columns.contains("group_id") {
                 let sql = format!("SELECT group_id, COUNT(*) FROM {quoted} GROUP BY group_id");
-                let mut statement = transaction.prepare(&sql)
+                let mut statement = transaction
+                    .prepare(&sql)
                     .map_err(|error| format!("prepare group ownership for {name}: {error}"))?;
-                let rows = statement.query_map([], |row| {
-                    Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
-                }).map_err(|error| format!("query group ownership for {name}: {error}"))?;
+                let rows = statement
+                    .query_map([], |row| {
+                        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+                    })
+                    .map_err(|error| format!("query group ownership for {name}: {error}"))?;
                 for row in rows {
                     let (group_id, row_count) = row
                         .map_err(|error| format!("read group ownership for {name}: {error}"))?;
                     let room_id = String::from_utf8(group_id.clone()).ok();
                     let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
-                    let group_id_hex = group_id.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+                    let group_id_hex = group_id
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect::<String>();
                     ownership.push(json!({
                         "table": name.clone(),
                         "scope": if known_room { "room" } else { "unmapped_group" },
@@ -2304,11 +2345,14 @@ impl Client {
                 }
             } else if columns.contains("room_id") {
                 let sql = format!("SELECT room_id, COUNT(*) FROM {quoted} GROUP BY room_id");
-                let mut statement = transaction.prepare(&sql)
+                let mut statement = transaction
+                    .prepare(&sql)
                     .map_err(|error| format!("prepare room ownership for {name}: {error}"))?;
-                let rows = statement.query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-                }).map_err(|error| format!("query room ownership for {name}: {error}"))?;
+                let rows = statement
+                    .query_map([], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                    })
+                    .map_err(|error| format!("query room ownership for {name}: {error}"))?;
                 for row in rows {
                     let (room_id, row_count) = row
                         .map_err(|error| format!("read room ownership for {name}: {error}"))?;
@@ -2321,9 +2365,13 @@ impl Client {
                     }));
                 }
             } else {
-                let row_count: i64 = transaction.query_row(
-                    &format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0)
-                ).map_err(|error| format!("count unclassified MLS rows in {name}: {error}"))?;
+                let row_count: i64 = transaction
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                        row.get(0)
+                    })
+                    .map_err(|error| {
+                        format!("count unclassified MLS rows in {name}: {error}")
+                    })?;
                 if row_count > 0 {
                     ownership.push(json!({
                         "table": name.clone(),
@@ -2334,14 +2382,16 @@ impl Client {
             }
         }
 
-        transaction.commit()
+        transaction
+            .commit()
             .map_err(|error| format!("finish MLS ownership inventory: {error}"))?;
         serde_json::to_string(&json!({
             "formatVersion": 1,
             "roomIds": rooms,
             "ownership": ownership,
             "safeToPartition": false
-        })).map_err(|error| format!("serialize MLS ownership inventory: {error}"))
+        }))
+        .map_err(|error| format!("serialize MLS ownership inventory: {error}"))
     }
 
     /// Вызов API. Если токен доступа истёк, токен обновляется и запрос повторяется один раз.
