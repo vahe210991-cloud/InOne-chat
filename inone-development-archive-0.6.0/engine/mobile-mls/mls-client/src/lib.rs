@@ -6837,3 +6837,60 @@ mod security_policy_tests {
         .is_err());
     }
 }
+
+
+#[cfg(test)]
+mod account_session_coordinator_tests {
+    use super::{
+        deserialize_session_tokens, serialize_session_tokens, shared_account_session_tokens,
+        KeyStore, MemoryKeyStore, SessionTokens,
+    };
+    use std::sync::Arc;
+    use zeroize::Zeroizing;
+
+    #[test]
+    fn organization_clients_share_one_rotated_account_device_token_pair() {
+        let identity = "coordinator-regression-account/device";
+        let store: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let first = shared_account_session_tokens(
+            identity,
+            SessionTokens("access-initial".to_string(), "refresh-initial".to_string()),
+            store.as_ref(),
+        )
+        .expect("create account session coordinator");
+
+        let rotated = SessionTokens(
+            "access-rotated".to_string(),
+            "refresh-rotated".to_string(),
+        );
+        let serialized = serialize_session_tokens(&rotated).expect("serialize rotated tokens");
+        store
+            .save_account_session_tokens(identity, serialized.as_slice())
+            .expect("persist rotated account session");
+        *first.lock().expect("lock shared session") = rotated;
+
+        let second = shared_account_session_tokens(
+            identity,
+            SessionTokens("stale-access".to_string(), "stale-refresh".to_string()),
+            store.as_ref(),
+        )
+        .expect("reuse account session coordinator");
+        assert!(Arc::ptr_eq(&first, &second));
+        {
+            let tokens = second.lock().expect("lock reused session");
+            assert_eq!(tokens.0, "access-rotated");
+            assert_eq!(tokens.1, "refresh-rotated");
+        }
+
+        let persisted = Zeroizing::new(
+            store
+                .load_account_session_tokens(identity)
+                .expect("read protected account session")
+                .expect("protected session exists"),
+        );
+        let restored = deserialize_session_tokens(persisted.as_slice())
+            .expect("deserialize protected account session");
+        assert_eq!(restored.0, "access-rotated");
+        assert_eq!(restored.1, "refresh-rotated");
+    }
+}
