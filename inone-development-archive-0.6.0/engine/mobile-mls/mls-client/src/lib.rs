@@ -840,8 +840,19 @@ pub fn connect(
             .to_string(),
     );
     let scope = format!("{user_id}/{device_id}");
+    let allow_identity_creation = !database_artifacts_exist(db_path);
     let db_key = session_database_key(&scope, db_path, keys)?;
-    build_client(agent, base, tokens, user_id, device_id, db_path, &db_key)
+    build_client(
+        agent,
+        base,
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys,
+        allow_identity_creation,
+    )
 }
 
 /// Вход нового устройства аккаунта: подтверждается существующим устройством `approver`.
@@ -923,8 +934,19 @@ pub fn connect_with_approval(
     };
     let tokens = SessionTokens(tokens.0, tokens.1);
     let scope = format!("{user_id}/{device_id}");
+    let allow_identity_creation = !database_artifacts_exist(db_path);
     let db_key = session_database_key(&scope, db_path, keys)?;
-    build_client(agent, base, tokens, user_id, device_id, db_path, &db_key)
+    build_client(
+        agent,
+        base,
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys,
+        allow_identity_creation,
+    )
 }
 
 fn session_database_key(
