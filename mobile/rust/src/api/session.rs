@@ -150,9 +150,9 @@ fn ffi_guard<T>(operation: impl FnOnce() -> Result<T, String>) -> Result<T, Stri
 fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool, String> {
     let pending: Value = serde_json::from_str(pending_json)
         .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
-    let operations = pending.as_array().ok_or_else(|| {
-        "local organization purge barriers are not a valid array".to_string()
-    })?;
+    let operations = pending
+        .as_array()
+        .ok_or_else(|| "local organization purge barriers are not a valid array".to_string())?;
     Ok(!operations.is_empty())
 }
 
@@ -208,11 +208,7 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        let control = open_control_store(
-            self.user_id.clone(),
-            self.device_id.clone(),
-            directory,
-        )?;
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
         let pending_json = control.pending_organization_purges_json()?;
         if pending_organization_purge_barrier_active(&pending_json)? {
             return Err(
@@ -469,11 +465,8 @@ impl MlsSession {
         self.with_client_unchecked(|client| {
             // Acquire the client mutex before opening the control store. This
             // serializes purge staging with every guarded client operation.
-            let control = open_control_store(
-                self.user_id.clone(),
-                self.device_id.clone(),
-                directory,
-            )?;
+            let control =
+                open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
             let server_response = client.pending_organization_purges_json()?;
             control.record_pending_organization_purges_json(server_response)?;
             let pending_json = control.pending_organization_purges_json()?;
@@ -802,7 +795,8 @@ mod tests {
         assert!(!pending_organization_purge_barrier_active("[]").unwrap());
         assert!(pending_organization_purge_barrier_active(
             r#"[{"operationId":"purge_operation_0001"}]"#
-        ).unwrap());
+        )
+        .unwrap());
         assert!(pending_organization_purge_barrier_active("{}").is_err());
         assert!(pending_organization_purge_barrier_active("not-json").is_err());
     }
