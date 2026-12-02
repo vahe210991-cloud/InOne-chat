@@ -2031,6 +2031,17 @@ impl Client {
         if tokens.1.is_empty() {
             return Err("сессия MLS завершена; требуется повторный вход".to_string());
         }
+        if let (Some(store), Some(identity)) =
+            (self.session_store.as_ref(), self.session_identity.as_deref())
+        {
+            if let Some(serialized) = store.load_account_session_tokens(identity)? {
+                let serialized = Zeroizing::new(serialized);
+                let latest = deserialize_session_tokens(serialized.as_slice())?;
+                if latest.1 != tokens.1 {
+                    *tokens = latest;
+                }
+            }
+        }
         let refresh = Zeroizing::new(tokens.1.clone());
         let mut response = request(
             &self.agent,
@@ -2054,8 +2065,14 @@ impl Client {
         })();
         zeroize_json_value(&mut response);
         let next_pair = next_pair?;
-        // One SQLite statement atomically replaces the encrypted token pair. Keep the old
-        // in-memory refresh token if persistence fails after the server response.
+        // The protected account/device store is canonical and shared by every organization
+        // client. Persist there before updating the in-memory coordinator or DB cache.
+        if let (Some(store), Some(identity)) =
+            (self.session_store.as_ref(), self.session_identity.as_deref())
+        {
+            let serialized = serialize_session_tokens(&next_pair)?;
+            store.save_account_session_tokens(identity, serialized.as_slice())?;
+        }
         store_session_tokens(&self.meta, &next_pair)?;
         *tokens = next_pair;
         Ok(())
@@ -2083,11 +2100,25 @@ impl Client {
             }
             Err(error) => Err(error),
         };
-        let local_result = self
+        let database_result = self
             .meta
             .execute("DELETE FROM client_meta WHERE key = 'session_tokens'", [])
             .map(|_| ())
             .map_err(text);
+        let protected_result = match (
+            self.session_store.as_ref(),
+            self.session_identity.as_deref(),
+        ) {
+            (Some(store), Some(identity)) => store.delete_account_session_tokens(identity),
+            _ => Ok(()),
+        };
+        let local_result = match (database_result, protected_result) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+            (Err(database), Err(protected)) => {
+                Err(format!("{database}; protected session cleanup: {protected}"))
+            }
+        };
         let empty = SessionTokens(String::new(), String::new());
         match self.tokens.lock() {
             Ok(mut tokens) => *tokens = empty,
