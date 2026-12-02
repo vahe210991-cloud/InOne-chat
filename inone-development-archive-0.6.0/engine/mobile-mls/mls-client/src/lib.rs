@@ -1192,6 +1192,81 @@ pub fn resume_with_session(
     )
 }
 
+/// Attaches a device-scoped session coordinator shared by every personal/organization
+/// MLS client opened for this account and device in the current process.
+fn attach_account_session_coordinator(
+    mut client: Client,
+    store: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    let identity = format!("{}/{}", client.user_id, client.device_id);
+    let registry = ACCOUNT_SESSION_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut sessions = registry.lock().map_err(text)?;
+
+    let shared = match sessions.get(&identity).and_then(Weak::upgrade) {
+        Some(shared) => shared,
+        None => {
+            let initial = {
+                let tokens = client.tokens.lock().map_err(text)?;
+                SessionTokens(tokens.0.clone(), tokens.1.clone())
+            };
+            let tokens = match store.load_account_session_tokens(&identity)? {
+                Some(serialized) => {
+                    let serialized = Zeroizing::new(serialized);
+                    deserialize_session_tokens(serialized.as_slice())?
+                }
+                None => {
+                    let serialized = serialize_session_tokens(&initial)?;
+                    store.save_account_session_tokens(&identity, serialized.as_slice())?;
+                    initial
+                }
+            };
+            let shared = Arc::new(Mutex::new(tokens));
+            sessions.insert(identity.clone(), Arc::downgrade(&shared));
+            shared
+        }
+    };
+
+    client.tokens = shared;
+    client.session_store = Some(store);
+    client.session_identity = Some(identity);
+    Ok(client)
+}
+
+/// Opens an MLS client backed by the shared account/device session coordinator.
+pub fn connect_with_session_coordinated(
+    base: &str,
+    user_id: &str,
+    device_id: &str,
+    access_token: &str,
+    refresh_token: &str,
+    db_path: &str,
+    keys: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    let client = connect_with_session(
+        base,
+        user_id,
+        device_id,
+        access_token,
+        refresh_token,
+        db_path,
+        keys.as_ref(),
+    )?;
+    attach_account_session_coordinator(client, keys)
+}
+
+/// Resumes an MLS client using the shared protected account/device token pair.
+/// If this is an upgrade from the legacy build, the encrypted DB token pair is adopted once.
+pub fn resume_with_session_coordinated(
+    base: &str,
+    user_id: &str,
+    device_id: &str,
+    db_path: &str,
+    keys: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    let client = resume_with_session(base, user_id, device_id, db_path, keys.as_ref())?;
+    attach_account_session_coordinator(client, keys)
+}
+
 fn build_client(
     agent: ureq::Agent,
     base: &str,
