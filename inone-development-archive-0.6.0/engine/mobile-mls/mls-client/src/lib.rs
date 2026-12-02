@@ -1341,6 +1341,56 @@ pub fn resume_with_session_coordinated(
     attach_account_session_coordinator(client, keys)
 }
 
+/// Opens a separate organization SQLCipher/OpenMLS client while reusing the
+/// account/device signing identity and protected session coordinator.
+pub fn open_organization_client(
+    base: &str,
+    user_id: &str,
+    device_id: &str,
+    storage_id: &str,
+    db_path: &str,
+    keys: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    validate_session_base(base)?;
+    if user_id.trim().is_empty() || device_id.trim().is_empty() {
+        return Err("user_id и device_id обязательны".to_string());
+    }
+    if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("invalid opaque organization storage ID".to_string());
+    }
+    let database_path = Path::new(db_path);
+    if !database_path.is_absolute()
+        || database_path.file_name().and_then(|name| name.to_str())
+            != Some(format!("org-{storage_id}.sqlcipher").as_str())
+    {
+        return Err("organization database path must use its opaque storage ID filename".to_string());
+    }
+
+    let identity = format!("{user_id}/{device_id}");
+    let database_exists = database_artifacts_exist(db_path);
+    let db_key = Zeroizing::new(
+        keys.organization_database_key(storage_id, database_exists)?,
+    );
+    let serialized_tokens = Zeroizing::new(
+        keys.load_account_session_tokens(&identity)?
+            .ok_or("protected account/device session is missing; organization database cannot be opened")?,
+    );
+    let tokens = deserialize_session_tokens(serialized_tokens.as_slice())?;
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let client = build_client(
+        agent,
+        base.trim(),
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys.as_ref(),
+        false,
+    )?;
+    attach_account_session_coordinator(client, keys)
+}
+
 fn build_client(
     agent: ureq::Agent,
     base: &str,
