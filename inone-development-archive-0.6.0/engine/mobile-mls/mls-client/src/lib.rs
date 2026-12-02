@@ -625,7 +625,11 @@ pub trait KeyStore: Send + Sync {
     }
 
     /// Atomically replaces the protected account/device session token pair.
-    fn save_account_session_tokens(&self, _identity: &str, _serialized: &[u8]) -> Result<(), String> {
+    fn save_account_session_tokens(
+        &self,
+        _identity: &str,
+        _serialized: &[u8],
+    ) -> Result<(), String> {
         Err("protected account session storage is unavailable".to_string())
     }
 
@@ -746,13 +750,21 @@ impl KeyStore for MemoryKeyStore {
             }
         }
     }
-
-
+ 
     fn load_account_session_tokens(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
-        Ok(self.account_sessions.lock().map_err(text)?.get(identity).cloned())
+        Ok(self
+            .account_sessions
+            .lock()
+            .map_err(text)?
+            .get(identity)
+            .cloned())
     }
 
-    fn save_account_session_tokens(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+    fn save_account_session_tokens(
+        &self,
+        identity: &str,
+        serialized: &[u8],
+    ) -> Result<(), String> {
         if serialized.is_empty() || serialized.len() > 16 * 1024 {
             return Err("serialized account session has an invalid size".to_string());
         }
