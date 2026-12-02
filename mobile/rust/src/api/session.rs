@@ -1262,6 +1262,7 @@ pub fn resume_session(
             identity_scope: identity,
             keys,
             identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(Some(cross_process_lock)),
         })
     })
 }
