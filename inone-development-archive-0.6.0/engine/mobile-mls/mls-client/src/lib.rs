@@ -2179,8 +2179,12 @@ impl Client {
             if names.iter().any(|table| table == name) {
                 let quoted = format!("\"{}\"", name);
                 let count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
-                    .map_err(|error| format!("inspect unassigned provider key material {name}: {error}"))?;
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                        row.get(0)
+                    })
+                    .map_err(|error| {
+                        format!("inspect unassigned provider key material {name}: {error}")
+                    })?;
                 if count > 0 {
                     return Err(
                         "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
@@ -2200,8 +2204,12 @@ impl Client {
             if names.iter().any(|table| table == name) {
                 let quoted = format!("\"{}\"", name);
                 let count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
-                    .map_err(|error| format!("inspect virtual-client purge dependency {name}: {error}"))?;
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                        row.get(0)
+                    })
+                    .map_err(|error| {
+                        format!("inspect virtual-client purge dependency {name}: {error}")
+                    })?;
                 if count > 0 {
                     return Err(
                         "legacy database contains virtual-client provider state with unresolved epoch ownership; refusing room purge"
@@ -2314,6 +2322,7 @@ impl Client {
         }
         Ok(deleted_rows)
     }
+
 
     /// Detects any persisted legacy state owned by a room. GroupId is
     /// derived from room_id bytes in this client; any matching provider/client
