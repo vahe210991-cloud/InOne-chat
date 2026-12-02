@@ -28,10 +28,10 @@ struct Provider<'a> {
     storage: SqliteStorageProvider<JsonCodec, &'a mut Connection>,
 }
 
-impl OpenMlsProvider for Provider<'_> {
+impl<'a> OpenMlsProvider for Provider<'a> {
     type CryptoProvider = RustCrypto;
     type RandProvider = RustCrypto;
-    type StorageProvider = SqliteStorageProvider<JsonCodec, &'_ mut Connection>;
+    type StorageProvider = SqliteStorageProvider<JsonCodec, &'a mut Connection>;
 
     fn storage(&self) -> &Self::StorageProvider { &self.storage }
     fn crypto(&self) -> &Self::CryptoProvider { &self.crypto }
