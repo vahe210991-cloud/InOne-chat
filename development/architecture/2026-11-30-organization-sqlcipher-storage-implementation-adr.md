@@ -122,7 +122,7 @@ A guarded native factory now opens a separate SQLCipher/OpenMLS client for an or
 - The grant exposes a binding step for the opaque 64-hex storage ID; the native caller is required to obtain that ID from the ready state of the encrypted account control catalog before binding. The factory accepts the bound grant, not a caller-supplied org ID.
 - The database filename must be derived from that opaque storage ID, and the protected organization key is loaded/created using the fail-closed KeyStore contract.
 - The client restores the same protected account/device MLS signer into its own OpenMLS provider and attaches to the shared account/device session coordinator.
-- Organization databases do not persist duplicate access/refresh token pairs in their client_meta table; refreshes use the protected shared session store.
+- Organization databases do not persist duplicate access/refresh token pairs in their client_meta table; refreshes use the protected shared session store. An organization client is explicitly barred from invoking account logout; it must be closed independently.
 
 **Scope limitation:** this factory is a low-level opening primitive, not complete room routing. The control-catalog-to-grant binding is not yet wired into the lifecycle. The organization-client lifecycle/registry, routing every room operation to the correct Client, and crash-safe legacy data migration are still outstanding. Do not enable organization room writes or mark any organization storage ready until those pieces are integrated and verified.
 
