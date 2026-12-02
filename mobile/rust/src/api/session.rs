@@ -653,9 +653,15 @@ fn cleanup_local_session_with_key_store(
     // retried, but a transient Keystore/Keychain failure must not preserve
     // decrypted local history on disk.
     let database_result = remove_database_files(database_path);
-    let key_result = match keys {
-        Ok(keys) => keys.delete_database_key(identity_scope),
-        Err(error) => Err(format!("инициализация защищённого хранилища: {error}")),
+    let (key_result, session_result) = match keys {
+        Ok(keys) => (
+            keys.delete_database_key(identity_scope),
+            keys.delete_account_session_tokens(identity_scope),
+        ),
+        Err(error) => {
+            let error = format!("инициализация защищённого хранилища: {error}");
+            (Err(error.clone()), Err(error))
+        }
     };
     let mut errors = Vec::new();
     if let Err(error) = database_result {
@@ -663,6 +669,9 @@ fn cleanup_local_session_with_key_store(
     }
     if let Err(error) = key_result {
         errors.push(format!("удаление ключа SQLCipher: {error}"));
+    }
+    if let Err(error) = session_result {
+        errors.push(format!("удаление защищённой сессии: {error}"));
     }
     if errors.is_empty() {
         Ok(())
