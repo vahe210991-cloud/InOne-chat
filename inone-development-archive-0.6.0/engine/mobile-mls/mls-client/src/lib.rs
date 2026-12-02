@@ -556,6 +556,13 @@ fn register(agent: &ureq::Agent, base: &str, user_id: &str, password: &str) -> R
     }
 }
 
+fn organization_key_alias(storage_id: &str) -> Result<String, String> {
+    if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("invalid opaque organization storage ID".to_string());
+    }
+    Ok(format!("org-db-v1-{storage_id}"))
+}
+
 /// Ключ базы устройства. Платформа хранит его в Keychain (iOS) или Keystore (Android).
 pub trait KeyStore: Send + Sync {
     /// Checks for an existing key without creating or replacing key material.
@@ -566,6 +573,40 @@ pub trait KeyStore: Send + Sync {
     fn database_key(&self, scope: &str) -> Result<[u8; 32], String>;
     /// Removes the platform-protected key after the encrypted database is deleted.
     fn delete_database_key(&self, scope: &str) -> Result<(), String>;
+
+    /// Organization databases use a random opaque catalog storage ID, never an org/user/device ID.
+    /// Existing files may only load an existing key; a missing key is a hard failure.
+    fn organization_database_key(
+        &self,
+        storage_id: &str,
+        database_exists: bool,
+    ) -> Result<[u8; 32], String> {
+        let alias = organization_key_alias(storage_id)?;
+        if database_exists {
+            return self.existing_database_key(&alias)?.ok_or_else(|| {
+                "organization SQLCipher database exists but its protected key is missing; refusing to regenerate it".to_string()
+            });
+        }
+        self.database_key(&alias)
+    }
+
+    /// A protected organization key may be removed only after the DB and all SQLite sidecars.
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
+        let path = std::path::Path::new(database_path);
+        let base = path.to_string_lossy();
+        if ["", "-wal", "-shm", "-journal"]
+            .iter()
+            .any(|suffix| std::path::Path::new(&format!("{base}{suffix}")).exists())
+        {
+            return Err("organization SQLCipher database or sidecars still exist; refusing to delete its protected key".to_string());
+        }
+        let alias = organization_key_alias(storage_id)?;
+        self.delete_database_key(&alias)
+    }
 }
 
 /// Хранилище ключей в памяти: только для тестов.
@@ -5840,6 +5881,42 @@ mod room_storage_scope_tests {
             "roomId": "!room:inone.test",
             "scope": { "type": "unknown" }
         })).is_err());
+    }
+}
+
+#[cfg(test)]
+mod organization_key_store_tests {
+    use super::{KeyStore, MemoryKeyStore};
+
+    #[test]
+    fn organization_keys_are_independent_and_never_regenerated_for_existing_files() {
+        let keys = MemoryKeyStore::default();
+        let first = "a".repeat(64);
+        let second = "b".repeat(64);
+        let first_key = keys.organization_database_key(&first, false).unwrap();
+        let second_key = keys.organization_database_key(&second, false).unwrap();
+        assert_ne!(first_key, second_key);
+        assert_eq!(keys.organization_database_key(&first, true).unwrap(), first_key);
+        assert!(keys.organization_database_key(&"c".repeat(64), true).is_err());
+        assert!(keys.organization_database_key("org-raw-id", false).is_err());
+    }
+
+    #[test]
+    fn organization_key_deletion_waits_for_database_and_sidecars() {
+        let keys = MemoryKeyStore::default();
+        let storage_id = "d".repeat(64);
+        let key = keys.organization_database_key(&storage_id, false).unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "inone-org-key-delete-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::write(&root, b"encrypted-db-placeholder").unwrap();
+        assert!(keys.delete_organization_database_key(&storage_id, root.to_str().unwrap()).is_err());
+        std::fs::remove_file(&root).unwrap();
+        keys.delete_organization_database_key(&storage_id, root.to_str().unwrap()).unwrap();
+        assert!(keys.organization_database_key(&storage_id, true).is_err());
+        let _ = key;
     }
 }
 
