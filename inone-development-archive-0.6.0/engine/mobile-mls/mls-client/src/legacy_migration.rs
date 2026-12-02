@@ -207,7 +207,6 @@ mod tests {
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
 
-        drop(destination_storage);
         drop(destination);
         drop(source);
         let _ = fs::remove_file(destination_path);
