@@ -636,6 +636,10 @@ impl MlsSession {
     /// Therefore this method records the deny barrier only. Physical deletion
     /// is deliberately deferred until the organization database executor exists.
     pub fn stage_pending_organization_purges(&self) -> Result<Vec<String>, String> {
+        // Serialize the durable deny-marker transition with every organization
+        // client open and room operation. Once recorded, drop all org clients.
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let directory = Path::new(&self.database_path)
             .parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
@@ -677,7 +681,11 @@ impl MlsSession {
                 staged.push(operation_id.to_string());
             }
             Ok(staged)
-        })
+        })?;
+        self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+        Ok(staged)
     }
 
     /// A device ACK is forbidden while organization data still shares the
