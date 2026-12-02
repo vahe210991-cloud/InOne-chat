@@ -114,6 +114,18 @@ The first implementation slice for step B is now present:
 - Coordinated resume prefers protected tokens and adopts the encrypted legacy DB token pair into protected storage only when no protected pair exists.
 - Added regression coverage for two organization clients reusing one coordinator and observing the rotated pair. Tests remain unrun pending implementation completion.
 
+### Per-organization MLS client factory progress (2026-12-02)
+
+A guarded native factory now opens a separate SQLCipher/OpenMLS client for an organization:
+
+- It requires a non-forgeable grant created only after the authenticated server resolves a room as organization-scoped. Personal-room scopes cannot produce the grant.
+- The grant must be bound to a storage ID obtained from the ready state of the encrypted account control catalog; the factory accepts the bound grant, not a caller-supplied org ID.
+- The database filename must be derived from that opaque storage ID, and the protected organization key is loaded/created using the fail-closed KeyStore contract.
+- The client restores the same protected account/device MLS signer into its own OpenMLS provider and attaches to the shared account/device session coordinator.
+- Organization databases do not persist duplicate access/refresh token pairs in their client_meta table; refreshes use the protected shared session store.
+
+**Scope limitation:** this factory is a low-level opening primitive, not complete room routing. The caller-side control-catalog binding, organization-client lifecycle/registry, route every room operation to the correct Client, and crash-safe legacy data migration are still outstanding. Do not enable organization room writes or mark any organization storage ready until those pieces are integrated and verified.
+
 **Scope limitation:** this is the account/device token persistence and in-process coordination foundation. It does not yet remove token duplication from legacy client_meta, implement cross-process refresh arbitration, or inject the coordinator into every organization database lifecycle. The current Flutter session API still reserves one active account/device MlsSession; multi-organization Client lifecycle integration remains part of full routing. P0 #4 remains BLOCKED.
 
 ### Shared device signing identity adoption progress (2026-12-02)
