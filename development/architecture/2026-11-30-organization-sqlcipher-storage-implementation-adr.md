@@ -79,3 +79,11 @@ The implementation branch adds the following safeguards while the full organizat
 - Android CI retries only transient Maven/Gradle repository throttling and server errors, with bounded backoff. Source, compiler and dependency configuration failures remain hard failures.
 
 These changes reduce unsafe reopening, key replacement and metadata exposure. They do not substitute for server-verified organization routing, isolated OpenMLS clients/providers, crash-safe data migration, or the physical purge executor. P0 #4 remains BLOCKED until those components and platform acceptance tests are complete.
+
+## Additional containment and dependency remediation (2026-12-02)
+
+- All native MLS client operations now check the durable account-control purge queue before using the legacy mixed-scope client. A non-empty or malformed local purge queue fails closed. Only the authenticated purge synchronization path may bypass this local guard to refresh and persist the server queue.
+- Added regression coverage for empty, non-empty and malformed purge-barrier state.
+- Updated the engine lockfile to websocket-driver 0.8.2 and websocket-extensions 0.3.0, with explicit npm overrides. This resolves the production dependency audit finding for the vulnerable pre-0.8.0 websocket-driver line.
+
+The operation-level local barrier is containment only. Server-verified typed organization scope, per-organization SQLCipher routing, crash-safe migration and verified physical purge remain release blockers. The device ACK guard remains mandatory.
