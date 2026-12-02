@@ -15,8 +15,9 @@
 3. `src/migrate.js`: schema version advanced to `0036-contact-card-shares`.
 4. `src/contact-card-rules.js`: 256-bit random base64url tokens, SHA-256 token hashes, expiry/use-limit/idempotency validation.
 5. `src/contact-card-service.js`: PostgreSQL service for personal/organization-backed business cards, share creation/list/revoke/resolve and contact insertion. Resolve locks the share row and enforces expiry, revocation and use limits transactionally.
-6. `src/contact-card-http.js`: isolated native HTTP adapter for Contact Card routes; uses host-supplied auth and rate-limit adapters.
+6. `src/contact-card-http.js`: isolated native HTTP adapter. Public `POST /contact-cards/resolve` no longer requires an account; it requires an explicit host-provided rate limiter and is designed for IP-aware throttling. All account operations remain authenticated.
 7. `test/contact-card-rules.test.js`: unit coverage for token format, hash, expiry, idempotency key and share usability.
+8. `test/contact-card-http.test.js`: coverage for public resolution, mandatory rate limiting, rate-limit rejection and authentication on account routes.
 
 ## Critical integration boundary
 
@@ -29,7 +30,7 @@ The current backend has no independent business-profile table. Business cards ar
 - Source-level review: **IN PROGRESS**.
 - Tests: **NOT RUN** (implementation not yet fully integrated; owner instruction is to avoid premature checks).
 - PostgreSQL migration execution: **NOT RUN**.
-- HTTP receipt / auth / rate-limit integration: **BLOCKED** until safe server mount point is available.
+- HTTP adapter behavior: source tests added but **NOT RUN**. Production route receipt and real IP-aware rate-limit wiring remain **BLOCKED** until a safe server mount point is available.
 - Flutter integration: **BLOCKED** pending repo-ready archive returned by its author and backend route mounting.
 - Runtime acceptance: **NOT ACCEPTED**.
 
@@ -44,7 +45,7 @@ The current backend has no independent business-profile table. Business cards ar
 ## Next five tasks
 
 1. Mount the isolated HTTP adapter in canonical `server.js` after PR #210 no longer owns that file.
-2. Wire authenticated session extraction, feature flag and account/address rate limits using existing host services.
+2. Wire authenticated session extraction, feature flag and IP-aware public plus account-scoped rate limits using existing host services.
 3. Add backend HTTP integration tests proving actual route receipt, auth, ACL, idempotency, expiry, revocation, rate limits and contact separation from messaging permissions.
 4. Add DB migration tests for fresh and existing databases; include new test in canonical npm scripts after package metadata is safe to edit.
 5. Reconcile business card subject model and OpenAPI contract with the repo-ready package from the archive author; then complete QR/NFC/BLE/Wallet service requirements where backend support is required.
@@ -58,5 +59,6 @@ The current backend has no independent business-profile table. Business cards ar
 - `inone-development-archive-0.6.0/engine/src/contact-card-service.js`
 - `inone-development-archive-0.6.0/engine/src/contact-card-http.js`
 - `inone-development-archive-0.6.0/engine/test/contact-card-rules.test.js`
+- `inone-development-archive-0.6.0/engine/test/contact-card-http.test.js`
 
 No test, build, workflow, migration or server was started. No PR was merged.
