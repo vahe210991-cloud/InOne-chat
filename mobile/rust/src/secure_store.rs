@@ -364,6 +364,22 @@ impl KeyStore for PlatformKeyStore {
             )),
         }
     }
+
+    fn organization_database_key(
+        &self,
+        storage_id: &str,
+        database_exists: bool,
+    ) -> Result<[u8; 32], String> {
+        PlatformKeyStore::organization_database_key(self, storage_id, database_exists)
+    }
+
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
+        PlatformKeyStore::delete_organization_database_key(self, storage_id, database_path)
+    }
 }
 
 fn initialize_native_store() -> Result<(), String> {
