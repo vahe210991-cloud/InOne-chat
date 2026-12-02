@@ -995,9 +995,8 @@ class InOneSession extends ChangeNotifier {
     return _requireNativeMlsBridge().removeMember(roomId, userId);
   }
 
-  /// Persists server purge tombstones in the encrypted native control store.
-  /// This does not delete local MLS data. Non-empty operations must remain
-  /// blocked until organization-scoped storage is physically purged and verified.
+  /// Persists authenticated server purge tombstones before local deletion.
+  /// ACK is sent only after native verification of room rows, databases, sidecars and keys.
   Future<List<String>> stagePendingOrganizationPurges() async {
     return _requireNativeMlsBridge().stagePendingOrganizationPurges();
   }
