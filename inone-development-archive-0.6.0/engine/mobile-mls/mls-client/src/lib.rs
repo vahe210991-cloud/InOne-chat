@@ -26,6 +26,8 @@ pub mod remote_config;
 const CIPHERSUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
 /// Сколько прошлых эпох хранит группа (см. mls-bridge: по умолчанию OpenMLS не хранит ни одной).
 const MAX_PAST_EPOCHS: usize = 16;
+/// Serialize signer adoption/creation so concurrent client opens share one device identity.
+static DEVICE_IDENTITY_ADOPTION_LOCK: Mutex<()> = Mutex::new(());
 
 fn ensure_supported_welcome_ciphersuite(suite: Ciphersuite) -> Result<(), String> {
     if suite == CIPHERSUITE {
@@ -1343,6 +1345,9 @@ fn build_client(
     )
     .map_err(text)?;
 
+    let _identity_guard = DEVICE_IDENTITY_ADOPTION_LOCK
+        .lock()
+        .map_err(|error| format!("shared MLS device identity lock: {error}"))?;
     let stored_public: Option<Vec<u8>> = meta
         .query_row(
             "SELECT value FROM client_meta WHERE key = 'signer_public'",
