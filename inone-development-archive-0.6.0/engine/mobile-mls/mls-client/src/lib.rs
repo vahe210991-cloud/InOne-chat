@@ -648,6 +648,7 @@ pub trait KeyStore: Send + Sync {
 pub struct MemoryKeyStore {
     keys: std::sync::Mutex<HashMap<String, [u8; 32]>>,
     device_identities: std::sync::Mutex<HashMap<String, Vec<u8>>>,
+    account_sessions: std::sync::Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl Drop for MemoryKeyStore {
@@ -665,6 +666,13 @@ impl Drop for MemoryKeyStore {
         };
         for identity in identities.values_mut() {
             identity.zeroize();
+        }
+        let sessions = match self.account_sessions.get_mut() {
+            Ok(sessions) => sessions,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for session in sessions.values_mut() {
+            session.zeroize();
         }
     }
 }
@@ -711,6 +719,29 @@ impl KeyStore for MemoryKeyStore {
                 Ok(())
             }
         }
+    }
+
+
+    fn load_account_session_tokens(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.account_sessions.lock().map_err(text)?.get(identity).cloned())
+    }
+
+    fn save_account_session_tokens(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+        if serialized.is_empty() || serialized.len() > 16 * 1024 {
+            return Err("serialized account session has an invalid size".to_string());
+        }
+        self.account_sessions
+            .lock()
+            .map_err(text)?
+            .insert(identity.to_string(), serialized.to_vec());
+        Ok(())
+    }
+
+    fn delete_account_session_tokens(&self, identity: &str) -> Result<(), String> {
+        if let Some(mut session) = self.account_sessions.lock().map_err(text)?.remove(identity) {
+            session.zeroize();
+        }
+        Ok(())
     }
 }
 
