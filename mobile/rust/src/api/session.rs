@@ -958,10 +958,10 @@ impl MlsSession {
         Ok(staged)
     }
 
-    /// A device ACK is forbidden while organization data still shares the
-    /// legacy account/device SQLCipher database. Room absence alone does not
-    /// prove that organization inbox, outbox, provider state, attachments,
-    /// metadata, sidecars and key material have been erased.
+    /// Executes tombstone-first organization purge. Legacy room rows are
+    /// deleted transactionally; ambiguous global provider key material blocks
+    /// ACK. Organization databases, sidecars and protected keys are removed
+    /// before the authenticated server ACK.
     pub fn acknowledge_organization_purges(
         &self,
         operation_ids: Vec<String>,
@@ -1122,7 +1122,7 @@ impl MlsSession {
         Ok(completed)
     }
 
-    /// Internal room erasure is orchestrated by the durable purge executor.
+    /// Room erasure for organization purge is orchestrated by the durable executor.
     #[frb(ignore)]
     pub fn purge_room(&self, room_id: String) -> Result<Vec<String>, String> {
         self.with_room_client(&room_id, |client| client.purge_room(&room_id))
