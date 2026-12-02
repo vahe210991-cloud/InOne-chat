@@ -466,8 +466,14 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
         self.with_client_unchecked(|client| {
+            // Acquire the client mutex before opening the control store. This
+            // serializes purge staging with every guarded client operation.
+            let control = open_control_store(
+                self.user_id.clone(),
+                self.device_id.clone(),
+                directory,
+            )?;
             let server_response = client.pending_organization_purges_json()?;
             control.record_pending_organization_purges_json(server_response)?;
             let pending_json = control.pending_organization_purges_json()?;
