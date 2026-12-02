@@ -310,3 +310,13 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - Because the canonical client constructs GroupId directly from room_id.as_bytes(), matching provider group_id BLOBs are treated as legacy room state. Any matching row blocks provisioning or routing to a newly provisioned organization database.
 - This closes a dangerous cutover gap: a blank organization database can no longer be promoted/routed while that room's pre-existing MLS state remains in the personal database.
 - The block is fail-closed and intentionally keeps legacy rooms unavailable through the organization router until a verified migration moves all required state. It does not delete or mutate the source database.
+
+
+### Tombstone-first room-scoped purge executor (2026-12-02)
+
+- Added transactional Client::purge_room_state(room_id). It removes only rows whose room_id or OpenMLS group_id matches the server-snapshotted room ID; GroupId uses the same room_id byte encoding as room creation.
+- The purge enables SQLite secure_delete, removes associated event-dedup markers where the source event is still identifiable, commits the deletion, truncates the WAL, and rechecks that no room-owned rows remain.
+- Global provider state is never guessed or deleted. Non-empty unassigned OpenMLS key-package, PSK or HPKE-key tables block the purge. Non-empty virtual-client epoch state also blocks it until ownership can be proven. Shared signer/session metadata is preserved.
+- The session executor persists the server tombstone/deny marker first, closes organization clients, purges every snapshotted legacy room, deletes the organization SQLCipher database and sidecars, deletes and verifies the protected organization key, then sends the authenticated server ACK.
+- ControlStore now resolves the canonical purge path only from a catalog entry already in the purging state. After server ACK, catalog removal and tombstone/deny-marker removal happen in one SQLite transaction. A crash before that transaction leaves the operation recoverable; duplicate server ACKs are safe to retry.
+- If any ownership, WAL checkpoint, file, key-store or verification step fails, the executor returns an error and does not ACK. Physical device inspection remains post-release only.
