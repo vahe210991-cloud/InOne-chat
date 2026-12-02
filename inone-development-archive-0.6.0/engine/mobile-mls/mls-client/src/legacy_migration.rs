@@ -3,10 +3,10 @@
 //! The source provider is read-only here: migrations are never run against the
 //! legacy database. Secret-bearing bridge bytes are zeroized on drop.
 
+use crate::JsonCodec;
 use openmls::prelude::{GroupId, MlsGroup};
 use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
 use openmls_0_8_1::prelude::{GroupId as LegacyGroupId, MlsGroup as LegacyMlsGroup};
-use crate::JsonCodec;
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use openmls_sqlite_storage_0_8_1::{
     Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
