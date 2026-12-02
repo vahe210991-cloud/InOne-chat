@@ -1705,7 +1705,8 @@ mod tests {
         let purging = store
             .mark_organization_storage_purging("org-private-a".to_string())
             .unwrap();
-        assert_eq!(purging, first);
+        assert_eq!(purging, Some(first.clone()));
+        let purging = purging.expect("ready organization storage must produce a purge ID");
         assert!(store
             .reserve_organization_storage("org-private-a".to_string())
             .is_err());
