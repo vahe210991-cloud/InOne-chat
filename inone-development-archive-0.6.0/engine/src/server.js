@@ -1793,6 +1793,31 @@ if (req.method === 'GET' && p === '/org-purges/pending') {
   const pending = await storage.listPendingOrgPurgesForDevice(key(d.userId, d.deviceId), now());
   return send(res, 200, { operations: pending });
 }
+const mlsStorageScopeRoute = p.match(/^\\/mls\\/groups\\/([^/]+)\\/storage-scope$/);
+if (req.method === 'GET' && mlsStorageScopeRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const roomId = decodeURIComponent(mlsStorageScopeRoute[1]);
+  const room = await storage.getRoom(roomId);
+  // Do not disclose whether a room exists to accounts that are not current members.
+  if (!room || !Array.isArray(room.members) || !room.members.includes(d.userId)) {
+    return send(res, 404, { error: 'room not found' });
+  }
+  // The server's persisted room record is the only source of organization ownership.
+  // org-default is the personal namespace; it must never become a business-org store.
+  const orgId = await storage.roomOrg(roomId);
+  if (typeof orgId !== 'string' || !orgId.trim()) {
+    return send(res, 409, { error: 'room storage scope is unavailable', code: 'room_scope_unavailable' });
+  }
+  if (orgId === 'org-default') {
+    return send(res, 200, { roomId, scope: { type: 'personal' } });
+  }
+  const accessGate = await orgGate(d.userId, orgId);
+  if (accessGate) {
+    return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+  }
+  return send(res, 200, { roomId, scope: { type: 'organization', orgId } });
+}
 if (req.method === 'POST' && orgPurgeAckRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
