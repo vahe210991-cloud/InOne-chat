@@ -238,6 +238,96 @@ impl MlsSession {
         })
     }
 
+    /// Creates or resumes an organization store only from a fresh authenticated room grant.
+    /// The catalog remains provisioning until SQLCipher, OpenMLS migrations, client schema,
+    /// and database integrity have all been verified.
+    fn provision_discovered_organization_storage(
+        &self,
+        room_id: &str,
+        expected_org: &str,
+    ) -> Result<(), String> {
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let grant = self.with_client(|personal| {
+            match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    let grant = personal.organization_storage_grant(room_id)?;
+                    if grant.organization_id() != expected_org {
+                        return Err("organization room scope changed during provisioning grant resolution".to_string());
+                    }
+                    Ok(grant)
+                }
+                RoomStorageScope::Organization { .. } =>
+                    Err("server organization scope conflicts with provisioning inventory".to_string()),
+                RoomStorageScope::Personal =>
+                    Err("server reclassified a provisioning room as personal".to_string()),
+            }
+        })?;
+
+        let directory = Path::new(&self.database_path).parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy().into_owned();
+        let control = open_control_store(
+            self.user_id.clone(), self.device_id.clone(), directory,
+        )?;
+        match control.ready_organization_storage_id(expected_org.to_string()) {
+            Ok(_) => return Ok(()),
+            Err(error) if error == "organization database is not provisioned and ready" => {}
+            Err(error) => return Err(error),
+        }
+        let storage_id = control.reserve_organization_storage(expected_org.to_string())?;
+        let (bound, database_path) = control.bind_provisioning_organization_storage(grant)?;
+        if bound.storage_id() != storage_id || bound.organization_id() != expected_org {
+            return Err("organization provisioning reservation does not match the authenticated grant".to_string());
+        }
+        drop(control);
+
+        let database = Path::new(&database_path);
+        if let Ok(metadata) = std::fs::symlink_metadata(database) {
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err("organization provisioning path is not a regular database file".to_string());
+            }
+        }
+        let mut client = open_organization_client(
+            &self.base_url,
+            &self.user_id,
+            &self.device_id,
+            bound,
+            &database_path,
+            Arc::clone(&self.keys),
+        )?;
+        client.verify_storage_ready()?;
+        drop(client);
+
+        let metadata = std::fs::symlink_metadata(database)
+            .map_err(|error| format!("verify provisioned organization database file: {error}"))?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() == 0 {
+            return Err("provisioned organization database is not a non-empty regular file".to_string());
+        }
+        let canonical_database = std::fs::canonicalize(database)
+            .map_err(|error| format!("canonicalize provisioned organization database: {error}"))?;
+        let canonical_parent = database.parent()
+            .ok_or_else(|| "organization database path has no parent".to_string())?;
+        let canonical_parent = std::fs::canonicalize(canonical_parent)
+            .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+        if canonical_database.parent() != Some(canonical_parent.as_path()) {
+            return Err("provisioned organization database escaped its catalog directory".to_string());
+        }
+
+        let control = open_control_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            canonical_parent.parent()
+                .ok_or_else(|| "organization directory has no app-private parent".to_string())?
+                .to_string_lossy().into_owned(),
+        )?;
+        control.mark_organization_storage_ready(expected_org.to_string(), storage_id.clone())?;
+        control.record_organization_room_binding(
+            room_id.to_string(), expected_org.to_string(), storage_id,
+        )?;
+        Ok(())
+    }
+
     /// Reopens previously catalogued organization stores after process restart.
     /// Every persisted hint is re-authorized against the server before a database is opened.
     fn restore_catalogued_organization_clients(&self) -> Result<(), String> {
@@ -270,18 +360,8 @@ impl MlsSession {
                         Err("server reclassified a discovered organization room as personal".to_string()),
                 }
             })?;
-            let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
-            match control.ready_organization_storage_id(expected_org.to_string()) {
-                Ok(_) => {
-                    drop(control);
-                    self.with_room_client(room_id, |_| Ok(()))?;
-                }
-                Err(error) if error == "organization database is not provisioned and ready" => {
-                    // Discovered rooms without a ready store remain closed pending provisioning.
-                    drop(control);
-                }
-                Err(error) => return Err(error),
-            }
+            self.provision_discovered_organization_storage(room_id, expected_org)?;
+            self.with_room_client(room_id, |_| Ok(()))?;
         }
 
         let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
