@@ -73,6 +73,23 @@ fn device_signing_identity_scope(identity: &str) -> Result<String, String> {
     Ok(format!("mls-device-identity-v1-{encoded}"))
 }
 
+/// Opaque, stable Keychain/Keystore namespace for account/device session tokens.
+fn account_session_scope(identity: &str) -> Result<String, String> {
+    if identity.is_empty() || identity.len() > 512 || identity.chars().any(char::is_control) {
+        return Err("invalid account/device session scope".to_string());
+    }
+    let mut digest = Sha256::new();
+    digest.update(b"InOne.account-device-session.v1\\0");
+    digest.update((identity.len() as u64).to_be_bytes());
+    digest.update(identity.as_bytes());
+    let encoded = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    Ok(format!("mls-account-session-v1-{encoded}"))
+}
+
 /// Opaque, stable keyring account for the control-store mapping.
 /// Raw account and device identifiers must never appear in platform key aliases.
 fn control_storage_id_scope(identity: &str) -> String {
@@ -226,6 +243,61 @@ impl PlatformKeyStore {
                 .set_secret(serialized_key_pair)
                 .map_err(|error| format!("persist protected MLS device identity: {error}")),
             Err(error) => Err(format!("read protected MLS device identity before save: {error}")),
+        }
+    }
+
+    /// Loads the opaque account/device token pair from Keychain/Keystore.
+    pub fn load_account_session_tokens(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        let scope = account_session_scope(identity)?;
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("account session key store lock: {error}"))?;
+        let entry = Entry::new("com.inone.mls.account-session.v1", &scope)
+            .map_err(|error| format!("create account session entry: {error}"))?;
+        match entry.get_secret() {
+            Ok(mut secret) => {
+                if secret.is_empty() || secret.len() > 16 * 1024 {
+                    secret.zeroize();
+                    return Err("protected account session has an invalid size".to_string());
+                }
+                Ok(Some(std::mem::take(&mut secret)))
+            }
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(format!("read protected account session: {error}")),
+        }
+    }
+
+    /// Replaces the token pair atomically in protected platform storage.
+    pub fn save_account_session_tokens(
+        &self,
+        identity: &str,
+        serialized_tokens: &[u8],
+    ) -> Result<(), String> {
+        if serialized_tokens.is_empty() || serialized_tokens.len() > 16 * 1024 {
+            return Err("serialized account session has an invalid size".to_string());
+        }
+        let scope = account_session_scope(identity)?;
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("account session key store lock: {error}"))?;
+        let entry = Entry::new("com.inone.mls.account-session.v1", &scope)
+            .map_err(|error| format!("create account session entry: {error}"))?;
+        entry
+            .set_secret(serialized_tokens)
+            .map_err(|error| format!("persist protected account session: {error}"))
+    }
+
+    /// Removes only the account/device token pair, never the shared MLS signing identity.
+    pub fn delete_account_session_tokens(&self, identity: &str) -> Result<(), String> {
+        let scope = account_session_scope(identity)?;
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("account session key store lock: {error}"))?;
+        let entry = Entry::new("com.inone.mls.account-session.v1", &scope)
+            .map_err(|error| format!("create account session entry: {error}"))?;
+        match entry.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(format!("delete protected account session: {error}")),
         }
     }
 
