@@ -966,6 +966,143 @@ impl ControlStore {
         Ok((bound, database_path.to_string_lossy().into_owned()))
     }
 
+    /// Starts a durable, resumable migration journal. It does not copy or delete data.
+    #[frb(ignore)]
+    pub fn begin_organization_migration(
+        &self,
+        org_id: String,
+        source_storage_id: String,
+        destination_storage_id: String,
+        checkpoint_json: String,
+    ) -> Result<String, String> {
+        if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control)
+            || source_storage_id.trim().is_empty() || source_storage_id.len() > 256
+            || source_storage_id.chars().any(char::is_control)
+            || destination_storage_id.len() != 64
+            || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || source_storage_id == destination_storage_id
+            || checkpoint_json.len() > 65_536
+        {
+            return Err("invalid organization migration identity or checkpoint".to_string());
+        }
+        let checkpoint: Value = serde_json::from_str(&checkpoint_json)
+            .map_err(|_| "organization migration checkpoint is invalid JSON".to_string())?;
+        if !checkpoint.is_object() {
+            return Err("organization migration checkpoint must be a JSON object".to_string());
+        }
+        let mut database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin organization migration journal: {error}"))?;
+        let denied: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+            [&org_id], |row| row.get(0),
+        ).map_err(|error| format!("check migration purge barrier: {error}"))?;
+        if denied { return Err("organization migration is blocked by a purge barrier".to_string()); }
+        let destination_valid: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_database_catalog
+             WHERE org_id = ?1 AND storage_id = ?2 AND state = 'provisioning')",
+            params![org_id, destination_storage_id], |row| row.get(0),
+        ).map_err(|error| format!("verify migration destination reservation: {error}"))?;
+        if !destination_valid {
+            return Err("organization migration destination is not a provisioning reservation".to_string());
+        }
+        let active: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_migration_journal
+             WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying'))",
+            [&org_id], |row| row.get(0),
+        ).map_err(|error| format!("check active organization migration: {error}"))?;
+        if active { return Err("an organization migration is already active".to_string()); }
+        let mut random_id = [0u8; 16];
+        getrandom::fill(&mut random_id)
+            .map_err(|error| format!("generate migration operation ID: {error}"))?;
+        let migration_id = hex(&random_id);
+        random_id.zeroize();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+        transaction.execute(
+            "INSERT INTO organization_migration_journal
+             (migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at)
+             VALUES (?1, ?2, ?3, ?4, 'planned', ?5, ?6)",
+            params![migration_id, org_id, source_storage_id, destination_storage_id, checkpoint_json, now],
+        ).map_err(|error| format!("persist organization migration plan: {error}"))?;
+        transaction.commit().map_err(|error| format!("commit organization migration plan: {error}"))?;
+        Ok(migration_id)
+    }
+
+    /// Advances a migration only through the explicit forward-only state machine.
+    #[frb(ignore)]
+    pub fn advance_organization_migration(
+        &self,
+        migration_id: String,
+        expected_state: String,
+        next_state: String,
+        checkpoint_json: String,
+    ) -> Result<(), String> {
+        if migration_id.len() != 32 || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || checkpoint_json.len() > 65_536
+        {
+            return Err("invalid organization migration transition".to_string());
+        }
+        let checkpoint: Value = serde_json::from_str(&checkpoint_json)
+            .map_err(|_| "organization migration checkpoint is invalid JSON".to_string())?;
+        if !checkpoint.is_object() {
+            return Err("organization migration checkpoint must be a JSON object".to_string());
+        }
+        let allowed = matches!(
+            (expected_state.as_str(), next_state.as_str()),
+            ("planned", "copying") | ("copying", "verifying")
+                | ("verifying", "committed")
+                | ("planned", "failed") | ("copying", "failed") | ("verifying", "failed")
+        );
+        if !allowed { return Err("organization migration transition is not allowed".to_string()); }
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let changed = database.execute(
+            "UPDATE organization_migration_journal SET state = ?3, checkpoint = ?4, updated_at = ?5
+             WHERE migration_id = ?1 AND state = ?2
+               AND NOT EXISTS (SELECT 1 FROM organization_scope_denials d
+                 WHERE d.org_id = organization_migration_journal.org_id)",
+            params![
+                migration_id, expected_state, next_state, checkpoint_json,
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64
+            ],
+        ).map_err(|error| format!("advance organization migration journal: {error}"))?;
+        if changed != 1 {
+            return Err("organization migration state changed, is missing, or is blocked by purge".to_string());
+        }
+        Ok(())
+    }
+
+    /// Returns non-terminal migration records for deterministic startup recovery.
+    #[frb(ignore)]
+    pub fn pending_organization_migrations_json(&self) -> Result<String, String> {
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let mut statement = database.prepare(
+            "SELECT migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at
+             FROM organization_migration_journal
+             WHERE state IN ('planned', 'copying', 'verifying')
+             ORDER BY updated_at, migration_id"
+        ).map_err(|error| format!("prepare pending organization migrations: {error}"))?;
+        let rows = statement.query_map([], |row| Ok(json!({
+            "migrationId": row.get::<_, String>(0)?,
+            "orgId": row.get::<_, String>(1)?,
+            "sourceStorageId": row.get::<_, String>(2)?,
+            "destinationStorageId": row.get::<_, String>(3)?,
+            "state": row.get::<_, String>(4)?,
+            "checkpoint": row.get::<_, String>(5)?,
+            "updatedAt": row.get::<_, i64>(6)?
+        }))).map_err(|error| format!("query pending organization migrations: {error}"))?;
+        let mut migrations = Vec::new();
+        for row in rows {
+            migrations.push(row.map_err(|error| format!("decode pending organization migration: {error}"))?);
+        }
+        serde_json::to_string(&migrations)
+            .map_err(|error| format!("serialize pending organization migrations: {error}"))
+    }
+
     /// A purge barrier prevents new opens while physical deletion is in progress.
     #[frb(ignore)]
     pub fn mark_organization_storage_purging(&self, org_id: String) -> Result<String, String> {
