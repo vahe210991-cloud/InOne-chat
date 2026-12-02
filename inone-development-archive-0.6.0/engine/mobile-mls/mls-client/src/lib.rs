@@ -249,6 +249,7 @@ pub struct Client {
     tokens: Arc<Mutex<SessionTokens>>,
     session_store: Option<Arc<dyn KeyStore>>,
     session_identity: Option<String>,
+    persist_session_tokens_in_database: bool,
     user_id: String,
     device_id: String,
     agent: ureq::Agent,
@@ -940,6 +941,7 @@ pub fn connect(
         &db_key,
         keys,
         allow_identity_creation,
+        true,
     )
 }
 
@@ -1034,6 +1036,7 @@ pub fn connect_with_approval(
         &db_key,
         keys,
         allow_identity_creation,
+        true,
     )
 }
 
@@ -1159,6 +1162,7 @@ pub fn connect_with_session(
         &db_key,
         keys,
         allow_identity_creation,
+        true,
     )
 }
 
@@ -1206,6 +1210,7 @@ pub fn resume_with_session(
         &db_key,
         keys,
         false,
+        true,
     )
 }
 
@@ -1387,6 +1392,7 @@ pub fn open_organization_client(
         &db_key,
         keys.as_ref(),
         false,
+        false,
     )?;
     attach_account_session_coordinator(client, keys)
 }
@@ -1401,6 +1407,7 @@ fn build_client(
     db_key: &[u8; 32],
     keys: &dyn KeyStore,
     allow_identity_creation: bool,
+    persist_session_tokens_in_database: bool,
 ) -> Result<Client, String> {
     // OpenMLS migrations require an owned mutable connection. Run them before
     // sharing the long-lived connection used by OpenMLS and the client journal.
@@ -1775,13 +1782,16 @@ fn build_client(
     }
     drop(stmt);
 
-    store_session_tokens(&meta, &tokens)?;
+    if persist_session_tokens_in_database {
+        store_session_tokens(&meta, &tokens)?;
+    }
 
     Ok(Client {
         base: base.to_string(),
         tokens: Arc::new(Mutex::new(tokens)),
         session_store: None,
         session_identity: None,
+        persist_session_tokens_in_database,
         user_id: user_id.to_string(),
         device_id: device_id.to_string(),
         agent,
@@ -2221,7 +2231,9 @@ impl Client {
             // rotated pair even if updating the legacy per-database cache subsequently fails.
             *tokens = SessionTokens(next_pair.0.clone(), next_pair.1.clone());
         }
-        store_session_tokens(&self.meta, &next_pair)?;
+        if self.persist_session_tokens_in_database {
+            store_session_tokens(&self.meta, &next_pair)?;
+        }
         *tokens = next_pair;
         Ok(())
     }
