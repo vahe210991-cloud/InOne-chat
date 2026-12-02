@@ -293,3 +293,12 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - Standalone local purge acquires the same lock when the database directory exists. If another process owns the live session, purge fails closed on lock timeout and does not delete the database or protected key.
 - The lock is a session-wide exclusion boundary rather than a per-organization lock. This deliberately favors safety over simultaneous multi-process sessions. The app must use a single active Rust MLS session per account/device.
 - This is code-level coordination only. It does not claim verified organization migration or purge/ACK completion. Physical Android/iOS acceptance remains post-release.
+
+
+### Read-only room/provider ownership inventory (2026-12-02)
+
+- Added native Client::migration_ownership_inventory_json() and a native-only MlsSession wrapper for the legacy mixed-scope database.
+- It reads one SQLite snapshot and reports room-scoped rows from tables with room_id, provider rows grouped by group_id, and non-empty tables without either ownership column as unclassified.
+- GroupId-to-room mapping is grounded in the existing group creation path: the MLS GroupId is created from room_id.as_bytes(). Invalid UTF-8 or group IDs absent from client_rooms are reported as unmapped, never silently assigned.
+- The report contains IDs, table names and row counts only. It does not export record payloads or cryptographic material.
+- safeToPartition is always false at this stage. Global key packages, PSKs, signer/encryption keys, event-only indexes and epoch-linked virtual-client records still require explicit ownership analysis. This report is not permission to copy, delete, or ACK.
