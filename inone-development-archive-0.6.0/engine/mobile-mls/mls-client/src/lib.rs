@@ -127,6 +127,18 @@ pub struct BoundOrganizationStorageGrant {
     storage_id: String,
 }
 
+impl BoundOrganizationStorageGrant {
+    /// Opaque catalog identity used as the organization-client registry key.
+    pub fn storage_id(&self) -> &str {
+        &self.storage_id
+    }
+
+    /// Server-authenticated organization identity for native diagnostics only.
+    pub fn organization_id(&self) -> &str {
+        &self.org_id
+    }
+}
+
 impl OrganizationStorageGrant {
     /// Returns the server-authenticated organization scope carried by this capability.
     /// The value is for native control-catalog lookup only; it is never a routing input
