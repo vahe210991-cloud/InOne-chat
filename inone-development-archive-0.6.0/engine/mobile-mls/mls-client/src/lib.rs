@@ -2144,7 +2144,9 @@ impl Client {
     /// This is the first migration-planning primitive; it deliberately does not
     /// infer room ownership for provider records whose keys are not room-scoped.
     pub fn storage_inventory_json(&self) -> Result<String, String> {
-        let mut statement = self.meta.prepare(
+        let transaction = self.meta.unchecked_transaction()
+            .map_err(|error| format!("begin consistent MLS storage inventory: {error}"))?;
+        let mut statement = transaction.prepare(
             "SELECT name FROM sqlite_master
              WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
              ORDER BY name"
@@ -2160,10 +2162,10 @@ impl Client {
             // Identifiers originate from sqlite_master, not from a caller.
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let count_sql = format!("SELECT COUNT(*) FROM {quoted}");
-            let row_count: i64 = self.meta.query_row(&count_sql, [], |row| row.get(0))
+            let row_count: i64 = transaction.query_row(&count_sql, [], |row| row.get(0))
                 .map_err(|error| format!("count MLS storage table {name}: {error}"))?;
             let pragma_sql = format!("PRAGMA table_info({quoted})");
-            let mut columns_statement = self.meta.prepare(&pragma_sql)
+            let mut columns_statement = transaction.prepare(&pragma_sql)
                 .map_err(|error| format!("inspect MLS storage table {name}: {error}"))?;
             let columns = columns_statement.query_map([], |row| row.get::<_, String>(1))
                 .map_err(|error| format!("read MLS storage columns {name}: {error}"))?
@@ -2175,6 +2177,8 @@ impl Client {
                 "columns": columns
             }));
         }
+        transaction.commit()
+            .map_err(|error| format!("finish consistent MLS storage inventory: {error}"))?;
         serde_json::to_string(&json!({
             "formatVersion": 1,
             "metadataOnly": true,
