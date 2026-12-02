@@ -914,6 +914,58 @@ impl ControlStore {
         Ok((bound, database_path))
     }
 
+    /// Binds an authenticated organization grant to a durable provisioning reservation.
+    /// This does not make the database routable; only the ready state can do that.
+    #[frb(ignore)]
+    pub fn bind_provisioning_organization_storage(
+        &self,
+        grant: OrganizationStorageGrant,
+    ) -> Result<(BoundOrganizationStorageGrant, String), String> {
+        let org_id = grant.organization_id().to_string();
+        if org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control) {
+            return Err("invalid server organization scope".to_string());
+        }
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let row: Option<(String, String)> = database.query_row(
+            "SELECT storage_id, state FROM organization_database_catalog WHERE org_id = ?1
+             AND NOT EXISTS (SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+            [&org_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional().map_err(|error| format!("read organization provisioning reservation: {error}"))?;
+        let (storage_id, state) = row
+            .ok_or_else(|| "organization provisioning reservation is missing or denied".to_string())?;
+        if state != "provisioning" {
+            return Err("organization storage is not in the provisioning state".to_string());
+        }
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("organization catalog contains an invalid opaque storage ID".to_string());
+        }
+        drop(database);
+
+        let control_path = Path::new(&self.database_path);
+        let root = control_path.parent().and_then(Path::parent)
+            .ok_or_else(|| "control database is outside the app-private storage root".to_string())?;
+        let organization_directory = root.join("organizations");
+        std::fs::create_dir_all(&organization_directory)
+            .map_err(|error| format!("create organization database directory: {error}"))?;
+        let canonical_root = std::fs::canonicalize(root)
+            .map_err(|error| format!("canonicalize app-private storage root: {error}"))?;
+        let canonical_directory = std::fs::canonicalize(&organization_directory)
+            .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+        if !canonical_directory.starts_with(&canonical_root) || !canonical_directory.is_dir() {
+            return Err("organization database directory escaped app-private storage".to_string());
+        }
+        let database_path = canonical_directory.join(format!("org-{storage_id}.sqlcipher"));
+        if let Ok(metadata) = std::fs::symlink_metadata(&database_path) {
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err("provisioning database path must be a regular file, not a symlink".to_string());
+            }
+        }
+        let bound = grant.bind_catalog_storage_id(&storage_id)?;
+        Ok((bound, database_path.to_string_lossy().into_owned()))
+    }
+
     /// A purge barrier prevents new opens while physical deletion is in progress.
     #[frb(ignore)]
     pub fn mark_organization_storage_purging(&self, org_id: String) -> Result<String, String> {
