@@ -304,7 +304,7 @@ impl MlsSession {
         // Check after acquiring the client mutex. The purge synchronization
         // path holds the same mutex until its durable tombstones are committed,
         // preventing an operation from passing a stale pre-lock barrier check.
-        self.with_client_unchecked(|client| {
+        let staged = self.with_client_unchecked(|client| {
             self.ensure_no_pending_organization_purge()?;
             operation(client)
         })
