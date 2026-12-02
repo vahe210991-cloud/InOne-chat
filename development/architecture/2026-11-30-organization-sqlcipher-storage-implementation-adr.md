@@ -258,3 +258,14 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - This does not implement legacy mixed-scope migration or claim verified physical deletion/ACK. Those remain separate P0 work. Physical Android/iOS device acceptance remains post-release only. The lifecycle mutex serializes provisioning within one process; durable cross-process lease/CAS arbitration remains outstanding and must be closed before concurrent multi-process use is accepted.
 
 **Status:** authenticated discovery and first-time SQLCipher/OpenMLS provisioning are now connected. Provisioning failures remain fail-closed. PR #210 remains Draft and unmerged; tests have not been run.
+
+
+### Durable legacy migration journal foundation (2026-12-02)
+
+- Added native-only ControlStore APIs to begin, advance and enumerate pending organization migrations.
+- Journal creation uses an immediate SQLite transaction, rejects active duplicate migrations, requires a provisioning destination reservation, and refuses to start behind a purge deny marker.
+- Migration IDs are random opaque values. Checkpoints are bounded JSON objects. State transitions use compare-and-set semantics and permit only `planned -> copying -> verifying -> committed`, with a fail-closed `failed` terminal transition.
+- Startup can enumerate non-terminal journals for deterministic recovery. A purge deny marker prevents subsequent journal advancement.
+- **This is journal infrastructure only. It does not copy OpenMLS provider records or client tables and does not switch room ownership.** Source databases remain authoritative and untouched.
+
+**Next implementation work:** cross-process lifecycle exclusion for open/provision/purge; complete provider key/value inventory and room ownership mapping; supported per-room state transfer/rejoin; transactional copy verification (counts, checksums, epochs, membership and content); crash-resumable cutover; only then source cleanup. Physical device acceptance remains post-release.
