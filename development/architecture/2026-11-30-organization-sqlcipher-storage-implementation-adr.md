@@ -103,6 +103,18 @@ The first routing prerequisite is now implemented in this branch:
 
 **This is only the trusted scope-resolution boundary. It does not yet route OpenMLS/provider or client-owned tables into independent organization databases.** The canonical client still uses the legacy account/device database; P0 #4 remains blocked. Next implementation work is the multi-store session/provider router, shared device signing identity and serialized account token state, followed by safe migration and target-store purge.
 
+### Shared device signing identity adoption progress (2026-12-02)
+
+The first implementation slice for step A is now present in the native MLS client and mobile platform key store:
+
+- Added an account/device-scoped opaque Keychain/Keystore alias for the serialized OpenMLS signing identity. Raw account and device identifiers are not used as platform aliases.
+- The platform store supports bounded load and immutable save of the serialized signing key pair. A different existing value is rejected; the store does not silently replace device identity material.
+- The MLS client adopts the existing legacy signer into protected storage, reads it back, and verifies the exact serialized bytes, public key and signature scheme before continuing. The same signer is restored into the current provider when needed.
+- New identity creation is allowed only when the SQLCipher database did not exist before the initial session open. Existing databases with no recoverable legacy signer and no protected identity fail closed rather than generating a replacement.
+- Added a regression test for adopting the legacy signer while preserving its public key. Tests have not yet been run, per the current development sequencing instruction.
+
+**Scope limitation:** this is the shared signing-identity persistence/adoption foundation only. It does not yet inject a shared signer into multiple organization clients or route any room into a separate organization database. Account token persistence and refresh are still client/database scoped and remain the next independent split. P0 #4 remains BLOCKED.
+
 ### Organization key-store contract progress (2026-12-02)
 
 The native MLS `KeyStore` contract now has explicit organization-database key operations keyed only by the random opaque catalog `storage_id`. Existing database files can only load an existing protected key; missing keys fail closed. Key deletion is rejected until the database and all SQLite sidecars are absent. The platform implementation delegates to the existing Keychain/Keystore methods, and the in-memory implementation has regression coverage for independent keys, no key regeneration, and deletion ordering.
