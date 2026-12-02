@@ -104,6 +104,7 @@ pub(crate) fn migrate_legacy_group(
 
     let current_bundle: CurrentGroupMigrationBundle = serde_json::from_slice(bridge.as_slice())
         .map_err(|error| format!("deserialize current OpenMLS migration bundle: {error}"))?;
+    let current_group_id = GroupId::from_slice(room_id);
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
     if MlsGroup::load(&destination_storage, &current_group_id)
@@ -117,7 +118,6 @@ pub(crate) fn migrate_legacy_group(
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
     drop(current_bundle);
 
-    let current_group_id = GroupId::from_slice(room_id);
     let migrated_group = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("reload migrated OpenMLS 0.9.2 group: {error}"))?
         .ok_or_else(|| "migrated OpenMLS group cannot be loaded".to_string())?;
