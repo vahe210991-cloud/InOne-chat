@@ -217,7 +217,7 @@ static ACCOUNT_SESSION_REGISTRY: OnceLock<Mutex<HashMap<String, Weak<Mutex<Sessi
 
 fn serialize_session_tokens(tokens: &SessionTokens) -> Result<Zeroizing<Vec<u8>>, String> {
     Ok(Zeroizing::new(
-        serde_json::to_vec(&(tokens.0.as_str(), tokens.1.as_str())).map_err(text)?,
+        serde_json::to_vec(&(1u8, tokens.0.as_str(), tokens.1.as_str())).map_err(text)?,
     ))
 }
 
@@ -225,8 +225,11 @@ fn deserialize_session_tokens(serialized: &[u8]) -> Result<SessionTokens, String
     if serialized.is_empty() || serialized.len() > 16 * 1024 {
         return Err("protected account session has an invalid size".to_string());
     }
-    let (access, refresh): (String, String) = serde_json::from_slice(serialized)
+    let (version, access, refresh): (u8, String, String) = serde_json::from_slice(serialized)
         .map_err(|_| "protected account session is malformed".to_string())?;
+    if version != 1 {
+        return Err("protected account session uses an unsupported version".to_string());
+    }
     if access.is_empty() || refresh.is_empty() {
         return Err("protected account session is incomplete".to_string());
     }
@@ -1199,8 +1202,15 @@ fn shared_account_session_tokens(
     initial: SessionTokens,
     store: &dyn KeyStore,
 ) -> Result<Arc<Mutex<SessionTokens>>, String> {
+    if identity.trim().is_empty()
+        || identity.len() > 512
+        || identity.chars().any(char::is_control)
+    {
+        return Err("invalid account/device session identity".to_string());
+    }
     let registry = ACCOUNT_SESSION_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
     let mut sessions = registry.lock().map_err(text)?;
+    sessions.retain(|_, session| session.strong_count() > 0);
     if let Some(shared) = sessions.get(identity).and_then(Weak::upgrade) {
         return Ok(shared);
     }
