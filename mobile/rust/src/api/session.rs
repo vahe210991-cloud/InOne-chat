@@ -75,6 +75,14 @@ struct CrossProcessLifecycleLock {
 
 impl CrossProcessLifecycleLock {
     fn acquire(directory: &str, identity: &str) -> Result<Self, String> {
+        Self::acquire_with_timeout(directory, identity, std::time::Duration::from_secs(5))
+    }
+
+    fn acquire_with_timeout(
+        directory: &str,
+        identity: &str,
+        timeout: std::time::Duration,
+    ) -> Result<Self, String> {
         let digest = format!("{:x}", Sha256::digest(identity.as_bytes()));
         let path = Path::new(directory).join(format!(".inone-session-{digest}.lock.sqlite"));
         match std::fs::symlink_metadata(&path) {
@@ -105,7 +113,7 @@ impl CrossProcessLifecycleLock {
         }
         let connection = Connection::open(&path)
             .map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
-        connection.busy_timeout(std::time::Duration::from_secs(5))
+        connection.busy_timeout(timeout)
             .map_err(|error| format!("configure MLS lifecycle lock timeout: {error}"))?;
         connection.execute_batch(
             "PRAGMA journal_mode = DELETE;
@@ -1380,6 +1388,38 @@ mod tests {
             cross_process_lock: Mutex::new(None),
         };
         (database, keys, session)
+    }
+
+    #[test]
+    fn cross_process_lifecycle_lock_excludes_competing_database_owners() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-cross-process-lock-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let directory = root.to_string_lossy().into_owned();
+        let first = CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        ).unwrap();
+        assert!(CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        ).is_err());
+        drop(first);
+        let second = CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        ).unwrap();
+        drop(second);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
