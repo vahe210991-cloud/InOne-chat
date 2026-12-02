@@ -237,6 +237,65 @@ impl MlsSession {
         })
     }
 
+    /// Reopens previously catalogued organization stores after process restart.
+    /// Every persisted hint is re-authorized against the server before a database is opened.
+    fn restore_catalogued_organization_clients(&self) -> Result<(), String> {
+        let directory = Path::new(&self.database_path).parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy().into_owned();
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let catalog_json = control.organization_room_catalog_json()?;
+        let catalog: Value = serde_json::from_str(&catalog_json)
+            .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
+        let rows = catalog.as_array()
+            .ok_or_else(|| "durable organization room catalog is not an array".to_string())?;
+        let mut rooms = Vec::with_capacity(rows.len());
+        for row in rows {
+            let room_id = row.get("roomId").and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| "durable organization room catalog has an invalid room ID".to_string())?;
+            let org_id = row.get("orgId").and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| "durable organization room catalog has an invalid organization ID".to_string())?;
+            let storage_id = row.get("storageId").and_then(Value::as_str)
+                .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                .ok_or_else(|| "durable organization room catalog has an invalid storage ID".to_string())?;
+            rooms.push((room_id.to_string(), org_id.to_string(), storage_id.to_string()));
+        }
+        for (room_id, expected_org, expected_storage) in rooms {
+            self.with_client(|personal| {
+                match personal.room_storage_scope(&room_id)? {
+                    RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                        let grant = personal.organization_storage_grant(&room_id)?;
+                        if grant.organization_id() != expected_org {
+                            return Err("organization room scope changed during startup recovery".to_string());
+                        }
+                        Ok(())
+                    }
+                    RoomStorageScope::Organization { .. } =>
+                        Err("server organization scope conflicts with durable room catalog".to_string()),
+                    RoomStorageScope::Personal =>
+                        Err("server now classifies a catalogued organization room as personal".to_string()),
+                }
+            })?;
+            self.with_room_client(&room_id, |_| Ok(()))?;
+            // with_room_client enforces immutable room-to-store bindings. Compare the
+            // catalog hint explicitly so a changed local ready-store identity fails closed.
+            let current = open_control_store(
+                self.user_id.clone(), self.device_id.clone(),
+                Path::new(&self.database_path).parent()
+                    .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                    .to_string_lossy().into_owned(),
+            )?;
+            let grant = self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
+            let (bound, _) = current.bind_ready_organization_storage(grant)?;
+            if bound.organization_id() != expected_org || bound.storage_id() != expected_storage {
+                return Err("durable organization room catalog no longer matches the ready server-authorized store".to_string());
+            }
+        }
+        Ok(())
+    }
+
     /// Routes a room operation to the personal client or its ready organization store.
     /// The lifecycle mutex serializes first-open and future close/purge transitions.
     fn with_room_client<T>(
@@ -516,6 +575,7 @@ impl MlsSession {
     // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn sync(&self) -> Result<Vec<IncomingMessage>, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self.organization_lifecycle.lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut items = self.with_client(|client| client.sync())?;
@@ -537,6 +597,7 @@ impl MlsSession {
     // The Dart adapter consumes pending_incoming_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn pending_incoming(&self) -> Result<Vec<IncomingMessage>, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self.organization_lifecycle.lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut items = self.with_client(|client| client.pending_incoming())?;
@@ -562,6 +623,7 @@ impl MlsSession {
 
     /// Returns room IDs persisted in the local SQLCipher-backed OpenMLS store.
     pub fn local_room_ids(&self) -> Result<Vec<String>, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self.organization_lifecycle.lock()
             .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
         let mut rooms = self.with_client(|client| Ok(client.local_room_ids()))?;
