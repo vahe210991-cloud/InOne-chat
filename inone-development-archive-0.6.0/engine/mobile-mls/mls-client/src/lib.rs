@@ -2237,7 +2237,7 @@ impl Client {
                     let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
                     let group_id_hex = group_id.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
                     ownership.push(json!({
-                        "table": name,
+                        "table": name.clone(),
                         "scope": if known_room { "room" } else { "unmapped_group" },
                         "roomId": if known_room { room_id } else { None::<String> },
                         "groupIdHex": if known_room { None::<String> } else { Some(group_id_hex) },
@@ -2256,7 +2256,7 @@ impl Client {
                         .map_err(|error| format!("read room ownership for {name}: {error}"))?;
                     let known_room = rooms.contains(&room_id);
                     ownership.push(json!({
-                        "table": name,
+                        "table": name.clone(),
                         "scope": if known_room { "room" } else { "unmapped_room" },
                         "roomId": room_id,
                         "rowCount": row_count
@@ -2268,7 +2268,7 @@ impl Client {
                 ).map_err(|error| format!("count unclassified MLS rows in {name}: {error}"))?;
                 if row_count > 0 {
                     ownership.push(json!({
-                        "table": name,
+                        "table": name.clone(),
                         "scope": "unclassified",
                         "rowCount": row_count
                     }));
