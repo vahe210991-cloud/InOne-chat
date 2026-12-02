@@ -26,6 +26,7 @@ pub struct MlsSession {
     client: Mutex<Option<Client>>,
     base_url: String,
     organization_lifecycle: Mutex<()>,
+    organization_discovery_lock: Mutex<()>,
     organization_clients: Mutex<HashMap<String, Client>>,
     database_path: String,
     user_id: String,
@@ -240,6 +241,8 @@ impl MlsSession {
     /// Reopens previously catalogued organization stores after process restart.
     /// Every persisted hint is re-authorized against the server before a database is opened.
     fn restore_catalogued_organization_clients(&self) -> Result<(), String> {
+        let _discovery = self.organization_discovery_lock.lock()
+            .map_err(|error| format!("organization discovery lock: {error}"))?;
         let directory = Path::new(&self.database_path).parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy().into_owned();
@@ -1055,6 +1058,7 @@ pub fn open_session(
             client: Mutex::new(Some(client)),
             base_url: base_url.clone(),
             organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
             organization_clients: Mutex::new(HashMap::new()),
             database_path,
             user_id: user_id.clone(),
@@ -1091,6 +1095,7 @@ pub fn resume_session(
             client: Mutex::new(Some(client)),
             base_url: base_url.clone(),
             organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
             organization_clients: Mutex::new(HashMap::new()),
             database_path,
             user_id: user_id.clone(),
@@ -1185,6 +1190,7 @@ mod tests {
             client: Mutex::new(None),
             base_url: "https://test.invalid".to_string(),
             organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
             organization_clients: Mutex::new(HashMap::new()),
             database_path: database.to_string_lossy().into_owned(),
             user_id: "@test:inone.test".to_string(),
