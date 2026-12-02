@@ -978,7 +978,7 @@ impl ControlStore {
             .map_err(|error| format!("begin organization storage purge barrier: {error}"))?;
         let storage_id: Option<String> = transaction
             .query_row(
-                "SELECT storage_id FROM organization_database_catalog WHERE org_id = ?1 AND state IN ('ready', 'purging')",
+                "SELECT storage_id FROM organization_database_catalog WHERE org_id = ?1 AND state IN ('provisioning', 'ready', 'purging')",
                 [&org_id],
                 |row| row.get(0),
             )
