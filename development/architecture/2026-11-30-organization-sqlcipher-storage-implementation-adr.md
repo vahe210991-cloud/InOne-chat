@@ -327,3 +327,38 @@ Several tables are directly room-scoped; OpenMLS provider records and some metad
 - Standalone local MLS purge now requires the canonical app-private database directory to exist and acquires the same account/device SQLite lifecycle lock before touching database files or protected keys.
 - If the directory is missing, cleanup stops without deleting the protected key. A missing lock directory cannot prove that another process does not still hold an open database handle, so key deletion is deferred rather than bypassing cross-process exclusion.
 - This is an intentional safety-over-cleanup choice. Recovery must restore the app-private directory and retry the locked cleanup path. No physical-device acceptance is added to development scope.
+
+## Stage 2 execution: MLS provider partition boundary (2026-12-02)
+
+**Status: implementation design confirmed; transfer implementation remains BLOCKED.**
+
+The canonical Engine B provider schema was inspected at the pinned OpenMLS 0.9.2 source:
+
+| Provider table | Ownership evidence | Partition rule |
+|---|---|---|
+| `openmls_group_data` | `group_id` | Per-room group state; route by verified room-to-organization catalog |
+| `openmls_epoch_keys_pairs` | `group_id, epoch_id, leaf_index` | Per-room group state; route by verified room-to-organization catalog |
+| `openmls_own_leaf_nodes` | `group_id` | Per-room group state; route by verified room-to-organization catalog |
+| `openmls_proposals` | `group_id` | Per-room group state; route by verified room-to-organization catalog |
+| `openmls_signature_keys` | `public_key` | Device/account identity; retain in account-level provider, not copied per organization |
+| `openmls_encryption_keys` | `public_key` | Device/key-package lifecycle; retain in account-level provider unless a typed ownership proof says otherwise |
+| `openmls_key_packages` | `key_package_ref` | Device/account-level inventory; do not duplicate into organization stores |
+| `openmls_psks` | `psk_id` | No organization ownership key in schema; block partition until each record is explicitly classified |
+
+The current `migration_ownership_inventory_json` is deliberately metadata-only and always returns `safeToPartition: false`. It is not an export format and must not be promoted into one.
+
+### Required implementation shape
+
+1. Keep one account-level OpenMLS provider for device identity, signing keys, key-package inventory and serialized account session refresh.
+2. Add an organization-aware provider router. Every group-scoped StorageProvider operation must resolve the GroupId through a server-verified, non-revoked room-to-organization mapping. Missing, duplicate, stale or ambiguous mappings fail closed.
+3. Keep OpenMLS provider operations typed. Add explicit typed enumeration/import/export methods in the vendored provider for group-scoped records; do not copy SQLite rows or serialized blobs with generic SQL.
+4. Route the client-owned tables (`client_rooms`, inbox, outbox, membership journals, attachment metadata and related room tables) through the same verified organization scope.
+5. Transfer each group through a journaled typed provider transfer. Verify destination `MlsGroup::load`, exact GroupId, epoch, full member/device credential set, group state, epoch secrets, queued proposals, pending commits, inbox/outbox references and attachment metadata before changing the active route.
+6. Keep the source database and key read-only and intact until every group and client-owned record has a verified destination. A crash or failed verification resumes from the journal; it never selects a partial destination.
+7. Only after all destinations pass verification may the control catalog atomically switch the room routing generation. Purge and server ACK remain blocked until the organization-scoped executor independently verifies all artifacts and key deletion.
+
+### Current next coding slice
+
+Implement the typed group-scoped provider router and its storage-contract tests first. Do not implement a SQL-level copy shortcut. Then add a two-database fixture with two organizations and prove cross-scope reads/writes, group reload, epoch continuity and key isolation before wiring migration cutover.
+
+This stage does not close any P0. The existing tombstone/ACK fail-closed barrier remains mandatory.
