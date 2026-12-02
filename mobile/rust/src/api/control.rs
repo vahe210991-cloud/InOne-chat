@@ -12,7 +12,7 @@ use mls_client::{BoundOrganizationStorageGrant, OrganizationStorageGrant};
 
 use crate::secure_store::PlatformKeyStore;
 
-const CONTROL_SCHEMA_VERSION: &str = "3";
+const CONTROL_SCHEMA_VERSION: &str = "4";
 const MAX_PENDING_PAYLOAD_BYTES: usize = 1_048_576;
 const MAX_PENDING_OPERATIONS: usize = 256;
 const MAX_ROOMS_PER_OPERATION: usize = 10_000;
@@ -169,7 +169,14 @@ fn open_control_database(
              );
              CREATE INDEX organization_room_catalog_storage
                ON organization_room_catalog(storage_id, room_id);
-             INSERT INTO control_meta(key, value) VALUES ('schema_version', '3');",
+             CREATE TABLE organization_room_discovery (
+               room_id TEXT PRIMARY KEY,
+               org_id TEXT NOT NULL,
+               discovered_at INTEGER NOT NULL
+             );
+             CREATE INDEX organization_room_discovery_org
+               ON organization_room_discovery(org_id, discovered_at);
+             INSERT INTO control_meta(key, value) VALUES ('schema_version', '4');",
         ).map_err(|error| format!("initialize account control schema: {error}"))?;
     } else {
         let required_tables: i64 = connection.query_row(
@@ -228,18 +235,35 @@ fn open_control_database(
                  UPDATE control_meta SET value = '3' WHERE key = 'schema_version';"
             ).map_err(|error| format!("migrate account control schema to v3: {error}"))?;
             transaction.commit().map_err(|error| format!("commit account control schema migration to v3: {error}"))?;
+        }
+        let current_version: String = connection.query_row(
+            "SELECT value FROM control_meta WHERE key = 'schema_version'", [], |row| row.get(0)
+        ).map_err(|error| format!("read account control schema version: {error}"))?;
+        if current_version == "3" {
+            let transaction = connection.unchecked_transaction()
+                .map_err(|error| format!("begin account control schema migration to v4: {error}"))?;
+            transaction.execute_batch(
+                "CREATE TABLE organization_room_discovery (
+                   room_id TEXT PRIMARY KEY,
+                   org_id TEXT NOT NULL,
+                   discovered_at INTEGER NOT NULL
+                 );
+                 CREATE INDEX organization_room_discovery_org ON organization_room_discovery(org_id, discovered_at);
+                 UPDATE control_meta SET value = '4' WHERE key = 'schema_version';"
+            ).map_err(|error| format!("migrate account control schema to v4: {error}"))?;
+            transaction.commit().map_err(|error| format!("commit account control schema migration to v4: {error}"))?;
         } else if current_version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
         let organization_tables: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
-                 AND name IN ('organization_database_catalog', 'organization_migration_journal', 'organization_room_catalog')",
+                 AND name IN ('organization_database_catalog', 'organization_migration_journal', 'organization_room_catalog', 'organization_room_discovery')",
                 [],
                 |row| row.get(0),
             )
             .map_err(|error| format!("verify organization storage catalog tables: {error}"))?;
-        if organization_tables != 3 {
+        if organization_tables != 4 {
             return Err("organization storage catalog is incomplete".to_string());
         }
         connection
@@ -724,6 +748,73 @@ impl ControlStore {
             .optional()
             .map_err(|error| format!("read ready organization storage: {error}"))?
             .ok_or_else(|| "organization database is not provisioned and ready".to_string())
+    }
+
+    /// Records organization rooms returned by the authenticated server room directory.
+    /// Discovery rows are hints only and never authorize opening a local database.
+    #[frb(ignore)]
+    pub fn record_organization_room_discovery_json(&self, inventory_json: String) -> Result<(), String> {
+        if inventory_json.len() > 2_097_152 {
+            return Err("organization room inventory exceeds the size limit".to_string());
+        }
+        let value: Value = serde_json::from_str(&inventory_json)
+            .map_err(|_| "organization room inventory is invalid JSON".to_string())?;
+        let rooms = value.as_array()
+            .ok_or_else(|| "organization room inventory must be an array".to_string())?;
+        if rooms.len() > 10_000 { return Err("organization room inventory is too large".to_string()); }
+        let mut parsed = Vec::with_capacity(rooms.len());
+        let mut seen = HashSet::new();
+        for room in rooms {
+            let room_id = room.get("roomId").and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
+                .ok_or_else(|| "organization room inventory contains an invalid room ID".to_string())?;
+            let org_id = room.get("orgId").and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty() && value.len() <= 256 && !value.chars().any(char::is_control))
+                .ok_or_else(|| "organization room inventory contains an invalid organization ID".to_string())?;
+            if !seen.insert(room_id.to_string()) {
+                return Err("organization room inventory contains duplicate room IDs".to_string());
+            }
+            parsed.push((room_id.to_string(), org_id.to_string()));
+        }
+        let mut database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin organization room discovery update: {error}"))?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+        for (room_id, org_id) in parsed {
+            let existing: Option<String> = transaction.query_row(
+                "SELECT org_id FROM organization_room_catalog WHERE room_id = ?1",
+                [&room_id], |row| row.get(0)
+            ).optional().map_err(|error| format!("check ready room binding during discovery: {error}"))?;
+            if let Some(bound_org) = existing {
+                if bound_org != org_id {
+                    return Err("server room inventory conflicts with an existing local room binding".to_string());
+                }
+            }
+            transaction.execute(
+                "INSERT INTO organization_room_discovery(room_id, org_id, discovered_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(room_id) DO UPDATE SET org_id = excluded.org_id, discovered_at = excluded.discovered_at",
+                params![room_id, org_id, now]
+            ).map_err(|error| format!("persist discovered organization room: {error}"))?;
+        }
+        transaction.commit().map_err(|error| format!("commit organization room discovery: {error}"))?;
+        Ok(())
+    }
+
+    #[frb(ignore)]
+    pub fn organization_room_discovery_json(&self) -> Result<String, String> {
+        let database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
+        let mut statement = database.prepare(
+            "SELECT room_id, org_id, discovered_at FROM organization_room_discovery ORDER BY org_id, room_id"
+        ).map_err(|error| format!("prepare organization room discovery read: {error}"))?;
+        let rows = statement.query_map([], |row| Ok(json!({
+            "roomId": row.get::<_, String>(0)?, "orgId": row.get::<_, String>(1)?,
+            "discoveredAt": row.get::<_, i64>(2)?
+        }))).map_err(|error| format!("query organization room discovery: {error}"))?;
+        let mut result = Vec::new();
+        for row in rows { result.push(row.map_err(|error| format!("decode discovered room: {error}"))?); }
+        serde_json::to_string(&result).map_err(|error| format!("serialize organization room discovery: {error}"))
     }
 
     /// Persist a room mapping only after server-authenticated scope and ready catalog binding.
