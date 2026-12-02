@@ -10,7 +10,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
-use mls_client::{connect_with_session, resume_with_session, Client, Incoming, KeyStore};
+use mls_client::{connect_with_session, resume_with_session, Client, Incoming, KeyStore, RoomStorageScope};
 use serde_json::Value;
 
 use super::control::open_control_store;
@@ -258,6 +258,15 @@ impl MlsSession {
                 Err("panic inside MLS client operation; the client was invalidated".to_string())
             }
         }
+    }
+
+    /// Internal routing primitive: only the authenticated server may assign a room's storage scope.
+    #[frb(ignore)]
+    pub fn server_verified_room_storage_scope(
+        &self,
+        room_id: String,
+    ) -> Result<RoomStorageScope, String> {
+        self.with_client(|client| client.room_storage_scope(&room_id))
     }
 
     /// Current short-lived access token only. Refresh token stays in Rust.
