@@ -246,8 +246,8 @@ impl MlsSession {
         let directory = Path::new(&self.database_path).parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy().into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
         let inventory_json = self.with_client(|personal| personal.organization_room_inventory_json())?;
+        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
         control.record_organization_room_discovery_json(inventory_json)?;
         let discovery_json = control.organization_room_discovery_json()?;
         drop(control);
