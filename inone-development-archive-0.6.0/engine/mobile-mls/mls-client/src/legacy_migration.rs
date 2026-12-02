@@ -75,7 +75,9 @@ pub(crate) fn migrate_legacy_group(
     }
     verify_sqlcipher(source_connection, "source")?;
     verify_sqlcipher(destination_connection, "destination")?;
-    if canonical_database_path(source_connection)? == canonical_database_path(destination_connection)? {
+    if canonical_database_path(source_connection)?
+        == canonical_database_path(destination_connection)?
+    {
         return Err("legacy MLS migration source and destination must be different databases".to_string());
     }
 
@@ -145,7 +147,6 @@ pub(crate) fn migrate_legacy_group(
         member_signature_keys: actual_members,
     })
 }
-
 
 #[cfg(test)]
 mod tests {
