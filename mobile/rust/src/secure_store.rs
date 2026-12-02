@@ -454,6 +454,14 @@ impl KeyStore for PlatformKeyStore {
     ) -> Result<(), String> {
         PlatformKeyStore::delete_organization_database_key(self, storage_id, database_path)
     }
+
+    fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        PlatformKeyStore::load_device_signing_identity(self, identity)
+    }
+
+    fn save_device_signing_identity(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+        PlatformKeyStore::save_device_signing_identity(self, identity, serialized)
+    }
 }
 
 fn initialize_native_store() -> Result<(), String> {
