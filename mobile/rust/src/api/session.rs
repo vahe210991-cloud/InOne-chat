@@ -244,6 +244,8 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy().into_owned();
         let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let inventory_json = self.with_client(|personal| personal.organization_room_inventory_json())?;
+        control.record_organization_room_discovery_json(inventory_json)?;
         let catalog_json = control.organization_room_catalog_json()?;
         let catalog: Value = serde_json::from_str(&catalog_json)
             .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
