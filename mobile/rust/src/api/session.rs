@@ -316,6 +316,9 @@ impl MlsSession {
         let grant = self.with_client(|personal| {
             match personal.room_storage_scope(room_id)? {
                 RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    if personal.has_local_room_state(room_id)? {
+                        return Err("legacy MLS room state is still present in the personal database; organization provisioning is blocked until verified migration".to_string());
+                    }
                     let grant = personal.organization_storage_grant(room_id)?;
                     if grant.organization_id() != expected_org {
                         return Err("organization room scope changed during provisioning grant resolution".to_string());
@@ -496,6 +499,9 @@ impl MlsSession {
             match personal.room_storage_scope(room_id)? {
                 RoomStorageScope::Personal => Ok(None),
                 RoomStorageScope::Organization { org_id } => {
+                    if personal.has_local_room_state(room_id)? {
+                        return Err("legacy MLS room state remains in the personal database; organization routing is blocked until verified migration".to_string());
+                    }
                     let grant = personal.organization_storage_grant(room_id)?;
                     if grant.organization_id() != org_id {
                         return Err("organization room scope changed during grant resolution".to_string());
