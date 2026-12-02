@@ -1333,7 +1333,6 @@ pub fn purge_local_session(
 ) -> Result<(), String> {
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
-        let _reservation = reserve_identity(&identity)?;
         let database_directory = purge_database_directory(&database_directory)?;
         let _cross_process_lock = if Path::new(&database_directory).is_dir() {
             Some(CrossProcessLifecycleLock::acquire(
@@ -1343,6 +1342,7 @@ pub fn purge_local_session(
         } else {
             None
         };
+        let _reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let platform_keys = PlatformKeyStore::new();
         let keys: Result<&dyn KeyStore, String> = match &platform_keys {
