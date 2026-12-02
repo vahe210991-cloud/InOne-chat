@@ -486,9 +486,27 @@ impl MlsSession {
     }
 
     pub fn download_attachment(&self, file_id: String) -> Result<Vec<u8>, String> {
-        let plaintext =
-            Zeroizing::new(self.with_client(|client| client.download_attachment(&file_id))?);
-        Ok(plaintext.to_vec())
+        let _lifecycle = self.organization_lifecycle.lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let personal = self.with_client(|client| {
+            match client.attachment_room_id(&file_id)? {
+                Some(_) => Ok(Some(client.download_attachment(&file_id)?)),
+                None => Ok(None),
+            }
+        })?;
+        if let Some(plaintext) = personal {
+            return Ok(Zeroizing::new(plaintext).to_vec());
+        }
+
+        let mut clients = self.organization_clients.lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            if client.attachment_room_id(&file_id)?.is_some() {
+                let plaintext = Zeroizing::new(client.download_attachment(&file_id)?);
+                return Ok(plaintext.to_vec());
+            }
+        }
+        Err("attachment manifest is not available in any authorized local MLS store".to_string())
     }
 
     pub fn enqueue_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
