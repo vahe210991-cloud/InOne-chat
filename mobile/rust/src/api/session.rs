@@ -693,15 +693,11 @@ impl MlsSession {
         self.with_client(|client| client.ensure_key_packages(target))
     }
 
+    /// Creates a personal room. The canonical endpoint omits orgId and the server
+    /// assigns org-default; organization room creation must use an explicit server
+    /// organization creation flow and may not be inferred from a caller-supplied ID.
     pub fn create_room(&self, room_id: String) -> Result<(), String> {
-        // Resolve ownership from the authenticated server before touching MLS state.
-        // A newly-created organization room must be provisioned into its own SQLCipher
-        // store; never fall back to the personal database when its catalog is absent.
-        let scope = self.with_client(|client| client.room_storage_scope(&room_id))?;
-        if let RoomStorageScope::Organization { org_id } = scope {
-            self.provision_discovered_organization_storage(&room_id, &org_id)?;
-        }
-        self.with_room_client(&room_id, |client| client.create_room(&room_id))
+        self.with_client(|client| client.create_room(&room_id))
     }
 
     pub fn invite(&self, room_id: String, user_id: String) -> Result<(), String> {
