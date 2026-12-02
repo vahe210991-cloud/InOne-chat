@@ -1014,7 +1014,9 @@ impl MlsSession {
             let operation = operations
                 .iter()
                 .find(|operation| {
-                    operation.get("operationId").and_then(Value::as_str)
+                    operation
+                        .get("operationId")
+                        .and_then(Value::as_str)
                         == Some(operation_id.as_str())
                 })
                 .ok_or_else(|| {
@@ -1035,7 +1037,9 @@ impl MlsSession {
                 .get("roomIds")
                 .and_then(Value::as_array)
                 .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
-            if operation.get("state").and_then(Value::as_str)
+            if operation
+                .get("state")
+                .and_then(Value::as_str)
                 != Some("awaiting_device_purge")
             {
                 return Err("local organization purge is not awaiting device cleanup".to_string());
@@ -1070,10 +1074,8 @@ impl MlsSession {
             })?;
 
             if let Some(storage_id) = storage_id.as_deref() {
-                let database_path = control.organization_purge_database_path(
-                    org_id.clone(),
-                    storage_id.to_string(),
-                )?;
+                let database_path = control
+                    .organization_purge_database_path(org_id.clone(), storage_id.to_string())?;
                 remove_database_files(&database_path)?;
                 if database_artifacts_exist(&database_path) {
                     return Err(
@@ -1084,7 +1086,8 @@ impl MlsSession {
 
                 let key_alias = format!("org-db-v1-{storage_id}");
                 if self.keys.has_database_key(&key_alias)? {
-                    self.keys.delete_organization_database_key(storage_id, &database_path)?;
+                    self.keys
+                        .delete_organization_database_key(storage_id, &database_path)?;
                 }
                 if self.keys.has_database_key(&key_alias)? {
                     return Err(
