@@ -35,7 +35,7 @@ The current Engine B client uses one account/device SQLCipher database for all M
 3. Purging A deletes A's database, sidecars and key but preserves personal and B data byte-for-byte.
 4. Crash injection after each migration step resumes without data loss or mixed-scope access.
 5. Revoked-device, key-store failure, filesystem failure and offline retry cases remain fail-closed.
-6. Android Keystore and iOS Keychain physical-device acceptance is recorded separately from CI.
+6. Fault-injection coverage for missing keys, key-store errors, corruption, disk-full, process death, offline retry and concurrent operations.
 
 ## Current limitation
 
@@ -64,7 +64,7 @@ This is still an interim containment measure. It does not implement per-organiza
 5. Implement a crash-resumable migration journal with source retention until destination integrity, membership, epoch, inbox/outbox and attachment metadata are verified.
 6. Implement a purge executor that closes the selected organization client, establishes a durable purge barrier, removes only that organization's DB/WAL/SHM/journal, scoped attachments/caches and key, verifies absence, then allows authenticated server ACK.
 7. Prove that personal and other-organization data remain unchanged across purge and interrupted migration.
-8. Run Android Keystore and iOS Keychain acceptance on supported physical devices, plus fault-injection coverage for missing keys, key-store errors, corruption, disk-full, process death, offline retry and concurrent operations.
+8. Run fault-injection coverage for missing keys, key-store errors, corruption, disk-full, process death, offline retry and concurrent operations.
 
 No ACK guard may be relaxed until item 6 is implemented and independently verified. CI success alone is not evidence of physical-device key lifecycle correctness.
 
@@ -87,3 +87,8 @@ These changes reduce unsafe reopening, key replacement and metadata exposure. Th
 - Updated the engine lockfile to websocket-driver 0.8.2 and websocket-extensions 0.3.0, with explicit npm overrides. This resolves the production dependency audit finding for the vulnerable pre-0.8.0 websocket-driver line.
 
 The operation-level local barrier is containment only. Server-verified typed organization scope, per-organization SQLCipher routing, crash-safe migration and verified physical purge remain release blockers. The device ACK guard remains mandatory.
+
+
+## Post-release physical acceptance (owner decision 2026-12-02)
+
+Manual verification on supported physical Android and iOS devices, including Android Keystore and iOS Keychain lifecycle checks, is a separate acceptance stage **after release**. It is explicitly excluded from this development stage and must not block implementation, code review, automated validation, PR readiness, or the release-candidate development gate. Keep the post-release acceptance task visible for the separate device-acceptance phase.
