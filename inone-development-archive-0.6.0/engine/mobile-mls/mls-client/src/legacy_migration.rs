@@ -1,0 +1,114 @@
+//! Typed OpenMLS 0.8.1 -> 0.9.2 group migration bridge.
+//!
+//! The source provider is read-only here: migrations are never run against the
+//! legacy database. Secret-bearing bridge bytes are zeroized on drop.
+
+use openmls::prelude::{GroupId, MlsGroup};
+use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
+use openmls_0_8_1::prelude::{GroupId as LegacyGroupId, MlsGroup as LegacyMlsGroup};
+use openmls_sqlite_storage::{Connection, JsonCodec, SqliteStorageProvider};
+use openmls_sqlite_storage_0_8_1::{
+    Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
+};
+use serde::Serialize;
+use zeroize::Zeroizing;
+
+#[derive(Default)]
+struct LegacyJsonCodec;
+
+impl LegacyCodec for LegacyJsonCodec {
+    type Error = serde_json::Error;
+
+    fn to_vec<T: Serialize>(value: &T) -> Result<Vec<u8>, Self::Error> {
+        serde_json::to_vec(value)
+    }
+
+    fn from_slice<T: serde::de::DeserializeOwned>(slice: &[u8]) -> Result<T, Self::Error> {
+        serde_json::from_slice(slice)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GroupMigrationReceipt {
+    pub group_id: Vec<u8>,
+    pub epoch: u64,
+    pub member_signature_keys: Vec<Vec<u8>>,
+}
+
+/// Exports one legacy group using its original OpenMLS 0.8.1 storage traits,
+/// imports it with OpenMLS 0.9.2, and verifies GroupId, epoch and membership.
+///
+/// The caller must hold the account/device lifecycle lock, provide independently
+/// keyed SQLCipher connections, and keep the source authoritative until the
+/// application-level journal commits the route switch.
+pub(crate) fn migrate_legacy_group(
+    source_connection: &Connection,
+    destination_connection: &Connection,
+    room_id: &[u8],
+) -> Result<GroupMigrationReceipt, String> {
+    if room_id.is_empty() {
+        return Err("legacy MLS migration requires a non-empty room ID".to_string());
+    }
+
+    let source_storage =
+        LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(source_connection);
+    let legacy_group_id = LegacyGroupId::from_slice(room_id);
+    let legacy_group = LegacyMlsGroup::load(&source_storage, &legacy_group_id)
+        .map_err(|error| format!("load legacy OpenMLS 0.8.1 group: {error}"))?
+        .ok_or_else(|| "legacy OpenMLS group is missing".to_string())?;
+    let expected_epoch = legacy_group.epoch().as_u64();
+    let mut expected_members: Vec<Vec<u8>> = legacy_group
+        .members()
+        .iter()
+        .map(|member| member.signature_key.clone())
+        .collect();
+    expected_members.sort();
+
+    let legacy_bundle = LegacyMlsGroup::export_for_migration(&source_storage, &legacy_group_id)
+        .map_err(|error| format!("export legacy OpenMLS group: {error}"))?
+        .ok_or_else(|| "legacy OpenMLS migration export returned no group".to_string())?;
+    let bridge = Zeroizing::new(
+        serde_json::to_vec(&legacy_bundle)
+            .map_err(|error| format!("serialize legacy OpenMLS migration bundle: {error}"))?,
+    );
+    drop(legacy_bundle);
+    drop(legacy_group);
+
+    let current_bundle: CurrentGroupMigrationBundle = serde_json::from_slice(bridge.as_slice())
+        .map_err(|error| format!("deserialize current OpenMLS migration bundle: {error}"))?;
+    let destination_storage =
+        SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
+    current_bundle
+        .store(&destination_storage)
+        .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
+    drop(current_bundle);
+
+    let current_group_id = GroupId::from_slice(room_id);
+    let migrated_group = MlsGroup::load(&destination_storage, &current_group_id)
+        .map_err(|error| format!("reload migrated OpenMLS 0.9.2 group: {error}"))?
+        .ok_or_else(|| "migrated OpenMLS group cannot be loaded".to_string())?;
+    let actual_group_id = migrated_group.group_id().as_slice().to_vec();
+    let actual_epoch = migrated_group.epoch().as_u64();
+    let mut actual_members: Vec<Vec<u8>> = migrated_group
+        .members()
+        .iter()
+        .map(|member| member.signature_key.clone())
+        .collect();
+    actual_members.sort();
+
+    if actual_group_id != room_id {
+        return Err("migrated OpenMLS GroupId does not match source".to_string());
+    }
+    if actual_epoch != expected_epoch {
+        return Err("migrated OpenMLS epoch does not match source".to_string());
+    }
+    if actual_members != expected_members {
+        return Err("migrated OpenMLS membership does not match source".to_string());
+    }
+
+    Ok(GroupMigrationReceipt {
+        group_id: actual_group_id,
+        epoch: actual_epoch,
+        member_signature_keys: actual_members,
+    })
+}

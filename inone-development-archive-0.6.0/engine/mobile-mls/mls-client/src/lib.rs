@@ -20,6 +20,8 @@ use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 use url::Url;
 
+mod legacy_migration;
+
 pub mod attachment_crypto;
 pub mod remote_config;
 
