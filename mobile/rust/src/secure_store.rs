@@ -167,9 +167,9 @@ impl PlatformKeyStore {
             Err(KeyringError::NoEntry) => match legacy.get_secret() {
                 Ok(mut legacy_secret) => {
                     let value = decode_control_storage_id(&mut legacy_secret)?;
-                    entry
-                        .set_secret(value.as_bytes())
-                        .map_err(|error| format!("migrate opaque control storage identity: {error}"))?;
+                    entry.set_secret(value.as_bytes()).map_err(|error| {
+                        format!("migrate opaque control storage identity: {error}")
+                    })?;
                     legacy
                         .delete_credential()
                         .map_err(|error| format!("remove legacy raw control key alias: {error}"))?;
