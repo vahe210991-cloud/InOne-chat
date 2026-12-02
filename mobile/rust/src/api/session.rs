@@ -969,10 +969,157 @@ impl MlsSession {
         if operation_ids.is_empty() {
             return Ok(Vec::new());
         }
-        Err(
-            "organization purge ACK is blocked: organization-scoped SQLCipher storage and verified physical purge are not implemented"
-                .to_string(),
-        )
+        let mut requested = HashSet::new();
+        for operation_id in &operation_ids {
+            if !(16..=128).contains(&operation_id.len())
+                || !operation_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            {
+                return Err("invalid organization purge operation ID".to_string());
+            }
+            if !requested.insert(operation_id.clone()) {
+                return Err("duplicate organization purge operation ID".to_string());
+            }
+        }
+
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory,
+        )?;
+        let pending_json = control.pending_organization_purges_json()?;
+        let pending: Value = serde_json::from_str(&pending_json)
+            .map_err(|error| format!("decode durable organization purge queue: {error}"))?;
+        let operations = pending
+            .as_array()
+            .ok_or_else(|| "durable organization purge queue is not an array".to_string())?;
+
+        let mut completed = Vec::with_capacity(operation_ids.len());
+        for operation_id in operation_ids {
+            let operation = operations
+                .iter()
+                .find(|operation| {
+                    operation.get("operationId").and_then(Value::as_str)
+                        == Some(operation_id.as_str())
+                })
+                .ok_or_else(|| {
+                    "requested organization purge is not present in the durable local queue"
+                        .to_string()
+                })?;
+            let org_id = operation
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 256
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| "local organization purge has an invalid org ID".to_string())?
+                .to_string();
+            let room_ids = operation
+                .get("roomIds")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+            if operation.get("state").and_then(Value::as_str)
+                != Some("awaiting_device_purge")
+            {
+                return Err("local organization purge is not awaiting device cleanup".to_string());
+            }
+            let mut unique_rooms = HashSet::new();
+            let mut validated_rooms = Vec::with_capacity(room_ids.len());
+            for room in room_ids {
+                let room_id = room
+                    .as_str()
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 255
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| "local organization purge has an invalid room ID".to_string())?
+                    .to_string();
+                if !unique_rooms.insert(room_id.clone()) {
+                    return Err("local organization purge contains duplicate room IDs".to_string());
+                }
+                validated_rooms.push(room_id);
+            }
+
+            // Persist the catalog purge state before deleting any local data.
+            // The state and tombstone survive a crash and are reused on retry.
+            let storage_id = control.mark_organization_storage_purging(org_id.clone())?;
+
+            self.with_client_unchecked(|client| {
+                for room_id in &validated_rooms {
+                    client.purge_room_state(room_id)?;
+                }
+                Ok(())
+            })?;
+
+            if let Some(storage_id) = storage_id.as_deref() {
+                let database_path = control.organization_purge_database_path(
+                    org_id.clone(),
+                    storage_id.to_string(),
+                )?;
+                remove_database_files(&database_path)?;
+                if database_artifacts_exist(&database_path) {
+                    return Err(
+                        "organization SQLCipher database or sidecars remain after purge"
+                            .to_string(),
+                    );
+                }
+
+                let key_alias = format!("org-db-v1-{storage_id}");
+                if self.keys.has_database_key(&key_alias)? {
+                    self.keys.delete_organization_database_key(storage_id, &database_path)?;
+                }
+                if self.keys.has_database_key(&key_alias)? {
+                    return Err(
+                        "organization SQLCipher protected key remains after purge".to_string(),
+                    );
+                }
+            }
+
+            // The personal database must no longer contain any room-owned rows.
+            self.with_client_unchecked(|client| {
+                for room_id in &validated_rooms {
+                    if client.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy organization room state remains after purge; refusing ACK"
+                                .to_string(),
+                        );
+                    }
+                }
+                Ok(())
+            })?;
+
+            // Server ACK follows verified deletion only. A retry after a lost
+            // response is safe because the server endpoint treats duplicate ACKs idempotently.
+            self.with_client_unchecked(|client| {
+                client.acknowledge_organization_purge(&operation_id)
+            })?;
+
+            control.complete_organization_purge_after_ack(
+                org_id,
+                storage_id,
+                operation_id.clone(),
+            )?;
+            completed.push(operation_id);
+        }
+        Ok(completed)
     }
 
     /// Internal room erasure is orchestrated by the durable purge executor.
