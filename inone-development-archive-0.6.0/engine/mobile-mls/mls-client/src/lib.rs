@@ -3200,6 +3200,18 @@ impl Client {
             "/rooms",
             Some(json!({ "roomId": room_id, "members": [self.user_id] })),
         )?;
+        // This API intentionally creates personal rooms only. Verify the server's
+        // persisted ownership before writing any local MLS state; an unexpected
+        // organization assignment must never land in the personal SQLCipher store.
+        match self.room_storage_scope(room_id)? {
+            RoomStorageScope::Personal => {}
+            RoomStorageScope::Organization { .. } => {
+                return Err(
+                    "personal MLS room creation received an organization storage scope; refusing to write group state"
+                        .to_string(),
+                );
+            }
+        }
         let config = MlsGroupCreateConfig::builder()
             .ciphersuite(CIPHERSUITE)
             .use_ratchet_tree_extension(true)
