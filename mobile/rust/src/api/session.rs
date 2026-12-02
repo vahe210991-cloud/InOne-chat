@@ -226,8 +226,13 @@ impl MlsSession {
         &self,
         operation: impl FnOnce(&mut Client) -> Result<T, String>,
     ) -> Result<T, String> {
-        self.ensure_no_pending_organization_purge()?;
-        self.with_client_unchecked(operation)
+        // Check after acquiring the client mutex. The purge synchronization
+        // path holds the same mutex until its durable tombstones are committed,
+        // preventing an operation from passing a stale pre-lock barrier check.
+        self.with_client_unchecked(|client| {
+            self.ensure_no_pending_organization_purge()?;
+            operation(client)
+        })
     }
 
     // Only the authenticated purge synchronization path may bypass the local
