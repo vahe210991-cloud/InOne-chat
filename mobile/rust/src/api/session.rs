@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -10,6 +11,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
+use rusqlite::Connection;
 use mls_client::{
     connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated, Client, Incoming, KeyStore,
     RoomStorageScope,
@@ -35,6 +37,8 @@ pub struct MlsSession {
     keys: Arc<dyn KeyStore>,
     // Declared after `client`: SQLite/OpenMLS drops before this reservation releases.
     identity_reservation: Mutex<Option<IdentityReservation>>,
+    // Held for the complete live-session lifetime; SQLite releases it on crash.
+    cross_process_lock: Mutex<Option<CrossProcessLifecycleLock>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -60,6 +64,59 @@ pub enum IncomingMessage {
         event_id: String,
         mine: bool,
     },
+}
+
+/// Cross-process account/device exclusion backed by SQLite's OS-managed
+/// database locking. BEGIN IMMEDIATE is held for the live session lifetime;
+/// process termination releases it without a stale lease or timeout race.
+struct CrossProcessLifecycleLock {
+    _connection: Connection,
+}
+
+impl CrossProcessLifecycleLock {
+    fn acquire(directory: &str, identity: &str) -> Result<Self, String> {
+        let digest = format!("{:x}", Sha256::digest(identity.as_bytes()));
+        let path = Path::new(directory).join(format!(".inone-session-{digest}.lock.sqlite"));
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+                return Err("MLS lifecycle lock path is not a regular file".to_string());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut options = OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                match options.open(&path) {
+                    Ok(file) => drop(file),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(format!("create MLS lifecycle lock file: {error}")),
+                }
+            }
+            Err(error) => return Err(format!("inspect MLS lifecycle lock file: {error}")),
+        }
+        let metadata = std::fs::symlink_metadata(&path)
+            .map_err(|error| format!("verify MLS lifecycle lock file: {error}"))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err("MLS lifecycle lock path is not a regular file".to_string());
+        }
+        let connection = Connection::open(&path)
+            .map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
+        connection.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|error| format!("configure MLS lifecycle lock timeout: {error}"))?;
+        connection.execute_batch(
+            "PRAGMA journal_mode = DELETE;
+             PRAGMA synchronous = FULL;
+             CREATE TABLE IF NOT EXISTS lifecycle_lock_meta (
+               singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
+             );
+             BEGIN IMMEDIATE;"
+        ).map_err(|error| format!("acquire cross-process MLS lifecycle lock: {error}"))?;
+        Ok(Self { _connection: connection })
+    }
 }
 
 static ACTIVE_IDENTITIES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
@@ -979,6 +1036,8 @@ impl MlsSession {
         );
         // Release only after the client handle and local cleanup attempt are complete.
         reservation.take();
+        self.cross_process_lock.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()).take();
         let mut errors = Vec::new();
         if let Err(error) = cleanup_result {
             errors.push(error);
@@ -1027,6 +1086,8 @@ impl MlsSession {
             }
         };
         reservation.take();
+        self.cross_process_lock.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()).take();
         result
     }
 }
@@ -1114,8 +1175,9 @@ pub fn open_session(
         let access_token = Zeroizing::new(access_token);
         let refresh_token = Zeroizing::new(refresh_token);
         let identity = validated_identity(&user_id, &device_id)?;
-        let reservation = reserve_identity(&identity)?;
         let database_directory = normalized_database_directory(&database_directory, true)?;
+        let cross_process_lock = CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
         let has_existing_key = keys.has_database_key(&identity)?;
@@ -1161,6 +1223,7 @@ pub fn open_session(
             identity_scope: identity,
             keys,
             identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(Some(cross_process_lock)),
         })
     })
 }
@@ -1175,8 +1238,9 @@ pub fn resume_session(
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
-        let reservation = reserve_identity(&identity)?;
         let database_directory = normalized_database_directory(&database_directory, false)?;
+        let cross_process_lock = CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
         let client = resume_with_session_coordinated(
@@ -1213,6 +1277,11 @@ pub fn purge_local_session(
         let identity = validated_identity(&user_id, &device_id)?;
         let _reservation = reserve_identity(&identity)?;
         let database_directory = purge_database_directory(&database_directory)?;
+        let _cross_process_lock = if Path::new(&database_directory).is_dir() {
+            Some(CrossProcessLifecycleLock::acquire(&database_directory, &identity)?)
+        } else {
+            None
+        };
         let database_path = database_path_for_identity(&database_directory, &identity);
         let platform_keys = PlatformKeyStore::new();
         let keys: Result<&dyn KeyStore, String> = match &platform_keys {
@@ -1293,6 +1362,7 @@ mod tests {
             identity_scope,
             keys: keys.clone(),
             identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(None),
         };
         (database, keys, session)
     }
