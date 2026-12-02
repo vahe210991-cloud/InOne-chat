@@ -2172,6 +2172,25 @@ impl Client {
         drop(names_statement);
 
         for name in [
+            "openmls_key_packages",
+            "openmls_psks",
+            "openmls_encryption_keys",
+        ] {
+            if names.iter().any(|table| table == name) {
+                let quoted = format!("\"{}\"", name);
+                let count: i64 = transaction
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                    .map_err(|error| format!("inspect unassigned provider key material {name}: {error}"))?;
+                if count > 0 {
+                    return Err(
+                        "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+
+        for name in [
             "vc_emulation_group_secrets",
             "vc_emulation_bindings",
             "vc_operation_trees",
