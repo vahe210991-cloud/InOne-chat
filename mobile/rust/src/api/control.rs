@@ -12,7 +12,7 @@ use mls_client::{BoundOrganizationStorageGrant, OrganizationStorageGrant};
 
 use crate::secure_store::PlatformKeyStore;
 
-const CONTROL_SCHEMA_VERSION: &str = "2";
+const CONTROL_SCHEMA_VERSION: &str = "3";
 const MAX_PENDING_PAYLOAD_BYTES: usize = 1_048_576;
 const MAX_PENDING_OPERATIONS: usize = 256;
 const MAX_ROOMS_PER_OPERATION: usize = 10_000;
@@ -160,7 +160,16 @@ fn open_control_database(
              );
              CREATE INDEX organization_migration_journal_org
                ON organization_migration_journal(org_id, updated_at);
-             INSERT INTO control_meta(key, value) VALUES ('schema_version', '2');",
+             CREATE TABLE organization_room_catalog (
+               room_id TEXT PRIMARY KEY,
+               org_id TEXT NOT NULL,
+               storage_id TEXT NOT NULL,
+               updated_at INTEGER NOT NULL,
+               FOREIGN KEY (org_id) REFERENCES organization_database_catalog(org_id) ON DELETE CASCADE
+             );
+             CREATE INDEX organization_room_catalog_storage
+               ON organization_room_catalog(storage_id, room_id);
+             INSERT INTO control_meta(key, value) VALUES ('schema_version', '3');",
         ).map_err(|error| format!("initialize account control schema: {error}"))?;
     } else {
         let required_tables: i64 = connection.query_row(
@@ -182,45 +191,55 @@ fn open_control_database(
             )
             .map_err(|error| format!("read account control schema version: {error}"))?;
         if version == "1" {
-            let transaction = connection
-                .unchecked_transaction()
+            let transaction = connection.unchecked_transaction()
                 .map_err(|error| format!("begin account control schema migration: {error}"))?;
             transaction.execute_batch(
                 "CREATE TABLE organization_database_catalog (
-                   org_id TEXT PRIMARY KEY,
-                   storage_id TEXT NOT NULL UNIQUE,
+                   org_id TEXT PRIMARY KEY, storage_id TEXT NOT NULL UNIQUE,
                    state TEXT NOT NULL CHECK (state IN ('provisioning', 'ready', 'purging')),
-                   created_at INTEGER NOT NULL,
-                   updated_at INTEGER NOT NULL
+                   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
                  );
                  CREATE TABLE organization_migration_journal (
-                   migration_id TEXT PRIMARY KEY,
-                   org_id TEXT NOT NULL,
-                   source_storage_id TEXT NOT NULL,
-                   destination_storage_id TEXT NOT NULL,
+                   migration_id TEXT PRIMARY KEY, org_id TEXT NOT NULL,
+                   source_storage_id TEXT NOT NULL, destination_storage_id TEXT NOT NULL,
                    state TEXT NOT NULL CHECK (state IN ('planned', 'copying', 'verifying', 'committed', 'failed')),
-                   checkpoint TEXT NOT NULL,
-                   updated_at INTEGER NOT NULL
+                   checkpoint TEXT NOT NULL, updated_at INTEGER NOT NULL
                  );
-                 CREATE INDEX organization_migration_journal_org
-                   ON organization_migration_journal(org_id, updated_at);
+                 CREATE INDEX organization_migration_journal_org ON organization_migration_journal(org_id, updated_at);
                  UPDATE control_meta SET value = '2' WHERE key = 'schema_version';"
             ).map_err(|error| format!("migrate account control schema to v2: {error}"))?;
-            transaction
-                .commit()
-                .map_err(|error| format!("commit account control schema migration: {error}"))?;
-        } else if version != CONTROL_SCHEMA_VERSION {
+            transaction.commit().map_err(|error| format!("commit account control schema migration to v2: {error}"))?;
+        }
+        let current_version: String = connection.query_row(
+            "SELECT value FROM control_meta WHERE key = 'schema_version'", [], |row| row.get(0)
+        ).map_err(|error| format!("read migrated account control schema version: {error}"))?;
+        if current_version == "2" {
+            let transaction = connection.unchecked_transaction()
+                .map_err(|error| format!("begin account control schema migration to v3: {error}"))?;
+            transaction.execute_batch(
+                "CREATE TABLE organization_room_catalog (
+                   room_id TEXT PRIMARY KEY,
+                   org_id TEXT NOT NULL,
+                   storage_id TEXT NOT NULL,
+                   updated_at INTEGER NOT NULL,
+                   FOREIGN KEY (org_id) REFERENCES organization_database_catalog(org_id) ON DELETE CASCADE
+                 );
+                 CREATE INDEX organization_room_catalog_storage ON organization_room_catalog(storage_id, room_id);
+                 UPDATE control_meta SET value = '3' WHERE key = 'schema_version';"
+            ).map_err(|error| format!("migrate account control schema to v3: {error}"))?;
+            transaction.commit().map_err(|error| format!("commit account control schema migration to v3: {error}"))?;
+        } else if current_version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
         let organization_tables: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
-                 AND name IN ('organization_database_catalog', 'organization_migration_journal')",
+                 AND name IN ('organization_database_catalog', 'organization_migration_journal', 'organization_room_catalog')",
                 [],
                 |row| row.get(0),
             )
             .map_err(|error| format!("verify organization storage catalog tables: {error}"))?;
-        if organization_tables != 2 {
+        if organization_tables != 3 {
             return Err("organization storage catalog is incomplete".to_string());
         }
         connection
@@ -705,6 +724,59 @@ impl ControlStore {
             .optional()
             .map_err(|error| format!("read ready organization storage: {error}"))?
             .ok_or_else(|| "organization database is not provisioned and ready".to_string())
+    }
+
+    /// Persist a room mapping only after server-authenticated scope and ready catalog binding.
+    #[frb(ignore)]
+    pub fn record_organization_room_binding(&self, room_id: String, org_id: String, storage_id: String) -> Result<(), String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
+            || org_id.trim().is_empty() || org_id.len() > 256 || org_id.chars().any(char::is_control)
+            || storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid organization room catalog binding".to_string());
+        }
+        let mut database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database.transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin organization room catalog update: {error}"))?;
+        let ready: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_database_catalog WHERE org_id = ?1 AND storage_id = ?2 AND state = 'ready')
+             AND NOT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+            params![org_id, storage_id], |row| row.get(0)
+        ).map_err(|error| format!("verify ready organization catalog binding: {error}"))?;
+        if !ready { return Err("organization room cannot be catalogued without a ready, non-denied store".to_string()); }
+        let existing: Option<(String, String)> = transaction.query_row(
+            "SELECT org_id, storage_id FROM organization_room_catalog WHERE room_id = ?1",
+            [&room_id], |row| Ok((row.get(0)?, row.get(1)?))
+        ).optional().map_err(|error| format!("read existing organization room binding: {error}"))?;
+        if let Some((old_org, old_storage)) = existing {
+            if old_org != org_id || old_storage != storage_id {
+                return Err("room already has a conflicting organization storage binding".to_string());
+            }
+        } else {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64;
+            transaction.execute(
+                "INSERT INTO organization_room_catalog(room_id, org_id, storage_id, updated_at) VALUES (?1, ?2, ?3, ?4)",
+                params![room_id, org_id, storage_id, now]
+            ).map_err(|error| format!("persist organization room binding: {error}"))?;
+        }
+        transaction.commit().map_err(|error| format!("commit organization room binding: {error}"))?;
+        Ok(())
+    }
+
+    /// Durable hints only; every row must be revalidated against the authenticated server on startup.
+    #[frb(ignore)]
+    pub fn organization_room_catalog_json(&self) -> Result<String, String> {
+        let database = self.database.lock().map_err(|error| format!("account control database lock: {error}"))?;
+        let mut statement = database.prepare(
+            "SELECT room_id, org_id, storage_id FROM organization_room_catalog ORDER BY storage_id, room_id"
+        ).map_err(|error| format!("prepare organization room catalog read: {error}"))?;
+        let rows = statement.query_map([], |row| Ok(json!({
+            "roomId": row.get::<_, String>(0)?, "orgId": row.get::<_, String>(1)?,
+            "storageId": row.get::<_, String>(2)?
+        }))).map_err(|error| format!("query organization room catalog: {error}"))?;
+        let mut bindings = Vec::new();
+        for row in rows { bindings.push(row.map_err(|error| format!("decode organization room binding: {error}"))?); }
+        serde_json::to_string(&bindings).map_err(|error| format!("serialize organization room catalog: {error}"))
     }
 
     /// Binds a server-authenticated room grant to a ready opaque storage ID.
