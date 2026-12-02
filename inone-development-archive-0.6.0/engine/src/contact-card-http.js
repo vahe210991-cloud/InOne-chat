@@ -9,11 +9,7 @@ const json = (res, status, body) => {
   return res.end(JSON.stringify(body));
 };
 
-/**
- * Native Node HTTP adapter. Mount from the canonical server after its existing
- * authentication/body parsing, passing the authenticated session and parsed body.
- * Returns false for paths it does not own; it never logs request bodies or tokens.
- */
+/** Mount after the canonical server's authentication and JSON body parsing. */
 export function createContactCardHttpHandler({ service, authenticate, checkRate = async () => true }) {
   if (!service || typeof authenticate !== 'function') throw new TypeError('service and authenticate are required');
 
@@ -24,12 +20,9 @@ export function createContactCardHttpHandler({ service, authenticate, checkRate 
       path.startsWith('/contact-cards/shares/') || path === '/contact-cards/resolve' ||
       path.startsWith('/contact-cards/subjects/') || path === '/contact-cards/contacts';
     if (!isRoute) return false;
-
     const auth = session ?? await authenticate(req);
     if (!auth?.userId) return json(res, 401, { error: 'unauthorized' });
-
-    const rate = await checkRate(auth.userId, req);
-    if (!rate) return json(res, 429, { error: 'too_many_requests' });
+    if (!(await checkRate(auth.userId, req))) return json(res, 429, { error: 'too_many_requests' });
 
     let result;
     if (req.method === 'GET' && path === '/contact-cards/me') {
@@ -41,9 +34,8 @@ export function createContactCardHttpHandler({ service, authenticate, checkRate 
       return json(res, result.status, result.body);
     }
     if (req.method === 'GET' && path === '/contact-cards/shares') {
-      const limitRaw = url.searchParams.get('limit');
-      const limit = limitRaw == null ? 25 : Number(limitRaw);
-      result = await service.listShares(auth.userId, { limit, cursor: url.searchParams.get('cursor') });
+      const raw = url.searchParams.get('limit');
+      result = await service.listShares(auth.userId, { limit: raw == null ? 25 : Number(raw), cursor: url.searchParams.get('cursor') });
       return json(res, result.status, result.body);
     }
     const revoke = path.match(/^\/contact-cards\/shares\/([A-Za-z0-9_-]{1,128})$/);
@@ -56,7 +48,7 @@ export function createContactCardHttpHandler({ service, authenticate, checkRate 
       return json(res, result.status, result.body);
     }
     if (req.method === 'POST' && path === '/contact-cards/contacts') {
-      result = await service.addContact(auth.userId, body.contactUserId);
+      result = await service.addContactFromShare(auth.userId, body.token);
       return json(res, result.status, result.body);
     }
     const subject = path.match(/^\/contact-cards\/subjects\/(personal|business|organization)\/([^/]{1,256})$/);
