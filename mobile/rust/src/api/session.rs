@@ -193,7 +193,42 @@ fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
 }
 
 impl MlsSession {
+    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory,
+        )?;
+        let pending_json = control.pending_organization_purges_json()?;
+        let pending: Value = serde_json::from_str(&pending_json)
+            .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
+        let operations = pending.as_array().ok_or_else(|| {
+            "local organization purge barriers are not a valid array".to_string()
+        })?;
+        if !operations.is_empty() {
+            return Err(
+                "MLS operations are blocked by a pending organization purge barrier".to_string(),
+            );
+        }
+        Ok(())
+    }
+
     fn with_client<T>(
+        &self,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.ensure_no_pending_organization_purge()?;
+        self.with_client_unchecked(operation)
+    }
+
+    // Only the authenticated purge synchronization path may bypass the local
+    // barrier, so it can refresh the server queue and persist new tombstones.
+    fn with_client_unchecked<T>(
         &self,
         operation: impl FnOnce(&mut Client) -> Result<T, String>,
     ) -> Result<T, String> {
@@ -423,7 +458,7 @@ impl MlsSession {
             .to_string_lossy()
             .into_owned();
         let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
-        self.with_client(|client| {
+        self.with_client_unchecked(|client| {
             let server_response = client.pending_organization_purges_json()?;
             control.record_pending_organization_purges_json(server_response)?;
             let pending_json = control.pending_organization_purges_json()?;
