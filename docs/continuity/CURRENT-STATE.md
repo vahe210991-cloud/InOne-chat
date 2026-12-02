@@ -753,3 +753,14 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+
+# Current state addendum — Contact Card Claude package intake (2026-12-03)
+
+- Owner supplied files.zip containing inone_contact_card 0.2.0, OpenAPI 1.1.0, tests/fixtures, localization snippets and integration notes.
+- Created isolated integration branch from exact main SHA f3a14d6c0871dbd050b321bc7215c560ba64cab6: integration/contact-card-claude-package-2026-12-03.
+- Repository app is mobile/; existing ApiClient is mobile/lib/core/network/api_client.dart; theme is mobile/lib/ui_dart_source/theme/inone_theme.dart and inone_colors.dart; profile entry point candidate is mobile/lib/ui_dart_source/screens/main/inone_profile_screen.dart.
+- Intake report: development/reports/2026-12-03-contact-card-claude-package-integration-intake.md, initial report commit 79fbf8d298a3d53eec64ba5caa4a4b1473349430.
+- OpenAPI 1.1 and the earlier backend foundation are not yet compatible: idempotency replay semantics, share DTO, card projection/viewer flags, contacts route and business/organization model require reconciliation. Do not mount production routes or claim client integration.
+- Package import and Flutter wiring remain BLOCKED; QR/NFC/BLE/deep links/Wallet are not implemented. Tests/builds/migrations/Actions NOT RUN. WBS v1.1 unchanged (Beta 1.0 baseline 42% implementation / 31% verification).
+- PR #210 and MLS/secure-storage paths remain untouched; no merge authorized.
