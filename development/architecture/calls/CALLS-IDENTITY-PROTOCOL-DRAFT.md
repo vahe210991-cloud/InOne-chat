@@ -73,7 +73,7 @@ Each side signs the same canonical transcript hash with its own Call Identity pr
 - DTLS fingerprint equals the fingerprint of the actual PeerConnection certificate;
 - no media is unmuted/rendered before verification.
 
-The server can route and authorize but cannot forge a valid peer signature. A compromised server can still deny service, withhold/reorder messages or present stale public-key metadata; clients must reject stale/revoked key versions and expose a safety-number/key-change state if trust continuity cannot be proven.
+The server can route and authorize but cannot forge a valid peer signature. A compromised server can still deny service, withhold/reorder messages or substitute the initial public-key directory binding. Authenticated enrollment alone does not cryptographically protect first contact against a malicious/compromised key directory. Before claiming protection against that attacker, add an independently verifiable key-transparency mechanism or user-verifiable safety number/out-of-band fingerprint confirmation, plus authenticated key-change warnings. This trust limitation is an explicit open security gate.
 
 ## 5. Handshake outline
 
@@ -127,7 +127,7 @@ No fallback to MLS key, biometric key, unsigned fingerprint, plaintext media or 
 2. ECDH suite (P-256 vs X25519) and native API support.
 3. Whether native FrameCryptor is mandatory for Beta 1.0 or fingerprint-authenticated DTLS-SRTP is the minimum, given P2P-only topology.
 4. Key attestation requirements and unsupported-device policy.
-5. User-visible key-change/safety verification UX.
+5. User-visible key-change/safety verification UX and first-contact key-directory trust (transparency vs out-of-band verification).
 6. Canonical transcript serialization and exact signature test vectors.
 7. Revocation propagation SLA and in-flight call behavior.
 8. Independent reviewer and formal protocol approval.

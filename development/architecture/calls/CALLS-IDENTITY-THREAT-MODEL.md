@@ -32,7 +32,7 @@ The server is trusted for account authorization and current device/key status bu
 | CI-T03 | Signaling MITM | server substitutes DTLS fingerprint/SDP | both peers sign same transcript with fingerprint and call/device context | negative MITM test required |
 | CI-T04 | Replay | resend old invitation/transcript/signaling | fresh nonces, expiry, sequence, single-use tickets, terminal-state rejection | clock skew policy required |
 | CI-T05 | Downgrade | force older protocol/codec/security mode | signed protocol version and minimum security profile; reject unknown/weak mode | compatibility floor must be defined |
-| CI-T06 | Key substitution | server returns attacker public key | account+device pinned key version, proof-of-possession, key-change signal | key transparency/pinning UX decision open |
+| CI-T06 | Key substitution | server returns attacker public key | account+device key version, proof-of-possession, key-change signal, independently verifiable transparency or safety-number confirmation | authenticated registry alone does not protect first contact from a malicious directory; mandatory mechanism is open |
 | CI-T07 | Revoked device continues | cached key or open WebSocket/TURN allocation | server revoke fan-out; per-event recheck; short credential TTL; close connection | revocation propagation SLA required |
 | CI-T08 | Cross-call mix-up | replay signature from another call | domain separation + call ID + both account/device IDs + roles | transcript test vectors |
 | CI-T09 | Multi-device race | two devices accept | DB atomic compare-and-set; one selected endpoint | concurrent DB test |
@@ -49,6 +49,7 @@ The server is trusted for account authorization and current device/key status bu
 - DTLS-SRTP encrypts WebRTC transport between the two DTLS endpoints. TURN relay must forward packets without terminating DTLS.
 - Fingerprint signature binding prevents a signaling intermediary from silently substituting the DTLS endpoint when peer verification is correctly enforced.
 - This does not prove that a compromised endpoint is safe, nor does it automatically prove a separate FrameCryptor layer.
+- A malicious server controlling the initial public-key registry can substitute a key unless first-contact trust is independently anchored (e.g. transparency or user-verified safety number). This draft does not yet provide that guarantee.
 - If SFU is introduced in Beta 2.0, this P2P trust model is insufficient by itself; frame-level E2EE and membership key epochs require a separate design.
 - E2EE must not be claimed until transcript, cryptographic suite, implementation, rotation, recovery, revocation and independent review are complete.
 
