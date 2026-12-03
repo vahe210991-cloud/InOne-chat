@@ -1,0 +1,152 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createContactCardShareService, ContactCardServiceError } from '../src/contact-card/share-service.js';
+
+const fixedNow = 1_800_000_000_000;
+const actor = 'user:opaque/01';
+const org = 'org:opaque/02';
+
+function setup(overrides = {}) {
+  const records = [];
+  const idempotency = new Map();
+  const store = {
+    async insertShare(record) {
+      if (record.idempotencyKeyHash && idempotency.has(record.idempotencyKeyHash)) {
+        return { status: 'idempotency_conflict' };
+      }
+      records.push(record);
+      if (record.idempotencyKeyHash) idempotency.set(record.idempotencyKeyHash, record);
+      return { status: 'created' };
+    },
+    async findShareByIdempotency({ idempotencyKeyHash }) {
+      return idempotency.get(idempotencyKeyHash) ?? null;
+    },
+    async findShareByTokenHash(hash) {
+      return records.find((record) => record.tokenHash === hash) ?? null;
+    },
+    async revokeShare({ ownerUserId, shareId, revokedAt }) {
+      const record = records.find((item) => item.ownerUserId === ownerUserId && item.shareId === shareId);
+      if (!record) return false;
+      record.revokedAt = revokedAt;
+      return true;
+    },
+  };
+  let id = 0;
+  const service = createContactCardShareService({
+    store,
+    linkBaseUrl: 'https://links.inone.test',
+    now: () => fixedNow,
+    idFactory: () => `share_${++id}`,
+    tokenFactory: () => 'A'.repeat(43),
+    authorizeContext: async ({ actorUserId, context, organizationId }) => {
+      if (context === 'personal') return { subjectType: 'user', subjectId: actorUserId, organizationId: null };
+      if (context === 'business') return { subjectType: 'user', subjectId: actorUserId, organizationId };
+      return { subjectType: 'organization', subjectId: organizationId, organizationId };
+    },
+    clampTtlSeconds: async ({ requestedTtlSeconds }) => requestedTtlSeconds ?? 3600,
+    consumeResolveRateLimit: async () => ({ allowed: true }),
+    buildResolvedCard: async ({ subjectId, viewer }) => ({
+      subject: subjectId,
+      viewer,
+    }),
+    ...overrides,
+  });
+  return { service, records, store };
+}
+
+test('issues a 256-bit token once and persists only its digest', async () => {
+  const { service, records } = setup();
+  const result = await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'qr' },
+    idempotencyKey: '9b8a0f00-0000-4000-8000-000000000001',
+  });
+  assert.equal(result.token, 'A'.repeat(43));
+  assert.equal(result.url, `https://links.inone.test/c/${result.token}`);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].tokenHash.length, 64);
+  assert.equal('token' in records[0], false);
+  assert.equal(JSON.stringify(records[0]).includes(result.token), false);
+});
+
+test('idempotency replay never reissues the raw token', async () => {
+  const { service } = setup();
+  const request = { context: 'personal', channel: 'qr' };
+  const key = '9b8a0f00-0000-4000-8000-000000000002';
+  await service.issueShare({ actorUserId: actor, request, idempotencyKey: key });
+  await assert.rejects(
+    service.issueShare({ actorUserId: actor, request, idempotencyKey: key }),
+    (error) => error instanceof ContactCardServiceError &&
+      error.status === 409 &&
+      error.code === 'SHARE_TOKEN_ALREADY_ISSUED' &&
+      error.details.shareId === 'share_1',
+  );
+});
+
+test('idempotency key reuse with a different request is rejected', async () => {
+  const { service } = setup();
+  const key = '9b8a0f00-0000-4000-8000-000000000003';
+  await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'qr' },
+    idempotencyKey: key,
+  });
+  await assert.rejects(
+    service.issueShare({
+      actorUserId: actor,
+      request: { context: 'personal', channel: 'link' },
+      idempotencyKey: key,
+    }),
+    (error) => error.code === 'IDEMPOTENCY_KEY_REUSED' && error.status === 422,
+  );
+});
+
+test('organization share authorization must return the exact canonical organization subject', async () => {
+  const { service, records } = setup({
+    authorizeContext: async () => ({ subjectType: 'organization', subjectId: 'org:other', organizationId: org }),
+  });
+  await assert.rejects(
+    service.issueShare({
+      actorUserId: actor,
+      request: { context: 'organization', channel: 'nfc', organizationId: org },
+    }),
+    (error) => error.code === 'FORBIDDEN',
+  );
+  assert.equal(records.length, 0);
+});
+
+test('public resolve rate limits before token lookup and returns a minimal viewer projection', async () => {
+  let lookedUp = false;
+  const { service } = setup({
+    store: {
+      async insertShare() { return { status: 'created' }; },
+      async findShareByIdempotency() { return null; },
+      async findShareByTokenHash() { lookedUp = true; return null; },
+      async revokeShare() { return false; },
+    },
+    consumeResolveRateLimit: async () => ({ allowed: false, retryAfterSeconds: 10 }),
+  });
+  await assert.rejects(
+    service.resolveShare({ token: 'A'.repeat(43), trustedClientKey: 'trusted-ip-hash' }),
+    (error) => error.status === 429 && error.details.retryAfterSeconds === 10,
+  );
+  assert.equal(lookedUp, false);
+});
+
+test('public resolve uses a generic 404 for invalid or unavailable shares', async () => {
+  const { service } = setup();
+  await assert.rejects(
+    service.resolveShare({ token: 'invalid-token', trustedClientKey: 'trusted-ip-hash' }),
+    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+  );
+});
+
+test('revoke is owner-scoped by the store adapter contract', async () => {
+  const { service, records } = setup();
+  const created = await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'link' },
+  });
+  await service.revokeShare({ actorUserId: actor, shareId: created.share.id });
+  assert.notEqual(records[0].revokedAt, null);
+});
