@@ -6,11 +6,11 @@ Scope: personal DirectConversation only, backed by the already approved private 
 
 ## 1. Security objective
 
-Flutter and every generated Dart binding use the public `conversation_id` as the only DirectConversation selector. The private MLS GroupID / backing `room_id` is resolved, stored, and consumed only inside Rust.
+Flutter and every generated Dart binding use the public `conversation_id` as the only DirectConversation selector. The private backing server `rooms.room_id` is resolved, stored, and consumed only inside Rust. In the current canonical MLS client, `GroupId::from_slice(room_id.as_bytes())` constructs the OpenMLS GroupID directly from the UTF-8 bytes of this server room identifier.
 
 The following must never cross the Rust↔Dart boundary for a DirectConversation:
 
-- `room_id`, `mls_room_id`, MLS GroupID bytes or their textual encoding;
+- private backing `room_id` / `mls_room_id` strings and their OpenMLS GroupID byte representation;
 - raw backing identifiers in DTOs, JSON, errors, panic messages, diagnostics, generated FRB signatures, or logs;
 - a fallback that treats an unresolved DirectConversation as an ordinary group.
 
@@ -75,12 +75,12 @@ DirectConversation attachments remain outside this contract while direct attachm
 Extend the existing app-private SQLCipher-backed native store, or a separately keyed native encrypted store, with an explicit binding table. Proposed logical fields:
 
 - `conversation_id`: public stable identifier, primary key;
-- `mls_group_id`: private MLS GroupID bytes, encrypted at rest by SQLCipher;
+- `backing_room_id`: private server `rooms.room_id` text value, encrypted at rest by SQLCipher;
 - `account_scope`: binding to the current authenticated account/device scope;
 - `binding_version` and lifecycle state: integrity/recovery metadata;
 - timestamps for safe local reconciliation.
 
-Enforce a unique private GroupID binding and a unique public conversation binding. Store the GroupID as bytes, not as a user-visible string. Never put it in filenames, Dart preferences, notification payloads, crash metadata or support exports.
+Enforce a unique private backing-room binding and a unique public conversation binding. Preserve the exact opaque `rooms.room_id` string; do not normalize or reinterpret it. The current OpenMLS adapter constructs the protocol GroupID from `backing_room_id.as_bytes()`. Never put the backing identifier in filenames, Dart preferences, notification payloads, crash metadata or support exports.
 
 The current SQLCipher database is already derived from the account/device identity and protected by a platform-held key. The mapping must share the same transactional durability boundary as the local MLS group state and the associated Welcome receipt, or use a durable native transaction/outbox that proves the equivalent atomicity.
 
@@ -88,7 +88,7 @@ The current SQLCipher database is already derived from the account/device identi
 
 Only Rust may execute:
 
-`conversation_id → authenticated server resolution → private MLS GroupID → native MLS operation`
+`conversation_id → authenticated server resolution → private backing room_id → native Rust/OpenMLS operation`
 
 The authenticated binding request must be made by a native Rust HTTP transport and its response parsed directly into private Rust types. A Dart HTTP client, Flutter interceptor or application DTO must not receive the response body. Before implementation, verify that the current session/token lifecycle can authenticate this native request without creating an unsafe long-lived token copy. If this cannot be proven, stop and return to architecture review; do not route the backing identifier through Dart as a workaround.
 
@@ -96,7 +96,7 @@ The proposed native route, request nonce, response validation, cache/logging con
 
 1. Validate the public ID and current session/account scope.
 2. Load a locally persisted binding if present; verify binding version, account/device scope and integrity.
-3. If absent, request the dedicated authenticated DirectConversation resolution/bootstrap route using `conversation_id`. The server authorizes the caller and returns the private binding only to the native Rust transport.
+3. If absent, request the dedicated authenticated DirectConversation resolution/bootstrap route using `conversation_id`. The server authorizes the caller and returns the private backing room identifier only to the native Rust transport.
 4. Persist the binding atomically with the native group/Welcome state before reporting bootstrap success.
 5. Resolve the private ID in memory only for the duration required by the MLS operation; never serialize it into an FFI result.
 6. A stale or conflicting server binding is a security failure, not an instruction to overwrite an existing binding silently.
@@ -111,7 +111,7 @@ The generic group transport and DirectConversation transport must be distinct:
 - Dedicated DirectConversation native transport uses `conversation_id` at its public boundary. The backend resolves the private room only after checking the authenticated account's DirectConversation membership and lifecycle state.
 - Generic server routes must reject `direct_internal` records before any room lookup, response serialization, file access, sync signal, Welcome or removal handling.
 - DirectConversation bootstrap, KeyPackage claim/Commit, Welcome delivery/receipt/ACK, epoch reconciliation, recovery, outbox and device-removal work use the dedicated conversation-scoped transport.
-- Native Rust may pass the private GroupID into the existing OpenMLS client internals. It must not pass it to Dart or to a generic public group endpoint.
+- Native Rust uses the private backing room identifier for the existing MLS client/server operations; the canonical client derives the OpenMLS GroupID bytes from that string internally. Neither representation may pass to Dart or a generic public group endpoint.
 - No participant-count or two-member heuristic may classify a room as a DirectConversation.
 
 The current canonical MLS client's global `sync()` and `remove_revoked_devices()` are room-ID keyed. They must be split by explicit server/domain scope before DirectConversation is enabled: group operations skip `direct_internal`; direct operations are scoped by `conversation_id`. Do not simply run the generic all-room sync and serialize its existing `Incoming` objects to Dart.
@@ -160,7 +160,7 @@ Global identity operations such as session open/resume, access-token snapshot, r
 
 ### Negative tests
 
-1. No public Rust FRB DirectConversation signature contains `room_id`, `mls_room_id`, `GroupId` or raw group bytes.
+1. No public Rust FRB DirectConversation signature contains `room_id`, `mls_room_id`, `GroupId`, backing-room strings or raw group bytes.
 2. No generated Dart binding, Dart model, JSON DTO, thrown error, log fixture or diagnostic fixture contains a sentinel backing GroupID.
 3. Missing, malformed, corrupt, stale, cross-account, revoked and conflicting mappings all fail closed.
 4. Legacy group methods reject a known DirectConversation backing ID and cannot enumerate it.
