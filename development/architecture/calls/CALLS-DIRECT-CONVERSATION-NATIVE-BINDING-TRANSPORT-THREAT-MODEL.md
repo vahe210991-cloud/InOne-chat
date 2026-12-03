@@ -54,7 +54,7 @@ The current FFI specification confirms that Rust owns MLS operations, but it doe
 - How does Rust obtain the current access token without introducing a new long-lived token copy or exposing the backing ID?
 - Is the authenticated device identity derived from the server-side session, rather than trusted from a caller header/body?
 - Can logout, token refresh, account switch and device revocation invalidate in-flight binding requests?
-- Does the platform HTTP/TLS implementation validate certificate chains and hostnames using the platform trust store?
+- Does the native HTTP/TLS implementation validate certificate chains and hostnames using the configured trust roots, and what is the root-update policy?
 
 If any answer is unknown, stop at the design gate. Do not implement a Dart HTTP request followed by a hidden/private DTO, and do not invent a new custom cryptographic transport.
 
@@ -74,7 +74,7 @@ Headers:
 - `X-InOne-Known-Binding-Version: 3` (optional, advisory only);
 - `Cache-Control: no-store`.
 
-The route is a read-only GET. The nonce and optional version are headers, never query parameters, so they do not enter URLs, route logs or cache keys. The endpoint accepts no request headers.
+The route is a read-only GET. The nonce and optional version are headers, never query parameters, so they do not enter URLs, route logs or cache keys. The endpoint accepts no request body.
 
 Rules:
 - The path's `conversation_id` is the only conversation selector.
@@ -201,7 +201,7 @@ The pair-to-backing mapping is immutable for the lifetime of the DirectConversat
 | Authenticated nonparticipant guesses conversation ID | Pair authorization; normalized 404; rate limits | Timing side channels require measurement |
 | Revoked device reuses old token | Device status checked on every request; auth revocation; cancellation of in-flight operations | A request already authorized before revocation must be serialized against revocation or rejected at final commit/use |
 | Client supplies another room ID | No room ID accepted; server resolves mapping from conversation ID | Compromised server remains trusted |
-| Network MITM | TLS certificate-chain and hostname validation; platform trust store | Compromised OS trust store/rooted device can defeat transport assumptions |
+| Network MITM | TLS certificate-chain and hostname validation using the configured trust roots | The currently locked `ureq` dependency graph includes `rustls` and `webpki-roots`; this is a bundled root set, not proof of platform trust-store use. Root update policy and platform behavior must be reviewed. A compromised OS trust store/rooted device can defeat transport assumptions |
 | Response replay | Fresh Rust nonce, exact in-flight match, one-time consumption, expiry, monotonic version | A fully instrumented process can capture a live response |
 | Stale or conflicting local mapping | Immutable mapping, account/device scope, version check, fail closed | Recovery path requires separate approval |
 | Mapping leaks through Dart/FRB | Rust-owned HTTP client/parser; no FFI field or return value | Process memory inspection/debugging can still observe native memory |
@@ -237,7 +237,7 @@ The pair-to-backing mapping is immutable for the lifetime of the DirectConversat
 ### End-to-end acceptance
 - Rust sends the authenticated request without routing the response body through Dart.
 - The generated FRB contract contains only `conversation_id` and safe operation arguments/results.
-- Android and iOS use verified TLS behavior and protected platform key storage.
+- Android and iOS use verified TLS behavior and protected platform key storage; confirm the actual `ureq`/rustls root configuration and update policy rather than assuming native platform trust-store integration.
 - Exact-SHA generated binding artifacts are inspected.
 - A security reviewer inspects the endpoint, resolver, native HTTP client, persistence transaction, logs and recovery behavior.
 
