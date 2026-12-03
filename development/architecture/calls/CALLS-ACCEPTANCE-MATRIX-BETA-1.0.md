@@ -71,3 +71,18 @@ At minimum, representative current and minimum-supported iOS and Android version
 | First-contact key-directory trust | **OPEN / P0** | Transparency or user-verifiable safety mechanism plus independent review required |
 
 This checkpoint is source inspection only. It does not count tests, builds, device checks, provider delivery, cryptographic review or acceptance criteria as passed.
+
+## Owner decision update — 2026-12-03
+
+The personal DirectConversation architecture direction is no longer awaiting a B/C selection. The owner approved Option C.
+
+| Gate | Current status | Acceptance consequence |
+|---|---|---|
+| DirectConversation domain direction | **OWNER APPROVED** | Option C is the implementation target |
+| PostgreSQL/mapping contract | DESIGN IN PROGRESS | No migration until exact DDL and route audit are reviewed |
+| Direct MLS bootstrap and device lifecycle | NOT VERIFIED | No encrypted direct-message acceptance yet |
+| Generic room-route isolation | NOT IMPLEMENTED | Direct backing rows must remain disabled |
+| Contact/block and call eligibility policy | PENDING | Do not infer calls are allowed before contact acceptance |
+| Independent security/cryptographic review | NOT RUN | E2EE remains NOT PROVEN |
+
+The earlier checkpoint row "Personal direct conversation model — BLOCKED / P0" is superseded as an architecture-decision status. The implementation prerequisite remains open until PostgreSQL, MLS, route isolation and acceptance evidence are complete.
