@@ -161,3 +161,16 @@ Detailed evidence: [DirectConversation repository consumer audit — stage 2](..
 - Rust `remove_revoked_devices()` uses the durable membership journal to stage and retry MLS leaf-removal Commits. Direct account participants remain immutable; only device leaves can be removed.
 
 DC-07 remains PENDING until all remaining backend/admin/cleanup/retention/export and alternate Flutter consumers are enumerated and the negative route matrix is complete.
+
+
+## 8. Stage-3 admin, retention and offline restoration findings (2026-12-03)
+
+Evidence: [DirectConversation repository consumer audit — stage 3](../../reports/2026-12-03-calls-direct-conversation-consumer-audit-stage3.md).
+
+- **Additional P0 ID leak:** Flutter offline fallback calls `localMlsRoomIds()`, synthesizes `InOneRoom(roomId: roomId, name: roomId, kind: 'group')`, then uses that ID for chat preview identity and navigation. This must be replaced by encrypted local DirectConversation metadata keyed by `conversation_id`; native MLS alone resolves the backing group ID. Never synthesize a visible chat from an unclassified local MLS ID.
+- `myRooms()` currently calls only `GET /rooms/mine`; no DirectConversation list repository exists in reviewed main.
+- Engine B expiry cleanup covers expired queue/token/code data, approvals/invites (30 days after expiry), rejected organization request documents (90 days after decision) and stale upload objects. It does not define personal conversation or room-event retention.
+- No complete account deletion route/store lifecycle was found in the reviewed canonical Engine B server/store source. Device revoke/logout/org removal are not account deletion.
+- Organization admin and cross-org cleanup queries scope rooms through `org_id`; this excludes NULL-org rows but does not replace explicit direct_internal guards. Admin logs, exports and support tools must never carry the private MLS ID.
+- HTTP request logging normalizes route paths and suppresses request bodies. Broader telemetry/Rust diagnostics still need separate verification.
+- DC-06 remains open; DC-07 remains open. Required negative route matrix and adversarial cases are enumerated in the stage-3 report.
