@@ -207,7 +207,7 @@ export function createContactCardHttpApi({
         });
       }
 
-      const userMethodMatch = path.match(/^\\/contact-cards\\/me\\/methods\\/([^/]+)$/);
+      const userMethodMatch = path.match(new RegExp('^/contact-cards/me/methods/([^/]+)$'));
       if (userMethodMatch && (method === 'PUT' || method === 'DELETE')) {
         if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
         const methodId = decodeSegment(userMethodMatch[1]);
@@ -229,7 +229,7 @@ export function createContactCardHttpApi({
         });
       }
 
-      const orgSettingsMatch = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/settings$/);
+      const orgSettingsMatch = path.match(new RegExp('^/contact-cards/organizations/([^/]+)/settings$'));
       if (orgSettingsMatch && (method === 'GET' || method === 'PATCH')) {
         if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
         const organizationId = decodeSegment(orgSettingsMatch[1]);
@@ -275,7 +275,7 @@ export function createContactCardHttpApi({
         });
       }
 
-      const orgMethodMatch = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/methods\\/([^/]+)$/);
+      const orgMethodMatch = path.match(new RegExp('^/contact-cards/organizations/([^/]+)/methods/([^/]+)$'));
       if (orgMethodMatch && (method === 'PUT' || method === 'DELETE')) {
         if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
         const organizationId = decodeSegment(orgMethodMatch[1]);
