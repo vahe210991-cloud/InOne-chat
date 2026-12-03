@@ -111,3 +111,19 @@ No stale revoked device may claim a KeyPackage, submit a Commit, acknowledge a W
 - Verify file/media policy remains disabled for direct conversations until separately designed.
 
 **Gate:** this inventory is initial and source-grounded, but DC-07 remains PENDING until the full repository consumer search, Flutter/sync/push trace and negative test matrix are complete.
+
+
+## 6. Stage-1 repository trace addendum (2026-12-03)
+
+See the detailed evidence report: [DirectConversation repository consumer audit — stage 1](../../reports/2026-12-03-calls-direct-conversation-consumer-audit-stage1.md).
+
+Additional source-grounded findings:
+- Flutter `MlsSessionBridge` and `RustMlsSessionBridge` expose room-ID-only methods for create, invite, send, sync, local history, epoch, membership and revocation. Native DTOs require `room_id`; pending outbox and attachment metadata are also room-bound.
+- `mapInOneRoomKind()` maps `direct|dm|person` to a person presentation kind, but the preview identifier remains `room.roomId`. This is not backend DirectConversation support.
+- Canonical Engine B Rust client `mls-client/src/lib.rs` is room-keyed. `create_room(room_id)` creates the server room and local MLS group at epoch 0; invite uses KeyPackages/OpenMLS `add_members` and emits Commit/Welcome. The exact Welcome acceptance and activation path remains under DC-04 review.
+- Native SQLCipher inbox and attachment manifest bind messages/files to room ID; any migration to conversation IDs must preserve local history, outbox, attachment indexes and recovery state.
+- `push-delivery.js` selects FCM/FID recipients by `room_members`. It remains message-only and must not become Calls wake-up or a substitute for DirectConversation authorization.
+- File reservation and attachment encryption remain room-ID/organization-bound. Direct attachments remain disabled until a separate policy is approved.
+- `revokeDevice()` transaction and `mlsRecordDeviceRemovals()` scheduling are separate store operations. Existing `mls_device_removals` is reusable; no duplicate table should be created. Atomic scheduling/outbox remains required.
+
+This stage extends but does not complete DC-07. The complete route/store/script inventory, Flutter sync/navigation trace, negative route matrix and exact Rust Welcome/recovery review remain open. No tests or builds were run.
