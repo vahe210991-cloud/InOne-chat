@@ -8,9 +8,9 @@ void main() {
     final dark = InOneTheme.dark().extension<InOneContactCardStyle>();
     expect(light, isNotNull);
     expect(dark, isNotNull);
-    expect(light!.bg.value, 0xFFFFFFFF);
-    expect(light.accent.value, 0xFFC9F53F);
-    expect(dark!.bg.value, 0xFF181C15);
-    expect(dark.text.value, 0xFFF3F5F0);
+    expect(light!.bg.toARGB32(), 0xFFFFFFFF);
+    expect(light.accent.toARGB32(), 0xFFC9F53F);
+    expect(dark!.bg.toARGB32(), 0xFF181C15);
+    expect(dark.text.toARGB32(), 0xFFF3F5F0);
   });
 }
