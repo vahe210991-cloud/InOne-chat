@@ -201,7 +201,8 @@ export function createContactCardShareService({
     };
   }
 
-  async function resolveShare({ token, trustedClientKey }) {
+  async function resolveShare({ token, trustedClientKey, viewerUserId = null }) {
+    if (viewerUserId !== null) requiredId(viewerUserId, 'viewerUserId');
     if (typeof trustedClientKey !== 'string' || trustedClientKey.length < 1) {
       throw new ContactCardServiceError(503, 'RESOLVE_RATE_LIMIT_UNAVAILABLE');
     }
@@ -223,7 +224,8 @@ export function createContactCardShareService({
       subjectId: record.subjectId,
       context: record.context,
       organizationId: record.organizationId ?? null,
-      viewer: VIEWER_FOR_PUBLIC_RESOLVE,
+      viewerUserId,
+      viewer: viewerUserId === null ? VIEWER_FOR_PUBLIC_RESOLVE : null,
     });
     if (!card) throw unavailable();
     return {
