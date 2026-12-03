@@ -1180,6 +1180,165 @@ impl ControlStore {
         Ok(migration_id)
     }
 
+    /// Atomically makes a fully verified destination routable and commits its room bindings.
+    /// The caller must verify destination contents and remove source room rows before this point.
+    #[frb(ignore)]
+    pub fn commit_organization_migration(
+        &self,
+        migration_id: String,
+        org_id: String,
+        destination_storage_id: String,
+        room_bindings_json: String,
+        checkpoint_json: String,
+    ) -> Result<(), String> {
+        if migration_id.len() != 32
+            || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || org_id.trim().is_empty()
+            || org_id.len() > 256
+            || org_id.chars().any(char::is_control)
+            || destination_storage_id.len() != 64
+            || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || room_bindings_json.len() > 2_097_152
+            || checkpoint_json.len() > 65_536
+        {
+            return Err("invalid organization migration commit input".to_string());
+        }
+        let bindings: Value = serde_json::from_str(&room_bindings_json)
+            .map_err(|_| "organization migration room bindings are invalid JSON".to_string())?;
+        let rows = bindings
+            .as_array()
+            .filter(|rows| !rows.is_empty() && rows.len() <= MAX_ROOMS_PER_OPERATION)
+            .ok_or_else(|| "organization migration requires a bounded non-empty room list".to_string())?;
+        let checkpoint: Value = serde_json::from_str(&checkpoint_json)
+            .map_err(|_| "organization migration checkpoint is invalid JSON".to_string())?;
+        if !checkpoint.is_object() {
+            return Err("organization migration checkpoint must be a JSON object".to_string());
+        }
+        let mut room_ids = Vec::with_capacity(rows.len());
+        let mut seen = HashSet::new();
+        for row in rows {
+            let room_id = row
+                .as_str()
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 255
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| "organization migration contains an invalid room ID".to_string())?;
+            if !seen.insert(room_id.to_string()) {
+                return Err("organization migration contains duplicate room IDs".to_string());
+            }
+            room_ids.push(room_id.to_string());
+        }
+
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin atomic organization migration commit: {error}"))?;
+        let migration: Option<(String, String)> = transaction
+            .query_row(
+                "SELECT source_storage_id, destination_storage_id
+                 FROM organization_migration_journal
+                 WHERE migration_id = ?1 AND org_id = ?2 AND state = 'verifying'",
+                params![migration_id, org_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| format!("verify organization migration journal: {error}"))?;
+        let (source_storage_id, journal_destination) = migration
+            .ok_or_else(|| "organization migration is not in the verifying state".to_string())?;
+        if journal_destination != destination_storage_id
+            || source_storage_id == destination_storage_id
+        {
+            return Err("organization migration journal does not match its destination".to_string());
+        }
+        let denied: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_scope_denials WHERE org_id = ?1)",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check organization migration purge barrier: {error}"))?;
+        if denied {
+            return Err("organization migration commit is blocked by a purge barrier".to_string());
+        }
+        let destination_reserved: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_database_catalog
+                 WHERE org_id = ?1 AND storage_id = ?2 AND state = 'provisioning')",
+                params![org_id, destination_storage_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("verify organization migration destination reservation: {error}"))?;
+        if !destination_reserved {
+            return Err("organization migration destination is not reserved for provisioning".to_string());
+        }
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        for room_id in room_ids {
+            let existing: Option<(String, String)> = transaction
+                .query_row(
+                    "SELECT org_id, storage_id FROM organization_room_catalog WHERE room_id = ?1",
+                    [&room_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(|error| format!("read existing migration room binding: {error}"))?;
+            match existing {
+                Some((existing_org, existing_storage))
+                    if existing_org != org_id
+                        || (existing_storage != source_storage_id
+                            && existing_storage != destination_storage_id) =>
+                {
+                    return Err("organization migration conflicts with an existing room binding".to_string());
+                }
+                Some(_) => {
+                    transaction.execute(
+                        "UPDATE organization_room_catalog
+                         SET org_id = ?2, storage_id = ?3, updated_at = ?4
+                         WHERE room_id = ?1",
+                        params![room_id, org_id, destination_storage_id, now],
+                    ).map_err(|error| format!("switch migrated organization room binding: {error}"))?;
+                }
+                None => {
+                    transaction.execute(
+                        "INSERT INTO organization_room_catalog(room_id, org_id, storage_id, updated_at)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        params![room_id, org_id, destination_storage_id, now],
+                    ).map_err(|error| format!("insert migrated organization room binding: {error}"))?;
+                }
+            }
+        }
+        let promoted = transaction.execute(
+            "UPDATE organization_database_catalog SET state = 'ready', updated_at = ?3
+             WHERE org_id = ?1 AND storage_id = ?2 AND state = 'provisioning'",
+            params![org_id, destination_storage_id, now],
+        ).map_err(|error| format!("promote verified organization migration destination: {error}"))?;
+        if promoted != 1 {
+            return Err("organization migration destination changed before commit".to_string());
+        }
+        let committed = transaction.execute(
+            "UPDATE organization_migration_journal
+             SET state = 'committed', checkpoint = ?2, updated_at = ?3
+             WHERE migration_id = ?1 AND state = 'verifying'",
+            params![migration_id, checkpoint_json, now],
+        ).map_err(|error| format!("commit organization migration journal: {error}"))?;
+        if committed != 1 {
+            return Err("organization migration journal changed before commit".to_string());
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("commit atomic organization migration cutover: {error}"))?;
+        Ok(())
+    }
+
     /// Advances a migration only through the explicit forward-only state machine.
     #[frb(ignore)]
     pub fn advance_organization_migration(
@@ -1204,7 +1363,6 @@ impl ControlStore {
             (expected_state.as_str(), next_state.as_str()),
             ("planned", "copying")
                 | ("copying", "verifying")
-                | ("verifying", "committed")
                 | ("planned", "failed")
                 | ("copying", "failed")
                 | ("verifying", "failed")
