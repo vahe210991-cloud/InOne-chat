@@ -10,6 +10,7 @@ on:
       - "mobile/lib/core/**"
       - "mobile/lib/app/**"
       - "mobile/test/**"
+      - "development/openmls-legacy-fixture/**"
       - "development/reports/**"
       - ".github/workflows/organization-purge-p0.yml"
   pull_request:
@@ -21,6 +22,7 @@ on:
       - "mobile/lib/core/**"
       - "mobile/lib/app/**"
       - "mobile/test/**"
+      - "development/openmls-legacy-fixture/**"
       - "development/reports/**"
       - ".github/workflows/organization-purge-p0.yml"
 
