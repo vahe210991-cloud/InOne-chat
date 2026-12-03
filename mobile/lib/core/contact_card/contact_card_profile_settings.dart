@@ -19,6 +19,21 @@ bool _requiredBool(Map<String, Object?> json, String key) {
   return value;
 }
 
+T? _enumByName<T extends Enum>(List<T> values, Object? name) {
+  for (final value in values) {
+    if (value.name == name) return value;
+  }
+  return null;
+}
+
+DateTime? _optionalDate(Map<String, Object?> json, String key) {
+  final raw = _optionalText(json, key);
+  if (raw == null) return null;
+  final value = DateTime.tryParse(raw);
+  if (value == null) throw FormatException('$key must be an ISO date-time');
+  return value;
+}
+
 String? _optionalText(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value == null) return null;
@@ -101,14 +116,14 @@ class ContactCardOrganizationSettings {
 
   factory ContactCardOrganizationSettings.fromJson(Object? value) {
     final json = _object(value, 'organization settings');
-    final published = _optionalText(json, 'publishedAt');
+    final published = _optionalDate(json, 'publishedAt');
     return ContactCardOrganizationSettings(
       publicId: _requiredText(json, 'publicId'),
       subjectRef: _requiredText(json, 'subjectRef'),
       headline: _optionalText(json, 'headline'),
       description: _optionalText(json, 'description'),
       isPublished: _requiredBool(json, 'isPublished'),
-      publishedAt: published == null ? null : DateTime.tryParse(published),
+      publishedAt: published,
       updatedAt: _requiredDate(json, 'updatedAt'),
     );
   }
@@ -135,12 +150,12 @@ class ContactCardMethodSettings {
 
   factory ContactCardMethodSettings.fromJson(Object? value) {
     final json = _object(value, 'contact method');
-    final type = ContactCardMethodType.values.where((item) => item.name == json['type']).firstOrNull;
+    final type = _enumByName(ContactCardMethodType.values, json['type']);
     if (type == null) throw const FormatException('Unknown contact method type');
     final rawLabel = json['label'];
     final label = rawLabel == null
         ? null
-        : ContactCardMethodLabel.values.where((item) => item.name == rawLabel).firstOrNull;
+        : _enumByName(ContactCardMethodLabel.values, rawLabel);
     if (rawLabel != null && label == null) throw const FormatException('Unknown contact method label');
     final sortOrder = json['sortOrder'];
     if (sortOrder is! int) throw const FormatException('sortOrder must be an integer');

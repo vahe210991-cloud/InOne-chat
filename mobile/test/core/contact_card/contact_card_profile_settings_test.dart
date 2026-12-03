@@ -74,8 +74,8 @@ void main() {
   test('rejects unknown method fields before transport', () async {
     final transport = _Transport();
     final repository = AppContactCardProfileSettingsRepository(transport);
-    expect(
-      () => repository.createMyMethod({'type':'email','value':'x','userId':'attacker'}),
+    await expectLater(
+      repository.createMyMethod({'type':'email','value':'x','userId':'attacker'}),
       throwsArgumentError,
     );
     expect(transport.calls,isEmpty);
