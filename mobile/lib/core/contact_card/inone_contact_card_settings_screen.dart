@@ -312,13 +312,13 @@ class _AddMethodDialogState extends State<_AddMethodDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<ContactCardMethodType>(
-              value: _type,
+              initialValue: _type,
               items: [for (final type in ContactCardMethodType.values) DropdownMenuItem(value:type,child:Text(strings.typeLabel(type)))],
               onChanged: (value) { if (value != null) setState(() => _type = value); },
             ),
             TextField(controller:_value,decoration:InputDecoration(labelText:strings.methodValue)),
             DropdownButtonFormField<ContactCardMethodLabel?>(
-              value:_label,
+              initialValue:_label,
               items:[
                 DropdownMenuItem<ContactCardMethodLabel?>(value:null,child:Text(strings.methodLabel)),
                 for(final label in ContactCardMethodLabel.values)
