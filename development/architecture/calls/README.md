@@ -72,3 +72,16 @@ The source reconciliation addenda are appended to the Calls Control, Identity, t
 20. [Direct Conversation owner decision pack](CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md) — source-grounded Option B/C comparison, private MLS backing design, legacy-route isolation matrix, migration/rollout/rollback proposal and owner approval gates DC-01..DC-09. Design only; no production implementation authorized.
 
 The source-grounded refinement is also appended to the [Direct Conversation foundation ADR proposal](CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md). The non-null organization ownership of current rooms and room-ID coupling across MLS tables make this a cross-cutting backend/MLS change, not a standalone table addition.
+
+## 2026-12-03 — Owner-approved DirectConversation direction
+
+The owner approved Option C: first-class personal DirectConversation aggregate with a private explicit MLS backing mapping. This approves the architectural direction only; production implementation and migration remain gated.
+
+21. [Implementation ADR](CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md) — owner-approved direction, aggregate, resolver, lifecycle and invariants.
+22. [PostgreSQL specification](CALLS-DIRECT-CONVERSATION-POSTGRESQL-SPEC.md) — proposed DDL, pair uniqueness, typed MLS mapping and migration 0036.
+23. [REST API and route isolation specification](CALLS-DIRECT-CONVERSATION-API-SPEC.md) — conversation-scoped API, MLS routes and group-only legacy guards.
+24. [MLS lifecycle and device protocol](CALLS-DIRECT-CONVERSATION-MLS-LIFECYCLE.md) — bootstrap, KeyPackage/Commit/Welcome, device enrollment and revocation.
+25. [Migration, rollout and rollback plan](CALLS-DIRECT-CONVERSATION-MIGRATION-PLAN.md).
+26. [Room-ID consumer inventory](CALLS-DIRECT-CONVERSATION-ROOM-ID-CONSUMER-INVENTORY.md) — initial Engine B route/store inventory; DC-07 remains open pending full repository, Flutter, sync and push trace.
+
+The original B/C selection gates are superseded: DC-01 and DC-02 are APPROVED; DC-03 is approved in principle. Contact/block/call eligibility, closure/recovery semantics, full route inventory, migration rehearsal and independent security review remain pending.
