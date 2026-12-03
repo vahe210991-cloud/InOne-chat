@@ -186,6 +186,12 @@ test('expired and revoked shares resolve to the same unavailable response', asyn
     service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
     (error) => error.status === 404 && error.code === 'NOT_FOUND',
   );
+  records[0].expiresAt = 'not-a-timestamp';
+  records[0].revokedAt = null;
+  await assert.rejects(
+    service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
+    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+  );
   records[0].expiresAt = fixedNow + 60_000;
   records[0].revokedAt = fixedNow;
   await assert.rejects(
