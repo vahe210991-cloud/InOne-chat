@@ -7658,7 +7658,6 @@ mod account_session_coordinator_tests {
     }
 }
 
-
 #[cfg(test)]
 mod organization_client_isolation_tests {
     use super::*;
