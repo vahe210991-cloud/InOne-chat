@@ -58,6 +58,18 @@ The current FFI specification confirms that Rust owns MLS operations, but it doe
 
 If any answer is unknown, stop at the design gate. Do not implement a Dart HTTP request followed by a hidden/private DTO, and do not invent a new custom cryptographic transport.
 
+## 2.1 Source-audit findings (stage 12)
+
+Read-only source inspection confirmed that the canonical Rust MLS client already owns a native `ureq` HTTP agent, access/refresh token pair, serialized token refresh and SQLCipher session store. The FFI session-adoption/resume path constructs the agent with redirects disabled. This makes a native Rust request feasible without using the Dart `ApiClient`.
+
+Important constraints discovered:
+- The generic Rust HTTP helper includes HTTP error response bodies in returned error strings. The binding route requires a dedicated bounded parser that discards error bodies and exposes only allowlisted error codes.
+- The locked `ureq 2.12.1` dependency graph includes `rustls` and `webpki-roots`; do not describe this as platform trust-store integration. Verify root configuration and update policy on Android/iOS.
+- Server `authed()` derives the device from the access token and rejects revoked devices, but current device revocation and MLS cleanup are separate store operations. The new route must close the race with a transactionally locked active-device check.
+- The existing native client can rotate access tokens internally. Do not obtain the token through the Dart bridge for this route.
+
+The exact file/function inventory and remaining source-level gaps are recorded in `development/reports/2026-12-03-calls-direct-conversation-native-auth-transport-source-audit-stage12.md`.
+
 ## 3. Proposed endpoint contract
 
 Proposed native-only route:
