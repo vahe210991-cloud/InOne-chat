@@ -22,6 +22,7 @@ function fakeStore() {
     async ensureUserProfile(args) { calls.push(['ensureUserProfile', args]); return profile; },
     async updateUserProfile(args) { calls.push(['updateUserProfile', args]); return args; },
     async upsertUserMethod(args) { calls.push(['upsertUserMethod', args]); return args; },
+    async listUserMethods() { calls.push('listUserMethods'); return []; },
     async listPublishedUserMethods() { calls.push('listPublishedUserMethods'); return []; },
     async deleteUserMethod(args) { calls.push(['deleteUserMethod', args]); return true; },
     async getPublicUserProfile() { return { subjectRef:'subject-ref', displayName: 'InOne', inoneId: 'P'.repeat(22), updatedAt: 100 }; },
@@ -30,6 +31,7 @@ function fakeStore() {
     async ensureOrganizationProfile(args) { calls.push(['ensureOrganizationProfile', args]); return { orgId: args.organizationId }; },
     async updateOrganizationProfile(args) { calls.push(['updateOrganizationProfile', args]); return args; },
     async upsertOrganizationMethod(args) { calls.push(['upsertOrganizationMethod', args]); return args; },
+    async listOrganizationMethods() { return []; },
     async listPublishedOrganizationMethods() { return []; },
     async deleteOrganizationMethod(args) { calls.push(['deleteOrganizationMethod', args]); return true; },
     async getPublicOrganizationProfile() { return { subjectRef:'org-subject-ref', displayName: 'Org', inoneId: 'O'.repeat(22), updatedAt: 100 }; },
@@ -79,6 +81,24 @@ test('organization profile requires canonical owner/admin authorization and appr
   );
   assert.equal(authCalls, 1);
   assert.equal(store.calls.some((x) => Array.isArray(x) && x[0] === 'updateOrganizationProfile'), false);
+});
+
+test('organization method listing performs canonical owner/admin authorization first', async () => {
+  const store = fakeStore();
+  let authorized = false;
+  const service = createContactCardProfileService({
+    store,
+    authorizeOrganizationManager: async ({ actorUserId, organizationId }) => {
+      authorized = true;
+      assert.equal(actorUserId,'admin');
+      assert.equal(organizationId,'org1');
+      return {orgId:'org1',role:'owner',status:'approved'};
+    },
+    now:()=>100,
+  });
+  await service.listMyOrganizationMethods({actorUserId:'admin',organizationId:'org1'});
+  assert.equal(authorized,true);
+  assert.ok(store.calls.some(x=>Array.isArray(x)&&x[0]==='ensureOrganizationProfile'));
 });
 
 test('public cards expose opaque subject references, never internal account identifiers', async () => {

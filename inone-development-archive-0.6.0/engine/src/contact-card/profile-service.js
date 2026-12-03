@@ -30,9 +30,9 @@ export function createContactCardProfileService({
   if (!store) throw new TypeError('Contact Card profile store is required');
   for (const name of [
     'ensureUserProfile', 'getUserProfile', 'updateUserProfile', 'upsertUserMethod',
-    'listPublishedUserMethods', 'deleteUserMethod', 'getPublicUserProfile', 'findUserIdBySubjectRef',
+    'listUserMethods', 'listPublishedUserMethods', 'deleteUserMethod', 'getPublicUserProfile', 'findUserIdBySubjectRef',
     'ensureOrganizationProfile', 'updateOrganizationProfile', 'upsertOrganizationMethod',
-    'listPublishedOrganizationMethods', 'deleteOrganizationMethod', 'findOrganizationIdBySubjectRef',
+    'listOrganizationMethods', 'listPublishedOrganizationMethods', 'deleteOrganizationMethod', 'findOrganizationIdBySubjectRef',
     'getPublicOrganizationProfile',
   ]) requiredFunction(store[name], `store.${name}`);
   requiredFunction(authorizeOrganizationManager, 'authorizeOrganizationManager');
@@ -89,6 +89,11 @@ export function createContactCardProfileService({
       });
     },
 
+    async listMyMethods({ actorUserId }) {
+      const profile = await ensureUser(actorUserId);
+      return store.listUserMethods({ userId: profile.userId });
+    },
+
     async upsertMyMethod({ actorUserId, method = {} }) {
       const profile = await ensureUser(actorUserId);
       return store.upsertUserMethod({
@@ -141,6 +146,11 @@ export function createContactCardProfileService({
       return store.updateOrganizationProfile({
         organizationId, patch, actorUserId, publish, now: timestamp(),
       });
+    },
+
+    async listMyOrganizationMethods({ actorUserId, organizationId }) {
+      await ensureOrganization(actorUserId, organizationId);
+      return store.listOrganizationMethods({ organizationId });
     },
 
     async upsertMyOrganizationMethod({ actorUserId, organizationId, method = {} }) {

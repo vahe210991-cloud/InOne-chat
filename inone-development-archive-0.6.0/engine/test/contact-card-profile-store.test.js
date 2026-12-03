@@ -76,3 +76,16 @@ test('organization publication records the actor and clears publication metadata
   assert.deepEqual(call.values,['org1','Construction',true,'admin1',20,20]);
   assert.match(call.sql,/published_by_user_id=\$4/);
 });
+
+test('owner method listing includes private entries only for that owner', async () => {
+  let call;
+  const store = createContactCardProfileStore({ pool:{ async query(sql,values){ call={sql,values}; return {rows:[{
+    method_id:'m1',method_type:'email',label:'work',value:'private@example.test',
+    is_published:false,sort_order:0,created_at:'1',updated_at:'2',
+  }]}; } } });
+  const methods = await store.listUserMethods({userId:'owner-1'});
+  assert.equal(methods.length,1);
+  assert.equal(methods[0].isPublished,false);
+  assert.deepEqual(call.values,['owner-1']);
+  assert.doesNotMatch(call.sql,/is_published=TRUE/);
+});

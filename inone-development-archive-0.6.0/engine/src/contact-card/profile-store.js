@@ -111,6 +111,15 @@ export function createContactCardProfileStore({ pool }) {
       if (!rows[0]) throw new Error('Contact Card method does not belong to this owner');
       return mapMethod(rows[0]);
     },
+    async listUserMethods({ userId }) {
+      id(userId, 'user id');
+      const { rows } = await pool.query(
+        `SELECT method_id,method_type,label,value,is_published,sort_order,created_at,updated_at
+           FROM contact_card_user_methods WHERE user_id=$1
+          ORDER BY sort_order,method_id LIMIT 12`, [userId],
+      );
+      return rows.map(mapMethod);
+    },
     async listPublishedUserMethods({ userId }) {
       id(userId, 'user id');
       const { rows } = await pool.query(
@@ -198,6 +207,15 @@ export function createContactCardProfileStore({ pool }) {
       );
       if (!rows[0]) throw new Error('Contact Card organization method does not belong to this organization');
       return mapMethod(rows[0]);
+    },
+    async listOrganizationMethods({ organizationId }) {
+      id(organizationId, 'organization id');
+      const { rows } = await pool.query(
+        `SELECT method_id,method_type,label,value,is_published,sort_order,created_at,updated_at
+           FROM contact_card_organization_methods WHERE org_id=$1
+          ORDER BY sort_order,method_id LIMIT 12`, [organizationId],
+      );
+      return rows.map(mapMethod);
     },
     async listPublishedOrganizationMethods({ organizationId }) {
       id(organizationId, 'organization id');
