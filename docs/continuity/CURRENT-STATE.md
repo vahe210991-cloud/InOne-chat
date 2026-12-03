@@ -828,3 +828,15 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Device revoke cleanup and MLS removal scheduling are separate store operations; reuse mls_device_removals but make scheduling atomic/durable.
 - DC-07 remains PENDING: the stage-1 report is not a full repository proof. Full route/store/script audit, duplicate Flutter tree, sync/navigation, admin/cleanup and negative route matrix remain.
 - PR #212 remains documentation-only Draft; PR #211 untouched. No production changes or tests/builds. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
+
+
+## Calls Beta 1.0 — DirectConversation consumer audit stage 2 (2026-12-03)
+
+- Evidence report: `development/reports/2026-12-03-calls-direct-conversation-consumer-audit-stage2.md`.
+- Canonical mobile MLS crate confirmed by `mobile/rust/Cargo.toml`: direct path dependency on `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`.
+- Canonical Rust group client has durable invite intent, KeyPackage claim, staged Commit journal/fingerprint, Welcome receipts, ACK retry and duplicate-Welcome recovery. Related Rust test sources were inspected, not executed. DC-04 is PARTIALLY VERIFIED; DirectConversation-specific bootstrap and ID boundary remain open.
+- Critical backing-ID leaks identified: `GET /rooms/mine` returns all room IDs; `markRoomChanged` and `GET /sync` expose roomId in signals; FCM/FID push helper embeds `/rooms/{roomId}/events/{eventId}`. Direct rows must not use these generic paths; dedicated DTOs/push with conversation_id only are required.
+- Generic KeyPackage claim and Commit account-add paths require approved organization membership. Direct-specific claim/Commit required with immutable account pair and device-only membership changes.
+- Generic files completion rejects NULL-org room via `lockRoomWriteAccess`; file URL/object reads are membership-based and require explicit direct_internal guard. Direct attachments remain disabled.
+- Device revocation clears credentials/packages/welcomes/inbox/push in one transaction; MLS removal scheduling remains separate. Move scheduling into same transaction or transactional outbox using existing `mls_device_removals`.
+- DC-07 remains PENDING pending complete admin/retention/export/cleanup and alternate Flutter audit plus negative route matrix. No product code/schema/migration changed; no tests/builds run. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
