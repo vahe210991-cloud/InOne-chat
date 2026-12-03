@@ -118,6 +118,6 @@ jobs:
       - name: Analyze app API and Contact Card adapter
         run: flutter analyze lib/core/network/api_client.dart lib/core/contact_card test/core/network/api_client_test.dart test/core/contact_card
       - name: Run app API and Contact Card transport tests
-        run: flutter test test/core/network/api_client_test.dart test/core/contact_card/app_contact_card_transport_test.dart test/core/contact_card/contact_card_theme_test.dart
+        run: flutter test test/core/network/api_client_test.dart test/core/contact_card/app_contact_card_transport_test.dart test/core/contact_card/contact_card_theme_test.dart test/core/contact_card/inone_my_contact_card_screen_test.dart
       - name: Analyze and test standalone Contact Card package
         run: cd ../packages/inone_contact_card && flutter pub get && flutter analyze && flutter test
