@@ -844,3 +844,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact OpenAPI 1.1 YAML and package source are not tracked in the task branch, so no guessed DTOs, migrations or Flutter package import were made.
 - No product source/tests/workflows changed. Tests/builds/migrations/Actions NOT RUN. PR #210, MLS and secure storage untouched; no merge.
 - Report updated in commit `6d03641585b3708b4b4699d4f3e671c9a5e106ac`; handoff corrected in commit `65befb7d07eb2318eb8cef11240805b2da04441b`.
+
+
+## 2026-12-03 — Contact Card uploaded package source audit
+
+- Owner uploaded `files(1).zip`; inspected outer archive, package archive and OpenAPI 1.1. Inner package contains 39 files / 161,482 uncompressed bytes, including all Dart source, tests, fixtures, contract copy, docs-to-merge and EN/HY/RU localization snippets.
+- Manifest compatibility: package Dart >=3.0 / Flutter >=3.10; app Dart >=3.13 / Flutter >=3.44. Package has Flutter SDK only dependency. No LICENSE file or license metadata was supplied.
+- Parsed OpenAPI 3.1.0 and found a contract defect: global BearerAuth applies to resolve; `POST /contact-cards/resolve` lacks `security: []`. Public resolve must be explicitly unauthenticated.
+- Existing ApiClient discards non-2xx JSON/headers and does not expose arbitrary request headers/query. A structured-response extension is required to support Idempotency-Key, 409 details and Retry-After without a second network stack.
+- No mobile ARB/AppLocalizations/l10n.yaml; no QR/NFC/BLE/deep-link/address-book plugins; no canonical share-link host or app-link association configuration verified. Existing InOneColors can map the package style; InOneIcons lacks QR/NFC/Bluetooth constants.
+- Package archive remains in conversation and is not yet tracked in GitHub. No app/backend/migration/workflow source changed. Tests/builds/migrations/Actions NOT RUN. Supplier-reported 109 pure-Dart tests are historical and not re-run.
+- Report section 12 updated in commit `2ab2406eeaacc123002c5f93f26bc23c06204b51`; agent handoff updated in `62f93ead0f30a74d779cbe9406d1008f79d2ef95`.
