@@ -69,3 +69,11 @@
 - Added the detailed source reconciliation report and source-grounded addenda to the Call Control, Identity, threat model, WebSocket, push/TURN/SDK, acceptance matrix and WBS proposal documents.
 - No product code, dependencies, migrations, workflows, secrets, infrastructure or deployments changed. No tests/builds/device checks or cryptographic review were run. E2EE remains NOT PROVEN.
 - Next: trace the personal direct-chat path end-to-end. If no canonical backend domain exists, prepare an owner-review domain/schema decision before freezing Calls REST/SQL contracts.
+
+## Owner decision update — 2026-12-03
+
+The owner approved Option C for the personal conversation foundation: first-class DirectConversation aggregate with private explicit MLS backing mapping. Calls API proposals must use `conversation_id`, not generic `room_id`.
+
+Detailed PostgreSQL, API, MLS lifecycle, migration and room-ID inventory documents are indexed in `development/architecture/calls/README.md`. This is architecture design only; no production schema/API/Flutter/MLS implementation is authorized by these documents.
+
+DC-04..DC-09 remain pending, including MLS client verification, contact/block and call-eligibility policy, conversation close/restore/delete semantics, full room-ID consumer audit, migration rehearsal and independent security review. WBS v1.1 and global readiness remain unchanged. Tests/builds/device checks were not run; E2EE NOT PROVEN.
