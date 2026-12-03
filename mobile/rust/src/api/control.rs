@@ -1197,6 +1197,7 @@ impl ControlStore {
     /// Atomically makes a fully verified destination routable and commits its room bindings.
     /// The caller must verify destination contents and remove source room rows before this point.
     #[frb(ignore)]
+    #[rustfmt::skip]
     pub fn commit_organization_migration(
         &self,
         migration_id: String,
@@ -1410,6 +1411,7 @@ impl ControlStore {
 
     /// Prevents ordinary provisioning from promoting a destination left by an interrupted or failed migration.
     #[frb(ignore)]
+    #[rustfmt::skip]
     pub fn organization_migration_requires_recovery(
         &self,
         org_id: String,
@@ -2083,6 +2085,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    #[rustfmt::skip]
     fn migration_cutover_atomically_promotes_store_and_switches_room_bindings() {
         let (root, _identity, store) = test_store();
         let destination = store
@@ -2151,6 +2154,7 @@ mod tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn migration_cutover_rejects_duplicate_room_bindings_without_partial_promotion() {
         let (root, _identity, store) = test_store();
         let destination = store
@@ -2207,6 +2211,7 @@ mod tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn failed_migration_remains_blocked_from_ordinary_provisioning() {
         let (root, _identity, store) = test_store();
         let destination = store
