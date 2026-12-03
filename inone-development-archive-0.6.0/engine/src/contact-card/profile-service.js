@@ -30,9 +30,9 @@ export function createContactCardProfileService({
   if (!store) throw new TypeError('Contact Card profile store is required');
   for (const name of [
     'ensureUserProfile', 'getUserProfile', 'updateUserProfile', 'upsertUserMethod',
-    'listPublishedUserMethods', 'deleteUserMethod', 'getPublicUserProfile',
+    'listPublishedUserMethods', 'deleteUserMethod', 'getPublicUserProfile', 'findUserIdBySubjectRef',
     'ensureOrganizationProfile', 'updateOrganizationProfile', 'upsertOrganizationMethod',
-    'listPublishedOrganizationMethods', 'deleteOrganizationMethod',
+    'listPublishedOrganizationMethods', 'deleteOrganizationMethod', 'findOrganizationIdBySubjectRef',
     'getPublicOrganizationProfile',
   ]) requiredFunction(store[name], `store.${name}`);
   requiredFunction(authorizeOrganizationManager, 'authorizeOrganizationManager');
