@@ -44,7 +44,7 @@ Separate from the application route table above, the proposed native Rust transp
 - authenticated using the current account/device session;
 - request contains only a fresh Rust-generated request nonce and optional known binding version;
 - server derives account/device from the authenticated session and resolves the private backing mapping;
-- response contains the private backing GroupID only in a native-only transport envelope consumed directly by Rust;
+- response contains the private backing `room_id` string only in a native-only transport envelope consumed directly by Rust; the current MLS client uses its UTF-8 bytes as the OpenMLS GroupID;
 - the response body must never pass through Dart, Flutter HTTP models/interceptors, FRB or application logging.
 
 The exact request/response schema, replay controls, TLS/cache/logging rules, residual risks and acceptance tests are defined in `CALLS-DIRECT-CONVERSATION-NATIVE-BINDING-TRANSPORT-THREAT-MODEL.md`. This route is not an application API and is not implemented.
@@ -181,7 +181,7 @@ The server stores only ciphertext and safe metadata. Existing FCM message push r
 
 Existing `GET /mls/welcomes` returns `roomId`; that generic route remains group/channel-only and must never return direct backing rows. Direct Welcome, removal and sync delivery use dedicated conversation-scoped native transport operations selected by `conversation_id`.
 
-A transport-only envelope may carry the private backing MLS identifier from the authenticated server to the Rust transport so Rust can bind the Welcome/removal to its protected local mapping. This envelope is not an application DTO: it must be decoded inside Rust, never surfaced through Dart/FRB, logs, diagnostics, notifications or support exports. Dart receives only `conversationId` and safe status/message metadata.
+A transport-only envelope may carry the private backing `room_id` string from the authenticated server to the Rust transport so Rust can bind the Welcome/removal to its protected local mapping. This envelope is not an application DTO: it must be decoded inside Rust, never surfaced through Dart/FRB, logs, diagnostics, notifications or support exports. Dart receives only `conversationId` and safe status/message metadata.
 
 Do not present a direct internal backing row as a group. Group DTOs retain `roomId` for group/channel compatibility; DirectConversation DTOs contain `conversationId` only.
 
