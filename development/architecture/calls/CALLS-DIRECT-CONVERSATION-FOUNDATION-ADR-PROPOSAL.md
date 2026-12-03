@@ -156,3 +156,20 @@ Until all approval gates are closed:
 - no change to WBS v1.1 or Beta 1.0 global readiness percentages.
 
 **Conclusion:** personal direct-chat domain is a prerequisite product/backend capability not demonstrated by current canonical Engine B. Resolve it first; then bind Calls to that server-authoritative domain.
+
+## 11. Source-grounded implementation refinement — 2026-12-03
+
+A follow-up review of current `main` schema/store code sharpens Option C and confirms that a simple aggregate plus a foreign key is not sufficient:
+
+- `rooms.org_id` is currently non-null; `0020-organizations.sql` assigns the default organization to existing rooms/accounts.
+- `lockRoomWriteAccess()` in `engine/src/store.js` enforces organization status, direct/linked organization membership and room membership.
+- MLS persistence is coupled to `rooms.room_id` through `room_events`, `mls_groups`, `mls_commits`, `mls_welcomes`, `mls_device_removals`, `mls_client_messages`, `mls_key_package_claims` and `mls_commit_operations`.
+- Generic room operations include group membership, public join, invites, admin/capability changes, owner transfer, assets and organization quota logic.
+
+The refined Option C candidate is a first-class DirectConversation aggregate plus a private 1:1 MLS backing record with a dedicated internal kind (provisional `direct_internal`). The backing record must have no organization ownership; assigning a synthetic/default organization is not an acceptable shortcut. All MLS access for this kind must pass through one fail-closed resolver that validates aggregate state, immutable mapping, exact participant pair and authenticated account/device. All generic group/channel operations must reject the internal kind.
+
+This requires a reviewed schema change to the current non-null `rooms.org_id` contract and an exhaustive audit of every room-ID consumer. The exact SQL and migration remain blocked. MLS bootstrap, first epoch, KeyPackage/Welcome, recovery and mobile adapter behavior are still unresolved.
+
+See the detailed evidence, option comparison, minimum legacy-route isolation matrix, migration sequence and rollback strategy in [CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md](CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md).
+
+Approval gates DC-07 (complete route consumer inventory/guard matrix), DC-08 (migration/rollout/rollback approval) and DC-09 (independent security review) are added. DC-01 through DC-09 remain PENDING. This addendum does not approve Option C or authorize production changes.
