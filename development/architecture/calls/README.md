@@ -66,3 +66,9 @@ The source reconciliation addenda are appended to the Calls Control, Identity, t
 
 
 19. [Personal Direct Conversation foundation ADR proposal](CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md) — prerequisite domain decision; recommends a separate personal-conversation aggregate with explicit MLS mapping, pending owner/backend/MLS approval.
+
+## 2026-12-03 — Direct Conversation owner decision package
+
+20. [Direct Conversation owner decision pack](CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md) — source-grounded Option B/C comparison, private MLS backing design, legacy-route isolation matrix, migration/rollout/rollback proposal and owner approval gates DC-01..DC-09. Design only; no production implementation authorized.
+
+The source-grounded refinement is also appended to the [Direct Conversation foundation ADR proposal](CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md). The non-null organization ownership of current rooms and room-ID coupling across MLS tables make this a cross-cutting backend/MLS change, not a standalone table addition.
