@@ -6,6 +6,13 @@ const INSERT_SHARE = `
   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `;
 
+function assertDigest(value, required = false) {
+  if (value === null && !required) return;
+  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) {
+    throw new TypeError('Contact Card store accepts digests only');
+  }
+}
+
 function mapShare(row) {
   if (!row) return null;
   return {
@@ -34,6 +41,12 @@ export function createContactCardShareStore({ pool }) {
 
   return Object.freeze({
     async insertShare(record) {
+      assertDigest(record?.tokenHash, true);
+      assertDigest(record?.idempotencyKeyHash);
+      assertDigest(record?.requestFingerprint);
+      if ((record.idempotencyKeyHash == null) !== (record.requestFingerprint == null)) {
+        throw new TypeError('Contact Card idempotency digests must be supplied together');
+      }
       try {
         await pool.query(INSERT_SHARE, [
           record.shareId,
