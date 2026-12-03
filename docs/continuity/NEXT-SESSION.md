@@ -746,3 +746,17 @@ Guardrails: no production changes, no test/build dispatch, no WBS v1.1 or global
 8. Implement in a separate feature branch only after owner authorization for production implementation. Keep feature disabled until route isolation and MLS gates pass.
 
 Guardrails: PR #212 remains Draft/unmerged; WBS v1.1 and global readiness unchanged; no direct_internal room creation in production; no tests/builds/device checks until the design is sufficiently complete; no changes to existing FCM message push; no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation consumer audit stage 1
+
+1. Re-fetch current main and PR #211/#212 branch/PR heads before further work.
+2. Continue DC-07 across all Engine B routes and store methods, including `room_id`, `room_members`, `roomsOfUser`, `roomOrg`, `mls_groups`, file reservation/download, admin/report/export and cleanup scripts.
+3. Trace all Flutter source trees, repositories, chat creation/navigation, sync/inbox parsing, local SQLCipher restoration, notifications and pending outbox migration. Keep public `conversation_id` distinct from private backing `mls_room_id`.
+4. Read the exact canonical Rust source ranges and matching test source for create_group/create_room, KeyPackage claim, Commit generation/acceptance, Welcome processing/ACK, durable retry/restart, same-account additional-device enrollment and remove_revoked_devices. Tests remain NOT RUN.
+5. Build a negative route matrix for every group-only room/MLS/invite/assets/files/admin endpoint and a positive matrix for every DirectConversation resolver/API route.
+6. Resolve DC-05 first-contact/block/call eligibility and DC-06 close/archive/restore/account deletion/retention semantics. Preserve first inbound message delivery regardless of contact acceptance.
+7. Resolve revoke transaction + MLS removal scheduling atomically; reuse mls_device_removals and define consistent lock order.
+8. Only after DC-04..DC-08 review, request explicit authorization for production implementation and migration rehearsal.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production source or migration changes, no tests/builds/device checks, no FCM message push changes, no WBS v1.1/global percentage changes, and no E2EE claim without independent review.
