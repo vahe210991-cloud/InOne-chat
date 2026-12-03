@@ -107,3 +107,36 @@ The earlier statement that no authoritative production backend package had been 
 - Do not implement guessed DTO enums, migrations or Flutter imports without the exact OpenAPI 1.1 document and package archive being accessible in the repository/task context.
 - No application source, backend source, migration, test or workflow was changed in this continuation. Tests/builds/migrations/Actions remain NOT RUN.
 - Next action: make the exact supplied OpenAPI YAML and package archive available to the GitHub implementation task, then implement against `inone-development-archive-0.6.0/engine/` and `mobile/`. Keep this branch isolated and unmerged.
+
+
+## 12. Owner archive received and source audit — 2026-12-03
+
+The owner supplied `files(1).zip` in this conversation. It was opened and inspected. The outer archive contains `INTEGRATION-STATUS.md`, `inone_contact_card_package_v0.2.zip` and `contact-cards.openapi.v1.1.yaml`. The inner package archive contains 39 files (161,482 uncompressed bytes): package manifest, README, public export, all library source, 11 test/support/fixture files, contract copy, docs-to-merge and EN/HY/RU localization snippets.
+
+### Package compatibility and provenance
+
+- Package manifest: `inone_contact_card 0.2.0`, SDK `>=3.0.0 <4.0.0`, Flutter `>=3.10.0`; dependency is Flutter SDK only. Repository mobile app requires Dart `>=3.13.0` and Flutter `>=3.44.0`, so declared constraints are compatible.
+- Package source includes domain/data/presentation/UI, vCard parser/writer, share-link parser, API transport seam and tests. It does not implement QR generation/scanning, NFC read/write, BLE transport, deep links, phone address-book integration, Wallet or the app's API/theme/localization adapters.
+- No LICENSE file or license field is present in the supplied package archive. Do not invent or add a license. Record owner-supplied provenance and obtain the owner's confirmation of internal-use rights before publishing/distributing the package.
+- The package README's 109 pure-Dart test and analyze results are historical results from the supplier's environment, not results for this repository or current branch. Widget tests and app/backend/migration/security checks remain NOT RUN here.
+
+### Contract defect found
+
+- YAML parses as OpenAPI 3.1.0.
+- Global `security: BearerAuth` applies to all operations. `POST /contact-cards/resolve` has no operation-level `security: []`, so the contract currently declares public share resolution as authenticated. This conflicts with the mandatory public-resolve rule and the package's unauthenticated transport requirement. Correct the operation-level security before treating the contract as implementation-ready.
+- The contract description promises `Cache-Control: no-store` for all responses but does not define response headers explicitly. The server must enforce this consistently, including errors.
+- Contract fields and package DTO align on the main card projection: `kind`, `subject`, `displayName`, `contacts`, four required viewer booleans and `updatedAt`; share request includes `context`, `channel`, optional `organizationId` and `ttlSeconds`; replay error carries only `details.shareId`.
+
+### App integration blockers confirmed
+
+- Existing `mobile/lib/core/network/api_client.dart` uses the app's current HTTP/session stack, but its public request API does not accept arbitrary headers or query maps and throws `ApiException` for non-2xx responses after discarding the error JSON and response headers. The Contact Card transport contract needs status, decoded error JSON and headers (including `Retry-After`) and must send `Idempotency-Key`. Extend the existing ApiClient through a structured-response method; do not create a second HTTP/session client.
+- `mobile/lib/ui_dart_source/theme/inone_theme.dart` registers `InOneColors` as the theme extension. The existing light/dark color tokens can map to the package style; `InOneIcons` currently has no QR, NFC or Bluetooth icon constants.
+- No app ARB files, `l10n.yaml` or `AppLocalizations` source was found under `mobile/`. The supplied localization snippets cannot be merged into nonexistent ARB targets. Establish the app's localization source/strategy before wiring the strings.
+- No QR/NFC/BLE, universal/app-link, or phone-contacts plugin dependency was found in `mobile/pubspec.yaml` / `pubspec.lock` searches. No verified canonical share-link host or Android/iOS association configuration was found. Do not implement deep links or select platform packages by guess.
+- The profile screen exists at `mobile/lib/ui_dart_source/screens/main/inone_profile_screen.dart`; profile entry point can be added only after repository/service wiring is ready.
+
+### Current implementation boundary
+
+- The uploaded archive is available in this conversation but is not yet tracked in the GitHub branch. No package source, contract, app source, backend source, migration or workflow was changed by this audit.
+- The package dependency has not been added. No tests/builds/migrations/Actions were run.
+- Next: make the supplied archive available as a GitHub branch artifact/source commit, preserving all 39 files and provenance. Then correct the OpenAPI public-resolve security declaration, implement the structured ApiClient adapter, and only then wire app theme/localization/profile. Backend work remains in the canonical `inone-development-archive-0.6.0/engine/` package with a dedicated service/migration; do not use the POC tree.
