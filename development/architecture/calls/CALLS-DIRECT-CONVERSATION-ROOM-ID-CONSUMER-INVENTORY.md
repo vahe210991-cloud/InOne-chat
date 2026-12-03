@@ -199,3 +199,17 @@ Evidence: [Operational, backup and native-boundary audit — stage 5](../../repo
 - Generic logger spreads arbitrary fields without allowlist. HTTP request logger currently uses normalized safe path; no current production room-ID logger call confirmed in this pass. Direct diagnostics must use strict allowlisted fields.
 - Push receiver still parses `/rooms/{roomId}/events/{eventId}` into Dart and opens generic room history. Direct push must use `conversation_id` and native resolver.
 - DC-07 remains open; external operator/cloud backup, PITR, support/export and platform diagnostics remain unverified.
+
+
+## 11. Stage-6 CI, operational and FFI v2 findings (2026-12-03)
+
+Evidence: [DirectConversation operational and CI/privacy audit — stage 6](../../reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage6.md).
+
+- Live GitHub Actions artifact inventory returned 16,792 retained artifact records. Workflows upload test/audit logs, SBOM, generated FRB output and compiled mobile apps; explicit 14-day retention exists in several workflows, while one generated FRB artifact observed had an approximately 90-day expiry. Organization-wide log-retention settings remain unverified.
+- iOS validation uses `RUST_BACKTRACE=full`, `RUST_LOG=debug` and verbose Flutter build output. No present backing-ID leak was confirmed in logs, but strict diagnostic allowlisting and synthetic-only CI data are mandatory.
+- No production cloud backup/PITR/IaC configuration, support-export implementation or dedicated crash/analytics SDK was found in the checked canonical repository tree/manifests. External operator/provider configuration remains unverified.
+- Backup runbook confirms off-host storage, encryption, WAL/PITR, monitoring and cross-store snapshot consistency remain production blockers.
+- Automatic exact-SHA PR run #47152941784 passed Rust format, OpenMLS, Rust bridge, SBOM, PostgreSQL and P0 room-list jobs; Node dependency audit and RustSec audit failed. Node tests were skipped after npm audit failure.
+- RustSec reported `RUSTSEC-2026-0620` for `curve25519-dalek 5.0.0` in all five Cargo lockfiles (patched version listed as `>=5.1.0`), plus unmaintained/yanked crate warnings. npm audit reported `websocket-driver 0.7.5` with multiple DoS advisories via `faye-websocket` / `@firebase/database`. No dependencies changed.
+- FFI v2 must keep the direct path conversation_id-only and native-resolved; DTOs, diagnostics, logs, exceptions, navigation, push and artifacts must not expose backing MLS IDs. Group legacy APIs remain explicitly separated.
+- DC-07 remains OPEN; external cloud, support/export, platform crash and CI retention settings require operator evidence.
