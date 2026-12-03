@@ -173,3 +173,29 @@ This requires a reviewed schema change to the current non-null `rooms.org_id` co
 See the detailed evidence, option comparison, minimum legacy-route isolation matrix, migration sequence and rollback strategy in [CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md](CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md).
 
 Approval gates DC-07 (complete route consumer inventory/guard matrix), DC-08 (migration/rollout/rollback approval) and DC-09 (independent security review) are added. DC-01 through DC-09 remain PENDING. This addendum does not approve Option C or authorize production changes.
+
+## 12. Owner decision — 2026-12-03
+
+The owner explicitly approved **Option C**: a separate first-class DirectConversation aggregate with a private, explicit MLS backing mapping.
+
+This supersedes the earlier "decision required / not approved" wording above for DC-01 and DC-02. The approval is architectural direction, not authorization to deploy production code or to treat every implementation detail as accepted.
+
+- DC-01 personal DirectConversation domain: **APPROVED**
+- DC-02 Option C selected over Option B: **APPROVED**
+- DC-03 private MLS backing strategy: **APPROVED IN PRINCIPLE**; exact DDL, internal kind, resolver and Rust MLS adapter remain subject to technical review.
+- DC-04 MLS bootstrap/Welcome/recovery/device lifecycle: **PENDING technical design and client verification**
+- DC-05 contact/block/first-contact and call eligibility policy: **PENDING**
+- DC-06 archive/close/restore/account deletion semantics: **PENDING**
+- DC-07 full room-ID consumer inventory and negative route matrix: **PENDING**
+- DC-08 migration rehearsal, rollout and rollback approval: **PENDING**
+- DC-09 independent security/cryptographic review: **PENDING**
+
+The implementation-level design is now split into:
+- `CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md`
+- `CALLS-DIRECT-CONVERSATION-POSTGRESQL-SPEC.md`
+- `CALLS-DIRECT-CONVERSATION-API-SPEC.md`
+- `CALLS-DIRECT-CONVERSATION-MLS-LIFECYCLE.md`
+- `CALLS-DIRECT-CONVERSATION-MIGRATION-PLAN.md`
+- `CALLS-DIRECT-CONVERSATION-ROOM-ID-CONSUMER-INVENTORY.md`
+
+No production schema, route, Flutter or MLS source was changed.
