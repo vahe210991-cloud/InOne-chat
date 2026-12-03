@@ -836,3 +836,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-12-03 — Calls architecture proposal publication
+
+- Published documentation-only proposal commit `a0e441877fd5e7c437253b7f570db47f46724b26` on `docs/calls-beta1-wbs-identity-control-2026-12-03`.
+- Opened Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212. PR #211 remains untouched and Draft.
+- Verified all 12 new/updated deliverables by fetching them from the remote branch; compare at publication: 1 commit ahead, 0 behind.
+- No tests/builds/device checks or cryptographic review were run. WBS v1.1 and baseline unchanged.

@@ -770,3 +770,7 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+
+- Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212 (OPEN / DRAFT / UNMERGED).
+- Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`; re-fetch current PR head before subsequent edits.

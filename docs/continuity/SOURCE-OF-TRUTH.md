@@ -251,3 +251,7 @@ The product split does not automatically imply separate or shared identity servi
 - Image pins: canonical/archived engine Dockerfiles, Compose and CI service image digests are recorded in the audit report. Production deployment manifest is not present.
 - Superseded historical PR: #157 (stacked Stage 5 branch); do not use for acceptance. Stage 4 PR #154 remains separate Draft/unmerged.
 - Status: Stage 5 NOT ACCEPTED until exact-head Actions and advisory/SBOM review complete.
+
+
+- Draft PR #212 (OPEN / DRAFT / UNMERGED): https://github.com/vahe210991-cloud/InOne-chat/pull/212.
+- Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`; source branch `docs/calls-beta1-wbs-identity-control-2026-12-03`.

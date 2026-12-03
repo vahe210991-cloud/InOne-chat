@@ -702,3 +702,7 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+- Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212. It is OPEN / DRAFT / UNMERGED; re-fetch live PR head before continuation.
+- Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`.
