@@ -50,7 +50,7 @@ test('public user projection excludes email and phone and requires an explicit p
   assert.equal(card.inoneId,null);
   assert.equal(card.subjectRef,'subject-ref-opaque');
   assert.equal(card.displayName,'Owner');
-  assert.match(call.sql,/WHERE cp.user_id=\$1 AND cp.share_display_name=TRUE/);
+  assert.match(call.sql,/WHERE cp.user_id=\$1 AND \(cp.share_display_name=TRUE OR cp.share_inone_id=TRUE/);
   assert.doesNotMatch(call.sql,/p\.email|phones/);
 });
 
