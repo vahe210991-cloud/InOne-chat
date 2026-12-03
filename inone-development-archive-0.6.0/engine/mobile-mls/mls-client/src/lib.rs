@@ -8009,4 +8009,94 @@ mod organization_client_isolation_tests {
             remove_database_artifacts(path);
         }
     }
+
+    #[test]
+    fn conflicting_room_row_rolls_back_the_entire_application_state_migration() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-migration-conflict-account-{}", std::process::id());
+        let device = "org-migration-conflict-device";
+        let personal_path = unique_path("migration-conflict-personal.sqlcipher");
+        let storage_id = format!("{:064x}", 0xc3u64);
+        let organization_path = std::env::temp_dir()
+            .join(format!("org-{storage_id}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        remove_database_artifacts(&personal_path);
+        remove_database_artifacts(&organization_path);
+
+        let personal = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            "initial-access",
+            "initial-refresh",
+            &personal_path,
+            Arc::clone(&keys),
+        )
+        .expect("open source personal database");
+        let grant = OrganizationStorageGrant {
+            org_id: "organization-migration-conflict".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_id)
+        .expect("bind destination storage ID");
+        let organization = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant,
+            &organization_path,
+            Arc::clone(&keys),
+        )
+        .expect("open destination organization database");
+
+        let room_id = "!migration-conflict:inone.test";
+        personal.meta.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, ?2)",
+            rusqlite::params![room_id, 7_i64],
+        ).expect("seed source room metadata");
+        personal.meta.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
+             VALUES (?1, ?2, 'text', 'source-body', NULL, 1, 10, 'incoming')",
+            rusqlite::params!["$migration-conflict-event", room_id],
+        ).expect("seed source room inbox");
+        organization.meta.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
+             VALUES (?1, ?2, 'text', 'preexisting-conflicting-body', NULL, 1, 11, 'incoming')",
+            rusqlite::params!["$migration-conflict-event", room_id],
+        ).expect("seed conflicting destination inbox row");
+
+        let error = personal
+            .migrate_room_client_state_to(&organization, room_id)
+            .expect_err("conflicting destination data must block migration");
+        assert!(error.contains("room migration verification failed for client_inbox"));
+
+        let destination_room_count: i64 = organization.meta.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id],
+            |row| row.get(0),
+        ).expect("inspect destination room metadata");
+        assert_eq!(
+            destination_room_count,
+            0,
+            "the earlier client_rooms insert must roll back with the failed inbox verification"
+        );
+        let destination_body: String = organization.meta.query_row(
+            "SELECT body FROM client_inbox WHERE event_id = ?1",
+            ["$migration-conflict-event"],
+            |row| row.get(0),
+        ).expect("read pre-existing destination inbox row");
+        assert_eq!(destination_body, "preexisting-conflicting-body");
+
+        let source_room_count: i64 = personal.meta.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id],
+            |row| row.get(0),
+        ).expect("verify source room remains intact");
+        assert_eq!(source_room_count, 1);
+
+        drop(organization);
+        drop(personal);
+        remove_database_artifacts(&personal_path);
+        remove_database_artifacts(&organization_path);
+    }
 }
