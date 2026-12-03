@@ -155,3 +155,18 @@ Owner decision required:
 3. Decide how Calls-only weights map into the global Beta 1.0 WBS without silently changing v1.1 weights or the 42% / 31% baseline.
 
 Until all approvals are explicit: **PROPOSAL ONLY; WBS v1.1 unchanged; Calls not counted as approved Beta 1.0 scope.**
+
+
+---
+
+## Source reconciliation impact — 2026-12-03
+
+The source audit adds a hard prerequisite ahead of Call Control implementation:
+
+1. Trace and document the authoritative personal direct-chat domain end-to-end. The current Engine B room model supports only organization-bound `group` and `channel`; the create-room route rejects `direct`. Flutter's direct preview mapper is not server evidence.
+2. If no existing direct-conversation backend domain exists, prepare an owner-review domain/schema decision. Do not turn a group with two participants into a direct chat and do not weaken organization room constraints by implication.
+3. Only after this decision, freeze Calls API identifiers, account/device FK types, membership query, exactly-two-participant enforcement and transactional state machine.
+4. Add Call Identity and Calls revocation to the existing device lifecycle as a separate trust domain. MLS and biometric key stores remain excluded.
+5. Implement dedicated WS and VoIP wake-up paths; existing `/sync`, `sendToDevice` and FCM message push are not substitutes.
+
+**WBS status:** these are planning prerequisites only. No global Beta 1.0 WBS v1.1 percentage or approved scope is changed by this addendum.

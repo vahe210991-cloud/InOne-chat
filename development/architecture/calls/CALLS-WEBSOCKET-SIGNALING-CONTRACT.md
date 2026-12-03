@@ -115,3 +115,14 @@ Use standard WebSocket close codes where possible; never expose internal stack t
 - A third device and a group/support room cannot inject or receive signaling.
 - Signaling server cannot alter a peer transcript without signature verification failure.
 - Existing message push and chat WebSocket behavior, if any, remain unchanged.
+
+
+---
+
+## Engine B source reconciliation addendum — 2026-12-03
+
+No WebSocket upgrade handler or WebSocket server dependency exists in canonical Engine B's reviewed HTTP server/package. Existing `GET /sync` drains durable device queues; existing `PUT /sendToDevice/{type}/{txn}` queues device messages with idempotency, but cross-account delivery is gated by approved organization or active organization link. Neither is an authenticated Calls WebSocket implementation.
+
+The inbox stream constraint currently allows only `to_device`, `security`, `device_list` and `room`; there is no Calls-specific stream. Do not widen the generic inbox or reuse message events as SDP/ICE transport. A new WS service/upgrade handler, short-lived call/device-scoped single-use ticket, strict event schema, monotonic per-call sequence, byte/rate limits, active-device revalidation, terminal-state enforcement and revoke-driven socket close are new components.
+
+**P0 dependency:** call authorization cannot be finalized until the backend personal direct-conversation domain is identified/approved. The current room model only supports organization-bound group/channel entities.

@@ -58,3 +58,14 @@
 - Publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`.
 - Draft PR: https://github.com/vahe210991-cloud/InOne-chat/pull/212.
 - PR #212 is OPEN / DRAFT / UNMERGED. Re-fetch its current head before further work.
+
+
+## Follow-up — Engine B / Flutter source reconciliation (2026-12-03)
+
+- Re-fetched current main and confirmed it remains at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; PR #211 and #212 remain open Draft/unmerged at the time of this follow-up.
+- Read-only source reconciliation found a P0 blocker: Engine B's `rooms.kind` permits only `group` and `channel`; `POST /rooms` rejects `direct`; rooms are organization-bound. Flutter's mapper supporting a `direct` presentation value is not backend authorization evidence.
+- Existing `/sync` and `sendToDevice` are not WebSocket signaling; cross-account to-device delivery is organization/link gated. Existing FCM FID push is message-only and remains unchanged.
+- Existing `authed(req)` and PostgreSQL transaction/row-lock patterns are reusable foundations, but device revocation does not currently revoke Call keys/tickets/sockets/media.
+- Added the detailed source reconciliation report and source-grounded addenda to the Call Control, Identity, threat model, WebSocket, push/TURN/SDK, acceptance matrix and WBS proposal documents.
+- No product code, dependencies, migrations, workflows, secrets, infrastructure or deployments changed. No tests/builds/device checks or cryptographic review were run. E2EE remains NOT PROVEN.
+- Next: trace the personal direct-chat path end-to-end. If no canonical backend domain exists, prepare an owner-review domain/schema decision before freezing Calls REST/SQL contracts.

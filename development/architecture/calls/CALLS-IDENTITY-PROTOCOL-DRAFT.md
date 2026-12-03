@@ -133,3 +133,23 @@ No fallback to MLS key, biometric key, unsigned fingerprint, plaintext media or 
 8. Independent reviewer and formal protocol approval.
 
 **E2EE status: NOT PROVEN.** DTLS-SRTP is transport encryption. Peer identity binding, optional/required frame encryption, key lifecycle and independent review remain acceptance gates.
+
+
+---
+
+## Engine B / Flutter source reconciliation addendum — 2026-12-03
+
+The current backend has a device/account binding suitable as an authorization anchor: Bearer token resolves to internal `device_key`; the active device record contains `user_id`, `device_id` and `revoked`. The current revoke operation is a PostgreSQL transaction that marks the device revoked and deletes MLS device key material, one-time keys, inbox and push registration/deliveries.
+
+The current key stores are explicitly not Call Identity:
+- `device_keys` stores MLS device key bundles.
+- `device_signing_keys` stores the public JWK used by biometric step-up, one key per device.
+- No Call Identity key registry or enrollment endpoint exists.
+
+The Call Identity protocol therefore requires a separate registry with account/device FK binding, key version, algorithm, canonical public key bytes, proof-of-possession status, lifecycle state, creation/rotation/revocation timestamps and attestation evidence. Revoke integration must invalidate every active/retiring Call Identity key, invitations, signaling tickets and wake-up registrations for the device in the same authoritative transaction, then force active peers to close media.
+
+Flutter currently has `flutter_secure_storage` and `cryptography`, but no reviewed native Call Identity signing bridge. The iOS/Android platform projects are generated from scripts; no Calls-specific Secure Enclave/Keystore signing or attestation path is present in the reviewed tracked source. Package presence is not proof of hardware-backed non-exportable signing.
+
+First-contact trust remains P0: the server's public-key directory is not independently transparent today. A malicious initial registry can substitute a public key unless transparency or a user-verifiable safety-number/out-of-band mechanism is specified and independently reviewed. Key-change warning alone is insufficient for first contact.
+
+No key algorithm, signature encoding, ECDH suite, FrameCryptor policy or E2EE claim is finalized by this source mapping.

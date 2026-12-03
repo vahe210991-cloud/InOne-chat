@@ -774,3 +774,16 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 - Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212 (OPEN / DRAFT / UNMERGED).
 - Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`; re-fetch current PR head before subsequent edits.
+
+
+## Calls Beta 1.0 — source reconciliation addendum (2026-12-03)
+
+- Calls proposal PR #212 remains OPEN / DRAFT / UNMERGED; PR #211 remains separate and untouched. Re-fetch live PR heads before further work.
+- Current main verified at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`.
+- Source reconciliation report: `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md`.
+- P0 blocker: Engine B `rooms.kind` permits only `group` and `channel`; `POST /rooms` rejects `direct`. Current rooms are organization-bound. Flutter preview mapping of `direct` does not prove a backend direct-conversation domain. A two-member group must not be treated as a personal chat.
+- Existing `authed(req)` provides Bearer/device/revocation checks; device revocation clears existing MLS and message-push material but has no Calls key/ticket/socket/media cleanup.
+- Existing `GET /sync` and `PUT /sendToDevice` are not a WebSocket signaling implementation; cross-account to-device is organization/link gated.
+- Existing FCM FID delivery is message-only and remains unchanged. No PushKit VoIP sender, CallKit, Android Telecom or Calls wake-up exists.
+- No `flutter_webrtc`, Call Identity implementation, TURN deployment or Calls migration exists. Native platform projects are generated; physical-device evidence is absent.
+- No production changes/tests/builds/device checks or cryptographic review performed. E2EE NOT PROVEN. WBS v1.1/global percentages unchanged.

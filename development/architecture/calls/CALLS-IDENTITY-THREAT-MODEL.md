@@ -66,3 +66,17 @@ The server is trusted for account authorization and current device/key status bu
 - Inspect crash/analytics/backend/TURN logs for secrets and content.
 
 All crypto and key-lifecycle tests require independent review and cross-platform vectors. Static documentation review is not a PASS.
+
+
+---
+
+## Source-grounded threat addendum — 2026-12-03
+
+1. **Device auth/revocation foundation exists, Calls revocation does not.** Engine B `authed(req)` checks Bearer token/device binding and rejects revoked devices. The revoke transaction currently clears existing MLS and message-push material only. Threat coverage must add Call Identity keys, call invitations, signaling tickets, wake-up registration and active-session close fan-out.
+2. **Existing key stores are out of scope for Calls.** `device_keys` is MLS; `device_signing_keys` is biometric step-up. Reuse would cross trust domains and is prohibited.
+3. **Personal direct-chat authorization is not presently enforceable by current room schema.** The room-kind constraint permits only group/channel; the server rejects `direct`. A two-member group must not be treated as a direct chat. Calls must remain blocked until a server-authoritative personal conversation domain is identified or approved.
+4. **Current to-device queue is organization-scoped.** It checks approved organization/active link for cross-account delivery. It must not be repurposed as unrestricted call signaling or used to infer personal-contact authorization.
+5. **No WebSocket upgrade or Calls socket exists.** A new socket must authenticate a short-lived one-time call/device ticket and terminate on revoke/state change; initial HTTP authentication cannot be assumed to persist indefinitely.
+6. **First-contact key substitution remains a P0 risk.** No key-transparency or safety-number system exists in the reviewed source. The threat model must keep malicious directory substitution in scope until a verifiable trust anchor is approved.
+
+These are source findings, not exploit-test results. No security tests were run in this pass.

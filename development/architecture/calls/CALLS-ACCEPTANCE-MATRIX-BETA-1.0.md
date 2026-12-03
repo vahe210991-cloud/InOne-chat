@@ -50,3 +50,24 @@ At minimum, representative current and minimum-supported iOS and Android version
 - Crypto criteria require independent review; author self-review is insufficient.
 - A failed or unavailable P0 criterion blocks release.
 - No global WBS percentage changes are implied by this matrix.
+
+
+---
+
+## Source reconciliation checkpoint — 2026-12-03
+
+| Gate | Source status | Acceptance consequence |
+|---|---|---|
+| Personal direct conversation model | **BLOCKED / P0** | Current Engine B `rooms.kind` permits group/channel only; `POST /rooms` rejects direct. No call creation until canonical personal-chat domain is identified or approved |
+| Exactly two account participants | **NOT IMPLEMENTED** | Existing room membership alone is not proof of direct-chat semantics; group of two must be rejected |
+| Bearer/device authorization | **EXISTS, source reviewed** | `authed(req)` binds access token to active device; no Calls-specific endpoint yet |
+| Device revocation | **PARTIAL FOUNDATION** | Existing revoke transaction clears MLS/message push, not Calls keys/tickets/sockets/media |
+| Call Identity registry | **ABSENT** | Separate key table/enrollment/rotation/revoke required; no reuse of MLS or biometric keys |
+| WebSocket signaling | **ABSENT** | `/sync` and `sendToDevice` are not a WebSocket and are not general personal-call signaling |
+| Message push | **EXISTS, separate purpose** | FCM FID sender is message-only; must remain unchanged |
+| PushKit/CallKit / Android Telecom | **ABSENT** | New native implementation and physical-device validation required |
+| WebRTC / FrameCryptor | **ABSENT** | SDK candidate spike only; no production dependency or E2EE claim |
+| TURN / coturn | **ABSENT** | Own deployment and short-lived credential service required |
+| First-contact key-directory trust | **OPEN / P0** | Transparency or user-verifiable safety mechanism plus independent review required |
+
+This checkpoint is source inspection only. It does not count tests, builds, device checks, provider delivery, cryptographic review or acceptance criteria as passed.

@@ -844,3 +844,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Opened Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212. PR #211 remains untouched and Draft.
 - Verified all 12 new/updated deliverables by fetching them from the remote branch; compare at publication: 1 commit ahead, 0 behind.
 - No tests/builds/device checks or cryptographic review were run. WBS v1.1 and baseline unchanged.
+
+
+## 2026-12-03 — Calls Engine B / Flutter source reconciliation
+
+- Re-fetched main and PR #211/#212; main remains `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; both PRs remain open Draft/unmerged at checkpoint.
+- Read canonical Engine B startup, schema/migrations through 0035, server auth/device/room/push routes, PostgreSQL store, Flutter device/push/session/repository source and platform generation docs.
+- Found P0 direct-chat blocker: Engine B `rooms.kind` permits only group/channel; `POST /rooms` rejects direct and applies organization membership gates. Flutter direct preview mapping is not server support. A two-member group is not a valid substitute.
+- Confirmed existing auth and device revoke foundations; no Calls identity registry or revoke cleanup exists. Existing `/sync` and `sendToDevice` are not WebSocket signaling and are org/link gated cross-account. FCM FID push is message-only; no PushKit/CallKit/Telecom. No WebRTC dependency or coturn found.
+- Added `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md` and source-grounded addenda to Calls Control, Identity, threat model, WebSocket, push/TURN/SDK, acceptance matrix and WBS v1.2 proposal.
+- No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks/cryptographic review performed. E2EE NOT PROVEN.
+- Next: trace the actual personal direct-chat path end-to-end; if absent, prepare owner-review domain/schema decision before API/SQL freeze.

@@ -188,3 +188,22 @@ Before implementing routes or migration:
 3. Resolve call concurrency policy (one active call per account or per device) and timeout values.
 4. Finalize OpenAPI and SQL constraints from verified source.
 5. Review with backend/security owners.
+
+
+---
+
+## Source reconciliation addendum — 2026-12-03 (P0 BLOCKED)
+
+The `room_id` contract above is a conceptual placeholder and is **not implementable against current Engine B**. The current database and `POST /rooms` route accept only `group` and `channel`; the room table is organization-bound and creation runs `orgGate()` for each member. Flutter's mapper recognizing the string `direct` is presentation mapping only and does not prove server support.
+
+Do not accept a two-member group as a direct chat. Do not infer directness from member count, room title, client-supplied kind or MLS group ID. Do not create a `direct` room migration until the personal-chat domain is traced and its ownership model is approved.
+
+**Required contract change:** the final Calls create request must use the authoritative personal conversation identifier, not assume `room_id`. Server derives the other account from server-owned conversation membership, verifies exactly two active account participants, confirms caller membership and rejects group/channel/support/unknown entities. Client cannot supply callee account or device IDs.
+
+Other verified source constraints:
+- REST auth can reuse Engine B `authed(req)` (Bearer token → token/device binding → active non-revoked device), but a future WebSocket must use a short-lived call/device-scoped ticket and re-check revocation.
+- Existing `PUT /sendToDevice/{type}/{txn}` is not a general Calls transport: cross-account delivery is restricted by approved organization or active org-link membership. Existing `GET /sync` is queue polling, not WebSocket signaling.
+- Existing PostgreSQL store exposes `inTransaction()` and row-lock/CAS patterns. Calls schema must be a new migration after 0035, but exact FK types and indexes depend on the resolved direct-conversation domain.
+- Device revocation currently clears device keys, MLS packages/welcomes, inbox and push registrations/deliveries; it has no Call Identity, call-ticket, invitation, socket or media cleanup. Calls must extend the revoke transaction and durable revocation fan-out.
+
+**Gate:** SRC-CALL-01/02 are P0. Keep all REST/SQL contracts provisional until the personal direct-chat source trace or owner-approved domain decision is complete. See `CALLS-ENGINE-B-FLUTTER-SOURCE-RECONCILIATION.md`.

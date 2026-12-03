@@ -255,3 +255,13 @@ The product split does not automatically imply separate or shared identity servi
 
 - Draft PR #212 (OPEN / DRAFT / UNMERGED): https://github.com/vahe210991-cloud/InOne-chat/pull/212.
 - Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`; source branch `docs/calls-beta1-wbs-identity-control-2026-12-03`.
+
+
+## Calls Beta 1.0 source reconciliation — 2026-12-03
+
+- Canonical backend remains `inone-development-archive-0.6.0/engine`; Flutter remains `mobile/`; canonical MLS client remains `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`.
+- Calls source reconciliation report: `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md`.
+- Engine B current room model: `rooms.kind` = group/channel only; direct is rejected by `POST /rooms`; rooms are organization-bound. Flutter display mapping is not an authorization contract. Do not call a two-member group a direct chat.
+- Current auth/device foundation: Bearer access token resolves to internal device key and active device record; revoke clears current MLS and message-push artifacts. Calls key/ticket/socket/media revocation is new work.
+- Current message transport/push are not Calls transports: `/sync` + `sendToDevice` queue are not WebSocket; to-device cross-account checks organization/link; FCM sender is message-only.
+- Call Identity, Call Control, WS, PushKit/CallKit, Android Telecom, WebRTC, TURN and their migrations are absent. No E2EE or native compatibility acceptance is claimed.

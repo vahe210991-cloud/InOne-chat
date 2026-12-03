@@ -706,3 +706,16 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 
 - Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212. It is OPEN / DRAFT / UNMERGED; re-fetch live PR head before continuation.
 - Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`.
+
+
+## Calls Beta 1.0 — next session (source reconciliation checkpoint)
+
+1. Re-fetch main, PR #211, PR #212 and the Calls proposal branch heads.
+2. Read `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md` and all source-reconciliation addenda in `development/architecture/calls/`.
+3. Trace the actual personal direct-chat path end-to-end: Flutter chat creation/navigation and room IDs, backend route/store/schema, participant membership, MLS group mapping and contact acceptance policy. Current Engine B room schema only supports group/channel; do not infer direct chat from two-member group.
+4. If no canonical direct-conversation model exists, prepare an owner-review ADR/domain/schema proposal. Do not implement or overload group/channel rooms without approval.
+5. After the direct-chat domain is resolved, revise Call Control REST/SQL and WS contracts against exact Engine B account/device keys and transaction helpers.
+6. Keep Call Identity separate from MLS and biometric keys; obtain independent review for first-contact key transparency/safety confirmation and cryptographic suite.
+7. Only then plan WebRTC physical-device spike, PushKit/CallKit, Android Telecom and own coturn. Keep all tests/device checks marked NOT RUN until actually executed on the final SHA.
+
+Guardrails: PR #211/#212 stay Draft/unmerged; WBS v1.1 and Beta 1.0 percentages stay unchanged; existing FCM message push remains unchanged; no production code or dependency changes until P0 design gates close.

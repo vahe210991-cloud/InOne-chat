@@ -79,3 +79,21 @@ Required physical-device checks on iOS and Android:
 Record exact package version/commit, Flutter/Dart versions, Xcode/Gradle, device model, OS build, negotiated codecs, FrameCryptor API behavior, logs with secrets redacted and reproducible steps.
 
 No physical iOS/Android devices or runtime runner were exercised in this documentation stage. Compatibility result: **NOT RUN**. No production dependency added.
+
+
+---
+
+## Engine B / Flutter push and native source reconciliation — 2026-12-03
+
+Existing message push is already implemented and must remain unchanged:
+- Flutter registers Firebase Installation IDs (FID) with provider `fcm` for both Android and iOS; iOS waits for APNs readiness and Firebase routes delivery through APNs.
+- Backend Firebase Admin FID sender accepts only the existing message payload (`type=message`, opaque event ID and safe room/event path) and emits a generic message notification.
+- Push registration is encrypted at rest and device-scoped; logout/revoke removes it and cancels queued message deliveries.
+
+This is **not** VoIP wake-up. There is no PushKit token endpoint, direct APNs VoIP sender, CallKit lifecycle, Android Telecom/ConnectionService lifecycle or Calls-specific wake-up contract. Add separate registrations/purpose and sender paths. Do not modify the current FID message payload allowlist to smuggle call metadata into it.
+
+Tracked Flutter package includes `firebase_messaging`, `flutter_secure_storage` and `cryptography`, but no `flutter_webrtc` or Calls-specific native plugin. iOS/Android projects are generated; current platform README describes Firebase only. No physical device evidence exists for call UI/background behavior.
+
+No coturn deployment, credential issuer or TURN operational configuration was found in the reviewed Calls/Engine B tree. Own coturn remains a new infrastructure workstream; never ship permanent credentials.
+
+The current room model is organization-bound and only supports group/channel. Calls push recipient selection must wait for the personal direct-conversation domain and server-derived participant/device resolution.
