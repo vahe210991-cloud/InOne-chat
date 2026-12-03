@@ -36,6 +36,16 @@ test('insert persists only the token digest and idempotency digest', async () =>
   assert.equal(captured.values.includes('A'.repeat(43)), false);
 });
 
+test('store rejects raw tokens passed in place of a digest', async () => {
+  const store = createContactCardShareStore({
+    pool: { async query() { throw new Error('must not reach PostgreSQL'); } },
+  });
+  await assert.rejects(
+    store.insertShare({ ...sample, tokenHash: 'A'.repeat(43) }),
+    (error) => error instanceof TypeError && error.message === 'Contact Card store accepts digests only',
+  );
+});
+
 test('only the idempotency unique constraint becomes a replay result', async () => {
   const store = createContactCardShareStore({
     pool: {
