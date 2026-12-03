@@ -8037,6 +8037,7 @@ mod organization_client_isolation_tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn conflicting_room_row_rolls_back_the_entire_application_state_migration() {
         let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
         let identity = format!("org-migration-conflict-account-{}", std::process::id());
@@ -8127,6 +8128,7 @@ mod organization_client_isolation_tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn purge_fails_closed_when_processed_event_ownership_is_unresolved() {
         let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
         let identity = format!("org-purge-orphan-event-account-{}", std::process::id());
