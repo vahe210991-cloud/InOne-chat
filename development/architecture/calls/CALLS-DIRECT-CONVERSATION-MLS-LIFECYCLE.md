@@ -155,3 +155,15 @@ Before production implementation is accepted:
 - document user-verifiable safety confirmation/transparency before calling E2EE proven.
 
 No cryptographic acceptance is claimed by this document.
+
+## Source reconciliation correction — device revocation
+
+A closer read of current `store.js` found that `mlsRecordDeviceRemovals(userId, deviceId, nowMs)` already inserts pending removals for every epoch-positive MLS group in which the account has a `room_members` row. Because DirectConversation backing rows carry both account memberships, this existing query can include direct backing groups without an organization filter.
+
+Therefore, **the missing capability is not a new direct-only removal table/query**. The actual required work is:
+- preserve this all-MLS-groups selection for direct backing rows;
+- make device revocation and pending-removal scheduling atomic or use a durable, retryable cleanup outbox, because the current server sequence calls `revokeDevice()` and `mlsRecordDeviceRemovals()` as separate store operations;
+- ensure direct Commit authorization accepts only the exact pending device removal for that backing MLS room;
+- test revocation races against direct KeyPackage claim, Commit, Welcome acknowledgement and message submission.
+
+Do not duplicate `mls_device_removals` or create a parallel direct-removal registry unless later source evidence proves the existing table cannot express the required state.
