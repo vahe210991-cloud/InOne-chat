@@ -13,7 +13,7 @@ Verified Engine B types:
 - `rooms.room_id TEXT`
 - `devices.device_key TEXT`, `devices.device_id TEXT`
 - `room_members.user_id TEXT`
-- all existing MLS room references use TEXT `room_id`.
+- all existing MLS room references use TEXT `room_id`. The canonical Rust client uses this exact string as its local room selector and constructs the OpenMLS `GroupId` from `room_id.as_bytes()`; the proposed `mls_room_id` column is a private backing-room reference, not a separately generated binary GroupID.
 
 Migration runner currently declares `SCHEMA_VERSION='0035-push-registration-generations'`. New migration must be numbered after 0035 and mirrored in `schema.sql`, `SCHEMA_VERSION`, and the legacy-schema marker map in `src/migrate.js`.
 
