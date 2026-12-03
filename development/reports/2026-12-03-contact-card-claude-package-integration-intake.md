@@ -88,3 +88,22 @@ No application source or migration files changed in this intake stage.
 No tests, builds, migrations, Actions or device checks were run.  
 No PR was opened and no merge performed.  
 WBS v1.1 remains unchanged: Beta 1.0 baseline 42% implementation / 31% verification; no percentage increase is claimed.
+
+
+## 10. Canonical backend source-of-truth correction — 2026-12-03
+
+The earlier statement that no authoritative production backend package had been identified is corrected.
+
+- `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md` explicitly designates `inone-development-archive-0.6.0/engine/` as the canonical InOne Beta 1.0 Node.js backend. Its npm package is `inone-backend`; the directory name is historical and does not mean inactive.
+- `inone-engine-poc-0.6.0/` is not the canonical Node backend. Do not add Contact Card routes there.
+- Canonical backend evidence inspected: `package.json` (Node >=22; PostgreSQL dependency and test scripts), `src/main.js` (PostgreSQL pool -> `createStore` -> `createServer`), `src/server.js`, `src/store.js`, `src/schema.sql`, and `migrations/0020-organizations.sql`.
+- Existing ownership model includes account/profile ownership and approved organizations with `org_members` roles. Organization membership must be checked through the canonical store; caller-supplied `organizationId` is not authorization.
+- Searches scoped to the canonical backend found no contacts/contact-cards/share tables, contact-card routes or contacts domain service. Existing `profiles`, `accounts`, `organizations` and `org_members` are not a substitute for a contacts store. Search absence alone is not treated as proof of a route's nonexistence; source/schema inspection supports the current finding.
+- Smallest safe backend boundary: add a dedicated Contact Card domain service and PostgreSQL persistence/migration within the canonical backend; expose only explicit authenticated owner-scoped issue/revoke/add operations and a public resolve operation with the host rate-limit seam. Reuse existing identity/profile and organization membership ownership checks. Do not create a parallel account or organization store. Define a strict allowlist projection before returning any personal/business/organization field.
+
+## 11. Current blockers and decision
+
+- The Claude package and OpenAPI YAML are described in the earlier intake inventory but are not present as tracked files in the task branch. The complete original schemas/enums and package source cannot be verified from this GitHub-only session.
+- Do not implement guessed DTO enums, migrations or Flutter imports without the exact OpenAPI 1.1 document and package archive being accessible in the repository/task context.
+- No application source, backend source, migration, test or workflow was changed in this continuation. Tests/builds/migrations/Actions remain NOT RUN.
+- Next action: make the exact supplied OpenAPI YAML and package archive available to the GitHub implementation task, then implement against `inone-development-archive-0.6.0/engine/` and `mobile/`. Keep this branch isolated and unmerged.
