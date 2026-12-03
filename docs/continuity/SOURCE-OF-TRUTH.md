@@ -277,3 +277,16 @@ The product split does not automatically imply separate or shared identity servi
 - Key constraints: `rooms.kind` only group/channel; `rooms.org_id` non-null; `lockRoomWriteAccess()` organization-gates room writes; MLS data model is room-ID/FK coupled. Any DirectConversation model must isolate private backing records from generic group/channel routes and use a fail-closed authorization resolver.
 - Option C is a recommendation for review only. DC-01..DC-09 pending; no implementation approval.
 - No production code, schema, migrations, dependencies, workflows, infrastructure or deployments changed; no tests/builds/device checks run. WBS v1.1 and global Beta 1.0 readiness unchanged.
+
+## Calls Beta 1.0 — DirectConversation Option C owner decision (2026-12-03)
+
+- Owner-approved direction: Option C, first-class DirectConversation aggregate with private explicit MLS backing mapping. DC-01/DC-02 approved; DC-03 approved in principle. Approval authorizes detailed design, not production implementation.
+- Implementation ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md`.
+- PostgreSQL: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-POSTGRESQL-SPEC.md`; proposed migration 0036 only, not applied.
+- API/route isolation: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-API-SPEC.md`.
+- MLS lifecycle: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-MLS-LIFECYCLE.md`.
+- Migration/rollout/rollback: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-MIGRATION-PLAN.md`.
+- Initial route/store inventory: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-ROOM-ID-CONSUMER-INVENTORY.md`; DC-07 remains pending until full repository, Flutter, sync, push and file trace is complete.
+- Calls public identifier is `conversation_id`; generic `room_id` and `/mls/groups` remain group/channel-only.
+- DC-04..DC-09 remain pending as listed in implementation ADR. No direct production schema/API/Flutter/MLS change or migration exists.
+- WBS v1.1 and global Beta 1.0 readiness unchanged; no tests/builds/device checks/cryptographic review run; E2EE NOT PROVEN.
