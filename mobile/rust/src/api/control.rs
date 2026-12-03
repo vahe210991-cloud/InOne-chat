@@ -2249,6 +2249,7 @@ mod tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn organization_purge_path_requires_purging_state_and_regular_database_file() {
         let (root, _identity, store) = test_store();
         let storage_id = store
@@ -2280,6 +2281,7 @@ mod tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn organization_purge_path_rejects_storage_id_bound_to_another_organization() {
         let (root, _identity, store) = test_store();
         let storage_a = store
@@ -2315,6 +2317,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    #[rustfmt::skip]
     fn organization_purge_path_rejects_database_symlink() {
         let (root, _identity, store) = test_store();
         let storage_id = store
@@ -2344,6 +2347,7 @@ mod tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn purge_completion_is_atomic_and_requires_matching_server_ack_identity() {
         let (root, _identity, store) = test_store();
         let operation_id = "purge_operation_0012";
@@ -2403,6 +2407,7 @@ mod tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn purge_completion_without_storage_rejects_a_remaining_catalog_entry() {
         let (root, _identity, store) = test_store();
         let operation_id = "purge_operation_0013";
