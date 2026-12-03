@@ -1,3 +1,36 @@
+# Next-session addendum — Calls Beta 1.0 architecture proposal (2026-12-03)
+
+Start by re-fetching live `main`, this task branch and PR #211. Do not assume stored SHAs remain current.
+
+## Current deliverables
+1. `development/architecture/calls/CALLS-WBS-BETA-1.2-PROPOSAL.md` — owner approval required; WBS v1.1 remains immutable.
+2. `development/architecture/calls/CALLS-ACCEPTANCE-MATRIX-BETA-1.0.md`.
+3. `development/architecture/calls/CALLS-IDENTITY-PROTOCOL-DRAFT.md` and `CALLS-IDENTITY-THREAT-MODEL.md`.
+4. `development/architecture/calls/CALLS-CONTROL-API-DRAFT.md`.
+5. `development/architecture/calls/CALLS-WEBSOCKET-SIGNALING-CONTRACT.md`.
+6. `development/architecture/calls/CALLS-PLATFORM-PUSH-TURN-SDK-PLAN.md`.
+7. Dated report: `development/reports/2026-12-03-calls-beta1-architecture-preparation.md`.
+
+## Required next order
+1. Obtain owner decision on WBS v1.2 and global accounting/scope. Do not modify WBS v1.1.
+2. Reconcile exact Engine B auth middleware, room kind/member query, device revoke, database schema, IDs and transaction helpers.
+3. Independent cryptographic review of Call Identity protocol. Resolve signature encoding, ECDH suite, transcript canonicalization, key attestation, FrameCryptor requirement, key rotation and revocation SLA.
+4. Finalize OpenAPI, PostgreSQL migration design and AsyncAPI only after source reconciliation and protocol review.
+5. Run flutter_webrtc candidate spike on physical iOS and Android devices; do not add production dependency before pass.
+6. Validate PushKit/CallKit, Android Telecom/background restrictions, APNs/FCM delivery and own coturn in an approved test environment.
+7. Keep all tests/device checks marked NOT RUN until executed on exact final SHA.
+
+## Guardrails
+- PR #211 remains separate, Draft and unmerged; do not merge it automatically.
+- No production code, dependency, migration, workflow, infrastructure or secret changes in the architecture proposal.
+- Beta 1.0 remains personal 1:1 only. No Conference, group calls, screen sharing, recording, SFU or tariffs.
+- Existing FCM/FID message push remains unchanged.
+- MLS and biometric step-up keys are not Call Identity keys.
+- E2EE is NOT PROVEN until protocol, implementation, lifecycle, attack tests and independent review pass.
+- WBS v1.1 baseline remains Beta 1.0 42% implementation / 31% verification.
+
+---
+
 # Next-session addendum — InOne Calls architecture (2026-12-01)
 
 Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).

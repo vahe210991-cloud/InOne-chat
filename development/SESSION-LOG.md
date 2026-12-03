@@ -1,3 +1,15 @@
+## 2026-12-03 — InOne Calls Beta 1.0 architecture proposal
+
+- Re-fetched live main: `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; unchanged.
+- Checked PR #211: open, Draft, unmerged; head `955db061b20d171a439771a8855c41b7548e63cf`; two commits observed. Left PR and branch untouched.
+- Created isolated main-based branch `docs/calls-beta1-wbs-identity-control-2026-12-03`.
+- Prepared Calls WBS v1.2 proposal, 31-row acceptance matrix, dedicated Call Identity protocol and threat model, Call Control REST/PostgreSQL/state-machine draft, authenticated WebSocket signaling contract, and push/TURN/WebRTC SDK plan.
+- Updated Calls architecture index, dated report, SESSION-LOG and continuity docs.
+- WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification. Calls weights are proposal-only and do not change global accounting.
+- No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks or cryptographic review were run. SDK, PushKit/CallKit, Android Telecom and TURN verification remain NOT RUN. E2EE NOT PROVEN.
+- Next: owner approval for WBS/scope/accounting; reconcile exact Engine B source; independent crypto review; freeze API/DB/WS contracts; then physical-device SDK and platform spikes.
+- Report: `development/reports/2026-12-03-calls-beta1-architecture-preparation.md`.
+
 ## 2026-12-01 — InOne Calls architecture archive published
 
 - Owner approved release order: Beta 1.0 personal 1:1 voice/video; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.

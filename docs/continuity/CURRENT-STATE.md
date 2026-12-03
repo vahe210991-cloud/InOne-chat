@@ -1,3 +1,20 @@
+# Current state addendum — Calls Beta 1.0 architecture proposal (2026-12-03)
+
+- Live main verified at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; no main movement since the supplied audit baseline.
+- PR #211 remains OPEN / DRAFT / UNMERGED; head `955db061b20d171a439771a8855c41b7548e63cf`. Its branch contains two commits and was not changed or merged. Gate 0 report is not part of main.
+- New isolated proposal branch: `docs/calls-beta1-wbs-identity-control-2026-12-03`, based directly on live main.
+- Added Calls WBS v1.2 proposal, Beta 1.0 acceptance matrix, Call Identity protocol draft, Call Identity threat model, Call Control API/state-machine draft, WebSocket signaling contract, and platform push/TURN/SDK plan.
+- All documents are proposals/drafts. Owner approval is still required for WBS and scope/accounting. No Calls implementation is authorized by documentation alone.
+- Call Identity is separate from MLS and biometric step-up keys. Signature/ECDH choices and media E2EE design require independent cryptographic review; E2EE is NOT PROVEN.
+- flutter_webrtc 1.7.0 remains a candidate for physical-device spike only. No production dependency was added.
+- PushKit/CallKit, Android Telecom, coturn, codec behavior, FrameCryptor and native lifecycle remain NOT RUN.
+- No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed.
+- WBS v1.1 unchanged: Beta 1.0 42% implementation / 31% verification. No Calls progress credited.
+- Report: [2026-12-03 Calls Beta 1.0 architecture preparation](../../development/reports/2026-12-03-calls-beta1-architecture-preparation.md).
+- Task branch: `docs/calls-beta1-wbs-identity-control-2026-12-03`; base `f3a14d6c0871dbd050b321bc7215c560ba64cab6`.
+
+---
+
 # Current state addendum — InOne Calls architecture archive (2026-12-01)
 
 - Published architecture archive in main at commit 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447, based on main 1f3dc57443967222b7c15b0a3a9e3eb38254c699.

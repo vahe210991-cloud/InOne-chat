@@ -43,3 +43,16 @@
 ## Порядок изменения
 
 Новые решения оформляются отдельными ADR или версионированными изменениями. Предложения нельзя выдавать за утверждённые решения. Любая реализация должна сверяться с актуальным main, AGENTS.md, AI-AGENT-MANDATE.md, WORKING-RULES.md и main-first integration policy.
+
+## 2026-12-03 — Beta 1.0 architecture preparation (proposal only)
+
+10. [Calls WBS v1.2 proposal](CALLS-WBS-BETA-1.2-PROPOSAL.md) — owner approval required; WBS v1.1 remains unchanged.
+11. [Beta 1.0 acceptance matrix](CALLS-ACCEPTANCE-MATRIX-BETA-1.0.md).
+12. [Call Identity protocol draft](CALLS-IDENTITY-PROTOCOL-DRAFT.md).
+13. [Call Identity threat model](CALLS-IDENTITY-THREAT-MODEL.md).
+14. [Call Control REST/API/state machine draft](CALLS-CONTROL-API-DRAFT.md).
+15. [Authenticated WebSocket signaling contract](CALLS-WEBSOCKET-SIGNALING-CONTRACT.md).
+16. [Push, TURN and WebRTC SDK compatibility plan](CALLS-PLATFORM-PUSH-TURN-SDK-PLAN.md).
+17. [Dated preparation report](../../reports/2026-12-03-calls-beta1-architecture-preparation.md).
+
+All documents above are proposals/drafts. They do not authorize production implementation, change WBS v1.1, or claim E2EE/device compatibility as verified.

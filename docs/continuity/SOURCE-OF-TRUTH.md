@@ -1,3 +1,16 @@
+# Calls architecture artifacts — 2026-12-03
+
+- [Calls WBS v1.2 proposal](../../development/architecture/calls/CALLS-WBS-BETA-1.2-PROPOSAL.md) — Calls-only weights and task dependencies; owner approval required.
+- [Calls Beta 1.0 acceptance matrix](../../development/architecture/calls/CALLS-ACCEPTANCE-MATRIX-BETA-1.0.md) — verifiable release criteria.
+- [Call Identity protocol draft](../../development/architecture/calls/CALLS-IDENTITY-PROTOCOL-DRAFT.md) and [Call Identity threat model](../../development/architecture/calls/CALLS-IDENTITY-THREAT-MODEL.md).
+- [Call Control REST/state machine draft](../../development/architecture/calls/CALLS-CONTROL-API-DRAFT.md).
+- [Authenticated WebSocket signaling contract](../../development/architecture/calls/CALLS-WEBSOCKET-SIGNALING-CONTRACT.md).
+- [Push/TURN/WebRTC SDK plan](../../development/architecture/calls/CALLS-PLATFORM-PUSH-TURN-SDK-PLAN.md).
+- [2026-12-03 preparation report](../../development/reports/2026-12-03-calls-beta1-architecture-preparation.md).
+- All are proposal/draft artifacts. No implementation or E2EE acceptance is claimed.
+
+---
+
 # Latest source-of-truth addendum — 2026-11-26
 
 Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
