@@ -863,3 +863,12 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Compared extending `rooms.kind` with a direct kind against a first-class DirectConversation aggregate with explicit MLS-room mapping. Recommended the separate domain boundary subject to owner/backend/MLS approval.
 - Recorded exact-two-account, non-organization, opaque-ID, pair uniqueness, block-policy, revocation and MLS mapping invariants. Preserved the existing first-inbound-message delivery behavior; call eligibility while contact acceptance is pending remains a separate owner decision.
 - Proposal only: no production schema/API/UI/MLS changes. No tests or builds run. Calls implementation remains blocked pending approval gates DC-01..DC-06.
+
+## 2026-12-03 — Direct Conversation owner decision package
+
+- Re-verified PR #212 and branch against current main: PR remains OPEN / DRAFT / UNMERGED; branch is 6 commits ahead and 0 behind at the start of this step. No owner approval for Option B or C was present in the reviewed PR metadata.
+- Re-read current Engine B `schema.sql`, `store.js`, `server.js`, `migrate.js`, migrations `0010-channels` and `0020-organizations`.
+- Confirmed `rooms.org_id` is NOT NULL; `lockRoomWriteAccess()` enforces organization and room membership; MLS storage is FK-coupled to `rooms.room_id` across room events, MLS groups/commits/welcomes/device removals/client-message reservations/KeyPackage claims/commit operations.
+- Added `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md`: Option A rejected, Option B fallback only after route-level proof, Option C refined to first-class aggregate plus private internal MLS backing row; includes source facts, route isolation matrix, transaction invariants, migration/rollout/rollback and DC-01..DC-09 owner gates.
+- Appended source-grounded refinement to the Direct Conversation ADR and indexed the decision pack in Calls README.
+- No production source, schema, migration, API, Flutter, MLS, dependencies, workflows, secrets or infrastructure changed. No tests/builds/device checks/cryptographic review run. WBS v1.1 and global readiness unchanged. Calls remains blocked pending owner/backend/MLS approval.
