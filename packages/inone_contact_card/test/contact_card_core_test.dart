@@ -1,4 +1,6 @@
-import 'dart:convert';\n\nimport 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
 void main() {
