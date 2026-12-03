@@ -2104,9 +2104,9 @@ fn is_account_removal_policy_rejection(payload: &Value, error: &str) -> bool {
         || code.starts_with("not a member: ")
 }
 
-
 /// Copies one explicitly room-owned client table between independently keyed databases.
 /// Identifiers and column lists are compile-time constants supplied by the migration inventory.
+#[rustfmt::skip]
 fn copy_room_table(
     source: &Connection,
     destination: &rusqlite::Transaction<'_>,
@@ -2163,6 +2163,7 @@ impl Client {
     /// Idempotently copies only client-owned records for one room to a separately
     /// opened organization client. Account metadata, tokens, remote config and
     /// OpenMLS provider tables are deliberately excluded.
+    #[rustfmt::skip]
     pub fn migrate_room_client_state_to(
         &self,
         destination: &Client,
@@ -7815,6 +7816,7 @@ mod organization_client_isolation_tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn organization_clients_use_independent_sqlcipher_stores_and_shared_device_authority() {
         let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
         let identity = format!("org-isolation-account-{}", std::process::id());
