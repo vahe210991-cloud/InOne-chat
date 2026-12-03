@@ -1,4 +1,4 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';\n\nimport 'package:flutter_test/flutter_test.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
 void main() {
@@ -44,12 +44,12 @@ END:VCARD
     expect(vcard, isNot(contains('private-inone-id')));
     expect(vcard, isNot(contains('private-handle')));
     for (final line in vcard.split('\r\n')) {
-      if (line.isNotEmpty) expect(line.codeUnits.length, lessThanOrEqualTo(75));
+      if (line.isNotEmpty) expect(utf8.encode(line).length, lessThanOrEqualTo(75));
     }
   });
 
   test('share links accept only HTTPS canonical host and exact /c/token route', () {
-    const token = 'A' * 43;
+    final token = List<String>.filled(43, 'A').join();
     final parser = ContactCardLinkParser(allowedHosts: {'links.inone.test'});
     expect(parser.extractToken(token), token);
     expect(parser.tokenFromLink('https://links.inone.test/c/$token'), token);

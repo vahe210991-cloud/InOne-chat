@@ -49,6 +49,14 @@ class AppContactCardTransport implements ContactCardTransport {
       headers: request.headers,
       authenticated: authenticated,
     );
+    final cacheControl = response.headers.entries
+        .where((entry) => entry.key.toLowerCase() == 'cache-control')
+        .map((entry) => entry.value)
+        .firstOrNull;
+    final hasNoStore = cacheControl?.split(',').any((directive) => directive.trim().toLowerCase() == 'no-store') ?? false;
+    if (!hasNoStore) {
+      throw const ContactCardMalformedResponse('Contact Card response is missing Cache-Control: no-store');
+    }
     return ContactCardResponse(
       statusCode: response.statusCode,
       json: response.json,

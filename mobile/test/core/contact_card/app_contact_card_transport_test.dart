@@ -42,7 +42,7 @@ void main() {
         expect(request.headers['authorization'], 'Bearer session-token');
         expect(request.headers['idempotency-key'], 'contact-card-key-0001');
         expect(request.url.path, '/contact-cards/shares');
-        return http.Response('{"error":"SHARE_LIMIT_REACHED"}', 422);
+        return http.Response('{"error":"SHARE_LIMIT_REACHED"}', 422, headers: {'cache-control': 'private, no-store'});
       }),
     );
     final response = await AppContactCardTransport(client).send(const ContactCardRequest(
@@ -56,7 +56,7 @@ void main() {
     client.close();
   });
 
-  test('rejects paths outside the feature and caller-supplied Authorization', () async {
+  test('rejects a response that could be cached by an intermediary', () async {\n    final client = ApiClient(\n      baseUrl: 'https://api.inone.test',\n      accessTokenProvider: () => 'session-token',\n      httpClient: MockClient((request) async => http.Response('{}', 200)),\n    );\n    await expectLater(\n      AppContactCardTransport(client).send(const ContactCardRequest(method: 'GET', path: '/contact-cards/me')),\n      throwsA(isA<ContactCardMalformedResponse>()),\n    );\n    client.close();\n  });\n\n  test('rejects paths outside the feature and caller-supplied Authorization', () async {
     final client = ApiClient(
       baseUrl: 'https://api.inone.test',
       accessTokenProvider: () => null,
