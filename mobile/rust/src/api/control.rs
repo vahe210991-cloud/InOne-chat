@@ -1158,6 +1158,20 @@ impl ControlStore {
         if active {
             return Err("an organization migration is already active".to_string());
         }
+        let failed: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM organization_migration_journal
+                 WHERE org_id = ?1 AND state = 'failed')",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check failed organization migration: {error}"))?;
+        if failed {
+            return Err(
+                "a failed organization migration requires explicit recovery or purge before retry"
+                    .to_string(),
+            );
+        }
         let mut random_id = [0u8; 16];
         getrandom::fill(&mut random_id)
             .map_err(|error| format!("generate migration operation ID: {error}"))?;
