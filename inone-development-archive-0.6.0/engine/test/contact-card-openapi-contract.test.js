@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const contract = readFileSync(
-  new URL('../../../../development/contact-card/contact-cards.openapi.yaml', import.meta.url),
+  new URL('../../../development/contact-card/contact-cards.openapi.yaml', import.meta.url),
   'utf8',
 );
 
