@@ -110,3 +110,8 @@ The original B/C selection gates are superseded: DC-01 and DC-02 are APPROVED; D
 ## 2026-12-03 — DirectConversation operational audit stage 5
 
 31. [Operational, backup and native-boundary audit — stage 5](../../reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage5.md) — confirms raw MLS room IDs cross the Rust↔Dart FFI boundary, generic push routes expose `roomId`, backups are not encrypted by default and DB/files snapshots are non-atomic. DC-07 remains open; no implementation or tests.
+
+
+## 2026-12-03 — DirectConversation operational and CI/privacy audit stage 6
+
+32. [Operational and CI/privacy audit — stage 6](../../reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage6.md) — audits GitHub Actions logs/artifacts, backup/deployment evidence, support/export and crash/telemetry inventory, exact-SHA CI findings and the required Rust↔Dart FFI v2 contract. DC-07 remains OPEN; no production implementation or dependency changes.
