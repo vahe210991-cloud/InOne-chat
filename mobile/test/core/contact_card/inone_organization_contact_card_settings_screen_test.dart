@@ -20,7 +20,6 @@ const strings = ContactCardSettingsStrings(
 
 class _Repository implements ContactCardProfileSettingsRepository {
   Map<String,Object?>? saved;
-  bool approved = true;
   ContactCardOrganizationSettings settings({bool published=false}) => ContactCardOrganizationSettings(
     publicId:'P'*22,subjectRef:'opaque-ref',headline:null,description:null,
     isPublished:published,updatedAt:DateTime.utc(2026,12,3),
@@ -55,6 +54,22 @@ class _Repository implements ContactCardProfileSettingsRepository {
 }
 
 void main() {
+  testWidgets('organization contact method add button enables after value entry', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme:InOneTheme.light(),
+      home:InOneOrganizationContactCardSettingsScreen(
+        organizationId:'org-opaque',repository:_Repository(),strings:strings,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add method'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last,'+10000000000');
+    await tester.pump();
+    final add = tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Add'));
+    expect(add.onPressed,isNotNull);
+  });
+
   testWidgets('organization publication defaults to private and is explicit', (tester) async {
     final repository = _Repository();
     await tester.pumpWidget(MaterialApp(

@@ -316,7 +316,7 @@ class _AddMethodDialogState extends State<_AddMethodDialog> {
               items: [for (final type in ContactCardMethodType.values) DropdownMenuItem(value:type,child:Text(strings.typeLabel(type)))],
               onChanged: (value) { if (value != null) setState(() => _type = value); },
             ),
-            TextField(controller:_value,decoration:InputDecoration(labelText:strings.methodValue)),
+            TextField(controller:_value,decoration:InputDecoration(labelText:strings.methodValue),onChanged:(_)=>setState((){})),
             DropdownButtonFormField<ContactCardMethodLabel?>(
               initialValue:_label,
               items:[

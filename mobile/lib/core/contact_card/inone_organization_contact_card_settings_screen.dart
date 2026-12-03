@@ -305,6 +305,7 @@ class _OrganizationAddMethodDialogState extends State<_OrganizationAddMethodDial
             TextField(
               controller: _value,
               decoration: InputDecoration(labelText: strings.methodValue),
+              onChanged: (_) => setState(() {}),
             ),
             DropdownButtonFormField<ContactCardMethodLabel?>(
               initialValue: _label,
