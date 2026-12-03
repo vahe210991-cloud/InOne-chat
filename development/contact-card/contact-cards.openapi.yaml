@@ -205,6 +205,16 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /contact-cards/me/methods:
+    get:
+      tags: [ContactCards]
+      operationId: listMyContactMethods
+      responses:
+        '200':
+          description: Owner's methods, including private entries; no other owner's data
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ContactMethodSettings' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     post:
       tags: [ContactCards]
       operationId: createMyContactMethod
@@ -284,6 +294,18 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/NotConfigured' }
   /contact-cards/organizations/{organizationId}/methods:
+    get:
+      tags: [ContactCards]
+      operationId: listMyOrganizationContactMethods
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '200':
+          description: Organization owner/admin methods, including private entries
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ContactMethodSettings' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
     post:
       tags: [ContactCards]
       operationId: createOrganizationContactMethod

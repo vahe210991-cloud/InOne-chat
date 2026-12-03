@@ -19,10 +19,12 @@ function setup(overrides = {}) {
     profileService: {
       async getMyProfile(input) { calls.push(['getSettings',input]); return { publicId:'P'.repeat(22),subjectRef:'subject-ref',shareDisplayName:false,shareInoneId:false,updatedAt:10 }; },
       async updateMyProfile(input) { calls.push(['updateSettings',input]); return { publicId:'P'.repeat(22),subjectRef:'subject-ref',shareDisplayName:true,shareInoneId:false,updatedAt:11 }; },
+      async listMyMethods(input) { calls.push(['listMethods',input]); return [{ methodId:'method-1',type:'email',value:'owner@example.test',isPublished:false,sortOrder:0,updatedAt:10 }]; },
       async upsertMyMethod(input) { calls.push(['upsertMethod',input]); return { methodId:'method-1',type:'email',value:'owner@example.test',isPublished:false,sortOrder:0,updatedAt:10 }; },
       async deleteMyMethod(input) { calls.push(['deleteMethod',input]); return true; },
       async getMyOrganizationProfile(input) { calls.push(['getOrgSettings',input]); return { public_id:'O'.repeat(22),subject_ref:'org-subject',is_published:false,updated_at:'10',published_at:null }; },
       async updateMyOrganizationProfile(input) { calls.push(['updateOrgSettings',input]); return { public_id:'O'.repeat(22),subject_ref:'org-subject',is_published:input.publish,updated_at:'11',published_at:input.publish?11:null }; },
+      async listMyOrganizationMethods(input) { calls.push(['listOrgMethods',input]); return []; },
       async upsertMyOrganizationMethod(input) { calls.push(['upsertOrgMethod',input]); return { methodId:'org-method-1',type:'phone',value:'+37400000000',isPublished:false,sortOrder:0,updatedAt:10 }; },
       async deleteMyOrganizationMethod(input) { calls.push(['deleteOrgMethod',input]); return true; },
     },
@@ -223,4 +225,22 @@ test('contact method creation ignores caller-supplied method IDs and owner IDs',
   assert.equal(call.actorUserId,'owner-1');
   assert.equal(call.method.methodId,undefined);
   assert.equal(call.method.userId,undefined);
+});
+
+test('owner can list all their contact methods including unpublished entries', async () => {
+  const { api, calls } = setup();
+  const result = await api({method:'GET',url:'/contact-cards/me/methods',session:{userId:'owner-1'}});
+  assert.equal(result.status,200);
+  assert.equal(result.body.data[0].isPublished,false);
+  assert.equal('userId' in result.body.data[0],false);
+  assert.equal(calls.find(x=>x[0]==='listMethods')[1].actorUserId,'owner-1');
+});
+
+test('organization method listing passes authenticated actor and organization selector to canonical authorization service', async () => {
+  const { api, calls } = setup();
+  const result = await api({method:'GET',url:'/contact-cards/organizations/org-opaque/methods',session:{userId:'org-admin'}});
+  assert.equal(result.status,200);
+  const call = calls.find(x=>x[0]==='listOrgMethods')[1];
+  assert.equal(call.actorUserId,'org-admin');
+  assert.equal(call.organizationId,'org-opaque');
 });

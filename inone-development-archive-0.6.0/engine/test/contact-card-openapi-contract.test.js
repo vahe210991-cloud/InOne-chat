@@ -49,3 +49,12 @@ test('owner settings and contact-method routes are part of the OpenAPI contract'
   assert.match(contract, /shareDisplayName: \{ type: boolean, default: false \}/);
   assert.match(contract, /isPublished: \{ type: boolean, default: false \}/);
 });
+
+test('owner and organization contact-method listing operations are documented', () => {
+  const personal = contract.match(/  \/contact-cards\/me\/methods:\n([\s\S]*?)(?=\n  \/contact-cards\/me\/methods\{methodId\}:)/);
+  assert.ok(personal);
+  assert.match(personal[1], /^    get:/m);
+  const organization = contract.match(/  \/contact-cards\/organizations\/\{organizationId\}\/methods:\n([\s\S]*?)(?=\n  \/contact-cards\/organizations\/\{organizationId\}\/methods\{methodId\}:)/);
+  assert.ok(organization);
+  assert.match(organization[1], /^    get:/m);
+});

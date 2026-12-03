@@ -81,6 +81,19 @@ function response(status, body, extraHeaders = {}) {
   };
 }
 
+
+function methodSettingsDto(methodRecord) {
+  return {
+    id: methodRecord.methodId,
+    type: methodRecord.type,
+    value: methodRecord.value,
+    ...(methodRecord.label ? { label: methodRecord.label } : {}),
+    isPublished: methodRecord.isPublished,
+    sortOrder: methodRecord.sortOrder,
+    updatedAt: new Date(methodRecord.updatedAt).toISOString(),
+  };
+}
+
 function badRequest() {
   throw new ContactCardServiceError(400, 'VALIDATION_FAILED');
 }
@@ -197,6 +210,13 @@ export function createContactCardHttpApi({
         });
       }
 
+
+      if (method === 'GET' && path === '/contact-cards/me/methods') {
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        const methods = await profileService.listMyMethods({ actorUserId });
+        return response(200, { data: methods.map(methodSettingsDto) });
+      }
+
       if (method === 'POST' && path === '/contact-cards/me/methods') {
         if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
         if (!isRecord(input.body)) badRequest();
@@ -263,6 +283,15 @@ export function createContactCardHttpApi({
       }
 
       const orgMethodsCollection = path.match(new RegExp('^/contact-cards/organizations/([^/]+)/methods$'));
+
+      if (method === 'GET' && orgMethodsCollection) {
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        const organizationId = decodeSegment(orgMethodsCollection[1]);
+        if (!organizationId) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+        const methods = await profileService.listMyOrganizationMethods({ actorUserId, organizationId });
+        return response(200, { data: methods.map(methodSettingsDto) });
+      }
+
       if (method === 'POST' && orgMethodsCollection) {
         if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
         if (!isRecord(input.body)) badRequest();
