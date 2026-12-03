@@ -1823,7 +1823,9 @@ mod tests {
         let identity = format!("test-user/{}", root.file_name().unwrap().to_string_lossy());
         let reservation = reserve_control_identity(&identity).unwrap();
         let storage_id = "a".repeat(64);
-        let path = root.join(format!("control-{storage_id}.sqlcipher"));
+        let control_directory = root.join("control");
+        std::fs::create_dir_all(&control_directory).unwrap();
+        let path = control_directory.join(format!("control-{storage_id}.sqlcipher"));
         let database = open_control_database(&path, [0x5a; 32], true).unwrap();
         let store = ControlStore {
             database: Mutex::new(database),
@@ -2351,14 +2353,14 @@ mod tests {
     fn purge_completion_is_atomic_and_requires_matching_server_ack_identity() {
         let (root, _identity, store) = test_store();
         let operation_id = "purge_operation_0012";
-        store
-            .record_pending_organization_purges_json(operation(operation_id, "org-ack-bound"))
-            .unwrap();
         let storage_id = store
             .reserve_organization_storage("org-ack-bound".to_string())
             .unwrap();
         store
             .mark_organization_storage_ready("org-ack-bound".to_string(), storage_id.clone())
+            .unwrap();
+        store
+            .record_pending_organization_purges_json(operation(operation_id, "org-ack-bound"))
             .unwrap();
         store
             .mark_organization_storage_purging("org-ack-bound".to_string())
@@ -2411,14 +2413,14 @@ mod tests {
     fn purge_completion_without_storage_rejects_a_remaining_catalog_entry() {
         let (root, _identity, store) = test_store();
         let operation_id = "purge_operation_0013";
-        store
-            .record_pending_organization_purges_json(operation(operation_id, "org-no-storage"))
-            .unwrap();
         let storage_id = store
             .reserve_organization_storage("org-no-storage".to_string())
             .unwrap();
         store
             .mark_organization_storage_ready("org-no-storage".to_string(), storage_id)
+            .unwrap();
+        store
+            .record_pending_organization_purges_json(operation(operation_id, "org-no-storage"))
             .unwrap();
 
         assert!(store
