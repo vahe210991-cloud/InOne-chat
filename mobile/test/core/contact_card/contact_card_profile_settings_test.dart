@@ -94,3 +94,30 @@ void main() {
     );
   });
 }
+
+  test('organization settings PATCH sends publish flag and opaque route selector', () async {
+    final transport = _Transport();
+    final repository = AppContactCardProfileSettingsRepository(transport);
+    await repository.updateOrganizationSettings('org-opaque', {'headline':'Team','publish':false});
+    expect(transport.calls.single.path,'/contact-cards/organizations/org-opaque/settings');
+    expect(transport.calls.single.method,'PATCH');
+    expect(transport.calls.single.jsonBody,{'headline':'Team','publish':false});
+  });
+
+  test('organization method update uses the organization-scoped endpoint', () async {
+    final transport = _Transport()
+      ..respond = (_) => const ContactCardResponse(
+        statusCode:200,
+        headers:{'cache-control':'no-store'},
+        json:{
+          'id':'method-1','type':'phone','value':'+10000000000',
+          'isPublished':false,'sortOrder':0,'updatedAt':'2026-12-03T10:00:00Z',
+        },
+      );
+    final repository = AppContactCardProfileSettingsRepository(transport);
+    await repository.updateOrganizationMethod('org-opaque','method-1',{
+      'type':'phone','value':'+10000000000','isPublished':false,'sortOrder':0,
+    });
+    expect(transport.calls.single.path,'/contact-cards/organizations/org-opaque/methods/method-1');
+    expect(transport.calls.single.method,'PUT');
+  });
