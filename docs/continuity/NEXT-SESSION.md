@@ -760,3 +760,17 @@ Guardrails: PR #212 remains Draft/unmerged; WBS v1.1 and global readiness unchan
 8. Only after DC-04..DC-08 review, request explicit authorization for production implementation and migration rehearsal.
 
 Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production source or migration changes, no tests/builds/device checks, no FCM message push changes, no WBS v1.1/global percentage changes, and no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation consumer audit stage 2
+
+1. Re-fetch main, PR #211/#212 and the documentation branch head.
+2. Complete DC-07 for admin operations, retention, account deletion, exports, cleanup scripts, diagnostics/logging and all alternate Flutter/mobile navigation paths.
+3. Convert the stage-2 route table into an exhaustive endpoint-by-endpoint negative matrix: every generic room/MLS/file/asset/invite/role/settings route must reject `direct_internal`; positive tests must prove only the dedicated DirectConversation resolver can reach its backing MLS row.
+4. Design dedicated conversation list, sync signal, push deep-link and MLS transport DTOs. Prove the backing room ID never reaches chat preview/navigation, FCM payload, analytics, logs or generic REST responses.
+5. Specify the DirectConversation bootstrap over the canonical Rust durable invite/Commit/Welcome machinery; exact two-account membership, first epoch, device-set matching and recovery remain to be verified.
+6. Design a transaction/outbox for device revoke + pending MLS removal scheduling, including race/lock order against KeyPackage claim, Commit, Welcome ACK and message send.
+7. Resolve DC-05 contact/block/call eligibility and DC-06 close/archive/restore/deletion/retention.
+8. Only after explicit owner authorization, implement in a separate feature branch; keep feature disabled until route isolation, MLS and migration gates pass.
+
+Guardrails: PR #212 stays Draft/unmerged; PR #211 untouched; no production changes, migration, tests/builds/device checks, FCM behavior changes, WBS v1.1/global readiness changes, or E2EE claim without independent review.
