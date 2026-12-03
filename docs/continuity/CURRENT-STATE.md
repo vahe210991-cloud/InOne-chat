@@ -859,3 +859,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Enumerated exact generic Engine B route declarations and methods for room, MLS and file/object APIs. Each must reject `direct_internal` before authorization side effects, storage access, push enqueue or serialization.
 - MLS `/mls/welcomes` and `/mls/removals` currently carry room IDs; for direct groups they must remain inside native MLS transport and must not be surfaced to Dart/Flutter.
 - DC-07 remains OPEN: scripts, backup/restore, full telemetry and alternate source trees remain to be reviewed. No tests or product changes.
+
+
+## Calls Beta 1.0 — DirectConversation operational/native boundary audit stage 5 (2026-12-03)
+
+- Report: `development/reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage5.md`.
+- New P0: canonical Rust↔Dart FFI exports raw MLS `room_id` in incoming message DTOs, sync/history JSON, local-room list and diagnostic APIs. Flutter uses these IDs for preview/navigation/push. Native-only mapping requires a redesigned conversation-scoped FFI boundary, not just a Dart repository.
+- Generic push receiver uses `/rooms/{roomId}/events/{eventId}` and passes roomId into Flutter/native history. Direct push must carry `conversation_id`.
+- Backup is full PostgreSQL dump plus separate optional FILES_DIR tar; default last-14 copies, SHA-256 sidecars, no encryption unless operator configures it, and DB/files archives are non-atomic. Restore verifier checks row counts/schema versions, not DirectConversation semantic mapping.
+- Expiry sweep runs every 10 minutes and swallows timer callback errors. Generic logger accepts arbitrary fields, while HTTP request logger uses normalized paths.
+- DC-07 remains OPEN; external cloud backup/PITR, support/export, operator jobs and full platform diagnostics remain unverified. No product changes or tests.
