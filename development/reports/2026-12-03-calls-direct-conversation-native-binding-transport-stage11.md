@@ -13,7 +13,7 @@ The proposal defines:
 - account/device identity derived from the authenticated session, never caller-supplied;
 - a fresh Rust-generated 256-bit request nonce and one-time response matching;
 - short-lived response validity, monotonic binding version and immutable mapping checks;
-- private backing GroupID delivered only in a native Rust transport response;
+- private backing `rooms.room_id` string delivered only in a native Rust transport response; the current client uses its UTF-8 bytes as the OpenMLS GroupID;
 - strict Rust-side schema, nonce, timestamp, account/device scope and local mapping validation;
 - no-store/cache exclusion, no response-body logging, APM/crash redaction and safe error codes;
 - replay, enumeration, revoked-device, stale mapping, concurrency and process-compromise threat analysis;
