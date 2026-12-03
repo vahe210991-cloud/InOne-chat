@@ -2040,4 +2040,122 @@ mod tests {
         assert!(open_control_database(&path, [0x5a; 32], false).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn migration_cutover_atomically_promotes_store_and_switches_room_bindings() {
+        let (root, _identity, store) = test_store();
+        let destination = store
+            .reserve_organization_storage("org-migrate".to_string())
+            .unwrap();
+        let migration = store
+            .begin_organization_migration(
+                "org-migrate".to_string(),
+                "legacy-account-device".to_string(),
+                destination.clone(),
+                "{}".to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "planned".to_string(),
+                "copying".to_string(),
+                r#"{"phase":"copying"}"#.to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "copying".to_string(),
+                "verifying".to_string(),
+                r#"{"phase":"verifying"}"#.to_string(),
+            )
+            .unwrap();
+
+        store
+            .commit_organization_migration(
+                migration,
+                "org-migrate".to_string(),
+                destination.clone(),
+                r#"["room-a","room-b"]"#.to_string(),
+                r#"{"verified":true}"#.to_string(),
+            )
+            .unwrap();
+
+        assert_eq!(
+            store
+                .ready_organization_storage_id("org-migrate".to_string())
+                .unwrap(),
+            destination
+        );
+        let catalog: Value =
+            serde_json::from_str(&store.organization_room_catalog_json().unwrap()).unwrap();
+        assert_eq!(catalog.as_array().unwrap().len(), 2);
+        assert!(catalog.as_array().unwrap().iter().all(|row| {
+            row["orgId"] == "org-migrate" && row["storageId"] == destination
+        }));
+        assert_eq!(
+            store.pending_organization_migrations_json().unwrap(),
+            "[]"
+        );
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn migration_cutover_rejects_duplicate_room_bindings_without_partial_promotion() {
+        let (root, _identity, store) = test_store();
+        let destination = store
+            .reserve_organization_storage("org-migrate-duplicate".to_string())
+            .unwrap();
+        let migration = store
+            .begin_organization_migration(
+                "org-migrate-duplicate".to_string(),
+                "legacy-account-device".to_string(),
+                destination.clone(),
+                "{}".to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "planned".to_string(),
+                "copying".to_string(),
+                "{}".to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration,
+                "copying".to_string(),
+                "verifying".to_string(),
+                "{}".to_string(),
+            )
+            .unwrap();
+
+        assert!(store
+            .commit_organization_migration(
+                "00000000000000000000000000000000".to_string(),
+                "org-migrate-duplicate".to_string(),
+                destination.clone(),
+                r#"["room-a","room-a"]"#.to_string(),
+                "{}".to_string(),
+            )
+            .is_err());
+        assert!(store
+            .ready_organization_storage_id("org-migrate-duplicate".to_string())
+            .is_err());
+        assert_eq!(
+            serde_json::from_str::<Value>(&store.organization_room_catalog_json().unwrap())
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
 }
