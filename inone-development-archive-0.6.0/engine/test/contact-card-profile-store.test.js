@@ -40,7 +40,7 @@ test('contact method publication is explicitly false unless owner opts in', asyn
   assert.match(call.sql,/WHERE contact_card_user_methods.user_id=EXCLUDED.user_id/);
 });
 
-test('public user projection excludes email and phone and requires explicit display-name permission', async () => {
+test('public user projection excludes email and phone and requires an explicit publishable field', async () => {
   let call;
   const store = createContactCardProfileStore({ pool:{ async query(sql,values){ call={sql,values}; return {rows:[{
     public_id:'A'.repeat(22),share_inone_id:false,display_name:'Owner',headline:null,organization_name:null,
@@ -58,6 +58,14 @@ test('organization public projection requires both explicit publication and appr
   const store = createContactCardProfileStore({ pool:{ async query(sql,values){ call={sql,values}; return {rows:[]}; } } });
   assert.equal(await store.getPublicOrganizationProfile({organizationId:'org1'}),null);
   assert.match(call.sql,/cp.is_published=TRUE AND o.status='approved'/);
+});
+
+test('organization can publish or unpublish existing content without an unrelated profile edit', async () => {
+  let call;
+  const store = createContactCardProfileStore({ pool:{ async query(sql,values){ call={sql,values}; return {rows:[]}; } } });
+  await store.updateOrganizationProfile({organizationId:'org1',patch:{},actorUserId:'admin1',publish:false,now:21});
+  assert.deepEqual(call.values,['org1',false,null,null,21]);
+  assert.match(call.sql,/is_published=\$2/);
 });
 
 test('organization publication records the actor and clears publication metadata on unpublish', async () => {

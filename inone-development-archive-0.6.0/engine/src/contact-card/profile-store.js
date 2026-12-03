@@ -12,10 +12,10 @@ function id(value, name) {
 function time(value) {
   if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('Invalid Contact Card timestamp');
 }
-function patchEntries(patch, allowed) {
+function patchEntries(patch, allowed, allowEmpty = false) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new TypeError('Invalid profile patch');
   const entries = Object.entries(patch);
-  if (!entries.length || entries.some(([key]) => !allowed.has(key))) throw new TypeError('Unknown Contact Card profile field');
+  if ((!entries.length && !allowEmpty) || entries.some(([key]) => !allowed.has(key))) throw new TypeError('Unknown Contact Card profile field');
   for (const [key, value] of entries) {
     if (key.startsWith('share') && typeof value !== 'boolean') throw new TypeError('Publication flags must be boolean');
     if (['headline', 'organizationName', 'description'].includes(key) &&
@@ -131,13 +131,15 @@ export function createContactCardProfileStore({ pool }) {
       id(userId, 'user id');
       const { rows } = await pool.query(
         `SELECT cp.public_id, cp.share_inone_id,
-                CASE WHEN cp.share_display_name THEN p.nickname ELSE NULL END AS display_name,
+                CASE WHEN cp.share_display_name THEN p.nickname ELSE 'InOne' END AS display_name,
                 CASE WHEN cp.share_headline THEN cp.headline ELSE NULL END AS headline,
                 CASE WHEN cp.share_organization_name THEN cp.organization_name ELSE NULL END AS organization_name,
                 CASE WHEN cp.share_description THEN cp.description ELSE NULL END AS description,
                 cp.updated_at
            FROM contact_card_user_profiles cp JOIN profiles p ON p.user_id=cp.user_id
-          WHERE cp.user_id=$1 AND cp.share_display_name=TRUE`, [userId],
+          WHERE cp.user_id=$1 AND (cp.share_display_name=TRUE OR cp.share_inone_id=TRUE OR
+            cp.share_headline=TRUE OR cp.share_organization_name=TRUE OR cp.share_description=TRUE OR
+            EXISTS (SELECT 1 FROM contact_card_user_methods m WHERE m.user_id=cp.user_id AND m.is_published=TRUE))`, [userId],
       );
       if (!rows[0]) return null;
       const r = rows[0];
@@ -160,7 +162,7 @@ export function createContactCardProfileStore({ pool }) {
     },
     async updateOrganizationProfile({ organizationId, patch, actorUserId, publish, now }) {
       id(organizationId, 'organization id'); id(actorUserId, 'actor user id'); time(now);
-      const entries = patchEntries(patch ?? {}, ORG_FIELDS);
+      const entries = patchEntries(patch ?? {}, ORG_FIELDS, true);
       if (typeof publish !== 'boolean') throw new TypeError('Organization publication state must be explicit');
       const values = [organizationId];
       const sets = entries.map(([key,value]) => { values.push(value); return `${key}=$${values.length}`; });
@@ -173,6 +175,49 @@ export function createContactCardProfileStore({ pool }) {
         values,
       );
       return rows[0] ?? null;
+    },
+
+    async upsertOrganizationMethod({ methodId, organizationId, type, label = null, value, isPublished = false, sortOrder = 0, now }) {
+      id(methodId, 'method id'); id(organizationId, 'organization id'); time(now);
+      if (!['phone','email','website','telegram','address'].includes(type) ||
+          (label !== null && !['work','general','personal'].includes(label)) ||
+          typeof value !== 'string' || !value.trim() || value.length > 200 ||
+          typeof isPublished !== 'boolean' || !Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 1000) {
+        throw new TypeError('Invalid Contact Card organization method');
+      }
+      const { rows } = await pool.query(
+        `INSERT INTO contact_card_organization_methods
+          (method_id,org_id,method_type,label,value,is_published,sort_order,created_at,updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)
+         ON CONFLICT (method_id) DO UPDATE SET method_type=EXCLUDED.method_type, label=EXCLUDED.label,
+           value=EXCLUDED.value, is_published=EXCLUDED.is_published, sort_order=EXCLUDED.sort_order,
+           updated_at=EXCLUDED.updated_at
+         WHERE contact_card_organization_methods.org_id=EXCLUDED.org_id
+         RETURNING method_id,method_type,label,value,is_published,sort_order,created_at,updated_at`,
+        [methodId,organizationId,type,label,value.trim(),isPublished,sortOrder,now],
+      );
+      if (!rows[0]) throw new Error('Contact Card organization method does not belong to this organization');
+      return mapMethod(rows[0]);
+    },
+    async listPublishedOrganizationMethods({ organizationId }) {
+      id(organizationId, 'organization id');
+      const { rows } = await pool.query(
+        `SELECT m.method_id,m.method_type,m.label,m.value,m.is_published,m.sort_order,m.created_at,m.updated_at
+           FROM contact_card_organization_methods m
+           JOIN contact_card_organization_profiles p ON p.org_id=m.org_id
+           JOIN organizations o ON o.org_id=m.org_id
+          WHERE m.org_id=$1 AND m.is_published=TRUE AND p.is_published=TRUE AND o.status='approved'
+          ORDER BY m.sort_order,m.method_id LIMIT 12`, [organizationId],
+      );
+      return rows.map(mapMethod);
+    },
+    async deleteOrganizationMethod({ organizationId, methodId }) {
+      id(organizationId, 'organization id'); id(methodId, 'method id');
+      const { rowCount } = await pool.query(
+        'DELETE FROM contact_card_organization_methods WHERE org_id=$1 AND method_id=$2',
+        [organizationId,methodId],
+      );
+      return rowCount === 1;
     },
     async getPublicOrganizationProfile({ organizationId }) {
       id(organizationId, 'organization id');
