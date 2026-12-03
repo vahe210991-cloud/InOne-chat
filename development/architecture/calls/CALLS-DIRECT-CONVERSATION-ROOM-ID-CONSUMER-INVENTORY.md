@@ -127,3 +127,37 @@ Additional source-grounded findings:
 - `revokeDevice()` transaction and `mlsRecordDeviceRemovals()` scheduling are separate store operations. Existing `mls_device_removals` is reusable; no duplicate table should be created. Atomic scheduling/outbox remains required.
 
 This stage extends but does not complete DC-07. The complete route/store/script inventory, Flutter sync/navigation trace, negative route matrix and exact Rust Welcome/recovery review remain open. No tests or builds were run.
+
+
+## 7. Stage-2 lifecycle and ID-boundary findings (2026-12-03)
+
+Detailed evidence: [DirectConversation repository consumer audit — stage 2](../../reports/2026-12-03-calls-direct-conversation-consumer-audit-stage2.md).
+
+### Canonical mobile MLS crate
+
+- `mobile/rust/Cargo.toml` binds directly to `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`. This is the current mobile MLS source of truth; do not confuse it with the older `inone-engine-poc-0.6.0` duplicate or the earlier stage-4 report.
+- The canonical client has durable `client_invite_intents`, `client_membership_commits`, exact staged-Commit fingerprints, `client_welcome_receipts`, ACK retry and sticky duplicate-Welcome recovery.
+- Source tests exist for Welcome recovery/receipt persistence, membership journal, waiting-for-commit, commit quarantine and device removal. They were not run.
+- DC-04 is partially verified only: direct-scoped bootstrap, two-account invariants, public/private ID boundary and peer-device activation remain unimplemented/unverified.
+
+### Critical non-disclosure paths
+
+- `GET /rooms/mine` serializes every `roomsOfUser()` room ID; the SQL query has no kind filter. A backing `direct_internal` room would leak its MLS ID into the generic chat list.
+- `markRoomChanged()` and `GET /sync` emit raw `roomId` in room-change signals and legacy `rooms.changed`.
+- `push-delivery.js` builds FCM/FID deep links as `/rooms/{roomId}/events/{eventId}`; never feed direct backing rooms into the group push helper.
+- Dedicated DirectConversation list, sync and push contracts must carry only `conversation_id`. Native MLS transport may receive the backing ID only through its authorized internal boundary.
+- Generic `/rooms/:id/*`, `/mls/groups/:id/*`, KeyPackage claim, files, assets and admin routes need explicit group-only guards, not merely reliance on org membership.
+
+### Files and MLS authorization
+
+- Generic `POST /files` accepts room IDs and member/capability checks. Completion then calls `lockRoomWriteAccess()`, which rejects a NULL-org room as `org_not_approved`.
+- File URL/object read paths are membership-based and need explicit rejection of `direct_internal`; Direct attachments remain disabled.
+- Generic room-scoped KeyPackage claim requires approved organization membership. Generic MLS Commit applies organization checks to account adds. Direct requires dedicated claim/Commit routes; account pair immutable, device changes only.
+
+### Revocation
+
+- `revokeDevice()` transaction already removes packages, pending welcomes, device keys, one-time keys, inbox and push deliveries.
+- `mlsRecordDeviceRemovals()` remains a separate store call. Move scheduling into the same transaction or a transactional outbox, reusing `mls_device_removals`.
+- Rust `remove_revoked_devices()` uses the durable membership journal to stage and retry MLS leaf-removal Commits. Direct account participants remain immutable; only device leaves can be removed.
+
+DC-07 remains PENDING until all remaining backend/admin/cleanup/retention/export and alternate Flutter consumers are enumerated and the negative route matrix is complete.
