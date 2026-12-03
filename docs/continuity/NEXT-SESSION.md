@@ -677,9 +677,9 @@ Start by fetching live main and the task branch head. Continue on integration/co
 
 ## Immediate order
 
-1. Inspect the existing backend contacts controller/service and privacy projection before deciding whether /contacts/{subjectType}/{subjectId} can reuse a verified route.
-2. Adapt Contact Card backend DTOs/service to OpenAPI 1.1: share context/channel/organizationId/ttlSeconds; complete ContactCard with required viewer flags and updatedAt; implement safe idempotency replay response (409 SHARE_TOKEN_ALREADY_ISSUED + shareId) without storing raw tokens.
-3. Import original package source and tests under mobile/packages/inone_contact_card; add the local dependency only after confirming the package files are complete and compatible with the app's Flutter/Dart toolchain.
+1. Use the canonical backend `inone-development-archive-0.6.0/engine/` (per BACKEND-SOURCE-OF-TRUTH). No contacts service/store/route was found there; do not search the POC server as a substitute and do not assume `/contacts/{subjectType}/{subjectId}` exists.
+2. First make the exact original OpenAPI 1.1 YAML available in the task context/repository. Then design the dedicated Contact Card service + PostgreSQL migration inside the canonical backend, reusing existing account/profile and organization membership ownership checks. Implement only strict allowlist projections.
+3. Make the original package source archive available, verify all package files and Dart/Flutter constraints, then import source/tests under mobile/packages/inone_contact_card and add the local dependency.
 4. Implement ContactCardTransport over the existing ApiClient; do not create a second HTTP/session stack. Bind package style to InOneColors, icons and avatar to app widgets, and merge EN/HY/RU ARB keys into the actual localization source.
 5. Connect the profile entry point and deep links only to verified routes. Keep vCard-only cards separate from InOne contact creation.
 6. Then run package, Flutter app, backend, migration and security tests on one immutable SHA. Do not run tests before implementation is ready; no prior results count as PASS.
@@ -697,3 +697,8 @@ Start by fetching live main and the task branch head. Continue on integration/co
 - `inone-engine-poc-0.6.0/src/server.js` is explicitly a temporary in-memory protocol test server. No authoritative production contacts controller/service or verified add-contact route was established by source inspection/search. Do not mount feature routes into that POC.
 - Continue by identifying the authoritative backend service before implementing endpoints. Follow `development/agent-tasks/2026-12-03-contact-card-next-agent.md`.
 - Agent communication: short factual answers only; no internal reasoning or lengthy progress narration.
+
+
+## Contact Card correction — 2026-12-03
+
+Canonical backend ownership is confirmed by `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md`: `inone-development-archive-0.6.0/engine/`, npm package `inone-backend`. No Contact Card persistence/service/routes were found in that canonical backend. The POC tree is not canonical. The exact OpenAPI YAML and original package source are not tracked in the task branch; obtain those inputs before writing backend or Flutter code. See the updated intake report and agent handoff for verified findings.
