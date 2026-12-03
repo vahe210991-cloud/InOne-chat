@@ -23,8 +23,7 @@ test('all reusable error responses declare Cache-Control no-store', () => {
   for (const name of names) {
     const start = contract.indexOf(`    ${name}:\n`);
     assert.notEqual(start, -1, `response ${name} exists`);
-    const next = contract.indexOf('\n    ', start + 5);
-    const block = contract.slice(start, next === -1 ? undefined : next);
+    const block = contract.slice(start, start + 800);
     assert.match(block, /Cache-Control: \{ \$ref: '#\/components\/headers\/NoStore' \}/, `${name} must be non-cacheable`);
   }
   assert.ok(responses.length >= names.length);

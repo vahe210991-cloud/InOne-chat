@@ -119,5 +119,3 @@ jobs:
         run: flutter test test/core/network/api_client_test.dart test/core/contact_card/app_contact_card_transport_test.dart
       - name: Analyze and test standalone Contact Card package
         run: cd ../packages/inone_contact_card && flutter pub get && flutter analyze && flutter test
-      - name: Analyze and test the standalone Contact Card package
-        run: cd ../packages/inone_contact_card && flutter pub get && flutter analyze && flutter test
