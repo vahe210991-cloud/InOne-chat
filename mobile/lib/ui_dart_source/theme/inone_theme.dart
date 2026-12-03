@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'inone_colors.dart';
+import '../../core/contact_card/inone_contact_card_theme.dart';
 
 /// Радиусы согласованного дизайна. Фон экрана — прямоугольный (без скруглений),
 /// скругляются только внутренние элементы.
@@ -55,7 +56,7 @@ abstract final class InOneTheme {
       fontFamily: 'NotoSans',
       fontFamilyFallback: const ['NotoSansArmenian'],
       splashFactory: InkRipple.splashFactory,
-      extensions: <ThemeExtension<dynamic>>[c],
+      extensions: <ThemeExtension<dynamic>>[c, contactCardStyleFromInOneColors(c)],
     );
   }
 }
