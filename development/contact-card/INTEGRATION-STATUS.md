@@ -4,7 +4,7 @@ Updated: 2026-12-03
 
 ## Completed in the isolated integration branch
 
-- Imported the inone_contact_card 0.2.0 package under packages/inone_contact_card/.
+- Added an integration-adapted inone_contact_card 0.2.0 package under packages/inone_contact_card/. The supplied 39-file archive is not yet fully imported byte-for-byte: the current package tree contains 25 files; the upstream test/fixture suites remain outstanding.
 - Added it as a local path dependency of the mobile app and updated the lockfile.
 - Connected the package transport to the existing ApiClient; no parallel HTTP/session stack was introduced.
 - Public POST /contact-cards/resolve omits Authorization. All other package operations use the existing authenticated session.
@@ -32,11 +32,15 @@ Commit: e5b5642c699c81c5d249097a8b36523e77cdf456
 
 GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47063310284
 
+## Data projection blockers
+
+See DATA-PROJECTION-BLOCKERS.md. Existing profiles expose nickname, private email, locale and created_at; phone verification has no publication consent; no contacts table or organization publish flag exists. The project privacy decision forbids new public-by-default or visibility semantics without owner approval. D1-D4 from the supplied package specification remain open. Do not bind card projectors or contact creation until those decisions are made.
+
 ## Still pending before feature activation
 
 1. HTTP route registration and production wiring. The canonical engine server.js is currently changed by PR #210 and remains protected from edits in this branch.
-2. Canonical own-card and subject-card projection using the real profile, visibility, contact and organization-membership sources.
-3. Wiring the add-to-contacts callback to the canonical contacts service. Adding a contact must not grant permission to message.
+2. Owner decisions D1-D4 and canonical own-card/subject-card projection. Existing schema does not define public contact fields, business-card data, organization publish state or updatedAt.
+3. A canonical contacts store/service does not currently exist in the canonical engine. Do not invent a parallel store; add/wire contact creation only after the owner approves the model and a canonical service exists. Adding a contact must not grant permission to message.
 4. Contact Card feature-flag/module-availability gate, default-off until backend acceptance.
 5. Profile navigation. The preview screen exists but is not yet linked from the profile UI.
 6. Canonical deep-link host and app/universal-link registration.
@@ -53,3 +57,8 @@ The HTTP adapter is tested independently, but none of its endpoints is active in
 ## PR #210 isolation
 
 No file changed by PR #210 is modified by this branch. Before each commit, its current changed-file list is refreshed and checked for path overlap. Do not merge this branch into main without explicit owner authorization.
+
+
+## Upstream package completeness
+
+The supplied inner archive SHA-256 is bcf5a1d8d8a4e3d28774fc4e6edf19c7950ee0ad8ca3d63f3c6473a4d83e9bb7 (74,063 bytes). A per-file upstream SHA-256 manifest is stored in UPSTREAM-PACKAGE-MANIFEST.sha256. The tracked package currently has 25 files; the full 39-file upstream source/test/fixture set is not yet restored. Do not describe the upstream 109-test suite as imported or passed.
