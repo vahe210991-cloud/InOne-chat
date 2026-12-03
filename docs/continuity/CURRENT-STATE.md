@@ -776,3 +776,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - The full OpenAPI 1.1 YAML and package source are not tracked in this task branch. No guessed implementation was made.
 - Updated report and handoff: `development/reports/2026-12-03-contact-card-claude-package-integration-intake.md`, `development/agent-tasks/2026-12-03-contact-card-next-agent.md`.
 - No feature code changed; tests/builds/migrations/Actions NOT RUN. Branch remains unmerged. PR #210 and MLS/secure-storage paths untouched.
+
+
+## Contact Card uploaded package audit — 2026-12-03
+
+- Owner supplied `files(1).zip`; the inner package archive has 39 files / 161,482 uncompressed bytes and includes source, tests, fixtures, contract, docs-to-merge and EN/HY/RU localization snippets. It is not yet tracked in GitHub.
+- Package SDK constraints are compatible with `mobile/` (package Dart >=3.0 / Flutter >=3.10; app Dart >=3.13 / Flutter >=3.44). Archive contains no LICENSE/license metadata.
+- OpenAPI 1.1 has a public-resolve defect: global BearerAuth applies to `POST /contact-cards/resolve`; add `security: []` at operation level.
+- Existing ApiClient discards non-2xx bodies/headers and lacks custom headers/query support; extend it rather than adding another network stack.
+- Mobile app has no ARB/AppLocalizations/l10n.yaml and no QR/NFC/BLE/deep-link/address-book plugins or verified canonical link host/association files. InOneColors maps to package theme; InOneIcons lacks QR/NFC/Bluetooth.
+- Detailed findings: `development/reports/2026-12-03-contact-card-claude-package-integration-intake.md` section 12. No source changes or tests; branch remains unmerged.
