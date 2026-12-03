@@ -161,7 +161,7 @@ Global identity operations such as session open/resume, access-token snapshot, r
 ### Negative tests
 
 1. No public Rust FRB DirectConversation signature contains `room_id`, `mls_room_id`, `GroupId`, backing-room strings or raw group bytes.
-2. No generated Dart binding, Dart model, JSON DTO, thrown error, log fixture or diagnostic fixture contains a sentinel backing GroupID.
+2. No generated Dart binding, Dart model, JSON DTO, thrown error, log fixture or diagnostic fixture contains a sentinel private backing room ID.
 3. Missing, malformed, corrupt, stale, cross-account, revoked and conflicting mappings all fail closed.
 4. Legacy group methods reject a known DirectConversation backing ID and cannot enumerate it.
 5. Generic sync, Welcome processing, outbox, epoch and device-removal responses never contain direct backing IDs.
@@ -195,7 +195,7 @@ The workflow currently validates Rust on Linux, Android arm64/armv7/x86_64 targe
 ## 10. Implementation order and release gates
 
 1. Add the native mapping store/resolver and explicit direct/group scope classification behind an inactive feature flag.
-2. Add dedicated server routes and native MLS transport keyed by `conversation_id`; retain private GroupID handling entirely in Rust.
+2. Add dedicated server routes and native MLS transport keyed by `conversation_id`; retain the private backing room ID and OpenMLS GroupID conversion entirely in Rust.
 3. Split generic group sync/Welcome/removal flows from DirectConversation flows before introducing direct DTOs.
 4. Add typed direct DTOs/errors and the dedicated FRB/Dart interface.
 5. Add static leak checks plus positive/negative Rust, Dart and backend route tests.
