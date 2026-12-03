@@ -216,7 +216,8 @@ export function createContactCardShareService({
     if (!isShareToken(token)) throw unavailable();
 
     const record = await store.findShareByTokenHash(hashShareToken(token));
-    if (!record || record.revokedAt != null || epoch(record.expiresAt) <= now()) {
+    const expiresAt = record ? epoch(record.expiresAt) : NaN;
+    if (!record || record.revokedAt != null || !Number.isFinite(expiresAt) || expiresAt <= now()) {
       throw unavailable();
     }
     const card = await buildResolvedCard({
