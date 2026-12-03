@@ -153,6 +153,28 @@ test('public resolve returns only a safe card projection and never reveals the t
   assert.equal(JSON.stringify(resolved).includes(issued.token), false);
 });
 
+test('optional authenticated resolver identity is passed to the canonical card projector', async () => {
+  let projectedViewer = null;
+  const { service } = setup({
+    buildResolvedCard: async ({ viewerUserId, viewer }) => {
+      projectedViewer = { viewerUserId, viewer };
+      return { viewer: { isOwner: false, inContacts: false, canAddToContacts: true, canOpenProfile: true } };
+    },
+  });
+  const issued = await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'link' },
+  });
+  const result = await service.resolveShare({
+    token: issued.token,
+    trustedClientKey: 'trusted-ip-hash',
+    viewerUserId: 'recipient:opaque/03',
+  });
+  assert.equal(projectedViewer.viewerUserId, 'recipient:opaque/03');
+  assert.equal(projectedViewer.viewer, null);
+  assert.equal(result.card.viewer.canAddToContacts, true);
+});
+
 test('expired and revoked shares resolve to the same unavailable response', async () => {
   const { service, records } = setup();
   const issued = await service.issueShare({
