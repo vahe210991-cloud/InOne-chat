@@ -790,3 +790,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 
 - Additional prerequisite proposal: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md`. It recommends a separate personal-conversation aggregate with explicit transactional MLS-room mapping, pending owner/backend/MLS approval. No schema/API implementation authorized.
+
+## Calls Beta 1.0 — Direct Conversation decision package (2026-12-03)
+
+- PR #212 remains a documentation-only Draft proposal; PR #211 remains separate. Re-fetch PR and branch heads before any later edits.
+- New decision package: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md`.
+- Current Engine B facts: `rooms.org_id` is non-null; `lockRoomWriteAccess()` requires organization and room membership; MLS persistence references `rooms.room_id` across room events, MLS groups/commits/welcomes/device removals/client-message reservations/KeyPackage claims/commit operations.
+- Option C now has a concrete review candidate: first-class DirectConversation aggregate + private internal MLS backing row, no synthetic organization ownership, and one fail-closed authorization resolver. Generic group/channel routes must reject the internal kind. This requires schema and route refactoring; it is not a simple table addition.
+- DC-01..DC-09 remain PENDING. No owner approval inferred from the instruction to continue. No production implementation authorized.
+- Migration, feature-flag rollout and non-destructive rollback are proposals only. MLS bootstrap/Welcome/recovery and mobile adapter remain open.
+- No tests/builds/device checks/cryptographic review performed. WBS v1.1 and global Beta 1.0 percentages unchanged; E2EE NOT PROVEN.
