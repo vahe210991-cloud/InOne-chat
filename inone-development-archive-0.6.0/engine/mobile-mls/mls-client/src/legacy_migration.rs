@@ -111,19 +111,36 @@ pub(crate) fn migrate_legacy_group(
     let current_group_id = GroupId::from_slice(room_id);
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
-    // GroupMigrationBundle::store replaces existing group state. Never allow a
-    // retry to overwrite a destination that may already have processed traffic.
-    // A migration journal must inspect and verify an already-imported destination
-    // before resuming; this primitive only imports into an empty group slot.
-    if MlsGroup::load(&destination_storage, &current_group_id)
+    // A crash may occur after the provider import but before the application
+    // tables or migration journal checkpoint are committed. Resume only when the
+    // existing destination is an exact match for the still-authoritative source.
+    // Never overwrite a destination that may have processed newer MLS traffic.
+    if let Some(existing_group) = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
-        .is_some()
     {
-        return Err(
-            "migration destination already contains the target group; refusing to replace it"
-                .to_string(),
-        );
+        let existing_group_id = existing_group.group_id().as_slice().to_vec();
+        let existing_epoch = existing_group.epoch().as_u64();
+        let mut existing_members: Vec<Vec<u8>> = existing_group
+            .members()
+            .map(|member| member.signature_key.clone())
+            .collect();
+        existing_members.sort();
+        if existing_group_id != room_id
+            || existing_epoch != expected_epoch
+            || existing_members != expected_members
+        {
+            return Err(
+                "migration destination group conflicts with the authoritative legacy source"
+                    .to_string(),
+            );
+        }
+        return Ok(GroupMigrationReceipt {
+            group_id: existing_group_id,
+            epoch: existing_epoch,
+            member_signature_keys: existing_members,
+        });
     }
+
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
@@ -209,9 +226,9 @@ mod tests {
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        let duplicate = migrate_legacy_group(&source, &destination, room_id)
-            .expect_err("a second import must not overwrite a destination group");
-        assert!(duplicate.contains("already contains the target group"));
+        let resumed = migrate_legacy_group(&source, &destination, room_id)
+            .expect("an exact pre-existing destination must resume idempotently");
+        assert_eq!(resumed, receipt);
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
