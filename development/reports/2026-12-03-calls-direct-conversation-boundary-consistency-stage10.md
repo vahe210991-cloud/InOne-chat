@@ -9,7 +9,7 @@ Status: documentation-only consistency review. No production code, schema, migra
 Cross-checked the approved DirectConversation ADR, REST API specification, MLS lifecycle specification, PostgreSQL specification and Rust↔Dart FFI v2 specification against the hard privacy boundary:
 
 - public application selector is `conversation_id`;
-- private MLS backing GroupID/room identifier is resolved and persisted only inside native Rust;
+- private MLS backing `rooms.room_id` identifier (used as OpenMLS GroupID bytes by the current client) is resolved and persisted only inside native Rust;
 - no backing identifier may appear in Dart DTOs, FRB signatures, app-level JSON models, notifications, logs, diagnostics or support exports;
 - legacy group APIs remain group/channel-only.
 
