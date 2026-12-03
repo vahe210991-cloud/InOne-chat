@@ -1,0 +1,58 @@
+name: Contact Card isolated validation
+
+on:
+  push:
+    branches:
+      - 'integration/contact-card-*'
+    paths:
+      - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
+      - 'inone-development-archive-0.6.0/engine/migrations/0036-contact-card-shares.sql'
+      - 'inone-development-archive-0.6.0/engine/src/migrate.js'
+      - 'inone-development-archive-0.6.0/engine/src/schema.sql'
+      - 'inone-development-archive-0.6.0/engine/test/migration-integrity.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/migrate.test.js'
+      - '.github/workflows/contact-card-validation.yml'
+  pull_request:
+    paths:
+      - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
+      - 'inone-development-archive-0.6.0/engine/migrations/0036-contact-card-shares.sql'
+      - 'inone-development-archive-0.6.0/engine/src/migrate.js'
+      - 'inone-development-archive-0.6.0/engine/src/schema.sql'
+      - 'inone-development-archive-0.6.0/engine/test/migration-integrity.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/migrate.test.js'
+      - '.github/workflows/contact-card-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contact-card-validation-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  contact-card:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: inone-development-archive-0.6.0/engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - run: npm ci
+      - name: Contact Card token and idempotency tests
+        run: node --test test/contact-card-share-token.test.js
+      - name: Migration registry and baseline schema integrity
+        run: node --test test/migration-integrity.test.js
