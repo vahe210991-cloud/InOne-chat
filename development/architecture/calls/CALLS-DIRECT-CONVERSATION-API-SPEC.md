@@ -16,7 +16,7 @@ Clients never submit:
 - callee account/device IDs for calls;
 - owner, status, MLS epoch or server timestamps.
 
-The route contracts below describe the application-visible conversation API. The authenticated native Rust transport is a separate trusted consumer: when bootstrap or reconciliation requires it, the server may send a transport-only envelope containing the private backing binding directly to Rust. The exact transport endpoint/wire envelope must be specified and threat-reviewed before implementation. It must not be exposed through a Dart HTTP client, application response model, FRB argument/result, notification or log. The public create/list/read responses below intentionally omit the backing identifier.
+The route contracts below describe the application-visible conversation API. The authenticated native Rust transport is a separate trusted consumer: when bootstrap or reconciliation requires it, the server may send a transport-only envelope containing the private backing binding directly to Rust. The proposed endpoint and wire envelope are specified in `CALLS-DIRECT-CONVERSATION-NATIVE-BINDING-TRANSPORT-THREAT-MODEL.md`; they still require owner/security review and source-level verification before implementation. It must not be exposed through a Dart HTTP client, application response model, FRB argument/result, notification or log. The public create/list/read responses below intentionally omit the backing identifier.
 
 Existing `/rooms` and `/mls/groups` remain group/channel-only and must reject `direct_internal`. Do not silently make those routes dual-purpose.
 
