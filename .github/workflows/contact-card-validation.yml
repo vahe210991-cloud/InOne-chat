@@ -6,6 +6,8 @@ on:
       - 'integration/contact-card-*'
     paths:
       - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'development/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-openapi-contract.test.js'
       - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
       - 'inone-development-archive-0.6.0/engine/migrations/0036-contact-card-shares.sql'
       - 'inone-development-archive-0.6.0/engine/src/migrate.js'
@@ -23,6 +25,8 @@ on:
   pull_request:
     paths:
       - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'development/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-openapi-contract.test.js'
       - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
       - 'inone-development-archive-0.6.0/engine/migrations/0036-contact-card-shares.sql'
       - 'inone-development-archive-0.6.0/engine/src/migrate.js'
@@ -83,7 +87,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - run: npm ci
       - name: Contact Card token and idempotency tests
-        run: node --test test/contact-card-share-token.test.js test/contact-card-share-service.test.js test/contact-card-share-store.test.js
+        run: node --test test/contact-card-share-token.test.js test/contact-card-share-service.test.js test/contact-card-share-store.test.js test/contact-card-openapi-contract.test.js
       - name: Migration registry and baseline schema integrity
         run: node --test test/migration-integrity.test.js
       - name: PostgreSQL new and legacy schema migration acceptance
