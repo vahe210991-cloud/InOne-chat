@@ -126,3 +126,17 @@ No WebSocket upgrade handler or WebSocket server dependency exists in canonical 
 The inbox stream constraint currently allows only `to_device`, `security`, `device_list` and `room`; there is no Calls-specific stream. Do not widen the generic inbox or reuse message events as SDP/ICE transport. A new WS service/upgrade handler, short-lived call/device-scoped single-use ticket, strict event schema, monotonic per-call sequence, byte/rate limits, active-device revalidation, terminal-state enforcement and revoke-driven socket close are new components.
 
 **P0 dependency:** call authorization cannot be finalized until the backend personal direct-conversation domain is identified/approved. The current room model only supports organization-bound group/channel entities.
+
+## DirectConversation owner decision integration — 2026-12-03
+
+The owner approved Option C. WebSocket signaling tickets and every signaling frame must be scoped to `call_id` plus the canonical `conversation_id`; clients do not send or choose a backing `room_id` / `mls_room_id` as authorization.
+
+At ticket issuance, WebSocket upgrade and every state-changing signaling action, the server revalidates:
+- call participant is one of the two immutable DirectConversation participants;
+- authenticated device belongs to that account and is active/not revoked;
+- DirectConversation lifecycle and call state permit the operation;
+- current contact/block/call-eligibility policy permits the operation.
+
+The signaling service resolves the peer and device endpoint from server-owned conversation and device records. The MLS backing identifier is not a substitute for call identity or authorization. Pending first-contact call eligibility remains unresolved and must fail closed until the owner policy is approved.
+
+See `CALLS-DIRECT-CONVERSATION-API-SPEC.md`. This addendum does not implement WebSocket routes or change existing message push.
