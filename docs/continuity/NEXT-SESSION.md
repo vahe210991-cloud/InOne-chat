@@ -702,3 +702,14 @@ Start by fetching live main and the task branch head. Continue on integration/co
 ## Contact Card correction — 2026-12-03
 
 Canonical backend ownership is confirmed by `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md`: `inone-development-archive-0.6.0/engine/`, npm package `inone-backend`. No Contact Card persistence/service/routes were found in that canonical backend. The POC tree is not canonical. The exact OpenAPI YAML and original package source are not tracked in the task branch; obtain those inputs before writing backend or Flutter code. See the updated intake report and agent handoff for verified findings.
+
+
+## Contact Card — next actions after owner archive upload (2026-12-03)
+
+1. Put the supplied 39-file package archive and OpenAPI 1.1 into the GitHub task branch, preserving source provenance and original tests. The archive has no LICENSE file/license metadata; obtain owner confirmation before redistribution.
+2. Correct the OpenAPI 1.1 resolve operation with `security: []`; global BearerAuth otherwise makes resolve authenticated. Preserve the contract's no-store requirement in server responses.
+3. Extend existing `mobile/lib/core/network/api_client.dart` with structured responses preserving non-2xx JSON, response headers, custom request headers and query parameters. Keep the existing ApiClient/session stack.
+4. Add package dependency only after import and SDK verification. The app has no ARB/AppLocalizations/l10n.yaml, so establish the actual localization source before merging snippets.
+5. Map style from InOneColors and add missing icon mappings. Do not select QR/NFC/BLE/address-book packages or configure deep links until dependencies and canonical-host decisions are explicit.
+6. Implement backend in canonical `inone-development-archive-0.6.0/engine/`: dedicated service/migration; reuse account/profile/org membership; strict allowlist projection; never persist/log raw share tokens; public resolve rate-limited with indistinguishable 404.
+7. Preserve PR #210, MLS and unknown-sender behavior. Run tests only after implementation is ready; supplier's 109 pure-Dart tests are not current-repo verification.
