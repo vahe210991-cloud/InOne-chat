@@ -787,3 +787,15 @@ Guardrails: PR #212 stays Draft/unmerged; PR #211 untouched; no production chang
 7. Only after DC-04..DC-08 review and explicit owner authorization, implement on a separate feature branch. Keep DirectConversation disabled until route isolation, migration rehearsal and security review pass.
 
 Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production code/schema/migration/dependency/workflow/secret/infrastructure changes, no tests/builds/device checks, no FCM message behavior changes, no WBS v1.1/global readiness changes, and no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation route inventory stage 4
+
+1. Continue DC-07 with maintenance scripts, cron/worker tasks, backup/restore, SQL exports, support tooling, analytics/telemetry, Rust diagnostics and all alternate source trees; classify each as group-only, direct-aware private maintenance or forbidden.
+2. Inspect `handleObjectRequest`, file reservation and object-store cleanup against the proposed direct_internal kind; require explicit group-only guard before both PUT and GET, not indirect NULL-org failure.
+3. Finish the positive DirectConversation API/native boundary specification: public `conversation_id` DTOs, native-only backing resolver, Welcome/removal transport and encrypted offline metadata. No backing ID in Dart.
+4. Obtain owner decisions for DC-05/DC-06: first-contact delivery/accept/block/call eligibility, block semantics, close/archive/restore, account deletion, survivor history and retention/cryptographic erasure.
+5. Resolve revoke-vs-claim/Commit/Welcome ACK/send races with a single lock order and transactional removal scheduling.
+6. Only after explicit authorization, create an isolated implementation branch and implement route guards before schema/migration. Keep feature disabled until tests, migration rehearsal and independent security review pass.
+
+Guardrails remain: PR #212 Draft/unmerged; PR #211 untouched; no production source/schema/migration/dependency/workflow/secret/infrastructure changes; no tests/builds/device checks; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
