@@ -30,7 +30,7 @@ export class ContactCardServiceError extends Error {
 
 function unavailable() {
   // Deliberately identical for malformed, unknown, expired, revoked and unavailable shares.
-  return new ContactCardServiceError(404, 'NOT_FOUND');
+  return new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
 }
 
 function requiredId(value, label) {

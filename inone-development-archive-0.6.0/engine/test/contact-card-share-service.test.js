@@ -194,19 +194,19 @@ test('expired and revoked shares resolve to the same unavailable response', asyn
   records[0].expiresAt = fixedNow - 1;
   await assert.rejects(
     service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
-    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+    (error) => error.status === 404 && error.code === 'CONTACT_CARD_UNAVAILABLE',
   );
   records[0].expiresAt = 'not-a-timestamp';
   records[0].revokedAt = null;
   await assert.rejects(
     service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
-    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+    (error) => error.status === 404 && error.code === 'CONTACT_CARD_UNAVAILABLE',
   );
   records[0].expiresAt = fixedNow + 60_000;
   records[0].revokedAt = fixedNow;
   await assert.rejects(
     service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
-    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+    (error) => error.status === 404 && error.code === 'CONTACT_CARD_UNAVAILABLE',
   );
 });
 
@@ -214,7 +214,7 @@ test('public resolve uses a generic 404 for invalid or unavailable shares', asyn
   const { service } = setup();
   await assert.rejects(
     service.resolveShare({ token: 'invalid-token', trustedClientKey: 'trusted-ip-hash' }),
-    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+    (error) => error.status === 404 && error.code === 'CONTACT_CARD_UNAVAILABLE',
   );
 });
 
