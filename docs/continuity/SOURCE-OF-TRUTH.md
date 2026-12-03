@@ -268,3 +268,12 @@ The product split does not automatically imply separate or shared identity servi
 
 
 - Proposed prerequisite ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` — personal direct-conversation domain options and MLS mapping; proposal only, approval pending.
+
+## Calls Beta 1.0 — Direct Conversation owner decision package (2026-12-03)
+
+- Decision pack: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md`.
+- ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md`, including source-grounded implementation refinement.
+- Current Engine B source reviewed on main SHA `f3a14d6c0871dbd050b321bc7215c560ba64cab6`: `engine/src/schema.sql`, `engine/src/store.js`, `engine/src/server.js`, `engine/src/migrate.js`, migrations `0010-channels.sql` and `0020-organizations.sql`.
+- Key constraints: `rooms.kind` only group/channel; `rooms.org_id` non-null; `lockRoomWriteAccess()` organization-gates room writes; MLS data model is room-ID/FK coupled. Any DirectConversation model must isolate private backing records from generic group/channel routes and use a fail-closed authorization resolver.
+- Option C is a recommendation for review only. DC-01..DC-09 pending; no implementation approval.
+- No production code, schema, migrations, dependencies, workflows, infrastructure or deployments changed; no tests/builds/device checks run. WBS v1.1 and global Beta 1.0 readiness unchanged.
