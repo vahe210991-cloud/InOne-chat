@@ -170,7 +170,7 @@ export function createContactCardShareService({
       organizationId: subject.organizationId ?? null,
       tokenHash: hashShareToken(token),
       idempotencyKeyHash,
-      requestFingerprint,
+      requestFingerprint: idempotencyKeyHash ? requestFingerprint : null,
       createdAt,
       expiresAt,
       revokedAt: null,
