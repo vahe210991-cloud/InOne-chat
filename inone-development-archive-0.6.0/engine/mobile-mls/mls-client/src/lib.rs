@@ -2392,6 +2392,32 @@ impl Client {
             }
         }
 
+        // client_processed has no room_id. If a marker cannot be tied to a
+        // surviving inbox, unreadable-event, or attachment row, its ownership
+        // is unknowable. Do not ACK a purge while such markers remain.
+        let unresolved_processed: i64 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM client_processed AS processed
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM client_inbox WHERE event_id = processed.event_id
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM client_undecryptable WHERE event_id = processed.event_id
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM client_attachments WHERE event_id = processed.event_id
+                 )",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("inspect unassigned processed-event markers: {error}"))?;
+        if unresolved_processed > 0 {
+            return Err(
+                "legacy database contains unassigned processed-event markers; refusing room purge until event ownership is resolved"
+                    .to_string(),
+            );
+        }
+
         let event_ids = {
             let mut statement = transaction
                 .prepare(
@@ -8098,5 +8124,49 @@ mod organization_client_isolation_tests {
         drop(personal);
         remove_database_artifacts(&personal_path);
         remove_database_artifacts(&organization_path);
+    
+    #[test]
+    fn purge_fails_closed_when_processed_event_ownership_is_unresolved() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-purge-orphan-event-account-{}", std::process::id());
+        let database_path = unique_path("orphan-processed-event.sqlcipher");
+        remove_database_artifacts(&database_path);
+        let mut client = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            "orphan-event-device",
+            "initial-access",
+            "initial-refresh",
+            &database_path,
+            Arc::clone(&keys),
+        )
+        .expect("open account/device SQLCipher database");
+        let room_id = "!orphan-processed-event:inone.test";
+        client.meta.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+            [room_id],
+        ).expect("seed room state");
+        client.meta.execute(
+            "INSERT INTO client_processed (event_id) VALUES (?1)",
+            ["$orphan-event-with-unknown-room"],
+        ).expect("seed event marker with no ownership record");
+
+        let error = client
+            .purge_room_state(room_id)
+            .expect_err("unknown processed-event ownership must block destructive purge");
+        assert!(error.contains("unassigned processed-event markers"));
+        assert!(client.has_local_room_state(room_id).unwrap());
+        let marker_exists: bool = client.meta.query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM client_processed WHERE event_id = ?1
+             )",
+            ["$orphan-event-with-unknown-room"],
+            |row| row.get(0),
+        ).expect("verify unresolved event marker remains intact");
+        assert!(marker_exists);
+
+        drop(client);
+        remove_database_artifacts(&database_path);
     }
+}
 }
