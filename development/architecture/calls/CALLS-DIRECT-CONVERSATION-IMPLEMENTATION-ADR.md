@@ -68,7 +68,7 @@ The existing room/MLS tables remain the persistence layer for encrypted MLS data
 
 The two IDs are intentionally distinct:
 - `conversation_id` is the public domain identifier used by app APIs, chat navigation and Calls.
-- `mls_room_id` is the opaque MLS GroupID/backing identifier used by the MLS client and existing room-keyed MLS storage. It is never returned in an application DTO, Dart model, FFI result, notification, diagnostic or user-visible response. The authenticated native Rust transport may receive the private binding in a transport-only envelope and persist it in the protected native mapping store; that envelope must never be decoded or forwarded through Dart. It is never accepted as a public room/group authorization identifier.
+- `mls_room_id` is the private `rooms.room_id` string used by the MLS client and existing room-keyed MLS storage. The current canonical client constructs the OpenMLS GroupID directly from `mls_room_id.as_bytes()`; these are the same identifier at two API/type layers, not independently generated IDs. It is never returned in an application DTO, Dart model, FFI result, notification, diagnostic or user-visible response. The authenticated native Rust transport may receive the private binding in a transport-only envelope and persist it in the protected native mapping store; that envelope must never be decoded or forwarded through Dart. It is never accepted as a public room/group authorization identifier.
 
 ### 3.3 MLS readiness lifecycle
 
