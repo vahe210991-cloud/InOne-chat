@@ -2216,7 +2216,7 @@ mod tests {
             .begin_organization_migration(
                 "org-migrate-failed".to_string(),
                 "legacy-account-device".to_string(),
-                destination,
+                destination.clone(),
                 "{}".to_string(),
             )
             .unwrap();
@@ -2231,6 +2231,14 @@ mod tests {
         assert!(store
             .organization_migration_requires_recovery("org-migrate-failed".to_string())
             .unwrap());
+        assert!(store
+            .begin_organization_migration(
+                "org-migrate-failed".to_string(),
+                "legacy-account-device".to_string(),
+                destination,
+                "{}".to_string(),
+            )
+            .is_err());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
