@@ -918,3 +918,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - No full account-deletion route/store lifecycle found in reviewed canonical server/store source. Device revoke/logout/org removal are not account deletion. DC-06 remains pending.
 - Organization administration and cross-org cleanup are org-scoped; explicit direct_internal route guards remain mandatory. Request logging normalizes route paths and suppresses bodies, but broader telemetry/Rust diagnostics are not exhaustively traced.
 - Added stage-3 report, consolidated negative route matrix and adversarial source-only test plan. No tests/builds/analyzers/device checks run. No production source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure changed. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
+
+
+## 2026-12-03 — DirectConversation legacy route inventory stage 4
+
+- Enumerated canonical Engine B generic room routes by exact method/path, including create/list/search, metadata, members/roles/capabilities/owner/settings/read, join/requests/invites, appearance/assets/stickers and event read/write/edit/redact.
+- Enumerated generic MLS routes for group Commit/messages/epoch/history, removal and Welcome transport/ACK, KeyPackage upload/count/last-resort/claims/release; enumerated file reservation/completion/URL and object PUT/GET.
+- Defined first-line `kind IN ('group','channel')` guard requirement for every generic room/MLS/file route. Membership/owner/capability alone is not sufficient. Native MLS Welcome/removal DTOs carry room IDs and must not cross into Dart/Flutter presentation.
+- Added route inventory stage-4 report and endpoint-level negative/positive test requirements. DC-07 remains open pending scripts, backup/restore, full telemetry and alternate source-tree audit. No tests/builds run and no product changes.
