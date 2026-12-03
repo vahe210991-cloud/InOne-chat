@@ -813,3 +813,16 @@ Guardrails remain: PR #212 Draft/unmerged; PR #211 untouched; no production sour
 8. DC-05/DC-06 owner decisions remain required. Only after explicit authorization and DC-04..DC-08 reviews may production implementation begin.
 
 Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production source/schema/migration/dependency/workflow/secret/infrastructure changes; no tests/builds/restore drills/device checks; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation operational and CI/privacy audit stage 6
+
+1. Prepare a separate dependency-security remediation plan for `RUSTSEC-2026-0620` / `curve25519-dalek 5.0.0` and the npm `websocket-driver 0.7.5` DoS advisories. Trace exact dependency paths and target-platform exposure; review compatible fixed versions before any lockfile change. Do not run blanket cargo/npm update.
+2. Design the Rust↔Dart FFI v2 contract in a dedicated document: DirectConversation APIs accept only `conversation_id`; native encrypted store owns the private MLS mapping; DTOs/errors/diagnostics never serialize backing IDs; group compatibility is explicit and separate.
+3. Reconcile the FFI contract against every generated FRB binding, Dart adapter, incoming/history/outbox/recovery/epoch/Welcome/removal path and offline SQLCipher restoration.
+4. Obtain operator evidence for production cloud storage, backup encryption/key custody, off-host replication, WAL/PITR, backup retention, production logging/crash/analytics, support/export, GitHub Actions artifact/log retention and access control.
+5. Define artifact policy: synthetic test data only, explicit minimum retention, least-privilege download access and no production payloads or identifiers.
+6. Complete DC-05/DC-06 owner decisions: first-contact/block/call eligibility and close/archive/restore/account deletion/survivor history/retention semantics.
+7. Keep DirectConversation disabled until route isolation, private FFI mapping, migration rehearsal and independent security review pass.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production code/schema/migration/dependency/workflow/secret/infrastructure changes without explicit authorization; no tests/builds/restore drills/device checks until implementation is ready and authorized; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
