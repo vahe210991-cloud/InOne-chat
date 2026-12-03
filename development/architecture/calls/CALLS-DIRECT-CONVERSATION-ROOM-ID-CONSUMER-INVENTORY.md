@@ -174,3 +174,15 @@ Evidence: [DirectConversation repository consumer audit — stage 3](../../repor
 - Organization admin and cross-org cleanup queries scope rooms through `org_id`; this excludes NULL-org rows but does not replace explicit direct_internal guards. Admin logs, exports and support tools must never carry the private MLS ID.
 - HTTP request logging normalizes route paths and suppresses request bodies. Broader telemetry/Rust diagnostics still need separate verification.
 - DC-06 remains open; DC-07 remains open. Required negative route matrix and adversarial cases are enumerated in the stage-3 report.
+
+
+## 9. Stage-4 exact legacy route inventory (2026-12-03)
+
+Evidence: [DirectConversation legacy route inventory — stage 4](../../reports/2026-12-03-calls-direct-conversation-route-inventory-stage4.md).
+
+- Enumerated the generic Engine B room handlers by exact method and route: room creation/list/search; name/member/role/capability/owner/settings/read; join/request/invite; appearance/assets/stickers; event read/write/edit/redact.
+- Enumerated generic MLS handlers: group Commit/messages/epoch/commit history, removals, Welcomes/ACK, KeyPackage upload/count/last-resort/claims/release.
+- Enumerated file/object handlers: reservation, completion, URL, object PUT and GET.
+- Every generic room/MLS/file handler requires an explicit `kind IN ('group','channel')` guard before any side effect or serialization. Valid membership/owner/capability does not authorize generic access to a direct_internal row.
+- MLS Welcome/removal responses currently carry room IDs and therefore must remain native-only private transport; no Dart/Flutter DTO may expose them.
+- DC-07 remains open because maintenance scripts, backups/restores, all telemetry sinks and alternate source trees still need review. No tests were created or run.
