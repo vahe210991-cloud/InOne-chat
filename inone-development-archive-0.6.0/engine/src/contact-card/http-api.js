@@ -262,7 +262,7 @@ export function createContactCardHttpApi({
         });
       }
 
-      const orgMethodsCollection = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/methods$/);
+      const orgMethodsCollection = path.match(new RegExp('^/contact-cards/organizations/([^/]+)/methods$'));
       if (method === 'POST' && orgMethodsCollection) {
         if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
         if (!isRecord(input.body)) badRequest();
