@@ -20,6 +20,20 @@ async function assertOrgRequestDocumentMetadata(pool) {
   assert.deepEqual(rows.map((row) => row.column_name), ['filename', 'mime_type']);
 }
 
+async function assertContactCardShareSchema(pool) {
+  const columns = (await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_shares'",
+  )).rows.map((row) => row.column_name);
+  assert.ok(columns.includes('token_hash'));
+  assert.ok(columns.includes('owner_user_id'));
+  assert.ok(columns.includes('expires_at'));
+  assert.ok(!columns.includes('raw_token'), 'raw share token is never stored');
+  const indexes = (await pool.query(
+    "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'contact_card_shares'",
+  )).rows.map((row) => row.indexname);
+  assert.ok(indexes.includes('contact_card_shares_owner_idempotency'));
+}
+
 async function isolatedPool() {
   const admin = new pg.Pool({ connectionString: URL_, max: 1 });
   const schema = `t_mig_${randomBytes(6).toString('hex')}`;
@@ -42,6 +56,7 @@ test('новая база создаётся из schema.sql и получает
     const { rows } = await db.pool.query('SELECT version FROM schema_migrations ORDER BY version');
     assert.deepEqual(rows.map((r) => r.version), listMigrations());
     await assertOrgRequestDocumentMetadata(db.pool);
+    await assertContactCardShareSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
@@ -64,6 +79,7 @@ test('старая база из выпуска alpha.21 обновляется,
     assert.deepEqual(room, { owner: '@alice', visibility: 'private', join_policy: 'approval' });
     assert.equal((await db.pool.query("SELECT to_regclass('group_assets') IS NOT NULL AS ok")).rows[0].ok, true);
     await assertOrgRequestDocumentMetadata(db.pool);
+    await assertContactCardShareSchema(db.pool);
   } finally {
     await db.close();
   }
