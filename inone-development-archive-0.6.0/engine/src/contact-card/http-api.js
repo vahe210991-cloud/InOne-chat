@@ -34,7 +34,9 @@ function decodeSegment(value) {
 }
 
 function safeError(error) {
-  if (error instanceof ContactCardServiceError) {
+  if (error instanceof ContactCardServiceError ||
+      (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 &&
+       typeof error.code === 'string' && /^[A-Z0-9_]{2,64}$/.test(error.code))) {
     const details = {};
     if (error.code === 'SHARE_TOKEN_ALREADY_ISSUED' &&
         typeof error.details?.shareId === 'string') {
@@ -100,6 +102,7 @@ export function createContactCardHttpApi({
   buildMyCard,
   buildSubjectCard,
   addToContacts,
+  profileService = null,
   getTrustedClientKey,
   isFeatureEnabled,
 }) {
@@ -153,6 +156,146 @@ export function createContactCardHttpApi({
         if (!card) throw new ContactCardServiceError(409, 'CONTACT_CARD_NOT_CONFIGURED');
         if (card?.viewer?.isOwner !== true) throw new Error('owner card projector returned an invalid viewer');
         return response(200, card);
+      }
+
+
+      if (method === 'GET' && path === '/contact-cards/me/settings') {
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        const profile = await profileService.getMyProfile({ actorUserId });
+        return response(200, {
+          publicId: profile.publicId,
+          subjectRef: profile.subjectRef,
+          shareDisplayName: profile.shareDisplayName,
+          shareInoneId: profile.shareInoneId,
+          headline: profile.headline,
+          shareHeadline: profile.shareHeadline,
+          organizationName: profile.organizationName,
+          shareOrganizationName: profile.shareOrganizationName,
+          description: profile.description,
+          shareDescription: profile.shareDescription,
+          updatedAt: new Date(profile.updatedAt).toISOString(),
+        });
+      }
+
+      if (method === 'PATCH' && path === '/contact-cards/me/settings') {
+        if (!profileService || !isRecord(input.body)) badRequest();
+        const profile = await profileService.updateMyProfile({ actorUserId, patch: input.body });
+        if (!profile) throw new ContactCardServiceError(409, 'CONTACT_CARD_NOT_CONFIGURED');
+        return response(200, {
+          publicId: profile.publicId,
+          subjectRef: profile.subjectRef,
+          shareDisplayName: profile.shareDisplayName,
+          shareInoneId: profile.shareInoneId,
+          headline: profile.headline,
+          shareHeadline: profile.shareHeadline,
+          organizationName: profile.organizationName,
+          shareOrganizationName: profile.shareOrganizationName,
+          description: profile.description,
+          shareDescription: profile.shareDescription,
+          updatedAt: new Date(profile.updatedAt).toISOString(),
+        });
+      }
+
+      if (method === 'POST' && path === '/contact-cards/me/methods') {
+        if (!profileService || !isRecord(input.body)) badRequest();
+        const methodRecord = await profileService.upsertMyMethod({ actorUserId, method: input.body });
+        return response(201, {
+          id: methodRecord.methodId, type: methodRecord.type, value: methodRecord.value,
+          ...(methodRecord.label ? { label: methodRecord.label } : {}),
+          isPublished: methodRecord.isPublished, sortOrder: methodRecord.sortOrder,
+          updatedAt: new Date(methodRecord.updatedAt).toISOString(),
+        });
+      }
+
+      const userMethodMatch = path.match(/^\\/contact-cards\\/me\\/methods\\/([^/]+)$/);
+      if (userMethodMatch && (method === 'PUT' || method === 'DELETE')) {
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        const methodId = decodeSegment(userMethodMatch[1]);
+        if (!methodId) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+        if (method === 'DELETE') {
+          const deleted = await profileService.deleteMyMethod({ actorUserId, methodId });
+          if (!deleted) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+          return response(204, null);
+        }
+        if (!isRecord(input.body)) badRequest();
+        const methodRecord = await profileService.upsertMyMethod({
+          actorUserId, method: { ...input.body, methodId },
+        });
+        return response(200, {
+          id: methodRecord.methodId, type: methodRecord.type, value: methodRecord.value,
+          ...(methodRecord.label ? { label: methodRecord.label } : {}),
+          isPublished: methodRecord.isPublished, sortOrder: methodRecord.sortOrder,
+          updatedAt: new Date(methodRecord.updatedAt).toISOString(),
+        });
+      }
+
+      const orgSettingsMatch = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/settings$/);
+      if (orgSettingsMatch && (method === 'GET' || method === 'PATCH')) {
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        const organizationId = decodeSegment(orgSettingsMatch[1]);
+        if (!organizationId) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+        if (method === 'GET') {
+          const profile = await profileService.getMyOrganizationProfile({ actorUserId, organizationId });
+          return response(200, {
+            publicId: profile.public_id, subjectRef: profile.subject_ref,
+            headline: profile.headline, description: profile.description,
+            isPublished: profile.is_published,
+            publishedAt: profile.published_at === null ? null : new Date(Number(profile.published_at)).toISOString(),
+            updatedAt: new Date(Number(profile.updated_at)).toISOString(),
+          });
+        }
+        if (!isRecord(input.body) || typeof input.body.publish !== 'boolean') badRequest();
+        const { publish, ...patch } = input.body;
+        const profile = await profileService.updateMyOrganizationProfile({
+          actorUserId, organizationId, patch, publish,
+        });
+        if (!profile) throw new ContactCardServiceError(409, 'CONTACT_CARD_NOT_CONFIGURED');
+        return response(200, {
+          publicId: profile.public_id, subjectRef: profile.subject_ref,
+          headline: profile.headline, description: profile.description,
+          isPublished: profile.is_published,
+          publishedAt: profile.published_at === null ? null : new Date(Number(profile.published_at)).toISOString(),
+          updatedAt: new Date(Number(profile.updated_at)).toISOString(),
+        });
+      }
+
+      const orgMethodsCollection = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/methods$/);
+      if (method === 'POST' && orgMethodsCollection) {
+        if (!profileService || !isRecord(input.body)) badRequest();
+        const organizationId = decodeSegment(orgMethodsCollection[1]);
+        if (!organizationId) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+        const methodRecord = await profileService.upsertMyOrganizationMethod({
+          actorUserId, organizationId, method: input.body,
+        });
+        return response(201, {
+          id: methodRecord.methodId, type: methodRecord.type, value: methodRecord.value,
+          ...(methodRecord.label ? { label: methodRecord.label } : {}),
+          isPublished: methodRecord.isPublished, sortOrder: methodRecord.sortOrder,
+          updatedAt: new Date(methodRecord.updatedAt).toISOString(),
+        });
+      }
+
+      const orgMethodMatch = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/methods\\/([^/]+)$/);
+      if (orgMethodMatch && (method === 'PUT' || method === 'DELETE')) {
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        const organizationId = decodeSegment(orgMethodMatch[1]);
+        const methodId = decodeSegment(orgMethodMatch[2]);
+        if (!organizationId || !methodId) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+        if (method === 'DELETE') {
+          const deleted = await profileService.deleteMyOrganizationMethod({ actorUserId, organizationId, methodId });
+          if (!deleted) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+          return response(204, null);
+        }
+        if (!isRecord(input.body)) badRequest();
+        const methodRecord = await profileService.upsertMyOrganizationMethod({
+          actorUserId, organizationId, method: { ...input.body, methodId },
+        });
+        return response(200, {
+          id: methodRecord.methodId, type: methodRecord.type, value: methodRecord.value,
+          ...(methodRecord.label ? { label: methodRecord.label } : {}),
+          isPublished: methodRecord.isPublished, sortOrder: methodRecord.sortOrder,
+          updatedAt: new Date(methodRecord.updatedAt).toISOString(),
+        });
       }
 
       if (method === 'POST' && path === '/contact-cards/shares') {

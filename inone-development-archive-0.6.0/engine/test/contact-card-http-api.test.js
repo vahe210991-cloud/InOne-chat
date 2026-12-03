@@ -16,6 +16,16 @@ function setup(overrides = {}) {
     buildMyCard: async input => { calls.push(['me', input]); return { displayName: 'Owner', viewer: { isOwner: true } }; },
     buildSubjectCard: async input => { calls.push(['subject', input]); return { displayName: 'Subject' }; },
     addToContacts: async input => { calls.push(['add', input]); return { contactId: 'contact_1', alreadyExisted: false }; },
+    profileService: {
+      async getMyProfile(input) { calls.push(['getSettings',input]); return { publicId:'P'.repeat(22),subjectRef:'subject-ref',shareDisplayName:false,shareInoneId:false,updatedAt:10 }; },
+      async updateMyProfile(input) { calls.push(['updateSettings',input]); return { publicId:'P'.repeat(22),subjectRef:'subject-ref',shareDisplayName:true,shareInoneId:false,updatedAt:11 }; },
+      async upsertMyMethod(input) { calls.push(['upsertMethod',input]); return { methodId:'method-1',type:'email',value:'owner@example.test',isPublished:false,sortOrder:0,updatedAt:10 }; },
+      async deleteMyMethod(input) { calls.push(['deleteMethod',input]); return true; },
+      async getMyOrganizationProfile(input) { calls.push(['getOrgSettings',input]); return { public_id:'O'.repeat(22),subject_ref:'org-subject',is_published:false,updated_at:'10',published_at:null }; },
+      async updateMyOrganizationProfile(input) { calls.push(['updateOrgSettings',input]); return { public_id:'O'.repeat(22),subject_ref:'org-subject',is_published:input.publish,updated_at:'11',published_at:input.publish?11:null }; },
+      async upsertMyOrganizationMethod(input) { calls.push(['upsertOrgMethod',input]); return { methodId:'org-method-1',type:'phone',value:'+37400000000',isPublished:false,sortOrder:0,updatedAt:10 }; },
+      async deleteMyOrganizationMethod(input) { calls.push(['deleteOrgMethod',input]); return true; },
+    },
     getTrustedClientKey: async meta => { calls.push(['trusted', meta]); return 'trusted-ip-key'; },
     isFeatureEnabled: async () => true,
     ...overrides,
@@ -154,4 +164,42 @@ test('fails closed when trusted client identity cannot be derived', async () => 
   assert.equal(result.status, 503);
   assert.equal(result.body.error, 'RESOLVE_RATE_LIMIT_UNAVAILABLE');
   assert.equal(result.headers['cache-control'], 'no-store');
+});
+
+test('owner settings are scoped to session identity and never return internal account IDs', async () => {
+  const { api, calls } = setup();
+  const result = await api({ method:'PATCH', url:'/contact-cards/me/settings', session:{userId:'owner-1'}, body:{shareDisplayName:true,shareInoneId:false} });
+  assert.equal(result.status,200);
+  assert.equal(result.body.shareDisplayName,true);
+  assert.equal('userId' in result.body,false);
+  assert.equal(calls.find(x=>x[0]==='updateSettings')[1].actorUserId,'owner-1');
+});
+
+test('contact method creation defaults to private and is owner scoped', async () => {
+  const { api, calls } = setup();
+  const result = await api({ method:'POST', url:'/contact-cards/me/methods', session:{userId:'owner-1'}, body:{type:'email',value:'owner@example.test'} });
+  assert.equal(result.status,201);
+  assert.equal(result.body.isPublished,false);
+  assert.equal('userId' in result.body,false);
+  assert.equal(calls.find(x=>x[0]==='upsertMethod')[1].actorUserId,'owner-1');
+});
+
+test('organization publication passes canonical actor and explicit publish choice to authorization service', async () => {
+  const { api, calls } = setup();
+  const result = await api({ method:'PATCH', url:'/contact-cards/organizations/org-opaque/settings', session:{userId:'org-admin'}, body:{headline:'Company',publish:true} });
+  assert.equal(result.status,200);
+  assert.equal(result.body.isPublished,true);
+  const call = calls.find(x=>x[0]==='updateOrgSettings')[1];
+  assert.equal(call.actorUserId,'org-admin');
+  assert.equal(call.organizationId,'org-opaque');
+  assert.deepEqual(call.patch,{headline:'Company'});
+  assert.equal(call.publish,true);
+});
+
+test('organization method management never returns internal organization IDs', async () => {
+  const { api, calls } = setup();
+  const result = await api({ method:'POST', url:'/contact-cards/organizations/org-opaque/methods', session:{userId:'org-admin'}, body:{type:'phone',value:'+37400000000'} });
+  assert.equal(result.status,201);
+  assert.equal('organizationId' in result.body,false);
+  assert.equal(calls.find(x=>x[0]==='upsertOrgMethod')[1].actorUserId,'org-admin');
 });

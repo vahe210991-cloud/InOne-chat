@@ -36,3 +36,16 @@ test('successful operations explicitly declare non-cacheable responses', () => {
   const successHeaders = (contract.match(/headers: \{ Cache-Control: \{ \$ref: '#\/components\/headers\/NoStore' \} \}/g) ?? []).length;
   assert.ok(successHeaders >= 6, 'each successful operation has Cache-Control no-store');
 });
+
+test('owner settings and contact-method routes are part of the OpenAPI contract', () => {
+  for (const path of [
+    '/contact-cards/me/settings',
+    '/contact-cards/me/methods',
+    '/contact-cards/me/methods/{methodId}',
+    '/contact-cards/organizations/{organizationId}/settings',
+    '/contact-cards/organizations/{organizationId}/methods',
+    '/contact-cards/organizations/{organizationId}/methods/{methodId}',
+  ]) assert.ok(contract.includes(path), path + ' is documented');
+  assert.match(contract, /shareDisplayName: \{ type: boolean, default: false \}/);
+  assert.match(contract, /isPublished: \{ type: boolean, default: false \}/);
+});
