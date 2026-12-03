@@ -193,3 +193,21 @@ This strengthens SRC-CALL-01/02: no authoritative personal direct-chat creation 
 ## 8. Proposed prerequisite ADR
 
 Created `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` for owner and backend/MLS review. It compares extending `rooms` with a `direct` kind against a first-class DirectConversation aggregate mapped transactionally to the existing MLS room ID. It recommends the separate aggregate as the domain boundary, but does not authorize a schema or implementation decision. All approval gates remain PENDING.
+
+## Owner decision and detailed design update — 2026-12-03
+
+The owner explicitly approved Option C: a first-class personal DirectConversation aggregate with a private explicit MLS backing mapping. This resolves the architecture selection gate (DC-01/DC-02) but not implementation readiness.
+
+Detailed design artifacts are indexed in `development/architecture/calls/README.md`:
+- implementation ADR;
+- PostgreSQL / proposed migration 0036;
+- conversation-scoped REST and generic room-route isolation;
+- MLS KeyPackage/Commit/Welcome and device lifecycle;
+- migration, rollout and rollback;
+- initial room-ID consumer inventory.
+
+The public chat and Calls identifier is `conversation_id`; the private MLS backing ID is resolved server-side and exposed only as the authenticated MLS GroupID needed by the MLS client. Generic `/rooms` and `/mls/groups` remain group/channel-only.
+
+The current `mlsRecordDeviceRemovals()` query already schedules removals for every epoch-positive MLS group joined through `room_members`; direct rows can use this existing persistence. The outstanding defect to close is atomicity/retryability between device revoke and pending removal scheduling, not a separate removal table.
+
+DC-04..DC-09 remain open. No production source, migration, Flutter or MLS client change was made; no tests/builds/device/cryptographic checks run. E2EE remains NOT PROVEN.
