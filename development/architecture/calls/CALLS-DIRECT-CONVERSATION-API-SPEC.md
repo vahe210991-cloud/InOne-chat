@@ -55,7 +55,6 @@ Success:
   "peer": {
     "userId": "server-derived-peer-id"
   },
-  "mlsGroupId": "server-generated-opaque-mls-id",
   "mlsEpoch": 0
 }
 ```
@@ -81,11 +80,10 @@ Each item includes:
 - `conversationId`;
 - `state` (`provisioning` or `active`; `closed` only if a future approved lifecycle API exists);
 - server-derived peer identifier and minimal allowed profile projection;
-- `mlsGroupId` for the authenticated participants' MLS adapter;
 - `mlsEpoch`;
 - server timestamps.
 
-No backing room row, org metadata, owner/admin roles, group capabilities, invite links or public visibility fields are returned.
+No backing room row, backing MLS identifier, org metadata, owner/admin roles, group capabilities, invite links or public visibility fields are returned to application/Dart callers.
 
 Single read normalizes unauthorized and nonexistent IDs to the same response class (404) to reduce enumeration.
 
@@ -166,11 +164,11 @@ The server stores only ciphertext and safe metadata. Existing FCM message push r
 
 ## 8. Welcome and removal DTOs
 
-Existing `GET /mls/welcomes` returns `roomId`. For direct backing rows, that must be mapped to a typed reference:
-- `scope.kind='direct_conversation'`, `scope.conversationId`, `scope.mlsGroupId`;
-- or `scope.kind='room'`, `scope.roomId` for existing groups/channels.
+Existing `GET /mls/welcomes` returns `roomId`; that generic route remains group/channel-only and must never return direct backing rows. Direct Welcome, removal and sync delivery use dedicated conversation-scoped native transport operations selected by `conversation_id`.
 
-Do not present a direct internal backing row as a group. The same typed mapping applies to `/mls/removals` and any sync payload containing room identifiers. Internal IDs may be included as `mlsGroupId` only for the authenticated MLS adapter, not as generic room navigation identifiers.
+A transport-only envelope may carry the private backing MLS identifier from the authenticated server to the Rust transport so Rust can bind the Welcome/removal to its protected local mapping. This envelope is not an application DTO: it must be decoded inside Rust, never surfaced through Dart/FRB, logs, diagnostics, notifications or support exports. Dart receives only `conversationId` and safe status/message metadata.
+
+Do not present a direct internal backing row as a group. Group DTOs retain `roomId` for group/channel compatibility; DirectConversation DTOs contain `conversationId` only.
 
 ## 9. Generic route guard matrix
 
@@ -194,7 +192,7 @@ The generic `lockRoomWriteAccess()` must return a dedicated `direct_conversation
 
 ## 10. Resolver contract
 
-Every direct route calls one shared transaction-aware resolver. It checks aggregate, pair, internal room kind, null org_id, exact two room_members, active device, lifecycle and purpose-specific state. It returns the internal room handle only to server code. No route may reimplement pair authorization ad hoc.
+Every direct route calls one shared transaction-aware resolver. It checks aggregate, pair, internal room kind, null org_id, exact two room_members, active device, lifecycle and purpose-specific state. It returns the internal room handle only to trusted server code and the authenticated native Rust transport envelope. No route may reimplement pair authorization ad hoc; no application/Dart DTO may contain the internal handle.
 
 Use a consistent lock order across create, message, commit and device revoke. Device revoke must win or the concurrent operation must commit before revoke; no stale device may commit after revoke.
 
