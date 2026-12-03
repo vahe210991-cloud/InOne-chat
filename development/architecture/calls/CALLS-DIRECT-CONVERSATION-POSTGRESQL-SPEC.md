@@ -53,6 +53,8 @@ CREATE TABLE direct_conversations (
   participant_b TEXT NOT NULL REFERENCES accounts(user_id) ON DELETE RESTRICT,
   created_by TEXT NOT NULL REFERENCES accounts(user_id) ON DELETE RESTRICT,
   mls_room_id TEXT NOT NULL,
+  mls_room_kind TEXT NOT NULL DEFAULT 'direct_internal'
+    CHECK (mls_room_kind = 'direct_internal'),
   status TEXT NOT NULL DEFAULT 'provisioning'
     CHECK (status IN ('provisioning', 'active', 'closed')),
   created_at BIGINT NOT NULL,
@@ -74,13 +76,7 @@ CREATE TABLE direct_conversations (
 );
 ```
 
-**Required correction before executable SQL:** the composite FK above requires an explicit `mls_room_kind` column. The concrete form is:
-
-```sql
-  mls_room_id TEXT NOT NULL,
-  mls_room_kind TEXT NOT NULL DEFAULT 'direct_internal'
-    CHECK (mls_room_kind = 'direct_internal'),
-```
+The composite foreign key is intentionally typed with `mls_room_kind`, constrained to the one internal kind. This prevents a DirectConversation aggregate from mapping to a group or channel row.
 
 Add indexes:
 
