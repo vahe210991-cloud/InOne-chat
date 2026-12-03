@@ -1,3 +1,27 @@
+# Next-session addendum — Calls Gate 0 (2026-12-01)
+
+Start from the live `main` and fetch the current Calls audit branch before any work. The static source audit is in [CALLS-GATE0-SOURCE-AUDIT.md](../../development/architecture/calls/CALLS-GATE0-SOURCE-AUDIT.md).
+
+## Required next actions
+
+1. Prepare a versioned, owner-approved Calls WBS addendum and acceptance matrix. Do not edit WBS v1.1 in place.
+2. Specify a dedicated per-device Call Identity key. Keep it separate from MLS signing keys and biometric step-up keys.
+3. Define exact Engine B Call Control REST routes, PostgreSQL schema/state machine and authenticated WebSocket signaling. Draft routes are not implemented.
+4. Prototype flutter_webrtc 1.7.0 on Android/iOS, including FrameCryptor, Opus, H.264/VP8, stats, ICE restart and adaptive sender parameters. Do not add a production dependency before the spike.
+5. Design iOS PushKit VoIP/APNs and CallKit as a separate path from current FCM/FID message push. Design Android FCM high-priority call wake-up and native call UI.
+6. Design self-hosted coturn and short-lived call/device-scoped TURN credentials.
+7. After owner approval and technical contracts, create a new implementation branch from the exact live main SHA. No product code is authorized by the Gate 0 audit branch.
+
+## Gate 0 status
+
+- Static source audit: completed.
+- Native SDK compatibility: NOT RUN.
+- Device identity protocol review: BLOCKED pending design.
+- PushKit/CallKit and Android call lifecycle: NOT RUN.
+- Runtime/build/device/network/cryptographic tests: NOT RUN.
+- Calls implementation: NOT STARTED.
+- WBS v1.1 unchanged.
+
 # Next-session addendum — InOne Calls architecture (2026-12-01)
 
 Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
