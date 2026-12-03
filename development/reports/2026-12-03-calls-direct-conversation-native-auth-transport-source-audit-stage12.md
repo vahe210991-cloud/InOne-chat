@@ -51,7 +51,7 @@ This is a source-level feasibility finding, not an implementation approval or pr
 
 ## 3. Critical implementation hazards
 
-1. **Do not use the generic `request()` error path for this route.** It reads an HTTP error body into a string and returns it in the error. A private GroupID echoed in an error body could then flow into FFI error text or diagnostics.
+1. **Do not use the generic `request()` error path for this route.** It reads an HTTP error body into a string and returns it in the error. A private backing room ID echoed in an error body could then flow into FFI error text or diagnostics.
 2. **Do not use generic `Client::call()` without a reviewed wrapper.** It is useful for token refresh, but it delegates to the body-echoing generic request helper. Add a dedicated binding call that:
    - preserves the same token-expiry/refresh behavior;
    - parses only an allowlisted stable error code;
@@ -78,7 +78,7 @@ Use:
 - a transactionally revalidated active device and DirectConversation mapping;
 - no-store response headers and infrastructure log/cache exclusions.
 
-The response's private GroupID must be passed directly from the private Rust resolver to the MLS client and protected native mapping store. No FFI return value contains it.
+The response's private backing room ID must be passed directly from the private Rust resolver to the MLS client and protected native mapping store. The current client constructs OpenMLS `GroupId` from `backing_room_id.as_bytes()`. No FFI return value contains it.
 
 ## 5. Remaining evidence
 
