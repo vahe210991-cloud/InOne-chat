@@ -96,3 +96,30 @@ void main() {
     client.close();
   });
 }
+
+test('allows only documented owner and organization settings resources', () async {
+  final client = ApiClient(
+    baseUrl: 'https://api.inone.test',
+    accessTokenProvider: () => 'session-token',
+    httpClient: MockClient((request) async {
+      expect(request.headers['authorization'], 'Bearer session-token');
+      return http.Response('{}', 200, headers: {'cache-control':'no-store'});
+    }),
+  );
+  final transport = AppContactCardTransport(client);
+  for (final request in const [
+    ContactCardRequest(method:'GET',path:'/contact-cards/me/settings'),
+    ContactCardRequest(method:'GET',path:'/contact-cards/me/methods'),
+    ContactCardRequest(method:'GET',path:'/contact-cards/organizations/org-opaque/settings'),
+    ContactCardRequest(method:'GET',path:'/contact-cards/organizations/org-opaque/methods'),
+    ContactCardRequest(method:'DELETE',path:'/contact-cards/organizations/org-opaque/methods/method-opaque'),
+  ]) {
+    final response = await transport.send(request);
+    expect(response.statusCode,200);
+  }
+  await expectLater(
+    transport.send(const ContactCardRequest(method:'GET',path:'/contact-cards/organizations/org-opaque/secrets')),
+    throwsArgumentError,
+  );
+  client.close();
+});
