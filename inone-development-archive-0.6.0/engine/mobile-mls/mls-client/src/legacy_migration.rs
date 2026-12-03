@@ -111,12 +111,9 @@ pub(crate) fn migrate_legacy_group(
     let current_group_id = GroupId::from_slice(room_id);
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
-    if MlsGroup::load(&destination_storage, &current_group_id)
-        .map_err(|error| format!("check destination MLS group: {error}"))?
-        .is_some()
-    {
-        return Err("destination already contains this MLS GroupId".to_string());
-    }
+    // OpenMLS migration import is a replace operation. Replaying it from the
+    // retained source is therefore safe after a crash that interrupted a prior
+    // import, and avoids treating a partially written destination as complete.
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
@@ -202,7 +199,9 @@ mod tests {
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        assert!(migrate_legacy_group(&source, &destination, room_id).is_err());
+        let retried = migrate_legacy_group(&source, &destination, room_id)
+            .expect("retry must safely replace and re-verify the destination group");
+        assert_eq!(receipt, retried);
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
