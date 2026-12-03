@@ -2246,5 +2246,188 @@ mod tests {
             .is_err());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
+    
+    #[test]
+    fn organization_purge_path_requires_purging_state_and_regular_database_file() {
+        let (root, _identity, store) = test_store();
+        let storage_id = store
+            .reserve_organization_storage("org-path-check".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-path-check".to_string(), storage_id.clone())
+            .unwrap();
+
+        assert!(store
+            .organization_purge_database_path("org-path-check".to_string(), storage_id.clone())
+            .is_err(), "a ready database must not be resolved as a purge target");
+
+        store
+            .mark_organization_storage_purging("org-path-check".to_string())
+            .unwrap();
+        let organization_dir = root.join("organizations");
+        std::fs::create_dir_all(&organization_dir).unwrap();
+        let expected = organization_dir.join(format!("org-{storage_id}.sqlcipher"));
+        std::fs::write(&expected, b"encrypted database placeholder").unwrap();
+
+        let resolved = store
+            .organization_purge_database_path("org-path-check".to_string(), storage_id)
+            .unwrap();
+        assert_eq!(PathBuf::from(resolved), expected);
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn organization_purge_path_rejects_storage_id_bound_to_another_organization() {
+        let (root, _identity, store) = test_store();
+        let storage_a = store
+            .reserve_organization_storage("org-path-a".to_string())
+            .unwrap();
+        let storage_b = store
+            .reserve_organization_storage("org-path-b".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-path-a".to_string(), storage_a.clone())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-path-b".to_string(), storage_b)
+            .unwrap();
+        store
+            .mark_organization_storage_purging("org-path-a".to_string())
+            .unwrap();
+
+        // Model a corrupted/tampered room catalog: B points at A's storage ID.
+        store.database.lock().unwrap().execute(
+            "INSERT INTO organization_room_catalog(room_id, org_id, storage_id, updated_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params!["!forged-room", "org-path-b", storage_a, 1_i64],
+        ).unwrap();
+
+        assert!(store
+            .organization_purge_database_path("org-path-a".to_string(), storage_a)
+            .is_err(), "cross-organization storage binding must block deletion");
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn organization_purge_path_rejects_database_symlink() {
+        let (root, _identity, store) = test_store();
+        let storage_id = store
+            .reserve_organization_storage("org-symlink-check".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-symlink-check".to_string(), storage_id.clone())
+            .unwrap();
+        store
+            .mark_organization_storage_purging("org-symlink-check".to_string())
+            .unwrap();
+
+        let organization_dir = root.join("organizations");
+        std::fs::create_dir_all(&organization_dir).unwrap();
+        let outside = root.join("outside.sqlcipher");
+        std::fs::write(&outside, b"must not be deleted").unwrap();
+        let target = organization_dir.join(format!("org-{storage_id}.sqlcipher"));
+        std::os::unix::fs::symlink(&outside, &target).unwrap();
+
+        assert!(store
+            .organization_purge_database_path("org-symlink-check".to_string(), storage_id)
+            .is_err(), "symlink purge targets must be rejected");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"must not be deleted");
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn purge_completion_is_atomic_and_requires_matching_server_ack_identity() {
+        let (root, _identity, store) = test_store();
+        let operation_id = "purge_operation_0012";
+        store
+            .record_pending_organization_purges_json(operation(operation_id, "org-ack-bound"))
+            .unwrap();
+        let storage_id = store
+            .reserve_organization_storage("org-ack-bound".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-ack-bound".to_string(), storage_id.clone())
+            .unwrap();
+        store
+            .mark_organization_storage_purging("org-ack-bound".to_string())
+            .unwrap();
+
+        assert!(store
+            .complete_organization_purge_after_ack(
+                "org-other".to_string(),
+                Some(storage_id.clone()),
+                operation_id.to_string(),
+            )
+            .is_err());
+        assert!(store
+            .complete_organization_purge_after_ack(
+                "org-ack-bound".to_string(),
+                Some("f".repeat(64)),
+                operation_id.to_string(),
+            )
+            .is_err());
+        assert!(store
+            .is_organization_denied("org-ack-bound".to_string())
+            .unwrap());
+        let still_pending: Value =
+            serde_json::from_str(&store.pending_organization_purges_json().unwrap()).unwrap();
+        assert_eq!(still_pending.as_array().unwrap().len(), 1);
+
+        store
+            .complete_organization_purge_after_ack(
+                "org-ack-bound".to_string(),
+                Some(storage_id),
+                operation_id.to_string(),
+            )
+            .unwrap();
+        assert!(!store
+            .is_organization_denied("org-ack-bound".to_string())
+            .unwrap());
+        let pending: Value =
+            serde_json::from_str(&store.pending_organization_purges_json().unwrap()).unwrap();
+        assert!(pending.as_array().unwrap().is_empty());
+        assert!(store
+            .ready_organization_storage_id("org-ack-bound".to_string())
+            .is_err());
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn purge_completion_without_storage_rejects_a_remaining_catalog_entry() {
+        let (root, _identity, store) = test_store();
+        let operation_id = "purge_operation_0013";
+        store
+            .record_pending_organization_purges_json(operation(operation_id, "org-no-storage"))
+            .unwrap();
+        let storage_id = store
+            .reserve_organization_storage("org-no-storage".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-no-storage".to_string(), storage_id)
+            .unwrap();
+
+        assert!(store
+            .complete_organization_purge_after_ack(
+                "org-no-storage".to_string(),
+                None,
+                operation_id.to_string(),
+            )
+            .is_err());
+        assert!(store
+            .is_organization_denied("org-no-storage".to_string())
+            .unwrap());
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
 }
