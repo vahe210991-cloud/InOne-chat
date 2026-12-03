@@ -36,6 +36,18 @@ GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/4706
 
 See DATA-PROJECTION-BLOCKERS.md. Existing profiles expose nickname, private email, locale and created_at; phone verification has no publication consent; no contacts table or organization publish flag exists. The project privacy decision forbids new public-by-default or visibility semantics without owner approval. D1-D4 from the supplied package specification remain open. Do not bind card projectors or contact creation until those decisions are made.
 
+## Owner-approved publication model
+
+Approved on 2026-12-03. Migration 0037 adds:
+- Separate opaque public IDs, never derived from internal account or organization IDs.
+- Personal display name and InOne ID as separate opt-in fields.
+- Separate business-card headline, organization name and description with individual opt-in.
+- Contact methods with independent publication flags, default false. Existing verified email and phone are not copied or automatically exposed.
+- Organization card publication default false, with publisher and publication timestamp recorded. Public projection additionally requires organization status = approved.
+- Missing settings are private. Public user projection does not query email or the phone-verification table.
+
+The profile store now implements owner-scoped personal settings, contact-method publication, and public user/approved-organization projection. Production HTTP wiring and canonical authorization for organization edits remain pending.
+
 ## Still pending before feature activation
 
 1. HTTP route registration and production wiring. The canonical engine server.js is currently changed by PR #210 and remains protected from edits in this branch.

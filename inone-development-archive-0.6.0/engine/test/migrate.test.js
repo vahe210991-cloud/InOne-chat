@@ -70,6 +70,34 @@ async function assertContactCardShareSchema(pool) {
   );
 }
 
+async function assertContactCardOwnerPublicationSchema(pool) {
+  const columns = (await pool.query(
+    "SELECT column_name, column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='contact_card_user_profiles'",
+  )).rows;
+  const defaults = Object.fromEntries(columns.map((r) => [r.column_name,r.column_default]));
+  for (const field of ['share_display_name','share_inone_id','share_headline','share_organization_name','share_description']) {
+    assert.equal(defaults[field], 'false', field + ' must default to private');
+  }
+  const methodDefault = (await pool.query(
+    "SELECT column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='contact_card_user_methods' AND column_name='is_published'",
+  )).rows[0];
+  assert.equal(methodDefault.column_default,'false');
+
+  const userId = 'cc_profile_' + randomBytes(6).toString('hex');
+  await pool.query('INSERT INTO accounts (user_id,password_hash) VALUES ($1,$2)',[userId,'test-hash']);
+  await pool.query('INSERT INTO profiles (user_id,email,nickname) VALUES ($1,$2,$3)',[userId,userId+'@example.test',userId]);
+  const publicId = randomBytes(16).toString('base64url');
+  await pool.query('INSERT INTO contact_card_user_profiles (user_id,public_id,updated_at) VALUES ($1,$2,1)',[userId,publicId]);
+  const visible = await pool.query('SELECT public_id FROM contact_card_user_profiles WHERE user_id=$1 AND share_display_name=TRUE',[userId]);
+  assert.equal(visible.rowCount,0,'new card is not public');
+  await assert.rejects(
+    pool.query('INSERT INTO contact_card_user_methods (method_id,user_id,method_type,value,created_at,updated_at) VALUES ($1,$2,$3,$4,1,1)',
+      ['cc_method_'+randomBytes(6).toString('hex'),userId,'fax','123']),
+    (error) => error.code==='23514',
+    'unknown method types must be rejected',
+  );
+}
+
 async function isolatedPool() {
   const admin = new pg.Pool({ connectionString: URL_, max: 1 });
   const schema = `t_mig_${randomBytes(6).toString('hex')}`;
@@ -93,6 +121,7 @@ test('новая база создаётся из schema.sql и получает
     assert.deepEqual(rows.map((r) => r.version), listMigrations());
     await assertOrgRequestDocumentMetadata(db.pool);
     await assertContactCardShareSchema(db.pool);
+    await assertContactCardOwnerPublicationSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();

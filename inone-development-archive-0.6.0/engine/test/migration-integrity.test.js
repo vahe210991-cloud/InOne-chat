@@ -37,6 +37,18 @@ test('baseline schema includes Contact Card share storage without raw token colu
   assert.match(schema, /contact_card_shares_owner_idempotency/);
 });
 
+test('baseline schema keeps Contact Card publication disabled by default', () => {
+  const schema = readFileSync(path.join(root, 'src', 'schema.sql'), 'utf8');
+  assert.match(schema, /CREATE TABLE contact_card_user_profiles/);
+  assert.match(schema, /share_display_name BOOLEAN NOT NULL DEFAULT FALSE/);
+  assert.match(schema, /share_inone_id BOOLEAN NOT NULL DEFAULT FALSE/);
+  assert.match(schema, /CREATE TABLE contact_card_organization_profiles/);
+  assert.match(schema, /is_published BOOLEAN NOT NULL DEFAULT FALSE/);
+});
+test('migration registry contains the owner-controlled publication model', () => {
+  const source = readFileSync(path.join(root, 'src', 'migrate.js'), 'utf8');
+  assert.match(source, /0037-contact-card-owner-publication/);
+});
 test('версия схемы совпадает с последней миграцией', () => {
   assert.equal(SCHEMA_VERSION, migrationNames.at(-1), 'последняя миграция — текущая версия схемы');
 });
