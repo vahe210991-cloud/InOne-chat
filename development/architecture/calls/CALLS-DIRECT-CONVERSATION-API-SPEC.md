@@ -36,6 +36,19 @@ Existing `/rooms` and `/mls/groups` remain group/channel-only and must reject `d
 
 No close/archive/block/contact-accept route is defined here. Those require the pending policy decisions in the ADR.
 
+### Native-only binding transport
+
+Separate from the application route table above, the proposed native Rust transport route is:
+
+- `POST /native/direct-conversations/{conversation_id}/binding`;
+- authenticated using the current account/device session;
+- request contains only a fresh Rust-generated request nonce and optional known binding version;
+- server derives account/device from the authenticated session and resolves the private backing mapping;
+- response contains the private backing GroupID only in a native-only transport envelope consumed directly by Rust;
+- the response body must never pass through Dart, Flutter HTTP models/interceptors, FRB or application logging.
+
+The exact request/response schema, replay controls, TLS/cache/logging rules, residual risks and acceptance tests are defined in `CALLS-DIRECT-CONVERSATION-NATIVE-BINDING-TRANSPORT-THREAT-MODEL.md`. This route is not an application API and is not implemented.
+
 ## 3. Create-or-get contract
 
 Request:
