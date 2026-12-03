@@ -884,3 +884,15 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Initial inventory confirms generic room authorization and MLS claim/Commit paths are org-aware. Direct routes require a dedicated fail-closed resolver; generic group routes must reject `direct_internal`. Existing org/file/group operations need explicit null-org audit.
 - No production source, SQL migration, schema snapshot, Flutter, MLS client, dependencies, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks/cryptographic review run. E2EE NOT PROVEN.
 - Remaining gates: DC-04 MLS client/bootstrap verification; DC-05 contact/block and Calls eligibility; DC-06 lifecycle/restore/deletion; DC-07 full room-ID consumer + Flutter/sync/push audit; DC-08 migration rehearsal/rollout approval; DC-09 independent security review.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 1
+
+- Re-verified repository state: main remains `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; PR #212 branch compares 37 commits ahead / 0 behind; PR #211 branch compares 2 ahead / 0 behind. PR #211 was not modified.
+- Read canonical Engine B Flutter MLS bridge contracts, chat preview mapper, Rust MLS client source, push-delivery and related file/attachment source.
+- Confirmed Flutter MLS APIs, native sync/inbox DTOs, local outbox/history, attachments and Rust MLS client remain room-ID-centric. The direct-like mapper values are presentation-only; preview ID still equals roomId.
+- Confirmed the Rust client creates a server room and local MLS group at epoch 0; invite uses KeyPackages and OpenMLS add_members to generate Commit/Welcome. Exact direct Welcome acceptance/recovery and multi-device lifecycle still require DC-04 review.
+- Confirmed message push resolves FCM/FID devices via room_members; this remains message-only. File authorization and attachment manifest bind to room ID and organization-room policy; direct attachments stay disabled pending a dedicated policy.
+- Confirmed revokeDevice cleanup and mlsRecordDeviceRemovals scheduling are separate operations. Reuse mls_device_removals and make scheduling atomic/durable; do not add a duplicate removal table.
+- Added stage-1 audit report and appended evidence to the DirectConversation room-ID inventory. DC-07 remains PENDING because full backend route/store/scripts, alternate Flutter source tree, sync/navigation and negative route matrix are not yet exhaustively reviewed.
+- No production source, schema, SQL migration, Flutter, Rust, dependency, workflow, secret or infrastructure changed. No tests/analyzers/builds/device checks run. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
