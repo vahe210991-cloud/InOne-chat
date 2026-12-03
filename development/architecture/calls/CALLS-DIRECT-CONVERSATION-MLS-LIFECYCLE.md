@@ -134,9 +134,9 @@ Store only MLS ciphertext and safe delivery metadata. Direct file attachments ar
 
 ## 10. Welcome and sync
 
-The existing Welcome queue is keyed by `user_id, device_id` and includes `room_id`. Direct Welcome, removal and sync delivery must be selected by `conversation_id`; the authenticated Rust transport privately resolves the backing GroupID from its protected mapping. Group/channel delivery retains its existing `roomId` scope.
+The existing Welcome queue is keyed by `user_id, device_id` and includes `room_id`. Direct Welcome, removal and sync delivery must be selected by `conversation_id`; the authenticated Rust transport privately resolves the backing `room_id` string from its protected mapping; the current MLS client uses its UTF-8 bytes as the OpenMLS GroupID. Group/channel delivery retains its existing `roomId` scope.
 
-A native-only transport envelope may carry the private backing identifier from the authenticated server to Rust, but it must not enter a Dart DTO, FRB signature, app-level JSON model, notification, log, diagnostic or support export. Dart receives only `conversationId` and safe status/message metadata.
+A native-only transport envelope may carry the private backing `room_id` string from the authenticated server to Rust, but it must not enter a Dart DTO, FRB signature, app-level JSON model, notification, log, diagnostic or support export. Dart receives only `conversationId` and safe status/message metadata.
 
 A client must not navigate to a personal chat by opening a group route with an internal room ID. Acknowledge Welcome only for the authenticated user/device and exact pending Welcome row. No extra cross-account to-device route is introduced.
 
@@ -148,7 +148,7 @@ Before production implementation is accepted:
 - verify per-device KeyPackage claim and Welcome matching for all active devices;
 - verify additional-device onboarding and revoked-device removal;
 - verify no device can access the group from account membership alone without MLS join;
-- verify Commit replay, epoch races and malformed group ID rejection;
+- verify Commit replay, epoch races and malformed backing room ID / OpenMLS GroupID conversion rejection;
 - independent cryptographic review of MLS transcript, identity binding and first-contact key-directory substitution;
 - document user-verifiable safety confirmation/transparency before calling E2EE proven.
 
