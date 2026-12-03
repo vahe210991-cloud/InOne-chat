@@ -816,3 +816,15 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Account pair is immutable; MLS device membership is cryptographic and is established through KeyPackage/Commit/Welcome. Conversation remains `provisioning` until epoch-1 Commit and peer Welcome are durably stored.
 - DC-04..DC-09 remain pending; contact/block/call eligibility and close/restore/delete semantics are not inferred.
 - PR #212 remains documentation-only Draft; re-fetch live head before next edits. No production source or migrations changed, no tests/builds/device checks run. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
+
+
+## Calls Beta 1.0 — DirectConversation consumer audit stage 1 (2026-12-03)
+
+- Read-only report: `development/reports/2026-12-03-calls-direct-conversation-consumer-audit-stage1.md`.
+- Main remains `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; PR #212 branch is 37 ahead / 0 behind; PR #211 branch is 2 ahead / 0 behind. No main changes.
+- Flutter MLS bridge, native sync/inbox, local SQLCipher room history/outbox and attachments remain room-ID-centric. Direct-like preview kinds do not constitute DirectConversation support; preview ID remains roomId.
+- Rust MLS create_room establishes epoch-0 group; invite uses KeyPackages/OpenMLS add_members and Commit/Welcome. DC-04 remains open pending exact Welcome acceptance, activation, restart/recovery and multi-device review.
+- FCM/FID message push is room_members-based and remains unchanged. Direct call wake-up is separate. Direct file attachments remain disabled pending separate per-conversation policy.
+- Device revoke cleanup and MLS removal scheduling are separate store operations; reuse mls_device_removals but make scheduling atomic/durable.
+- DC-07 remains PENDING: the stage-1 report is not a full repository proof. Full route/store/script audit, duplicate Flutter tree, sync/navigation, admin/cleanup and negative route matrix remain.
+- PR #212 remains documentation-only Draft; PR #211 untouched. No production changes or tests/builds. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
