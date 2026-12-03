@@ -764,3 +764,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - OpenAPI 1.1 and the earlier backend foundation are not yet compatible: idempotency replay semantics, share DTO, card projection/viewer flags, contacts route and business/organization model require reconciliation. Do not mount production routes or claim client integration.
 - Package import and Flutter wiring remain BLOCKED; QR/NFC/BLE/deep links/Wallet are not implemented. Tests/builds/migrations/Actions NOT RUN. WBS v1.1 unchanged (Beta 1.0 baseline 42% implementation / 31% verification).
 - PR #210 and MLS/secure-storage paths remain untouched; no merge authorized.
+
+- Follow-up source inspection: `inone-engine-poc-0.6.0/src/server.js` explicitly identifies itself as a temporary in-memory protocol test server, not production backend. GitHub code search did not establish an authoritative production contacts controller/service or verified add-contact route. Do not wire Contact Card into this POC server.
+- Next-agent assignment: `development/agent-tasks/2026-12-03-contact-card-next-agent.md` (commit 83a23f5e5f2bec5dff88a9909b21c3b449413531). It contains implementation sequence, security invariants and concise-response instruction.
