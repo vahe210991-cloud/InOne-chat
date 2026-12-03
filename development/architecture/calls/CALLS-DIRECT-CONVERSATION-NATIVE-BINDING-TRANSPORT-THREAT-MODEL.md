@@ -4,18 +4,18 @@
 - Status: design proposal for owner/security review; no implementation authorization
 - Scope: delivery of the private MLS backing identifier from Engine B to the native Rust MLS boundary
 - Public selector: `conversation_id`
-- Private value: server-side `mls_room_id` / MLS GroupID
+- Private value: server-side `mls_room_id` / `rooms.room_id` string; the current MLS client constructs OpenMLS `GroupId` from its UTF-8 bytes
 - Depends on: DirectConversation ADR Option C, REST API contract, MLS lifecycle contract, Rust↔Dart FFI v2
 
 ## 1. Security objective and hard boundary
 
-The server must let the authenticated native Rust MLS client resolve the private backing GroupID for a DirectConversation without exposing that value to the application/Dart layer.
+The server must let the authenticated native Rust MLS client resolve the private backing `rooms.room_id` string for a DirectConversation without exposing that value to the application/Dart layer. In the current canonical client, that exact string's UTF-8 bytes are used as the OpenMLS `GroupId`.
 
 The required path is:
 
 `Flutter UI → FFI(conversation_id) → Rust native transport → authenticated Engine B route → Rust resolver/store → native MLS operation`
 
-The backing GroupID may exist in:
+The private backing room identifier may exist in:
 - the Engine B database and trusted server-side service memory;
 - the TLS-protected response body delivered to the native Rust transport;
 - short-lived Rust memory during validation and MLS operations;
@@ -104,7 +104,7 @@ Rules:
   "conversationId": "<same public conversation id>",
   "bindingVersion": 3,
   "bindingState": "active",
-  "backingGroupId": "<private MLS GroupID in canonical binary-safe encoding>",
+  "backingRoomId": "<opaque private rooms.room_id string>",
   "mlsEpoch": 1,
   "requestNonce": "<exact nonce from this request>",
   "issuedAt": 1796320000000,
@@ -112,9 +112,9 @@ Rules:
 }
 ```
 
-This is a transport envelope, not an application DTO. The example field `backingGroupId` is permitted only in the native Rust HTTP response parser and private Rust store/resolver. It must never be represented in a Dart type, generated binding, application JSON model or generic response logger.
+This is a transport envelope, not an application DTO. The example field `backingRoomId` is permitted only in the native Rust HTTP response parser and private Rust store/resolver. It must never be represented in a Dart type, generated binding, application JSON model or generic response logger.
 
-The exact GroupID encoding must match the canonical MLS client type. Do not assume UTF-8 or invent a textual conversion; verify the existing Rust MLS API and use a strict, canonical encoding with length bounds.
+The response carries the exact opaque `rooms.room_id` string, not a separately encoded binary GroupID. The current client calls `GroupId::from_slice(room_id.as_bytes())`; Rust must validate the server room-ID format and length, preserve the string byte-for-byte, and let the MLS adapter perform this existing conversion. Do not normalize, case-fold or invent a new encoding.
 
 The proposed 60-second validity window is a design default to validate against clock behavior and offline bootstrap requirements. A response outside its validity window is rejected. A successful response is never treated as a renewable bearer capability.
 
@@ -140,7 +140,7 @@ Within one read-consistent transaction:
 5. Verify aggregate lifecycle permits the requested native operation. Closed, provisioning and active states have distinct allowed purposes; binding retrieval alone must not activate a conversation.
 6. Verify the backing row is `direct_internal`, has `org_id IS NULL`, matches the aggregate's unique mapping and is not exposed by generic room APIs.
 7. Verify exactly the expected two account memberships and no third account membership.
-8. Read the current immutable backing GroupID, binding version, lifecycle state and safe epoch metadata.
+8. Read the current immutable backing room ID, binding version, lifecycle state and safe epoch metadata.
 9. Construct the response using the request nonce. Do not persist or log the private GroupID in request/response audit records.
 10. Commit/close the read transaction before any network response write.
 
@@ -161,13 +161,13 @@ Rust accepts a response only if all checks pass:
 7. `issuedAt` / `expiresAt` are valid, within the accepted skew/window and not expired.
 8. `bindingVersion` is valid and not lower than the persisted version.
 9. `bindingState` is valid for the requested operation.
-10. The backing GroupID has the exact canonical encoding and length required by the pinned MLS client.
-11. Existing local mapping, if any, matches the returned GroupID and binding version. A mismatch is a hard conflict, never an automatic overwrite.
+10. The backing room ID passes the exact server room-ID format/length validation and is preserved byte-for-byte for the current OpenMLS GroupID conversion.
+11. Existing local mapping, if any, matches the returned backing room ID and binding version. A mismatch is a hard conflict, never an automatic overwrite.
 12. Authenticated account/device scope matches the scope stored with the local mapping.
 
 Persist the mapping and any associated MLS group/Welcome state in one native SQLCipher transaction where possible. If the current MLS store cannot provide that atomicity, use a durable native journal/outbox with explicit crash recovery and prove it with fault-injection tests before activation.
 
-Do not persist a successful mapping before all validation completes. Do not return the backing GroupID from the resolver. The FFI method returns only a typed safe status or DirectConversation data DTO.
+Do not persist a successful mapping before all validation completes. Do not return the backing room ID from the resolver. The FFI method returns only a typed safe status or DirectConversation data DTO.
 
 ## 6. Replay, race and lifecycle protections
 
@@ -185,19 +185,19 @@ Do not persist a successful mapping before all validation completes. Do not retu
 - Server authorization and mapping read are transactionally consistent.
 - Local persistence serializes updates by `conversation_id`.
 - Concurrent identical responses are idempotent.
-- Conflicting GroupID or version values fail closed and trigger a safe recovery state; no last-write-wins behavior.
+- Conflicting backing room ID or version values fail closed and trigger a safe recovery state; no last-write-wins behavior.
 - Logout/account switch cancels pending requests and clears in-memory resolver state before another account scope is opened.
 
 ### Binding immutability
 
-The pair-to-backing mapping is immutable for the lifetime of the DirectConversation. A schema migration or protocol version change may update metadata, but it may not silently replace the backing GroupID. Any proposed remapping requires a separately approved recovery protocol, independent review and explicit user/account recovery semantics.
+The pair-to-backing-room mapping is immutable for the lifetime of the DirectConversation. A schema migration or protocol version change may update metadata, but it may not silently replace the backing room ID. Any proposed remapping requires a separately approved recovery protocol, independent review and explicit user/account recovery semantics.
 
 ## 7. Caching, logging and observability
 
 - Send `Cache-Control: no-store` on request and response.
 - Disable CDN, reverse-proxy, application and client HTTP response caching for the route.
 - Do not emit ETag or Last-Modified for the private envelope.
-- Do not include the backing GroupID in URLs, query strings, headers, trace baggage or metric labels.
+- Do not include the backing room ID in URLs, query strings, headers, trace baggage or metric labels.
 - HTTP access logs may record route template, status, duration and a non-reversible request correlation token only.
 - Application logs use stable error codes and operation names; never serialize request/response bodies.
 - Disable body capture for this route in proxies, APM, crash reporting and debug interceptors.
@@ -243,7 +243,7 @@ The pair-to-backing mapping is immutable for the lifetime of the DirectConversat
 - cross-account and cross-device mapping access is rejected;
 - process restart preserves a valid protected mapping;
 - missing key, corrupted DB or partial transaction does not auto-create/rebind;
-- sentinel GroupID never appears in FFI output, Dart fixtures, logs, errors or diagnostics;
+- sentinel backing room ID never appears in FFI output, Dart fixtures, logs, errors or diagnostics;
 - logout/account switch clears resolver memory and cancels in-flight operations.
 
 ### End-to-end acceptance
@@ -259,7 +259,7 @@ No tests or security evidence are claimed by this design document.
 
 1. Confirm the existing Rust network/authentication stack can perform the request without exposing the response to Dart.
 2. Confirm whether the existing device/session model provides a suitable native proof-of-possession key. Do not introduce a new custom signature scheme without a separate design review.
-3. Confirm canonical GroupID type/encoding and maximum length from the pinned MLS client.
+3. Confirm server `rooms.room_id` validation/maximum length and the existing OpenMLS `GroupId::from_slice(room_id.as_bytes())` contract from the pinned MLS client.
 4. Confirm server transaction isolation and the lock order shared with device revocation, MLS Commit, Welcome ACK and message append.
 5. Confirm the native SQLCipher transaction boundary can atomically persist mapping plus MLS state.
 6. Confirm CDN/proxy/APM/logging exclusions in the actual deployment environment; source code alone cannot prove external configuration.
