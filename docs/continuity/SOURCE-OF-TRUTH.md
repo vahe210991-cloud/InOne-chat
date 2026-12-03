@@ -1,3 +1,16 @@
+# Calls architecture artifacts — 2026-12-03
+
+- [Calls WBS v1.2 proposal](../../development/architecture/calls/CALLS-WBS-BETA-1.2-PROPOSAL.md) — Calls-only weights and task dependencies; owner approval required.
+- [Calls Beta 1.0 acceptance matrix](../../development/architecture/calls/CALLS-ACCEPTANCE-MATRIX-BETA-1.0.md) — verifiable release criteria.
+- [Call Identity protocol draft](../../development/architecture/calls/CALLS-IDENTITY-PROTOCOL-DRAFT.md) and [Call Identity threat model](../../development/architecture/calls/CALLS-IDENTITY-THREAT-MODEL.md).
+- [Call Control REST/state machine draft](../../development/architecture/calls/CALLS-CONTROL-API-DRAFT.md).
+- [Authenticated WebSocket signaling contract](../../development/architecture/calls/CALLS-WEBSOCKET-SIGNALING-CONTRACT.md).
+- [Push/TURN/WebRTC SDK plan](../../development/architecture/calls/CALLS-PLATFORM-PUSH-TURN-SDK-PLAN.md).
+- [2026-12-03 preparation report](../../development/reports/2026-12-03-calls-beta1-architecture-preparation.md).
+- All are proposal/draft artifacts. No implementation or E2EE acceptance is claimed.
+
+---
+
 # Latest source-of-truth addendum — 2026-11-26
 
 Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
@@ -238,3 +251,42 @@ The product split does not automatically imply separate or shared identity servi
 - Image pins: canonical/archived engine Dockerfiles, Compose and CI service image digests are recorded in the audit report. Production deployment manifest is not present.
 - Superseded historical PR: #157 (stacked Stage 5 branch); do not use for acceptance. Stage 4 PR #154 remains separate Draft/unmerged.
 - Status: Stage 5 NOT ACCEPTED until exact-head Actions and advisory/SBOM review complete.
+
+
+- Draft PR #212 (OPEN / DRAFT / UNMERGED): https://github.com/vahe210991-cloud/InOne-chat/pull/212.
+- Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`; source branch `docs/calls-beta1-wbs-identity-control-2026-12-03`.
+
+
+## Calls Beta 1.0 source reconciliation — 2026-12-03
+
+- Canonical backend remains `inone-development-archive-0.6.0/engine`; Flutter remains `mobile/`; canonical MLS client remains `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`.
+- Calls source reconciliation report: `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md`.
+- Engine B current room model: `rooms.kind` = group/channel only; direct is rejected by `POST /rooms`; rooms are organization-bound. Flutter display mapping is not an authorization contract. Do not call a two-member group a direct chat.
+- Current auth/device foundation: Bearer access token resolves to internal device key and active device record; revoke clears current MLS and message-push artifacts. Calls key/ticket/socket/media revocation is new work.
+- Current message transport/push are not Calls transports: `/sync` + `sendToDevice` queue are not WebSocket; to-device cross-account checks organization/link; FCM sender is message-only.
+- Call Identity, Call Control, WS, PushKit/CallKit, Android Telecom, WebRTC, TURN and their migrations are absent. No E2EE or native compatibility acceptance is claimed.
+
+
+- Proposed prerequisite ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` — personal direct-conversation domain options and MLS mapping; proposal only, approval pending.
+
+## Calls Beta 1.0 — Direct Conversation owner decision package (2026-12-03)
+
+- Decision pack: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md`.
+- ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md`, including source-grounded implementation refinement.
+- Current Engine B source reviewed on main SHA `f3a14d6c0871dbd050b321bc7215c560ba64cab6`: `engine/src/schema.sql`, `engine/src/store.js`, `engine/src/server.js`, `engine/src/migrate.js`, migrations `0010-channels.sql` and `0020-organizations.sql`.
+- Key constraints: `rooms.kind` only group/channel; `rooms.org_id` non-null; `lockRoomWriteAccess()` organization-gates room writes; MLS data model is room-ID/FK coupled. Any DirectConversation model must isolate private backing records from generic group/channel routes and use a fail-closed authorization resolver.
+- Option C is a recommendation for review only. DC-01..DC-09 pending; no implementation approval.
+- No production code, schema, migrations, dependencies, workflows, infrastructure or deployments changed; no tests/builds/device checks run. WBS v1.1 and global Beta 1.0 readiness unchanged.
+
+## Calls Beta 1.0 — DirectConversation Option C owner decision (2026-12-03)
+
+- Owner-approved direction: Option C, first-class DirectConversation aggregate with private explicit MLS backing mapping. DC-01/DC-02 approved; DC-03 approved in principle. Approval authorizes detailed design, not production implementation.
+- Implementation ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md`.
+- PostgreSQL: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-POSTGRESQL-SPEC.md`; proposed migration 0036 only, not applied.
+- API/route isolation: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-API-SPEC.md`.
+- MLS lifecycle: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-MLS-LIFECYCLE.md`.
+- Migration/rollout/rollback: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-MIGRATION-PLAN.md`.
+- Initial route/store inventory: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-ROOM-ID-CONSUMER-INVENTORY.md`; DC-07 remains pending until full repository, Flutter, sync, push and file trace is complete.
+- Calls public identifier is `conversation_id`; generic `room_id` and `/mls/groups` remain group/channel-only.
+- DC-04..DC-09 remain pending as listed in implementation ADR. No direct production schema/API/Flutter/MLS change or migration exists.
+- WBS v1.1 and global Beta 1.0 readiness unchanged; no tests/builds/device checks/cryptographic review run; E2EE NOT PROVEN.

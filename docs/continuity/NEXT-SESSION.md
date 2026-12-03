@@ -1,3 +1,36 @@
+# Next-session addendum — Calls Beta 1.0 architecture proposal (2026-12-03)
+
+Start by re-fetching live `main`, this task branch and PR #211. Do not assume stored SHAs remain current.
+
+## Current deliverables
+1. `development/architecture/calls/CALLS-WBS-BETA-1.2-PROPOSAL.md` — owner approval required; WBS v1.1 remains immutable.
+2. `development/architecture/calls/CALLS-ACCEPTANCE-MATRIX-BETA-1.0.md`.
+3. `development/architecture/calls/CALLS-IDENTITY-PROTOCOL-DRAFT.md` and `CALLS-IDENTITY-THREAT-MODEL.md`.
+4. `development/architecture/calls/CALLS-CONTROL-API-DRAFT.md`.
+5. `development/architecture/calls/CALLS-WEBSOCKET-SIGNALING-CONTRACT.md`.
+6. `development/architecture/calls/CALLS-PLATFORM-PUSH-TURN-SDK-PLAN.md`.
+7. Dated report: `development/reports/2026-12-03-calls-beta1-architecture-preparation.md`.
+
+## Required next order
+1. Obtain owner decision on WBS v1.2 and global accounting/scope. Do not modify WBS v1.1.
+2. Reconcile exact Engine B auth middleware, room kind/member query, device revoke, database schema, IDs and transaction helpers.
+3. Independent cryptographic review of Call Identity protocol. Resolve signature encoding, ECDH suite, transcript canonicalization, key attestation, FrameCryptor requirement, key rotation and revocation SLA.
+4. Finalize OpenAPI, PostgreSQL migration design and AsyncAPI only after source reconciliation and protocol review.
+5. Run flutter_webrtc candidate spike on physical iOS and Android devices; do not add production dependency before pass.
+6. Validate PushKit/CallKit, Android Telecom/background restrictions, APNs/FCM delivery and own coturn in an approved test environment.
+7. Keep all tests/device checks marked NOT RUN until executed on exact final SHA.
+
+## Guardrails
+- PR #211 remains separate, Draft and unmerged; do not merge it automatically.
+- No production code, dependency, migration, workflow, infrastructure or secret changes in the architecture proposal.
+- Beta 1.0 remains personal 1:1 only. No Conference, group calls, screen sharing, recording, SFU or tariffs.
+- Existing FCM/FID message push remains unchanged.
+- MLS and biometric step-up keys are not Call Identity keys.
+- E2EE is NOT PROVEN until protocol, implementation, lifecycle, attack tests and independent review pass.
+- WBS v1.1 baseline remains Beta 1.0 42% implementation / 31% verification.
+
+---
+
 # Next-session addendum — InOne Calls architecture (2026-12-01)
 
 Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
@@ -669,3 +702,127 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+- Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212. It is OPEN / DRAFT / UNMERGED; re-fetch live PR head before continuation.
+- Initial publication commit: `a0e441877fd5e7c437253b7f570db47f46724b26`.
+
+
+## Calls Beta 1.0 — next session (source reconciliation checkpoint)
+
+1. Re-fetch main, PR #211, PR #212 and the Calls proposal branch heads.
+2. Read `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md` and all source-reconciliation addenda in `development/architecture/calls/`.
+3. Trace the actual personal direct-chat path end-to-end: Flutter chat creation/navigation and room IDs, backend route/store/schema, participant membership, MLS group mapping and contact acceptance policy. Current Engine B room schema only supports group/channel; do not infer direct chat from two-member group.
+4. If no canonical direct-conversation model exists, prepare an owner-review ADR/domain/schema proposal. Do not implement or overload group/channel rooms without approval.
+5. After the direct-chat domain is resolved, revise Call Control REST/SQL and WS contracts against exact Engine B account/device keys and transaction helpers.
+6. Keep Call Identity separate from MLS and biometric keys; obtain independent review for first-contact key transparency/safety confirmation and cryptographic suite.
+7. Only then plan WebRTC physical-device spike, PushKit/CallKit, Android Telecom and own coturn. Keep all tests/device checks marked NOT RUN until actually executed on the final SHA.
+
+Guardrails: PR #211/#212 stay Draft/unmerged; WBS v1.1 and Beta 1.0 percentages stay unchanged; existing FCM message push remains unchanged; no production code or dependency changes until P0 design gates close.
+
+
+- Review `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` with the owner/backend/MLS architecture reviewers. Obtain the domain decision before freezing Calls contracts; no implementation before approval.
+
+## Calls Beta 1.0 — next step after Direct Conversation decision pack
+
+1. Re-fetch current main, PR #211/#212, branch head and comments/reviews.
+2. Present/review `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md` with owner/backend/MLS reviewers; DC-01..DC-09 remain pending until explicit decisions are recorded.
+3. Do not implement Option C merely because it is recommended. Obtain explicit approval for the aggregate, private MLS backing strategy, contact/block/call-eligibility policy, lifecycle, migration and rollback.
+4. If Option C is approved, complete a route-by-route inventory of every `room_id` consumer in Engine B and Flutter; mark each as group-only, direct-aware through the canonical resolver, or unrelated. Include negative tests in the eventual implementation plan.
+5. Resolve MLS bootstrap, first epoch, KeyPackage/Welcome, recovery, device revoke and mobile adapter behavior before exact SQL/API freeze.
+6. Only after those decisions, prepare implementation-level ADR and exact migration/API contracts. Calls REST/WS, Call Identity, push, TURN and WebRTC remain separately gated.
+
+Guardrails: no production changes, no test/build dispatch, no WBS v1.1 or global percentage changes, no changes to existing FCM message push, and no merge without explicit owner approval.
+
+## Calls Beta 1.0 — next work after Option C owner approval
+
+1. Re-fetch main, PR #211/#212 and current branch head.
+2. Review the six DirectConversation design docs in `development/architecture/calls/`; exact SQL in PostgreSQL spec is proposed only.
+3. Complete DC-07: repository-wide room-ID consumer search, Flutter navigation/repository parsing, sync/inbox, push recipient resolution, files and admin/cleanup scripts. Update the route inventory with exact source paths and negative test IDs.
+4. Verify canonical Rust MLS client initial group bootstrap, KeyPackage claims, Welcome, epoch-1 Commit, same-account additional-device onboarding, and device-revocation removal. Do not mark MLS protocol accepted from server-side design alone.
+5. Resolve DC-05 contact/block/first-contact and whether Calls are allowed before contact acceptance; preserve approved first-message delivery.
+6. Resolve DC-06 closed/archive/restore/account deletion and retention semantics.
+7. Only after DC-04..DC-08 review, freeze executable migration 0036, mirror schema.sql, update migration runner markers and add PostgreSQL integration tests.
+8. Implement in a separate feature branch only after owner authorization for production implementation. Keep feature disabled until route isolation and MLS gates pass.
+
+Guardrails: PR #212 remains Draft/unmerged; WBS v1.1 and global readiness unchanged; no direct_internal room creation in production; no tests/builds/device checks until the design is sufficiently complete; no changes to existing FCM message push; no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation consumer audit stage 1
+
+1. Re-fetch current main and PR #211/#212 branch/PR heads before further work.
+2. Continue DC-07 across all Engine B routes and store methods, including `room_id`, `room_members`, `roomsOfUser`, `roomOrg`, `mls_groups`, file reservation/download, admin/report/export and cleanup scripts.
+3. Trace all Flutter source trees, repositories, chat creation/navigation, sync/inbox parsing, local SQLCipher restoration, notifications and pending outbox migration. Keep public `conversation_id` distinct from private backing `mls_room_id`.
+4. Read the exact canonical Rust source ranges and matching test source for create_group/create_room, KeyPackage claim, Commit generation/acceptance, Welcome processing/ACK, durable retry/restart, same-account additional-device enrollment and remove_revoked_devices. Tests remain NOT RUN.
+5. Build a negative route matrix for every group-only room/MLS/invite/assets/files/admin endpoint and a positive matrix for every DirectConversation resolver/API route.
+6. Resolve DC-05 first-contact/block/call eligibility and DC-06 close/archive/restore/account deletion/retention semantics. Preserve first inbound message delivery regardless of contact acceptance.
+7. Resolve revoke transaction + MLS removal scheduling atomically; reuse mls_device_removals and define consistent lock order.
+8. Only after DC-04..DC-08 review, request explicit authorization for production implementation and migration rehearsal.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production source or migration changes, no tests/builds/device checks, no FCM message push changes, no WBS v1.1/global percentage changes, and no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation consumer audit stage 2
+
+1. Re-fetch main, PR #211/#212 and the documentation branch head.
+2. Complete DC-07 for admin operations, retention, account deletion, exports, cleanup scripts, diagnostics/logging and all alternate Flutter/mobile navigation paths.
+3. Convert the stage-2 route table into an exhaustive endpoint-by-endpoint negative matrix: every generic room/MLS/file/asset/invite/role/settings route must reject `direct_internal`; positive tests must prove only the dedicated DirectConversation resolver can reach its backing MLS row.
+4. Design dedicated conversation list, sync signal, push deep-link and MLS transport DTOs. Prove the backing room ID never reaches chat preview/navigation, FCM payload, analytics, logs or generic REST responses.
+5. Specify the DirectConversation bootstrap over the canonical Rust durable invite/Commit/Welcome machinery; exact two-account membership, first epoch, device-set matching and recovery remain to be verified.
+6. Design a transaction/outbox for device revoke + pending MLS removal scheduling, including race/lock order against KeyPackage claim, Commit, Welcome ACK and message send.
+7. Resolve DC-05 contact/block/call eligibility and DC-06 close/archive/restore/deletion/retention.
+8. Only after explicit owner authorization, implement in a separate feature branch; keep feature disabled until route isolation, MLS and migration gates pass.
+
+Guardrails: PR #212 stays Draft/unmerged; PR #211 untouched; no production changes, migration, tests/builds/device checks, FCM behavior changes, WBS v1.1/global readiness changes, or E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation consumer audit stage 3
+
+1. Continue DC-07 by tracing every remaining route regex and all maintenance/cleanup scripts, backup/restore paths, analytics, Rust diagnostics, support exports and push notification routing. Distinguish canonical Engine B from archived Engine A/POC copies.
+2. Turn the stage-3 route-family matrix into an exact endpoint-by-endpoint list from canonical `server.js`, including all methods and response shapes; record each resolver and required group-only guard.
+3. Complete DC-05/DC-06 owner decision pack: first-contact pending semantics, block/unblock and call eligibility; DirectConversation close/archive/restore; account deletion grace/finalization; survivor history policy; retention and cryptographic-erasure claims.
+4. Specify the native-only local mapping API and encrypted local DirectConversation metadata so Flutter cannot turn `localMlsRoomIds()` into visible chat IDs. Define cold-start, offline, missing-mapping and stale-mapping behavior.
+5. Design durable account/conversation deletion with transactional outbox/deletion ledger, object-store retry, backup expiry and no false completion. Do not reuse the organization document cleanup flow as a model without fixing its metadata/object ordering.
+6. Define device-revoke lock order and race handling against KeyPackage claim, Commit, Welcome ACK and message send; schedule `mls_device_removals` atomically or through an outbox.
+7. Only after DC-04..DC-08 review and explicit owner authorization, implement on a separate feature branch. Keep DirectConversation disabled until route isolation, migration rehearsal and security review pass.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production code/schema/migration/dependency/workflow/secret/infrastructure changes, no tests/builds/device checks, no FCM message behavior changes, no WBS v1.1/global readiness changes, and no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation route inventory stage 4
+
+1. Continue DC-07 with maintenance scripts, cron/worker tasks, backup/restore, SQL exports, support tooling, analytics/telemetry, Rust diagnostics and all alternate source trees; classify each as group-only, direct-aware private maintenance or forbidden.
+2. Inspect `handleObjectRequest`, file reservation and object-store cleanup against the proposed direct_internal kind; require explicit group-only guard before both PUT and GET, not indirect NULL-org failure.
+3. Finish the positive DirectConversation API/native boundary specification: public `conversation_id` DTOs, native-only backing resolver, Welcome/removal transport and encrypted offline metadata. No backing ID in Dart.
+4. Obtain owner decisions for DC-05/DC-06: first-contact delivery/accept/block/call eligibility, block semantics, close/archive/restore, account deletion, survivor history and retention/cryptographic erasure.
+5. Resolve revoke-vs-claim/Commit/Welcome ACK/send races with a single lock order and transactional removal scheduling.
+6. Only after explicit authorization, create an isolated implementation branch and implement route guards before schema/migration. Keep feature disabled until tests, migration rehearsal and independent security review pass.
+
+Guardrails remain: PR #212 Draft/unmerged; PR #211 untouched; no production source/schema/migration/dependency/workflow/secret/infrastructure changes; no tests/builds/device checks; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after operational/native boundary audit stage 5
+
+1. Continue DC-07 by inspecting all remaining platform diagnostics/crash reporting, CI artifacts/logs, cloud object-store and backup configuration, WAL/PITR, support/export access, operator-owned scripts and deployment automation. The repository runbook alone does not prove production configuration.
+2. Design and review the Rust↔Dart FFI v2 boundary: DirectConversation methods accept only `conversation_id`; native encrypted store owns mapping; incoming/history/outbox/recovery/epoch/Welcome/removal DTOs must not serialize backing MLS IDs to Dart. Preserve group compatibility deliberately.
+3. Define migration of existing Dart-visible `room_id` DTOs and offline SQLCipher state without inferring DirectConversation from member count or raw MLS GroupID. Missing/stale mapping fails closed.
+4. Specify direct push DTO and route based on `conversation_id`, with server authorization before native resolution. Keep generic group push unchanged.
+5. Obtain owner/operator decisions for backup encryption, key custody, off-host replication, retention/PITR expiry, cross-store snapshot consistency, RPO/RTO and crypto-erasure semantics.
+6. Design durable deletion/retention outbox with per-item status, idempotent retry and alerting; timer callback must not swallow deletion failures silently.
+7. Tighten logger schema/allowlist and add static checks forbidding backing IDs in logs, crash diagnostics, exports and support tooling.
+8. DC-05/DC-06 owner decisions remain required. Only after explicit authorization and DC-04..DC-08 reviews may production implementation begin.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production source/schema/migration/dependency/workflow/secret/infrastructure changes; no tests/builds/restore drills/device checks; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation operational and CI/privacy audit stage 6
+
+1. Prepare a separate dependency-security remediation plan for `RUSTSEC-2026-0620` / `curve25519-dalek 5.0.0` and the npm `websocket-driver 0.7.5` DoS advisories. Trace exact dependency paths and target-platform exposure; review compatible fixed versions before any lockfile change. Do not run blanket cargo/npm update.
+2. Design the Rust↔Dart FFI v2 contract in a dedicated document: DirectConversation APIs accept only `conversation_id`; native encrypted store owns the private MLS mapping; DTOs/errors/diagnostics never serialize backing IDs; group compatibility is explicit and separate.
+3. Reconcile the FFI contract against every generated FRB binding, Dart adapter, incoming/history/outbox/recovery/epoch/Welcome/removal path and offline SQLCipher restoration.
+4. Obtain operator evidence for production cloud storage, backup encryption/key custody, off-host replication, WAL/PITR, backup retention, production logging/crash/analytics, support/export, GitHub Actions artifact/log retention and access control.
+5. Define artifact policy: synthetic test data only, explicit minimum retention, least-privilege download access and no production payloads or identifiers.
+6. Complete DC-05/DC-06 owner decisions: first-contact/block/call eligibility and close/archive/restore/account deletion/survivor history/retention semantics.
+7. Keep DirectConversation disabled until route isolation, private FFI mapping, migration rehearsal and independent security review pass.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production code/schema/migration/dependency/workflow/secret/infrastructure changes without explicit authorization; no tests/builds/restore drills/device checks until implementation is ready and authorized; no WBS v1.1/global readiness changes; no E2EE claim without independent review.

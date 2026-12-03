@@ -1,3 +1,15 @@
+## 2026-12-03 — InOne Calls Beta 1.0 architecture proposal
+
+- Re-fetched live main: `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; unchanged.
+- Checked PR #211: open, Draft, unmerged; head `955db061b20d171a439771a8855c41b7548e63cf`; two commits observed. Left PR and branch untouched.
+- Created isolated main-based branch `docs/calls-beta1-wbs-identity-control-2026-12-03`.
+- Prepared Calls WBS v1.2 proposal, 31-row acceptance matrix, dedicated Call Identity protocol and threat model, Call Control REST/PostgreSQL/state-machine draft, authenticated WebSocket signaling contract, and push/TURN/WebRTC SDK plan.
+- Updated Calls architecture index, dated report, SESSION-LOG and continuity docs.
+- WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification. Calls weights are proposal-only and do not change global accounting.
+- No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks or cryptographic review were run. SDK, PushKit/CallKit, Android Telecom and TURN verification remain NOT RUN. E2EE NOT PROVEN.
+- Next: owner approval for WBS/scope/accounting; reconcile exact Engine B source; independent crypto review; freeze API/DB/WS contracts; then physical-device SDK and platform spikes.
+- Report: `development/reports/2026-12-03-calls-beta1-architecture-preparation.md`.
+
 ## 2026-12-01 — InOne Calls architecture archive published
 
 - Owner approved release order: Beta 1.0 personal 1:1 voice/video; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.
@@ -824,3 +836,117 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-12-03 — Calls architecture proposal publication
+
+- Published documentation-only proposal commit `a0e441877fd5e7c437253b7f570db47f46724b26` on `docs/calls-beta1-wbs-identity-control-2026-12-03`.
+- Opened Draft PR #212: https://github.com/vahe210991-cloud/InOne-chat/pull/212. PR #211 remains untouched and Draft.
+- Verified all 12 new/updated deliverables by fetching them from the remote branch; compare at publication: 1 commit ahead, 0 behind.
+- No tests/builds/device checks or cryptographic review were run. WBS v1.1 and baseline unchanged.
+
+
+## 2026-12-03 — Calls Engine B / Flutter source reconciliation
+
+- Re-fetched main and PR #211/#212; main remains `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; both PRs remain open Draft/unmerged at checkpoint.
+- Read canonical Engine B startup, schema/migrations through 0035, server auth/device/room/push routes, PostgreSQL store, Flutter device/push/session/repository source and platform generation docs.
+- Found P0 direct-chat blocker: Engine B `rooms.kind` permits only group/channel; `POST /rooms` rejects direct and applies organization membership gates. Flutter direct preview mapping is not server support. A two-member group is not a valid substitute.
+- Confirmed existing auth and device revoke foundations; no Calls identity registry or revoke cleanup exists. Existing `/sync` and `sendToDevice` are not WebSocket signaling and are org/link gated cross-account. FCM FID push is message-only; no PushKit/CallKit/Telecom. No WebRTC dependency or coturn found.
+- Added `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md` and source-grounded addenda to Calls Control, Identity, threat model, WebSocket, push/TURN/SDK, acceptance matrix and WBS v1.2 proposal.
+- No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks/cryptographic review performed. E2EE NOT PROVEN.
+- Next: trace the actual personal direct-chat path end-to-end; if absent, prepare owner-review domain/schema decision before API/SQL freeze.
+
+
+## 2026-12-03 — Personal Direct Conversation prerequisite ADR proposal
+
+- Prepared `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` after source reconciliation found no canonical personal direct-chat create/lookup route in Engine B/Flutter production source.
+- Compared extending `rooms.kind` with a direct kind against a first-class DirectConversation aggregate with explicit MLS-room mapping. Recommended the separate domain boundary subject to owner/backend/MLS approval.
+- Recorded exact-two-account, non-organization, opaque-ID, pair uniqueness, block-policy, revocation and MLS mapping invariants. Preserved the existing first-inbound-message delivery behavior; call eligibility while contact acceptance is pending remains a separate owner decision.
+- Proposal only: no production schema/API/UI/MLS changes. No tests or builds run. Calls implementation remains blocked pending approval gates DC-01..DC-06.
+
+## 2026-12-03 — Direct Conversation owner decision package
+
+- Re-verified PR #212 and branch against current main: PR remains OPEN / DRAFT / UNMERGED; branch is 6 commits ahead and 0 behind at the start of this step. No owner approval for Option B or C was present in the reviewed PR metadata.
+- Re-read current Engine B `schema.sql`, `store.js`, `server.js`, `migrate.js`, migrations `0010-channels` and `0020-organizations`.
+- Confirmed `rooms.org_id` is NOT NULL; `lockRoomWriteAccess()` enforces organization and room membership; MLS storage is FK-coupled to `rooms.room_id` across room events, MLS groups/commits/welcomes/device removals/client-message reservations/KeyPackage claims/commit operations.
+- Added `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md`: Option A rejected, Option B fallback only after route-level proof, Option C refined to first-class aggregate plus private internal MLS backing row; includes source facts, route isolation matrix, transaction invariants, migration/rollout/rollback and DC-01..DC-09 owner gates.
+- Appended source-grounded refinement to the Direct Conversation ADR and indexed the decision pack in Calls README.
+- No production source, schema, migration, API, Flutter, MLS, dependencies, workflows, secrets or infrastructure changed. No tests/builds/device checks/cryptographic review run. WBS v1.1 and global readiness unchanged. Calls remains blocked pending owner/backend/MLS approval.
+
+## 2026-12-03 — Owner approved DirectConversation Option C; detailed design prepared
+
+- Re-fetched PR #212 and branch before work. PR remained OPEN / DRAFT / UNMERGED; branch was 13 commits ahead and 0 behind main at the start of this step. No approval comments/reviews were present in PR metadata; explicit owner approval was received in this conversation.
+- Owner approved Option C: first-class DirectConversation aggregate with private explicit MLS backing mapping. DC-01/DC-02 marked approved; DC-03 approved in principle. This authorizes detailed design, not production code or migration.
+- Re-read Engine B schema, migrations 0010/0020/0035, migration runner, room creation, org-bound room authorization, MLS KeyPackage claims, Commit transaction, Welcome handling, device revoke and relevant route patterns.
+- Added implementation ADR, PostgreSQL spec, REST/API spec, MLS lifecycle/device protocol, migration/rollout/rollback plan and initial room-ID consumer inventory under `development/architecture/calls/`.
+- Updated the earlier DirectConversation ADR and owner decision pack to reflect the explicit owner approval. Superseded the old Calls `room_id` create contract with `conversation_id`. Updated acceptance/WBS proposal status without changing WBS v1.1 or global readiness.
+- Important design distinction: DirectConversation pair membership is immutable at account level; MLS device membership remains cryptographic and is established by KeyPackage/Commit/Welcome. Direct messages remain disabled in `provisioning` until the first valid peer Welcome/epoch-1 Commit is durably committed.
+- Initial inventory confirms generic room authorization and MLS claim/Commit paths are org-aware. Direct routes require a dedicated fail-closed resolver; generic group routes must reject `direct_internal`. Existing org/file/group operations need explicit null-org audit.
+- No production source, SQL migration, schema snapshot, Flutter, MLS client, dependencies, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks/cryptographic review run. E2EE NOT PROVEN.
+- Remaining gates: DC-04 MLS client/bootstrap verification; DC-05 contact/block and Calls eligibility; DC-06 lifecycle/restore/deletion; DC-07 full room-ID consumer + Flutter/sync/push audit; DC-08 migration rehearsal/rollout approval; DC-09 independent security review.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 1
+
+- Re-verified repository state: main remains `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; PR #212 branch compares 37 commits ahead / 0 behind; PR #211 branch compares 2 ahead / 0 behind. PR #211 was not modified.
+- Read canonical Engine B Flutter MLS bridge contracts, chat preview mapper, Rust MLS client source, push-delivery and related file/attachment source.
+- Confirmed Flutter MLS APIs, native sync/inbox DTOs, local outbox/history, attachments and Rust MLS client remain room-ID-centric. The direct-like mapper values are presentation-only; preview ID still equals roomId.
+- Confirmed the Rust client creates a server room and local MLS group at epoch 0; invite uses KeyPackages and OpenMLS add_members to generate Commit/Welcome. Exact direct Welcome acceptance/recovery and multi-device lifecycle still require DC-04 review.
+- Confirmed message push resolves FCM/FID devices via room_members; this remains message-only. File authorization and attachment manifest bind to room ID and organization-room policy; direct attachments stay disabled pending a dedicated policy.
+- Confirmed revokeDevice cleanup and mlsRecordDeviceRemovals scheduling are separate operations. Reuse mls_device_removals and make scheduling atomic/durable; do not add a duplicate removal table.
+- Added stage-1 audit report and appended evidence to the DirectConversation room-ID inventory. DC-07 remains PENDING because full backend route/store/scripts, alternate Flutter source tree, sync/navigation and negative route matrix are not yet exhaustively reviewed.
+- No production source, schema, SQL migration, Flutter, Rust, dependency, workflow, secret or infrastructure changed. No tests/analyzers/builds/device checks run. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 2
+
+- Verified `mobile/rust/Cargo.toml` directly depends on the canonical Engine B MLS crate under `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`. Older `inone-engine-poc-0.6.0` copies and older stage-4 status notes are not current source truth.
+- Inspected canonical Rust `create_room`, durable invite intent/KeyPackage claim, staged membership Commit journal/fingerprint, Welcome receipt/ACK retry and duplicate Welcome recovery. Test source files exist for Welcome receipt/recovery, membership journal, WaitingForCommit, Commit quarantine and removal; no tests were executed.
+- DC-04 upgraded to PARTIALLY VERIFIED: generic group MLS recovery primitives exist; DirectConversation-scoped bootstrap, public/private identifier mapping, immutable account pair and first-epoch activation remain open.
+- Identified critical private MLS room-ID disclosure paths if a direct backing room is placed in generic room/member flows: `GET /rooms/mine` returns every roomId; `markRoomChanged` + `GET /sync` return roomId; FCM/FID push deep link contains `/rooms/{roomId}/events/{eventId}`. Require separate DirectConversation list/sync/push DTOs containing conversation_id only and keep native MLS backing ID inside its authorized boundary.
+- Generic group/MLS routes do not constitute a DirectConversation API. Generic KeyPackage claims and account-level add Commits require approved organization membership; dedicated direct claim/Commit routes are mandatory.
+- Generic files completion uses `lockRoomWriteAccess`, which rejects NULL-org rooms; file URL/object reads are membership-based and require explicit `direct_internal` rejection. Direct attachments remain disabled.
+- `revokeDevice` transaction already clears device credentials/packages/Welcome/inbox/push, but `mlsRecordDeviceRemovals` is a separate operation. Schedule in same transaction or transactional outbox, reusing `mls_device_removals`.
+- Added stage-2 report and updated room-ID inventory, README and continuity. No product source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure changed. No tests/builds/device checks run. DC-07 remains PENDING; WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 3
+
+- Revalidated main SHA `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; documentation branch compares 49 ahead / 0 behind. PR #212 remains Draft; PR #211 untouched.
+- Confirmed a further backing-ID disclosure in Flutter offline fallback: `localMlsRoomIds()` is converted into visible `InOneRoom(roomId: id, name: id, kind: 'group')`, then chat preview ID/navigation use the same value. Require a public `conversation_id` local mapping and native-only backing-ID resolution; fail closed if mapping is absent.
+- Reviewed Engine B cleanup: expired queue/token/code data, approvals/invites after 30-day post-expiry retention, rejected organization requests/documents after 90 days, and stale upload object cleanup. No personal conversation/room-event retention policy found.
+- No full account-deletion route/store lifecycle found in reviewed canonical server/store source. Device revoke/logout/org removal are not account deletion. DC-06 remains pending.
+- Organization administration and cross-org cleanup are org-scoped; explicit direct_internal route guards remain mandatory. Request logging normalizes route paths and suppresses bodies, but broader telemetry/Rust diagnostics are not exhaustively traced.
+- Added stage-3 report, consolidated negative route matrix and adversarial source-only test plan. No tests/builds/analyzers/device checks run. No production source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure changed. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
+
+
+## 2026-12-03 — DirectConversation legacy route inventory stage 4
+
+- Enumerated canonical Engine B generic room routes by exact method/path, including create/list/search, metadata, members/roles/capabilities/owner/settings/read, join/requests/invites, appearance/assets/stickers and event read/write/edit/redact.
+- Enumerated generic MLS routes for group Commit/messages/epoch/history, removal and Welcome transport/ACK, KeyPackage upload/count/last-resort/claims/release; enumerated file reservation/completion/URL and object PUT/GET.
+- Defined first-line `kind IN ('group','channel')` guard requirement for every generic room/MLS/file route. Membership/owner/capability alone is not sufficient. Native MLS Welcome/removal DTOs carry room IDs and must not cross into Dart/Flutter presentation.
+- Added route inventory stage-4 report and endpoint-level negative/positive test requirements. DC-07 remains open pending scripts, backup/restore, full telemetry and alternate source-tree audit. No tests/builds run and no product changes.
+
+
+## 2026-12-03 — DirectConversation operational and native-boundary audit stage 5
+
+- Revalidated canonical main and documentation branch. Reviewed canonical Engine B backup/restore scripts, runbook, logger, cleanup timer, mobile Rust FFI, canonical MLS crate and Flutter push/offline paths; explicitly distinguished the older `inone-engine-poc-0.6.0` duplicate tree.
+- Confirmed raw MLS `room_id` crosses Rust↔Dart FFI in `IncomingMessage`, sync/history JSON, `local_room_ids()` and diagnostics. Flutter uses it for chat preview/navigation and push routing. Native-only mapping requires conversation-scoped FFI and private mapping in native storage; no direct mapping exists today.
+- Confirmed backup is full PostgreSQL dump plus optional separate FILES_DIR tar, SHA-256 sidecars and last-N retention. Docs state archives are unencrypted unless operator configures encryption; DB and files archives are non-atomic. Restore verification checks table counts/migration versions, not DirectConversation semantic invariants.
+- Cleanup sweep runs every 10 minutes and swallows timer callback errors. Generic logger spreads arbitrary fields; HTTP request logger normalizes paths. No current production room-ID logger call confirmed in reviewed call sites.
+- Push receiver still parses generic `/rooms/{roomId}/events/{eventId}` and passes roomId through generic history/native calls. Direct push needs conversation_id.
+- Added stage-5 report and inventory. DC-07 remains open; external cloud backup/PITR/support/export and full platform diagnostics unverified. No tests/builds/restore drills/device checks or production changes.
+
+
+## 2026-12-03 — DirectConversation operational and CI/privacy audit stage 6
+
+- Revalidated canonical main at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; PR #211 remains OPEN/DRAFT/UNMERGED and untouched; PR #212 remains OPEN/DRAFT/UNMERGED before stage-6 documentation.
+- Audited canonical Engine B backup/deploy documentation and scripts, mobile/engine dependency manifests, all 12 root GitHub Actions workflows, live Actions artifacts, exact-SHA CI jobs/logs, repository path inventory and canonical Rust FFI signatures.
+- Found 16,792 retained Actions artifacts at inspection time. Workflows retain test/audit logs, RustSec reports, SBOMs, generated FRB outputs and compiled mobile apps; several explicitly use 14-day retention, while a generated FRB artifact observed in the live inventory had an approximately 90-day expiry. GitHub organization-wide log-retention settings remain unavailable.
+- Confirmed iOS diagnostic workflow uses RUST_BACKTRACE=full, RUST_LOG=debug and verbose Flutter builds. No present evidence of raw DirectConversation IDs in CI logs, but strict allowlist and synthetic-only CI fixtures are required.
+- Confirmed repository tree contains no production cloud backup/PITR configuration or infrastructure-as-code; Engine B Compose is development-only. BACKUP.md lists off-host storage, encryption, WAL/PITR, monitoring and cross-store snapshot consistency as blockers. No support-export implementation or dedicated crash/analytics SDK found in checked canonical manifests; external providers/operator tooling remain unverified.
+- Inspected automatic PR #212 exact-SHA workflow run #47152941784: Rust format, OpenMLS tests, Rust bridge tests, SBOM, PostgreSQL integration and P0 room-list jobs passed; Backend Node job failed at npm audit before Node tests ran; RustSec audit failed. This was the existing PR-triggered CI run, not a manual stage-6 test launch.
+- npm audit reported websocket-driver 0.7.5 (<=0.8.1) with multiple DoS advisories; lockfile path is faye-websocket 0.11.4 under @firebase/database 1.1.5. Production reachability is not established.
+- RustSec artifact reported RUSTSEC-2026-0620 for curve25519-dalek 5.0.0 in all five audited Cargo lockfiles; advisory lists >=5.1.0 as patched. It also reports unmaintained proc-macro-error2 2.0.1 and yanked pin-project-lite 0.2.18 / sha2 0.11.2. No dependency updates performed; crypto compatibility review required.
+- Added stage-6 report and updated architecture inventory/continuity. FFI v2 contract remains conversation_id-only for DirectConversation, native encrypted mapping, safe DTOs and group-only legacy compatibility.
+- No production source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure/deployment changes. No tests/builds/restore drills/device checks were run by stage 6; existing automatic CI results are recorded above. DC-07 remains OPEN; DC-04 partially verified; DC-05/DC-06 pending; DC-08/DC-09 not done. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
