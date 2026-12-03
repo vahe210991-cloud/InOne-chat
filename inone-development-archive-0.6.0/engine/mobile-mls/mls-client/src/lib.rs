@@ -2104,7 +2104,138 @@ fn is_account_removal_policy_rejection(payload: &Value, error: &str) -> bool {
         || code.starts_with("not a member: ")
 }
 
+
+/// Copies one explicitly room-owned client table between independently keyed databases.
+/// Identifiers and column lists are compile-time constants supplied by the migration inventory.
+fn copy_room_table(
+    source: &Connection,
+    destination: &rusqlite::Transaction<'_>,
+    table: &str,
+    columns: &[&str],
+    order_by: Option<&str>,
+    room_id: &str,
+) -> Result<(), String> {
+    let column_list = columns.join(", ");
+    let ordering = order_by.map(|column| format!(" ORDER BY {column}")).unwrap_or_default();
+    let select = format!("SELECT {column_list} FROM {table} WHERE room_id = ?1{ordering}");
+    let mut statement = source.prepare(&select)
+        .map_err(|error| format!("prepare source room migration for {table}: {error}"))?;
+    let source_rows = statement.query_map([room_id], |row| {
+        (0..columns.len()).map(|index| row.get::<_, rusqlite::types::Value>(index))
+            .collect::<rusqlite::Result<Vec<_>>>()
+    }).map_err(|error| format!("read source room migration for {table}: {error}"))?
+      .collect::<rusqlite::Result<Vec<_>>>()
+      .map_err(|error| format!("decode source room migration for {table}: {error}"))?;
+    drop(statement);
+
+    if !source_rows.is_empty() {
+        let placeholders = (1..=columns.len()).map(|index| format!("?{index}")).collect::<Vec<_>>().join(", ");
+        let insert = format!("INSERT OR IGNORE INTO {table} ({column_list}) VALUES ({placeholders})");
+        let mut insert_statement = destination.prepare(&insert)
+            .map_err(|error| format!("prepare destination room migration for {table}: {error}"))?;
+        for row in &source_rows {
+            insert_statement.execute(rusqlite::params_from_iter(row.iter()))
+                .map_err(|error| format!("copy source room row into {table}: {error}"))?;
+        }
+    }
+
+    let destination_select = format!("SELECT {column_list} FROM {table} WHERE room_id = ?1{ordering}");
+    let mut statement = destination.prepare(&destination_select)
+        .map_err(|error| format!("prepare destination room verification for {table}: {error}"))?;
+    let destination_rows = statement.query_map([room_id], |row| {
+        (0..columns.len()).map(|index| row.get::<_, rusqlite::types::Value>(index))
+            .collect::<rusqlite::Result<Vec<_>>>()
+    }).map_err(|error| format!("read destination room verification for {table}: {error}"))?
+      .collect::<rusqlite::Result<Vec<_>>>()
+      .map_err(|error| format!("decode destination room verification for {table}: {error}"))?;
+
+    let mut expected = source_rows;
+    let mut actual = destination_rows;
+    expected.sort_by_key(|row| format!("{row:?}"));
+    actual.sort_by_key(|row| format!("{row:?}"));
+    if actual != expected {
+        return Err(format!("room migration verification failed for {table}"));
+    }
+    Ok(())
+}
+
 impl Client {
+    /// Idempotently copies only client-owned records for one room to a separately
+    /// opened organization client. Account metadata, tokens, remote config and
+    /// OpenMLS provider tables are deliberately excluded.
+    pub fn migrate_room_client_state_to(
+        &self,
+        destination: &Client,
+        room_id: &str,
+    ) -> Result<(), String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("room migration requires a valid room ID".to_string());
+        }
+        if Arc::ptr_eq(&self.meta, &destination.meta) {
+            return Err("room migration source and destination must be different databases".to_string());
+        }
+        destination.verify_storage_ready()?;
+
+        let transaction = destination.meta.unchecked_transaction()
+            .map_err(|error| format!("begin destination room migration transaction: {error}"))?;
+        let tables: &[(&str, &[&str], Option<&str>)] = &[
+            ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
+            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
+            ("client_desync", &["room_id", "reason"], None),
+            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
+            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
+            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
+            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
+            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
+            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
+            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
+            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
+        ];
+        for (table, columns, order_by) in tables {
+            copy_room_table(&self.meta, &transaction, table, columns, *order_by, room_id)?;
+        }
+
+        // client_processed has no room_id. Copy only event IDs proven to belong
+        // to this room by its inbox or attachment records.
+        let mut room_event_ids = HashSet::new();
+        for query in [
+            "SELECT event_id FROM client_inbox WHERE room_id = ?1",
+            "SELECT event_id FROM client_attachments WHERE room_id = ?1",
+        ] {
+            let mut statement = self.meta.prepare(query)
+                .map_err(|error| format!("prepare room event ownership query: {error}"))?;
+            let ids = statement.query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("read room event ownership: {error}"))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|error| format!("decode room event ownership: {error}"))?;
+            room_event_ids.extend(ids);
+        }
+        for event_id in room_event_ids {
+            let processed: bool = self.meta.query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                [&event_id], |row| row.get(0),
+            ).map_err(|error| format!("inspect processed room event: {error}"))?;
+            if processed {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+                    [&event_id],
+                ).map_err(|error| format!("copy processed room event: {error}"))?;
+                let verified: bool = transaction.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                    [&event_id], |row| row.get(0),
+                ).map_err(|error| format!("verify processed room event: {error}"))?;
+                if !verified {
+                    return Err("processed room event migration verification failed".to_string());
+                }
+            }
+        }
+        transaction.commit()
+            .map_err(|error| format!("commit destination room migration transaction: {error}"))?;
+        Ok(())
+    }
+
     /// Verifies the client-owned schema after a new or resumed organization store is opened.
     /// OpenMLS migrations have already completed in build_client before this check is reachable.
     pub fn verify_storage_ready(&self) -> Result<(), String> {
