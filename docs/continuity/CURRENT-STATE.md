@@ -869,3 +869,17 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Backup is full PostgreSQL dump plus separate optional FILES_DIR tar; default last-14 copies, SHA-256 sidecars, no encryption unless operator configures it, and DB/files archives are non-atomic. Restore verifier checks row counts/schema versions, not DirectConversation semantic mapping.
 - Expiry sweep runs every 10 minutes and swallows timer callback errors. Generic logger accepts arbitrary fields, while HTTP request logger uses normalized paths.
 - DC-07 remains OPEN; external cloud backup/PITR, support/export, operator jobs and full platform diagnostics remain unverified. No product changes or tests.
+
+
+## Calls Beta 1.0 — DirectConversation operational and CI/privacy audit stage 6 (2026-12-03)
+
+- Report: `development/reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage6.md`.
+- Main revalidated at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`. PR #211 remains untouched; PR #212 remains documentation-only Draft/unmerged.
+- Repository Actions inventory returned 16,792 retained artifacts. Workflows upload test/audit logs, SBOMs, generated FRB outputs and compiled mobile apps; explicit 14-day retention appears in several workflows, while the generated FRB artifact observed in the live inventory had an approximately 90-day expiry. Organization-wide Actions log-retention configuration remains unverified.
+- iOS CI sets `RUST_BACKTRACE=full`, `RUST_LOG=debug` and verbose Flutter builds. No evidence found that current logs contain backing IDs; future DirectConversation diagnostics must be allowlisted and CI fixtures synthetic.
+- Checked canonical tree/manifests contain no production cloud backup/PITR infrastructure, IaC deployment manifests, support-export implementation or dedicated crash/analytics SDK. External provider configuration and operator-owned systems remain unverified.
+- BACKUP.md confirms DB and FILES_DIR archives are separate/non-atomic, unencrypted unless operator configures encryption, with off-host storage, WAL/PITR and monitoring still production blockers.
+- Existing exact-SHA PR run #47152941784: Rust format, OpenMLS, Rust bridge, SBOM, PostgreSQL and P0 room-list passed; Backend Node audit failed before Node tests; RustSec audit failed.
+- New dependency findings: RustSec `RUSTSEC-2026-0620` on `curve25519-dalek 5.0.0` across all five audited Cargo lockfiles (advisory says `>=5.1.0` patched), plus unmaintained/yanked crate warnings. npm audit reports `websocket-driver 0.7.5` with multiple DoS advisories, transitive via `faye-websocket` / `@firebase/database`. No dependency changes were made; production reachability and crypto compatibility require separate review.
+- Canonical Rust FFI remains room-ID-centric. DirectConversation requires a native encrypted mapping and conversation_id-only direct API/DTO contract; group legacy behavior must remain explicitly separated.
+- DC-07 remains OPEN; DC-04 partially verified; DC-05/DC-06 pending; DC-08/DC-09 not done. No production changes or manual tests/builds/restore drills/device checks. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
