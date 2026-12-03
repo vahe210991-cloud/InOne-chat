@@ -28,6 +28,15 @@ test('номера миграций идут без пропусков и пов
   for (let i = 1; i < numbers.length; i++) assert.equal(numbers[i], numbers[i - 1] + 1, `пропуск после ${migrationNames[i - 1]}`);
 });
 
+test('baseline schema includes Contact Card share storage without raw token columns', () => {
+  const schema = readFileSync(path.join(root, 'src', 'schema.sql'), 'utf8');
+  assert.match(schema, /CREATE TABLE contact_card_shares/);
+  assert.match(schema, /token_hash CHAR\\(64\\) NOT NULL UNIQUE/);
+  assert.match(schema, /idempotency_key_hash CHAR\\(64\\)/);
+  assert.doesNotMatch(schema, /\\braw_token\\b|\\bshare_token\\s+TEXT\\b/i);
+  assert.match(schema, /contact_card_shares_owner_idempotency/);
+});
+
 test('версия схемы совпадает с последней миграцией', () => {
   assert.equal(SCHEMA_VERSION, migrationNames.at(-1), 'последняя миграция — текущая версия схемы');
 });
