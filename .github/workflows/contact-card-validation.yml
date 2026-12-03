@@ -57,7 +57,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - run: npm ci
       - name: Contact Card token and idempotency tests
-        run: node --test test/contact-card-share-token.test.js
+        run: node --test test/contact-card-share-token.test.js test/contact-card-share-service.test.js
       - name: Migration registry and baseline schema integrity
         run: node --test test/migration-integrity.test.js
 
