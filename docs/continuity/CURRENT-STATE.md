@@ -767,3 +767,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 - Follow-up source inspection: `inone-engine-poc-0.6.0/src/server.js` explicitly identifies itself as a temporary in-memory protocol test server, not production backend. GitHub code search did not establish an authoritative production contacts controller/service or verified add-contact route. Do not wire Contact Card into this POC server.
 - Next-agent assignment: `development/agent-tasks/2026-12-03-contact-card-next-agent.md` (commit 83a23f5e5f2bec5dff88a9909b21c3b449413531). It contains implementation sequence, security invariants and concise-response instruction.
+
+
+## Contact Card source-of-truth correction — 2026-12-03
+
+- Canonical Node backend is `inone-development-archive-0.6.0/engine/` (package `inone-backend`), as recorded in `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md`. The directory name is historical; this is the active canonical source. `inone-engine-poc-0.6.0/` is not the canonical Node backend.
+- Canonical backend review found no contacts/contact-card/share domain store or route. Reuse existing account/profile and organization membership ownership, and add a dedicated Contact Card service/migration in the canonical backend only after exact contract verification.
+- The full OpenAPI 1.1 YAML and package source are not tracked in this task branch. No guessed implementation was made.
+- Updated report and handoff: `development/reports/2026-12-03-contact-card-claude-package-integration-intake.md`, `development/agent-tasks/2026-12-03-contact-card-next-agent.md`.
+- No feature code changed; tests/builds/migrations/Actions NOT RUN. Branch remains unmerged. PR #210 and MLS/secure-storage paths untouched.
