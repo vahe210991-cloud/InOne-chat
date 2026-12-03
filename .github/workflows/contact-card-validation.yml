@@ -114,6 +114,8 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - run: flutter pub get --enforce-lockfile
       - name: Analyze API transport and tests
-        run: flutter analyze lib/core/network/api_client.dart lib/core/contact_card test/core/network/api_client_test.dart test/core/contact_card ../packages/inone_contact_card/lib
-      - name: Run API and Contact Card transport tests
+        run: flutter analyze lib/core/network/api_client.dart lib/core/contact_card test/core/network/api_client_test.dart test/core/contact_card
+      - name: Run app API and Contact Card transport tests
         run: flutter test test/core/network/api_client_test.dart test/core/contact_card/app_contact_card_transport_test.dart
+      - name: Analyze and test the standalone Contact Card package
+        run: cd ../packages/inone_contact_card && flutter pub get && flutter analyze && flutter test
