@@ -141,7 +141,8 @@ export function createContactCardShareService({
 }) {
   if (!store || typeof store.insertShare !== 'function' ||
       typeof store.findShareByIdempotency !== 'function' ||
-      typeof store.findShareByTokenHash !== 'function' ||\n      typeof store.listShares !== 'function') {
+      typeof store.findShareByTokenHash !== 'function' ||
+      typeof store.listShares !== 'function') {
     throw new TypeError('Contact Card share store adapter is incomplete');
   }
   for (const [name, fn] of Object.entries({
