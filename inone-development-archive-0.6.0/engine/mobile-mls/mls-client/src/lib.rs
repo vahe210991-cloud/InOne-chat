@@ -7909,6 +7909,43 @@ mod organization_client_isolation_tests {
             "organization A key must not open organization B database"
         );
 
+        // Exercise the room-scoped application-data migration independently
+        // of OpenMLS provider migration. Replaying the same transfer must be safe.
+        let migration_room = "!migration-room:inone.test";
+        personal.meta.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 7)",
+            [migration_room],
+        ).expect("seed personal room metadata");
+        personal.meta.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction) VALUES (?1, ?2, 'text', 'preserved', NULL, 1, 10, 'incoming')",
+            ["$migration-event", migration_room],
+        ).expect("seed personal room inbox");
+        personal.meta.execute(
+            "INSERT INTO client_processed (event_id) VALUES (?1)",
+            ["$migration-event"],
+        ).expect("seed processed room event");
+
+        personal.migrate_room_client_state_to(&organization_a, migration_room)
+            .expect("copy room-owned client data to organization database");
+        personal.migrate_room_client_state_to(&organization_a, migration_room)
+            .expect("replay room-owned client data migration idempotently");
+
+        let migrated_body: String = organization_a.meta.query_row(
+            "SELECT body FROM client_inbox WHERE event_id = ?1",
+            ["$migration-event"], |row| row.get(0),
+        ).expect("read migrated room inbox");
+        assert_eq!(migrated_body, "preserved");
+        let migrated_processed: bool = organization_a.meta.query_row(
+            "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+            ["$migration-event"], |row| row.get(0),
+        ).expect("verify migrated processed event");
+        assert!(migrated_processed);
+        let personal_room_count: i64 = personal.meta.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [migration_room], |row| row.get(0),
+        ).expect("verify source room remains intact");
+        assert_eq!(personal_room_count, 1);
+
         organization_a
             .meta
             .execute(
