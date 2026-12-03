@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createContactCardProfileStore } from '../src/contact-card/profile-store.js';
 
-const row = { user_id:'internal-id', public_id:'A'.repeat(22), share_display_name:false, share_inone_id:false,
+const row = { user_id:'internal-id', public_id:'A'.repeat(22), subject_ref:'subject-ref-opaque', share_display_name:false, share_inone_id:false,
   headline:null, share_headline:false, organization_name:null, share_organization_name:false,
   description:null, share_description:false, updated_at:'10' };
 
@@ -43,11 +43,12 @@ test('contact method publication is explicitly false unless owner opts in', asyn
 test('public user projection excludes email and phone and requires an explicit publishable field', async () => {
   let call;
   const store = createContactCardProfileStore({ pool:{ async query(sql,values){ call={sql,values}; return {rows:[{
-    public_id:'A'.repeat(22),share_inone_id:false,display_name:'Owner',headline:null,organization_name:null,
+    public_id:'A'.repeat(22),subject_ref:'subject-ref-opaque',share_inone_id:false,display_name:'Owner',headline:null,organization_name:null,
     description:null,updated_at:'12',
   }]}; } } });
   const card = await store.getPublicUserProfile({userId:'internal-id'});
   assert.equal(card.inoneId,null);
+  assert.equal(card.subjectRef,'subject-ref-opaque');
   assert.equal(card.displayName,'Owner');
   assert.match(call.sql,/WHERE cp.user_id=\$1 AND cp.share_display_name=TRUE/);
   assert.doesNotMatch(call.sql,/p\.email|phones/);

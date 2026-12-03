@@ -105,11 +105,28 @@ export function createContactCardProfileService({
       return store.deleteUserMethod({ userId: profile.userId, methodId });
     },
 
-    async getPublicUserCard({ userId }) {
+    async getPublicUserCard({ userId, context = 'personal' }) {
       const profile = await store.getPublicUserProfile({ userId });
       if (!profile) return null;
       const contacts = await store.listPublishedUserMethods({ userId });
-      return { ...profile, contacts };
+      if (!['personal', 'business'].includes(context)) throw new ContactCardProfileServiceError(400, 'INVALID_CARD_CONTEXT');
+      return {
+        kind: context,
+        subject: { type: 'user', id: profile.subjectRef },
+        displayName: profile.displayName,
+        inoneId: profile.inoneId,
+        headline: profile.headline,
+        organizationName: profile.organizationName,
+        description: profile.description,
+        contacts: contacts.map(({ type, value, label }) => ({ type, value, ...(label ? { label } : {}) })),
+        viewer: { isOwner: false, inContacts: false, canAddToContacts: false, canOpenProfile: false },
+        updatedAt: new Date(profile.updatedAt).toISOString(),
+      };
+    },
+
+    async getPublicUserCardBySubjectRef({ subjectRef, context = 'personal' }) {
+      const userId = await store.findUserIdBySubjectRef({ subjectRef });
+      return userId ? this.getPublicUserCard({ userId, context }) : null;
     },
 
     async getMyOrganizationProfile({ actorUserId, organizationId }) {
@@ -142,11 +159,26 @@ export function createContactCardProfileService({
       return store.deleteOrganizationMethod({ organizationId, methodId });
     },
 
+    async getPublicOrganizationCardBySubjectRef({ subjectRef }) {
+      const organizationId = await store.findOrganizationIdBySubjectRef({ subjectRef });
+      return organizationId ? this.getPublicOrganizationCard({ organizationId }) : null;
+    },
+
     async getPublicOrganizationCard({ organizationId }) {
       const profile = await store.getPublicOrganizationProfile({ organizationId });
       if (!profile) return null;
       const contacts = await store.listPublishedOrganizationMethods({ organizationId });
-      return { ...profile, contacts };
+      return {
+        kind: 'organization',
+        subject: { type: 'organization', id: profile.subjectRef },
+        displayName: profile.displayName,
+        inoneId: profile.inoneId,
+        headline: profile.headline,
+        description: profile.description,
+        contacts: contacts.map(({ type, value, label }) => ({ type, value, ...(label ? { label } : {}) })),
+        viewer: { isOwner: false, inContacts: false, canAddToContacts: false, canOpenProfile: false },
+        updatedAt: new Date(profile.updatedAt).toISOString(),
+      };
     },
   });
 }

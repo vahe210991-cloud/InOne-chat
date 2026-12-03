@@ -78,6 +78,10 @@ async function assertContactCardOwnerPublicationSchema(pool) {
   for (const field of ['share_display_name','share_inone_id','share_headline','share_organization_name','share_description']) {
     assert.equal(defaults[field], 'false', field + ' must default to private');
   }
+  const subjectColumns = (await pool.query(
+    "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='subject_ref' AND table_name IN ('contact_card_user_profiles','contact_card_organization_profiles')",
+)).rows;
+  assert.equal(subjectColumns.length,2,'both card subjects have independent opaque routing references');
   const methodDefault = (await pool.query(
     "SELECT column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='contact_card_user_methods' AND column_name='is_published'",
   )).rows[0];

@@ -27,7 +27,7 @@ function patchEntries(patch, allowed, allowEmpty = false) {
 }
 function mapProfile(r) {
   return r ? {
-    userId: r.user_id, publicId: r.public_id,
+    userId: r.user_id, publicId: r.public_id, subjectRef: r.subject_ref,
     shareDisplayName: r.share_display_name, shareInoneId: r.share_inone_id,
     headline: r.headline, shareHeadline: r.share_headline,
     organizationName: r.organization_name, shareOrganizationName: r.share_organization_name,
@@ -51,7 +51,7 @@ export function createContactCardProfileStore({ pool }) {
       const { rows } = await pool.query(
         `INSERT INTO contact_card_user_profiles (user_id, public_id, updated_at)
          VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
-         RETURNING user_id, public_id, share_display_name, share_inone_id, headline, share_headline,
+         RETURNING user_id, public_id, subject_ref, share_display_name, share_inone_id, headline, share_headline,
                    organization_name, share_organization_name, description, share_description, updated_at`,
         [userId, publicId, now],
       );
@@ -60,7 +60,7 @@ export function createContactCardProfileStore({ pool }) {
     async getUserProfile({ userId }) {
       id(userId, 'user id');
       const { rows } = await pool.query(
-        `SELECT user_id, public_id, share_display_name, share_inone_id, headline, share_headline,
+        `SELECT user_id, public_id, subject_ref, share_display_name, share_inone_id, headline, share_headline,
                 organization_name, share_organization_name, description, share_description, updated_at
            FROM contact_card_user_profiles WHERE user_id = $1`, [userId],
       );
@@ -130,7 +130,7 @@ export function createContactCardProfileStore({ pool }) {
     async getPublicUserProfile({ userId }) {
       id(userId, 'user id');
       const { rows } = await pool.query(
-        `SELECT cp.public_id, cp.share_inone_id,
+        `SELECT cp.public_id, cp.subject_ref, cp.share_inone_id,
                 CASE WHEN cp.share_display_name THEN p.nickname ELSE 'InOne' END AS display_name,
                 CASE WHEN cp.share_headline THEN cp.headline ELSE NULL END AS headline,
                 CASE WHEN cp.share_organization_name THEN cp.organization_name ELSE NULL END AS organization_name,
@@ -144,7 +144,7 @@ export function createContactCardProfileStore({ pool }) {
       if (!rows[0]) return null;
       const r = rows[0];
       return {
-        displayName: r.display_name, inoneId: r.share_inone_id ? r.public_id : null,
+        subjectRef: r.subject_ref, displayName: r.display_name, inoneId: r.share_inone_id ? r.public_id : null,
         headline: r.headline, organizationName: r.organization_name,
         description: r.description, updatedAt: Number(r.updated_at),
       };
@@ -155,7 +155,7 @@ export function createContactCardProfileStore({ pool }) {
       const { rows } = await pool.query(
         `INSERT INTO contact_card_organization_profiles (org_id,public_id,updated_at)
          VALUES ($1,$2,$3) ON CONFLICT (org_id) DO UPDATE SET org_id=EXCLUDED.org_id
-         RETURNING org_id,public_id,headline,description,is_published,published_by_user_id,published_at,updated_at`,
+         RETURNING org_id,public_id,subject_ref,headline,description,is_published,published_by_user_id,published_at,updated_at`,
         [organizationId,publicId,now],
       );
       return rows[0] ?? null;
@@ -219,15 +219,32 @@ export function createContactCardProfileStore({ pool }) {
       );
       return rowCount === 1;
     },
+
+    async findUserIdBySubjectRef({ subjectRef }) {
+      id(subjectRef, 'subject reference');
+      const { rows } = await pool.query(
+        'SELECT user_id FROM contact_card_user_profiles WHERE subject_ref=$1',
+        [subjectRef],
+      );
+      return rows[0]?.user_id ?? null;
+    },
+    async findOrganizationIdBySubjectRef({ subjectRef }) {
+      id(subjectRef, 'subject reference');
+      const { rows } = await pool.query(
+        'SELECT org_id FROM contact_card_organization_profiles WHERE subject_ref=$1',
+        [subjectRef],
+      );
+      return rows[0]?.org_id ?? null;
+    },
     async getPublicOrganizationProfile({ organizationId }) {
       id(organizationId, 'organization id');
       const { rows } = await pool.query(
-        `SELECT cp.public_id,o.name AS display_name,cp.headline,cp.description,cp.updated_at
+        `SELECT cp.public_id,cp.subject_ref,o.name AS display_name,cp.headline,cp.description,cp.updated_at
            FROM contact_card_organization_profiles cp JOIN organizations o ON o.org_id=cp.org_id
           WHERE cp.org_id=$1 AND cp.is_published=TRUE AND o.status='approved'`, [organizationId],
       );
       if (!rows[0]) return null;
-      return { displayName: rows[0].display_name, inoneId: rows[0].public_id,
+      return { subjectRef: rows[0].subject_ref, displayName: rows[0].display_name, inoneId: rows[0].public_id,
         headline: rows[0].headline, description: rows[0].description, updatedAt: Number(rows[0].updated_at) };
     },
   });

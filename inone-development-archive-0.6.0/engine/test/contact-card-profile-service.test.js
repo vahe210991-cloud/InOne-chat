@@ -24,13 +24,15 @@ function fakeStore() {
     async upsertUserMethod(args) { calls.push(['upsertUserMethod', args]); return args; },
     async listPublishedUserMethods() { calls.push('listPublishedUserMethods'); return []; },
     async deleteUserMethod(args) { calls.push(['deleteUserMethod', args]); return true; },
-    async getPublicUserProfile() { return { displayName: 'InOne', inoneId: 'P'.repeat(22) }; },
+    async getPublicUserProfile() { return { subjectRef:'subject-ref', displayName: 'InOne', inoneId: 'P'.repeat(22), updatedAt: 100 }; },
+    async findUserIdBySubjectRef() { return 'internal-user-id'; },
+    async findOrganizationIdBySubjectRef() { return 'internal-org-id'; },
     async ensureOrganizationProfile(args) { calls.push(['ensureOrganizationProfile', args]); return { orgId: args.organizationId }; },
     async updateOrganizationProfile(args) { calls.push(['updateOrganizationProfile', args]); return args; },
     async upsertOrganizationMethod(args) { calls.push(['upsertOrganizationMethod', args]); return args; },
     async listPublishedOrganizationMethods() { return []; },
     async deleteOrganizationMethod(args) { calls.push(['deleteOrganizationMethod', args]); return true; },
-    async getPublicOrganizationProfile() { return { displayName: 'Org', inoneId: 'O'.repeat(22) }; },
+    async getPublicOrganizationProfile() { return { subjectRef:'org-subject-ref', displayName: 'Org', inoneId: 'O'.repeat(22), updatedAt: 100 }; },
   };
 }
 
@@ -77,6 +79,18 @@ test('organization profile requires canonical owner/admin authorization and appr
   );
   assert.equal(authCalls, 1);
   assert.equal(store.calls.some((x) => Array.isArray(x) && x[0] === 'updateOrganizationProfile'), false);
+});
+
+test('public cards expose opaque subject references, never internal account identifiers', async () => {
+  const store = fakeStore();
+  const service = createContactCardProfileService({
+    store, authorizeOrganizationManager: async () => null, now: () => 100,
+  });
+  const card = await service.getPublicUserCardBySubjectRef({subjectRef:'subject-ref'});
+  assert.deepEqual(card.subject,{type:'user',id:'subject-ref'});
+  assert.equal(card.displayName,'InOne');
+  assert.equal('userId' in card,false);
+  assert.equal(card.updatedAt,'1970-01-01T00:00:00.100Z');
 });
 
 test('organization member cannot publish and caller-supplied org id is never treated as authorization', async () => {

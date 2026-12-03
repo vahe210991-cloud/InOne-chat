@@ -44,6 +44,7 @@ test('baseline schema keeps Contact Card publication disabled by default', () =>
   assert.match(schema, /share_inone_id BOOLEAN NOT NULL DEFAULT FALSE/);
   assert.match(schema, /CREATE TABLE contact_card_organization_profiles/);
   assert.match(schema, /is_published BOOLEAN NOT NULL DEFAULT FALSE/);
+  assert.match(schema, /subject_ref TEXT NOT NULL DEFAULT gen_random_uuid\(\)::TEXT/);
 });
 test('migration registry contains the owner-controlled publication model', () => {
   const source = readFileSync(path.join(root, 'src', 'migrate.js'), 'utf8');
