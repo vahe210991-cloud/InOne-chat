@@ -896,3 +896,15 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Confirmed revokeDevice cleanup and mlsRecordDeviceRemovals scheduling are separate operations. Reuse mls_device_removals and make scheduling atomic/durable; do not add a duplicate removal table.
 - Added stage-1 audit report and appended evidence to the DirectConversation room-ID inventory. DC-07 remains PENDING because full backend route/store/scripts, alternate Flutter source tree, sync/navigation and negative route matrix are not yet exhaustively reviewed.
 - No production source, schema, SQL migration, Flutter, Rust, dependency, workflow, secret or infrastructure changed. No tests/analyzers/builds/device checks run. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 2
+
+- Verified `mobile/rust/Cargo.toml` directly depends on the canonical Engine B MLS crate under `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`. Older `inone-engine-poc-0.6.0` copies and older stage-4 status notes are not current source truth.
+- Inspected canonical Rust `create_room`, durable invite intent/KeyPackage claim, staged membership Commit journal/fingerprint, Welcome receipt/ACK retry and duplicate Welcome recovery. Test source files exist for Welcome receipt/recovery, membership journal, WaitingForCommit, Commit quarantine and removal; no tests were executed.
+- DC-04 upgraded to PARTIALLY VERIFIED: generic group MLS recovery primitives exist; DirectConversation-scoped bootstrap, public/private identifier mapping, immutable account pair and first-epoch activation remain open.
+- Identified critical private MLS room-ID disclosure paths if a direct backing room is placed in generic room/member flows: `GET /rooms/mine` returns every roomId; `markRoomChanged` + `GET /sync` return roomId; FCM/FID push deep link contains `/rooms/{roomId}/events/{eventId}`. Require separate DirectConversation list/sync/push DTOs containing conversation_id only and keep native MLS backing ID inside its authorized boundary.
+- Generic group/MLS routes do not constitute a DirectConversation API. Generic KeyPackage claims and account-level add Commits require approved organization membership; dedicated direct claim/Commit routes are mandatory.
+- Generic files completion uses `lockRoomWriteAccess`, which rejects NULL-org rooms; file URL/object reads are membership-based and require explicit `direct_internal` rejection. Direct attachments remain disabled.
+- `revokeDevice` transaction already clears device credentials/packages/Welcome/inbox/push, but `mlsRecordDeviceRemovals` is a separate operation. Schedule in same transaction or transactional outbox, reusing `mls_device_removals`.
+- Added stage-2 report and updated room-ID inventory, README and continuity. No product source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure changed. No tests/builds/device checks run. DC-07 remains PENDING; WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
