@@ -2246,7 +2246,8 @@ mod tests {
             .is_err());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
-    
+    }
+
     #[test]
     fn organization_purge_path_requires_purging_state_and_regular_database_file() {
         let (root, _identity, store) = test_store();
@@ -2429,5 +2430,4 @@ mod tests {
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
-}
 }
