@@ -1394,6 +1394,34 @@ impl ControlStore {
         Ok(())
     }
 
+    /// Prevents ordinary provisioning from promoting a destination left by an interrupted or failed migration.
+    #[frb(ignore)]
+    pub fn organization_migration_requires_recovery(
+        &self,
+        org_id: String,
+    ) -> Result<bool, String> {
+        if org_id.trim().is_empty()
+            || org_id.len() > 256
+            || org_id.chars().any(char::is_control)
+        {
+            return Err("invalid organization migration lookup identity".to_string());
+        }
+        let database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        database
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM organization_migration_journal
+                    WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying', 'failed')
+                )",
+                [&org_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check interrupted organization migration: {error}"))
+    }
+
     /// Returns non-terminal migration records for deterministic startup recovery.
     #[frb(ignore)]
     pub fn pending_organization_migrations_json(&self) -> Result<String, String> {
