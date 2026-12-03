@@ -908,3 +908,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Generic files completion uses `lockRoomWriteAccess`, which rejects NULL-org rooms; file URL/object reads are membership-based and require explicit `direct_internal` rejection. Direct attachments remain disabled.
 - `revokeDevice` transaction already clears device credentials/packages/Welcome/inbox/push, but `mlsRecordDeviceRemovals` is a separate operation. Schedule in same transaction or transactional outbox, reusing `mls_device_removals`.
 - Added stage-2 report and updated room-ID inventory, README and continuity. No product source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure changed. No tests/builds/device checks run. DC-07 remains PENDING; WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 3
+
+- Revalidated main SHA `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; documentation branch compares 49 ahead / 0 behind. PR #212 remains Draft; PR #211 untouched.
+- Confirmed a further backing-ID disclosure in Flutter offline fallback: `localMlsRoomIds()` is converted into visible `InOneRoom(roomId: id, name: id, kind: 'group')`, then chat preview ID/navigation use the same value. Require a public `conversation_id` local mapping and native-only backing-ID resolution; fail closed if mapping is absent.
+- Reviewed Engine B cleanup: expired queue/token/code data, approvals/invites after 30-day post-expiry retention, rejected organization requests/documents after 90 days, and stale upload object cleanup. No personal conversation/room-event retention policy found.
+- No full account-deletion route/store lifecycle found in reviewed canonical server/store source. Device revoke/logout/org removal are not account deletion. DC-06 remains pending.
+- Organization administration and cross-org cleanup are org-scoped; explicit direct_internal route guards remain mandatory. Request logging normalizes route paths and suppresses bodies, but broader telemetry/Rust diagnostics are not exhaustively traced.
+- Added stage-3 report, consolidated negative route matrix and adversarial source-only test plan. No tests/builds/analyzers/device checks run. No production source/schema/migration/Flutter/Rust/dependency/workflow/secret/infrastructure changed. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
