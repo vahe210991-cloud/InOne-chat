@@ -98,6 +98,34 @@ export function createContactCardShareStore({ pool }) {
       return mapShare(rows[0]);
     },
 
+    async listShares({ ownerUserId, now, limit, context, organizationId, cursor }) {
+      if (typeof ownerUserId !== 'string' || !ownerUserId ||
+          !Number.isSafeInteger(now) || now < 0 ||
+          !Number.isSafeInteger(limit) || limit < 1 || limit > 51 ||
+          (context !== null && !['personal', 'business', 'organization'].includes(context)) ||
+          (organizationId !== null && typeof organizationId !== 'string') ||
+          (cursor !== null && (!Number.isSafeInteger(cursor.createdAt) ||
+            typeof cursor.shareId !== 'string' || !cursor.shareId))) {
+        throw new TypeError('Invalid Contact Card share listing query');
+      }
+      const { rows } = await pool.query(
+        `SELECT share_id, owner_user_id, subject_type, subject_id, context, channel,
+                organization_id, created_at, expires_at, revoked_at
+           FROM contact_card_shares
+          WHERE owner_user_id = $1
+            AND revoked_at IS NULL
+            AND expires_at > $2
+            AND ($3::TEXT IS NULL OR context = $3)
+            AND ($4::TEXT IS NULL OR organization_id = $4)
+            AND ($5::BIGINT IS NULL OR (created_at, share_id) < ($5::BIGINT, $6::TEXT))
+          ORDER BY created_at DESC, share_id DESC
+          LIMIT $7`,
+        [ownerUserId, now, context, organizationId, cursor?.createdAt ?? null,
+          cursor?.shareId ?? null, limit],
+      );
+      return rows.map(mapShare);
+    },
+
     async revokeShare({ ownerUserId, shareId, revokedAt }) {
       const { rowCount } = await pool.query(
         `UPDATE contact_card_shares

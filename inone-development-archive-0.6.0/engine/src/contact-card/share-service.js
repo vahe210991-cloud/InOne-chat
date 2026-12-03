@@ -84,6 +84,30 @@ function validateCanonicalLinkBase(value) {
   return url.origin;
 }
 
+function encodeShareCursor(record) {
+  return Buffer.from(JSON.stringify([record.createdAt, record.shareId]), 'utf8').toString('base64url');
+}
+
+function decodeShareCursor(cursor) {
+  if (cursor == null || cursor === '') return null;
+  if (typeof cursor !== 'string' || cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(cursor)) {
+    throw new ContactCardServiceError(400, 'VALIDATION_FAILED');
+  }
+  try {
+    const raw = Buffer.from(cursor, 'base64url');
+    if (raw.toString('base64url') !== cursor) throw new Error('non-canonical cursor');
+    const value = JSON.parse(raw.toString('utf8'));
+    if (!Array.isArray(value) || value.length !== 2 ||
+        !Number.isSafeInteger(value[0]) || value[0] < 0 ||
+        typeof value[1] !== 'string' || value[1].length < 1 || value[1].length > 128) {
+      throw new Error('invalid cursor shape');
+    }
+    return { createdAt: value[0], shareId: value[1] };
+  } catch {
+    throw new ContactCardServiceError(400, 'VALIDATION_FAILED');
+  }
+}
+
 function shareDto(record) {
   return {
     id: record.shareId,
@@ -117,7 +141,7 @@ export function createContactCardShareService({
 }) {
   if (!store || typeof store.insertShare !== 'function' ||
       typeof store.findShareByIdempotency !== 'function' ||
-      typeof store.findShareByTokenHash !== 'function') {
+      typeof store.findShareByTokenHash !== 'function' ||\n      typeof store.listShares !== 'function') {
     throw new TypeError('Contact Card share store adapter is incomplete');
   }
   for (const [name, fn] of Object.entries({
@@ -239,6 +263,46 @@ export function createContactCardShareService({
     };
   }
 
+  async function listShares({
+    actorUserId,
+    context = 'personal',
+    organizationId = null,
+    limit = 20,
+    cursor = null,
+  }) {
+    requiredId(actorUserId, 'actorUserId');
+    if (!['personal', 'business', 'organization'].includes(context) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 50 ||
+        (context === 'personal' && organizationId !== null) ||
+        (context !== 'personal' && (typeof organizationId !== 'string' || !organizationId))) {
+      throw new ContactCardServiceError(400, 'VALIDATION_FAILED');
+    }
+    const pageCursor = decodeShareCursor(cursor);
+    const subject = await authorizeContext({ actorUserId, context, organizationId });
+    validateAuthorizedSubject(actorUserId, { context, organizationId }, subject);
+    const currentTime = now();
+    if (!Number.isSafeInteger(currentTime) || currentTime < 0) throw new Error('invalid service clock');
+    const records = await store.listShares({
+      ownerUserId: actorUserId,
+      now: currentTime,
+      limit: limit + 1,
+      context,
+      organizationId,
+      cursor: pageCursor,
+    });
+    if (!Array.isArray(records)) throw new Error('share store returned an invalid listing result');
+    const hasMore = records.length > limit;
+    const page = records.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      data: page.map(shareDto),
+      pagination: {
+        hasMore,
+        ...(hasMore && last ? { nextCursor: encodeShareCursor(last) } : {}),
+      },
+    };
+  }
+
   async function revokeShare({ actorUserId, shareId }) {
     requiredId(actorUserId, 'actorUserId');
     requiredId(shareId, 'shareId');
@@ -248,5 +312,5 @@ export function createContactCardShareService({
     return { revoked: true };
   }
 
-  return Object.freeze({ issueShare, resolveShare, revokeShare });
+  return Object.freeze({ issueShare, resolveShare, listShares, revokeShare });
 }

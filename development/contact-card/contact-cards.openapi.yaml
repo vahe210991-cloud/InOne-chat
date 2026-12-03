@@ -70,7 +70,7 @@ paths:
       operationId: listContactCardShares
       description: Active shares only. Tokens are never included.
       parameters:
-        - { name: context, in: query, schema: { $ref: '#/components/schemas/Context' } }
+        - { name: context, in: query, schema: { $ref: '#/components/schemas/Context', default: personal } }
         - { name: organizationId, in: query, schema: { $ref: '#/components/schemas/OpaqueId' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
         - { name: cursor, in: query, schema: { type: string, maxLength: 512 } }

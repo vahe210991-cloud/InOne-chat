@@ -123,3 +123,41 @@ test('revoke is scoped by both owner and share and remains idempotent', async ()
   assert.match(captured.sql, /COALESCE\(revoked_at, \$3\)/);
   assert.deepEqual(captured.values, [sample.ownerUserId, sample.shareId, 300]);
 });
+
+test('list shares is owner-scoped, active-only, ordered and cursor-paginated', async () => {
+  let captured;
+  const store = createContactCardShareStore({
+    pool: {
+      async query(sql, values) {
+        captured = { sql, values };
+        return { rows: [{
+          share_id: sample.shareId,
+          owner_user_id: sample.ownerUserId,
+          subject_type: 'user',
+          subject_id: sample.subjectId,
+          context: 'personal',
+          channel: 'qr',
+          organization_id: null,
+          created_at: '100',
+          expires_at: '200',
+          revoked_at: null,
+        }] };
+      },
+    },
+  });
+  const cursor = { createdAt: 150, shareId: 'share_previous' };
+  const rows = await store.listShares({
+    ownerUserId: sample.ownerUserId,
+    now: 90,
+    limit: 21,
+    context: 'personal',
+    organizationId: null,
+    cursor,
+  });
+  assert.equal(rows.length, 1);
+  assert.match(captured.sql, /owner_user_id = \$1/);
+  assert.match(captured.sql, /revoked_at IS NULL/);
+  assert.match(captured.sql, /expires_at > \$2/);
+  assert.match(captured.sql, /ORDER BY created_at DESC, share_id DESC/);
+  assert.deepEqual(captured.values, [sample.ownerUserId, 90, 'personal', null, 150, 'share_previous', 21]);
+});

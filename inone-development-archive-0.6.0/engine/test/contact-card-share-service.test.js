@@ -21,7 +21,7 @@ function setup(overrides = {}) {
     async findShareByIdempotency({ idempotencyKeyHash }) {
       return idempotency.get(idempotencyKeyHash) ?? null;
     },
-    async findShareByTokenHash(hash) {
+    async listShares({ ownerUserId, now, limit, context, organizationId, cursor }) {\n      const filtered = records.filter((record) => record.ownerUserId === ownerUserId && record.revokedAt == null && record.expiresAt > now && record.context === context && record.organizationId === organizationId && (!cursor || record.createdAt < cursor.createdAt || (record.createdAt === cursor.createdAt && record.shareId < cursor.shareId)));\n      return filtered.slice(0, limit);\n    },\n    async findShareByTokenHash(hash) {
       return records.find((record) => record.tokenHash === hash) ?? null;
     },
     async revokeShare({ ownerUserId, shareId, revokedAt }) {
@@ -226,4 +226,29 @@ test('revoke is owner-scoped by the store adapter contract', async () => {
   });
   await service.revokeShare({ actorUserId: actor, shareId: created.share.id });
   assert.notEqual(records[0].revokedAt, null);
+});
+
+test('lists active shares with opaque cursor and no token material', async () => {
+  const { service } = setup();
+  await service.issueShare({ actorUserId: actor, request: { context: 'personal', channel: 'qr' } });
+  const page = await service.listShares({ actorUserId: actor, context: 'personal', limit: 10 });
+  assert.equal(page.data.length, 1);
+  assert.equal(page.data[0].channel, 'qr');
+  assert.equal('token' in page.data[0], false);
+  assert.equal(page.pagination.hasMore, false);
+});
+
+test('rejects malformed share cursors and unauthorized organization listing', async () => {
+  const { service } = setup();
+  await assert.rejects(
+    service.listShares({ actorUserId: actor, context: 'personal', cursor: 'not-a-cursor!' }),
+    (error) => error.status === 400 && error.code === 'VALIDATION_FAILED',
+  );
+  const unauthorized = setup({
+    authorizeContext: async () => ({ subjectType: 'organization', subjectId: 'org:other', organizationId: org }),
+  });
+  await assert.rejects(
+    unauthorized.service.listShares({ actorUserId: actor, context: 'organization', organizationId: org }),
+    (error) => error.status === 403 && error.code === 'FORBIDDEN',
+  );
 });
