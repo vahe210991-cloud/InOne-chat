@@ -800,3 +800,19 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - DC-01..DC-09 remain PENDING. No owner approval inferred from the instruction to continue. No production implementation authorized.
 - Migration, feature-flag rollout and non-destructive rollback are proposals only. MLS bootstrap/Welcome/recovery and mobile adapter remain open.
 - No tests/builds/device checks/cryptographic review performed. WBS v1.1 and global Beta 1.0 percentages unchanged; E2EE NOT PROVEN.
+
+## Calls Beta 1.0 — DirectConversation Option C owner approval (2026-12-03)
+
+- Owner explicitly approved Option C: first-class DirectConversation aggregate with private explicit MLS backing mapping. DC-01/DC-02 approved; DC-03 approved in principle. This authorizes detailed design only.
+- Detailed design docs:
+  - `development/architecture/calls/CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md`
+  - `development/architecture/calls/CALLS-DIRECT-CONVERSATION-POSTGRESQL-SPEC.md`
+  - `development/architecture/calls/CALLS-DIRECT-CONVERSATION-API-SPEC.md`
+  - `development/architecture/calls/CALLS-DIRECT-CONVERSATION-MLS-LIFECYCLE.md`
+  - `development/architecture/calls/CALLS-DIRECT-CONVERSATION-MIGRATION-PLAN.md`
+  - `development/architecture/calls/CALLS-DIRECT-CONVERSATION-ROOM-ID-CONSUMER-INVENTORY.md`
+- Calls create contract is now `conversation_id`, not `room_id`; generic `/rooms` and `/mls/groups` remain group/channel-only.
+- Proposed migration 0036 makes `rooms.org_id` nullable only for `direct_internal`, adds typed DirectConversation-to-MLS mapping and keeps group/channel org_id non-null. Migration is not authored/applied.
+- Account pair is immutable; MLS device membership is cryptographic and is established through KeyPackage/Commit/Welcome. Conversation remains `provisioning` until epoch-1 Commit and peer Welcome are durably stored.
+- DC-04..DC-09 remain pending; contact/block/call eligibility and close/restore/delete semantics are not inferred.
+- PR #212 remains documentation-only Draft; re-fetch live head before next edits. No production source or migrations changed, no tests/builds/device checks run. WBS v1.1 and global readiness unchanged; E2EE NOT PROVEN.
