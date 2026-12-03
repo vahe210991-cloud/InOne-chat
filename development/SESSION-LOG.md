@@ -834,3 +834,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Added development/reports/2026-12-03-contact-card-claude-package-integration-intake.md (commit 79fbf8d298a3d53eec64ba5caa4a4b1473349430).
 - Package source import, backend contract adaptation, Flutter adapter/theme/localization/navigation, QR/NFC/BLE/deep links/Wallet remain BLOCKED/not implemented. Tests/builds/migrations/Actions NOT RUN. No WBS progress increase.
 - PR #210 and MLS/secure-storage files remain untouched. No PR opened, no merge performed.
+
+
+## 2026-12-03 — Contact Card canonical backend source correction
+
+- Revalidated the backend source-of-truth record: canonical Node backend is `inone-development-archive-0.6.0/engine/` (npm package `inone-backend`); the path is active despite its historical directory name. The separate `inone-engine-poc-0.6.0/` tree is not canonical.
+- Inspected canonical package metadata, PostgreSQL bootstrap, server/store/schema and organization migration. Existing account/profile and organization membership ownership are reusable; no contacts/contact-card/share domain tables or routes were established.
+- Corrected the earlier handoff and report. Proposed minimal boundary is a dedicated Contact Card service and migration inside the canonical backend, reusing existing account/profile/org ownership.
+- Exact OpenAPI 1.1 YAML and package source are not tracked in the task branch, so no guessed DTOs, migrations or Flutter package import were made.
+- No product source/tests/workflows changed. Tests/builds/migrations/Actions NOT RUN. PR #210, MLS and secure storage untouched; no merge.
+- Report updated in commit `6d03641585b3708b4b4699d4f3e671c9a5e106ac`; handoff corrected in commit `65befb7d07eb2318eb8cef11240805b2da04441b`.
