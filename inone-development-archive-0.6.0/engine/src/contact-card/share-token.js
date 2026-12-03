@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+// Contact Card bearer tokens are independent from account/session/MLS credentials.
 const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._~-]{16,64}$/;
 const CONTEXTS = new Set(['personal', 'business', 'organization']);
