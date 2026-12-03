@@ -134,13 +134,11 @@ Store only MLS ciphertext and safe delivery metadata. Direct file attachments ar
 
 ## 10. Welcome and sync
 
-The existing Welcome queue is keyed by `user_id, device_id` and includes `room_id`. Direct Welcome delivery must use a typed scope:
-- group/channel: `{ kind: 'room', roomId }`;
-- personal: `{ kind: 'direct_conversation', conversationId, mlsGroupId }`.
+The existing Welcome queue is keyed by `user_id, device_id` and includes `room_id`. Direct Welcome, removal and sync delivery must be selected by `conversation_id`; the authenticated Rust transport privately resolves the backing GroupID from its protected mapping. Group/channel delivery retains its existing `roomId` scope.
 
-A client must not navigate to a personal chat by opening a group route with an internal room ID. Acknowledge Welcome only for the authenticated user/device and exact pending Welcome row.
+A native-only transport envelope may carry the private backing identifier from the authenticated server to Rust, but it must not enter a Dart DTO, FRB signature, app-level JSON model, notification, log, diagnostic or support export. Dart receives only `conversationId` and safe status/message metadata.
 
-The same typed conversion applies to pending device removals and any inbox/sync event that carries a room identifier. No extra cross-account to-device route is introduced.
+A client must not navigate to a personal chat by opening a group route with an internal room ID. Acknowledge Welcome only for the authenticated user/device and exact pending Welcome row. No extra cross-account to-device route is introduced.
 
 ## 11. Cryptographic acceptance gates
 
