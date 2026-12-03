@@ -2255,7 +2255,7 @@ impl Client {
         )?;
         self.migrate_room_client_state_to(destination, room_id)?;
         serde_json::to_string(&serde_json::json!({
-            "groupId": hex(&receipt.group_id),
+            "groupId": hex_encode(&receipt.group_id),
             "epoch": receipt.epoch,
             "memberCount": receipt.member_signature_keys.len(),
         })).map_err(|error| format!("serialize verified room migration receipt: {error}"))
