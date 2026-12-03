@@ -128,3 +128,55 @@ fn legacy_room_purge_fails_closed_when_global_key_package_ownership_is_ambiguous
     assert!(client.has_local_room_state(ROOM).unwrap());
     assert_eq!(client.local_room_ids(), vec![ROOM.to_string()]);
 }
+
+
+#[test]
+fn purging_one_legacy_room_preserves_another_room_across_restart() {
+    const ROOM_A: &str = "!organization-purge-a:inone.test";
+    const ROOM_B: &str = "!organization-purge-b:inone.test";
+    let engine = start_engine();
+    let keys = MemoryKeyStore::default();
+    let database = db("legacy-room-purge-isolation");
+    let mut client = login(
+        &engine,
+        &keys,
+        "@purge-isolation:inone.test",
+        "PURGE_ISOLATION_PHONE",
+        &database,
+    );
+
+    client.create_room(ROOM_A).unwrap();
+    client.create_room(ROOM_B).unwrap();
+    client.enqueue_text(ROOM_A, "room A must be erased").unwrap();
+    client.enqueue_text(ROOM_B, "room B must survive").unwrap();
+    assert!(client.has_local_room_state(ROOM_A).unwrap());
+    assert!(client.has_local_room_state(ROOM_B).unwrap());
+    assert_eq!(pending_outbox_len(&client, ROOM_A), 1);
+    assert_eq!(pending_outbox_len(&client, ROOM_B), 1);
+
+    let deleted_rows = client.purge_room_state(ROOM_A).unwrap();
+
+    assert!(deleted_rows > 0);
+    assert!(!client.has_local_room_state(ROOM_A).unwrap());
+    assert!(client.has_local_room_state(ROOM_B).unwrap());
+    assert_eq!(pending_outbox_len(&client, ROOM_A), 0);
+    assert_eq!(pending_outbox_len(&client, ROOM_B), 1);
+    assert_eq!(
+        client.local_room_ids(),
+        vec![ROOM_B.to_string()],
+        "purging A must not remove B from the same encrypted database"
+    );
+
+    drop(client);
+    let reopened = login(
+        &engine,
+        &keys,
+        "@purge-isolation:inone.test",
+        "PURGE_ISOLATION_PHONE",
+        &database,
+    );
+    assert!(!reopened.has_local_room_state(ROOM_A).unwrap());
+    assert!(reopened.has_local_room_state(ROOM_B).unwrap());
+    assert_eq!(pending_outbox_len(&reopened, ROOM_B), 1);
+    assert_eq!(reopened.local_room_ids(), vec![ROOM_B.to_string()]);
+}
