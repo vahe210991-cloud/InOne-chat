@@ -1,6 +1,6 @@
 # Contact Card integration status
 
-Updated: 2026-12-03
+Updated: 2026-12-03 (latest verified Contact Card UI slice)
 
 ## Completed in the isolated integration branch
 
@@ -10,7 +10,10 @@ Updated: 2026-12-03
 - Public POST /contact-cards/resolve omits Authorization. All other package operations use the existing authenticated session.
 - The app transport rejects responses that do not carry Cache-Control: no-store.
 - Mapped the approved light/dark InOne color tokens to InOneContactCardStyle and registered the extension in InOneTheme.
-- Added an injectable My Contact Card preview screen with loading, retry and typed error states. It is ready for navigation wiring but is not yet linked from the profile screen.
+- Added an injectable My Contact Card preview screen with loading, retry and typed error states.
+- Added personal Contact Card privacy/settings UI with independent opt-in switches and private-by-default contact methods.
+- Added organization Contact Card settings UI for publication state, description/headline and independently published contact methods. Organization publication remains opt-in.
+- Added an optional My Contact Card entry callback to the profile screen. The protected app composition file is still changed by PR #210, so the callback is not yet passed from the root navigator; no protected file was edited.
 - Added the OpenAPI 1.1 contract. The public resolve operation explicitly overrides global bearer security with security: []; successful and reusable error responses define no-store headers.
 - Added a dependency-injected HTTP API adapter with no-store response headers, public resolve handling, trusted-client rate-limit identity, owner-scoped share listing/revocation, and canonical contacts/card projector callbacks.
 - Added active-share listing with opaque cursor pagination to the PostgreSQL store and share service. Organization-scoped listing requires canonical context authorization.
@@ -20,17 +23,17 @@ Updated: 2026-12-03
 
 ## Verified acceptance run
 
-Latest verified commit: d12c5b42cf2993a710689d306b06dee94d14c391
+Latest verified commit: e36802f04202ec4367fb2d651eef1dae0ad1fbda
 
-- Backend Contact Card tests: 56 passed, 0 failed.
+- Backend Contact Card tests: 61 passed, 0 failed.
 - Migration registry/integrity tests: 6 passed, 0 failed.
 - PostgreSQL new and legacy migration tests: 3 passed, 0 failed.
-- Mobile app analyze: no issues.
-- Mobile API, transport, theme and My Contact Card screen tests: 21 passed.
+- Flutter app/API/Contact Card analyze: no issues.
+- Flutter API and Contact Card tests: 32 passed.
 - Standalone package analyze: no issues.
 - Standalone package tests: 7 passed.
 
-GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47069798920
+GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47104935048
 
 ## Approved data model
 
@@ -53,7 +56,7 @@ The profile store now implements owner-scoped personal settings, contact-method 
 1. Register the isolated Contact Card adapter in the canonical engine HTTP router. The canonical server.js remains protected because it is currently changed by PR #210.
 2. Inject canonical authorization callbacks. Organization settings must use the real approved organization plus owner/admin membership store; share issuance must use the same canonical policy. The profile service fails closed unless this callback authorizes the actor.
 3. The canonical contacts service/table is still absent from the engine schema. Do not create a parallel contacts store. Add-to-contacts remains unbound and must not grant message permission.
-4. Wire owner settings endpoints to the mobile app and add the privacy/settings UI. The preview screen exists but is not yet linked from the profile screen.
+4. Complete mobile navigation wiring after PR #210 no longer protects `mobile/lib/app/inone_mobile_app.dart`; personal and organization settings widgets/repositories are implemented but not yet reachable from the root app navigation.
 5. Configure the canonical deep-link host and app/universal-link registration.
 6. Implement QR generation/scanning, NFC, Bluetooth, OS address-book integration and system share sheet.
 7. Apple Wallet and Google Wallet passes need issuer/platform integration.
