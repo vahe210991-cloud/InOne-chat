@@ -690,3 +690,10 @@ Start by fetching live main and the task branch head. Continue on integration/co
 - Card viewing, adding to InOne contacts, saving to phone contacts and permission to message remain separate.
 - Never store/log raw share tokens; resolve stays public only with host IP/device-aware rate limiting and indistinguishable 404s.
 - No merge without explicit owner authorization. WBS v1.1 unchanged.
+
+
+## Handoff update
+
+- `inone-engine-poc-0.6.0/src/server.js` is explicitly a temporary in-memory protocol test server. No authoritative production contacts controller/service or verified add-contact route was established by source inspection/search. Do not mount feature routes into that POC.
+- Continue by identifying the authoritative backend service before implementing endpoints. Follow `development/agent-tasks/2026-12-03-contact-card-next-agent.md`.
+- Agent communication: short factual answers only; no internal reasoning or lengthy progress narration.
