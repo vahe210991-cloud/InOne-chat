@@ -231,3 +231,9 @@ This specification does not decide:
 - media/files attached directly to personal conversations.
 
 These are not to be encoded by default assumptions.
+
+## Source reconciliation correction — device removal storage
+
+Current `mlsRecordDeviceRemovals()` selects every epoch-positive `mls_groups` row joined to `room_members` for the revoked account. With both DirectConversation participants present in backing `room_members`, the existing `mls_device_removals` table can represent direct device removals without a new table.
+
+The gap is transactionality: the server currently performs device revoke cleanup and pending MLS removal scheduling as separate store operations. The implementation plan must combine them in one transaction or use a durable retryable outbox, then prove the lock order against direct Commit/message operations. Do not add a duplicate removal table.
