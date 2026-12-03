@@ -111,9 +111,19 @@ pub(crate) fn migrate_legacy_group(
     let current_group_id = GroupId::from_slice(room_id);
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
-    // OpenMLS migration import is a replace operation. Replaying it from the
-    // retained source is therefore safe after a crash that interrupted a prior
-    // import, and avoids treating a partially written destination as complete.
+    // GroupMigrationBundle::store replaces existing group state. Never allow a
+    // retry to overwrite a destination that may already have processed traffic.
+    // A migration journal must inspect and verify an already-imported destination
+    // before resuming; this primitive only imports into an empty group slot.
+    if MlsGroup::load(&destination_storage, &current_group_id)
+        .map_err(|error| format!("inspect migration destination group: {error}"))?
+        .is_some()
+    {
+        return Err(
+            "migration destination already contains the target group; refusing to replace it"
+                .to_string(),
+        );
+    }
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
@@ -199,12 +209,26 @@ mod tests {
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        let retried = migrate_legacy_group(&source, &destination, room_id)
-            .expect("retry must safely replace and re-verify the destination group");
-        assert_eq!(receipt, retried);
+        let duplicate = migrate_legacy_group(&source, &destination, room_id)
+            .expect_err("a second import must not overwrite a destination group");
+        assert!(duplicate.contains("already contains the target group"));
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
+
+        let source_group = LegacyMlsGroup::load(
+            &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
+            &LegacyGroupId::from_slice(room_id),
+        )
+        .expect("reload retained legacy source group")
+        .expect("legacy source group remains present");
+        assert_eq!(source_group.epoch().as_u64(), receipt.epoch);
+        let mut source_members: Vec<Vec<u8>> = source_group
+            .members()
+            .map(|member| member.signature_key.clone())
+            .collect();
+        source_members.sort();
+        assert_eq!(source_members, receipt.member_signature_keys);
 
         drop(destination);
         drop(source);
