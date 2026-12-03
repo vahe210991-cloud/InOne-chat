@@ -12,6 +12,14 @@ This is a source-level feasibility finding, not an implementation approval or pr
 
 ## 2. Verified source facts
 
+### Identifier mapping verified in the canonical MLS client
+
+- `Client::create_room(room_id)` calls `MlsGroup::new_with_group_id(..., GroupId::from_slice(room_id.as_bytes()), ...)`.
+- Session restore and group reload use the same `GroupId::from_slice(room_id.as_bytes())` conversion.
+- Welcome processing converts the actual MLS GroupID bytes back to a string and compares it with the server `room_id`.
+
+Therefore, in the current implementation, the private server backing `rooms.room_id` string is intentionally also the byte representation used for the OpenMLS GroupID. It is not a separate binary identifier returned by the backend. The native transport response must carry the exact opaque string as `backingRoomId`; Rust validates it and the existing MLS adapter performs the byte conversion. Preserve it byte-for-byte.
+
 ### Native Rust authentication and HTTP
 
 - `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/src/lib.rs`
