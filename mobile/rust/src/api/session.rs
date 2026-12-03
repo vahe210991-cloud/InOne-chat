@@ -350,6 +350,12 @@ impl MlsSession {
             .to_string_lossy()
             .into_owned();
         let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        if control.organization_migration_requires_recovery(expected_org.to_string())? {
+            return Err(
+                "organization storage has an unfinished migration; automatic provisioning is blocked until journal recovery completes"
+                    .to_string(),
+            );
+        }
         match control.ready_organization_storage_id(expected_org.to_string()) {
             Ok(_) => return Ok(()),
             Err(error) if error == "organization database is not provisioned and ready" => {}
