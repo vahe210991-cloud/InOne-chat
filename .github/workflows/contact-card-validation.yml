@@ -14,6 +14,11 @@ on:
       - 'inone-development-archive-0.6.0/engine/test/migrate.test.js'
       - 'mobile/lib/core/network/api_client.dart'
       - 'mobile/test/core/network/api_client_test.dart'
+      - 'mobile/pubspec.yaml'
+      - 'mobile/pubspec.lock'
+      - 'mobile/lib/core/contact_card/**'
+      - 'mobile/test/core/contact_card/**'
+      - 'packages/inone_contact_card/**'
       - '.github/workflows/contact-card-validation.yml'
   pull_request:
     paths:
@@ -26,6 +31,11 @@ on:
       - 'inone-development-archive-0.6.0/engine/test/migrate.test.js'
       - 'mobile/lib/core/network/api_client.dart'
       - 'mobile/test/core/network/api_client_test.dart'
+      - 'mobile/pubspec.yaml'
+      - 'mobile/pubspec.lock'
+      - 'mobile/lib/core/contact_card/**'
+      - 'mobile/test/core/contact_card/**'
+      - 'packages/inone_contact_card/**'
       - '.github/workflows/contact-card-validation.yml'
 
 permissions:
@@ -100,6 +110,6 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - run: flutter pub get --enforce-lockfile
       - name: Analyze API transport and tests
-        run: flutter analyze lib/core/network/api_client.dart test/core/network/api_client_test.dart
-      - name: Run API transport tests
-        run: flutter test test/core/network/api_client_test.dart
+        run: flutter analyze lib/core/network/api_client.dart lib/core/contact_card test/core/network/api_client_test.dart test/core/contact_card ../packages/inone_contact_card/lib
+      - name: Run API and Contact Card transport tests
+        run: flutter test test/core/network/api_client_test.dart test/core/contact_card/app_contact_card_transport_test.dart
