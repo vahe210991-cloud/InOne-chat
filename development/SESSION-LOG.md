@@ -926,3 +926,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Enumerated generic MLS routes for group Commit/messages/epoch/history, removal and Welcome transport/ACK, KeyPackage upload/count/last-resort/claims/release; enumerated file reservation/completion/URL and object PUT/GET.
 - Defined first-line `kind IN ('group','channel')` guard requirement for every generic room/MLS/file route. Membership/owner/capability alone is not sufficient. Native MLS Welcome/removal DTOs carry room IDs and must not cross into Dart/Flutter presentation.
 - Added route inventory stage-4 report and endpoint-level negative/positive test requirements. DC-07 remains open pending scripts, backup/restore, full telemetry and alternate source-tree audit. No tests/builds run and no product changes.
+
+
+## 2026-12-03 — DirectConversation operational and native-boundary audit stage 5
+
+- Revalidated canonical main and documentation branch. Reviewed canonical Engine B backup/restore scripts, runbook, logger, cleanup timer, mobile Rust FFI, canonical MLS crate and Flutter push/offline paths; explicitly distinguished the older `inone-engine-poc-0.6.0` duplicate tree.
+- Confirmed raw MLS `room_id` crosses Rust↔Dart FFI in `IncomingMessage`, sync/history JSON, `local_room_ids()` and diagnostics. Flutter uses it for chat preview/navigation and push routing. Native-only mapping requires conversation-scoped FFI and private mapping in native storage; no direct mapping exists today.
+- Confirmed backup is full PostgreSQL dump plus optional separate FILES_DIR tar, SHA-256 sidecars and last-N retention. Docs state archives are unencrypted unless operator configures encryption; DB and files archives are non-atomic. Restore verification checks table counts/migration versions, not DirectConversation semantic invariants.
+- Cleanup sweep runs every 10 minutes and swallows timer callback errors. Generic logger spreads arbitrary fields; HTTP request logger normalizes paths. No current production room-ID logger call confirmed in reviewed call sites.
+- Push receiver still parses generic `/rooms/{roomId}/events/{eventId}` and passes roomId through generic history/native calls. Direct push needs conversation_id.
+- Added stage-5 report and inventory. DC-07 remains open; external cloud backup/PITR/support/export and full platform diagnostics unverified. No tests/builds/restore drills/device checks or production changes.
