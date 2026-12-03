@@ -176,3 +176,15 @@ The existing room endpoint's `kind=direct` validation must not be assumed from F
 5. Proceed to WebSocket and physical-device SDK/push/TURN spikes only after the P0 model and protocol gates are closed.
 
 **Current gate:** architecture/source reconciliation identified P0 blockers. Calls is not ready for production implementation.
+
+
+## 7. Follow-up trace — Flutter personal-chat creation path
+
+A focused follow-up search across the current tracked Flutter production source and canonical Engine B route/store source found:
+- `InOneRepositories` exposes `myRooms()` for `GET /rooms/mine`, but no typed personal direct-conversation creation or lookup repository method.
+- The production app maps the `kind` value returned by `/rooms/mine` into a presentation model. The mapper recognizes `direct` / `dm` / `person`, but the matching direct-room examples are test fixtures, not server-created production records.
+- No `createDirectChat`, `directConversation`, `directRoom` or equivalent production method/route was found in the searched tracked mobile/backend source.
+- The only canonical room-creation handler is `POST /rooms`, whose allowed kinds are explicitly `group` and `channel`; the room table's check constraint matches this.
+
+This strengthens SRC-CALL-01/02: no authoritative personal direct-chat creation path was identified in the reviewed main source. It does not prove that no untracked/external service exists; the GitHub repository's canonical Beta 1.0 implementation currently provides no evidence of one. The direct-chat domain must be explicitly resolved before Calls can be safely bound to it.
+
