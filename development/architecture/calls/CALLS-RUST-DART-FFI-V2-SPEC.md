@@ -90,6 +90,10 @@ Only Rust may execute:
 
 `conversation_id → authenticated server resolution → private MLS GroupID → native MLS operation`
 
+The authenticated binding request must be made by a native Rust HTTP transport and its response parsed directly into private Rust types. A Dart HTTP client, Flutter interceptor or application DTO must not receive the response body. Before implementation, verify that the current session/token lifecycle can authenticate this native request without creating an unsafe long-lived token copy. If this cannot be proven, stop and return to architecture review; do not route the backing identifier through Dart as a workaround.
+
+The proposed native route, request nonce, response validation, cache/logging controls and threat model are specified in `CALLS-DIRECT-CONVERSATION-NATIVE-BINDING-TRANSPORT-THREAT-MODEL.md`.
+
 1. Validate the public ID and current session/account scope.
 2. Load a locally persisted binding if present; verify binding version, account/device scope and integrity.
 3. If absent, request the dedicated authenticated DirectConversation resolution/bootstrap route using `conversation_id`. The server authorizes the caller and returns the private binding only to the native Rust transport.
