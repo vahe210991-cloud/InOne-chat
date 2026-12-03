@@ -20,12 +20,13 @@ Updated: 2026-12-03 (latest verified Contact Card UI slice)
 - Backend share tokens are 256-bit random base64url values; only SHA-256 digests are persisted. The raw token is returned once.
 - Added the PostgreSQL share table, migration registration, store adapter and dependency-injected share service.
 - Added authenticated owner settings and contact-method HTTP routes to the isolated adapter, with matching OpenAPI schemas and no-store responses. Personal and organization methods are private by default; organization publication is explicit.
+- Added a canonical organization-manager authorization adapter that checks `hasAccount`, `orgRoleOf` and `orgStatus` on the existing engine store. It ignores caller-supplied role/status claims and returns the canonical organization state; it is not yet wired into the protected server composition.
 
 ## Verified acceptance run
 
-Latest verified commit: e36802f04202ec4367fb2d651eef1dae0ad1fbda
+Latest verified commit: 51b147a032a149c54381ec5aaa538b93d589cb3d
 
-- Backend Contact Card tests: 61 passed, 0 failed.
+- Backend Contact Card tests: 65 passed, 0 failed.
 - Migration registry/integrity tests: 6 passed, 0 failed.
 - PostgreSQL new and legacy migration tests: 3 passed, 0 failed.
 - Flutter app/API/Contact Card analyze: no issues.
@@ -33,7 +34,7 @@ Latest verified commit: e36802f04202ec4367fb2d651eef1dae0ad1fbda
 - Standalone package analyze: no issues.
 - Standalone package tests: 7 passed.
 
-GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47104935048
+GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47105595025
 
 ## Approved data model
 
