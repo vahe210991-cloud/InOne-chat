@@ -9,7 +9,7 @@ Status: documentation-only design proposal. No production code, schema, migratio
 Created `development/architecture/calls/CALLS-DIRECT-CONVERSATION-NATIVE-BINDING-TRANSPORT-THREAT-MODEL.md`.
 
 The proposal defines:
-- native-only endpoint `POST /native/direct-conversations/{conversation_id}/binding`;
+- native-only endpoint `GET /native/direct-conversations/{conversation_id}/binding`;
 - account/device identity derived from the authenticated session, never caller-supplied;
 - a fresh Rust-generated 256-bit request nonce and one-time response matching;
 - short-lived response validity, monotonic binding version and immutable mapping checks;
