@@ -133,6 +133,45 @@ test('public resolve rate limits before token lookup and returns a minimal viewe
   assert.equal(lookedUp, false);
 });
 
+test('public resolve returns only a safe card projection and never reveals the token', async () => {
+  const { service } = setup();
+  const issued = await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'qr' },
+  });
+  const resolved = await service.resolveShare({
+    token: issued.token,
+    trustedClientKey: 'trusted-ip-hash',
+  });
+  assert.equal(resolved.card.subject, actor);
+  assert.deepEqual(resolved.card.viewer, {
+    isOwner: false,
+    inContacts: false,
+    canAddToContacts: false,
+    canOpenProfile: false,
+  });
+  assert.equal(JSON.stringify(resolved).includes(issued.token), false);
+});
+
+test('expired and revoked shares resolve to the same unavailable response', async () => {
+  const { service, records } = setup();
+  const issued = await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'qr' },
+  });
+  records[0].expiresAt = fixedNow - 1;
+  await assert.rejects(
+    service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
+    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+  );
+  records[0].expiresAt = fixedNow + 60_000;
+  records[0].revokedAt = fixedNow;
+  await assert.rejects(
+    service.resolveShare({ token: issued.token, trustedClientKey: 'trusted-ip-hash' }),
+    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+  );
+});
+
 test('public resolve uses a generic 404 for invalid or unavailable shares', async () => {
   const { service } = setup();
   await assert.rejects(
