@@ -66,6 +66,8 @@ void main() {
   test('encodes opaque identifiers as one URL path segment', () async {
     final transport = _Transport();
     final repository = AppContactCardProfileSettingsRepository(transport);
+    final transport = _Transport()..respond = (_) => const ContactCardResponse(statusCode:204,headers:{'cache-control':'no-store'});
+    final repository = AppContactCardProfileSettingsRepository(transport);
     await repository.deleteOrganizationMethod('org/opaque','method/opaque');
     expect(transport.calls.single.path,'/contact-cards/organizations/org%2Fopaque/methods/method%2Fopaque');
     expect(transport.calls.single.method,'DELETE');
