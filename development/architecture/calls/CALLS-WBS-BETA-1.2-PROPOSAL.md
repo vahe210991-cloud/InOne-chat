@@ -175,3 +175,17 @@ The source audit adds a hard prerequisite ahead of Call Control implementation:
 ## Direct Conversation prerequisite — owner decision required
 
 Add a prerequisite gate before Calls Call Control implementation: approve a canonical personal DirectConversation domain and its MLS mapping. The proposed ADR is `CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md`. The recommendation is a distinct personal-conversation aggregate with explicit mapping to the current MLS room storage, subject to backend/MLS review. No direct-chat implementation is included or approved by this Calls WBS proposal; owner decision and scope accounting are required first.
+
+## Owner approval update — 2026-12-03
+
+The owner has approved Option C for the DirectConversation domain. The Calls WBS prerequisite is therefore **architecture direction approved; detailed design and implementation gates remain open**.
+
+Work items added for planning only:
+1. PostgreSQL DirectConversation aggregate and typed private MLS mapping.
+2. Conversation-scoped REST API and fail-closed authorization resolver.
+3. MLS KeyPackage/Commit/Welcome bootstrap, additional-device enrollment and revoke removal.
+4. Complete legacy room-ID consumer audit and group-route negative matrix.
+5. Migration 0036 rehearsal, feature flag, rollout and non-destructive rollback.
+6. Independent security/cryptographic review and iOS/Android MLS interoperability.
+
+This does not change WBS v1.1, global readiness percentages, or authorize production implementation. WBS v1.2 remains a proposal pending separate scope/weight approval.
