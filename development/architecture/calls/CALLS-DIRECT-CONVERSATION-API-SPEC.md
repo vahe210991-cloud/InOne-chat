@@ -40,7 +40,7 @@ No close/archive/block/contact-accept route is defined here. Those require the p
 
 Separate from the application route table above, the proposed native Rust transport route is:
 
-- `POST /native/direct-conversations/{conversation_id}/binding`;
+- `GET /native/direct-conversations/{conversation_id}/binding`;
 - authenticated using the current account/device session;
 - request contains only a fresh Rust-generated request nonce and optional known binding version;
 - server derives account/device from the authenticated session and resolves the private backing mapping;
