@@ -723,6 +723,7 @@ impl MlsSession {
 
     /// Returns durable diagnostics for unreadable MLS events without exposing plaintext keys.
     pub fn undecryptable_json(&self) -> Result<String, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
@@ -742,6 +743,7 @@ impl MlsSession {
     // Rust-only helper; no production Dart bridge contract currently consumes this DTO.
     #[frb(ignore)]
     pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
@@ -950,6 +952,7 @@ impl MlsSession {
 
     /// Marks inbox entries acknowledged after the app confirms durable acceptance; history remains available.
     pub fn acknowledge_incoming(&self, event_ids: Vec<String>) -> Result<(), String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
@@ -966,6 +969,7 @@ impl MlsSession {
     }
 
     pub fn outbox_len(&self) -> Result<u64, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
@@ -984,6 +988,7 @@ impl MlsSession {
     }
 
     pub fn flush_outbox(&self) -> Result<usize, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
@@ -1245,6 +1250,7 @@ impl MlsSession {
     }
 
     pub fn remove_revoked_devices(&self) -> Result<usize, String> {
+        self.restore_catalogued_organization_clients()?;
         let _lifecycle = self
             .organization_lifecycle
             .lock()
