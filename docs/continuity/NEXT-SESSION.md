@@ -722,3 +722,14 @@ Guardrails: PR #211/#212 stay Draft/unmerged; WBS v1.1 and Beta 1.0 percentages 
 
 
 - Review `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` with the owner/backend/MLS architecture reviewers. Obtain the domain decision before freezing Calls contracts; no implementation before approval.
+
+## Calls Beta 1.0 — next step after Direct Conversation decision pack
+
+1. Re-fetch current main, PR #211/#212, branch head and comments/reviews.
+2. Present/review `development/architecture/calls/CALLS-DIRECT-CONVERSATION-OWNER-DECISION-PACK.md` with owner/backend/MLS reviewers; DC-01..DC-09 remain pending until explicit decisions are recorded.
+3. Do not implement Option C merely because it is recommended. Obtain explicit approval for the aggregate, private MLS backing strategy, contact/block/call-eligibility policy, lifecycle, migration and rollback.
+4. If Option C is approved, complete a route-by-route inventory of every `room_id` consumer in Engine B and Flutter; mark each as group-only, direct-aware through the canonical resolver, or unrelated. Include negative tests in the eventual implementation plan.
+5. Resolve MLS bootstrap, first epoch, KeyPackage/Welcome, recovery, device revoke and mobile adapter behavior before exact SQL/API freeze.
+6. Only after those decisions, prepare implementation-level ADR and exact migration/API contracts. Calls REST/WS, Call Identity, push, TURN and WebRTC remain separately gated.
+
+Guardrails: no production changes, no test/build dispatch, no WBS v1.1 or global percentage changes, no changes to existing FCM message push, and no merge without explicit owner approval.
