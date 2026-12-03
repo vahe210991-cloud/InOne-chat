@@ -855,3 +855,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Added `development/reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md` and source-grounded addenda to Calls Control, Identity, threat model, WebSocket, push/TURN/SDK, acceptance matrix and WBS v1.2 proposal.
 - No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/device checks/cryptographic review performed. E2EE NOT PROVEN.
 - Next: trace the actual personal direct-chat path end-to-end; if absent, prepare owner-review domain/schema decision before API/SQL freeze.
+
+
+## 2026-12-03 — Personal Direct Conversation prerequisite ADR proposal
+
+- Prepared `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` after source reconciliation found no canonical personal direct-chat create/lookup route in Engine B/Flutter production source.
+- Compared extending `rooms.kind` with a direct kind against a first-class DirectConversation aggregate with explicit MLS-room mapping. Recommended the separate domain boundary subject to owner/backend/MLS approval.
+- Recorded exact-two-account, non-organization, opaque-ID, pair uniqueness, block-policy, revocation and MLS mapping invariants. Preserved the existing first-inbound-message delivery behavior; call eligibility while contact acceptance is pending remains a separate owner decision.
+- Proposal only: no production schema/API/UI/MLS changes. No tests or builds run. Calls implementation remains blocked pending approval gates DC-01..DC-06.

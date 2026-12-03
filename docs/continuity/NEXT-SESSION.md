@@ -719,3 +719,6 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 7. Only then plan WebRTC physical-device spike, PushKit/CallKit, Android Telecom and own coturn. Keep all tests/device checks marked NOT RUN until actually executed on the final SHA.
 
 Guardrails: PR #211/#212 stay Draft/unmerged; WBS v1.1 and Beta 1.0 percentages stay unchanged; existing FCM message push remains unchanged; no production code or dependency changes until P0 design gates close.
+
+
+- Review `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` with the owner/backend/MLS architecture reviewers. Obtain the domain decision before freezing Calls contracts; no implementation before approval.

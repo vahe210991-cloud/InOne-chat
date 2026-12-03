@@ -265,3 +265,6 @@ The product split does not automatically imply separate or shared identity servi
 - Current auth/device foundation: Bearer access token resolves to internal device key and active device record; revoke clears current MLS and message-push artifacts. Calls key/ticket/socket/media revocation is new work.
 - Current message transport/push are not Calls transports: `/sync` + `sendToDevice` queue are not WebSocket; to-device cross-account checks organization/link; FCM sender is message-only.
 - Call Identity, Call Control, WS, PushKit/CallKit, Android Telecom, WebRTC, TURN and their migrations are absent. No E2EE or native compatibility acceptance is claimed.
+
+
+- Proposed prerequisite ADR: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` — personal direct-conversation domain options and MLS mapping; proposal only, approval pending.

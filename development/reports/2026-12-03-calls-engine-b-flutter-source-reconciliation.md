@@ -188,3 +188,8 @@ A focused follow-up search across the current tracked Flutter production source 
 
 This strengthens SRC-CALL-01/02: no authoritative personal direct-chat creation path was identified in the reviewed main source. It does not prove that no untracked/external service exists; the GitHub repository's canonical Beta 1.0 implementation currently provides no evidence of one. The direct-chat domain must be explicitly resolved before Calls can be safely bound to it.
 
+
+
+## 8. Proposed prerequisite ADR
+
+Created `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md` for owner and backend/MLS review. It compares extending `rooms` with a `direct` kind against a first-class DirectConversation aggregate mapped transactionally to the existing MLS room ID. It recommends the separate aggregate as the domain boundary, but does not authorize a schema or implementation decision. All approval gates remain PENDING.

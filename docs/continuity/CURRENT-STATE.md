@@ -787,3 +787,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Existing FCM FID delivery is message-only and remains unchanged. No PushKit VoIP sender, CallKit, Android Telecom or Calls wake-up exists.
 - No `flutter_webrtc`, Call Identity implementation, TURN deployment or Calls migration exists. Native platform projects are generated; physical-device evidence is absent.
 - No production changes/tests/builds/device checks or cryptographic review performed. E2EE NOT PROVEN. WBS v1.1/global percentages unchanged.
+
+
+- Additional prerequisite proposal: `development/architecture/calls/CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md`. It recommends a separate personal-conversation aggregate with explicit transactional MLS-room mapping, pending owner/backend/MLS approval. No schema/API implementation authorized.

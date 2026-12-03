@@ -63,3 +63,6 @@ All documents above are proposals/drafts. They do not authorize production imple
 18. [Engine B / Flutter source reconciliation](../../reports/2026-12-03-calls-engine-b-flutter-source-reconciliation.md) — identifies P0 direct-conversation, signaling, identity and revocation blockers. Calls implementation remains blocked pending resolution of the authoritative personal direct-chat model.
 
 The source reconciliation addenda are appended to the Calls Control, Identity, threat model, WebSocket, push/TURN/SDK, acceptance matrix and WBS proposal documents. They are review updates only; no production implementation or E2EE acceptance is claimed.
+
+
+19. [Personal Direct Conversation foundation ADR proposal](CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md) — prerequisite domain decision; recommends a separate personal-conversation aggregate with explicit MLS mapping, pending owner/backend/MLS approval.

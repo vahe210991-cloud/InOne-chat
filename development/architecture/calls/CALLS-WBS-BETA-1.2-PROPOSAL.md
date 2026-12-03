@@ -170,3 +170,8 @@ The source audit adds a hard prerequisite ahead of Call Control implementation:
 5. Implement dedicated WS and VoIP wake-up paths; existing `/sync`, `sendToDevice` and FCM message push are not substitutes.
 
 **WBS status:** these are planning prerequisites only. No global Beta 1.0 WBS v1.1 percentage or approved scope is changed by this addendum.
+
+
+## Direct Conversation prerequisite — owner decision required
+
+Add a prerequisite gate before Calls Call Control implementation: approve a canonical personal DirectConversation domain and its MLS mapping. The proposed ADR is `CALLS-DIRECT-CONVERSATION-FOUNDATION-ADR-PROPOSAL.md`. The recommendation is a distinct personal-conversation aggregate with explicit mapping to the current MLS room storage, subject to backend/MLS review. No direct-chat implementation is included or approved by this Calls WBS proposal; owner decision and scope accounting are required first.
