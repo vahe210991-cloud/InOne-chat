@@ -192,7 +192,12 @@ export function createContactCardHttpApi({
 
       if (isPublicResolve) {
         const token = isRecord(input.body) ? input.body.token : null;
-        const trustedClientKey = await getTrustedClientKey(input.requestMeta ?? {});
+        let trustedClientKey;
+        try {
+          trustedClientKey = await getTrustedClientKey(input.requestMeta ?? {});
+        } catch {
+          throw new ContactCardServiceError(503, 'RESOLVE_RATE_LIMIT_UNAVAILABLE');
+        }
         const resolved = await shareService.resolveShare({ token, trustedClientKey });
         return response(200, resolved);
       }

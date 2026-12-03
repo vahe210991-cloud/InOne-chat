@@ -141,3 +141,17 @@ test('unrelated paths are left for the canonical engine router', async () => {
   const { api } = setup();
   assert.deepEqual(await api({ method: 'GET', url: '/profile/me' }), { handled: false });
 });
+
+test('fails closed when trusted client identity cannot be derived', async () => {
+  const { api } = setup({
+    getTrustedClientKey: async () => { throw new Error('untrusted proxy metadata'); },
+  });
+  const result = await api({
+    method: 'POST',
+    url: '/contact-cards/resolve',
+    body: { token: 'A'.repeat(43) },
+  });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error, 'RESOLVE_RATE_LIMIT_UNAVAILABLE');
+  assert.equal(result.headers['cache-control'], 'no-store');
+});
