@@ -7670,7 +7670,10 @@ mod organization_client_isolation_tests {
             .expect("system clock")
             .as_nanos();
         std::env::temp_dir()
-            .join(format!("inone-org-isolation-{}-{nonce}-{label}", std::process::id()))
+            .join(format!(
+                "inone-org-isolation-{}-{nonce}-{label}",
+                std::process::id()
+            ))
             .to_string_lossy()
             .into_owned()
     }
@@ -7763,7 +7766,10 @@ mod organization_client_isolation_tests {
         let key_b = keys
             .organization_database_key(&storage_b, true)
             .expect("read organization B key");
-        assert_ne!(key_a, key_b, "organization SQLCipher keys must be independent");
+        assert_ne!(
+            key_a, key_b,
+            "organization SQLCipher keys must be independent"
+        );
         assert!(
             open_db(&path_a, &key_b).is_err(),
             "organization B key must not open organization A database"
