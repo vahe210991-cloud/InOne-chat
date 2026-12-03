@@ -8124,7 +8124,8 @@ mod organization_client_isolation_tests {
         drop(personal);
         remove_database_artifacts(&personal_path);
         remove_database_artifacts(&organization_path);
-    
+    }
+
     #[test]
     fn purge_fails_closed_when_processed_event_ownership_is_unresolved() {
         let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
@@ -8168,5 +8169,4 @@ mod organization_client_isolation_tests {
         drop(client);
         remove_database_artifacts(&database_path);
     }
-}
 }
