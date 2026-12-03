@@ -129,7 +129,6 @@ fn legacy_room_purge_fails_closed_when_global_key_package_ownership_is_ambiguous
     assert_eq!(client.local_room_ids(), vec![ROOM.to_string()]);
 }
 
-
 #[test]
 fn purging_one_legacy_room_preserves_another_room_across_restart() {
     const ROOM_A: &str = "!organization-purge-a:inone.test";
@@ -147,7 +146,9 @@ fn purging_one_legacy_room_preserves_another_room_across_restart() {
 
     client.create_room(ROOM_A).unwrap();
     client.create_room(ROOM_B).unwrap();
-    client.enqueue_text(ROOM_A, "room A must be erased").unwrap();
+    client
+        .enqueue_text(ROOM_A, "room A must be erased")
+        .unwrap();
     client.enqueue_text(ROOM_B, "room B must survive").unwrap();
     assert!(client.has_local_room_state(ROOM_A).unwrap());
     assert!(client.has_local_room_state(ROOM_B).unwrap());
