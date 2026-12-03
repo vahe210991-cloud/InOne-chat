@@ -23,7 +23,7 @@ test('share token validator rejects malformed and short values without echoing t
     if (typeof value === 'string') {
       assert.throws(() => hashShareToken(value), (error) => {
         assert.equal(error.message, 'invalid share token');
-        assert.equal(error.message.includes(value), false);
+        if (value.length > 0) assert.equal(error.message.includes(value), false);
         return true;
       });
     }
