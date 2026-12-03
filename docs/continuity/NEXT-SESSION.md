@@ -774,3 +774,16 @@ Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production sou
 8. Only after explicit owner authorization, implement in a separate feature branch; keep feature disabled until route isolation, MLS and migration gates pass.
 
 Guardrails: PR #212 stays Draft/unmerged; PR #211 untouched; no production changes, migration, tests/builds/device checks, FCM behavior changes, WBS v1.1/global readiness changes, or E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after DirectConversation consumer audit stage 3
+
+1. Continue DC-07 by tracing every remaining route regex and all maintenance/cleanup scripts, backup/restore paths, analytics, Rust diagnostics, support exports and push notification routing. Distinguish canonical Engine B from archived Engine A/POC copies.
+2. Turn the stage-3 route-family matrix into an exact endpoint-by-endpoint list from canonical `server.js`, including all methods and response shapes; record each resolver and required group-only guard.
+3. Complete DC-05/DC-06 owner decision pack: first-contact pending semantics, block/unblock and call eligibility; DirectConversation close/archive/restore; account deletion grace/finalization; survivor history policy; retention and cryptographic-erasure claims.
+4. Specify the native-only local mapping API and encrypted local DirectConversation metadata so Flutter cannot turn `localMlsRoomIds()` into visible chat IDs. Define cold-start, offline, missing-mapping and stale-mapping behavior.
+5. Design durable account/conversation deletion with transactional outbox/deletion ledger, object-store retry, backup expiry and no false completion. Do not reuse the organization document cleanup flow as a model without fixing its metadata/object ordering.
+6. Define device-revoke lock order and race handling against KeyPackage claim, Commit, Welcome ACK and message send; schedule `mls_device_removals` atomically or through an outbox.
+7. Only after DC-04..DC-08 review and explicit owner authorization, implement on a separate feature branch. Keep DirectConversation disabled until route isolation, migration rehearsal and security review pass.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production code/schema/migration/dependency/workflow/secret/infrastructure changes, no tests/builds/device checks, no FCM message behavior changes, no WBS v1.1/global readiness changes, and no E2EE claim without independent review.
