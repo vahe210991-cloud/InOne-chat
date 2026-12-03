@@ -69,6 +69,16 @@ test('issues a 256-bit token once and persists only its digest', async () => {
   assert.equal(JSON.stringify(records[0]).includes(result.token), false);
 });
 
+test('share without an idempotency key stores neither idempotency digest nor fingerprint', async () => {
+  const { service, records } = setup();
+  await service.issueShare({
+    actorUserId: actor,
+    request: { context: 'personal', channel: 'qr' },
+  });
+  assert.equal(records[0].idempotencyKeyHash, null);
+  assert.equal(records[0].requestFingerprint, null);
+});
+
 test('idempotency replay never reissues the raw token', async () => {
   const { service } = setup();
   const request = { context: 'personal', channel: 'qr' };
