@@ -153,3 +153,15 @@ Flutter currently has `flutter_secure_storage` and `cryptography`, but no review
 First-contact trust remains P0: the server's public-key directory is not independently transparent today. A malicious initial registry can substitute a public key unless transparency or a user-verifiable safety-number/out-of-band mechanism is specified and independently reviewed. Key-change warning alone is insufficient for first contact.
 
 No key algorithm, signature encoding, ECDH suite, FrameCryptor policy or E2EE claim is finalized by this source mapping.
+
+## DirectConversation owner decision integration — 2026-12-03
+
+The owner approved Option C. Call Identity enrollment remains device-scoped, but call authorization is now bound to the canonical DirectConversation aggregate:
+- Call creation and peer resolution use `conversation_id`.
+- Call Identity public keys never identify or authorize a conversation by themselves.
+- The server verifies the authenticated device belongs to one of the two immutable conversation participants and is active/not revoked.
+- Peer account and target devices are derived server-side from the DirectConversation aggregate and current device registry.
+- The internal MLS backing `mls_room_id` is not a Call Identity key, call authorization token or public conversation identifier.
+- Contact acceptance, block policy and call eligibility while first-contact state is pending remain explicit pending decisions.
+
+See `CALLS-DIRECT-CONVERSATION-API-SPEC.md` and `CALLS-DIRECT-CONVERSATION-MLS-LIFECYCLE.md`. No key format or cryptographic trust claim is approved by this integration note.
