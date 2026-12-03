@@ -39,7 +39,7 @@ Also pending:
 
 ## 3. Security boundaries
 
-- The private GroupID is permitted only in server storage/trusted service memory, the TLS-protected response consumed by Rust, short-lived Rust memory and protected native storage.
+- The private backing `rooms.room_id` string is permitted only in server storage/trusted service memory, the TLS-protected response consumed by Rust, short-lived Rust memory and protected native storage.
 - It is prohibited from Dart, Flutter HTTP models/interceptors, FRB, notifications, app logs, diagnostics, crash/analytics payloads and support exports.
 - TLS and nonce controls protect transport/replay but do not prevent a fully compromised device or instrumented process from inspecting native memory.
 - This is a design proposal, not proof of E2EE or completed security acceptance.
