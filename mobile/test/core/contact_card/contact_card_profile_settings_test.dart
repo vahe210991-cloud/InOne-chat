@@ -93,7 +93,6 @@ void main() {
       throwsA(isA<ContactCardSettingsFailure>().having((e)=>e.statusCode,'statusCode',403)),
     );
   });
-}
 
   test('organization settings PATCH sends publish flag and opaque route selector', () async {
     final transport = _Transport();
@@ -121,3 +120,4 @@ void main() {
     expect(transport.calls.single.path,'/contact-cards/organizations/org-opaque/methods/method-1');
     expect(transport.calls.single.method,'PUT');
   });
+}
