@@ -11,7 +11,7 @@
 - Claude package `inone_contact_card 0.2.0` and OpenAPI `1.1.0` are an integration candidate, not production-ready. QR/NFC/BLE/deep links/Wallet are not implemented in the supplied package.
 - Flutter app is in `mobile/`; reuse `mobile/lib/core/network/api_client.dart`, `InOneTheme/InOneColors`, and the existing profile screen. Do not create a second HTTP/session stack.
 - OpenAPI 1.1 and the earlier backend foundation differ in share request DTO, card projection, idempotency replay response, add-contact route and business/organization context.
-- Inspection of `inone-engine-poc-0.6.0/src/server.js` identifies it as an explicitly temporary in-memory protocol test server, not a production contacts backend. Code search did not establish a production contacts controller/service or a verified `PUT /contacts/{subjectType}/{subjectId}` route. Do not infer that a route exists from search absence; locate the authoritative backend service before wiring.
+- Canonical backend is `inone-development-archive-0.6.0/engine/` per `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md` (package `inone-backend`; directory name is historical, not inactive). `inone-engine-poc-0.6.0/` is not the canonical Node backend. The canonical schema/routes/search review found no contacts/contact-cards/share persistence or domain service. Do not mount routes into the POC or invent an existing contacts route. Smallest safe boundary: add a dedicated Contact Card service + migration inside the canonical backend, reusing its account/profile and organization membership ownership checks.
 - The API client supports unauthenticated requests, but only public share resolution may use that capability.
 - Package import and app integration are still blocked. Tests/builds/migrations/Actions have not been run for this feature.
 
@@ -59,3 +59,11 @@ Continue the implementation on GitHub only.
 - Include only results, blockers, changed files, commit SHA and next action.
 - Do not write internal reasoning, chain-of-thought, speculative narration or long explanations.
 - Do not send progress filler. Report only verified facts.
+
+
+## Source-of-truth correction (2026-12-03)
+
+- Canonical backend: `inone-development-archive-0.6.0/engine/`, package `inone-backend`; see `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md`.
+- Canonical backend currently has no verified contacts/contact-card store, routes or domain service. Use a dedicated service and migration there, not a parallel identity/org store.
+- Exact original OpenAPI YAML and Claude package source are not tracked in this branch. Do not guess schemas or import a partial package. Make the source archive/YAML available before implementation.
+- Corrected findings are recorded in `development/reports/2026-12-03-contact-card-claude-package-integration-intake.md`.
