@@ -2082,6 +2082,9 @@ mod tests {
                 "{}".to_string(),
             )
             .unwrap();
+        assert!(store
+            .organization_migration_requires_recovery("org-migrate".to_string())
+            .unwrap());
         store
             .advance_organization_migration(
                 migration.clone(),
@@ -2125,6 +2128,9 @@ mod tests {
             store.pending_organization_migrations_json().unwrap(),
             "[]"
         );
+        assert!(!store
+            .organization_migration_requires_recovery("org-migrate".to_string())
+            .unwrap());
 
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
@@ -2182,6 +2188,35 @@ mod tests {
             0
         );
 
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_migration_remains_blocked_from_ordinary_provisioning() {
+        let (root, _identity, store) = test_store();
+        let destination = store
+            .reserve_organization_storage("org-migrate-failed".to_string())
+            .unwrap();
+        let migration = store
+            .begin_organization_migration(
+                "org-migrate-failed".to_string(),
+                "legacy-account-device".to_string(),
+                destination,
+                "{}".to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration,
+                "planned".to_string(),
+                "failed".to_string(),
+                r#"{"reason":"injected_failure"}"#.to_string(),
+            )
+            .unwrap();
+        assert!(store
+            .organization_migration_requires_recovery("org-migrate-failed".to_string())
+            .unwrap());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
