@@ -141,7 +141,7 @@ Within one read-consistent transaction:
 6. Verify the backing row is `direct_internal`, has `org_id IS NULL`, matches the aggregate's unique mapping and is not exposed by generic room APIs.
 7. Verify exactly the expected two account memberships and no third account membership.
 8. Read the current immutable backing room ID, binding version, lifecycle state and safe epoch metadata.
-9. Construct the response using the request nonce. Do not persist or log the private GroupID in request/response audit records.
+9. Construct the response using the request nonce. Do not persist or log the private backing room ID in request/response audit records.
 10. Commit/close the read transaction before any network response write.
 
 No network call, push, email or other external operation occurs while the database transaction is open.
