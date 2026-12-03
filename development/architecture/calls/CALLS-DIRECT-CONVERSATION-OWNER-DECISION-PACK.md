@@ -161,3 +161,23 @@ This decision pack does not authorize:
 - changes to WBS v1.1 or global Beta 1.0 readiness.
 
 **Requested outcome:** owner and backend/MLS reviewers select Option B or C and close DC-01 through DC-06. Only then should the implementation-level ADR and exact SQL/API contracts be prepared.
+
+## 9. Owner decision update — 2026-12-03
+
+The owner has approved **Option C**: first-class personal DirectConversation aggregate with a private explicit MLS backing mapping. This supersedes the request for a new B/C selection in Section 7.
+
+| ID | Decision | Current state |
+|---|---|---|
+| DC-01 | First-class personal DirectConversation domain | **APPROVED** |
+| DC-02 | Select Option C over Option B | **APPROVED** |
+| DC-03 | Private MLS backing strategy | **APPROVED IN PRINCIPLE**; exact schema/resolver/client details pending technical review |
+| DC-04 | MLS bootstrap, Welcome, recovery and membership lifecycle | PENDING |
+| DC-05 | Block/first-contact policy and call eligibility before contact acceptance | PENDING |
+| DC-06 | Archive, close, restore, account deletion and device-revocation semantics | PENDING |
+| DC-07 | Complete route-by-route room-ID consumer inventory and guard matrix | PENDING |
+| DC-08 | Migration rehearsal, feature flag, rollout and rollback approval | PENDING |
+| DC-09 | Independent security review | PENDING |
+
+The detailed implementation target is now documented in `CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md` and its PostgreSQL, REST, MLS lifecycle, migration and room-ID consumer inventory companion specifications.
+
+This owner decision authorizes detailed architecture design. It does **not** by itself authorize production code, schema migration, deployment or merge.
