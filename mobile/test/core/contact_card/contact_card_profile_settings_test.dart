@@ -95,7 +95,20 @@ void main() {
   });
 
   test('organization settings PATCH sends publish flag and opaque route selector', () async {
-    final transport = _Transport();
+    final transport = _Transport()
+      ..respond = (_) => const ContactCardResponse(
+        statusCode:200,
+        headers:{'cache-control':'no-store'},
+        json:{
+          'publicId':'AAAAAAAAAAAAAAAAAAAAAA',
+          'subjectRef':'subject-ref',
+          'headline':'Team',
+          'description':null,
+          'isPublished':false,
+          'publishedAt':null,
+          'updatedAt':'2026-12-03T10:00:00Z',
+        },
+      );
     final repository = AppContactCardProfileSettingsRepository(transport);
     await repository.updateOrganizationSettings('org-opaque', {'headline':'Team','publish':false});
     expect(transport.calls.single.path,'/contact-cards/organizations/org-opaque/settings');
