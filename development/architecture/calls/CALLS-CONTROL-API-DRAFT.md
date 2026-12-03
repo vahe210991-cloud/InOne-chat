@@ -207,3 +207,20 @@ Other verified source constraints:
 - Device revocation currently clears device keys, MLS packages/welcomes, inbox and push registrations/deliveries; it has no Call Identity, call-ticket, invitation, socket or media cleanup. Calls must extend the revoke transaction and durable revocation fan-out.
 
 **Gate:** SRC-CALL-01/02 are P0. Keep all REST/SQL contracts provisional until the personal direct-chat source trace or owner-approved domain decision is complete. See `CALLS-ENGINE-B-FLUTTER-SOURCE-RECONCILIATION.md`.
+
+## Owner-approved DirectConversation integration — 2026-12-03
+
+The owner approved Option C. The earlier conceptual `POST /calls { room_id }` request above is superseded and must not be implemented.
+
+**Final Calls domain identifier:** `conversation_id` from the first-class DirectConversation aggregate. Calls must never accept a generic `room_id`, internal `mls_room_id`, group ID, peer account ID or peer device ID from the client.
+
+The Call Control resolver must:
+1. authorize the authenticated caller account/device against the DirectConversation aggregate;
+2. verify active lifecycle and approved contact/block policy;
+3. resolve the immutable peer account server-side;
+4. verify the caller and peer device eligibility;
+5. return no internal MLS room handle to the Calls service unless a separately documented cryptographic handshake explicitly requires a non-authoritative opaque binding.
+
+Use `POST /calls { conversation_id, media_type }` as the revised proposal. Exact field casing and endpoint versioning are to be aligned with the DirectConversation API spec before OpenAPI freeze.
+
+See `CALLS-DIRECT-CONVERSATION-API-SPEC.md` and `CALLS-DIRECT-CONVERSATION-IMPLEMENTATION-ADR.md`. No Calls production endpoint is implemented.
