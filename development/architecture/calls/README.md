@@ -105,3 +105,8 @@ The original B/C selection gates are superseded: DC-01 and DC-02 are APPROVED; D
 ## 2026-12-03 — DirectConversation legacy route inventory stage 4
 
 30. [Legacy route inventory — stage 4](../../reports/2026-12-03-calls-direct-conversation-route-inventory-stage4.md) — enumerates exact generic Engine B room, MLS and file/object route handlers with required `direct_internal` rejection and native-only MLS transport constraints. DC-07 remains open; source-only inventory, no tests.
+
+
+## 2026-12-03 — DirectConversation operational audit stage 5
+
+31. [Operational, backup and native-boundary audit — stage 5](../../reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage5.md) — confirms raw MLS room IDs cross the Rust↔Dart FFI boundary, generic push routes expose `roomId`, backups are not encrypted by default and DB/files snapshots are non-atomic. DC-07 remains open; no implementation or tests.
