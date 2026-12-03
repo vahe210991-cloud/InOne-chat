@@ -1,46 +1,40 @@
-# Contact Card data-projection blockers
+# Contact Card publication model and remaining authorization boundaries
 
 Updated: 2026-12-03
+Owner approval: received
 
-## Verified canonical data model
+## Approved model
 
-Source: inone-development-archive-0.6.0/engine/src/schema.sql and store.js. The canonical backend is confirmed by docs/continuity/BACKEND-SOURCE-OF-TRUTH.md.
+1. Public InOne ID is separate. Each user card has a 128-bit random public ID encoded as 22 base64url characters. It is not derived from account IDs, phone numbers, email, device IDs or session/MLS identifiers.
+2. Routing subject reference is separate again. A UUIDv4 subject_ref is used only to route card lookups. It is not the public InOne ID and is never substituted for the visible InOne ID.
+3. Personal card fields are opt-in independently. Display name, InOne ID, headline, organization name and description each have a separate publication flag. Every flag defaults false.
+4. Contact methods are individually controlled. Phone, email, website, Telegram and address values are managed as card methods. Every method has is_published=false by default. Existing verified email and phone values are not copied into a card and are never exposed automatically.
+5. Organization cards require explicit publication. Organization card and each contact method default private. Publishing records the actor and timestamp. Public projection requires both is_published=true and organizations.status='approved'.
+6. A missing setting is private. A share token alone does not override field-level publication choices.
 
-| Source | Existing fields | Contact Card consequence |
-|---|---|---|
-| profiles | user_id, email, email_verified, nickname, created_at, locale | The schema comment explicitly says email is not shown to others. Do not project email. There is no updated_at, avatar, headline, description or public-contact preference. |
-| phones | phone, verified, code_hash, code_attempts, code_expires_at, sends | This is a phone-verification/identity table. There is no field-level publication consent. Do not project phone numbers. |
-| organizations | org_id, name, status, created_by, created_at | There is no organization-card content or publish flag. Only approved status is available. |
-| org_members | org_id, user_id, role, joined_at | Current membership can be checked, but this does not imply that an organization has published a card. |
-| contacts | no table found | No canonical contacts store was found in the schema. |
-| profile timestamps | created_at only | The Contact Card DTO requires updatedAt. Do not relabel createdAt as updatedAt. |
+## Implemented schema and services
 
-The existing profile store returns email, emailVerified, nickname, createdAt and locale. The email must remain private. Internal user IDs, device IDs and session/MLS identifiers must never be exposed as InOne IDs.
+- Migration 0037 adds contact_card_user_profiles, contact_card_user_methods, contact_card_organization_profiles and contact_card_organization_methods.
+- Migration 0038 adds unique opaque subject_ref values independent of visible public InOne IDs.
+- profile-store.js uses fixed field allowlists and parameterized SQL. Public user projection does not query profile email or the phone-verification table.
+- profile-service.js generates opaque public IDs, scopes personal edits to the authenticated actor, and requires an injected organization-manager authorization callback. Publishing additionally requires canonical organization status approved.
+- Public card projection maps internal account/organization IDs to opaque subject references. Internal IDs are not returned in public DTOs.
+- Owner settings and contact-method routes are present in the isolated HTTP adapter and OpenAPI contract. They are not production-active until the canonical router registers the adapter and injects real authorization callbacks.
 
-## Owner decisions still required by the supplied package specification
+## Remaining integration boundaries
 
-The upstream integration status identifies D1-D4 as open:
+- The canonical engine still has no contacts table/service. Do not create a second contacts system. The /contacts adapter callback remains unbound.
+- Organization owner/admin authorization must be wired to canonical organization membership, not caller-supplied organizationId or role claims.
+- Share issuance must use canonical organization status and membership authorization as well.
+- Existing profile email and verified phone remain private.
+- updated_at is the Contact Card profile data's own timestamp; created_at is not reused as an update timestamp.
 
-- D1: authoritative source and public representation of the InOne ID.
-- D2: which contact fields the owner may publish/share, and how permission is represented.
-- D3: source and editing ownership for business-card data (headline, organization name, description and methods).
-- D4: organization-card publication authority/flag and who may manage it.
+## Validation
 
-These decisions are not inferred from verified email, verified phone, nickname, organization membership or the presence of a share token.
+Latest exact-SHA GitHub Actions run: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47069798920
 
-## Existing privacy boundary
-
-The current project continuity decision is to preserve the existing privacy model: no public-by-default profiles, no new visibility preferences, and no expanded access without explicit owner approval. A missing policy means deny, not publish.
-
-## Safe implementation boundary
-
-- Keep the Contact Card service and share-token storage independent of profile/contact projection.
-- Keep the HTTP adapter's buildMyCard, buildSubjectCard and addToContacts callbacks unbound until canonical policy and services are identified.
-- Organization context must validate the canonical organization status and current membership/approved state. organizationId supplied by a client is a selector, not proof of authorization.
-- Do not create a parallel contacts store merely to satisfy PUT /contacts. Reuse an owner-approved canonical contact service if one is added.
-- Do not expose email or verified phone on a card without an explicit field-level owner decision and a corresponding backend allowlist.
-- Do not invent an updatedAt value from createdAt.
-
-## Activation status
-
-The isolated HTTP adapter is a tested routing seam, not an active production API. The production router, card projectors, contact-add service and feature gate are still unbound. Until D1-D4 and the canonical route integration are resolved, the feature must remain disabled.
+- 56 backend Contact Card tests passed.
+- 6 migration registry/integrity tests passed.
+- 3 PostgreSQL migration acceptance tests passed.
+- Flutter analyze and 21 app tests passed.
+- Standalone package analyze and 7 tests passed.

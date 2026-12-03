@@ -16,25 +16,25 @@ Updated: 2026-12-03
 - Added active-share listing with opaque cursor pagination to the PostgreSQL store and share service. Organization-scoped listing requires canonical context authorization.
 - Backend share tokens are 256-bit random base64url values; only SHA-256 digests are persisted. The raw token is returned once.
 - Added the PostgreSQL share table, migration registration, store adapter and dependency-injected share service.
-- Added package, mobile transport/widget, backend HTTP/contract and migration tests.
+- Added authenticated owner settings and contact-method HTTP routes to the isolated adapter, with matching OpenAPI schemas and no-store responses. Personal and organization methods are private by default; organization publication is explicit.
 
 ## Verified acceptance run
 
-Commit: e5b5642c699c81c5d249097a8b36523e77cdf456
+Latest verified commit: d12c5b42cf2993a710689d306b06dee94d14c391
 
-- Backend Contact Card tests: 37 passed, 0 failed.
-- Migration registry/integrity tests: 4 passed, 0 failed.
+- Backend Contact Card tests: 56 passed, 0 failed.
+- Migration registry/integrity tests: 6 passed, 0 failed.
 - PostgreSQL new and legacy migration tests: 3 passed, 0 failed.
 - Mobile app analyze: no issues.
 - Mobile API, transport, theme and My Contact Card screen tests: 21 passed.
 - Standalone package analyze: no issues.
 - Standalone package tests: 7 passed.
 
-GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47063310284
+GitHub Actions: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/47069798920
 
-## Data projection blockers
+## Approved data model
 
-See DATA-PROJECTION-BLOCKERS.md. Existing profiles expose nickname, private email, locale and created_at; phone verification has no publication consent; no contacts table or organization publish flag exists. The project privacy decision forbids new public-by-default or visibility semantics without owner approval. D1-D4 from the supplied package specification remain open. Do not bind card projectors or contact creation until those decisions are made.
+The project owner approved the Contact Card publication model on 2026-12-03. See DATA-PROJECTION-BLOCKERS.md for the resolved rules and remaining integration boundaries. D1-D4 are no longer product-decision blockers; implementation is in migrations 0037-0038 and the profile store/service.
 
 ## Owner-approved publication model
 
@@ -50,16 +50,15 @@ The profile store now implements owner-scoped personal settings, contact-method 
 
 ## Still pending before feature activation
 
-1. HTTP route registration and production wiring. The canonical engine server.js is currently changed by PR #210 and remains protected from edits in this branch.
-2. Owner decisions D1-D4 and canonical own-card/subject-card projection. Existing schema does not define public contact fields, business-card data, organization publish state or updatedAt.
-3. A canonical contacts store/service does not currently exist in the canonical engine. Do not invent a parallel store; add/wire contact creation only after the owner approves the model and a canonical service exists. Adding a contact must not grant permission to message.
-4. Contact Card feature-flag/module-availability gate, default-off until backend acceptance.
-5. Profile navigation. The preview screen exists but is not yet linked from the profile UI.
-6. Canonical deep-link host and app/universal-link registration.
-7. QR generation/scanning, NFC, Bluetooth, OS address-book integration and system share sheet.
-8. Apple Wallet and Google Wallet passes. The archive does not provide issuer credentials or a Wallet API contract.
-
-The HTTP adapter is tested independently, but none of its endpoints is active in production until the canonical engine router registers it and supplies the real projectors, contact service and feature gate. The package's exchange selector is presentation only; it does not claim QR, NFC, Bluetooth or Wallet exchanges are operational.
+1. Register the isolated Contact Card adapter in the canonical engine HTTP router. The canonical server.js remains protected because it is currently changed by PR #210.
+2. Inject canonical authorization callbacks. Organization settings must use the real approved organization plus owner/admin membership store; share issuance must use the same canonical policy. The profile service fails closed unless this callback authorizes the actor.
+3. The canonical contacts service/table is still absent from the engine schema. Do not create a parallel contacts store. Add-to-contacts remains unbound and must not grant message permission.
+4. Wire owner settings endpoints to the mobile app and add the privacy/settings UI. The preview screen exists but is not yet linked from the profile screen.
+5. Configure the canonical deep-link host and app/universal-link registration.
+6. Implement QR generation/scanning, NFC, Bluetooth, OS address-book integration and system share sheet.
+7. Apple Wallet and Google Wallet passes need issuer/platform integration.
+8. The supplied package is not fully restored: 25 of 39 upstream files are tracked; the supplier-reported 109-test suite is not imported or claimed as passed.
+9. Localization snippets are preserved but not merged into app ARB files until localization generation ownership is confirmed. The supplied archive has no LICENSE; keep it project-internal until distribution rights are confirmed.
 
 ## Localization and licensing
 
