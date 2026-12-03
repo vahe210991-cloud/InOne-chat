@@ -285,7 +285,19 @@ jobs:
               result=$?
             fi
             echo "$name cargo-audit exit: $result"
-            if [ "$result" -ne 0 ]; then status=1; fi
+            if [ "$result" -ne 0 ]; then
+              if [[ "$lockfile" == "development/openmls-legacy-fixture/Cargo.lock" ]]; then
+                echo "::warning::Evaluating the isolated OpenMLS 0.8.1 compatibility generator against its exact, reviewed RustSec exception set."
+                if python3 .github/scripts/check-legacy-openmls-rustsec.py "$output"; then
+                  echo "Accepted only the exact reviewed findings for the isolated legacy fixture generator."
+                else
+                  echo "::error::The legacy fixture generator has an unreviewed or changed RustSec finding."
+                  status=1
+                fi
+              else
+                status=1
+              fi
+            fi
           }
           required_lockfiles=(
             mobile/rust/Cargo.lock
