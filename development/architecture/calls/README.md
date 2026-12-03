@@ -95,3 +95,8 @@ The original B/C selection gates are superseded: DC-01 and DC-02 are APPROVED; D
 ## 2026-12-03 — DirectConversation consumer audit stage 2
 
 28. [Repository consumer audit — stage 2](../../reports/2026-12-03-calls-direct-conversation-consumer-audit-stage2.md) — canonical Rust MLS lifecycle review, DirectConversation ID leakage paths in rooms list/sync/FCM, file/claim isolation and atomic revoke scheduling. DC-04 partially verified; DC-07 remains open.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 3
+
+29. [Repository consumer audit — stage 3](../../reports/2026-12-03-calls-direct-conversation-consumer-audit-stage3.md) — confirms the Flutter offline-restoration backing-ID leak, documents current Engine B cleanup/retention and account-deletion gaps, and adds the consolidated negative route/test matrix. DC-06/DC-07 remain open; no implementation or tests.
