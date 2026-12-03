@@ -85,3 +85,8 @@ The owner approved Option C: first-class personal DirectConversation aggregate w
 26. [Room-ID consumer inventory](CALLS-DIRECT-CONVERSATION-ROOM-ID-CONSUMER-INVENTORY.md) — initial Engine B route/store inventory; DC-07 remains open pending full repository, Flutter, sync and push trace.
 
 The original B/C selection gates are superseded: DC-01 and DC-02 are APPROVED; DC-03 is approved in principle. Contact/block/call eligibility, closure/recovery semantics, full route inventory, migration rehearsal and independent security review remain pending.
+
+
+## 2026-12-03 — DirectConversation consumer audit stage 1
+
+27. [Repository consumer audit — stage 1](../../reports/2026-12-03-calls-direct-conversation-consumer-audit-stage1.md) — read-only trace of Flutter/Rust room-ID contracts, sync/inbox, push, files and revocation. DC-07 remains open; no implementation or tests.
