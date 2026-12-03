@@ -733,3 +733,16 @@ Guardrails: PR #211/#212 stay Draft/unmerged; WBS v1.1 and Beta 1.0 percentages 
 6. Only after those decisions, prepare implementation-level ADR and exact migration/API contracts. Calls REST/WS, Call Identity, push, TURN and WebRTC remain separately gated.
 
 Guardrails: no production changes, no test/build dispatch, no WBS v1.1 or global percentage changes, no changes to existing FCM message push, and no merge without explicit owner approval.
+
+## Calls Beta 1.0 — next work after Option C owner approval
+
+1. Re-fetch main, PR #211/#212 and current branch head.
+2. Review the six DirectConversation design docs in `development/architecture/calls/`; exact SQL in PostgreSQL spec is proposed only.
+3. Complete DC-07: repository-wide room-ID consumer search, Flutter navigation/repository parsing, sync/inbox, push recipient resolution, files and admin/cleanup scripts. Update the route inventory with exact source paths and negative test IDs.
+4. Verify canonical Rust MLS client initial group bootstrap, KeyPackage claims, Welcome, epoch-1 Commit, same-account additional-device onboarding, and device-revocation removal. Do not mark MLS protocol accepted from server-side design alone.
+5. Resolve DC-05 contact/block/first-contact and whether Calls are allowed before contact acceptance; preserve approved first-message delivery.
+6. Resolve DC-06 closed/archive/restore/account deletion and retention semantics.
+7. Only after DC-04..DC-08 review, freeze executable migration 0036, mirror schema.sql, update migration runner markers and add PostgreSQL integration tests.
+8. Implement in a separate feature branch only after owner authorization for production implementation. Keep feature disabled until route isolation and MLS gates pass.
+
+Guardrails: PR #212 remains Draft/unmerged; WBS v1.1 and global readiness unchanged; no direct_internal room creation in production; no tests/builds/device checks until the design is sufficiently complete; no changes to existing FCM message push; no E2EE claim without independent review.
