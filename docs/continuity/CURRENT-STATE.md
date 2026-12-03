@@ -851,3 +851,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Organization admin and cross-org cleanup are scoped by org_id, but explicit direct_internal exclusion remains required. HTTP request logs normalize paths and suppress bodies; full telemetry/Rust diagnostics audit remains open.
 - DC-06 and DC-07 remain OPEN/PENDING; stage 3 supplies a consolidated negative route matrix and adversarial test plan, not a completed exhaustive proof. DC-04 remains partially verified; DC-08/09 remain not done.
 - No product changes, migrations, tests/builds/device checks, WBS v1.1/global readiness changes or E2EE claim.
+
+
+## Calls Beta 1.0 — DirectConversation legacy route inventory stage 4 (2026-12-03)
+
+- Report: `development/reports/2026-12-03-calls-direct-conversation-route-inventory-stage4.md`.
+- Enumerated exact generic Engine B route declarations and methods for room, MLS and file/object APIs. Each must reject `direct_internal` before authorization side effects, storage access, push enqueue or serialization.
+- MLS `/mls/welcomes` and `/mls/removals` currently carry room IDs; for direct groups they must remain inside native MLS transport and must not be surfaced to Dart/Flutter.
+- DC-07 remains OPEN: scripts, backup/restore, full telemetry and alternate source trees remain to be reviewed. No tests or product changes.
