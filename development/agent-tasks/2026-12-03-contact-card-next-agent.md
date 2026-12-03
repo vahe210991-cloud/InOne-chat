@@ -67,3 +67,19 @@ Continue the implementation on GitHub only.
 - Canonical backend currently has no verified contacts/contact-card store, routes or domain service. Use a dedicated service and migration there, not a parallel identity/org store.
 - Exact original OpenAPI YAML and Claude package source are not tracked in this branch. Do not guess schemas or import a partial package. Make the source archive/YAML available before implementation.
 - Corrected findings are recorded in `development/reports/2026-12-03-contact-card-claude-package-integration-intake.md`.
+
+
+## Owner archive follow-up — 2026-12-03
+
+The owner has now supplied `files(1).zip` in chat. It contains the 39-file package archive and OpenAPI 1.1 YAML. Source audit is recorded in the intake report, section 12.
+
+Before implementation:
+1. OpenAPI defect: global BearerAuth currently applies to `POST /contact-cards/resolve`. Add operation-level `security: []` so public resolve is actually public.
+2. Preserve package provenance. The archive has no LICENSE file/license field; do not invent one. Confirm owner authorization for internal use/distribution before publishing.
+3. App ApiClient currently discards non-2xx JSON/headers and has no arbitrary header/query parameters. Extend the existing client with structured response support for idempotency and Retry-After; do not create a second HTTP stack.
+4. No app ARB/AppLocalizations/l10n.yaml exists. Do not pretend the EN/HY/RU snippets are merged; establish localization infrastructure or owner-approved strategy.
+5. No QR/NFC/BLE/deep-link/address-book dependencies or canonical link host/association configuration were verified. Keep those adapters disabled until explicit decisions and domain ownership are available.
+6. The uploaded archive is not yet in the GitHub branch. Do not claim package import. Preserve all 39 files and source provenance when importing it.
+7. Supplier-reported 109 Dart tests are historical, not current-repository verification. Run repository tests only after the implementation is complete.
+
+The current source audit and exact blockers are in `development/reports/2026-12-03-contact-card-claude-package-integration-intake.md` section 12.
