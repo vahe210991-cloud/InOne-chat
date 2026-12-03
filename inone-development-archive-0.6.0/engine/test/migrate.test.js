@@ -32,6 +32,42 @@ async function assertContactCardShareSchema(pool) {
     "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'contact_card_shares'",
   )).rows.map((row) => row.indexname);
   assert.ok(indexes.includes('contact_card_shares_owner_idempotency'));
+
+  const ownerId = `cc_owner_${randomBytes(6).toString('hex')}`;
+  await pool.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)', [ownerId, 'test-hash']);
+  const insert = `INSERT INTO contact_card_shares
+    (share_id, owner_user_id, subject_type, subject_id, context, channel,
+     token_hash, idempotency_key_hash, request_fingerprint, created_at, expires_at)
+    VALUES ($1, $2, 'user', $2, 'personal', 'qr', $3, $4, $5, 100, 200)`;
+  await pool.query(insert, [
+    `cc_share_${randomBytes(6).toString('hex')}`,
+    ownerId,
+    'a'.repeat(64),
+    'b'.repeat(64),
+    'c'.repeat(64),
+  ]);
+  await assert.rejects(
+    pool.query(insert, [
+      `cc_share_${randomBytes(6).toString('hex')}`,
+      ownerId,
+      'd'.repeat(64),
+      'b'.repeat(64),
+      'c'.repeat(64),
+    ]),
+    (error) => error.code === '23505',
+    'one owner cannot reuse the same idempotency key hash',
+  );
+  await assert.rejects(
+    pool.query(
+      `INSERT INTO contact_card_shares
+        (share_id, owner_user_id, subject_type, subject_id, context, channel,
+         organization_id, token_hash, created_at, expires_at)
+        VALUES ($1, $2, 'user', $2, 'business', 'qr', NULL, $3, 100, 200)`,
+      [`cc_share_${randomBytes(6).toString('hex')}`, ownerId, 'e'.repeat(64)],
+    ),
+    (error) => error.code === '23514',
+    'business shares require an authorized organization context',
+  );
 }
 
 async function isolatedPool() {
