@@ -178,7 +178,8 @@ export function createContactCardHttpApi({
       }
 
       if (method === 'PATCH' && path === '/contact-cards/me/settings') {
-        if (!profileService || !isRecord(input.body)) badRequest();
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        if (!isRecord(input.body)) badRequest();
         const profile = await profileService.updateMyProfile({ actorUserId, patch: input.body });
         if (!profile) throw new ContactCardServiceError(409, 'CONTACT_CARD_NOT_CONFIGURED');
         return response(200, {
@@ -197,8 +198,10 @@ export function createContactCardHttpApi({
       }
 
       if (method === 'POST' && path === '/contact-cards/me/methods') {
-        if (!profileService || !isRecord(input.body)) badRequest();
-        const methodRecord = await profileService.upsertMyMethod({ actorUserId, method: input.body });
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        if (!isRecord(input.body)) badRequest();
+        const { type, label, value, isPublished, sortOrder } = input.body;
+        const methodRecord = await profileService.upsertMyMethod({ actorUserId, method: { type, label, value, isPublished, sortOrder } });
         return response(201, {
           id: methodRecord.methodId, type: methodRecord.type, value: methodRecord.value,
           ...(methodRecord.label ? { label: methodRecord.label } : {}),
@@ -261,11 +264,13 @@ export function createContactCardHttpApi({
 
       const orgMethodsCollection = path.match(/^\\/contact-cards\\/organizations\\/([^/]+)\\/methods$/);
       if (method === 'POST' && orgMethodsCollection) {
-        if (!profileService || !isRecord(input.body)) badRequest();
+        if (!profileService) throw new ContactCardServiceError(503, 'PROFILE_SERVICE_UNAVAILABLE');
+        if (!isRecord(input.body)) badRequest();
         const organizationId = decodeSegment(orgMethodsCollection[1]);
         if (!organizationId) throw new ContactCardServiceError(404, 'CONTACT_CARD_UNAVAILABLE');
+        const { type, label, value, isPublished, sortOrder } = input.body;
         const methodRecord = await profileService.upsertMyOrganizationMethod({
-          actorUserId, organizationId, method: input.body,
+          actorUserId, organizationId, method: { type, label, value, isPublished, sortOrder },
         });
         return response(201, {
           id: methodRecord.methodId, type: methodRecord.type, value: methodRecord.value,

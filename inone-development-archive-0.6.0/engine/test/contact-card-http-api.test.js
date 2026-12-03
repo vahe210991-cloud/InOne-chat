@@ -203,3 +203,24 @@ test('organization method management never returns internal organization IDs', a
   assert.equal('organizationId' in result.body,false);
   assert.equal(calls.find(x=>x[0]==='upsertOrgMethod')[1].actorUserId,'org-admin');
 });
+
+test('profile settings fail closed when the canonical profile service is not wired', async () => {
+  const { api } = setup({ profileService: null });
+  const result = await api({ method:'GET', url:'/contact-cards/me/settings', session:{userId:'owner-1'} });
+  assert.equal(result.status,503);
+  assert.equal(result.body.error,'PROFILE_SERVICE_UNAVAILABLE');
+  assert.equal(result.headers['cache-control'],'no-store');
+});
+
+test('contact method creation ignores caller-supplied method IDs and owner IDs', async () => {
+  const { api, calls } = setup();
+  const result = await api({
+    method:'POST', url:'/contact-cards/me/methods', session:{userId:'owner-1'},
+    body:{methodId:'attacker-chosen',userId:'attacker',type:'email',value:'owner@example.test'},
+  });
+  assert.equal(result.status,201);
+  const call = calls.find(x=>x[0]==='upsertMethod')[1];
+  assert.equal(call.actorUserId,'owner-1');
+  assert.equal(call.method.methodId,undefined);
+  assert.equal(call.method.userId,undefined);
+});
