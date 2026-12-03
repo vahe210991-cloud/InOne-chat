@@ -7657,3 +7657,157 @@ mod account_session_coordinator_tests {
         assert_eq!(restored.1, "refresh-rotated");
     }
 }
+
+
+#[cfg(test)]
+mod organization_client_isolation_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn unique_path(label: &str) -> String {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!("inone-org-isolation-{}-{nonce}-{label}", std::process::id()))
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn remove_database_artifacts(path: &str) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{path}{suffix}"));
+        }
+    }
+
+    #[test]
+    fn organization_clients_use_independent_sqlcipher_stores_and_shared_device_authority() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-isolation-account-{}", std::process::id());
+        let device = "org-isolation-device";
+        let personal_path = unique_path("personal.sqlcipher");
+        let storage_a = format!("{:064x}", 0xa1u64);
+        let storage_b = format!("{:064x}", 0xb2u64);
+        let path_a = std::env::temp_dir()
+            .join(format!("org-{storage_a}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        let path_b = std::env::temp_dir()
+            .join(format!("org-{storage_b}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        for path in [&personal_path, &path_a, &path_b] {
+            remove_database_artifacts(path);
+        }
+
+        let personal = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            "initial-access",
+            "initial-refresh",
+            &personal_path,
+            Arc::clone(&keys),
+        )
+        .expect("create account-level session and protected device identity");
+
+        let grant_a = OrganizationStorageGrant {
+            org_id: "organization-a".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_a)
+        .expect("bind organization A to opaque catalog ID");
+        let grant_b = OrganizationStorageGrant {
+            org_id: "organization-b".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_b)
+        .expect("bind organization B to opaque catalog ID");
+
+        let mut organization_a = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant_a,
+            &path_a,
+            Arc::clone(&keys),
+        )
+        .expect("open organization A SQLCipher client");
+        let mut organization_b = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant_b,
+            &path_b,
+            Arc::clone(&keys),
+        )
+        .expect("open organization B SQLCipher client");
+
+        assert_eq!(
+            personal.signer.to_public_vec(),
+            organization_a.signer.to_public_vec(),
+            "organization A must reuse the account/device MLS signing identity"
+        );
+        assert_eq!(
+            organization_a.signer.to_public_vec(),
+            organization_b.signer.to_public_vec(),
+            "organization clients must not create divergent device identities"
+        );
+        assert!(
+            Arc::ptr_eq(&organization_a.tokens, &organization_b.tokens),
+            "organization clients must share one serialized account/device token coordinator"
+        );
+
+        let key_a = keys
+            .organization_database_key(&storage_a, true)
+            .expect("read organization A key");
+        let key_b = keys
+            .organization_database_key(&storage_b, true)
+            .expect("read organization B key");
+        assert_ne!(key_a, key_b, "organization SQLCipher keys must be independent");
+        assert!(
+            open_db(&path_a, &key_b).is_err(),
+            "organization B key must not open organization A database"
+        );
+        assert!(
+            open_db(&path_b, &key_a).is_err(),
+            "organization A key must not open organization B database"
+        );
+
+        organization_a
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+                ["!room-a:inone.test"],
+            )
+            .expect("write organization A room metadata");
+        organization_b
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+                ["!room-b:inone.test"],
+            )
+            .expect("write organization B room metadata");
+
+        let count_room = |client: &Client, room_id: &str| -> i64 {
+            client
+                .meta
+                .query_row(
+                    "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+                    [room_id],
+                    |row| row.get(0),
+                )
+                .expect("query organization room metadata")
+        };
+        assert_eq!(count_room(&organization_a, "!room-a:inone.test"), 1);
+        assert_eq!(count_room(&organization_a, "!room-b:inone.test"), 0);
+        assert_eq!(count_room(&organization_b, "!room-a:inone.test"), 0);
+        assert_eq!(count_room(&organization_b, "!room-b:inone.test"), 1);
+
+        drop(organization_a);
+        drop(organization_b);
+        drop(personal);
+        for path in [&personal_path, &path_a, &path_b] {
+            remove_database_artifacts(path);
+        }
+    }
+}
