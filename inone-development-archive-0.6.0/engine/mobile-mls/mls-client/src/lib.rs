@@ -2237,6 +2237,30 @@ impl Client {
         Ok(())
     }
 
+    /// Migrates one legacy OpenMLS group and its room-owned application state.
+    /// The caller retains the source until the journaled route cutover is verified.
+    #[rustfmt::skip]
+    pub fn migrate_legacy_room_to(
+        &self,
+        destination: &Client,
+        room_id: &str,
+    ) -> Result<String, String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("legacy room migration requires a valid room ID".to_string());
+        }
+        let receipt = legacy_migration::migrate_legacy_group(
+            &self.meta,
+            &destination.meta,
+            room_id.as_bytes(),
+        )?;
+        self.migrate_room_client_state_to(destination, room_id)?;
+        serde_json::to_string(&serde_json::json!({
+            "groupId": hex(&receipt.group_id),
+            "epoch": receipt.epoch,
+            "memberCount": receipt.member_signature_keys.len(),
+        })).map_err(|error| format!("serialize verified room migration receipt: {error}"))
+    }
+
     /// Verifies the client-owned schema after a new or resumed organization store is opened.
     /// OpenMLS migrations have already completed in build_client before this check is reachable.
     pub fn verify_storage_ready(&self) -> Result<(), String> {
