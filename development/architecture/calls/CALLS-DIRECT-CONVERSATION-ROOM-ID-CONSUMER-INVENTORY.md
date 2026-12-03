@@ -186,3 +186,16 @@ Evidence: [DirectConversation legacy route inventory — stage 4](../../reports/
 - Every generic room/MLS/file handler requires an explicit `kind IN ('group','channel')` guard before any side effect or serialization. Valid membership/owner/capability does not authorize generic access to a direct_internal row.
 - MLS Welcome/removal responses currently carry room IDs and therefore must remain native-only private transport; no Dart/Flutter DTO may expose them.
 - DC-07 remains open because maintenance scripts, backups/restores, all telemetry sinks and alternate source trees still need review. No tests were created or run.
+
+
+## 10. Stage-5 operational and native-boundary findings (2026-12-03)
+
+Evidence: [Operational, backup and native-boundary audit — stage 5](../../reports/2026-12-03-calls-direct-conversation-operational-boundary-audit-stage5.md).
+
+- **P0 FFI boundary:** canonical Rust FFI returns raw MLS `room_id` to Dart in incoming message DTOs, sync/history JSON, `local_room_ids()` and diagnostic APIs. Current Flutter push/offline/navigation code consumes these IDs. A native-only resolver requires replacing DirectConversation Dart-facing methods with `conversation_id`-scoped FFI APIs and native-only mapping; merely adding a Dart repository is insufficient.
+- **Backup/privacy:** canonical backup script creates full PostgreSQL dump and optional FILES_DIR tar separately, SHA-256 sidecars, default last-14 retention. Documentation says archives are unencrypted unless operator separately configures encryption; DB and file archives are not an atomic snapshot. Existing runbook lists encryption, off-host storage, WAL/PITR and automated restore drills as blockers.
+- Restore verification checks table names, row counts and migration versions only; add DirectConversation semantic invariants and mapping checks before claiming recoverability.
+- Expiry sweep runs every 10 minutes and its timer catches/swallow errors. A DirectConversation deletion worker needs durable per-item status, retry and alert/outbox, not timer-only best effort.
+- Generic logger spreads arbitrary fields without allowlist. HTTP request logger currently uses normalized safe path; no current production room-ID logger call confirmed in this pass. Direct diagnostics must use strict allowlisted fields.
+- Push receiver still parses `/rooms/{roomId}/events/{eventId}` into Dart and opens generic room history. Direct push must use `conversation_id` and native resolver.
+- DC-07 remains open; external operator/cloud backup, PITR, support/export and platform diagnostics remain unverified.
