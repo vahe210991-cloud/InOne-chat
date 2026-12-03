@@ -21,7 +21,11 @@ function setup(overrides = {}) {
     async findShareByIdempotency({ idempotencyKeyHash }) {
       return idempotency.get(idempotencyKeyHash) ?? null;
     },
-    async listShares({ ownerUserId, now, limit, context, organizationId, cursor }) {\n      const filtered = records.filter((record) => record.ownerUserId === ownerUserId && record.revokedAt == null && record.expiresAt > now && record.context === context && record.organizationId === organizationId && (!cursor || record.createdAt < cursor.createdAt || (record.createdAt === cursor.createdAt && record.shareId < cursor.shareId)));\n      return filtered.slice(0, limit);\n    },\n    async findShareByTokenHash(hash) {
+    async listShares({ ownerUserId, now, limit, context, organizationId, cursor }) {
+      const filtered = records.filter((record) => record.ownerUserId === ownerUserId && record.revokedAt == null && record.expiresAt > now && record.context === context && record.organizationId === organizationId && (!cursor || record.createdAt < cursor.createdAt || (record.createdAt === cursor.createdAt && record.shareId < cursor.shareId)));
+      return filtered.slice(0, limit);
+    },
+    async findShareByTokenHash(hash) {
       return records.find((record) => record.tokenHash === hash) ?? null;
     },
     async revokeShare({ ownerUserId, shareId, revokedAt }) {
@@ -131,6 +135,7 @@ test('public resolve rate limits before token lookup and returns a minimal viewe
     store: {
       async insertShare() { return { status: 'created' }; },
       async findShareByIdempotency() { return null; },
+      async listShares() { return []; },
       async findShareByTokenHash() { lookedUp = true; return null; },
       async revokeShare() { return false; },
     },
