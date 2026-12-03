@@ -23,7 +23,7 @@ END:VCARD
   test('vCard parser bounds input and rejects incomplete records', () {
     const parser = VCardParser();
     expect(parser.parse('BEGIN:VCARD\nFN:No end'), isNull);
-    expect(parser.parse('x' * 65537), isNull);
+    expect(parser.parse(List<String>.filled(65537, 'x').join()), isNull);
     expect(parser.parse('BEGIN:VCARD\nEND:VCARD'), isNull);
   });
 
