@@ -105,3 +105,9 @@ Never log message plaintext, Welcome bytes, KeyPackages, MLS Commit bytes, SDP, 
 - owner explicitly accepts lifecycle and contact/block policy.
 
 No production rollout before every gate is green.
+
+## Revocation plan refinement
+
+The current Engine B `mlsRecordDeviceRemovals()` already schedules removal for every epoch-positive MLS group where the revoked account is in `room_members`. Direct backing rows can use this existing table/query because their two account memberships are present.
+
+Do not create a second direct-removal table. Instead, close the existing non-atomic gap between `revokeDevice()` and `mlsRecordDeviceRemovals()` by moving the pending-removal insert into the same transaction or by adding a durable cleanup outbox. Verify direct Commit paths consume only the exact pending removal and cannot race a revoked device.
