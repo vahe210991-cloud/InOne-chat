@@ -840,3 +840,14 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Generic files completion rejects NULL-org room via `lockRoomWriteAccess`; file URL/object reads are membership-based and require explicit direct_internal guard. Direct attachments remain disabled.
 - Device revocation clears credentials/packages/welcomes/inbox/push in one transaction; MLS removal scheduling remains separate. Move scheduling into same transaction or transactional outbox using existing `mls_device_removals`.
 - DC-07 remains PENDING pending complete admin/retention/export/cleanup and alternate Flutter audit plus negative route matrix. No product code/schema/migration changed; no tests/builds run. WBS v1.1/global readiness unchanged; E2EE NOT PROVEN.
+
+
+## Calls Beta 1.0 — DirectConversation consumer audit stage 3 (2026-12-03)
+
+- Evidence report: `development/reports/2026-12-03-calls-direct-conversation-consumer-audit-stage3.md`.
+- Revalidated main at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; documentation branch is 49 ahead / 0 behind. PR #212 remains Draft/unmerged; PR #211 untouched.
+- New P0 disclosure: Flutter offline fallback restores `localMlsRoomIds()` as visible room/chat IDs and names, and uses them for navigation. DirectConversation must use locally persisted public `conversation_id` metadata; only native MLS can resolve the private backing ID.
+- Engine B cleanup covers expiring operational records, 30-day-retained expired approvals/invites, 90-day rejected organization request documents and stale uploads. No personal conversation/room-event retention policy or complete account-deletion lifecycle found in reviewed canonical source.
+- Organization admin and cross-org cleanup are scoped by org_id, but explicit direct_internal exclusion remains required. HTTP request logs normalize paths and suppress bodies; full telemetry/Rust diagnostics audit remains open.
+- DC-06 and DC-07 remain OPEN/PENDING; stage 3 supplies a consolidated negative route matrix and adversarial test plan, not a completed exhaustive proof. DC-04 remains partially verified; DC-08/09 remain not done.
+- No product changes, migrations, tests/builds/device checks, WBS v1.1/global readiness changes or E2EE claim.
