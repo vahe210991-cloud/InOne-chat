@@ -799,3 +799,17 @@ Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production cod
 6. Only after explicit authorization, create an isolated implementation branch and implement route guards before schema/migration. Keep feature disabled until tests, migration rehearsal and independent security review pass.
 
 Guardrails remain: PR #212 Draft/unmerged; PR #211 untouched; no production source/schema/migration/dependency/workflow/secret/infrastructure changes; no tests/builds/device checks; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
+
+
+## Calls Beta 1.0 — next step after operational/native boundary audit stage 5
+
+1. Continue DC-07 by inspecting all remaining platform diagnostics/crash reporting, CI artifacts/logs, cloud object-store and backup configuration, WAL/PITR, support/export access, operator-owned scripts and deployment automation. The repository runbook alone does not prove production configuration.
+2. Design and review the Rust↔Dart FFI v2 boundary: DirectConversation methods accept only `conversation_id`; native encrypted store owns mapping; incoming/history/outbox/recovery/epoch/Welcome/removal DTOs must not serialize backing MLS IDs to Dart. Preserve group compatibility deliberately.
+3. Define migration of existing Dart-visible `room_id` DTOs and offline SQLCipher state without inferring DirectConversation from member count or raw MLS GroupID. Missing/stale mapping fails closed.
+4. Specify direct push DTO and route based on `conversation_id`, with server authorization before native resolution. Keep generic group push unchanged.
+5. Obtain owner/operator decisions for backup encryption, key custody, off-host replication, retention/PITR expiry, cross-store snapshot consistency, RPO/RTO and crypto-erasure semantics.
+6. Design durable deletion/retention outbox with per-item status, idempotent retry and alerting; timer callback must not swallow deletion failures silently.
+7. Tighten logger schema/allowlist and add static checks forbidding backing IDs in logs, crash diagnostics, exports and support tooling.
+8. DC-05/DC-06 owner decisions remain required. Only after explicit authorization and DC-04..DC-08 reviews may production implementation begin.
+
+Guardrails: PR #212 remains Draft/unmerged; PR #211 untouched; no production source/schema/migration/dependency/workflow/secret/infrastructure changes; no tests/builds/restore drills/device checks; no WBS v1.1/global readiness changes; no E2EE claim without independent review.
