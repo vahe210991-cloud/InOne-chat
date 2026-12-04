@@ -113,10 +113,10 @@ test('Welcome маршрутизируются строго между personal,
     const orgA = 'org-welcome-a';
     const orgB = 'org-welcome-b';
     await g.store.createOrganization({ orgId: orgA, name: 'Welcome A', status: 'approved', createdBy: ALICE, createdAt: 1 });
-    await g.db.store.createOrganization({ orgId: orgB, name: 'Welcome B', status: 'approved', createdBy: ALICE, createdAt: 2 });
+    await g.store.createOrganization({ orgId: orgB, name: 'Welcome B', status: 'approved', createdBy: ALICE, createdAt: 2 });
     for (const orgId of [orgA, orgB]) {
       await g.store.addOrgMember(orgId, ALICE, 'owner', 3);
-      await g.db.store.addOrgMember(orgId, BOB, 'member', 4);
+      await g.store.addOrgMember(orgId, BOB, 'member', 4);
     }
 
     const roomA = '!welcome-org-a:inone.test';
