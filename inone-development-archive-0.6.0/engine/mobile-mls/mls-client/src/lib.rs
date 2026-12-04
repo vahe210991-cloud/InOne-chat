@@ -196,6 +196,29 @@ fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStora
     }
 }
 
+fn welcome_scope_matches(expected: &RoomStorageScope, actual: &RoomStorageScope) -> bool {
+    expected == actual
+}
+
+fn welcome_scope_query(scope: &RoomStorageScope) -> String {
+    match scope {
+        RoomStorageScope::Personal => "scope=personal".to_string(),
+        RoomStorageScope::Organization { org_id } => format!(
+            "scope=organization&orgId={}",
+            urlencoding::encode(org_id)
+        ),
+    }
+}
+
+fn welcome_scope_payload(scope: &RoomStorageScope) -> Value {
+    match scope {
+        RoomStorageScope::Personal => json!({ "type": "personal" }),
+        RoomStorageScope::Organization { org_id } => {
+            json!({ "type": "organization", "orgId": org_id })
+        }
+    }
+}
+
 /// Кодек хранилища OpenMLS: JSON.
 #[derive(Default)]
 pub struct JsonCodec;
@@ -5205,27 +5228,16 @@ impl Client {
     }
 
     fn welcome_scope_query(&self) -> String {
-        match &self.welcome_scope {
-            RoomStorageScope::Personal => "scope=personal".to_string(),
-            RoomStorageScope::Organization { org_id } => format!(
-                "scope=organization&orgId={}",
-                urlencoding::encode(org_id)
-            ),
-        }
+        welcome_scope_query(&self.welcome_scope)
     }
 
     fn welcome_scope_payload(&self) -> Value {
-        match &self.welcome_scope {
-            RoomStorageScope::Personal => json!({ "type": "personal" }),
-            RoomStorageScope::Organization { org_id } => {
-                json!({ "type": "organization", "orgId": org_id })
-            }
-        }
+        welcome_scope_payload(&self.welcome_scope)
     }
 
     fn welcome_room_matches_scope(&self, room_id: &str) -> Result<bool, String> {
         let actual = self.room_storage_scope(room_id)?;
-        Ok(actual == self.welcome_scope)
+        Ok(welcome_scope_matches(&self.welcome_scope, &actual))
     }
 
     fn ack_welcome(&mut self, welcome_id: i64) -> Result<(), String> {
@@ -8311,5 +8323,48 @@ mod organization_client_isolation_tests {
 
         drop(client);
         remove_database_artifacts(&database_path);
+    }
+}
+
+#[cfg(test)]
+mod welcome_storage_scope_tests {
+    use super::{
+        welcome_scope_matches, welcome_scope_payload, welcome_scope_query, RoomStorageScope,
+    };
+
+    #[test]
+    fn personal_and_organization_welcome_scopes_are_disjoint() {
+        let personal = RoomStorageScope::Personal;
+        let organization_a = RoomStorageScope::Organization {
+            org_id: "organization-a".to_string(),
+        };
+        let organization_b = RoomStorageScope::Organization {
+            org_id: "organization-b".to_string(),
+        };
+
+        assert!(welcome_scope_matches(&personal, &RoomStorageScope::Personal));
+        assert!(!welcome_scope_matches(&personal, &organization_a));
+        assert!(!welcome_scope_matches(&organization_a, &personal));
+        assert!(welcome_scope_matches(&organization_a, &organization_a));
+        assert!(!welcome_scope_matches(&organization_a, &organization_b));
+    }
+
+    #[test]
+    fn welcome_scope_transport_is_explicit_and_organization_id_is_encoded() {
+        let personal = RoomStorageScope::Personal;
+        let organization = RoomStorageScope::Organization {
+            org_id: "org/a".to_string(),
+        };
+
+        assert_eq!(welcome_scope_query(&personal), "scope=personal");
+        assert_eq!(
+            welcome_scope_query(&organization),
+            "scope=organization&orgId=org%2Fa"
+        );
+        assert_eq!(welcome_scope_payload(&personal), serde_json::json!({ "type": "personal" }));
+        assert_eq!(
+            welcome_scope_payload(&organization),
+            serde_json::json!({ "type": "organization", "orgId": "org/a" })
+        );
     }
 }
