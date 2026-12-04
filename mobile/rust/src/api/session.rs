@@ -418,7 +418,11 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
                     );
                 }
             }
-            Some("empty_known") if row_count == 0 => {}
+            Some("empty_known") if row_count == 0 => {
+                if !empty_classified_tables.insert(table_name) {
+                    return Err("legacy MLS ownership table has duplicate empty classifications".to_string());
+                }
+            }
             Some(scope) => {
                 return Err(format!(
                     "legacy MLS ownership inventory contains unresolved scope: {scope}"
