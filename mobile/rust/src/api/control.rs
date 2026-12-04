@@ -1150,7 +1150,7 @@ impl ControlStore {
         let active: bool = transaction
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM organization_migration_journal
-             WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying'))",
+             WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge'))",
                 [&org_id],
                 |row| row.get(0),
             )
@@ -1195,7 +1195,8 @@ impl ControlStore {
     }
 
     /// Atomically makes a fully verified destination routable and commits its room bindings.
-    /// The caller must verify destination contents and remove source room rows before this point.
+    /// Source rows deliberately remain intact until this atomic catalog cutover is durable.
+    /// They are removed afterward, with this journal state driving crash recovery.
     #[frb(ignore)]
     #[rustfmt::skip]
     pub fn commit_organization_migration(
@@ -1341,7 +1342,7 @@ impl ControlStore {
         }
         let committed = transaction.execute(
             "UPDATE organization_migration_journal
-             SET state = 'committed', checkpoint = ?2, updated_at = ?3
+             SET state = 'cutover_pending_source_purge', checkpoint = ?2, updated_at = ?3
              WHERE migration_id = ?1 AND state = 'verifying'",
             params![migration_id, checkpoint_json, now],
         ).map_err(|error| format!("commit organization migration journal: {error}"))?;
@@ -1351,6 +1352,41 @@ impl ControlStore {
         transaction
             .commit()
             .map_err(|error| format!("commit atomic organization migration cutover: {error}"))?;
+        Ok(())
+    }
+
+    /// Finalizes a cutover only after every legacy source room has been purged and verified absent.
+    /// Until this transition commits, startup recovery must keep the migration visible.
+    #[frb(ignore)]
+    pub fn finalize_organization_migration_source_purge(
+        &self,
+        migration_id: String,
+        checkpoint_json: String,
+    ) -> Result<(), String> {
+        if migration_id.len() != 32
+            || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || checkpoint_json.len() > 65_536
+        {
+            return Err("invalid organization migration finalization input".to_string());
+        }
+        let checkpoint: Value = serde_json::from_str(&checkpoint_json)
+            .map_err(|_| "organization migration finalization checkpoint is invalid JSON".to_string())?;
+        if checkpoint.get("phase").and_then(Value::as_str) != Some("committed") {
+            return Err("organization migration finalization requires a committed checkpoint".to_string());
+        }
+        let database = self.database.lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let changed = database.execute(
+            "UPDATE organization_migration_journal
+             SET state = 'committed', checkpoint = ?2, updated_at = ?3
+             WHERE migration_id = ?1 AND state = 'cutover_pending_source_purge'",
+            params![migration_id, checkpoint_json,
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64],
+        ).map_err(|error| format!("finalize organization migration source purge: {error}"))?;
+        if changed != 1 {
+            return Err("organization migration is not awaiting source-purge finalization".to_string());
+        }
         Ok(())
     }
 
@@ -1430,7 +1466,7 @@ impl ControlStore {
             .query_row(
                 "SELECT EXISTS(
                     SELECT 1 FROM organization_migration_journal
-                    WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying', 'failed')
+                    WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge', 'failed')
                 )",
                 [&org_id],
                 |row| row.get(0),
@@ -1448,7 +1484,7 @@ impl ControlStore {
         let mut statement = database.prepare(
             "SELECT migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at
              FROM organization_migration_journal
-             WHERE state IN ('planned', 'copying', 'verifying')
+             WHERE state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge')
              ORDER BY updated_at, migration_id"
         ).map_err(|error| format!("prepare pending organization migrations: {error}"))?;
         let rows = statement
