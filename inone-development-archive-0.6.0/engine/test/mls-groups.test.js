@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
 import { storeForTest } from './helpers.js';
+import { createMemoryStore } from '../src/store-memory.js';
 
 const PEPPER = randomBytes(24).toString('hex');
 const ROOM = '!mls:inone.test';
@@ -17,10 +18,11 @@ const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 
 async function start() {
   const db = await storeForTest(PEPPER);
-  const srv = createServer({ defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store: db?.store });
+  const store = db?.store ?? createMemoryStore({ pinPepper: PEPPER });
+  const srv = createServer({ defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
-  return { srv, base, db, stop: async () => { await new Promise((r) => srv.server.close(r)); await db?.close(); } };
+  return { srv, base, db, store, stop: async () => { await new Promise((r) => srv.server.close(r)); await db?.close(); } };
 }
 
 async function group() {
@@ -110,10 +112,10 @@ test('Welcome маршрутизируются строго между personal,
   try {
     const orgA = 'org-welcome-a';
     const orgB = 'org-welcome-b';
-    await g.db.store.createOrganization({ orgId: orgA, name: 'Welcome A', status: 'approved', createdBy: ALICE, createdAt: 1 });
+    await g.store.createOrganization({ orgId: orgA, name: 'Welcome A', status: 'approved', createdBy: ALICE, createdAt: 1 });
     await g.db.store.createOrganization({ orgId: orgB, name: 'Welcome B', status: 'approved', createdBy: ALICE, createdAt: 2 });
     for (const orgId of [orgA, orgB]) {
-      await g.db.store.addOrgMember(orgId, ALICE, 'owner', 3);
+      await g.store.addOrgMember(orgId, ALICE, 'owner', 3);
       await g.db.store.addOrgMember(orgId, BOB, 'member', 4);
     }
 
