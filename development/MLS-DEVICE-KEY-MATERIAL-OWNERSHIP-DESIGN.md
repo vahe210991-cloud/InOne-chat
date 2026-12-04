@@ -148,3 +148,66 @@ The report may set safeToPartition=true only when every row is classified, every
 - Confirm all supported legacy schema fingerprints and the ownership of every virtual-client table.
 
 Until these gates are closed, implementation must remain fail-closed.
+
+
+## 10. Implementation-stage source audit (2026-12-05)
+
+The exact storage and orchestration boundaries have now been checked against the PR branch, not inferred from table names.
+
+### Confirmed current-provider API
+
+In `vendor/openmls_sqlite_storage/src/storage_provider.rs`, the pinned 0.9.2 provider implements:
+
+- `StorageProvider::key_package(hash_ref)` to read the typed KeyPackage entity for one exact hash reference.
+- `StorageProvider::write_key_package(hash_ref, key_package)` to write one typed entity.
+- `StorageProvider::delete_key_package(hash_ref)` to delete one exact reference.
+
+The SQLite implementation in `vendor/openmls_sqlite_storage/src/key_packages.rs` stores the serialized entity in `openmls_key_packages`, keyed by the serialized hash reference and provider version. It does not expose a separate public method for enumerating or copying all bundles.
+
+**Important collision behavior:** the provider's `write_key_package` implementation uses `INSERT OR REPLACE`. A transfer implementation must therefore read the destination reference first, reject a conflicting existing entity, and only write when the reference is absent (or when a journal proves the existing entity is the exact idempotent transfer). Calling `write_key_package` blindly is prohibited because it can replace an existing destination bundle.
+
+### Confirmed Welcome-processing boundary
+
+The current `Client::join_welcomes()` implementation:
+
+1. Fetches pending Welcomes for the client's immutable storage scope.
+2. Verifies the server room scope.
+3. Parses the Welcome.
+4. Starts a transaction on that client's own database.
+5. Calls `StagedWelcome::new_from_welcome()` using that client's provider.
+6. Materializes the group and persists room metadata plus the durable Welcome receipt in the same transaction.
+7. ACKs only after durable receipt persistence.
+
+This is correct for a Welcome whose KeyPackage is already present in that provider. It cannot by itself consume a device KeyPackage held only by the personal provider when the Welcome is processed by an organization provider.
+
+### Confirmed session lock order
+
+The current `MlsSession::sync()` order is:
+
+1. Restore catalogued organization clients.
+2. Acquire `organization_lifecycle`.
+3. Lock the personal client through `with_client()` and complete personal `Client::sync()`.
+4. Release the personal-client mutex.
+5. Acquire `organization_clients` and call `Client::sync()` for each organization client.
+
+The lifecycle lock serializes organization-client lifecycle operations within the session, while the session's cross-process lifecycle lock is held for the live session lifetime. A future transfer coordinator must preserve this lock order or define and test a single alternative order before holding personal and organization client locks simultaneously. It must not acquire the personal client mutex from inside an organization-client operation.
+
+### Safe implementation consequence
+
+The next code change must be split into independently reviewable pieces:
+
+1. Add a read-only helper that extracts every exact `new_member()` KeyPackage reference from a parsed Welcome using the pinned OpenMLS public API, with no provider mutation.
+2. Add typed current/legacy bundle loading and verify that the recomputed 0.9.2 hash reference is byte-identical to the Welcome reference.
+3. Add source reservation and destination journal tables with unique constraints on the device/reference pair and destination identity.
+4. Add a transfer method at the `MlsSession` orchestration layer, where the personal and organization providers are both available under a documented lock order.
+5. Keep the existing organization Welcome transaction and ACK-after-receipt behavior. If exact transfer cannot be proven, leave the Welcome pending and return without ACK.
+
+Do not implement the transfer by copying SQL rows directly. Do not use `INSERT OR REPLACE` until a destination collision check and journal identity check have succeeded. Do not delete source material until the destination Welcome receipt is durable.
+
+### Current status after this audit
+
+- The 0.9.2 typed provider operations needed for exact-reference read/write/delete are confirmed.
+- The destination overwrite hazard is confirmed and explicitly guarded in the implementation plan.
+- The session-level orchestration and lock order are confirmed.
+- Exact Welcome-reference extraction, legacy bundle conversion, reservation/journal schema, and crash-recovery integration are **not yet implemented**.
+- The ownership inventory remains fail-closed. No migration is enabled by this audit.
