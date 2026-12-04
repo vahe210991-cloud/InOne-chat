@@ -2395,6 +2395,81 @@ mod tests {
     }
 
     #[test]
+    fn migration_ownership_preflight_rejects_legacy_v1_even_if_marked_safe() {
+        let legacy = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"client_inbox","scope":"room","roomId":"room-a","rowCount":1}],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(legacy)
+            .expect_err("legacy inventory without schema proof must not authorize migration");
+        assert!(error.contains("unsupported format"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_incomplete_row_coverage() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":2,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolations": [],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("every source row must have exactly one owner");
+        assert!(error.contains("row coverage is incomplete"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_foreign_key_violations() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 1,
+            "foreignKeyViolations": [{"table":"client_inbox","rowId":1,"parentTable":"client_rooms","foreignKeyId":0}],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("foreign-key violations must block migration");
+        assert!(error.contains("foreign-key violations"));
+    }
+
+    #[test]
     fn pending_purge_barrier_fails_closed_for_nonempty_or_malformed_state() {
         assert!(!pending_organization_purge_barrier_active("[]").unwrap());
         assert!(pending_organization_purge_barrier_active(
