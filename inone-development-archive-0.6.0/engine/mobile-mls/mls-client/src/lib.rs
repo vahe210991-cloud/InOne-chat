@@ -203,10 +203,9 @@ fn welcome_scope_matches(expected: &RoomStorageScope, actual: &RoomStorageScope)
 fn welcome_scope_query(scope: &RoomStorageScope) -> String {
     match scope {
         RoomStorageScope::Personal => "scope=personal".to_string(),
-        RoomStorageScope::Organization { org_id } => format!(
-            "scope=organization&orgId={}",
-            urlencoding::encode(org_id)
-        ),
+        RoomStorageScope::Organization { org_id } => {
+            format!("scope=organization&orgId={}", urlencoding::encode(org_id))
+        },
     }
 }
 
@@ -5242,12 +5241,17 @@ impl Client {
 
     fn ack_welcome(&mut self, welcome_id: i64) -> Result<(), String> {
         use rusqlite::OptionalExtension;
-        let room_id: Option<String> = self.meta.query_row(
-            "SELECT room_id FROM client_welcome_receipts WHERE welcome_id = ?1",
-            [welcome_id],
-            |row| row.get(0),
-        ).optional().map_err(text)?;
-        let room_id = room_id.ok_or_else(|| "Welcome ACK has no durable local receipt".to_string())?;
+        let room_id: Option<String> = self
+            .meta
+            .query_row(
+                "SELECT room_id FROM client_welcome_receipts WHERE welcome_id = ?1",
+                [welcome_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)?;
+        let room_id =
+            room_id.ok_or_else(|| "Welcome ACK has no durable local receipt".to_string())?;
         if !self.welcome_room_matches_scope(&room_id)? {
             return Err("refusing Welcome ACK from a different storage scope".to_string());
         }
@@ -8342,7 +8346,10 @@ mod welcome_storage_scope_tests {
             org_id: "organization-b".to_string(),
         };
 
-        assert!(welcome_scope_matches(&personal, &RoomStorageScope::Personal));
+        assert!(welcome_scope_matches(
+            &personal,
+            &RoomStorageScope::Personal
+        ));
         assert!(!welcome_scope_matches(&personal, &organization_a));
         assert!(!welcome_scope_matches(&organization_a, &personal));
         assert!(welcome_scope_matches(&organization_a, &organization_a));
@@ -8361,7 +8368,10 @@ mod welcome_storage_scope_tests {
             welcome_scope_query(&organization),
             "scope=organization&orgId=org%2Fa"
         );
-        assert_eq!(welcome_scope_payload(&personal), serde_json::json!({ "type": "personal" }));
+        assert_eq!(
+            welcome_scope_payload(&personal),
+            serde_json::json!({ "type": "personal" })
+        );
         assert_eq!(
             welcome_scope_payload(&organization),
             serde_json::json!({ "type": "organization", "orgId": "org/a" })
