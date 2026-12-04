@@ -2042,7 +2042,7 @@ impl Client {
     /// Входит в группы по приветствиям, которые ждут на сервере, и подтверждает их.
     fn join_welcomes(&mut self) -> Result<(), String> {
         self.retry_pending_welcome_acks()?;
-        let pending = self.call("GET", "/mls/welcomes", None)?;
+        let pending = self.call("GET", "/mls/welcomes?scope=personal", None)?;
         let welcome_rows = pending["welcomes"].as_array()
             .ok_or_else(|| "ошибка контракта ответа: welcomes отсутствует или не массив".to_string())?
             .clone();
@@ -2279,7 +2279,7 @@ impl Client {
         if let Err(error) = self.call(
             "POST",
             &format!("/mls/welcomes/{welcome_id}/ack"),
-            Some(json!({})),
+            Some(json!({ "scope": { "type": "personal" } })),
         ) {
             // The server may have committed the ACK before the response was lost.
             // Treat 404 as already acknowledged; the durable receipt is authoritative.
