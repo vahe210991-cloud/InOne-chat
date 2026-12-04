@@ -84,14 +84,22 @@ test('Welcome доставляется устройству адресата, п
       commit: b64('COMMIT-1'),
       welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('WELCOME-BOB') }],
     });
-    const bobWelcomes = (await g.bob.raw('GET', '/mls/welcomes')).welcomes;
+    await assert.rejects(g.bob.raw('GET', '/mls/welcomes'), (e) => e.status === 400, 'scope обязателен');
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=organization&orgId=org-not-this-room')).welcomes.length, 0, 'чужое хранилище не получает Welcome');
+    const bobWelcomes = (await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes;
     assert.equal(bobWelcomes.length, 1);
     assert.equal(Buffer.from(bobWelcomes[0].welcome, 'base64').toString('utf8'), 'WELCOME-BOB');
     assert.equal(bobWelcomes[0].roomId, ROOM);
-    assert.equal((await g.carol.raw('GET', '/mls/welcomes')).welcomes.length, 0, 'чужое приветствие не видно');
-    await g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, {});
-    assert.equal((await g.bob.raw('GET', '/mls/welcomes')).welcomes.length, 0, 'после подтверждения очередь пуста');
-    await assert.rejects(g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, {}), (e) => e.status === 404);
+    assert.equal((await g.carol.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 0, 'чужое приветствие не видно');
+    await assert.rejects(
+      g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, { scope: { type: 'organization', orgId: 'org-not-this-room' } }),
+      (e) => e.status === 404,
+      'другой storage scope не может подтвердить Welcome',
+    );
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 1, 'ошибочный ACK не удалил Welcome из очереди');
+    await g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, { scope: { type: 'personal' } });
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 0, 'после подтверждения очередь пуста');
+    await assert.rejects(g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, { scope: { type: 'personal' } }), (e) => e.status === 404);
   } finally {
     await g.stop();
   }
