@@ -2203,6 +2203,7 @@ impl Client {
         let mut room_event_ids = HashSet::new();
         for query in [
             "SELECT event_id FROM client_inbox WHERE room_id = ?1",
+            "SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
             "SELECT event_id FROM client_attachments WHERE room_id = ?1",
         ] {
             let mut statement = self.meta.prepare(query)
