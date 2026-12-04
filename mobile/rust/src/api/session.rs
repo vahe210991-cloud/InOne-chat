@@ -550,10 +550,6 @@ impl MlsSession {
             .to_string_lossy()
             .into_owned();
         self.with_client(|personal| {
-            // Run ownership preflight before creating a journal, reserving a destination,
-            // copying rows, or changing any routing state.
-            let ownership_json = personal.migration_ownership_inventory_json()?;
-            validate_legacy_migration_ownership(&ownership_json)?;
             let inventory_json = personal.organization_room_inventory_json()?;
             let inventory: Value = serde_json::from_str(&inventory_json).map_err(|error| {
                 format!("decode authenticated organization room inventory: {error}")
@@ -671,6 +667,12 @@ impl MlsSession {
                         .and_then(Value::as_str)
                         .ok_or_else(|| "pending migration has no state".to_string())?
                         .to_string();
+                    // Once cutover is durable, recovery must move forward to source cleanup;
+                    // do not let a newly stricter preflight strand that committed destination.
+                    if state != "cutover_pending_source_purge" {
+                        let ownership_json = personal.migration_ownership_inventory_json()?;
+                        validate_legacy_migration_ownership(&ownership_json)?;
+                    }
                     let checkpoint_text = row
                         .get("checkpoint")
                         .and_then(Value::as_str)
@@ -687,6 +689,9 @@ impl MlsSession {
                     if room_ids.is_empty() {
                         continue;
                     }
+                    // Preflight before reserving a destination or creating a migration journal.
+                    let ownership_json = personal.migration_ownership_inventory_json()?;
+                    validate_legacy_migration_ownership(&ownership_json)?;
                     let grant = personal.organization_storage_grant(&room_ids[0])?;
                     if grant.organization_id() != org_id {
                         return Err("organization grant changed while planning legacy migration"
