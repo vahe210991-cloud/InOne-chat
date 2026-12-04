@@ -269,7 +269,7 @@ fn open_control_database(
             transaction.commit().map_err(|error| {
                 format!("commit account control schema migration to v4: {error}")
             })?;
-        } else if current_version != CONTROL_SCHEMA_VERSION {
+        } else if current_version != "4" && current_version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
         let latest_version: String = connection
