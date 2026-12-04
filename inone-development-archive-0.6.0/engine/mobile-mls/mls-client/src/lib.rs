@@ -2380,7 +2380,7 @@ impl Client {
             "openmls_encryption_keys",
         ] {
             if names.iter().any(|table| table == name) {
-                let quoted = format!("\"{}\"", name);
+                let quoted = format!("\"{}\"", name.replace('"', "\"\""));
                 let count: i64 = transaction
                     .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
                         row.get(0)
@@ -2783,7 +2783,7 @@ impl Client {
             drop(indexes_statement);
             let mut indexes = Vec::new();
             for (sequence, index_name, unique, origin, partial) in index_rows {
-                let index_quoted = format!("\\"{}\\"", index_name.replace('"', "\\"\\""));
+                let index_quoted = format!("\"{}\"", index_name.replace('"', "\"\""));
                 let mut index_info_statement = transaction
                     .prepare(&format!("PRAGMA index_info({index_quoted})"))
                     .map_err(|error| format!("inspect index {index_name}: {error}"))?;
