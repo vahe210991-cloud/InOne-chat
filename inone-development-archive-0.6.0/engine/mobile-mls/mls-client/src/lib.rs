@@ -3030,7 +3030,7 @@ impl Client {
             "tables": tables,
             "ownership": ownership,
             "foreignKeyViolationCount": foreign_key_violation_count,
-            "foreignKeyViolations": foreign_key_violations,
+            "foreignKeyViolationSample": foreign_key_violations,
             "classificationComplete": false,
             "safeToPartition": false
         }))
