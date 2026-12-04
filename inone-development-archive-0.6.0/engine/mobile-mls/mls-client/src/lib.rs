@@ -2720,7 +2720,7 @@ impl Client {
         let mut tables = Vec::new();
         let mut ownership = Vec::new();
         for name in names {
-            let quoted = format!("\\"{}\\"", name.replace('"', "\\"\\""));
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let create_sql: Option<String> = transaction
                 .query_row(
                     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
