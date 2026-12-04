@@ -2752,16 +2752,18 @@ impl Client {
                 column_rows.iter().map(|column| column.1.clone()).collect();
             let column_metadata: Vec<Value> = column_rows
                 .iter()
-                .map(|(cid, column_name, declared_type, not_null, default_value, primary_key)| {
-                    json!({
-                        "cid": cid,
-                        "name": column_name,
-                        "declaredType": declared_type,
-                        "notNull": not_null != &0,
-                        "defaultValue": default_value,
-                        "primaryKeyOrdinal": primary_key
-                    })
-                })
+                .map(
+                    |(cid, column_name, declared_type, not_null, default_value, primary_key)| {
+                        json!({
+                            "cid": cid,
+                            "name": column_name,
+                            "declaredType": declared_type,
+                            "notNull": not_null != &0,
+                            "defaultValue": default_value,
+                            "primaryKeyOrdinal": primary_key
+                        })
+                    },
+                )
                 .collect();
 
             let mut indexes_statement = transaction
@@ -2831,7 +2833,9 @@ impl Client {
             drop(foreign_keys_statement);
 
             let row_count: i64 = transaction
-                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                    row.get(0)
+                })
                 .map_err(|error| format!("count rows for {name}: {error}"))?;
 
             let ownership_candidate = if columns.contains("group_id") {
