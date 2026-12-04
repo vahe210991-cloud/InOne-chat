@@ -382,6 +382,8 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         .and_then(Value::as_array)
         .ok_or_else(|| "legacy MLS ownership inventory has no ownership entries".to_string())?;
     let mut classified_row_counts: HashMap<&str, u64> = HashMap::new();
+    let mut classified_tables = HashSet::new();
+    let mut empty_classified_tables = HashSet::new();
     for entry in ownership {
         if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true) {
             return Err("legacy MLS ownership entry is not proven".to_string());
@@ -393,6 +395,7 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         if !table_row_counts.contains_key(table_name) {
             return Err("legacy MLS ownership entry references an unknown table".to_string());
         }
+        classified_tables.insert(table_name);
         let row_count = entry
             .get("rowCount")
             .and_then(Value::as_u64)
@@ -427,7 +430,18 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         }
     }
     for (table_name, row_count) in table_row_counts {
-        if classified_row_counts.get(table_name).copied().unwrap_or(0) != row_count {
+        if !classified_tables.contains(table_name) {
+            return Err(format!(
+                "legacy MLS ownership table has no row classification: {table_name}"
+            ));
+        }
+        if row_count == 0 {
+            if !empty_classified_tables.contains(table_name) {
+                return Err(format!(
+                    "empty MLS ownership table has no explicit empty classification: {table_name}"
+                ));
+            }
+        } else if classified_row_counts.get(table_name).copied().unwrap_or(0) != row_count {
             return Err(format!(
                 "legacy MLS ownership row coverage is incomplete for table {table_name}"
             ));
