@@ -89,7 +89,7 @@ Treat last-resort KeyPackages as a separate type with explicit reuse semantics. 
 
 ### PSKs
 
-A PSK row has no room owner in the current schema. Parse the imported group's PSK references using supported OpenMLS APIs. Transfer a PSK only if its application provenance, exact reference, and target authorization are all proven. Otherwise block the migration. Never copy all openmls_psks rows into every organization store.
+External/application PSKs are application-managed: OpenMLS 0.9.2's compatibility tests show that the application must already hold the PSK ID and secret bytes, then re-store the secret under the current-version PSK ID. The stored PSK secret is not publicly readable through the provider API. Resumption PSKs, including reinit/branch usages, are group-owned and travel inside the group migration bundle. Therefore classify external/application PSKs separately from group resumption PSKs. InOne must prove whether it creates any external/application PSKs and retain their IDs/secrets in an application-owned registry; if it has no registry or cannot prove provenance, block when such rows are present. Never copy all openmls_psks rows into every organization store.
 
 ### Signature identity
 
@@ -143,7 +143,7 @@ The report may set safeToPartition=true only when every row is classified, every
 - Confirm group migration covers all openmls_encryption_keys and epoch key-pair records needed by the migrated group; do not conflate these with KeyPackageBundle contents.
 - Confirm last-resort KeyPackage reuse/consumption semantics end-to-end.
 - Confirm whether a device-level shared vault or a journaled per-destination transfer is the safer long-term provider architecture.
-- Confirm how PSK IDs are created by InOne and whether any supported room flow uses external PSKs.
+- Confirm whether InOne creates external/application PSKs, where their IDs and secret bytes are held, and whether any supported room flow uses them. Resumption PSKs are group-owned and already belong to the group migration bundle.
 - Confirm all supported legacy schema fingerprints and the ownership of every virtual-client table.
 
 Until these gates are closed, implementation must remain fail-closed.
