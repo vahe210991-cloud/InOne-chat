@@ -318,13 +318,18 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         if table.get("schemaSupported").and_then(Value::as_bool) != Some(true)
             || table.get("ownershipProven").and_then(Value::as_bool) != Some(true)
         {
-            return Err("legacy MLS ownership inventory contains an unsupported or unclassified table".to_string());
+            return Err(
+                "legacy MLS ownership inventory contains an unsupported or unclassified table"
+                    .to_string(),
+            );
         }
         let fingerprint = table
             .get("schemaFingerprint")
             .and_then(Value::as_str)
             .ok_or_else(|| "legacy MLS ownership table has no schema fingerprint".to_string())?;
-        if fingerprint.len() != 64 || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        if fingerprint.len() != 64
+            || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
             return Err("legacy MLS ownership table has an invalid schema fingerprint".to_string());
         }
     }
@@ -373,7 +378,9 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
             .and_then(Value::as_u64)
             .ok_or_else(|| "legacy MLS ownership table has an invalid row count".to_string())?;
         if table_row_counts.insert(table_name, row_count).is_some() {
-            return Err("legacy MLS ownership inventory contains duplicate table names".to_string());
+            return Err(
+                "legacy MLS ownership inventory contains duplicate table names".to_string(),
+            );
         }
     }
 
@@ -420,7 +427,10 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
             }
             Some("empty_known") if row_count == 0 => {
                 if !empty_classified_tables.insert(table_name) {
-                    return Err("legacy MLS ownership table has duplicate empty classifications".to_string());
+                    return Err(
+                        "legacy MLS ownership table has duplicate empty classifications"
+                            .to_string(),
+                    );
                 }
             }
             Some(scope) => {
