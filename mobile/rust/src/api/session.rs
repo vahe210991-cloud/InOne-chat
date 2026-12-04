@@ -2002,27 +2002,21 @@ mod tests {
             .unwrap(),
             vec!["room-a"]
         );
-        assert!(
-            validated_migration_checkpoint(
-                r#"{"phase":"copying","roomIds":["room-a"]}"#,
-                "planned"
-            )
-            .is_err()
-        );
-        assert!(
-            validated_migration_checkpoint(
-                r#"{"phase":"planned","roomIds":["room-a"]}"#,
-                "verifying"
-            )
-            .is_err()
-        );
-        assert!(
-            validated_migration_checkpoint(
-                r#"{"phase":"planned","roomIds":["room-a"]}"#,
-                "failed"
-            )
-            .is_err()
-        );
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"copying","roomIds":["room-a"]}"#,
+            "planned"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a"]}"#,
+            "verifying"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a"]}"#,
+            "failed"
+        )
+        .is_err());
     }
 
     #[test]
@@ -2031,27 +2025,21 @@ mod tests {
             validated_migration_checkpoint(r#"{"phase":"planned","roomIds":[]}"#, "planned")
                 .is_err()
         );
-        assert!(
-            validated_migration_checkpoint(
-                r#"{"phase":"planned","roomIds":["room-a","room-a"]}"#,
-                "planned"
-            )
-            .is_err()
-        );
-        assert!(
-            validated_migration_checkpoint(
-                r#"{"phase":"planned","roomIds":["room-a",7]}"#,
-                "planned"
-            )
-            .is_err()
-        );
-        assert!(
-            validated_migration_checkpoint(
-                r#"{"phase":"planned","roomIds":["room-a"]}"#,
-                "copying"
-            )
-            .is_err()
-        );
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a","room-a"]}"#,
+            "planned"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a",7]}"#,
+            "planned"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a"]}"#,
+            "copying"
+        )
+        .is_err());
     }
 
     #[test]
