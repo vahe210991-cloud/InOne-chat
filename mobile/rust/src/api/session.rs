@@ -2031,6 +2031,19 @@ mod tests {
             .unwrap(),
             vec!["room-a"]
         );
+        assert_eq!(
+            validated_migration_checkpoint(
+                r#"{"phase":"cutover_pending_source_purge","roomIds":["room-a"]}"#,
+                "cutover_pending_source_purge"
+            )
+            .unwrap(),
+            vec!["room-a"]
+        );
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"verified","roomIds":["room-a"]}"#,
+            "cutover_pending_source_purge"
+        )
+        .is_err());
         assert!(validated_migration_checkpoint(
             r#"{"phase":"copying","roomIds":["room-a"]}"#,
             "planned"
