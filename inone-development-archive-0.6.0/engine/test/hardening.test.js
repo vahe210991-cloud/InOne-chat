@@ -74,6 +74,7 @@ test('C-07: новый участник не получает события, о
     for (const c of [alice, bob, carol]) await c.publishKeys();
     await alice.createRoom(ROOM, [ALICE, BOB]);
     await alice.sendText(ROOM, 'до приглашения Carol');
+    await carol.publishMlsKeyPackages();
     await alice.addMember(ROOM, CAROL);
     await alice.sendText(ROOM, 'после приглашения Carol');
 

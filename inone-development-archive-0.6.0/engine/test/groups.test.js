@@ -64,6 +64,7 @@ test('новый участник не читает историю до свое
     await alice.sendText(ROOM, 'до прихода Carol');
     await bob.sync();
 
+    await carol.publishMlsKeyPackages();
     await alice.addMember(ROOM, CAROL);
     await carol.sync();
     await alice.sendText(ROOM, 'после прихода Carol');

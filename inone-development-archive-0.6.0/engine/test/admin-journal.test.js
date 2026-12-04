@@ -49,7 +49,11 @@ test('журнал действий администраторов: действ
   try {
     assert.equal((await call(s.base, 'POST', `/orgs/${ORG_A}/members`, s.anna.token, { userId: EVE })).status, 200);
     assert.equal((await call(s.base, 'POST', `/orgs/${ORG_A}/members/${enc(EVE)}/role`, s.anna.token, { role: 'admin' })).status, 200);
-    assert.equal((await call(s.base, 'DELETE', `/orgs/${ORG_A}/members/${enc(EVE)}`, s.anna.token)).status, 200);
+    const removal = await call(s.base, 'DELETE', `/orgs/${ORG_A}/members/${enc(EVE)}`, s.anna.token);
+    assert.equal(removal.status, 202, 'member removal starts the durable purge protocol');
+    assert.equal(removal.json.removed, false, 'the member is not reported as removed before MLS proof');
+    const mlsComplete = await call(s.base, 'POST', `/org-purges/${enc(removal.json.operationId)}/mls-complete`, s.anna.token, {});
+    assert.equal(mlsComplete.status, 200, 'roomless organization can pass the MLS gate without fabricating a Commit');
     const proposed = await call(s.base, 'POST', `/orgs/${ORG_A}/links`, s.anna.token, { targetOrgId: ORG_B });
     assert.equal(proposed.status, 200);
     assert.equal((await call(s.base, 'POST', `/orgs/${ORG_B}/links/${enc(proposed.json.linkId)}/accept`, s.dave.token, {})).status, 200);

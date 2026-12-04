@@ -1,6 +1,6 @@
 # API организаций (контракт для клиента, шаг 5.9)
 
-Версия: 0.6.0-alpha.38. Все маршруты требуют входа (заголовок `authorization: Bearer <токен>`). Ошибки содержат поле `error` (текст для разработчика) и, где указано, поле `code` (для показа пользователю).
+Версия: 0.6.0-alpha.39. Все маршруты требуют входа (заголовок `authorization: Bearer <токен>`). Ошибки содержат поле `error` (текст для разработчика) и, где указано, поле `code` (для показа пользователю).
 
 ## Роли
 
@@ -26,8 +26,8 @@
 | GET /orgs/:id/members | участник | 200 `{members}` | 404 |
 | POST /orgs/:id/members | владелец; администратор (только обычных) | 200 `{userId, role}` | 400, 403 `org_not_approved` / `org_role_required`, 404, 409 |
 | POST /orgs/:id/members/:uid/role | владелец | 200 `{userId, role}` | 400, 403 `org_role_required`, 404, 409 `last_owner` |
-| DELETE /orgs/:id/members/:uid | владелец; администратор (только обычных) | 200 `{removed}` | 400 (для себя — /leave), 403 `org_role_required`, 404, 409 `last_owner` / `owns_rooms` |
-| POST /orgs/:id/leave | участник | 200 `{left}` | 404, 409 `last_owner` / `owns_rooms` |
+| DELETE /orgs/:id/members/:uid | владелец; администратор (только обычных) | 202 `{operationId, state, removed: false}` | 400 (для себя — /leave), 403 `org_role_required`, 404, 409 `last_owner` / `owns_rooms` / `purge_in_progress` |
+| POST /orgs/:id/leave | участник | 202 `{operationId, state, left: false}` | 404, 409 `last_owner` / `owns_rooms` / `purge_in_progress` |
 | GET /orgs/:id/settings | участник | 200 `{settings}` | 404 |
 | POST /orgs/:id/settings | владелец; администратор | 200 `{settings}` | 400, 403 `org_not_approved` / `org_role_required`, 404 |
 | GET /orgs/:id/settings/log | владелец; администратор | 200 `{log}` | 403 `org_role_required` |
@@ -42,6 +42,7 @@
 | Ситуация | Статус | code |
 |---|---|---|
 | Пользователь не участник организации комнаты и нет активной связи | 403 | `org_not_member` |
+| Доступ к организации отзывается, разрешены только MLS membership reads/self-removal | 403 | `org_purge_pending` |
 | Организация комнаты не одобрена | 403 | `org_not_approved` |
 | Организация комнаты не найдена | 404 | `org_not_found` |
 | Канал в организации, где каналы отключены | 403 | `org_channels_disabled` |
@@ -63,3 +64,4 @@
 | not_platform_owner | 403 | `org.error.not_platform_owner`: решение принимает владелец платформы |
 | org_channels_disabled | 403 | `org.error.channels_disabled`: в организации отключены каналы |
 | org_quota_exceeded | 413 | `org.error.quota_exceeded`: превышена квота хранения организации |
+| org_purge_pending | 403 | `org.error.purge_pending`: доступ к данным организации отзывается |

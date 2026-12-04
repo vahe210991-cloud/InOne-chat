@@ -43,21 +43,31 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     }
   }
 
-  // Lock organization membership/link before the room_members row. Revocation uses the
-  // same order (link -> room_members), so an in-flight write either commits before revoke
-  // or observes the revoked relationship and is rejected.
+  // Lock the organization before the room, matching purge creation's lock order.
+  // This serializes room writes with the transaction that creates the purge tombstone:
+  // a write either commits before purge creation or observes the active purge and fails.
   async function lockRoomWriteAccess(client, roomId, userId) {
-    const { rows: roomRows } = await client.query(
-      'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+    const { rows: initialRoomRows } = await client.query(
+      'SELECT org_id FROM rooms WHERE room_id = $1',
       [roomId],
     );
-    if (!roomRows[0]) return 'room_not_found';
-    const orgId = roomRows[0].org_id;
+    if (!initialRoomRows[0]) return 'room_not_found';
+    const orgId = initialRoomRows[0].org_id;
     const { rows: orgRows } = await client.query(
       'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
       [orgId],
     );
     if (!orgRows[0] || orgRows[0].status !== 'approved') return 'org_not_approved';
+    const { rows: roomRows } = await client.query(
+      'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+      [roomId],
+    );
+    if (!roomRows[0] || roomRows[0].org_id !== orgId) return 'room_scope_changed';
+    const { rows: pendingPurges } = await client.query(
+      "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+      [orgId, userId],
+    );
+    if (pendingPurges.length) return 'org_purge_pending';
     const { rows: directMembership } = await client.query(
       'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
       [orgId, userId],
@@ -429,11 +439,27 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return rowCount === 1;
     },
     async orgRoleOf(orgId, userId) {
-      const { rows } = await pool.query('SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, userId]);
+      const { rows } = await pool.query(`SELECT m.role FROM org_members m WHERE m.org_id = $1 AND m.user_id = $2 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge'))`, [orgId, userId]);
       return rows[0]?.role ?? null;
     },
+    async orgPurgeForMember(orgId, userId) {
+      const { rows } = await pool.query(
+        "SELECT operation_id, action, state, room_ids, created_at FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') ORDER BY created_at DESC LIMIT 1",
+        [orgId, userId],
+      );
+      const row = rows[0];
+      return row ? { operationId: row.operation_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
+    },
+    async orgPurgeForRoom(roomId, userId) {
+      const { rows } = await pool.query(
+        "SELECT operation_id, org_id, action, state, room_ids, created_at FROM org_purge_operations WHERE target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') AND room_ids @> jsonb_build_array($1::text) ORDER BY created_at DESC LIMIT 1",
+        [roomId, userId],
+      );
+      const row = rows[0];
+      return row ? { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
+    },
     async listUserOrgs(userId) {
-      const { rows } = await pool.query('SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 ORDER BY o.org_id', [userId]);
+      const { rows } = await pool.query(`SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id`, [userId]);
       return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role }));
     },
     async orgStatus(orgId) {
@@ -557,6 +583,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const actorRole = actorRows[0]?.role;
         if (actorRole !== 'owner' && actorRole !== 'admin') return { ok: false, reason: 'forbidden' };
         if (actorRole === 'admin' && role !== 'member') return { ok: false, reason: 'forbidden' };
+        const { rows: purgeRows } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge')", [orgId, target]);
+        if (purgeRows.length) return { ok: false, reason: 'purge_in_progress' };
         const { rows: accountRows } = await client.query('SELECT user_id FROM accounts WHERE user_id = $1', [target]);
         if (!accountRows[0]) return { ok: false, reason: 'unknown_user' };
         const inserted = await client.query(
@@ -583,6 +611,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         if (roles.get(actor) !== 'owner') return { ok: false, reason: 'forbidden' };
         const current = roles.get(target);
         if (!current) return { ok: false, reason: 'not_found' };
+        const { rows: purgeRows } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge')", [orgId, target]);
+        if (purgeRows.length) return { ok: false, reason: 'purge_in_progress' };
         if (current === 'owner' && role !== 'owner') {
           const { rows: owners } = await client.query(
             "SELECT COUNT(*)::int AS n FROM org_members WHERE org_id = $1 AND role = 'owner'",
@@ -639,6 +669,198 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [orgId, actor, action, target, targetRole, at],
         );
         return { ok: true, role: targetRole };
+      });
+    },
+    async createOrgPurgeOperation({ orgId, actor, target, action, operationId, at }) {
+      return inTransaction(async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`org-purge:${orgId}:${target}`]);
+        const { rows: orgRows } = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [orgId]);
+        if (!orgRows[0]) return { ok: false, reason: 'not_found' };
+        const { rows: members } = await client.query(
+          'SELECT user_id, role FROM org_members WHERE org_id = $1 AND user_id = ANY($2::text[]) ORDER BY user_id FOR UPDATE',
+          [orgId, [...new Set([actor, target])]],
+        );
+        const roles = new Map(members.map((row) => [row.user_id, row.role]));
+        const actorRole = roles.get(actor);
+        const targetRole = roles.get(target);
+        if (!targetRole) return { ok: false, reason: 'not_found' };
+        if (action === 'member_leave') {
+          if (actor !== target || !actorRole) return { ok: false, reason: 'not_found' };
+        } else if (action !== 'member_remove' || (actorRole !== 'owner' && !(actorRole === 'admin' && targetRole === 'member'))) {
+          return { ok: false, reason: 'forbidden' };
+        }
+        if (targetRole === 'owner') {
+          const { rows: owners } = await client.query("SELECT COUNT(*)::int AS n FROM org_members WHERE org_id = $1 AND role = 'owner'", [orgId]);
+          if (owners[0].n <= 1) return { ok: false, reason: 'last_owner' };
+        }
+        const { rows: ownedRooms } = await client.query(
+          'SELECT room_id FROM rooms WHERE org_id = $1 AND owner = $2 ORDER BY room_id FOR UPDATE',
+          [orgId, target],
+        );
+        if (ownedRooms.length) return { ok: false, reason: 'owns_rooms' };
+        const { rows: existing } = await client.query('SELECT operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE operation_id = $1 FOR UPDATE', [operationId]);
+        if (existing[0]) {
+          const row = existing[0];
+          if (row.org_id !== orgId || row.target_user_id !== target || row.actor_user_id !== actor || row.action !== action) return { ok: false, reason: 'operation_conflict' };
+          return { ok: true, duplicate: true, operationId, state: row.state, roomIds: row.room_ids };
+        }
+        const { rows: activeOperations } = await client.query(
+          "SELECT operation_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') FOR UPDATE",
+          [orgId, target],
+        );
+        if (activeOperations[0]) {
+          const active = activeOperations[0];
+          if (active.actor_user_id !== actor || active.action !== action) return { ok: false, reason: 'operation_in_progress' };
+          return { ok: true, duplicate: true, operationId: active.operation_id, state: active.state, roomIds: active.room_ids };
+        }
+        const { rows: linkedRows } = await client.query(
+          `SELECT CASE WHEN l.org_a = $1 THEN l.org_b ELSE l.org_a END AS linked_org_id
+             FROM org_links l
+             JOIN organizations linked_org
+               ON linked_org.org_id = CASE WHEN l.org_a = $1 THEN l.org_b ELSE l.org_a END
+              AND linked_org.status = 'approved'
+            WHERE l.status = 'active' AND (l.org_a = $1 OR l.org_b = $1)
+            ORDER BY linked_org_id
+            FOR SHARE OF l, linked_org`,
+          [orgId],
+        );
+        const linkedOrgIds = [...new Set(linkedRows.map((row) => row.linked_org_id))];
+        if (linkedOrgIds.length) {
+          await client.query(
+            'SELECT org_id FROM organizations WHERE org_id = ANY($1::text[]) ORDER BY org_id FOR SHARE',
+            [linkedOrgIds],
+          );
+          await client.query(
+            'SELECT org_id FROM org_members WHERE org_id = ANY($1::text[]) AND user_id = $2 ORDER BY org_id FOR SHARE',
+            [linkedOrgIds, target],
+          );
+          await client.query(
+            `SELECT l.link_id
+               FROM org_links l
+               JOIN org_members m ON m.user_id = $2 AND m.org_id <> $1
+               JOIN organizations other_org ON other_org.org_id = m.org_id AND other_org.status = 'approved'
+              WHERE l.status = 'active'
+                AND ((l.org_a = m.org_id AND l.org_b = ANY($3::text[]))
+                  OR (l.org_b = m.org_id AND l.org_a = ANY($3::text[])))
+              ORDER BY l.link_id
+              FOR SHARE OF l, m, other_org`,
+            [orgId, target, linkedOrgIds],
+          );
+        }
+        const { rows: roomRows } = await client.query(
+          `SELECT r.room_id, r.owner
+             FROM rooms r
+             JOIN room_members target_member ON target_member.room_id = r.room_id AND target_member.user_id = $2
+            WHERE r.org_id = $1
+               OR (
+                 r.org_id = ANY($3::text[])
+                 AND NOT EXISTS (
+                   SELECT 1 FROM org_members direct_member
+                    WHERE direct_member.org_id = r.org_id AND direct_member.user_id = $2
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1
+                     FROM org_members other_member
+                     JOIN organizations other_org ON other_org.org_id = other_member.org_id AND other_org.status = 'approved'
+                     JOIN org_links other_link
+                       ON other_link.status = 'active'
+                      AND ((other_link.org_a = other_member.org_id AND other_link.org_b = r.org_id)
+                        OR (other_link.org_b = other_member.org_id AND other_link.org_a = r.org_id))
+                    WHERE other_member.user_id = $2 AND other_member.org_id <> $1
+                 )
+               )
+            ORDER BY r.room_id
+            FOR UPDATE OF r, target_member`,
+          [orgId, target, linkedOrgIds],
+        );
+        if (roomRows.some((row) => row.owner === target)) return { ok: false, reason: 'owns_rooms' };
+        const roomIds = roomRows.map((row) => row.room_id);
+        await client.query(
+          "INSERT INTO org_purge_operations (operation_id, org_id, target_user_id, actor_user_id, action, state, room_ids, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'awaiting_mls', $6::jsonb, $7, $7)",
+          [operationId, orgId, target, actor, action, JSON.stringify(roomIds), at],
+        );
+        const { rows: deviceRows } = await client.query('SELECT device_key, device_id FROM devices WHERE user_id = $1 ORDER BY device_id FOR UPDATE', [target]);
+        for (const device of deviceRows) {
+          await client.query('INSERT INTO org_purge_device_acks (operation_id, device_key, device_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [operationId, device.device_key, device.device_id]);
+        }
+        return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceRows.length };
+      });
+    },
+    async listInitiatedOrgPurges(actor) {
+      const { rows } = await pool.query(
+        "SELECT operation_id, org_id, target_user_id, action, state, room_ids, created_at FROM org_purge_operations WHERE actor_user_id = $1 AND state = 'awaiting_mls' ORDER BY created_at, operation_id",
+        [actor],
+      );
+      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, targetUserId: row.target_user_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
+    },
+    async advanceOrgPurgeAfterMls({ operationId, actor, at }) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query('SELECT org_id, target_user_id, actor_user_id, action, state, room_ids FROM org_purge_operations WHERE operation_id = $1 FOR UPDATE', [operationId]);
+        const operation = rows[0];
+        if (!operation) return { ok: false, reason: 'not_found' };
+        if (operation.actor_user_id !== actor) return { ok: false, reason: 'forbidden' };
+        if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.target_user_id, orgId: operation.org_id };
+        if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
+        const roomIds = Array.isArray(operation.room_ids) ? operation.room_ids : [];
+        if (roomIds.length) {
+          const { rows: verified } = await client.query(
+            `SELECT COUNT(*)::int AS n FROM (
+               SELECT DISTINCT ON (room_id) room_id, changes
+                 FROM mls_commits
+                WHERE room_id = ANY($1::text[])
+                  AND (changes @> $2::jsonb OR changes @> $3::jsonb)
+                ORDER BY room_id, epoch DESC
+             ) latest
+             WHERE latest.changes @> $3::jsonb`,
+            [
+              roomIds,
+              JSON.stringify({ adds: [operation.target_user_id] }),
+              JSON.stringify({ removes: [operation.target_user_id] }),
+            ],
+          );
+          if (verified[0].n !== roomIds.length) return { ok: false, reason: 'mls_commits_incomplete' };
+        }
+        const { rows: remaining } = await client.query(
+          'SELECT COUNT(*)::int AS n FROM room_members m JOIN rooms r ON r.room_id = m.room_id WHERE m.user_id = $2 AND (r.org_id = $1 OR r.room_id = ANY($3::text[]))',
+          [operation.org_id, operation.target_user_id, roomIds],
+        );
+        if (remaining[0].n !== 0) return { ok: false, reason: 'mls_membership_still_present' };
+        await client.query('DELETE FROM room_members WHERE user_id = $2 AND room_id = ANY($1::text[])', [roomIds, operation.target_user_id]);
+        await client.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [operation.org_id, operation.target_user_id]);
+        await client.query(
+          'INSERT INTO admin_action_log (org_id, actor, action, target, detail, at) VALUES ($1, $2, $3, $4, $5, $6)',
+          [operation.org_id, actor, operation.action, operation.target_user_id, 'MLS commits verified; device purge started', at],
+        );
+        const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
+        const state = pending[0].n === 0 ? 'completed' : 'awaiting_device_purge';
+        await client.query('UPDATE org_purge_operations SET state = $2, completed_at = $3, updated_at = $4 WHERE operation_id = $1', [operationId, state, state === 'completed' ? at : null, at]);
+        return { ok: true, duplicate: false, state, pendingDevices: pending[0].n, roomIds, targetUserId: operation.target_user_id, orgId: operation.org_id };
+      });
+    },
+    async listPendingOrgPurgesForDevice(deviceKey, at) {
+      const { rows } = await pool.query(
+        "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE a.device_key = $1 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' ORDER BY o.created_at, o.operation_id",
+        [deviceKey],
+      );
+      await pool.query("UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $2 WHERE device_key = $1 AND state = 'pending' AND operation_id IN (SELECT operation_id FROM org_purge_operations WHERE state = 'awaiting_device_purge')", [deviceKey, at]);
+      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
+    },
+    async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          "SELECT o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a",
+          [operationId, deviceKey],
+        );
+        if (!rows[0]) return { ok: false, reason: 'not_found' };
+        if (rows[0].ack_state === 'completed') return { ok: true, duplicate: true };
+        if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
+        await client.query("UPDATE org_purge_device_acks SET state = 'completed', completed_at = $3 WHERE operation_id = $1 AND device_key = $2", [operationId, deviceKey, at]);
+        const { rows: pending } = await client.query("SELECT COUNT(*)::int AS n FROM org_purge_device_acks WHERE operation_id = $1 AND state = 'pending'", [operationId]);
+        if (pending[0].n === 0) {
+          await client.query("UPDATE org_purge_operations SET state = 'completed', completed_at = $2, updated_at = $2 WHERE operation_id = $1 AND state = 'awaiting_device_purge'", [operationId, at]);
+          return { ok: true, duplicate: false, completed: true };
+        }
+        return { ok: true, duplicate: false, completed: false };
       });
     },
     async countOrgOwners(orgId) {
@@ -1452,6 +1674,14 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [orgId],
         );
         if (!orgRows[0] || orgRows[0].status !== 'approved') return { status: 'org_not_approved' };
+        const initialMembers = [...new Set([owner, ...memberIds])].sort();
+        const { rows: pendingPurges } = await c.query(
+          "SELECT target_user_id FROM org_purge_operations WHERE org_id = $1 AND target_user_id = ANY($2::text[]) AND state IN ('awaiting_mls', 'awaiting_device_purge') ORDER BY target_user_id LIMIT 1",
+          [orgId, initialMembers],
+        );
+        if (pendingPurges[0]) {
+          return { status: 'org_purge_pending', userId: pendingPurges[0].target_user_id };
+        }
         for (const userId of [...new Set(memberIds)].sort()) {
           const { rows: directMembership } = await c.query(
             'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
@@ -1504,21 +1734,44 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     },
 
     async transferRoomOwner(roomId, newOwner) {
-      await inTransaction(async (c) => {
-        const { rows: roomOrg } = await c.query('SELECT org_id FROM rooms WHERE room_id = $1', [roomId]);
-        if (!roomOrg[0]) return;
-        await c.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR SHARE', [roomOrg[0].org_id]);
-        const { rows } = await c.query('SELECT owner FROM rooms WHERE room_id = $1 FOR UPDATE', [roomId]);
-        if (rows.length === 0) return false;
+      return inTransaction(async (c) => {
+        const { rows: roomOrg } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1',
+          [roomId],
+        );
+        if (!roomOrg[0]) return { ok: false, reason: 'not_found' };
+        const orgId = roomOrg[0].org_id;
+        // Serialize ownership transfer with purge creation. Purge creation locks
+        // the organization row before checking room ownership; use the same order
+        // so a concurrent transfer cannot make a purging member a room owner.
+        if (orgId) {
+          await c.query(
+            'SELECT org_id FROM organizations WHERE org_id = $1 FOR SHARE',
+            [orgId],
+          );
+          const { rows: pendingPurge } = await c.query(
+            "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+            [orgId, newOwner],
+          );
+          if (pendingPurge.length) return { ok: false, reason: 'purge_in_progress' };
+        }
+        const { rows } = await c.query(
+          'SELECT owner FROM rooms WHERE room_id = $1 FOR UPDATE',
+          [roomId],
+        );
+        if (rows.length === 0) return { ok: false, reason: 'not_found' };
         const { rows: membership } = await c.query(
           'SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2 FOR SHARE',
           [roomId, newOwner],
         );
-        if (!membership.length) return false;
+        if (!membership.length) return { ok: false, reason: 'not_member' };
         const previous = rows[0].owner;
         await c.query('UPDATE rooms SET owner = $2 WHERE room_id = $1', [roomId, newOwner]);
-        await c.query('UPDATE room_members SET is_admin = FALSE WHERE room_id = $1 AND user_id IN ($2, $3)', [roomId, newOwner, previous]);
-        return true;
+        await c.query(
+          'UPDATE room_members SET is_admin = FALSE WHERE room_id = $1 AND user_id IN ($2, $3)',
+          [roomId, newOwner, previous],
+        );
+        return { ok: true };
       });
     },
     async channelNameTaken(name, exceptRoomId) {
@@ -1532,12 +1785,12 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     // Комнаты, где пользователь участник (G1, этап 0.7.3): без чужих комнат.
   async roomsOfUser(userId) {
     const { rows } = await pool.query(
-      `SELECT r.room_id, r.kind, r.name, r.owner, m.is_admin
+      `SELECT r.room_id, r.org_id, r.kind, r.name, r.owner, m.is_admin
          FROM room_members m JOIN rooms r ON r.room_id = m.room_id
         WHERE m.user_id = $1 ORDER BY r.room_id`,
       [userId],
     );
-    return rows.map((r) => ({ roomId: r.room_id, kind: r.kind, name: r.name, owner: r.owner, isAdmin: r.is_admin }));
+    return rows.map((r) => ({ roomId: r.room_id, orgId: r.org_id, kind: r.kind, name: r.name, owner: r.owner, isAdmin: r.is_admin }));
   },
 
   async roomKind(roomId) {
@@ -1636,25 +1889,41 @@ async mlsPendingRemovalsFor(userId) {
     },
     async joinPublicRoomOpen({ roomId, userId, maxMembers }) {
       return inTransaction(async (c) => {
-        // The room row is the serialization point for every open-join attempt and
-        // for concurrent visibility/join-policy updates.
+        // Acquire the organization lock before the room lock, matching purge creation.
+        // This prevents a concurrent open join from escaping the immutable room snapshot.
+        const { rows: scopeRows } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1',
+          [roomId],
+        );
+        if (!scopeRows[0]) return { status: 'not_found' };
+        const orgId = scopeRows[0].org_id;
+        const { rows: orgRows } = await c.query(
+          'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
+          [orgId],
+        );
+        if (!orgRows[0] || orgRows[0].status !== 'approved') {
+          return { status: 'org_not_approved' };
+        }
         const { rows: roomRows } = await c.query(
-          `SELECT r.kind, r.visibility, r.join_policy, r.org_id, o.status AS org_status
-             FROM rooms r JOIN organizations o ON o.org_id = r.org_id
-            WHERE r.room_id = $1 FOR UPDATE OF r`,
+          'SELECT kind, visibility, join_policy, org_id FROM rooms WHERE room_id = $1 FOR UPDATE',
           [roomId],
         );
         const room = roomRows[0];
-        if (!room) return { status: 'not_found' };
+        if (!room || room.org_id !== orgId) return { status: 'not_found' };
         if (room.visibility !== 'public') return { status: 'not_public' };
         if (room.join_policy !== 'open') return { status: 'not_open' };
+
+        const { rows: pendingPurges } = await c.query(
+          "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+          [orgId, userId],
+        );
+        if (pendingPurges.length) return { status: 'org_purge_pending' };
 
         const { rows: existing } = await c.query(
           'SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2',
           [roomId, userId],
         );
         if (existing.length) return { status: 'already_member' };
-        if (room.org_status !== 'approved') return { status: 'org_not_approved' };
 
         // Re-check organization access inside the same transaction. Share locks
         // prevent membership removal or link revocation from overtaking this join.
@@ -1704,13 +1973,30 @@ async mlsPendingRemovalsFor(userId) {
 
     async addRoomMember(roomId, userId) {
       return inTransaction(async (c) => {
-        const { rows: roomRows } = await c.query(
-          'SELECT r.org_id, o.status AS org_status FROM rooms r JOIN organizations o ON o.org_id = r.org_id WHERE r.room_id = $1 FOR SHARE OF r, o',
+        // Acquire the organization lock before the room/member locks. Purge
+        // creation uses this same serialization point, preventing a concurrent
+        // room invite from adding its target after the immutable room snapshot.
+        const { rows: scopeRows } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1',
           [roomId],
         );
-        if (!roomRows[0]) return false;
-        const orgId = roomRows[0].org_id;
-        if (roomRows[0].org_status !== 'approved') return { status: 'org_not_approved' };
+        if (!scopeRows[0]) return false;
+        const orgId = scopeRows[0].org_id;
+        const { rows: orgRows } = await c.query(
+          'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
+          [orgId],
+        );
+        if (!orgRows[0] || orgRows[0].status !== 'approved') return { status: 'org_not_approved' };
+        const { rows: roomRows } = await c.query(
+          'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+          [roomId],
+        );
+        if (!roomRows[0] || roomRows[0].org_id !== orgId) return false;
+        const { rows: pendingPurge } = await c.query(
+          "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+          [orgId, userId],
+        );
+        if (pendingPurge.length) return { status: 'org_purge_pending' };
 
         const { rows: directMembership } = await c.query(
           'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
@@ -2072,11 +2358,11 @@ async mlsPendingRemovalsFor(userId) {
     async searchPublicRooms(query, limit) {
       const pattern = `%${query.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
       const { rows } = await pool.query(
-        `SELECT r.room_id, r.name, r.join_policy, (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.room_id) AS members
+        `SELECT r.room_id, r.org_id, r.name, r.join_policy, (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.room_id) AS members
            FROM rooms r WHERE r.visibility = 'public' AND r.name IS NOT NULL AND lower(r.name) LIKE $1 ORDER BY r.name LIMIT $2`,
         [pattern, limit],
       );
-      return rows.map((r) => ({ roomId: r.room_id, name: r.name, join_policy: r.join_policy, members: Number(r.members) }));
+      return rows.map((r) => ({ roomId: r.room_id, orgId: r.org_id ?? null, name: r.name, join_policy: r.join_policy, members: Number(r.members) }));
     },
 
     async setRoomSettings(roomId, settings) {
@@ -2221,15 +2507,17 @@ async mlsPendingRemovalsFor(userId) {
           return { ok: false, reason: 'epoch_outdated', epoch: current };
         }
         if ((changes.adds ?? []).length > 0) {
-          const { rows: roomRows } = await client.query(
-            'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+          // Match organization-purge lock order: organization first, then room.
+          // A purge either snapshots this completed Add Commit or is visible here.
+          const { rows: scopeRows } = await client.query(
+            'SELECT org_id FROM rooms WHERE room_id = $1',
             [roomId],
           );
-          if (!roomRows[0]) {
+          if (!scopeRows[0]) {
             await client.query('ROLLBACK');
             return { ok: false, reason: 'room_not_found', epoch: current };
           }
-          const roomOrgId = roomRows[0].org_id;
+          const roomOrgId = scopeRows[0].org_id;
           const { rows: roomOrgRows } = await client.query(
             'SELECT status FROM organizations WHERE org_id = $1 FOR SHARE',
             [roomOrgId],
@@ -2238,10 +2526,25 @@ async mlsPendingRemovalsFor(userId) {
             await client.query('ROLLBACK');
             return { ok: false, reason: 'org_not_approved', epoch: current };
           }
-          // Recheck every new member's organization eligibility under locks in the same
-          // transaction as the MLS commit. This closes the gap between HTTP authorization
-          // and membership mutation when an organization link is revoked concurrently.
+          const { rows: roomRows } = await client.query(
+            'SELECT org_id FROM rooms WHERE room_id = $1 FOR SHARE',
+            [roomId],
+          );
+          if (!roomRows[0] || roomRows[0].org_id !== roomOrgId) {
+            await client.query('ROLLBACK');
+            return { ok: false, reason: 'room_scope_changed', epoch: current };
+          }
+          // Recheck every new member's organization eligibility and purge state under
+          // the same locks as the MLS epoch and roster mutation.
           for (const targetUserId of [...changes.adds].sort()) {
+            const { rows: pendingPurges } = await client.query(
+              "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+              [roomOrgId, targetUserId],
+            );
+            if (pendingPurges.length) {
+              await client.query('ROLLBACK');
+              return { ok: false, reason: 'org_purge_pending', epoch: current };
+            }
             const { rows: directMembership } = await client.query(
               'SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE',
               [roomOrgId, targetUserId],

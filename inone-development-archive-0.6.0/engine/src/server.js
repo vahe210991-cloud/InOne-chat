@@ -535,6 +535,22 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       if (req.method === 'GET' && !downloadSession) return send(res, 401, { error: 'unauthorized' });
       const file = await storage.getFile(fileId);
       if (!file) return send(res, 404, { error: 'not found' });
+      if (file.roomId) {
+        const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
+        if (accessUserId) {
+          const room = await storage.getRoom(file.roomId);
+          if (!room || !room.members.includes(accessUserId)) {
+            return send(res, 403, { error: 'not a member', code: 'not_member' });
+          }
+          const orgId = await storage.roomOrg(file.roomId);
+          if (orgId) {
+            const accessGate = await orgGate(accessUserId, orgId);
+            if (accessGate) {
+              return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+            }
+          }
+        }
+      }
       if (req.method === 'PUT') {
         if (!expires || !file.ownerDeviceId || !sameSig(sig, signFor('PUT', fileId, expires, file.size, file.sha256, file.ownerId, file.ownerDeviceId))) {
           return send(res, 403, { error: 'upload link is invalid' });
@@ -685,6 +701,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       const status = await storage.orgStatus(orgId);
       if (status === null) return { status: 404, error: 'organization not found', code: 'org_not_found' };
       if (status !== 'approved') return { status: 403, error: 'organization is not approved', code: 'org_not_approved' };
+      if (await storage.orgPurgeForMember(orgId, userId)) return { status: 403, error: 'organization access is being revoked', code: 'org_purge_pending' };
       if (!(await storage.orgRoleOf(orgId, userId)) && !(await linkedMember(userId, orgId))) return { status: 403, error: 'not an organization member', code: 'org_not_member' };
       return null;
     };
@@ -792,6 +809,69 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       // Окно восстановления: устройства только читают. Исключения: чтение чужих ключей и отмена (её право проверяет маршрут, D8).
       if (req.method !== 'GET' && !WINDOW_POST_OK.has(p) && (await inRecoveryWindow(req))) {
         return send(res, 403, { error: 'device is restricted during the recovery window' });
+      }
+
+      // Organization purge is a room-scoped access barrier. It does not revoke the whole
+      // account: the target may still use personal data and rooms belonging to other orgs.
+      // The only room operation retained is a self-removal MLS Commit in a snapshotted room.
+      const scopedRoom = p.match(/^\/(?:rooms|mls\/groups)\/([^/]+)(?:\/|$)/);
+      const purgeFile = p.match(/^\/files\/([^/]+)\/(?:complete|url)$/);
+      let purgeScope = null;
+      if (req.method === 'POST' && p === '/files' && typeof body.roomId === 'string') {
+        const roomId = body.roomId;
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId) purgeScope = { orgId, roomId, userId: (await authed(req))?.userId };
+      } else if (purgeFile) {
+        const d = await authed(req);
+        const file = await storage.getFile(decodeURIComponent(purgeFile[1]));
+        const roomId = file?.roomId ?? null;
+        const orgId = roomId ? await storage.roomOrg(roomId) : null;
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+      } else if (scopedRoom) {
+        const d = await authed(req);
+        const roomId = decodeURIComponent(scopedRoom[1]);
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+      }
+      if (purgeScope?.userId) {
+        const pendingPurge = purgeScope.roomId
+          ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
+          : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
+        if (pendingPurge) {
+          const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
+          const removes = body?.changes?.removes;
+          const adds = body?.changes?.adds;
+          const removeDevices = body?.changes?.removeDevices;
+          const welcomes = body?.welcomes;
+          const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits)$/);
+          const allowedMembershipRead = req.method === 'GET'
+            && pendingPurge.state === 'awaiting_mls'
+            && membershipRead
+            && pendingPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
+          const allowedSelfRemoval = req.method === 'POST'
+            && commitRoom
+            && pendingPurge.state === 'awaiting_mls'
+            && pendingPurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
+            && Array.isArray(removes) && removes.length === 1 && removes[0] === purgeScope.userId
+            && (adds === undefined || (Array.isArray(adds) && adds.length === 0))
+            && (removeDevices === undefined || (Array.isArray(removeDevices) && removeDevices.length === 0))
+            && (welcomes === undefined || (Array.isArray(welcomes) && welcomes.length === 0))
+            && (body?.keyPackageClaimId === undefined || body.keyPackageClaimId === null)
+            && (body?.joinRequestUserId === undefined || body.joinRequestUserId === null);
+          if (!allowedSelfRemoval && !allowedMembershipRead) {
+            return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
+          }
+        } else if (purgeScope.roomId) {
+          // Revalidate the organization/link relationship for an existing room member.
+          // Non-members still reach route-specific handling, e.g. public join requests.
+          const scopedRoomRecord = await storage.getRoom(purgeScope.roomId);
+          if (scopedRoomRecord?.members?.includes(purgeScope.userId)) {
+            const accessGate = await orgGate(purgeScope.userId, purgeScope.orgId);
+            if (accessGate) {
+              return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+            }
+          }
+        }
       }
 
       // ---------- аккаунт и вход ----------
@@ -1594,6 +1674,7 @@ if (req.method === 'POST' && orgMembersRoute) {
     if (added.reason === 'not_found' || added.reason === 'unknown_user') return send(res, 404, { error: 'unknown user or organization' });
     if (added.reason === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
     if (added.reason === 'already_member') return send(res, 409, { error: 'already a member' });
+    if (added.reason === 'purge_in_progress') return send(res, 409, { error: 'member removal is in progress', code: 'purge_in_progress' });
     if (added.reason === 'forbidden') return send(res, 403, { error: 'org role required to add this member', code: 'org_role_required' });
     throw new Error('organization member addition failed');
   }
@@ -1611,6 +1692,7 @@ if (req.method === 'POST' && orgRoleRoute) {
   if (!changed.ok) {
     if (changed.reason === 'not_found') return send(res, 404, { error: 'not found' });
     if (changed.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be demoted', code: 'last_owner' });
+    if (changed.reason === 'purge_in_progress') return send(res, 409, { error: 'member removal is in progress', code: 'purge_in_progress' });
     if (changed.reason === 'forbidden') return send(res, 403, { error: 'only owners change roles', code: 'org_role_required' });
     throw new Error('organization role change failed');
   }
@@ -1622,28 +1704,79 @@ if (req.method === 'DELETE' && orgMemberRoute) {
   const orgId = decodeURIComponent(orgMemberRoute[1]);
   const userId = decodeURIComponent(orgMemberRoute[2]);
   if (userId === d.userId) return send(res, 400, { error: 'use leave to leave the organization' });
-  const removed = await storage.removeOrgMemberAtomic({ orgId, actor: d.userId, target: userId, action: 'member_remove', at: now() });
-  if (!removed.ok) {
-    if (removed.reason === 'not_found') return send(res, 404, { error: 'not found' });
-    if (removed.reason === 'forbidden') return send(res, 403, { error: 'org role required to remove this member', code: 'org_role_required' });
-    if (removed.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
-    if (removed.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
-    throw new Error('organization member removal failed');
+  const operationId = typeof body.operationId === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(body.operationId)
+    ? body.operationId : randomBytes(18).toString('base64url');
+  const started = await storage.createOrgPurgeOperation({ orgId, actor: d.userId, target: userId, action: 'member_remove', operationId, at: now() });
+  if (!started.ok) {
+    if (started.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (started.reason === 'forbidden') return send(res, 403, { error: 'org role required to remove this member', code: 'org_role_required' });
+    if (started.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot be removed', code: 'last_owner' });
+    if (started.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
+    if (started.reason === 'operation_conflict') return send(res, 409, { error: 'operation id is already bound to another removal', code: 'operation_conflict' });
+    if (started.reason === 'operation_in_progress') return send(res, 409, { error: 'another removal operation is already in progress', code: 'purge_in_progress' });
+    throw new Error('organization purge operation creation failed');
   }
-  return send(res, 200, { removed: true });
+  return send(res, 202, { operationId, orgId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, removed: false });
 }
 if (req.method === 'POST' && orgLeaveRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const orgId = decodeURIComponent(orgLeaveRoute[1]);
-  const left = await storage.removeOrgMemberAtomic({ orgId, actor: d.userId, target: d.userId, action: 'member_leave', at: now() });
-  if (!left.ok) {
-    if (left.reason === 'not_found') return send(res, 404, { error: 'not found' });
-    if (left.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot leave', code: 'last_owner' });
-    if (left.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
-    throw new Error('organization leave failed');
+  const operationId = typeof body.operationId === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(body.operationId)
+    ? body.operationId : randomBytes(18).toString('base64url');
+  const started = await storage.createOrgPurgeOperation({ orgId, actor: d.userId, target: d.userId, action: 'member_leave', operationId, at: now() });
+  if (!started.ok) {
+    if (started.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (started.reason === 'last_owner') return send(res, 409, { error: 'the last owner cannot leave', code: 'last_owner' });
+    if (started.reason === 'owns_rooms') return send(res, 409, { error: 'transfer ownership of the rooms first', code: 'owns_rooms' });
+    if (started.reason === 'operation_conflict') return send(res, 409, { error: 'operation id is already bound to another removal', code: 'operation_conflict' });
+    throw new Error('organization purge operation creation failed');
   }
-  return send(res, 200, { left: true });
+  return send(res, 202, { operationId, orgId, state: started.state, roomIds: started.roomIds, deviceCount: started.deviceCount ?? null, left: false });
+}
+// MLS completion is accepted only after the canonical commit endpoint has persisted
+// a remove entry for the target in every snapshotted room and removed each server room membership.
+const orgPurgeMlsRoute = p.match(/^\/org-purges\/([^/]+)\/mls-complete$/);
+const orgPurgeAckRoute = p.match(/^\/org-purges\/([^/]+)\/ack$/);
+if (req.method === 'POST' && orgPurgeMlsRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const operationId = decodeURIComponent(orgPurgeMlsRoute[1]);
+  const advanced = await storage.advanceOrgPurgeAfterMls({ operationId, actor: d.userId, at: now() });
+  if (!advanced.ok) {
+    if (advanced.reason === 'not_found') return send(res, 404, { error: 'not found' });
+    if (advanced.reason === 'forbidden') return send(res, 403, { error: 'only the operation initiator can finalize MLS coordination' });
+    if (advanced.reason === 'mls_commits_incomplete') return send(res, 409, { error: 'MLS Commit is missing for one or more organization rooms', code: 'mls_commits_incomplete' });
+    if (advanced.reason === 'mls_membership_still_present') return send(res, 409, { error: 'server room membership is not fully revoked', code: 'mls_membership_still_present' });
+    return send(res, 409, { error: 'organization purge operation is not ready', code: 'purge_not_ready' });
+  }
+  if (advanced.state === 'awaiting_device_purge') {
+    // Wake-up events are best-effort only; every device also polls the durable ledger on startup/resume.
+    await alertDevices(advanced.targetUserId, { kind: 'organization_purge_pending', operationId, orgId: advanced.orgId });
+  }
+  return send(res, 200, { operationId, state: advanced.state, pendingDevices: advanced.pendingDevices ?? 0, mlsVerified: true });
+}
+if (req.method === 'GET' && p === '/org-purges/initiated') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  return send(res, 200, { operations: await storage.listInitiatedOrgPurges(d.userId) });
+}
+if (req.method === 'GET' && p === '/org-purges/pending') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const pending = await storage.listPendingOrgPurgesForDevice(key(d.userId, d.deviceId), now());
+  return send(res, 200, { operations: pending });
+}
+if (req.method === 'POST' && orgPurgeAckRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const operationId = decodeURIComponent(orgPurgeAckRoute[1]);
+  const ack = await storage.acknowledgeOrgPurgeForDevice({ operationId, deviceKey: key(d.userId, d.deviceId), at: now() });
+  if (!ack.ok) {
+    if (ack.reason === 'not_found') return send(res, 404, { error: 'purge operation not assigned to this device' });
+    return send(res, 409, { error: 'purge operation is not ready for device cleanup', code: 'purge_not_ready' });
+  }
+  return send(res, 200, { operationId, acknowledged: true, duplicate: !!ack.duplicate, operationCompleted: !!ack.completed });
 }
 // Настройки организации (шаг 5.5): меняют владелец и администратор; каждое изменение пишется в журнал.
 const orgSettingsRoute = p.match(/^\/orgs\/([^/]+)\/settings$/);
@@ -2209,6 +2342,7 @@ if (req.method === 'POST' && p === '/login') {
           throw e;
         }
         if (created?.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+        if (created?.status === 'org_purge_pending') return send(res, 409, { error: 'an initial room member is being removed from this organization', code: 'org_purge_pending' });
         if (created?.status === 'org_not_member') return send(res, 403, { error: 'initial room member is not eligible for this organization', code: 'org_not_member' });
         if (!created) return send(res, 409, { error: 'room exists' });
         await markRoomChanged(roomId, [...memberSet]);
@@ -2265,9 +2399,14 @@ if (req.method === 'POST' && p === '/login') {
         if (!r || !hasCapability(r, d.userId, 'invite_members')) {
           return send(res, 403, { error: 'missing capability: invite_members' });
         }
+        if ((await storage.mlsGroupEpoch(roomId)) > 0) {
+          return send(res, 409, {
+            error: 'room member addition requires an MLS Add Commit and Welcome',
+            code: 'mls_commit_required',
+          });
+        }
         const userId = String(body.userId ?? '');
         if (!(await storage.hasAccount(userId))) return send(res, 404, { error: 'unknown user' });
-        // Новый участник видит только то, что придёт после его добавления (C-07).
         if (await groupFull(roomId)) return send(res, 409, { error: 'group is full' });
         const memberOrgId = await storage.roomOrg(roomId);
         const memberGate = await orgGate(userId, memberOrgId);
@@ -2275,6 +2414,7 @@ if (req.method === 'POST' && p === '/login') {
         const added = await storage.addRoomMember(roomId, userId);
         if (added?.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
         if (added?.status === 'org_not_member') return send(res, 403, { error: 'not an organization member', code: 'org_not_member' });
+        if (added?.status === 'org_purge_pending') return send(res, 409, { error: 'member is being removed from this organization', code: 'purge_in_progress' });
         await markRoomChanged(roomId, (await storage.getRoom(roomId)).members);
         return send(res, 200, { ok: true });
       }
@@ -2326,7 +2466,12 @@ if (req.method === 'POST' && p === '/login') {
         if (!target || target === r.owner) return send(res, 400, { error: 'userId of another member is required' });
         if (!r.members.includes(target)) return send(res, 400, { error: 'new owner must be a member of the group' });
         const transferred = await storage.transferRoomOwner(roomId, target);
-        if (!transferred) return send(res, 409, { error: 'new owner is no longer a room member', code: 'owner_transfer_conflict' });
+        if (transferred?.reason === 'purge_in_progress') {
+          return send(res, 409, { error: 'new owner is being removed from this organization', code: 'purge_in_progress' });
+        }
+        if (transferred !== true && transferred?.ok !== true) {
+          return send(res, 409, { error: 'new owner is no longer a room member', code: 'owner_transfer_conflict' });
+        }
         await markRoomChanged(roomId, r.members);
         return send(res, 200, { owner: target });
       }
@@ -2344,8 +2489,18 @@ if (req.method === 'POST' && p === '/login') {
           if (!hasCapability(r, d.userId, 'remove_members')) return send(res, 403, { error: 'missing capability: remove_members' });
           if (r.admins.includes(target)) return send(res, 403, { error: 'an admin cannot remove another admin' });
         }
-        await storage.removeRoomMember(roomId, target); // при повторном добавлении история начинается заново
-        await markRoomChanged(roomId, r.members);       // прежние участники, включая удалённого, узнают об изменении
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId && await storage.orgPurgeForMember(orgId, target)) {
+          return send(res, 409, { error: 'member removal is already coordinated by organization purge', code: 'org_purge_pending' });
+        }
+        if ((await storage.mlsGroupEpoch(roomId)) > 0) {
+          return send(res, 409, {
+            error: 'room member removal requires an MLS Commit',
+            code: 'mls_commit_required',
+          });
+        }
+        await storage.removeRoomMember(roomId, target);
+        await markRoomChanged(roomId, r.members);
         return send(res, 200, { ok: true });
       }
 
@@ -2394,9 +2549,18 @@ if (req.method === 'POST' && p === '/login') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
         const rows = await storage.roomsOfUser(d.userId);
+        const visibleRows = [];
+        for (const room of rows) {
+          if (room.orgId) {
+            const accessGate = await orgGate(d.userId, room.orgId);
+            if (accessGate) continue;
+          }
+          visibleRows.push(room);
+        }
         return send(res, 200, {
-          rooms: rows.map((r) => ({
+          rooms: visibleRows.map((r) => ({
             roomId: r.roomId,
+            orgId: r.orgId,
             kind: r.kind ?? 'group',
             name: r.name ?? null,
             role: r.owner === d.userId ? 'owner' : r.isAdmin ? 'admin' : 'member',
@@ -2408,7 +2572,13 @@ if (req.method === 'POST' && p === '/login') {
         if (!d) return send(res, 401, { error: 'unauthorized' });
         const q = (new URL(req.url, 'http://localhost').searchParams.get('q') ?? '').trim();
         if (q.length < 2 || q.length > 50) return send(res, 400, { error: 'q must be 2 to 50 characters' });
-        return send(res, 200, { rooms: await storage.searchPublicRooms(q, 20) });
+        const found = await storage.searchPublicRooms(q, 20);
+        const visible = [];
+        for (const room of found) {
+          if (room.orgId && await storage.orgPurgeForMember(room.orgId, d.userId)) continue;
+          visible.push(room);
+        }
+        return send(res, 200, { rooms: visible.map(({ roomId, name, join_policy, members }) => ({ roomId, name, join_policy, members })) });
       }
 
       // Вступление в публичную группу: свободно или по заявке, как настроено в группе.
@@ -2433,6 +2603,7 @@ if (req.method === 'POST' && p === '/login') {
           if (joined.status === 'not_open') return send(res, 409, { error: 'room is no longer open for joining' });
           if (joined.status === 'already_member') return send(res, 409, { error: 'already a member' });
           if (joined.status === 'org_not_approved') return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
+          if (joined.status === 'org_purge_pending') return send(res, 409, { error: 'member is being removed from this organization', code: 'org_purge_pending' });
           if (joined.status === 'org_not_member') return send(res, 403, { error: 'not an organization member', code: 'org_not_member' });
           if (joined.status === 'full') return send(res, 409, { error: 'group is full' });
           if (joined.status !== 'joined') throw new Error(`unexpected open-join result: ${joined.status}`);
@@ -2646,6 +2817,9 @@ if (req.method === 'POST' && p === '/login') {
               if (!result.ok && result.reason === 'org_not_member') {
                 return send(res, 403, { error: 'target user is not eligible for this room', code: 'target_not_authorized' });
               }
+              if (!result.ok && result.reason === 'org_purge_pending') {
+                return send(res, 409, { error: 'target user is being removed from this organization', code: 'purge_in_progress' });
+              }
               if (!result.ok && result.reason === 'org_not_approved') {
                 return send(res, 403, { error: 'organization is not approved', code: 'org_not_approved' });
               }
@@ -2741,7 +2915,9 @@ if (req.method === 'POST' && p === '/login') {
               const roomId = decodeURIComponent(mlsEpochRoute[1]);
               const r = await storage.getRoom(roomId);
               if (!r) return send(res, 404, { error: 'group not found' });
-              if (!r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+              const purge = await storage.orgPurgeForRoom(roomId, d.userId);
+              const purgeMembershipRead = !!purge && purge.state === 'awaiting_mls' && purge.roomIds.includes(roomId);
+              if (!r.members.includes(d.userId) && !purgeMembershipRead) return send(res, 403, { error: 'not a member' });
               return send(res, 200, { epoch: await storage.mlsGroupEpoch(roomId) });
             }
             const mlsCommitsRoute = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
@@ -2751,7 +2927,9 @@ if (req.method === 'POST' && p === '/login') {
               const roomId = decodeURIComponent(mlsCommitsRoute[1]);
               const r = await storage.getRoom(roomId);
               if (!r) return send(res, 404, { error: 'group not found' });
-              if (!r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+              const purge = await storage.orgPurgeForRoom(roomId, d.userId);
+              const purgeMembershipRead = !!purge && purge.state === 'awaiting_mls' && purge.roomIds.includes(roomId);
+              if (!r.members.includes(d.userId) && !purgeMembershipRead) return send(res, 403, { error: 'not a member' });
               const since = Number(new URL(req.url, 'http://local').searchParams.get('since') ?? 0);
               if (!Number.isSafeInteger(since) || since < 0) return send(res, 400, { error: 'since must be a non-negative integer' });
               const rows = await storage.mlsCommitsSince(roomId, since, 100);
@@ -2761,13 +2939,38 @@ if (req.method === 'POST' && p === '/login') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
               const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
-              return send(res, 200, { welcomes: rows.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
+              const visible = [];
+              for (const welcome of rows) {
+                const room = await storage.getRoom(welcome.roomId);
+                if (!room || !room.members.includes(d.userId)) continue;
+                const orgId = await storage.roomOrg(welcome.roomId);
+                if (!orgId) {
+                  visible.push(welcome);
+                  continue;
+                }
+                const accessGate = await orgGate(d.userId, orgId);
+                if (!accessGate) visible.push(welcome);
+              }
+              return send(res, 200, { welcomes: visible.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
             }
             const mlsAckRoute = p.match(/^\/mls\/welcomes\/(\d+)\/ack$/);
             if (mlsAckRoute && req.method === 'POST') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
-              if (!(await storage.mlsAckWelcome(Number(mlsAckRoute[1]), d.userId, d.deviceId, now()))) return send(res, 404, { error: 'welcome not found' });
+              const welcomeId = Number(mlsAckRoute[1]);
+              const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
+              const welcome = pending.find((item) => item.id === welcomeId);
+              if (!welcome) return send(res, 404, { error: 'welcome not found' });
+              const room = await storage.getRoom(welcome.roomId);
+              if (!room || !room.members.includes(d.userId)) return send(res, 404, { error: 'welcome not found' });
+              const orgId = await storage.roomOrg(welcome.roomId);
+              if (orgId) {
+                const accessGate = await orgGate(d.userId, orgId);
+                if (accessGate) {
+                  return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+                }
+              }
+              if (!(await storage.mlsAckWelcome(welcomeId, d.userId, d.deviceId, now()))) return send(res, 404, { error: 'welcome not found' });
               return send(res, 200, { ok: true });
             }
       // Ключевые пакеты MLS. Устройство загружает свои пакеты; другой участник получает по одному на устройство.
@@ -2818,10 +3021,10 @@ if (req.method === 'POST' && p === '/login') {
         if (targetAccess) {
           return send(res, 403, { error: 'target user is not eligible for this room', code: 'target_not_authorized' });
         }
-        if (room.members.includes(targetUserId)) return send(res, 409, { error: 'already a member', code: 'already_member' });
         if (d.userId !== room.owner && !hasCapability(room, d.userId, 'invite_members')) {
           return send(res, 403, { error: 'missing capability: invite_members' });
         }
+        if (room.members.includes(targetUserId)) return send(res, 409, { error: 'already a member', code: 'already_member' });
         if (!(await storage.hasAccount(targetUserId))) return send(res, 400, { error: 'unknown account' });
         const rate = await checkRate('mlsClaimPerAccount', d.userId);
         if (!rate.allowed) return send(res, 429, { error: 'too many key requests, try later' });
