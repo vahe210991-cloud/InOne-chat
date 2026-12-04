@@ -17,6 +17,7 @@ use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
 use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, types::HashType};
 use rusqlite::OptionalExtension;
+use sha2::{Digest, Sha256};
 use serde_json::{json, Value};
 use url::Url;
 
@@ -2685,9 +2686,8 @@ impl Client {
         .map_err(|error| format!("serialize MLS storage inventory: {error}"))
     }
 
-    /// Read-only ownership inventory for migration planning. GroupId is
-    /// intentionally interpreted as UTF-8 room_id only because this client
-    /// creates MLS GroupId directly from room_id.as_bytes().
+    /// Read-only, versioned schema and ownership inventory for migration planning.
+    /// Column names are evidence candidates only; they never prove row ownership.
     pub fn migration_ownership_inventory_json(&self) -> Result<String, String> {
         let transaction = self
             .meta
@@ -2717,18 +2717,151 @@ impl Client {
             .map_err(|error| format!("read MLS ownership table inventory: {error}"))?;
         drop(names_statement);
 
+        let mut tables = Vec::new();
         let mut ownership = Vec::new();
         for name in names {
-            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let quoted = format!("\\"{}\\"", name.replace('"', "\\"\\""));
+            let create_sql: Option<String> = transaction
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [&name],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("read schema SQL for {name}: {error}"))?;
+
             let mut columns_statement = transaction
                 .prepare(&format!("PRAGMA table_info({quoted})"))
                 .map_err(|error| format!("inspect ownership columns for {name}: {error}"))?;
-            let columns = columns_statement
-                .query_map([], |row| row.get::<_, String>(1))
+            let column_rows = columns_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, i64>(5)?,
+                    ))
+                })
                 .map_err(|error| format!("query ownership columns for {name}: {error}"))?
-                .collect::<Result<HashSet<_>, _>>()
+                .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| format!("read ownership columns for {name}: {error}"))?;
             drop(columns_statement);
+            let columns: HashSet<String> =
+                column_rows.iter().map(|column| column.1.clone()).collect();
+            let column_metadata: Vec<Value> = column_rows
+                .iter()
+                .map(|(cid, column_name, declared_type, not_null, default_value, primary_key)| {
+                    json!({
+                        "cid": cid,
+                        "name": column_name,
+                        "declaredType": declared_type,
+                        "notNull": not_null != &0,
+                        "defaultValue": default_value,
+                        "primaryKeyOrdinal": primary_key
+                    })
+                })
+                .collect();
+
+            let mut indexes_statement = transaction
+                .prepare(&format!("PRAGMA index_list({quoted})"))
+                .map_err(|error| format!("inspect indexes for {name}: {error}"))?;
+            let index_rows = indexes_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                    ))
+                })
+                .map_err(|error| format!("query indexes for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read indexes for {name}: {error}"))?;
+            drop(indexes_statement);
+            let mut indexes = Vec::new();
+            for (sequence, index_name, unique, origin, partial) in index_rows {
+                let index_quoted = format!("\\"{}\\"", index_name.replace('"', "\\"\\""));
+                let mut index_info_statement = transaction
+                    .prepare(&format!("PRAGMA index_info({index_quoted})"))
+                    .map_err(|error| format!("inspect index {index_name}: {error}"))?;
+                let index_columns = index_info_statement
+                    .query_map([], |row| {
+                        Ok(json!({
+                            "sequence": row.get::<_, i64>(0)?,
+                            "columnId": row.get::<_, i64>(1)?,
+                            "name": row.get::<_, Option<String>>(2)?
+                        }))
+                    })
+                    .map_err(|error| format!("query index columns for {index_name}: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("read index columns for {index_name}: {error}"))?;
+                drop(index_info_statement);
+                indexes.push(json!({
+                    "sequence": sequence,
+                    "name": index_name,
+                    "unique": unique != 0,
+                    "origin": origin,
+                    "partial": partial != 0,
+                    "columns": index_columns
+                }));
+            }
+
+            let mut foreign_keys_statement = transaction
+                .prepare(&format!("PRAGMA foreign_key_list({quoted})"))
+                .map_err(|error| format!("inspect foreign keys for {name}: {error}"))?;
+            let foreign_keys = foreign_keys_statement
+                .query_map([], |row| {
+                    Ok(json!({
+                        "id": row.get::<_, i64>(0)?,
+                        "sequence": row.get::<_, i64>(1)?,
+                        "referencedTable": row.get::<_, String>(2)?,
+                        "fromColumn": row.get::<_, Option<String>>(3)?,
+                        "toColumn": row.get::<_, Option<String>>(4)?,
+                        "onUpdate": row.get::<_, String>(5)?,
+                        "onDelete": row.get::<_, String>(6)?,
+                        "match": row.get::<_, String>(7)?
+                    }))
+                })
+                .map_err(|error| format!("query foreign keys for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read foreign keys for {name}: {error}"))?;
+            drop(foreign_keys_statement);
+
+            let row_count: i64 = transaction
+                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                .map_err(|error| format!("count rows for {name}: {error}"))?;
+
+            let ownership_candidate = if columns.contains("group_id") {
+                "group_id_column_only"
+            } else if columns.contains("room_id") {
+                "room_id_column_only"
+            } else {
+                "no_room_or_group_column"
+            };
+            let schema_shape = json!({
+                "createSql": create_sql,
+                "columns": column_metadata,
+                "indexes": indexes,
+                "foreignKeys": foreign_keys
+            });
+            let schema_bytes = serde_json::to_vec(&schema_shape)
+                .map_err(|error| format!("serialize schema fingerprint for {name}: {error}"))?;
+            let schema_digest = Sha256::digest(&schema_bytes);
+            let schema_fingerprint = schema_digest
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            tables.push(json!({
+                "table": name.clone(),
+                "rowCount": row_count,
+                "schemaFingerprint": schema_fingerprint,
+                "ownershipCandidate": ownership_candidate,
+                "ownershipProven": false,
+                "schema": schema_shape
+            }));
 
             if columns.contains("group_id") {
                 let sql = format!("SELECT group_id, COUNT(*) FROM {quoted} GROUP BY group_id");
@@ -2737,12 +2870,21 @@ impl Client {
                     .map_err(|error| format!("prepare group ownership for {name}: {error}"))?;
                 let rows = statement
                     .query_map([], |row| {
-                        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+                        Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, i64>(1)?))
                     })
                     .map_err(|error| format!("query group ownership for {name}: {error}"))?;
                 for row in rows {
                     let (group_id, row_count) =
                         row.map_err(|error| format!("read group ownership for {name}: {error}"))?;
+                    let Some(group_id) = group_id else {
+                        ownership.push(json!({
+                            "table": name.clone(),
+                            "scope": "unclassified_null_group_id",
+                            "rowCount": row_count,
+                            "ownershipProven": false
+                        }));
+                        continue;
+                    };
                     let room_id = String::from_utf8(group_id.clone()).ok();
                     let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
                     let group_id_hex = group_id
@@ -2751,10 +2893,12 @@ impl Client {
                         .collect::<String>();
                     ownership.push(json!({
                         "table": name.clone(),
-                        "scope": if known_room { "room" } else { "unmapped_group" },
+                        "scope": if known_room { "room_candidate" } else { "unmapped_group" },
                         "roomId": if known_room { room_id } else { None::<String> },
                         "groupIdHex": if known_room { None::<String> } else { Some(group_id_hex) },
-                        "rowCount": row_count
+                        "rowCount": row_count,
+                        "ownershipProven": false,
+                        "evidence": "group_id decodes to a client_rooms room_id; semantic table ownership is not proven"
                     }));
                 }
             } else if columns.contains("room_id") {
@@ -2764,43 +2908,87 @@ impl Client {
                     .map_err(|error| format!("prepare room ownership for {name}: {error}"))?;
                 let rows = statement
                     .query_map([], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                        Ok((row.get::<_, Option<String>>(0)?, row.get::<_, i64>(1)?))
                     })
                     .map_err(|error| format!("query room ownership for {name}: {error}"))?;
                 for row in rows {
                     let (room_id, row_count) =
                         row.map_err(|error| format!("read room ownership for {name}: {error}"))?;
+                    let Some(room_id) = room_id else {
+                        ownership.push(json!({
+                            "table": name.clone(),
+                            "scope": "unclassified_null_room_id",
+                            "rowCount": row_count,
+                            "ownershipProven": false
+                        }));
+                        continue;
+                    };
                     let known_room = rooms.contains(&room_id);
                     ownership.push(json!({
                         "table": name.clone(),
-                        "scope": if known_room { "room" } else { "unmapped_room" },
+                        "scope": if known_room { "room_candidate" } else { "unmapped_room" },
                         "roomId": room_id,
-                        "rowCount": row_count
+                        "rowCount": row_count,
+                        "ownershipProven": false,
+                        "evidence": "room_id matches client_rooms; semantic table ownership is not proven"
                     }));
                 }
+            } else if row_count > 0 {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "unclassified",
+                    "rowCount": row_count,
+                    "ownershipProven": false,
+                    "evidence": "non-empty table has no recognized room/group ownership column"
+                }));
             } else {
-                let row_count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
-                        row.get(0)
-                    })
-                    .map_err(|error| format!("count unclassified MLS rows in {name}: {error}"))?;
-                if row_count > 0 {
-                    ownership.push(json!({
-                        "table": name.clone(),
-                        "scope": "unclassified",
-                        "rowCount": row_count
-                    }));
-                }
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "empty_unclassified",
+                    "rowCount": 0,
+                    "ownershipProven": false,
+                    "evidence": "empty table still requires a supported schema classification"
+                }));
             }
         }
 
+        let user_version: i64 = transaction
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|error| format!("read MLS database user_version: {error}"))?;
+        let mut foreign_key_check_statement = transaction
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(|error| format!("prepare MLS foreign key check: {error}"))?;
+        let foreign_key_violations = foreign_key_check_statement
+            .query_map([], |row| {
+                Ok(json!({
+                    "table": row.get::<_, String>(0)?,
+                    "rowId": row.get::<_, Option<i64>>(1)?,
+                    "parentTable": row.get::<_, String>(2)?,
+                    "foreignKeyId": row.get::<_, i64>(3)?
+                }))
+            })
+            .map_err(|error| format!("query MLS foreign key check: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read MLS foreign key check: {error}"))?;
+        drop(foreign_key_check_statement);
+
+        let mut room_ids = rooms.into_iter().collect::<Vec<_>>();
+        room_ids.sort();
+        let table_count = tables.len();
+        let foreign_key_violation_count = foreign_key_violations.len();
         transaction
             .commit()
             .map_err(|error| format!("finish MLS ownership inventory: {error}"))?;
         serde_json::to_string(&json!({
-            "formatVersion": 1,
-            "roomIds": rooms,
+            "formatVersion": 2,
+            "databaseUserVersion": user_version,
+            "roomIds": room_ids,
+            "tableCount": table_count,
+            "tables": tables,
             "ownership": ownership,
+            "foreignKeyViolationCount": foreign_key_violation_count,
+            "foreignKeyViolations": foreign_key_violations,
+            "classificationComplete": false,
             "safeToPartition": false
         }))
         .map_err(|error| format!("serialize MLS ownership inventory: {error}"))
