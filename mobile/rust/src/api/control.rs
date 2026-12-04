@@ -2179,6 +2179,22 @@ mod tests {
         assert!(catalog.as_array().unwrap().iter().all(|row| {
             row["orgId"] == "org-migrate" && row["storageId"] == destination
         }));
+        let pending: Value =
+            serde_json::from_str(&store.pending_organization_migrations_json().unwrap()).unwrap();
+        assert_eq!(pending.as_array().unwrap().len(), 1);
+        assert_eq!(pending[0]["state"], "cutover_pending_source_purge");
+        assert!(store
+            .organization_migration_requires_recovery("org-migrate".to_string())
+            .unwrap());
+
+        // A crash after catalog cutover but before source deletion must remain
+        // recoverable. Only explicit post-purge finalization makes it terminal.
+        store
+            .finalize_organization_migration_source_purge(
+                migration,
+                r#"{"phase":"committed"}"#.to_string(),
+            )
+            .unwrap();
         assert_eq!(
             store.pending_organization_migrations_json().unwrap(),
             "[]"
@@ -2187,6 +2203,39 @@ mod tests {
             .organization_migration_requires_recovery("org-migrate".to_string())
             .unwrap());
 
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn migration_source_purge_finalization_is_forward_only_and_requires_committed_phase() {
+        let (root, _identity, store) = test_store();
+        let destination = store
+            .reserve_organization_storage("org-cutover-recovery".to_string())
+            .unwrap();
+        let migration = store
+            .begin_organization_migration(
+                "org-cutover-recovery".to_string(),
+                "legacy-account-device".to_string(),
+                destination.clone(),
+                r#"{"roomIds":["room-recovery"],"phase":"planned"}"#.to_string(),
+            )
+            .unwrap();
+        assert!(store
+            .finalize_organization_migration_source_purge(
+                migration.clone(),
+                r#"{"phase":"committed"}"#.to_string(),
+            )
+            .is_err());
+        assert!(store
+            .finalize_organization_migration_source_purge(
+                migration,
+                r#"{"phase":"cutover_pending_source_purge"}"#.to_string(),
+            )
+            .is_err());
+        assert!(store
+            .organization_migration_requires_recovery("org-cutover-recovery".to_string())
+            .unwrap());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
