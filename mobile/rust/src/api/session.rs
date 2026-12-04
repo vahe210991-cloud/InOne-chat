@@ -306,9 +306,13 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
                     && value.len() <= 255
                     && !value.chars().any(char::is_control)
             })
-            .ok_or_else(|| "legacy MLS ownership inventory contains an invalid room ID".to_string())?;
+            .ok_or_else(|| {
+                "legacy MLS ownership inventory contains an invalid room ID".to_string()
+            })?;
         if !room_ids.insert(room_id) {
-            return Err("legacy MLS ownership inventory contains duplicate room IDs".to_string());
+            return Err(
+                "legacy MLS ownership inventory contains duplicate room IDs".to_string(),
+            );
         }
     }
 
