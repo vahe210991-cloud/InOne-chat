@@ -2808,15 +2808,21 @@ async mlsPendingRemovalsFor(userId) {
           [userId, deviceId],
         );
         if (!devices[0] || devices[0].revoked) return false;
-        const { rowCount } = await c.query(
-          `UPDATE mls_welcomes AS w
-           SET acked_at = $4
-           FROM rooms AS r
+        const { rows: scoped } = await c.query(
+          `SELECT w.id
+           FROM mls_welcomes AS w
+           JOIN rooms AS r ON r.room_id = w.room_id
            WHERE w.id = $1 AND w.user_id = $2 AND w.device_id = $3
-             AND w.acked_at IS NULL AND r.room_id = w.room_id
-             AND (($5 = 'personal' AND r.org_id IS NULL)
-               OR ($5 = 'organization' AND r.org_id = $6))`,
-          [id, userId, deviceId, nowMs, scopeType, orgId],
+             AND w.acked_at IS NULL
+             AND (($4 = 'personal' AND r.org_id IS NULL)
+               OR ($4 = 'organization' AND r.org_id = $5))
+           FOR SHARE OF w, r`,
+          [id, userId, deviceId, scopeType, orgId],
+        );
+        if (scoped.length !== 1) return false;
+        const { rowCount } = await c.query(
+          'UPDATE mls_welcomes SET acked_at = $4 WHERE id = $1 AND user_id = $2 AND device_id = $3 AND acked_at IS NULL',
+          [id, userId, deviceId, nowMs],
         );
         return rowCount === 1;
       });
