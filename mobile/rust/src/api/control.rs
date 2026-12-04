@@ -1564,7 +1564,7 @@ impl ControlStore {
         transaction
             .execute(
                 "UPDATE organization_migration_journal
-                 SET state = 'failed', checkpoint = ?2, updated_at = ?3
+                 SET state = 'superseded_by_purge', checkpoint = ?2, updated_at = ?3
                  WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge')",
                 params![org_id, purge_checkpoint, now],
             )
@@ -2299,9 +2299,26 @@ mod tests {
             &store.pending_organization_migrations_json().unwrap()
         ).unwrap();
         assert!(pending.as_array().unwrap().is_empty());
-        assert!(store
+        assert!(!store
             .organization_migration_requires_recovery("org-purge-during-cutover".to_string())
             .unwrap());
+        let migration_state: String = store.database.lock().unwrap().query_row(
+            "SELECT state FROM organization_migration_journal WHERE org_id = ?1",
+            ["org-purge-during-cutover"],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(migration_state, "superseded_by_purge");
+
+        store
+            .complete_organization_storage_purge(
+                "org-purge-during-cutover".to_string(),
+                "a".repeat(64),
+            )
+            .unwrap();
+        let replacement_storage = store
+            .reserve_organization_storage("org-purge-during-cutover".to_string())
+            .unwrap();
+        assert_ne!(replacement_storage, "a".repeat(64));
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
