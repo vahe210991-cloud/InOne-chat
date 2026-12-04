@@ -746,7 +746,8 @@ impl MlsSession {
                         serde_json::json!({
                             "roomIds": room_ids,
                             "phase": "cutover_pending_source_purge"
-                        }).to_string(),
+                        })
+                        .to_string(),
                     )?;
                     current_state = "cutover_pending_source_purge".to_string();
                 }
