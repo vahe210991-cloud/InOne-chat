@@ -235,6 +235,43 @@ fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool,
     Ok(!operations.is_empty())
 }
 
+fn validated_migration_checkpoint(checkpoint_text: &str, state: &str) -> Result<Vec<String>, String> {
+    let expected_phase = match state {
+        "planned" => "planned",
+        "copying" => "copying",
+        "verifying" => "verified",
+        _ => return Err("organization migration journal is in an unsupported state".to_string()),
+    };
+    let checkpoint: Value = serde_json::from_str(checkpoint_text)
+        .map_err(|error| format!("decode pending migration checkpoint: {error}"))?;
+    if checkpoint.get("phase").and_then(Value::as_str) != Some(expected_phase) {
+        return Err("pending migration checkpoint phase conflicts with durable journal state".to_string());
+    }
+    let rooms = checkpoint
+        .get("roomIds")
+        .and_then(Value::as_array)
+        .filter(|rooms| !rooms.is_empty())
+        .ok_or_else(|| "pending migration checkpoint has no room list".to_string())?;
+    let mut room_ids = Vec::with_capacity(rooms.len());
+    for room in rooms {
+        let room_id = room
+            .as_str()
+            .filter(|value| {
+                !value.trim().is_empty()
+                    && value.len() <= 255
+                    && !value.chars().any(char::is_control)
+            })
+            .ok_or_else(|| "pending migration checkpoint has an invalid room ID".to_string())?;
+        room_ids.push(room_id.to_string());
+    }
+    room_ids.sort();
+    room_ids.dedup();
+    if room_ids.len() != rooms.len() {
+        return Err("pending migration checkpoint contains duplicate room IDs".to_string());
+    }
+    Ok(room_ids)
+}
+
 fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
     items
         .into_iter()
@@ -563,36 +600,7 @@ impl MlsSession {
                         .get("checkpoint")
                         .and_then(Value::as_str)
                         .ok_or_else(|| "pending migration has no checkpoint".to_string())?;
-                    let checkpoint: Value = serde_json::from_str(checkpoint_text)
-                        .map_err(|error| format!("decode pending migration checkpoint: {error}"))?;
-                    let rooms = checkpoint
-                        .get("roomIds")
-                        .and_then(Value::as_array)
-                        .filter(|rooms| !rooms.is_empty())
-                        .ok_or_else(|| {
-                            "pending migration checkpoint has no room list".to_string()
-                        })?;
-                    let mut room_ids = Vec::with_capacity(rooms.len());
-                    for room in rooms {
-                        let room_id = room
-                            .as_str()
-                            .filter(|value| {
-                                !value.trim().is_empty()
-                                    && value.len() <= 255
-                                    && !value.chars().any(char::is_control)
-                            })
-                            .ok_or_else(|| {
-                                "pending migration checkpoint has an invalid room ID".to_string()
-                            })?;
-                        room_ids.push(room_id.to_string());
-                    }
-                    room_ids.sort();
-                    room_ids.dedup();
-                    if room_ids.len() != rooms.len() {
-                        return Err(
-                            "pending migration checkpoint contains duplicate room IDs".to_string()
-                        );
-                    }
+                    let room_ids = validated_migration_checkpoint(checkpoint_text, &state)?;
                     (migration_id, storage_id, state, room_ids)
                 } else {
                     let mut room_ids = Vec::new();
@@ -1963,6 +1971,33 @@ pub fn init_app() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migration_checkpoint_phase_must_match_durable_journal_state() {
+        assert_eq!(
+            validated_migration_checkpoint(r#"{"phase":"planned","roomIds":["room-a"]}"#, "planned").unwrap(),
+            vec!["room-a"]
+        );
+        assert_eq!(
+            validated_migration_checkpoint(r#"{"phase":"copying","roomIds":["room-b","room-a"]}"#, "copying").unwrap(),
+            vec!["room-a", "room-b"]
+        );
+        assert_eq!(
+            validated_migration_checkpoint(r#"{"phase":"verified","roomIds":["room-a"]}"#, "verifying").unwrap(),
+            vec!["room-a"]
+        );
+        assert!(validated_migration_checkpoint(r#"{"phase":"copying","roomIds":["room-a"]}"#, "planned").is_err());
+        assert!(validated_migration_checkpoint(r#"{"phase":"planned","roomIds":["room-a"]}"#, "verifying").is_err());
+        assert!(validated_migration_checkpoint(r#"{"phase":"planned","roomIds":["room-a"]}"#, "failed").is_err());
+    }
+
+    #[test]
+    fn migration_checkpoint_rejects_ambiguous_room_ownership() {
+        assert!(validated_migration_checkpoint(r#"{"phase":"planned","roomIds":[]}"#, "planned").is_err());
+        assert!(validated_migration_checkpoint(r#"{"phase":"planned","roomIds":["room-a","room-a"]}"#, "planned").is_err());
+        assert!(validated_migration_checkpoint(r#"{"phase":"planned","roomIds":["room-a",7]}"#, "planned").is_err());
+        assert!(validated_migration_checkpoint(r#"{"phase":"planned","roomIds":["room-a"]}"#, "copying").is_err());
+    }
 
     #[test]
     fn pending_purge_barrier_fails_closed_for_nonempty_or_malformed_state() {
