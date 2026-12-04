@@ -1,5 +1,6 @@
 import { randomBytes, scrypt, argon2, timingSafeEqual, createHmac } from 'node:crypto';
 import { promisify } from 'node:util';
+import { createSemaphore } from './kdf-semaphore.js';
 
 const scryptAsync = promisify(scrypt);
 const argon2Async = promisify(argon2);
@@ -19,31 +20,8 @@ const ARGON2 = Object.freeze({
   outputBytes: 32,
 });
 
-const MAX_ACTIVE_KDFS = 2;
-const MAX_QUEUED_KDFS = 16;
-let activeKdfs = 0;
-const kdfQueue = [];
-
-async function withKdfSlot(work) {
-  if (activeKdfs < MAX_ACTIVE_KDFS) {
-    activeKdfs += 1;
-  } else {
-    if (kdfQueue.length >= MAX_QUEUED_KDFS) {
-      const error = new Error('PIN verification capacity is temporarily unavailable');
-      error.code = 'PIN_KDF_BUSY';
-      throw error;
-    }
-    await new Promise((resolve) => kdfQueue.push(resolve));
-  }
-
-  try {
-    return await work();
-  } finally {
-    const next = kdfQueue.shift();
-    if (next) next();
-    else activeKdfs -= 1;
-  }
-}
+const kdfSemaphore = createSemaphore({ limit: 2, maxQueue: 16 });
+const withKdfSlot = (work) => kdfSemaphore.run(work);
 
 export function validatePin(pin) {
   return typeof pin === 'string' && /^[0-9]{8}$/.test(pin);
