@@ -2789,14 +2789,17 @@ impl Client {
             for (sequence, index_name, unique, origin, partial) in index_rows {
                 let index_quoted = format!("\"{}\"", index_name.replace('"', "\"\""));
                 let mut index_info_statement = transaction
-                    .prepare(&format!("PRAGMA index_info({index_quoted})"))
+                    .prepare(&format!("PRAGMA index_xinfo({index_quoted})"))
                     .map_err(|error| format!("inspect index {index_name}: {error}"))?;
                 let index_columns = index_info_statement
                     .query_map([], |row| {
                         Ok(json!({
                             "sequence": row.get::<_, i64>(0)?,
                             "columnId": row.get::<_, i64>(1)?,
-                            "name": row.get::<_, Option<String>>(2)?
+                            "name": row.get::<_, Option<String>>(2)?,
+                            "descending": row.get::<_, i64>(3)? != 0,
+                            "collation": row.get::<_, Option<String>>(4)?,
+                            "isKeyColumn": row.get::<_, i64>(5)? != 0
                         }))
                     })
                     .map_err(|error| format!("query index columns for {index_name}: {error}"))?
@@ -2834,6 +2837,25 @@ impl Client {
                 .map_err(|error| format!("read foreign keys for {name}: {error}"))?;
             drop(foreign_keys_statement);
 
+            let mut triggers_statement = transaction
+                .prepare(
+                    "SELECT name, sql FROM sqlite_master
+                     WHERE type = 'trigger' AND tbl_name = ?1
+                     ORDER BY name",
+                )
+                .map_err(|error| format!("inspect triggers for {name}: {error}"))?;
+            let triggers = triggers_statement
+                .query_map([&name], |row| {
+                    Ok(json!({
+                        "name": row.get::<_, String>(0)?,
+                        "sql": row.get::<_, Option<String>>(1)?
+                    }))
+                })
+                .map_err(|error| format!("query triggers for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read triggers for {name}: {error}"))?;
+            drop(triggers_statement);
+
             let row_count: i64 = transaction
                 .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
                     row.get(0)
@@ -2851,7 +2873,8 @@ impl Client {
                 "createSql": create_sql,
                 "columns": column_metadata,
                 "indexes": indexes,
-                "foreignKeys": foreign_keys
+                "foreignKeys": foreign_keys,
+                "triggers": triggers
             });
             let schema_bytes = serde_json::to_vec(&schema_shape)
                 .map_err(|error| format!("serialize schema fingerprint for {name}: {error}"))?;
