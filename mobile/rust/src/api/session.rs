@@ -443,42 +443,87 @@ impl MlsSession {
             .into_owned();
         self.with_client(|personal| {
             let inventory_json = personal.organization_room_inventory_json()?;
-            let inventory: Value = serde_json::from_str(&inventory_json)
-                .map_err(|error| format!("decode authenticated organization room inventory: {error}"))?;
-            let rows = inventory.as_array()
-                .ok_or_else(|| "authenticated organization room inventory is not an array".to_string())?;
+            let inventory: Value = serde_json::from_str(&inventory_json).map_err(|error| {
+                format!("decode authenticated organization room inventory: {error}")
+            })?;
+            let rows = inventory.as_array().ok_or_else(|| {
+                "authenticated organization room inventory is not an array".to_string()
+            })?;
             let mut rooms_by_org: HashMap<String, Vec<String>> = HashMap::new();
             for row in rows {
-                let room_id = row.get("roomId").and_then(Value::as_str)
-                    .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
-                    .ok_or_else(|| "authenticated organization inventory has an invalid room ID".to_string())?;
-                let org_id = row.get("orgId").and_then(Value::as_str)
-                    .filter(|value| !value.trim().is_empty() && value.len() <= 256 && !value.chars().any(char::is_control))
-                    .ok_or_else(|| "authenticated organization inventory has an invalid organization ID".to_string())?;
+                let room_id = row
+                    .get("roomId")
+                    .and_then(Value::as_str)
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 255
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| {
+                        "authenticated organization inventory has an invalid room ID".to_string()
+                    })?;
+                let org_id = row
+                    .get("orgId")
+                    .and_then(Value::as_str)
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 256
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| {
+                        "authenticated organization inventory has an invalid organization ID"
+                            .to_string()
+                    })?;
                 match personal.room_storage_scope(room_id)? {
                     RoomStorageScope::Organization { org_id: actual } if actual == org_id => {}
-                    RoomStorageScope::Organization { .. } => return Err("server room scope conflicts with authenticated organization inventory".to_string()),
-                    RoomStorageScope::Personal => return Err("server reclassified an organization migration room as personal".to_string()),
+                    RoomStorageScope::Organization { .. } => {
+                        return Err(
+                            "server room scope conflicts with authenticated organization inventory"
+                                .to_string(),
+                        )
+                    }
+                    RoomStorageScope::Personal => {
+                        return Err(
+                            "server reclassified an organization migration room as personal"
+                                .to_string(),
+                        )
+                    }
                 }
-                rooms_by_org.entry(org_id.to_string()).or_default().push(room_id.to_string());
+                rooms_by_org
+                    .entry(org_id.to_string())
+                    .or_default()
+                    .push(room_id.to_string());
             }
             for rooms in rooms_by_org.values_mut() {
                 rooms.sort();
                 rooms.dedup();
             }
 
-            let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory.clone())?;
+            let control = open_control_store(
+                self.user_id.clone(),
+                self.device_id.clone(),
+                directory.clone(),
+            )?;
             let pending_json = control.pending_organization_migrations_json()?;
-            let pending_value: Value = serde_json::from_str(&pending_json)
-                .map_err(|error| format!("decode pending organization migration journal: {error}"))?;
-            let pending_rows = pending_value.as_array()
-                .ok_or_else(|| "pending organization migration journal is not an array".to_string())?;
+            let pending_value: Value = serde_json::from_str(&pending_json).map_err(|error| {
+                format!("decode pending organization migration journal: {error}")
+            })?;
+            let pending_rows = pending_value.as_array().ok_or_else(|| {
+                "pending organization migration journal is not an array".to_string()
+            })?;
             let mut pending_by_org: HashMap<String, Value> = HashMap::new();
             for row in pending_rows {
-                let org_id = row.get("orgId").and_then(Value::as_str)
+                let org_id = row
+                    .get("orgId")
+                    .and_then(Value::as_str)
                     .ok_or_else(|| "pending migration has no organization identity".to_string())?;
-                if pending_by_org.insert(org_id.to_string(), row.clone()).is_some() {
-                    return Err("multiple active migration journals exist for one organization".to_string());
+                if pending_by_org
+                    .insert(org_id.to_string(), row.clone())
+                    .is_some()
+                {
+                    return Err(
+                        "multiple active migration journals exist for one organization".to_string(),
+                    );
                 }
             }
 
@@ -491,32 +536,62 @@ impl MlsSession {
             for org_id in organizations {
                 let pending = pending_by_org.get(&org_id);
                 let (migration_id, storage_id, state, room_ids) = if let Some(row) = pending {
-                    let migration_id = row.get("migrationId").and_then(Value::as_str)
-                        .filter(|value| value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                        .ok_or_else(|| "pending migration has an invalid operation ID".to_string())?.to_string();
-                    let storage_id = row.get("destinationStorageId").and_then(Value::as_str)
-                        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                        .ok_or_else(|| "pending migration has an invalid destination storage ID".to_string())?.to_string();
-                    let state = row.get("state").and_then(Value::as_str)
-                        .ok_or_else(|| "pending migration has no state".to_string())?.to_string();
-                    let checkpoint_text = row.get("checkpoint").and_then(Value::as_str)
+                    let migration_id = row
+                        .get("migrationId")
+                        .and_then(Value::as_str)
+                        .filter(|value| {
+                            value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        })
+                        .ok_or_else(|| "pending migration has an invalid operation ID".to_string())?
+                        .to_string();
+                    let storage_id = row
+                        .get("destinationStorageId")
+                        .and_then(Value::as_str)
+                        .filter(|value| {
+                            value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        })
+                        .ok_or_else(|| {
+                            "pending migration has an invalid destination storage ID".to_string()
+                        })?
+                        .to_string();
+                    let state = row
+                        .get("state")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| "pending migration has no state".to_string())?
+                        .to_string();
+                    let checkpoint_text = row
+                        .get("checkpoint")
+                        .and_then(Value::as_str)
                         .ok_or_else(|| "pending migration has no checkpoint".to_string())?;
                     let checkpoint: Value = serde_json::from_str(checkpoint_text)
                         .map_err(|error| format!("decode pending migration checkpoint: {error}"))?;
-                    let rooms = checkpoint.get("roomIds").and_then(Value::as_array)
+                    let rooms = checkpoint
+                        .get("roomIds")
+                        .and_then(Value::as_array)
                         .filter(|rooms| !rooms.is_empty())
-                        .ok_or_else(|| "pending migration checkpoint has no room list".to_string())?;
+                        .ok_or_else(|| {
+                            "pending migration checkpoint has no room list".to_string()
+                        })?;
                     let mut room_ids = Vec::with_capacity(rooms.len());
                     for room in rooms {
-                        let room_id = room.as_str()
-                            .filter(|value| !value.trim().is_empty() && value.len() <= 255 && !value.chars().any(char::is_control))
-                            .ok_or_else(|| "pending migration checkpoint has an invalid room ID".to_string())?;
+                        let room_id = room
+                            .as_str()
+                            .filter(|value| {
+                                !value.trim().is_empty()
+                                    && value.len() <= 255
+                                    && !value.chars().any(char::is_control)
+                            })
+                            .ok_or_else(|| {
+                                "pending migration checkpoint has an invalid room ID".to_string()
+                            })?;
                         room_ids.push(room_id.to_string());
                     }
                     room_ids.sort();
                     room_ids.dedup();
                     if room_ids.len() != rooms.len() {
-                        return Err("pending migration checkpoint contains duplicate room IDs".to_string());
+                        return Err(
+                            "pending migration checkpoint contains duplicate room IDs".to_string()
+                        );
                     }
                     (migration_id, storage_id, state, room_ids)
                 } else {
@@ -531,10 +606,12 @@ impl MlsSession {
                     }
                     let grant = personal.organization_storage_grant(&room_ids[0])?;
                     if grant.organization_id() != org_id {
-                        return Err("organization grant changed while planning legacy migration".to_string());
+                        return Err("organization grant changed while planning legacy migration"
+                            .to_string());
                     }
                     let storage_id = control.reserve_organization_storage(org_id.clone())?;
-                    let checkpoint = serde_json::json!({"roomIds": room_ids, "phase": "planned"}).to_string();
+                    let checkpoint =
+                        serde_json::json!({"roomIds": room_ids, "phase": "planned"}).to_string();
                     let migration_id = control.begin_organization_migration(
                         org_id.clone(),
                         "legacy-personal-v1".to_string(),
@@ -550,28 +627,47 @@ impl MlsSession {
                 for room_id in &room_ids {
                     match personal.room_storage_scope(room_id)? {
                         RoomStorageScope::Organization { org_id: actual } if actual == org_id => {}
-                        RoomStorageScope::Organization { .. } => return Err("server organization scope changed during migration recovery".to_string()),
-                        RoomStorageScope::Personal => return Err("server reclassified a pending migration room as personal".to_string()),
+                        RoomStorageScope::Organization { .. } => {
+                            return Err(
+                                "server organization scope changed during migration recovery"
+                                    .to_string(),
+                            )
+                        }
+                        RoomStorageScope::Personal => {
+                            return Err("server reclassified a pending migration room as personal"
+                                .to_string())
+                        }
                     }
                 }
                 let grant = personal.organization_storage_grant(&room_ids[0])?;
                 if grant.organization_id() != org_id {
-                    return Err("server organization grant does not match migration journal".to_string());
+                    return Err(
+                        "server organization grant does not match migration journal".to_string()
+                    );
                 }
-                let (bound, database_path) = control.bind_provisioning_organization_storage(grant)?;
+                let (bound, database_path) =
+                    control.bind_provisioning_organization_storage(grant)?;
                 if bound.organization_id() != org_id || bound.storage_id() != storage_id {
-                    return Err("migration destination binding does not match durable journal".to_string());
+                    return Err(
+                        "migration destination binding does not match durable journal".to_string(),
+                    );
                 }
                 let mut destination = open_organization_client(
-                    &self.base_url, &self.user_id, &self.device_id, bound,
-                    &database_path, Arc::clone(&self.keys),
+                    &self.base_url,
+                    &self.user_id,
+                    &self.device_id,
+                    bound,
+                    &database_path,
+                    Arc::clone(&self.keys),
                 )?;
                 destination.verify_storage_ready()?;
 
                 let mut current_state = state;
                 if current_state == "planned" {
                     control.advance_organization_migration(
-                        migration_id.clone(), "planned".to_string(), "copying".to_string(),
+                        migration_id.clone(),
+                        "planned".to_string(),
+                        "copying".to_string(),
                         serde_json::json!({"roomIds": room_ids, "phase": "copying"}).to_string(),
                     )?;
                     current_state = "copying".to_string();
@@ -581,24 +677,36 @@ impl MlsSession {
                         if personal.has_local_room_state(room_id)? {
                             personal.migrate_legacy_room_to(&destination, room_id)?;
                         } else if !destination.has_local_room_state(room_id)? {
-                            return Err("migration source and destination both lack a journaled room".to_string());
+                            return Err(
+                                "migration source and destination both lack a journaled room"
+                                    .to_string(),
+                            );
                         }
-                        if !destination.has_local_room_state(room_id)? || destination.local_epoch(room_id).is_none() {
-                            return Err("destination MLS room verification failed before cutover".to_string());
+                        if !destination.has_local_room_state(room_id)?
+                            || destination.local_epoch(room_id).is_none()
+                        {
+                            return Err("destination MLS room verification failed before cutover"
+                                .to_string());
                         }
                         let members = destination.members_of(room_id)?;
                         if members.is_empty() {
-                            return Err("destination MLS room has no verified membership".to_string());
+                            return Err(
+                                "destination MLS room has no verified membership".to_string()
+                            );
                         }
                     }
                     control.advance_organization_migration(
-                        migration_id.clone(), "copying".to_string(), "verifying".to_string(),
+                        migration_id.clone(),
+                        "copying".to_string(),
+                        "verifying".to_string(),
                         serde_json::json!({"roomIds": room_ids, "phase": "verified"}).to_string(),
                     )?;
                     current_state = "verifying".to_string();
                 }
                 if current_state != "verifying" {
-                    return Err("organization migration journal is in an unsupported state".to_string());
+                    return Err(
+                        "organization migration journal is in an unsupported state".to_string()
+                    );
                 }
 
                 // Re-verify all destinations before touching the authoritative source.
@@ -606,7 +714,9 @@ impl MlsSession {
                     if personal.has_local_room_state(room_id)? {
                         personal.migrate_legacy_room_to(&destination, room_id)?;
                     }
-                    if !destination.has_local_room_state(room_id)? || destination.local_epoch(room_id).is_none() {
+                    if !destination.has_local_room_state(room_id)?
+                        || destination.local_epoch(room_id).is_none()
+                    {
                         return Err("verified migration destination is incomplete".to_string());
                     }
                     if destination.members_of(room_id)?.is_empty() {
@@ -618,11 +728,15 @@ impl MlsSession {
                         personal.purge_room_state(room_id)?;
                     }
                     if personal.has_local_room_state(room_id)? {
-                        return Err("legacy source room remains after verified migration cleanup".to_string());
+                        return Err(
+                            "legacy source room remains after verified migration cleanup"
+                                .to_string(),
+                        );
                     }
                 }
-                let bindings_json = serde_json::to_string(&room_ids)
-                    .map_err(|error| format!("serialize verified migration room bindings: {error}"))?;
+                let bindings_json = serde_json::to_string(&room_ids).map_err(|error| {
+                    format!("serialize verified migration room bindings: {error}")
+                })?;
                 control.commit_organization_migration(
                     migration_id,
                     org_id.clone(),
@@ -630,12 +744,18 @@ impl MlsSession {
                     bindings_json,
                     serde_json::json!({"roomIds": room_ids, "phase": "committed"}).to_string(),
                 )?;
-                let mut clients = self.organization_clients.lock()
+                let mut clients = self
+                    .organization_clients
+                    .lock()
                     .map_err(|error| format!("organization client registry lock: {error}"))?;
                 if clients.insert(storage_id, destination).is_some() {
-                    return Err("organization client registry already contained the migration destination".to_string());
+                    return Err(
+                        "organization client registry already contained the migration destination"
+                            .to_string(),
+                    );
                 }
-                migrated_rooms = migrated_rooms.checked_add(room_ids.len())
+                migrated_rooms = migrated_rooms
+                    .checked_add(room_ids.len())
                     .ok_or_else(|| "migrated room count overflow".to_string())?;
             }
             Ok(migrated_rooms)
