@@ -2165,6 +2165,75 @@ mod tests {
     }
 
     #[test]
+    fn control_schema_v4_migrates_journal_states_to_v5_without_losing_rows() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-control-v4-migration-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("control.sqlcipher");
+        let database = open_control_database(&path, [0x5a; 32], true).unwrap();
+        database.execute(
+            "INSERT INTO organization_migration_journal
+             (migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at)
+             VALUES ('migration-existing', 'org-existing', 'source', 'destination', 'committed', '{}', 1)",
+            [],
+        ).unwrap();
+        database.execute_batch(
+            "DROP INDEX organization_migration_journal_org;
+             ALTER TABLE organization_migration_journal RENAME TO organization_migration_journal_v5;
+             CREATE TABLE organization_migration_journal (
+               migration_id TEXT PRIMARY KEY, org_id TEXT NOT NULL,
+               source_storage_id TEXT NOT NULL, destination_storage_id TEXT NOT NULL,
+               state TEXT NOT NULL CHECK (state IN ('planned', 'copying', 'verifying', 'committed', 'failed')),
+               checkpoint TEXT NOT NULL, updated_at INTEGER NOT NULL
+             );
+             INSERT INTO organization_migration_journal
+               SELECT migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at
+               FROM organization_migration_journal_v5;
+             DROP TABLE organization_migration_journal_v5;
+             CREATE INDEX organization_migration_journal_org
+               ON organization_migration_journal(org_id, updated_at);
+             UPDATE control_meta SET value = '4' WHERE key = 'schema_version';"
+        ).unwrap();
+        drop(database);
+
+        let migrated = open_control_database(&path, [0x5a;  32], false).unwrap();
+        let version: String = migrated.query_row(
+            "SELECT value FROM control_meta WHERE key = 'schema_version'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(version, "5");
+        let preserved: String = migrated.query_row(
+            "SELECT state FROM organization_migration_journal WHERE migration_id = 'migration-existing'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(preserved, "committed");
+        migrated.execute(
+            "INSERT INTO organization_migration_journal
+             (migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at)
+             VALUES ('migration-cutover', 'org-cutover', 'source', 'destination',
+                     'cutover_pending_source_purge', '{}', 2)",
+            [],
+        ).unwrap();
+        migrated.execute(
+            "INSERT INTO organization_migration_journal
+             (migration_id, org_id, source_storage_id, destination_storage_id, state, checkpoint, updated_at)
+             VALUES ('migration-superseded', 'org-superseded', 'source', 'destination',
+                     'superseded_by_purge', '{}', 3)",
+            [],
+        ).unwrap();
+        drop(migrated);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn existing_control_database_is_not_reconstructed_if_its_schema_is_missing() {
         let root = std::env::temp_dir().join(format!(
             "inone-control-corrupt-{}-{}",
