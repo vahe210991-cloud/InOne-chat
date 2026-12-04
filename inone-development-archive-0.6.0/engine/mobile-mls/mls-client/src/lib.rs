@@ -15,7 +15,12 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
-use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, types::HashType};
+use openmls_traits::{
+    crypto::OpenMlsCrypto,
+    random::OpenMlsRand,
+    storage::StorageProvider,
+    types::HashType,
+};
 use rusqlite::{types::Value as SqlValue, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -5674,6 +5679,28 @@ impl Client {
                     continue;
                 }
             };
+            // Resolve the exact KeyPackage references from the parsed Welcome without
+            // mutating storage. An organization provider must not quarantine or ACK a
+            // Welcome whose one-time device KeyPackage still resides in the personal store.
+            let mut matching_key_packages = 0usize;
+            for encrypted_group_secrets in welcome.secrets() {
+                if self
+                    .provider
+                    .storage()
+                    .key_package(encrypted_group_secrets.new_member())
+                    .map_err(text)?
+                    .is_some()
+                {
+                    matching_key_packages += 1;
+                }
+            }
+            if matching_key_packages != 1 {
+                // Missing or ambiguous ownership is recoverable only after the session-level
+                // transfer coordinator proves the exact source bundle. Keep the server item
+                // pending and do not ACK it.
+                continue;
+            }
+
             let join_config = MlsGroupJoinConfig::builder()
                 .use_ratchet_tree_extension(true)
                 .max_past_epochs(MAX_PAST_EPOCHS)
