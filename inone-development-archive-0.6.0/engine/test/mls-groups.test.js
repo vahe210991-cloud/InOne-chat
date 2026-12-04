@@ -105,6 +105,53 @@ test('Welcome доставляется устройству адресата, п
   }
 });
 
+test('Welcome маршрутизируются строго между personal, organization A и organization B', async () => {
+  const g = await group();
+  try {
+    const orgA = 'org-welcome-a';
+    const orgB = 'org-welcome-b';
+    await g.db.store.createOrganization({ orgId: orgA, name: 'Welcome A', status: 'approved', createdBy: ALICE, createdAt: 1 });
+    await g.db.store.createOrganization({ orgId: orgB, name: 'Welcome B', status: 'approved', createdBy: ALICE, createdAt: 2 });
+    for (const orgId of [orgA, orgB]) {
+      await g.db.store.addOrgMember(orgId, ALICE, 'owner', 3);
+      await g.db.store.addOrgMember(orgId, BOB, 'member', 4);
+    }
+
+    const roomA = '!welcome-org-a:inone.test';
+    const roomB = '!welcome-org-b:inone.test';
+    assert.equal((await g.alice.raw('POST', '/rooms', { roomId: roomA, orgId: orgA, members: [BOB] })).roomId, roomA);
+    assert.equal((await g.alice.raw('POST', '/rooms', { roomId: roomB, orgId: orgB, members: [BOB] })).roomId, roomB);
+
+    await g.alice.raw('POST', `/mls/groups/${enc(roomA)}/commits`, {
+      epoch: 0, commit: b64('COMMIT-ORG-A'),
+      welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('WELCOME-ORG-A') }],
+    });
+    await g.alice.raw('POST', `/mls/groups/${enc(roomB)}/commits`, {
+      epoch: 0, commit: b64('COMMIT-ORG-B'),
+      welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('WELCOME-ORG-B') }],
+    });
+
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 0);
+    const a = (await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgA)}`)).welcomes;
+    const b = (await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgB)}`)).welcomes;
+    assert.deepEqual(a.map((item) => item.roomId), [roomA]);
+    assert.deepEqual(b.map((item) => item.roomId), [roomB]);
+
+    await assert.rejects(
+      g.bob.raw('POST', `/mls/welcomes/${a[0].id}/ack`, { scope: { type: 'organization', orgId: orgB } }),
+      (e) => e.status === 404,
+      'organization B cannot ACK organization A Welcome',
+    );
+    assert.equal((await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgA)}`)).welcomes.length, 1);
+    await g.bob.raw('POST', `/mls/welcomes/${a[0].id}/ack`, { scope: { type: 'organization', orgId: orgA } });
+    assert.equal((await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgA)}`)).welcomes.length, 0);
+    assert.equal((await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgB)}`)).welcomes.length, 1);
+    await g.bob.raw('POST', `/mls/welcomes/${b[0].id}/ack`, { scope: { type: 'organization', orgId: orgB } });
+  } finally {
+    await g.stop();
+  }
+});
+
 test('без входа коммиты не принимаются', async () => {
   const g = await group();
   try {
