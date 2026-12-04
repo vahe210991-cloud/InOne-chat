@@ -40,6 +40,27 @@ fn ensure_supported_welcome_ciphersuite(suite: Ciphersuite) -> Result<(), String
     }
 }
 
+/// Serializes the exact KeyPackageRef values carried by a parsed Welcome.
+/// This is read-only and deliberately does not look up or consume provider state.
+fn welcome_key_package_refs(welcome: &Welcome) -> Result<Vec<Vec<u8>>, String> {
+    let mut seen = HashSet::new();
+    let mut references = Vec::with_capacity(welcome.secrets().len());
+    for encrypted_group_secrets in welcome.secrets() {
+        let reference = encrypted_group_secrets
+            .new_member()
+            .tls_serialize_detached()
+            .map_err(text)?;
+        if reference.is_empty() || !seen.insert(reference.clone()) {
+            return Err("Welcome contains an empty or duplicate KeyPackage reference".to_string());
+        }
+        references.push(reference);
+    }
+    if references.is_empty() {
+        return Err("Welcome contains no KeyPackage references".to_string());
+    }
+    Ok(references)
+}
+
 fn parse_signed_object_url(base_raw: &str, raw_url: &str) -> Result<Url, String> {
     let base = Url::parse(base_raw).map_err(text)?;
     let target = Url::parse(raw_url).map_err(text)?;
@@ -318,6 +339,14 @@ impl Drop for SessionTokens {
         self.0.zeroize();
         self.1.zeroize();
     }
+}
+
+/// Read-only snapshot of the KeyPackage references addressed by one pending Welcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingWelcomeKeyPackageRefs {
+    pub welcome_id: i64,
+    pub room_id: String,
+    pub references: Vec<Vec<u8>>,
 }
 
 pub struct Client {
@@ -5557,6 +5586,46 @@ impl Client {
         Ok(())
     }
 
+    /// Reads pending Welcome KeyPackage references without ACKing or mutating either store.
+    /// The session coordinator uses this snapshot to locate device-global source material.
+    pub fn pending_welcome_key_package_refs(
+        &mut self,
+    ) -> Result<Vec<PendingWelcomeKeyPackageRefs>, String> {
+        let pending_path = format!("/mls/welcomes?{}", self.welcome_scope_query());
+        let pending = self.call("GET", &pending_path, None)?;
+        let mut snapshots = Vec::new();
+        for row in pending["welcomes"].as_array().cloned().unwrap_or_default() {
+            let Some(welcome_id) = row["id"].as_i64() else {
+                continue;
+            };
+            let Some(room_id) = row["roomId"].as_str().filter(|id| !id.trim().is_empty()) else {
+                continue;
+            };
+            if !self.welcome_room_matches_scope(room_id)? {
+                continue;
+            }
+            let Some(encoded) = row["welcome"].as_str() else {
+                continue;
+            };
+            let Ok(bytes) = B64.decode(encoded) else {
+                continue;
+            };
+            let Ok(message) = MlsMessageIn::tls_deserialize_exact(&bytes) else {
+                continue;
+            };
+            let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
+                continue;
+            };
+            let references = welcome_key_package_refs(&welcome)?;
+            snapshots.push(PendingWelcomeKeyPackageRefs {
+                welcome_id,
+                room_id: room_id.to_string(),
+                references,
+            });
+        }
+        Ok(snapshots)
+    }
+
     /// Входит в группы по Welcome. Permanent failures first commit a durable receipt, then ACK.
     /// GroupAlreadyExists and indeterminate Library/Storage failures are never ACKed or quarantined.
     fn join_welcomes(&mut self) -> Result<(), String> {
@@ -5674,6 +5743,10 @@ impl Client {
                     continue;
                 }
             };
+            let serialized_key_package_refs = welcome_key_package_refs(&welcome)?;
+            if serialized_key_package_refs.len() != welcome.secrets().len() {
+                continue;
+            }
             // Resolve the exact KeyPackage references from the parsed Welcome without
             // mutating storage. An organization provider must not quarantine or ACK a
             // Welcome whose one-time device KeyPackage still resides in the personal store.
