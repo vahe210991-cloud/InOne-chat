@@ -2859,6 +2859,7 @@ impl Client {
                 "rowCount": row_count,
                 "schemaFingerprint": schema_fingerprint,
                 "ownershipCandidate": ownership_candidate,
+                "schemaSupported": false,
                 "ownershipProven": false,
                 "schema": schema_shape
             }));
