@@ -339,7 +339,7 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         .and_then(Value::as_u64)
         != Some(0)
         || inventory
-            .get("foreignKeyViolations")
+            .get("foreignKeyViolationSample")
             .and_then(Value::as_array)
             .is_none_or(|violations| !violations.is_empty())
     {
@@ -2291,7 +2291,7 @@ mod tests {
             "tableCount": 0,
             "ownership": [{"table":"openmls_psks","scope":"unclassified","rowCount":1,"ownershipProven":false}],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": false
         }"#;
         let error = validate_legacy_migration_ownership(inventory)
@@ -2322,7 +2322,7 @@ mod tests {
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         assert!(validate_legacy_migration_ownership(inventory).is_ok());
@@ -2351,7 +2351,7 @@ mod tests {
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         assert!(validate_legacy_migration_ownership(missing_room).is_err());
@@ -2376,7 +2376,7 @@ mod tests {
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         assert!(validate_legacy_migration_ownership(unknown_scope).is_err());
@@ -2402,7 +2402,7 @@ mod tests {
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         assert!(validate_legacy_migration_ownership(unsupported_schema).is_err());
@@ -2416,7 +2416,7 @@ mod tests {
             "tables": [],
             "ownership": [],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         assert!(validate_legacy_migration_ownership(duplicate_rooms).is_err());
@@ -2458,7 +2458,7 @@ mod tests {
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
-            "foreignKeyViolations": [],
+            "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         let error = validate_legacy_migration_ownership(inventory)
@@ -2489,7 +2489,7 @@ mod tests {
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 1,
-            "foreignKeyViolations": [{"table":"client_inbox","rowId":1,"parentTable":"client_rooms","foreignKeyId":0}],
+            "foreignKeyViolationSample": [{"table":"client_inbox","rowId":1,"parentTable":"client_rooms","foreignKeyId":0}],
             "safeToPartition": true
         }"#;
         let error = validate_legacy_migration_ownership(inventory)
