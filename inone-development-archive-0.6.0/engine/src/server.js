@@ -3023,7 +3023,7 @@ if (req.method === 'POST' && p === '/login') {
                 && orgId.trim().length > 0
                 && orgId.length <= 256
                 && orgId !== 'org-default'
-                && !/[\\x00-\\x1f\\x7f]/.test(orgId)) {
+                && !/[\x00-\x1f\x7f]/.test(orgId)) {
                 // Organization identity is checked against the persisted room owner in SQL.
               } else {
                 return send(res, 400, { error: 'a valid storage scope is required' });
@@ -3042,7 +3042,7 @@ if (req.method === 'POST' && p === '/login') {
               }
               return send(res, 200, { welcomes: visible.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
             }
-            const mlsAckRoute = p.match(/^\\/mls\\/welcomes\\/(\\d+)\\/ack$/);
+            const mlsAckRoute = p.match(/^\/mls\/welcomes\/(\d+)\/ack$/);
             if (mlsAckRoute && req.method === 'POST') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
@@ -3055,7 +3055,7 @@ if (req.method === 'POST' && p === '/login') {
                   && orgId.trim().length > 0
                   && orgId.length <= 256
                   && orgId !== 'org-default'
-                  && !/[\\x00-\\x1f\\x7f]/.test(orgId))) {
+                && !/[\x00-\x1f\x7f]/.test(orgId)) {
                 return send(res, 400, { error: 'a valid storage scope is required' });
               }
               const welcomeId = Number(mlsAckRoute[1]);
