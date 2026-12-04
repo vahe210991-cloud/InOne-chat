@@ -201,6 +201,14 @@ jobs:
                   continue
                 fi
               fi
+            elif grep -Eqi 'status code 429|HTTP 429|Too Many Requests|status code 5[0-9][0-9]|HTTP 5[0-9][0-9]|temporarily unavailable|Connection reset|Read timed out|Could not GET .*repo\.maven\.apache\.org' "$attempt_log"; then
+              if [[ "$attempt" -lt 3 ]]; then
+                delay="$((attempt * 20))"
+                echo "Detected transient Maven/Gradle repository failure; retrying Android build in ${delay}s."
+                sleep "$delay"
+                continue
+              fi
+              echo "::error::Android dependency repositories remained unavailable after three attempts."
             fi
             exit "$build_status"
           done
