@@ -292,7 +292,11 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
     if inventory.get("formatVersion").and_then(Value::as_u64) != Some(2) {
         return Err("legacy MLS ownership inventory has an unsupported format".to_string());
     }
-    if inventory.get("classificationComplete").and_then(Value::as_bool) != Some(true) {
+    if inventory
+        .get("classificationComplete")
+        .and_then(Value::as_bool)
+        != Some(true)
+    {
         return Err("legacy MLS ownership inventory classification is incomplete".to_string());
     }
     if inventory
@@ -327,9 +331,7 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
             .get("schemaFingerprint")
             .and_then(Value::as_str)
             .ok_or_else(|| "legacy MLS ownership table has no schema fingerprint".to_string())?;
-        if fingerprint.len() != 64
-            || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
+        if fingerprint.len() != 64 || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("legacy MLS ownership table has an invalid schema fingerprint".to_string());
         }
     }
