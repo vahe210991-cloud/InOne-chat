@@ -205,7 +205,7 @@ fn welcome_scope_query(scope: &RoomStorageScope) -> String {
         RoomStorageScope::Personal => "scope=personal".to_string(),
         RoomStorageScope::Organization { org_id } => {
             format!("scope=organization&orgId={}", urlencoding::encode(org_id))
-        },
+        }
     }
 }
 
