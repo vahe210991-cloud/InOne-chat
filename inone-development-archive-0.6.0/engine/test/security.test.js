@@ -134,12 +134,12 @@ test('PIN: слабый отклоняется; PIN не попадает на �
   const { srv, base, stop } = await start();
   try {
     const phone = await ChatClient.create(base, ALICE, 'A_PHONE', PW);
-    await assert.rejects(phone.setPin('123456'), (e) => e.status === 400);
+    await assert.rejects(phone.setPin('12345678'), (e) => e.status === 400);
     await phone.setPin('48392017');
     assert.ok(!(await srv.dump()).includes('48392017'), 'PIN не должен попасть в данные сервера');
     const stored = srv.pinStored(ALICE);
-    assert.ok(stored && !stored.includes('483920'), 'в базе хранится хэш, а не PIN');
-    await assert.rejects(phone.setPin('907314'), (e) => e.status === 403);
+    assert.ok(stored && !stored.includes('48392017'), 'в базе хранится хэш, а не PIN');
+    await assert.rejects(phone.setPin('90731462'), (e) => e.status === 403);
     await phone.setPin('90731462', '48392017');
     await phone.removePin('90731462'); // новый PIN действует
   } finally {
@@ -151,11 +151,11 @@ test('PIN: после неверных попыток блокировка; да
   const { srv, base, stop } = await start();
   try {
     const phone = await ChatClient.create(base, ALICE, 'A_PHONE', PW);
-    await phone.setPin('483920');
+    await phone.setPin('48392017');
     for (let i = 0; i < FREE_PIN_ATTEMPTS; i++) {
-      await assert.rejects(phone.removePin('000001'), (e) => e.status === 403);
+      await assert.rejects(phone.removePin('00000001'), (e) => e.status === 403);
     }
-    await assert.rejects(phone.removePin('483920'), (e) => e.status === 429);
+    await assert.rejects(phone.removePin('48392017'), (e) => e.status === 429);
     srv.advance(MINUTE + 1000);
     await phone.removePin('48392017'); // после паузы верная попытка проходит
   } finally {
@@ -167,10 +167,10 @@ test('параллельный перебор PIN: реальных провер
   const { srv, base, stop } = await start();
   try {
     const phone = await ChatClient.create(base, ALICE, 'A_PHONE', PW);
-    await phone.setPin('483920');
+    await phone.setPin('48392017');
     const before = srv.pinChecks();
     const results = await Promise.allSettled(
-      Array.from({ length: 30 }, (_, i) => phone.removePin(String(100000 + i))),
+      Array.from({ length: 30 }, (_, i) => phone.removePin(String(10000000 + i))),
     );
     const checks = srv.pinChecks() - before;
     assert.ok(checks <= FREE_PIN_ATTEMPTS, `реальных проверок: ${checks}`);
@@ -185,8 +185,7 @@ test('восстановление требует PIN, если он задан,
   const { srv, base, stop } = await start();
   try {
     const phone = await createVerified(base, srv, ALICE, 'A_PHONE', PW, '+37477000001');
-    await phone.setPin('483920');
-    const code = await startRecovery(base, srv, ALICE, '+37477000001');
+    const code = await startRecovery(base, srv, ALICE);
     await assert.rejects(call(base, 'POST', '/recovery/complete', { userId: ALICE, code, newPassword: NEW_PW }), (e) => e.status === 403);
     await assert.rejects(call(base, 'POST', '/recovery/complete', { userId: ALICE, code, pin: '00000001', newPassword: NEW_PW }), (e) => e.status === 403);
     await call(base, 'POST', '/recovery/complete', { userId: ALICE, code, pin: TEST_PIN, newPassword: NEW_PW });
