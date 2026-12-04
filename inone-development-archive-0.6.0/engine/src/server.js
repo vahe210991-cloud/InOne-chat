@@ -3065,7 +3065,7 @@ if (req.method === 'POST' && p === '/login') {
               const room = await storage.getRoom(welcome.roomId);
               if (!room || !room.members.includes(d.userId)) return send(res, 404, { error: 'welcome not found' });
               const actualOrgId = await storage.roomOrg(welcome.roomId);
-              if (actualOrgId) {
+              if (actualOrgId && scopeType === 'organization') {
                 const accessGate = await orgGate(d.userId, actualOrgId);
                 if (accessGate) {
                   return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
