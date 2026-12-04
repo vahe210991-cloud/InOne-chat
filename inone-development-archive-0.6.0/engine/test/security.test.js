@@ -135,7 +135,7 @@ test('PIN: слабый отклоняется; PIN не попадает на �
   try {
     const phone = await ChatClient.create(base, ALICE, 'A_PHONE', PW);
     await assert.rejects(phone.setPin('12345678'), (e) => e.status === 400);
-    await phone.setPin('48392017');
+    await phone.setPin('48392017', '80421697');
     assert.ok(!(await srv.dump()).includes('48392017'), 'PIN не должен попасть в данные сервера');
     const stored = srv.pinStored(ALICE);
     assert.ok(stored && !stored.includes('48392017'), 'в базе хранится хэш, а не PIN');
@@ -156,7 +156,7 @@ test('PIN: после неверных попыток блокировка; да
       await assert.rejects(phone.removePin('00000001'), (e) => e.status === 403);
     }
     await assert.rejects(phone.removePin('48392017'), (e) => e.status === 429);
-    srv.advance(MINUTE + 1000);
+    srv.advance(30 * MINUTE + 1000);
     await phone.removePin('48392017'); // после паузы верная попытка проходит
   } finally {
     await stop();
