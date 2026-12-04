@@ -1369,23 +1369,38 @@ impl ControlStore {
         {
             return Err("invalid organization migration finalization input".to_string());
         }
-        let checkpoint: Value = serde_json::from_str(&checkpoint_json)
-            .map_err(|_| "organization migration finalization checkpoint is invalid JSON".to_string())?;
+        let checkpoint: Value = serde_json::from_str(&checkpoint_json).map_err(|_| {
+            "organization migration finalization checkpoint is invalid JSON".to_string()
+        })?;
         if checkpoint.get("phase").and_then(Value::as_str) != Some("committed") {
-            return Err("organization migration finalization requires a committed checkpoint".to_string());
+            return Err(
+                "organization migration finalization requires a committed checkpoint".to_string(),
+            );
         }
-        let database = self.database.lock()
+        let database = self
+            .database
+            .lock()
             .map_err(|error| format!("account control database lock: {error}"))?;
-        let changed = database.execute(
-            "UPDATE organization_migration_journal
-             SET state = 'committed', checkpoint = ?2, updated_at = ?3
-             WHERE migration_id = ?1 AND state = 'cutover_pending_source_purge'",
-            params![migration_id, checkpoint_json,
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default().as_millis().min(i64::MAX as u128) as i64],
-        ).map_err(|error| format!("finalize organization migration source purge: {error}"))?;
+        let changed = database
+            .execute(
+                "UPDATE organization_migration_journal
+                 SET state = 'committed', checkpoint = ?2, updated_at = ?3
+                 WHERE migration_id = ?1 AND state = 'cutover_pending_source_purge'",
+                params![
+                    migration_id,
+                    checkpoint_json,
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis()
+                        .min(i64::MAX as u128) as i64
+                ],
+            )
+            .map_err(|error| format!("finalize organization migration source purge: {error}"))?;
         if changed != 1 {
-            return Err("organization migration is not awaiting source-purge finalization".to_string());
+            return Err(
+                "organization migration is not awaiting source-purge finalization".to_string(),
+            );
         }
         Ok(())
     }
