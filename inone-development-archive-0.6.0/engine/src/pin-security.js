@@ -20,7 +20,7 @@ const ARGON2 = Object.freeze({
   outputBytes: 32,
 });
 
-const kdfSemaphore = createSemaphore({ limit: 2, maxQueue: 16 });
+const kdfSemaphore = createSemaphore({ limit: 2, maxQueue: 16, busyCode: 'PIN_KDF_BUSY' });
 const withKdfSlot = (work) => kdfSemaphore.run(work);
 
 export function validatePin(pin) {
