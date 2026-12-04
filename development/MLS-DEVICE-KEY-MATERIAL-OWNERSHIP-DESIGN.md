@@ -90,7 +90,7 @@ Treat last-resort KeyPackages as a separate type with explicit reuse semantics. 
 
 ### PSKs
 
-External/application PSKs are application-managed: OpenMLS 0.9.2's compatibility tests show that the application must already hold the PSK ID and secret bytes, then re-store the secret under the current-version PSK ID. The stored PSK secret is not publicly readable through the provider API. Resumption PSKs, including reinit/branch usages, are group-owned and travel inside the group migration bundle. Therefore classify external/application PSKs separately from group resumption PSKs. InOne must prove whether it creates any external/application PSKs and retain their IDs/secrets in an application-owned registry; if it has no registry or cannot prove provenance, block when such rows are present. Never copy all openmls_psks rows into every organization store.
+External/application PSKs are application-managed: OpenMLS 0.9.2's compatibility tests show that the application must already hold the PSK ID and secret bytes, then re-store the secret under the current-version PSK ID. The stored PSK secret is not publicly readable through the provider API. Resumption PSKs, including reinit/branch usages, are group-owned and travel inside the group migration bundle. The audited InOne MLS client source contains no PreSharedKeyId, write_psk, or external-PSK flow. Therefore the current safe policy is: expect no application PSKs; if openmls_psks contains rows, block until their provenance is explained. Resumption PSKs remain part of group migration. Never copy all openmls_psks rows into every organization store.
 
 ### Signature identity
 
