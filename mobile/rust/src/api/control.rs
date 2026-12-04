@@ -2268,18 +2268,17 @@ mod tests {
             .commit_organization_migration(
                 migration,
                 "org-purge-during-cutover".to_string(),
-                destination,
+                destination.clone(),
                 r#"["room-purge"]"#.to_string(),
                 r#"{"phase":"cutover_pending_source_purge"}"#.to_string(),
             )
             .unwrap();
 
         assert_eq!(
-            store.mark_organization_storage_purging("org-purge-during-cutover".to_string()).unwrap(),
-            Some(store.organization_room_catalog_json().unwrap().contains("room-purge").then(|| {
-                // The opaque ID is read from the journal-owned catalog below.
-                String::new()
-            }).unwrap_or_default())
+            store
+                .mark_organization_storage_purging("org-purge-during-cutover".to_string())
+                .unwrap(),
+            Some(destination)
         );
         let pending: Value = serde_json::from_str(
             &store.pending_organization_migrations_json().unwrap()
