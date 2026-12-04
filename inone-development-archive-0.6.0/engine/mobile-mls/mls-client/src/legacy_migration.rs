@@ -223,6 +223,57 @@ mod tests {
             .expect("initialize current provider schema");
         drop(destination_storage);
 
+        // Seed representative room-owned application records in the same
+        // legacy SQLCipher file as the OpenMLS 0.8.1 group. Global account
+        // metadata is deliberately present but must not cross the boundary.
+        let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
+        let client_schema = "
+            CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY, join_epoch INTEGER NOT NULL);
+            CREATE TABLE client_inbox (
+              seq INTEGER PRIMARY KEY AUTOINCREMENT,
+              event_id TEXT NOT NULL UNIQUE,
+              room_id TEXT NOT NULL,
+              kind TEXT NOT NULL,
+              body TEXT,
+              payload BLOB,
+              acknowledged INTEGER NOT NULL,
+              created_at INTEGER NOT NULL,
+              acknowledged_at INTEGER,
+              direction TEXT NOT NULL,
+              client_message_id TEXT
+            );
+            CREATE TABLE client_processed (event_id TEXT PRIMARY KEY);
+            CREATE TABLE client_meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
+            CREATE TABLE client_remote_config (
+              id INTEGER PRIMARY KEY CHECK (id = 1),
+              etag TEXT NOT NULL,
+              body TEXT NOT NULL,
+              fetched_at INTEGER NOT NULL
+            );";
+        source.execute_batch(client_schema).expect("create legacy application schema");
+        destination.execute_batch(client_schema).expect("create destination application schema");
+        source.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+            [room_id_text],
+        ).expect("seed legacy room metadata");
+        source.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
+             VALUES (?1, ?2, 'text', 'legacy-room-message', NULL, 1, 42, 'incoming')",
+            rusqlite::params!["$legacy-migration-event", room_id_text],
+        ).expect("seed legacy room inbox");
+        source.execute(
+            "INSERT INTO client_processed (event_id) VALUES (?1)",
+            ["$legacy-migration-event"],
+        ).expect("seed legacy processed marker");
+        source.execute(
+            "INSERT INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
+            [],
+        ).expect("seed account-global session metadata");
+        source.execute(
+            "INSERT INTO client_remote_config (id, etag, body, fetched_at) VALUES (1, 'global-etag', '{}', 43)",
+            [],
+        ).expect("seed account-global remote config");
+
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
@@ -232,6 +283,75 @@ mod tests {
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
+
+        // Run the same room-table copy primitive used by Client migration into
+        // this exact OpenMLS destination, in one destination transaction.
+        let transaction = destination
+            .unchecked_transaction()
+            .expect("begin combined application-state migration");
+        super::super::copy_room_table(
+            &source,
+            &transaction,
+            "client_rooms",
+            &["room_id", "join_epoch"],
+            None,
+            room_id_text,
+        )
+        .expect("migrate room metadata beside OpenMLS group");
+        super::super::copy_room_table(
+            &source,
+            &transaction,
+            "client_inbox",
+            &[
+                "event_id", "room_id", "kind", "body", "payload", "acknowledged",
+                "created_at", "acknowledged_at", "direction", "client_message_id",
+            ],
+            Some("seq"),
+            room_id_text,
+        )
+        .expect("migrate room inbox beside OpenMLS group");
+        let processed: bool = source.query_row(
+            "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+            ["$legacy-migration-event"],
+            |row| row.get(0),
+        ).expect("inspect legacy processed marker");
+        if processed {
+            transaction.execute(
+                "INSERT INTO client_processed (event_id) VALUES (?1)",
+                ["$legacy-migration-event"],
+            ).expect("migrate processed marker");
+        }
+        transaction.commit().expect("commit combined application-state migration");
+
+        let migrated_group: Option<MlsGroup> = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
+            &GroupId::from_slice(room_id),
+        ).expect("reload destination group after application migration");
+        assert!(migrated_group.is_some(), "OpenMLS group must remain loadable beside client rows");
+        let migrated_body: String = destination.query_row(
+            "SELECT body FROM client_inbox WHERE event_id = ?1",
+            ["$legacy-migration-event"],
+            |row| row.get(0),
+        ).expect("verify combined destination inbox");
+        assert_eq!(migrated_body, "legacy-room-message");
+        let migrated_processed: bool = destination.query_row(
+            "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+            ["$legacy-migration-event"],
+            |row| row.get(0),
+        ).expect("verify combined destination processed marker");
+        assert!(migrated_processed);
+        let global_tokens_copied: bool = destination.query_row(
+            "SELECT EXISTS(SELECT 1 FROM client_meta WHERE key = 'session_tokens')",
+            [],
+            |row| row.get(0),
+        ).expect("verify account tokens were not copied");
+        assert!(!global_tokens_copied);
+        let global_config_copied: bool = destination.query_row(
+            "SELECT EXISTS(SELECT 1 FROM client_remote_config WHERE id = 1)",
+            [],
+            |row| row.get(0),
+        ).expect("verify global remote config was not copied");
+        assert!(!global_config_copied);
 
         let source_group = LegacyMlsGroup::load(
             &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
