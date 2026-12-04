@@ -1,4 +1,4 @@
-export function createSemaphore({ limit, maxQueue }) {
+export function createSemaphore({ limit, maxQueue, busyCode = 'KDF_BUSY' }) {
   if (!Number.isSafeInteger(limit) || limit < 1
       || !Number.isSafeInteger(maxQueue) || maxQueue < 0) {
     throw new TypeError('semaphore limits must be non-negative safe integers and limit must be positive');
@@ -14,7 +14,7 @@ export function createSemaphore({ limit, maxQueue }) {
     }
     if (waiters.length >= maxQueue) {
       const error = new Error('KDF capacity is temporarily unavailable');
-      error.code = 'KDF_BUSY';
+      error.code = busyCode;
       throw error;
     }
     await new Promise((resolve) => waiters.push(resolve));
