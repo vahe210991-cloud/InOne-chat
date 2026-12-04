@@ -2994,7 +2994,7 @@ impl Client {
         let mut foreign_key_check_statement = transaction
             .prepare("PRAGMA foreign_key_check")
             .map_err(|error| format!("prepare MLS foreign key check: {error}"))?;
-        let foreign_key_violations = foreign_key_check_statement
+        let foreign_key_rows = foreign_key_check_statement
             .query_map([], |row| {
                 Ok(json!({
                     "table": row.get::<_, String>(0)?,
@@ -3003,15 +3003,22 @@ impl Client {
                     "foreignKeyId": row.get::<_, i64>(3)?
                 }))
             })
-            .map_err(|error| format!("query MLS foreign key check: {error}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| format!("read MLS foreign key check: {error}"))?;
+            .map_err(|error| format!("query MLS foreign key check: {error}"))?;
+        let mut foreign_key_violation_count = 0u64;
+        let mut foreign_key_violations = Vec::new();
+        for row in foreign_key_rows {
+            let violation =
+                row.map_err(|error| format!("read MLS foreign key check: {error}"))?;
+            foreign_key_violation_count = foreign_key_violation_count.saturating_add(1);
+            if foreign_key_violations.len() < 50 {
+                foreign_key_violations.push(violation);
+            }
+        }
         drop(foreign_key_check_statement);
 
         let mut room_ids = rooms.into_iter().collect::<Vec<_>>();
         room_ids.sort();
         let table_count = tables.len();
-        let foreign_key_violation_count = foreign_key_violations.len();
         transaction
             .commit()
             .map_err(|error| format!("finish MLS ownership inventory: {error}"))?;
