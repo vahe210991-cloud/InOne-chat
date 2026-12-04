@@ -18,11 +18,14 @@ This is a design decision to validate against the exact OpenMLS storage APIs bef
 At the PR #213 baseline:
 
 1. Client::ensure_key_packages() builds KeyPackages using the personal client's provider and signer, then publishes the serialized public KeyPackage through POST /mls/key-packages. The last-resort package is published through a separate endpoint.
-2. The local OpenMLS SQLite provider stores KeyPackage entities in openmls_key_packages, keyed by key_package_ref. Encryption key pairs are stored separately in openmls_encryption_keys, keyed by public_key. The schema does not declare a foreign key between these tables.
+2. The local OpenMLS SQLite provider stores a KeyPackageBundle in openmls_key_packages, keyed by key_package_ref. The bundle includes the public KeyPackage and its private init/encryption key material. openmls_encryption_keys is a separate provider store and must not be assumed to be a dependency of every KeyPackage. The schema does not declare a foreign key between these tables.
 3. openmls_psks and openmls_signature_keys are also provider tables without a room_id or group_id ownership column.
 4. The organization client has a separate provider/database. Its Welcome path calls StagedWelcome::new_from_welcome() with that organization provider. The Welcome processing, KeyPackage consumption, room index, and Welcome receipt are intentionally performed in one destination SQLite transaction.
 5. The server KeyPackage upload/count endpoints in this client are device-oriented; the client code shown does not assign an organization scope to an uploaded KeyPackage.
-6. Existing room migration exports/imports group state, but does not define a reviewed ownership-transfer protocol for device-global KeyPackages, encryption keys, or PSKs.
+6. Existing room migration exports/imports group state, but does not define a reviewed ownership-transfer protocol for application-managed KeyPackages, signature key pairs, or PSKs. The OpenMLS 0.9.2 compatibility migration tests demonstrate separate migration helpers for these application-managed objects.
+
+7. The pinned OpenMLS 0.9.2 implementation resolves a Welcome's KeyPackage by iterating Welcome.secrets() and reading each EncryptedGroupSecrets.new_member() reference. It loads the full bundle through StorageProvider::key_package(). For an ordinary KeyPackage it deletes that bundle; for a last-resort package it deliberately does not delete it. The public Welcome API therefore provides the exact reference without byte-offset parsing or SQL guessing.
+8. OpenMLS 0.9.2 compatibility tests demonstrate the 0.8.1 -> 0.9.2 bridge for a KeyPackageBundle: read the old bundle through the old StorageProvider API, bridge the value through serde_json, compute/verify the current KeyPackageRef, and write it with the current StorageProvider API. The same test file separately demonstrates migration helpers for signature key pairs and PSKs.
 
 Relevant source files:
 - inone-development-archive-0.6.0/engine/mobile-mls/mls-client/src/lib.rs
@@ -30,6 +33,8 @@ Relevant source files:
 - inone-development-archive-0.6.0/engine/mobile-mls/vendor/openmls_sqlite_storage/migrations/V1__initial.sql
 - inone-development-archive-0.6.0/engine/mobile-mls/vendor/openmls_sqlite_storage/src/key_packages.rs
 - inone-development-archive-0.6.0/engine/mobile-mls/vendor/openmls_sqlite_storage/src/encryption_key_pairs.rs
+- OpenMLS v0.9.2: openmls/src/group/mls_group/creation.rs (Welcome lookup and last-resort behavior)
+- OpenMLS v0.9.2: compat_tests/tests/test_migration.rs (0.8.1 -> 0.9.2 application-managed material migration)
 
 ## 3. Ownership classes
 
@@ -49,8 +54,8 @@ A zero-row table is not proof that the table is irrelevant. The inventory must r
 ### Preconditions
 
 - Authenticated server metadata confirms the Welcome's room belongs to the target organization and target storage ID.
-- The OpenMLS Welcome parser/API identifies the exact KeyPackage reference that the Welcome consumes. Do not derive it from a guessed byte offset or a SQL heuristic.
-- The source provider can load that exact KeyPackage and all dependencies.
+- Read the exact KeyPackage reference from the parsed Welcome by iterating Welcome.secrets() and reading each new_member() reference, matching OpenMLS 0.9.2's own keys_for_welcome() implementation. Do not derive it from a guessed byte offset or a SQL heuristic.
+- The 0.8.1 source provider can load the full KeyPackageBundle for that reference; the bundle contains the public KeyPackage plus private init and encryption key material.
 - The source and destination schema/provider versions are explicitly supported.
 - A durable migration journal can serialize all operations for the same device and KeyPackage reference.
 
@@ -59,9 +64,9 @@ If any precondition fails, do not import the Welcome, do not ACK it, and do not 
 ### State machine
 
 1. **PREPARE:** create a source-side journal entry containing migration ID, room ID, organization ID, destination storage ID, KeyPackage reference, provider version, schema fingerprint, and a digest of the serialized transfer bundle. The source provider must treat the reserved KeyPackage as unavailable to every competing operation.
-2. **EXPORT:** use OpenMLS storage APIs to export only the exact KeyPackage entity and its proven dependency closure. Do not issue broad table copies.
-3. **IMPORT:** in one destination transaction, insert the exact entities and a matching destination journal record. Reject a conflicting existing row; identical content is accepted only when the journal identity and digest also match.
-4. **VERIFY:** read the entities back through the destination provider API. Verify KeyPackage reference, public key/dependency references, provider version, and bundle digest.
+2. **EXPORT:** use the 0.8.1 StorageProvider::key_package(old_ref) API to read only the exact KeyPackageBundle. Bridge it to the 0.9.2 KeyPackageBundle using the same serde_json compatibility technique demonstrated by OpenMLS v0.9.2 compat_tests/tests/test_migration.rs. Compute the 0.9.2 hash reference and require it to equal the Welcome's new_member() reference before writing. Do not issue broad table copies or copy openmls_encryption_keys as an assumed KeyPackage dependency.
+3. **IMPORT:** in one destination transaction, call the 0.9.2 StorageProvider::write_key_package() with the bridged bundle and write a matching destination journal record. Reject a conflicting existing row; identical content is accepted only when the journal identity and digest also match.
+4. **VERIFY:** read the KeyPackageBundle back through the destination provider API. Verify the Welcome reference, recomputed KeyPackageRef, ciphersuite, public package, provider version, and bundle digest.
 5. **CONSUME:** run the existing Welcome processing transaction in the destination database. OpenMLS consumes the KeyPackage; the same transaction persists the organization group, room index, and durable Welcome receipt.
 6. **FINALIZE:** only after destination commit and receipt verification, mark the source journal consumed and delete the exact source KeyPackage/dependency rows that are proven exclusive to it. If a dependency is shared or ownership is ambiguous, retain it and block final cleanup.
 7. **ACK:** acknowledge the server Welcome only after the durable destination receipt is confirmed, preserving the current ACK-after-persistence rule.
@@ -80,7 +85,7 @@ The journal must enforce one active reservation per KeyPackage reference across 
 
 ### Last-resort KeyPackage
 
-Treat last-resort KeyPackages as a separate type with explicit reuse semantics. Do not route them through the ordinary one-time transfer path until the server's claim/consumption contract and OpenMLS behavior are proven. A generic “copy all KeyPackages” implementation is prohibited.
+Treat last-resort KeyPackages as a separate type with explicit reuse semantics. OpenMLS 0.9.2 deliberately does not delete a last-resort bundle when processing a Welcome. Do not route it through the ordinary one-time transfer/delete path. Confirm server claim behavior and concurrent reuse semantics before choosing whether to keep it in a device-level vault or make a controlled destination copy. A generic “copy all KeyPackages” implementation is prohibited.
 
 ### PSKs
 
@@ -92,7 +97,7 @@ Treat the signing identity as device identity, not room state. Continue using th
 
 ### Encryption key pairs
 
-A row in openmls_encryption_keys is not automatically owned by the KeyPackage with a similar or associated name. Determine the exact storage key dependency through the provider API. If the same encryption key is referenced by multiple live objects, it cannot be deleted as part of one room's cleanup.
+A row in openmls_encryption_keys is not automatically part of a KeyPackageBundle and is not automatically owned by a room. Determine its role through the 0.8.1/0.9.2 StorageProvider API and the group migration implementation. Group epoch key pairs must be handled by the group-state migration path; do not copy this table as a blanket KeyPackage dependency. If the same key is referenced by multiple live objects, it cannot be deleted as part of one room's cleanup.
 
 ## 6. Inventory requirements
 
@@ -133,8 +138,9 @@ The report may set safeToPartition=true only when every row is classified, every
 
 ## 9. Open technical gates before implementation
 
-- Confirm the exact OpenMLS API path for extracting the consumed KeyPackage reference from a Welcome without mutating storage.
-- Confirm the complete storage dependency closure for the relevant OpenMLS version, including whether KeyPackage decryption material is stored inside the KeyPackage entity or in separate provider rows.
+- Implement and verify extraction of the exact KeyPackage reference from Welcome.secrets().new_member() without mutating storage.
+- Confirm the 0.8.1 -> 0.9.2 serde_json bridge for the exact KeyPackageBundle types and assert the old/new hash reference is identical.
+- Confirm group migration covers all openmls_encryption_keys and epoch key-pair records needed by the migrated group; do not conflate these with KeyPackageBundle contents.
 - Confirm last-resort KeyPackage reuse/consumption semantics end-to-end.
 - Confirm whether a device-level shared vault or a journaled per-destination transfer is the safer long-term provider architecture.
 - Confirm how PSK IDs are created by InOne and whether any supported room flow uses external PSKs.
