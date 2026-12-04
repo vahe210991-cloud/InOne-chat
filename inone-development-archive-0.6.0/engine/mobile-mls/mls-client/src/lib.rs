@@ -306,6 +306,8 @@ pub struct Client {
     persist_session_tokens_in_database: bool,
     user_id: String,
     device_id: String,
+    /// Immutable partition authority for this SQLCipher/OpenMLS client.
+    welcome_scope: RoomStorageScope,
     agent: ureq::Agent,
     crypto: Arc<RustCrypto>,
     provider: DeviceProvider<Arc<Connection>>,
@@ -1436,7 +1438,7 @@ pub fn open_organization_client(
     )?);
     let tokens = deserialize_session_tokens(serialized_tokens.as_slice())?;
     let agent = ureq::AgentBuilder::new().redirects(0).build();
-    let client = build_client(
+    let mut client = build_client(
         agent,
         base.trim(),
         tokens,
@@ -1448,6 +1450,9 @@ pub fn open_organization_client(
         false,
         false,
     )?;
+    client.welcome_scope = RoomStorageScope::Organization {
+        org_id: grant.org_id.clone(),
+    };
     attach_account_session_coordinator(client, keys)
 }
 
@@ -1851,6 +1856,7 @@ fn build_client(
         persist_session_tokens_in_database,
         user_id: user_id.to_string(),
         device_id: device_id.to_string(),
+        welcome_scope: RoomStorageScope::Personal,
         agent,
         crypto,
         provider,
@@ -5198,11 +5204,45 @@ impl Client {
             .map_err(text)
     }
 
+    fn welcome_scope_query(&self) -> String {
+        match &self.welcome_scope {
+            RoomStorageScope::Personal => "scope=personal".to_string(),
+            RoomStorageScope::Organization { org_id } => format!(
+                "scope=organization&orgId={}",
+                urlencoding::encode(org_id)
+            ),
+        }
+    }
+
+    fn welcome_scope_payload(&self) -> Value {
+        match &self.welcome_scope {
+            RoomStorageScope::Personal => json!({ "type": "personal" }),
+            RoomStorageScope::Organization { org_id } => {
+                json!({ "type": "organization", "orgId": org_id })
+            }
+        }
+    }
+
+    fn welcome_room_matches_scope(&self, room_id: &str) -> Result<bool, String> {
+        let actual = self.room_storage_scope(room_id)?;
+        Ok(actual == self.welcome_scope)
+    }
+
     fn ack_welcome(&mut self, welcome_id: i64) -> Result<(), String> {
+        use rusqlite::OptionalExtension;
+        let room_id: Option<String> = self.meta.query_row(
+            "SELECT room_id FROM client_welcome_receipts WHERE welcome_id = ?1",
+            [welcome_id],
+            |row| row.get(0),
+        ).optional().map_err(text)?;
+        let room_id = room_id.ok_or_else(|| "Welcome ACK has no durable local receipt".to_string())?;
+        if !self.welcome_room_matches_scope(&room_id)? {
+            return Err("refusing Welcome ACK from a different storage scope".to_string());
+        }
         let response = self.call(
             "POST",
             &format!("/mls/welcomes/{welcome_id}/ack"),
-            Some(json!({})),
+            Some(json!({ "scope": self.welcome_scope_payload() })),
         );
         if let Err(error) = response {
             // 404 means the server already accepted the ACK (or the row is no longer pending).
@@ -5242,7 +5282,8 @@ impl Client {
     /// GroupAlreadyExists and indeterminate Library/Storage failures are never ACKed or quarantined.
     fn join_welcomes(&mut self) -> Result<(), String> {
         self.retry_pending_welcome_acks()?;
-        let pending = self.call("GET", "/mls/welcomes", None)?;
+        let pending_path = format!("/mls/welcomes?{}", self.welcome_scope_query());
+        let pending = self.call("GET", &pending_path, None)?;
         for row in pending["welcomes"].as_array().cloned().unwrap_or_default() {
             let Some(welcome_id) = row["id"].as_i64() else {
                 continue;
@@ -5250,6 +5291,11 @@ impl Client {
             let Some(room_id) = row["roomId"].as_str().filter(|id| !id.trim().is_empty()) else {
                 continue;
             };
+            // Defense in depth: never persist, quarantine, join, or ACK a Welcome
+            // unless the authenticated server classifies its room in this client's store.
+            if !self.welcome_room_matches_scope(room_id)? {
+                continue;
+            }
             let encoded = row["welcome"].as_str().unwrap_or_default();
             let bytes = match B64.decode(encoded) {
                 Ok(bytes) => bytes,
