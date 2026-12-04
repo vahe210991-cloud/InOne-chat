@@ -243,6 +243,7 @@ fn validated_migration_checkpoint(
         "planned" => "planned",
         "copying" => "copying",
         "verifying" => "verified",
+        "cutover_pending_source_purge" => "cutover_pending_source_purge",
         _ => return Err("organization migration journal is in an unsupported state".to_string()),
     };
     let checkpoint: Value = serde_json::from_str(checkpoint_text)
@@ -657,8 +658,11 @@ impl MlsSession {
                         "server organization grant does not match migration journal".to_string()
                     );
                 }
-                let (bound, database_path) =
-                    control.bind_provisioning_organization_storage(grant)?;
+                let (bound, database_path) = if state == "cutover_pending_source_purge" {
+                    control.bind_ready_organization_storage(grant)?
+                } else {
+                    control.bind_provisioning_organization_storage(grant)?
+                };
                 if bound.organization_id() != org_id || bound.storage_id() != storage_id {
                     return Err(
                         "migration destination binding does not match durable journal".to_string(),
@@ -700,8 +704,7 @@ impl MlsSession {
                             return Err("destination MLS room verification failed before cutover"
                                 .to_string());
                         }
-                        let members = destination.members_of(room_id)?;
-                        if members.is_empty() {
+                        if destination.members_of(room_id)?.is_empty() {
                             return Err(
                                 "destination MLS room has no verified membership".to_string()
                             );
@@ -715,24 +718,56 @@ impl MlsSession {
                     )?;
                     current_state = "verifying".to_string();
                 }
-                if current_state != "verifying" {
+
+                if current_state == "verifying" {
+                    // Verify the complete destination before atomically making it authoritative.
+                    // The source is intentionally untouched until this catalog/journal transaction commits.
+                    for room_id in &room_ids {
+                        if personal.has_local_room_state(room_id)? {
+                            personal.migrate_legacy_room_to(&destination, room_id)?;
+                        }
+                        if !destination.has_local_room_state(room_id)?
+                            || destination.local_epoch(room_id).is_none()
+                        {
+                            return Err("verified migration destination is incomplete".to_string());
+                        }
+                        if destination.members_of(room_id)?.is_empty() {
+                            return Err("verified migration destination has no members".to_string());
+                        }
+                    }
+                    let bindings_json = serde_json::to_string(&room_ids).map_err(|error| {
+                        format!("serialize verified migration room bindings: {error}")
+                    })?;
+                    control.commit_organization_migration(
+                        migration_id.clone(),
+                        org_id.clone(),
+                        storage_id.clone(),
+                        bindings_json,
+                        serde_json::json!({
+                            "roomIds": room_ids,
+                            "phase": "cutover_pending_source_purge"
+                        }).to_string(),
+                    )?;
+                    current_state = "cutover_pending_source_purge".to_string();
+                }
+
+                if current_state != "cutover_pending_source_purge" {
                     return Err(
                         "organization migration journal is in an unsupported state".to_string()
                     );
                 }
 
-                // Re-verify all destinations before touching the authoritative source.
+                // Recovery from this state never copies source data again: cutover is durable,
+                // so the destination is authoritative. Purge is idempotently resumed room by room.
                 for room_id in &room_ids {
-                    if personal.has_local_room_state(room_id)? {
-                        personal.migrate_legacy_room_to(&destination, room_id)?;
-                    }
                     if !destination.has_local_room_state(room_id)?
                         || destination.local_epoch(room_id).is_none()
+                        || destination.members_of(room_id)?.is_empty()
                     {
-                        return Err("verified migration destination is incomplete".to_string());
-                    }
-                    if destination.members_of(room_id)?.is_empty() {
-                        return Err("verified migration destination has no members".to_string());
+                        return Err(
+                            "cutover destination failed recovery verification; source is retained"
+                                .to_string(),
+                        );
                     }
                 }
                 for room_id in &room_ids {
@@ -746,14 +781,8 @@ impl MlsSession {
                         );
                     }
                 }
-                let bindings_json = serde_json::to_string(&room_ids).map_err(|error| {
-                    format!("serialize verified migration room bindings: {error}")
-                })?;
-                control.commit_organization_migration(
-                    migration_id,
-                    org_id.clone(),
-                    storage_id.clone(),
-                    bindings_json,
+                control.finalize_organization_migration_source_purge(
+                    migration_id.clone(),
                     serde_json::json!({"roomIds": room_ids, "phase": "committed"}).to_string(),
                 )?;
                 let mut clients = self
