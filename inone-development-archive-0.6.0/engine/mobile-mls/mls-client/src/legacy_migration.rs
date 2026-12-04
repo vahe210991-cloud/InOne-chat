@@ -250,25 +250,35 @@ mod tests {
               body TEXT NOT NULL,
               fetched_at INTEGER NOT NULL
             );";
-        source.execute_batch(client_schema).expect("create legacy application schema");
-        destination.execute_batch(client_schema).expect("create destination application schema");
-        source.execute(
-            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
-            [room_id_text],
-        ).expect("seed legacy room metadata");
+        source
+            .execute_batch(client_schema)
+            .expect("create legacy application schema");
+        destination
+            .execute_batch(client_schema)
+            .expect("create destination application schema");
+        source
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+                [room_id_text],
+            )
+            .expect("seed legacy room metadata");
         source.execute(
             "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
              VALUES (?1, ?2, 'text', 'legacy-room-message', NULL, 1, 42, 'incoming')",
             rusqlite::params!["$legacy-migration-event", room_id_text],
         ).expect("seed legacy room inbox");
-        source.execute(
-            "INSERT INTO client_processed (event_id) VALUES (?1)",
-            ["$legacy-migration-event"],
-        ).expect("seed legacy processed marker");
-        source.execute(
-            "INSERT INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
-            [],
-        ).expect("seed account-global session metadata");
+        source
+            .execute(
+                "INSERT INTO client_processed (event_id) VALUES (?1)",
+                ["$legacy-migration-event"],
+            )
+            .expect("seed legacy processed marker");
+        source
+            .execute(
+                "INSERT INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
+                [],
+            )
+            .expect("seed account-global session metadata");
         source.execute(
             "INSERT INTO client_remote_config (id, etag, body, fetched_at) VALUES (1, 'global-etag', '{}', 43)",
             [],
@@ -303,54 +313,80 @@ mod tests {
             &transaction,
             "client_inbox",
             &[
-                "event_id", "room_id", "kind", "body", "payload", "acknowledged",
-                "created_at", "acknowledged_at", "direction", "client_message_id",
+                "event_id",
+                "room_id",
+                "kind",
+                "body",
+                "payload",
+                "acknowledged",
+                "created_at",
+                "acknowledged_at",
+                "direction",
+                "client_message_id",
             ],
             Some("seq"),
             room_id_text,
         )
         .expect("migrate room inbox beside OpenMLS group");
-        let processed: bool = source.query_row(
-            "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-            ["$legacy-migration-event"],
-            |row| row.get(0),
-        ).expect("inspect legacy processed marker");
-        if processed {
-            transaction.execute(
-                "INSERT INTO client_processed (event_id) VALUES (?1)",
+        let processed: bool = source
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
                 ["$legacy-migration-event"],
-            ).expect("migrate processed marker");
+                |row| row.get(0),
+            )
+            .expect("inspect legacy processed marker");
+        if processed {
+            transaction
+                .execute(
+                    "INSERT INTO client_processed (event_id) VALUES (?1)",
+                    ["$legacy-migration-event"],
+                )
+                .expect("migrate processed marker");
         }
-        transaction.commit().expect("commit combined application-state migration");
+        transaction
+            .commit()
+            .expect("commit combined application-state migration");
 
         let migrated_group: Option<MlsGroup> = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
             &GroupId::from_slice(room_id),
-        ).expect("reload destination group after application migration");
-        assert!(migrated_group.is_some(), "OpenMLS group must remain loadable beside client rows");
-        let migrated_body: String = destination.query_row(
-            "SELECT body FROM client_inbox WHERE event_id = ?1",
-            ["$legacy-migration-event"],
-            |row| row.get(0),
-        ).expect("verify combined destination inbox");
+        )
+        .expect("reload destination group after application migration");
+        assert!(
+            migrated_group.is_some(),
+            "OpenMLS group must remain loadable beside client rows"
+        );
+        let migrated_body: String = destination
+            .query_row(
+                "SELECT body FROM client_inbox WHERE event_id = ?1",
+                ["$legacy-migration-event"],
+                |row| row.get(0),
+            )
+            .expect("verify combined destination inbox");
         assert_eq!(migrated_body, "legacy-room-message");
-        let migrated_processed: bool = destination.query_row(
-            "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-            ["$legacy-migration-event"],
-            |row| row.get(0),
-        ).expect("verify combined destination processed marker");
+        let migrated_processed: bool = destination
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                ["$legacy-migration-event"],
+                |row| row.get(0),
+            )
+            .expect("verify combined destination processed marker");
         assert!(migrated_processed);
-        let global_tokens_copied: bool = destination.query_row(
-            "SELECT EXISTS(SELECT 1 FROM client_meta WHERE key = 'session_tokens')",
-            [],
-            |row| row.get(0),
-        ).expect("verify account tokens were not copied");
+        let global_tokens_copied: bool = destination
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_meta WHERE key = 'session_tokens')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("verify account tokens were not copied");
         assert!(!global_tokens_copied);
-        let global_config_copied: bool = destination.query_row(
-            "SELECT EXISTS(SELECT 1 FROM client_remote_config WHERE id = 1)",
-            [],
-            |row| row.get(0),
-        ).expect("verify global remote config was not copied");
+        let global_config_copied: bool = destination
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_remote_config WHERE id = 1)",
+                [],
+                |row| row.get(0),
+            )
+            .expect("verify global remote config was not copied");
         assert!(!global_config_copied);
 
         let source_group = LegacyMlsGroup::load(
