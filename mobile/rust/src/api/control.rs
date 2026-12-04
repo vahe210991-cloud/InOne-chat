@@ -2293,7 +2293,7 @@ mod tests {
             store
                 .mark_organization_storage_purging("org-purge-during-cutover".to_string())
                 .unwrap(),
-            Some(destination)
+            Some(destination.clone())
         );
         let pending: Value = serde_json::from_str(
             &store.pending_organization_migrations_json().unwrap()
@@ -2312,13 +2312,13 @@ mod tests {
         store
             .complete_organization_storage_purge(
                 "org-purge-during-cutover".to_string(),
-                "a".repeat(64),
+                destination.clone(),
             )
             .unwrap();
         let replacement_storage = store
             .reserve_organization_storage("org-purge-during-cutover".to_string())
             .unwrap();
-        assert_ne!(replacement_storage, "a".repeat(64));
+        assert_ne!(replacement_storage, destination);
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
