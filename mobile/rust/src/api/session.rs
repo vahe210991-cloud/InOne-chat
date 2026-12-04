@@ -362,16 +362,48 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         }
     }
 
+    let mut table_row_counts = HashMap::with_capacity(tables.len());
+    for table in tables {
+        let table_name = table
+            .get("table")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership table has no name".to_string())?;
+        let row_count = table
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership table has an invalid row count".to_string())?;
+        if table_row_counts.insert(table_name, row_count).is_some() {
+            return Err("legacy MLS ownership inventory contains duplicate table names".to_string());
+        }
+    }
+
     let ownership = inventory
         .get("ownership")
         .and_then(Value::as_array)
         .ok_or_else(|| "legacy MLS ownership inventory has no ownership entries".to_string())?;
+    let mut classified_row_counts: HashMap<&str, u64> = HashMap::new();
     for entry in ownership {
         if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true) {
             return Err("legacy MLS ownership entry is not proven".to_string());
         }
+        let table_name = entry
+            .get("table")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership entry has no table name".to_string())?;
+        if !table_row_counts.contains_key(table_name) {
+            return Err("legacy MLS ownership entry references an unknown table".to_string());
+        }
+        let row_count = entry
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership entry has an invalid row count".to_string())?;
+        let classified = classified_row_counts.entry(table_name).or_default();
+        *classified = classified
+            .checked_add(row_count)
+            .ok_or_else(|| "legacy MLS ownership row count overflow".to_string())?;
+
         match entry.get("scope").and_then(Value::as_str) {
-            Some("room") => {
+            Some("room") if row_count > 0 => {
                 let room_id = entry
                     .get("roomId")
                     .and_then(Value::as_str)
@@ -383,7 +415,7 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
                     );
                 }
             }
-            Some("empty_known") if entry.get("rowCount").and_then(Value::as_u64) == Some(0) => {}
+            Some("empty_known") if row_count == 0 => {}
             Some(scope) => {
                 return Err(format!(
                     "legacy MLS ownership inventory contains unresolved scope: {scope}"
@@ -392,6 +424,13 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
             None => {
                 return Err("legacy MLS ownership entry has no scope".to_string());
             }
+        }
+    }
+    for (table_name, row_count) in table_row_counts {
+        if classified_row_counts.get(table_name).copied().unwrap_or(0) != row_count {
+            return Err(format!(
+                "legacy MLS ownership row coverage is incomplete for table {table_name}"
+            ));
         }
     }
     Ok(())
