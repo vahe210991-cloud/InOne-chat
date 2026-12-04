@@ -2485,7 +2485,7 @@ impl Client {
         for name in names {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let mut columns_statement = transaction
-                .prepare(&format!("PRAGMA table_info({quoted})"))
+                .prepare(&format!("PRAGMA table_xinfo({quoted})"))
                 .map_err(|error| format!("inspect room purge table {name}: {error}"))?;
             let columns = columns_statement
                 .query_map([], |row| row.get::<_, String>(1))
@@ -2742,6 +2742,7 @@ impl Client {
                         row.get::<_, i64>(3)?,
                         row.get::<_, Option<String>>(4)?,
                         row.get::<_, i64>(5)?,
+                        row.get::<_, i64>(6)?,
                     ))
                 })
                 .map_err(|error| format!("query ownership columns for {name}: {error}"))?
@@ -2753,14 +2754,15 @@ impl Client {
             let column_metadata: Vec<Value> = column_rows
                 .iter()
                 .map(
-                    |(cid, column_name, declared_type, not_null, default_value, primary_key)| {
+                    |(cid, column_name, declared_type, not_null, default_value, primary_key, hidden)| {
                         json!({
                             "cid": cid,
                             "name": column_name,
                             "declaredType": declared_type,
                             "notNull": not_null != &0,
                             "defaultValue": default_value,
-                            "primaryKeyOrdinal": primary_key
+                            "primaryKeyOrdinal": primary_key,
+                            "hidden": hidden
                         })
                     },
                 )
