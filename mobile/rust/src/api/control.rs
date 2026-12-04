@@ -2159,7 +2159,7 @@ mod tests {
 
         store
             .commit_organization_migration(
-                migration,
+                migration.clone(),
                 "org-migrate".to_string(),
                 destination.clone(),
                 r#"["room-a","room-b"]"#.to_string(),
@@ -2221,19 +2221,48 @@ mod tests {
                 r#"{"roomIds":["room-recovery"],"phase":"planned"}"#.to_string(),
             )
             .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "planned".to_string(),
+                "copying".to_string(),
+                r#"{"phase":"copying"}"#.to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "copying".to_string(),
+                "verifying".to_string(),
+                r#"{"phase":"verified"}"#.to_string(),
+            )
+            .unwrap();
+        store
+            .commit_organization_migration(
+                migration.clone(),
+                "org-cutover-recovery".to_string(),
+                destination,
+                r#"["room-recovery"]"#.to_string(),
+                r#"{"phase":"cutover_pending_source_purge"}"#.to_string(),
+            )
+            .unwrap();
+
         assert!(store
             .finalize_organization_migration_source_purge(
                 migration.clone(),
-                r#"{"phase":"committed"}"#.to_string(),
-            )
-            .is_err());
-        assert!(store
-            .finalize_organization_migration_source_purge(
-                migration,
                 r#"{"phase":"cutover_pending_source_purge"}"#.to_string(),
             )
             .is_err());
         assert!(store
+            .organization_migration_requires_recovery("org-cutover-recovery".to_string())
+            .unwrap());
+        store
+            .finalize_organization_migration_source_purge(
+                migration,
+                r#"{"phase":"committed"}"#.to_string(),
+            )
+            .unwrap();
+        assert!(!store
             .organization_migration_requires_recovery("org-cutover-recovery".to_string())
             .unwrap());
         drop(store);
