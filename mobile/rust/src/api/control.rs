@@ -12,7 +12,7 @@ use mls_client::{BoundOrganizationStorageGrant, OrganizationStorageGrant};
 
 use crate::secure_store::PlatformKeyStore;
 
-const CONTROL_SCHEMA_VERSION: &str = "4";
+const CONTROL_SCHEMA_VERSION: &str = "5";
 const MAX_PENDING_PAYLOAD_BYTES: usize = 1_048_576;
 const MAX_PENDING_OPERATIONS: usize = 256;
 const MAX_ROOMS_PER_OPERATION: usize = 10_000;
@@ -154,7 +154,7 @@ fn open_control_database(
                org_id TEXT NOT NULL,
                source_storage_id TEXT NOT NULL,
                destination_storage_id TEXT NOT NULL,
-               state TEXT NOT NULL CHECK (state IN ('planned', 'copying', 'verifying', 'committed', 'failed')),
+               state TEXT NOT NULL CHECK (state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge', 'committed', 'failed', 'superseded_by_purge')),
                checkpoint TEXT NOT NULL,
                updated_at INTEGER NOT NULL
              );
@@ -176,7 +176,7 @@ fn open_control_database(
              );
              CREATE INDEX organization_room_discovery_org
                ON organization_room_discovery(org_id, discovered_at);
-             INSERT INTO control_meta(key, value) VALUES ('schema_version', '4');",
+             INSERT INTO control_meta(key, value) VALUES ('schema_version', '5');",
         ).map_err(|error| format!("initialize account control schema: {error}"))?;
     } else {
         let required_tables: i64 = connection.query_row(
@@ -270,6 +270,51 @@ fn open_control_database(
                 format!("commit account control schema migration to v4: {error}")
             })?;
         } else if current_version != CONTROL_SCHEMA_VERSION {
+            return Err("unsupported account control schema version".to_string());
+        }
+        let latest_version: String = connection
+            .query_row(
+                "SELECT value FROM control_meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("read account control schema version before v5: {error}"))?;
+        if latest_version == "4" {
+            let transaction = connection.unchecked_transaction().map_err(|error| {
+                format!("begin account control schema migration to v5: {error}")
+            })?;
+            transaction.execute_batch(
+                "DROP INDEX IF EXISTS organization_migration_journal_org;
+                 ALTER TABLE organization_migration_journal
+                   RENAME TO organization_migration_journal_v4;
+                 CREATE TABLE organization_migration_journal (
+                   migration_id TEXT PRIMARY KEY,
+                   org_id TEXT NOT NULL,
+                   source_storage_id TEXT NOT NULL,
+                   destination_storage_id TEXT NOT NULL,
+                   state TEXT NOT NULL CHECK (state IN (
+                     'planned', 'copying', 'verifying',
+                     'cutover_pending_source_purge', 'committed',
+                     'failed', 'superseded_by_purge'
+                   )),
+                   checkpoint TEXT NOT NULL,
+                   updated_at INTEGER NOT NULL
+                 );
+                 INSERT INTO organization_migration_journal
+                   (migration_id, org_id, source_storage_id, destination_storage_id,
+                    state, checkpoint, updated_at)
+                 SELECT migration_id, org_id, source_storage_id, destination_storage_id,
+                        state, checkpoint, updated_at
+                   FROM organization_migration_journal_v4;
+                 DROP TABLE organization_migration_journal_v4;
+                 CREATE INDEX organization_migration_journal_org
+                   ON organization_migration_journal(org_id, updated_at);
+                 UPDATE control_meta SET value = '5' WHERE key = 'schema_version';"
+            ).map_err(|error| format!("migrate account control schema to v5: {error}"))?;
+            transaction.commit().map_err(|error| {
+                format!("commit account control schema migration to v5: {error}")
+            })?;
+        } else if latest_version != CONTROL_SCHEMA_VERSION {
             return Err("unsupported account control schema version".to_string());
         }
         let organization_tables: i64 = connection
