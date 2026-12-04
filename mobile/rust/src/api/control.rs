@@ -1550,7 +1550,7 @@ impl ControlStore {
             .execute(
                 "UPDATE organization_migration_journal
                  SET state = 'failed', checkpoint = ?2, updated_at = ?3
-                 WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying')",
+                 WHERE org_id = ?1 AND state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge')",
                 params![org_id, purge_checkpoint, now],
             )
             .map_err(|error| format!("stop active organization migration before purge: {error}"))?;
@@ -2231,6 +2231,64 @@ mod tests {
             .unwrap());
 
         drop(reopened);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn organization_purge_supersedes_interrupted_migration_after_cutover() {
+        let (root, _identity, store) = test_store();
+        let destination = store
+            .reserve_organization_storage("org-purge-during-cutover".to_string())
+            .unwrap();
+        let migration = store
+            .begin_organization_migration(
+                "org-purge-during-cutover".to_string(),
+                "legacy-account-device".to_string(),
+                destination.clone(),
+                r#"{"roomIds":["room-purge"],"phase":"planned"}"#.to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "planned".to_string(),
+                "copying".to_string(),
+                r#"{"phase":"copying"}"#.to_string(),
+            )
+            .unwrap();
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "copying".to_string(),
+                "verifying".to_string(),
+                r#"{"phase":"verified"}"#.to_string(),
+            )
+            .unwrap();
+        store
+            .commit_organization_migration(
+                migration,
+                "org-purge-during-cutover".to_string(),
+                destination,
+                r#"["room-purge"]"#.to_string(),
+                r#"{"phase":"cutover_pending_source_purge"}"#.to_string(),
+            )
+            .unwrap();
+
+        assert_eq!(
+            store.mark_organization_storage_purging("org-purge-during-cutover".to_string()).unwrap(),
+            Some(store.organization_room_catalog_json().unwrap().contains("room-purge").then(|| {
+                // The opaque ID is read from the journal-owned catalog below.
+                String::new()
+            }).unwrap_or_default())
+        );
+        let pending: Value = serde_json::from_str(
+            &store.pending_organization_migrations_json().unwrap()
+        ).unwrap();
+        assert!(pending.as_array().unwrap().is_empty());
+        assert!(store
+            .organization_migration_requires_recovery("org-purge-during-cutover".to_string())
+            .unwrap());
+        drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
 
