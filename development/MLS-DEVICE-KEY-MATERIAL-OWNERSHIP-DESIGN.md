@@ -56,7 +56,7 @@ A zero-row table is not proof that the table is irrelevant. The inventory must r
 
 - Authenticated server metadata confirms the Welcome's room belongs to the target organization and target storage ID.
 - Read the exact KeyPackage reference from the parsed Welcome by iterating Welcome.secrets() and reading each new_member() reference, matching OpenMLS 0.9.2's own keys_for_welcome() implementation. Do not derive it from a guessed byte offset or a SQL heuristic.
-- The 0.8.1 source provider can load the full KeyPackageBundle for that reference; the bundle contains the public KeyPackage plus private init and encryption key material.
+- The source provider can load the full KeyPackageBundle for that reference. First attempt the current 0.9.2 provider API; if the bundle is not present there, attempt the legacy 0.8.1 provider API and bridge the bundle to 0.9.2. The bundle contains the public KeyPackage plus private init and encryption key material.
 - The source and destination schema/provider versions are explicitly supported.
 - A durable migration journal can serialize all operations for the same device and KeyPackage reference.
 
@@ -65,7 +65,7 @@ If any precondition fails, do not import the Welcome, do not ACK it, and do not 
 ### State machine
 
 1. **PREPARE:** create a source-side journal entry containing migration ID, room ID, organization ID, destination storage ID, KeyPackage reference, provider version, schema fingerprint, and a digest of the serialized transfer bundle. The source provider must treat the reserved KeyPackage as unavailable to every competing operation.
-2. **EXPORT:** use the 0.8.1 StorageProvider::key_package(old_ref) API to read only the exact KeyPackageBundle. Bridge it to the 0.9.2 KeyPackageBundle using the same serde_json compatibility technique demonstrated by OpenMLS v0.9.2 compat_tests/tests/test_migration.rs. Compute the 0.9.2 hash reference and require it to equal the Welcome's new_member() reference before writing. Do not issue broad table copies or copy openmls_encryption_keys as an assumed KeyPackage dependency.
+2. **EXPORT:** read the exact KeyPackageBundle through the current 0.9.2 StorageProvider API when available. If it is a legacy 0.8.1 bundle, read it through the 0.8.1 StorageProvider API and bridge it to 0.9.2 using the serde_json compatibility technique demonstrated by OpenMLS v0.9.2 compat_tests/tests/test_migration.rs. Compute the 0.9.2 hash reference and require its bytes to equal the Welcome's new_member() reference before writing. Do not issue broad table copies or copy openmls_encryption_keys as an assumed KeyPackage dependency.
 3. **IMPORT:** in one destination transaction, call the 0.9.2 StorageProvider::write_key_package() with the bridged bundle and write a matching destination journal record. Reject a conflicting existing row; identical content is accepted only when the journal identity and digest also match.
 4. **VERIFY:** read the KeyPackageBundle back through the destination provider API. Verify the Welcome reference, recomputed KeyPackageRef, ciphersuite, public package, provider version, and bundle digest.
 5. **CONSUME:** run the existing Welcome processing transaction in the destination database. OpenMLS consumes the KeyPackage; the same transaction persists the organization group, room index, and durable Welcome receipt.
