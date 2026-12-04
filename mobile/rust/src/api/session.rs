@@ -2306,11 +2306,17 @@ mod tests {
             "databaseUserVersion": 1,
             "classificationComplete": true,
             "roomIds": ["room-a"],
-            "tableCount": 1,
+            "tableCount": 2,
             "tables": [{
                 "table":"client_inbox",
                 "rowCount":2,
                 "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }, {
+                "table":"client_remote_config",
+                "rowCount":0,
+                "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "schemaSupported":true,
                 "ownershipProven":true
             }],
@@ -2319,6 +2325,11 @@ mod tests {
                 "scope":"room",
                 "roomId":"room-a",
                 "rowCount":2,
+                "ownershipProven":true
+            }, {
+                "table":"client_remote_config",
+                "scope":"empty_known",
+                "rowCount":0,
                 "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
