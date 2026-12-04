@@ -2787,7 +2787,7 @@ async mlsPendingRemovalsFor(userId) {
            FROM mls_welcomes w
            JOIN rooms r ON r.room_id = w.room_id
            WHERE w.user_id = $1 AND w.device_id = $2 AND w.acked_at IS NULL
-             AND (($3 = 'personal' AND r.org_id IS NULL)
+             AND (($3 = 'personal' AND (r.org_id IS NULL OR r.org_id = 'org-default'))
                OR ($3 = 'organization' AND r.org_id = $4))
            ORDER BY w.id`,
           [userId, deviceId, scopeType, orgId],
@@ -2814,7 +2814,7 @@ async mlsPendingRemovalsFor(userId) {
            JOIN rooms AS r ON r.room_id = w.room_id
            WHERE w.id = $1 AND w.user_id = $2 AND w.device_id = $3
              AND w.acked_at IS NULL
-             AND (($4 = 'personal' AND r.org_id IS NULL)
+             AND (($4 = 'personal' AND (r.org_id IS NULL OR r.org_id = 'org-default'))
                OR ($4 = 'organization' AND r.org_id = $5))
            FOR SHARE OF w, r`,
           [id, userId, deviceId, scopeType, orgId],
