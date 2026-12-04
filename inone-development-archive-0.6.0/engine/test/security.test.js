@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { createVerified, startRecovery } from './recovery-helpers.js';
+import { createVerified, startRecovery, TEST_PIN } from './recovery-helpers.js';
 // Вход с нового устройства, PIN и защита от перебора.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -135,13 +135,13 @@ test('PIN: слабый отклоняется; PIN не попадает на �
   try {
     const phone = await ChatClient.create(base, ALICE, 'A_PHONE', PW);
     await assert.rejects(phone.setPin('123456'), (e) => e.status === 400);
-    await phone.setPin('483920');
-    assert.ok(!(await srv.dump()).includes('483920'), 'PIN не должен попасть в данные сервера');
+    await phone.setPin('48392017');
+    assert.ok(!(await srv.dump()).includes('48392017'), 'PIN не должен попасть в данные сервера');
     const stored = srv.pinStored(ALICE);
     assert.ok(stored && !stored.includes('483920'), 'в базе хранится хэш, а не PIN');
     await assert.rejects(phone.setPin('907314'), (e) => e.status === 403);
-    await phone.setPin('907314', '483920');
-    await phone.removePin('907314'); // новый PIN действует
+    await phone.setPin('90731462', '48392017');
+    await phone.removePin('90731462'); // новый PIN действует
   } finally {
     await stop();
   }
@@ -157,7 +157,7 @@ test('PIN: после неверных попыток блокировка; да
     }
     await assert.rejects(phone.removePin('483920'), (e) => e.status === 429);
     srv.advance(MINUTE + 1000);
-    await phone.removePin('483920'); // после паузы верная попытка проходит
+    await phone.removePin('48392017'); // после паузы верная попытка проходит
   } finally {
     await stop();
   }
@@ -188,8 +188,8 @@ test('восстановление требует PIN, если он задан,
     await phone.setPin('483920');
     const code = await startRecovery(base, srv, ALICE, '+37477000001');
     await assert.rejects(call(base, 'POST', '/recovery/complete', { userId: ALICE, code, newPassword: NEW_PW }), (e) => e.status === 403);
-    await assert.rejects(call(base, 'POST', '/recovery/complete', { userId: ALICE, code, pin: '000001', newPassword: NEW_PW }), (e) => e.status === 403);
-    await call(base, 'POST', '/recovery/complete', { userId: ALICE, code, pin: '483920', newPassword: NEW_PW });
+    await assert.rejects(call(base, 'POST', '/recovery/complete', { userId: ALICE, code, pin: '00000001', newPassword: NEW_PW }), (e) => e.status === 403);
+    await call(base, 'POST', '/recovery/complete', { userId: ALICE, code, pin: TEST_PIN, newPassword: NEW_PW });
     assert.ok(await srv.pinStored(ALICE), 'PIN не снимается восстановлением (D1)');
     await phone.sync(); // старое устройство живёт 48 часов (D8)
     srv.advance(RECOVERY_DELAY_MS + 1000);
