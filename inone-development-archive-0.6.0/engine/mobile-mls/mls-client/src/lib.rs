@@ -2754,7 +2754,15 @@ impl Client {
             let column_metadata: Vec<Value> = column_rows
                 .iter()
                 .map(
-                    |(cid, column_name, declared_type, not_null, default_value, primary_key, hidden)| {
+                    |(
+                        cid,
+                        column_name,
+                        declared_type,
+                        not_null,
+                        default_value,
+                        primary_key,
+                        hidden,
+                    )| {
                         json!({
                             "cid": cid,
                             "name": column_name,
@@ -3032,8 +3040,7 @@ impl Client {
         let mut foreign_key_violation_count = 0u64;
         let mut foreign_key_violations = Vec::new();
         for row in foreign_key_rows {
-            let violation =
-                row.map_err(|error| format!("read MLS foreign key check: {error}"))?;
+            let violation = row.map_err(|error| format!("read MLS foreign key check: {error}"))?;
             foreign_key_violation_count = foreign_key_violation_count.saturating_add(1);
             if foreign_key_violations.len() < 50 {
                 foreign_key_violations.push(violation);
