@@ -3055,7 +3055,7 @@ if (req.method === 'POST' && p === '/login') {
                   && orgId.trim().length > 0
                   && orgId.length <= 256
                   && orgId !== 'org-default'
-                && !/[\x00-\x1f\x7f]/.test(orgId)) {
+                && !/[\x00-\x1f\x7f]/.test(orgId))) {
                 return send(res, 400, { error: 'a valid storage scope is required' });
               }
               const welcomeId = Number(mlsAckRoute[1]);
