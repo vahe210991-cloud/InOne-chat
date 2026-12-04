@@ -2125,7 +2125,7 @@ mod tests {
     #[test]
     #[rustfmt::skip]
     fn migration_cutover_atomically_promotes_store_and_switches_room_bindings() {
-        let (root, _identity, store) = test_store();
+        let (root, identity, store) = test_store();
         let destination = store
             .reserve_organization_storage("org-migrate".to_string())
             .unwrap();
@@ -2163,7 +2163,7 @@ mod tests {
                 "org-migrate".to_string(),
                 destination.clone(),
                 r#"["room-a","room-b"]"#.to_string(),
-                r#"{"verified":true}"#.to_string(),
+                r#"{"roomIds":["room-a","room-b"],"phase":"cutover_pending_source_purge"}"#.to_string(),
             )
             .unwrap();
 
@@ -2187,23 +2187,50 @@ mod tests {
             .organization_migration_requires_recovery("org-migrate".to_string())
             .unwrap());
 
-        // A crash after catalog cutover but before source deletion must remain
-        // recoverable. Only explicit post-purge finalization makes it terminal.
-        store
+        // Simulate process termination after the atomic catalog cutover. The
+        // durable journal must survive reopening and remain non-terminal until
+        // source deletion has been independently verified.
+        let database_path = store.database_path.clone();
+        drop(store);
+        let reservation = reserve_control_identity(&identity).unwrap();
+        let database = open_control_database(
+            std::path::Path::new(&database_path),
+            [0x5a; 32],
+            false,
+        ).unwrap();
+        let reopened = ControlStore {
+            database: Mutex::new(database),
+            _identity_reservation: reservation,
+            storage_id: "a".repeat(64),
+            database_path,
+        };
+        let recovered: Value = serde_json::from_str(
+            &reopened.pending_organization_migrations_json().unwrap()
+        ).unwrap();
+        assert_eq!(recovered[0]["state"], "cutover_pending_source_purge");
+        assert_eq!(
+            reopened.ready_organization_storage_id("org-migrate".to_string()).unwrap(),
+            destination
+        );
+        assert!(reopened
+            .organization_migration_requires_recovery("org-migrate".to_string())
+            .unwrap());
+
+        reopened
             .finalize_organization_migration_source_purge(
                 migration,
                 r#"{"phase":"committed"}"#.to_string(),
             )
             .unwrap();
         assert_eq!(
-            store.pending_organization_migrations_json().unwrap(),
+            reopened.pending_organization_migrations_json().unwrap(),
             "[]"
         );
-        assert!(!store
+        assert!(!reopened
             .organization_migration_requires_recovery("org-migrate".to_string())
             .unwrap());
 
-        drop(store);
+        drop(reopened);
         std::fs::remove_dir_all(root).unwrap();
     }
 
