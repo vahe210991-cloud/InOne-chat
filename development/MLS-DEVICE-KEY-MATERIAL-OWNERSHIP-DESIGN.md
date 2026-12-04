@@ -211,3 +211,17 @@ Do not implement the transfer by copying SQL rows directly. Do not use `INSERT O
 - The session-level orchestration and lock order are confirmed.
 - Exact Welcome-reference extraction, legacy bundle conversion, reservation/journal schema, and crash-recovery integration are **not yet implemented**.
 - The ownership inventory remains fail-closed. No migration is enabled by this audit.
+
+
+## 11. First implementation increment: non-mutating Welcome KeyPackage preflight
+
+The `Client::join_welcomes()` path now inspects the parsed OpenMLS `Welcome` before creating the Welcome transaction:
+
+- Iterates the typed `welcome.secrets()` entries.
+- Uses each exact typed `new_member()` KeyPackage reference with the current provider's read-only `StorageProvider::key_package()` operation.
+- Requires exactly one matching local bundle before calling `StagedWelcome::new_from_welcome()`.
+- If there is no match or more than one match, leaves the server Welcome pending and does not ACK, quarantine, delete, or mutate KeyPackage material.
+
+This is a deliberate safety barrier for the personal-provider / organization-provider split. It prevents the previous permanent-error branch from treating an organization provider's missing device-global KeyPackage as a malformed Welcome and ACKing it.
+
+This increment is not the transfer coordinator: it does not export a bundle from the personal provider, import it into the organization provider, or write a journal. Those operations remain blocked until the typed source/destination APIs and crash-recovery state machine are implemented. The source ownership inventory remains fail-closed.
