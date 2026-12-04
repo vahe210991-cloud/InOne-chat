@@ -110,3 +110,22 @@ Do not enable `migration-import` or add the old provider dependency until a comm
 **Validation status:** these changes are committed, but no GitHub Actions run has yet been observed for the new head. The latest available Actions run still targets the previous SHA `6d41e345`; therefore the fixture generator, Cargo resolution, formatting, and real SQLCipher migration test are **not yet confirmed passing**. Do not treat the migration as accepted until the exact-SHA workflow passes.
 
 **Remaining:** obtain CI execution for the current head; commit generated lockfiles; address any compile/runtime failures; then integrate the verified migration primitive with organization storage provisioning, application-owned room tables, migration journal, atomic routing, and verified purge cleanup. P0 #4 remains blocked.
+
+## Follow-up: crash-safe catalog cutover ordering (2026-12-04)
+
+A code review of the session-level recovery path found a critical ordering defect: the legacy source was purged before the catalog binding and migration journal were atomically committed. A crash or catalog transaction failure in that interval could leave the source deleted while the destination remained non-routable.
+
+The migration state machine now uses an explicit post-cutover cleanup state:
+
+`planned → copying → verifying → cutover_pending_source_purge → committed`
+
+- Destination verification completes while the legacy source remains intact.
+- The control-store transaction atomically switches every room binding, promotes the destination catalog entry to `ready`, and persists `cutover_pending_source_purge`.
+- Only after that durable cutover does the executor purge legacy source room rows.
+- Startup recovery includes `cutover_pending_source_purge` in the pending journal query, reopens the destination through its ready catalog binding, verifies destination room state, and resumes source cleanup without copying source state again.
+- Finalization to `committed` occurs only after source absence is verified.
+- The room router remains fail-closed while legacy source state remains present, even though the destination catalog cutover is durable.
+
+Added ControlStore tests for durable journal recovery after reopening the encrypted catalog, forward-only finalization, and session checkpoint validation for the new state.
+
+**Current validation:** changes are committed on PR #210. Exact-SHA GitHub Actions for the latest code are queued; no new run is yet confirmed successful. This fixes the cutover/source-purge ordering defect, but does **not** complete the requested combined OpenMLS + application-table + session-restart end-to-end acceptance suite. P0 #4 remains blocked.
