@@ -277,6 +277,72 @@ fn validated_migration_checkpoint(
     }
     Ok(room_ids)
 }
+/// Refuses to start a destructive legacy migration until the source database has
+/// an explicit, complete ownership classification. This is deliberately stricter
+/// than the diagnostic inventory: unknown scopes never become migration authority.
+fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), String> {
+    let inventory: Value = serde_json::from_str(inventory_text)
+        .map_err(|error| format!("decode legacy MLS ownership inventory: {error}"))?;
+    if inventory.get("formatVersion").and_then(Value::as_u64) != Some(1) {
+        return Err("legacy MLS ownership inventory has an unsupported format".to_string());
+    }
+    if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true) {
+        return Err(
+            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning"
+                .to_string(),
+        );
+    }
+
+    let room_rows = inventory
+        .get("roomIds")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no room ID list".to_string())?;
+    let mut room_ids = HashSet::with_capacity(room_rows.len());
+    for row in room_rows {
+        let room_id = row
+            .as_str()
+            .filter(|value| {
+                !value.trim().is_empty()
+                    && value.len() <= 255
+                    && !value.chars().any(char::is_control)
+            })
+            .ok_or_else(|| "legacy MLS ownership inventory contains an invalid room ID".to_string())?;
+        if !room_ids.insert(room_id) {
+            return Err("legacy MLS ownership inventory contains duplicate room IDs".to_string());
+        }
+    }
+
+    let ownership = inventory
+        .get("ownership")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no ownership entries".to_string())?;
+    for entry in ownership {
+        match entry.get("scope").and_then(Value::as_str) {
+            Some("room") => {
+                let room_id = entry
+                    .get("roomId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "room-owned MLS record has no room ID".to_string())?;
+                if !room_ids.contains(room_id) {
+                    return Err(
+                        "room-owned MLS record references a room absent from the ownership inventory"
+                            .to_string(),
+                    );
+                }
+            }
+            Some(scope) => {
+                return Err(format!(
+                    "legacy MLS ownership inventory contains unresolved scope: {scope}"
+                ));
+            }
+            None => {
+                return Err("legacy MLS ownership entry has no scope".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
 fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
     items
         .into_iter()
@@ -484,6 +550,10 @@ impl MlsSession {
             .to_string_lossy()
             .into_owned();
         self.with_client(|personal| {
+            // Run ownership preflight before creating a journal, reserving a destination,
+            // copying rows, or changing any routing state.
+            let ownership_json = personal.migration_ownership_inventory_json()?;
+            validate_legacy_migration_ownership(&ownership_json)?;
             let inventory_json = personal.organization_room_inventory_json()?;
             let inventory: Value = serde_json::from_str(&inventory_json).map_err(|error| {
                 format!("decode authenticated organization room inventory: {error}")
@@ -2083,6 +2153,57 @@ mod tests {
             "copying"
         )
         .is_err());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_unclassified_legacy_records() {
+        let inventory = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"openmls_psks","scope":"unclassified","rowCount":1}],
+            "safeToPartition": false
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("unclassified source state must block migration");
+        assert!(error.contains("not fully classified"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_accepts_only_complete_room_owned_inventory() {
+        let inventory = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"client_inbox","scope":"room","roomId":"room-a","rowCount":2}],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(inventory).is_ok());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_inconsistent_or_unknown_ownership() {
+        let missing_room = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"client_inbox","scope":"room","roomId":"room-b","rowCount":1}],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(missing_room).is_err());
+
+        let unknown_scope = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"client_inbox","scope":"future_scope","rowCount":1}],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(unknown_scope).is_err());
+
+        let duplicate_rooms = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a","room-a"],
+            "ownership": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(duplicate_rooms).is_err());
     }
 
     #[test]
