@@ -283,8 +283,9 @@ fn open_control_database(
             let transaction = connection.unchecked_transaction().map_err(|error| {
                 format!("begin account control schema migration to v5: {error}")
             })?;
-            transaction.execute_batch(
-                "DROP INDEX IF EXISTS organization_migration_journal_org;
+            transaction
+                .execute_batch(
+                    "DROP INDEX IF EXISTS organization_migration_journal_org;
                  ALTER TABLE organization_migration_journal
                    RENAME TO organization_migration_journal_v4;
                  CREATE TABLE organization_migration_journal (
@@ -309,8 +310,9 @@ fn open_control_database(
                  DROP TABLE organization_migration_journal_v4;
                  CREATE INDEX organization_migration_journal_org
                    ON organization_migration_journal(org_id, updated_at);
-                 UPDATE control_meta SET value = '5' WHERE key = 'schema_version';"
-            ).map_err(|error| format!("migrate account control schema to v5: {error}"))?;
+                 UPDATE control_meta SET value = '5' WHERE key = 'schema_version';",
+                )
+                .map_err(|error| format!("migrate account control schema to v5: {error}"))?;
             transaction.commit().map_err(|error| {
                 format!("commit account control schema migration to v5: {error}")
             })?;
@@ -2202,12 +2204,14 @@ mod tests {
         ).unwrap();
         drop(database);
 
-        let migrated = open_control_database(&path, [0x5a;  32], false).unwrap();
-        let version: String = migrated.query_row(
-            "SELECT value FROM control_meta WHERE key = 'schema_version'",
-            [],
-            |row| row.get(0),
-        ).unwrap();
+        let migrated = open_control_database(&path, [0x5a; 32], false).unwrap();
+        let version: String = migrated
+            .query_row(
+                "SELECT value FROM control_meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(version, "5");
         let preserved: String = migrated.query_row(
             "SELECT state FROM organization_migration_journal WHERE migration_id = 'migration-existing'",
@@ -2409,18 +2413,22 @@ mod tests {
                 .unwrap(),
             Some(destination.clone())
         );
-        let pending: Value = serde_json::from_str(
-            &store.pending_organization_migrations_json().unwrap()
-        ).unwrap();
+        let pending: Value =
+            serde_json::from_str(&store.pending_organization_migrations_json().unwrap()).unwrap();
         assert!(pending.as_array().unwrap().is_empty());
         assert!(!store
             .organization_migration_requires_recovery("org-purge-during-cutover".to_string())
             .unwrap());
-        let migration_state: String = store.database.lock().unwrap().query_row(
-            "SELECT state FROM organization_migration_journal WHERE org_id = ?1",
-            ["org-purge-during-cutover"],
-            |row| row.get(0),
-        ).unwrap();
+        let migration_state: String = store
+            .database
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT state FROM organization_migration_journal WHERE org_id = ?1",
+                ["org-purge-during-cutover"],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(migration_state, "superseded_by_purge");
 
         store
