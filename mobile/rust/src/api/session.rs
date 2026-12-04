@@ -748,12 +748,7 @@ impl MlsSession {
                     .organization_clients
                     .lock()
                     .map_err(|error| format!("organization client registry lock: {error}"))?;
-                if clients.insert(storage_id, destination).is_some() {
-                    return Err(
-                        "organization client registry already contained the migration destination"
-                            .to_string(),
-                    );
-                }
+                clients.entry(storage_id).or_insert(destination);
                 migrated_rooms = migrated_rooms
                     .checked_add(room_ids.len())
                     .ok_or_else(|| "migrated room count overflow".to_string())?;
