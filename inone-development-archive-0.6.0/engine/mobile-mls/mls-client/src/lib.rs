@@ -7977,6 +7977,50 @@ mod organization_client_isolation_tests {
             "INSERT INTO client_processed (event_id) VALUES (?1)",
             ["$migration-event"],
         ).expect("seed processed room event");
+        personal.meta.execute(
+            "INSERT INTO client_undecryptable (event_id, room_id, reason) VALUES (?1, ?2, ?3)",
+            ["$migration-unreadable", migration_room, "legacy decode failure"],
+        ).expect("seed unreadable event");
+        personal.meta.execute(
+            "INSERT INTO client_desync (room_id, reason) VALUES (?1, ?2)",
+            [migration_room, "waiting for recovery"],
+        ).expect("seed room recovery state");
+        personal.meta.execute(
+            "INSERT INTO client_waiting_for_commit (room_id, expected_epoch, event_ids, updated_at) VALUES (?1, 8, '[\"$migration-welcome\"]', 11)",
+            [migration_room],
+        ).expect("seed waiting-for-commit state");
+        personal.meta.execute(
+            "INSERT INTO client_commit_quarantine (room_id, epoch, commit_hash, reason, created_at) VALUES (?1, 7, 'migration-hash', 'conflicting commit', 12)",
+            [migration_room],
+        ).expect("seed quarantined commit");
+        personal.meta.execute(
+            "INSERT INTO client_welcome_receipts (welcome_id, room_id, welcome, outcome, reason, created_at, acked_at) VALUES (71, ?1, X'010203', 'quarantined', 'test receipt', 13, NULL)",
+            [migration_room],
+        ).expect("seed Welcome receipt");
+        personal.meta.execute(
+            "INSERT INTO client_outbox (local_id, room_id, body, payload, seq, mls_message, mls_epoch) VALUES ('migration-outbox', ?1, 'queued body', X'0405', 1, X'0607', 7)",
+            [migration_room],
+        ).expect("seed pending text outbox");
+        personal.meta.execute(
+            "INSERT INTO client_attachments (file_id, room_id, event_id, manifest, direction, client_message_id, created_at) VALUES ('migration-file', ?1, '$migration-attachment-event', X'0809', 'outgoing', 'migration-message', 14)",
+            [migration_room],
+        ).expect("seed attachment manifest");
+        personal.meta.execute(
+            "INSERT INTO client_attachment_outbox (client_message_id, room_id, file_id, manifest, ciphertext_sha256, ciphertext_size, ciphertext, created_at, uploaded, mls_message, mls_epoch) VALUES ('migration-message', ?1, 'migration-file', X'0809', 'sha256-test', 2, X'0A0B', 15, 0, X'0C0D', 7)",
+            [migration_room],
+        ).expect("seed attachment outbox");
+        personal.meta.execute(
+            "INSERT INTO client_key_package_claims (room_id, user_id, claim_id) VALUES (?1, '@bob:inone.test', 'migration-claim')",
+            [migration_room],
+        ).expect("seed key package claim");
+        personal.meta.execute(
+            "INSERT INTO client_membership_commits (operation_id, room_id, base_epoch, fingerprint, payload, claim_ids, created_at) VALUES ('migration-membership', ?1, 7, 'fingerprint', 'payload', '[]', 16)",
+            [migration_room],
+        ).expect("seed membership commit");
+        personal.meta.execute(
+            "INSERT INTO client_invite_intents (operation_id, room_id, target_user_id, state, created_at, is_join_request) VALUES ('migration-invite', ?1, '@carol:inone.test', 'claim_pending', 17, 0)",
+            [migration_room],
+        ).expect("seed invite intent");
 
         personal.migrate_room_client_state_to(&organization_a, migration_room)
             .expect("copy room-owned client data to organization database");
@@ -7993,6 +8037,56 @@ mod organization_client_isolation_tests {
             ["$migration-event"], |row| row.get(0),
         ).expect("verify migrated processed event");
         assert!(migrated_processed);
+
+        // Verify every room-owned durable queue, recovery marker, attachment
+        // record and membership operation is copied before source cleanup.
+        for table in [
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+            "client_key_package_claims",
+            "client_membership_commits",
+            "client_invite_intents",
+        ] {
+            let destination_count: i64 = organization_a.meta.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
+                [migration_room],
+                |row| row.get(0),
+            ).expect("verify migrated room-owned table");
+            assert_eq!(destination_count, 1, "destination must contain {table}");
+
+            let source_count: i64 = personal.meta.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
+                [migration_room],
+                |row| row.get(0),
+            ).expect("verify source retained room-owned table");
+            assert_eq!(source_count, 1, "source must retain {table} until cutover");
+        }
+
+        let attachment_manifest: Vec<u8> = organization_a.meta.query_row(
+            "SELECT manifest FROM client_attachments WHERE file_id = 'migration-file'",
+            [],
+            |row| row.get(0),
+        ).expect("read migrated attachment manifest");
+        assert_eq!(attachment_manifest, vec![8, 9]);
+        let attachment_ciphertext: Vec<u8> = organization_a.meta.query_row(
+            "SELECT ciphertext FROM client_attachment_outbox WHERE client_message_id = 'migration-message'",
+            [],
+            |row| row.get(0),
+        ).expect("read migrated attachment ciphertext");
+        assert_eq!(attachment_ciphertext, vec![10, 11]);
+        let outbox_body: String = organization_a.meta.query_row(
+            "SELECT body FROM client_outbox WHERE local_id = 'migration-outbox'",
+            [],
+            |row| row.get(0),
+        ).expect("read migrated pending outbox");
+        assert_eq!(outbox_body, "queued body");
+
         let personal_room_count: i64 = personal.meta.query_row(
             "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
             [migration_room], |row| row.get(0),
