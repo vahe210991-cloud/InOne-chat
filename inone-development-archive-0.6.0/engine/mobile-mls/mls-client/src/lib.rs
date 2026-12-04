@@ -16,7 +16,7 @@ use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
 use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, types::HashType};
-use rusqlite::OptionalExtension;
+use rusqlite::{types::Value as SqlValue, OptionalExtension};
 use sha2::{Digest, Sha256};
 use serde_json::{json, Value};
 use url::Url;
@@ -2876,26 +2876,36 @@ impl Client {
             }
 
             if columns.contains("group_id") {
-                let sql = format!("SELECT group_id, COUNT(*) FROM {quoted} GROUP BY group_id");
+                let sql = format!(
+                    "SELECT typeof(group_id), group_id, COUNT(*) FROM {quoted} GROUP BY group_id"
+                );
                 let mut statement = transaction
                     .prepare(&sql)
                     .map_err(|error| format!("prepare group ownership for {name}: {error}"))?;
                 let rows = statement
                     .query_map([], |row| {
-                        Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, i64>(1)?))
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, SqlValue>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
                     })
                     .map_err(|error| format!("query group ownership for {name}: {error}"))?;
                 for row in rows {
-                    let (group_id, row_count) =
+                    let (storage_type, group_id_value, row_count) =
                         row.map_err(|error| format!("read group ownership for {name}: {error}"))?;
-                    let Some(group_id) = group_id else {
-                        ownership.push(json!({
-                            "table": name.clone(),
-                            "scope": "unclassified_null_group_id",
-                            "rowCount": row_count,
-                            "ownershipProven": false
-                        }));
-                        continue;
+                    let group_id = match (storage_type.as_str(), group_id_value) {
+                        ("blob", SqlValue::Blob(bytes)) => bytes,
+                        _ => {
+                            ownership.push(json!({
+                                "table": name.clone(),
+                                "scope": "unclassified_group_id_type",
+                                "rowCount": row_count,
+                                "ownershipProven": false,
+                                "evidence": "group_id is not stored as a non-null BLOB"
+                            }));
+                            continue;
+                        }
                     };
                     let room_id = String::from_utf8(group_id.clone()).ok();
                     let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
@@ -2914,26 +2924,36 @@ impl Client {
                     }));
                 }
             } else if columns.contains("room_id") {
-                let sql = format!("SELECT room_id, COUNT(*) FROM {quoted} GROUP BY room_id");
+                let sql = format!(
+                    "SELECT typeof(room_id), room_id, COUNT(*) FROM {quoted} GROUP BY room_id"
+                );
                 let mut statement = transaction
                     .prepare(&sql)
                     .map_err(|error| format!("prepare room ownership for {name}: {error}"))?;
                 let rows = statement
                     .query_map([], |row| {
-                        Ok((row.get::<_, Option<String>>(0)?, row.get::<_, i64>(1)?))
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, SqlValue>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
                     })
                     .map_err(|error| format!("query room ownership for {name}: {error}"))?;
                 for row in rows {
-                    let (room_id, row_count) =
+                    let (storage_type, room_id_value, row_count) =
                         row.map_err(|error| format!("read room ownership for {name}: {error}"))?;
-                    let Some(room_id) = room_id else {
-                        ownership.push(json!({
-                            "table": name.clone(),
-                            "scope": "unclassified_null_room_id",
-                            "rowCount": row_count,
-                            "ownershipProven": false
-                        }));
-                        continue;
+                    let room_id = match (storage_type.as_str(), room_id_value) {
+                        ("text", SqlValue::Text(value)) => value,
+                        _ => {
+                            ownership.push(json!({
+                                "table": name.clone(),
+                                "scope": "unclassified_room_id_type",
+                                "rowCount": row_count,
+                                "ownershipProven": false,
+                                "evidence": "room_id is not stored as non-null TEXT"
+                            }));
+                            continue;
+                        }
                     };
                     let known_room = rooms.contains(&room_id);
                     ownership.push(json!({
