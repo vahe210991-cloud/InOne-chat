@@ -2864,6 +2864,17 @@ impl Client {
                 "schema": schema_shape
             }));
 
+            if row_count == 0 {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "empty_unclassified",
+                    "rowCount": 0,
+                    "ownershipProven": false,
+                    "evidence": "empty table still requires a supported schema classification"
+                }));
+                continue;
+            }
+
             if columns.contains("group_id") {
                 let sql = format!("SELECT group_id, COUNT(*) FROM {quoted} GROUP BY group_id");
                 let mut statement = transaction
