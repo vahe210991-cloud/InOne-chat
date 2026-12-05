@@ -2313,7 +2313,8 @@ mod tests {
                 return Err("test control database key is missing".to_string());
             }
             let mut key = [0u8; 32];
-            getrandom::fill(&mut key).map_err(|error| format!("generate test control key: {error}"))?;
+            getrandom::fill(&mut key)
+                .map_err(|error| format!("generate test control key: {error}"))?;
             keys.insert(storage_id.to_string(), key);
             Ok(key)
         }
@@ -2951,8 +2952,11 @@ mod tests {
                 let mut decoded = Vec::new();
                 loop {
                     let (size, rest) = remaining.split_once("\r\n").expect("chunk size line");
-                    let size = usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
-                        .expect("valid chunk size");
+                    let size = usize::from_str_radix(
+                        size.split(';').next().expect("chunk size"),
+                        16,
+                    )
+                    .expect("valid chunk size");
                     remaining = rest;
                     if size == 0 {
                         break;
@@ -3048,8 +3052,7 @@ mod tests {
         );
         first.close().expect("close first process session");
 
-        let resumed =
-            resume_session_with_key_store(
+        let resumed = resume_session_with_key_store(
                 base,
                 user,
                 device,
