@@ -2885,7 +2885,34 @@ mod tests {
                 headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
                 "unexpected HTTP response: {headers}"
             );
-            serde_json::from_str(response_body).expect("JSON response")
+            let body = if headers
+                .lines()
+                .any(|header| header.eq_ignore_ascii_case("transfer-encoding: chunked"))
+            {
+                let mut remaining = response_body;
+                let mut decoded = Vec::new();
+                loop {
+                    let (size, rest) = remaining
+                        .split_once("\r\n")
+                        .expect("chunk size line");
+                    let size = usize::from_str_radix(
+                        size.split(';').next().expect("chunk size"),
+                        16,
+                    )
+                    .expect("valid chunk size");
+                    remaining = rest;
+                    if size == 0 {
+                        break;
+                    }
+                    assert!(remaining.len() >= size + 2, "complete HTTP chunk");
+                    decoded.extend_from_slice(&remaining.as_bytes()[..size]);
+                    remaining = &remaining[size + 2..];
+                }
+                String::from_utf8(decoded).expect("UTF-8 JSON body")
+            } else {
+                response_body.to_string()
+            };
+            serde_json::from_str(&body).expect("JSON response")
         }
 
         let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
