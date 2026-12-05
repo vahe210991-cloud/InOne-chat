@@ -570,6 +570,24 @@ export function createMemoryStore({ pinPepper }) {
       recovery.set(userId, structuredClone(next));
       return result;
     },
+    recoveryCancelAtomic(userId, { now, codeOk, deviceCreatedAt }) {
+      if (!accounts.has(userId)) return { status: 'none' };
+      const current = recovery.has(userId) ? structuredClone(recovery.get(userId)) : freshRecovery();
+      if (current.windowKeyResetAt === null || now >= current.windowKeyResetAt) return { status: 'none' };
+      if (deviceCreatedAt !== undefined) {
+        if (!(deviceCreatedAt < current.windowStartedAt)) return { status: 'forbidden' };
+      } else {
+        const saved = recoveryCancels.get(userId);
+        if (!saved) return { status: 'wrong' };
+        if (now > saved.expiresAt) return { status: 'expired' };
+        if (!codeOk(saved.codeHash)) return { status: 'wrong' };
+      }
+      if (current.windowPreviousHash) accounts.set(userId, current.windowPreviousHash);
+      recovery.set(userId, structuredClone(cancelWindow(current)));
+      recoveryCancels.delete(userId);
+      return { status: 'ok', revokeSince: current.windowStartedAt };
+    },
+
     recoveryHashes() {
       return Object.fromEntries([...recovery]
         .filter(([, r]) => r.reqCodeHash)
