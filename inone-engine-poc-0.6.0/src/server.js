@@ -1672,7 +1672,7 @@ if (req.method === 'POST' && p === '/login') {
           now: now(),
           free: FREE_PIN_ATTEMPTS,
           lockDuration: lockDurationMs,
-          check: (candidate, stored) => checkPin(pinPepper, candidate, stored),
+          check: checkPinCounted,
         });
         if (!result.ok) return pinError(res, result);
         await alertDevices(d.userId, { kind: 'pin_removed' });
