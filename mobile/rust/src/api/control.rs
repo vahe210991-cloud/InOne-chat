@@ -2466,8 +2466,7 @@ mod tests {
                 "org-restart-checkpoints".to_string(),
                 destination.clone(),
                 r#"[ "room-a" ]"#.to_string(),
-                r#"{"roomIds":["room-a"],"phase":"cutover_pending_source_purge"}"#
-                    .to_string(),
+                r#"{"roomIds":["room-a"],"phase":"cutover_pending_source_purge"}"#.to_string(),
             )
             .unwrap();
         drop(store);
