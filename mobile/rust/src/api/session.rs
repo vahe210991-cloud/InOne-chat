@@ -2919,7 +2919,9 @@ mod tests {
             .join("../../inone-development-archive-0.6.0/engine");
         let script = engine_dir.join("mobile-mls/mls-client/tests/engine/start-engine.mjs");
         assert!(
-            engine_dir.join("node_modules/qrcode/package.json").is_file(),
+            engine_dir
+                .join("node_modules/qrcode/package.json")
+                .is_file(),
             "canonical Engine dependencies must be installed before starting the real test server"
         );
         let mut child = Command::new("node")
