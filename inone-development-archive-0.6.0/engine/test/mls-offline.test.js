@@ -44,9 +44,9 @@ async function setup() {
     welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: addBob.welcomeB64 }],
   });
   aliceState = addBob.newState;
-  const welcome = (await bob.raw('GET', '/mls/welcomes')).welcomes[0];
+  const welcome = (await bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes[0];
   const bobEpoch1 = await joinFromWelcome(welcome.welcome, bobId);
-  await bob.raw('POST', `/mls/welcomes/${welcome.id}/ack`, {});
+  await bob.raw('POST', `/mls/welcomes/${welcome.id}/ack`, { scope: { type: 'personal' } });
   return { ...s, alice, bob, aliceState, bobEpoch1 };
 }
 

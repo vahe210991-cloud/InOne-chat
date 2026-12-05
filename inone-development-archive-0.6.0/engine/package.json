@@ -31,5 +31,9 @@
     "@noble/hashes": "2.4.0",
     "smtp-server": "3.21.3",
     "ts-mls": "1.6.4"
+  },
+  "overrides": {
+    "websocket-driver": "0.8.3",
+    "websocket-extensions": "0.3.0"
   }
 }

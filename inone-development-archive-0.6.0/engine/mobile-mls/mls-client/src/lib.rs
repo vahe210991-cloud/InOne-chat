@@ -5,7 +5,7 @@ use std::borrow::Borrow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -15,10 +15,15 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
-use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, types::HashType};
-use rusqlite::OptionalExtension;
+use openmls_traits::{
+    crypto::OpenMlsCrypto, random::OpenMlsRand, storage::StorageProvider, types::HashType,
+};
+use rusqlite::{types::Value as SqlValue, OptionalExtension};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use url::Url;
+
+mod legacy_migration;
 
 pub mod attachment_crypto;
 pub mod remote_config;
@@ -26,6 +31,8 @@ pub mod remote_config;
 const CIPHERSUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
 /// Сколько прошлых эпох хранит группа (см. mls-bridge: по умолчанию OpenMLS не хранит ни одной).
 const MAX_PAST_EPOCHS: usize = 16;
+/// Serialize signer adoption/creation so concurrent client opens share one device identity.
+static DEVICE_IDENTITY_ADOPTION_LOCK: Mutex<()> = Mutex::new(());
 
 fn ensure_supported_welcome_ciphersuite(suite: Ciphersuite) -> Result<(), String> {
     if suite == CIPHERSUITE {
@@ -33,6 +40,27 @@ fn ensure_supported_welcome_ciphersuite(suite: Ciphersuite) -> Result<(), String
     } else {
         Err("unsupported MLS ciphersuite; only X25519/Ed25519 is enabled".to_string())
     }
+}
+
+/// Serializes the exact KeyPackageRef values carried by a parsed Welcome.
+/// This is read-only and deliberately does not look up or consume provider state.
+fn welcome_key_package_refs(welcome: &Welcome) -> Result<Vec<Vec<u8>>, String> {
+    let mut seen = HashSet::new();
+    let mut references = Vec::with_capacity(welcome.secrets().len());
+    for encrypted_group_secrets in welcome.secrets() {
+        let reference = encrypted_group_secrets
+            .new_member()
+            .tls_serialize_detached()
+            .map_err(text)?;
+        if reference.is_empty() || !seen.insert(reference.clone()) {
+            return Err("Welcome contains an empty or duplicate KeyPackage reference".to_string());
+        }
+        references.push(reference);
+    }
+    if references.is_empty() {
+        return Err("Welcome contains no KeyPackage references".to_string());
+    }
+    Ok(references)
 }
 
 fn parse_signed_object_url(base_raw: &str, raw_url: &str) -> Result<Url, String> {
@@ -106,6 +134,114 @@ pub enum Incoming {
     },
 }
 
+/// Server-verified routing scope for a room. Never construct this from Flutter input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoomStorageScope {
+    Personal,
+    Organization { org_id: String },
+}
+
+/// Capability proving that the authenticated server assigned a room to an organization.
+/// Its fields are private so callers cannot manufacture a grant from Flutter input.
+pub struct OrganizationStorageGrant {
+    org_id: String,
+}
+
+/// Bound only after the encrypted account control catalog confirms a ready storage ID.
+pub struct BoundOrganizationStorageGrant {
+    org_id: String,
+    storage_id: String,
+}
+
+impl BoundOrganizationStorageGrant {
+    /// Opaque catalog identity used as the organization-client registry key.
+    pub fn storage_id(&self) -> &str {
+        &self.storage_id
+    }
+
+    /// Server-authenticated organization identity for native diagnostics only.
+    pub fn organization_id(&self) -> &str {
+        &self.org_id
+    }
+}
+
+impl OrganizationStorageGrant {
+    /// Returns the server-authenticated organization scope carried by this capability.
+    /// The value is for native control-catalog lookup only; it is never a routing input
+    /// accepted from Flutter.
+    pub fn organization_id(&self) -> &str {
+        &self.org_id
+    }
+
+    pub fn bind_catalog_storage_id(
+        self,
+        storage_id: &str,
+    ) -> Result<BoundOrganizationStorageGrant, String> {
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid opaque organization storage ID".to_string());
+        }
+        Ok(BoundOrganizationStorageGrant {
+            org_id: self.org_id,
+            storage_id: storage_id.to_string(),
+        })
+    }
+}
+
+fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStorageScope, String> {
+    if response.get("roomId").and_then(Value::as_str) != Some(room_id) {
+        return Err(
+            "server room storage scope response does not match the requested room".to_string(),
+        );
+    }
+    let scope = response
+        .get("scope")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "server room storage scope is missing".to_string())?;
+    match scope.get("type").and_then(Value::as_str) {
+        Some("personal") if scope.get("orgId").is_none() => Ok(RoomStorageScope::Personal),
+        Some("organization") => {
+            let org_id = scope
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 256
+                        && !value.chars().any(char::is_control)
+                        && *value != "org-default"
+                })
+                .ok_or_else(|| {
+                    "server returned an invalid organization storage scope".to_string()
+                })?;
+            Ok(RoomStorageScope::Organization {
+                org_id: org_id.to_string(),
+            })
+        }
+        _ => Err("server returned an unsupported room storage scope".to_string()),
+    }
+}
+
+fn welcome_scope_matches(expected: &RoomStorageScope, actual: &RoomStorageScope) -> bool {
+    expected == actual
+}
+
+fn welcome_scope_query(scope: &RoomStorageScope) -> String {
+    match scope {
+        RoomStorageScope::Personal => "scope=personal".to_string(),
+        RoomStorageScope::Organization { org_id } => {
+            format!("scope=organization&orgId={}", urlencoding::encode(org_id))
+        }
+    }
+}
+
+fn welcome_scope_payload(scope: &RoomStorageScope) -> Value {
+    match scope {
+        RoomStorageScope::Personal => json!({ "type": "personal" }),
+        RoomStorageScope::Organization { org_id } => {
+            json!({ "type": "organization", "orgId": org_id })
+        }
+    }
+}
+
 /// Кодек хранилища OpenMLS: JSON.
 #[derive(Default)]
 pub struct JsonCodec;
@@ -176,6 +312,30 @@ struct Group {
 
 struct SessionTokens(String, String);
 
+static ACCOUNT_SESSION_REGISTRY: OnceLock<Mutex<HashMap<String, Weak<Mutex<SessionTokens>>>>> =
+    OnceLock::new();
+
+fn serialize_session_tokens(tokens: &SessionTokens) -> Result<Zeroizing<Vec<u8>>, String> {
+    Ok(Zeroizing::new(
+        serde_json::to_vec(&(1u8, tokens.0.as_str(), tokens.1.as_str())).map_err(text)?,
+    ))
+}
+
+fn deserialize_session_tokens(serialized: &[u8]) -> Result<SessionTokens, String> {
+    if serialized.is_empty() || serialized.len() > 16 * 1024 {
+        return Err("protected account session has an invalid size".to_string());
+    }
+    let (version, access, refresh): (u8, String, String) = serde_json::from_slice(serialized)
+        .map_err(|_| "protected account session is malformed".to_string())?;
+    if version != 1 {
+        return Err("protected account session uses an unsupported version".to_string());
+    }
+    if access.is_empty() || refresh.is_empty() {
+        return Err("protected account session is incomplete".to_string());
+    }
+    Ok(SessionTokens(access, refresh))
+}
+
 impl Drop for SessionTokens {
     fn drop(&mut self) {
         self.0.zeroize();
@@ -183,12 +343,25 @@ impl Drop for SessionTokens {
     }
 }
 
+/// Read-only snapshot of the KeyPackage references addressed by one pending Welcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingWelcomeKeyPackageRefs {
+    pub welcome_id: i64,
+    pub room_id: String,
+    pub references: Vec<Vec<u8>>,
+}
+
 pub struct Client {
     base: String,
     /// Access/refresh tokens are retained only in Rust and zeroized when replaced or dropped.
-    tokens: Mutex<SessionTokens>,
+    tokens: Arc<Mutex<SessionTokens>>,
+    session_store: Option<Arc<dyn KeyStore>>,
+    session_identity: Option<String>,
+    persist_session_tokens_in_database: bool,
     user_id: String,
     device_id: String,
+    /// Immutable partition authority for this SQLCipher/OpenMLS client.
+    welcome_scope: RoomStorageScope,
     agent: ureq::Agent,
     crypto: Arc<RustCrypto>,
     provider: DeviceProvider<Arc<Connection>>,
@@ -522,6 +695,13 @@ fn register(agent: &ureq::Agent, base: &str, user_id: &str, password: &str) -> R
     }
 }
 
+fn organization_key_alias(storage_id: &str) -> Result<String, String> {
+    if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("invalid opaque organization storage ID".to_string());
+    }
+    Ok(format!("org-db-v1-{storage_id}"))
+}
+
 /// Ключ базы устройства. Платформа хранит его в Keychain (iOS) или Keystore (Android).
 pub trait KeyStore: Send + Sync {
     /// Checks for an existing key without creating or replacing key material.
@@ -532,12 +712,81 @@ pub trait KeyStore: Send + Sync {
     fn database_key(&self, scope: &str) -> Result<[u8; 32], String>;
     /// Removes the platform-protected key after the encrypted database is deleted.
     fn delete_database_key(&self, scope: &str) -> Result<(), String>;
+
+    /// Loads the account/device-scoped serialized OpenMLS signing identity.
+    fn load_device_signing_identity(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
+    /// Persists a serialized signing identity once; replacement is forbidden.
+    fn save_device_signing_identity(
+        &self,
+        _identity: &str,
+        _serialized: &[u8],
+    ) -> Result<(), String> {
+        Err("protected shared device identity storage is unavailable".to_string())
+    }
+
+    /// Loads the account/device-scoped opaque session token pair from protected storage.
+    fn load_account_session_tokens(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
+    /// Atomically replaces the protected account/device session token pair.
+    fn save_account_session_tokens(
+        &self,
+        _identity: &str,
+        _serialized: &[u8],
+    ) -> Result<(), String> {
+        Err("protected account session storage is unavailable".to_string())
+    }
+
+    /// Removes the protected account/device session token pair on logout.
+    fn delete_account_session_tokens(&self, _identity: &str) -> Result<(), String> {
+        Err("protected account session storage is unavailable".to_string())
+    }
+
+    /// Organization databases use a random opaque catalog storage ID, never an org/user/device ID.
+    /// Existing files may only load an existing key; a missing key is a hard failure.
+    fn organization_database_key(
+        &self,
+        storage_id: &str,
+        database_exists: bool,
+    ) -> Result<[u8; 32], String> {
+        let alias = organization_key_alias(storage_id)?;
+        if database_exists {
+            return self.existing_database_key(&alias)?.ok_or_else(|| {
+                "organization SQLCipher database exists but its protected key is missing; refusing to regenerate it".to_string()
+            });
+        }
+        self.database_key(&alias)
+    }
+
+    /// A protected organization key may be removed only after the DB and all SQLite sidecars.
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
+        let path = std::path::Path::new(database_path);
+        let base = path.to_string_lossy();
+        if ["", "-wal", "-shm", "-journal"]
+            .iter()
+            .any(|suffix| std::path::Path::new(&format!("{base}{suffix}")).exists())
+        {
+            return Err("organization SQLCipher database or sidecars still exist; refusing to delete its protected key".to_string());
+        }
+        let alias = organization_key_alias(storage_id)?;
+        self.delete_database_key(&alias)
+    }
 }
 
 /// Хранилище ключей в памяти: только для тестов.
 #[derive(Default)]
 pub struct MemoryKeyStore {
     keys: std::sync::Mutex<HashMap<String, [u8; 32]>>,
+    device_identities: std::sync::Mutex<HashMap<String, Vec<u8>>>,
+    account_sessions: std::sync::Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl Drop for MemoryKeyStore {
@@ -548,6 +797,20 @@ impl Drop for MemoryKeyStore {
         };
         for key in keys.values_mut() {
             key.zeroize();
+        }
+        let identities = match self.device_identities.get_mut() {
+            Ok(identities) => identities,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for identity in identities.values_mut() {
+            identity.zeroize();
+        }
+        let sessions = match self.account_sessions.get_mut() {
+            Ok(sessions) => sessions,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for session in sessions.values_mut() {
+            session.zeroize();
         }
     }
 }
@@ -572,6 +835,62 @@ impl KeyStore for MemoryKeyStore {
     fn delete_database_key(&self, scope: &str) -> Result<(), String> {
         if let Some(mut key) = self.keys.lock().map_err(text)?.remove(scope) {
             key.zeroize();
+        }
+        Ok(())
+    }
+    fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self
+            .device_identities
+            .lock()
+            .map_err(text)?
+            .get(identity)
+            .cloned())
+    }
+    fn save_device_signing_identity(
+        &self,
+        identity: &str,
+        serialized: &[u8],
+    ) -> Result<(), String> {
+        if serialized.is_empty() || serialized.len() > 4096 {
+            return Err("serialized MLS device identity has an invalid size".to_string());
+        }
+        let mut identities = self.device_identities.lock().map_err(text)?;
+        match identities.get(identity) {
+            Some(existing) if existing.as_slice() == serialized => Ok(()),
+            Some(_) => Err(
+                "protected MLS device identity already exists with different key material"
+                    .to_string(),
+            ),
+            None => {
+                identities.insert(identity.to_string(), serialized.to_vec());
+                Ok(())
+            }
+        }
+    }
+
+    fn load_account_session_tokens(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self
+            .account_sessions
+            .lock()
+            .map_err(text)?
+            .get(identity)
+            .cloned())
+    }
+
+    fn save_account_session_tokens(&self, identity: &str, serialized: &[u8]) -> Result<(), String> {
+        if serialized.is_empty() || serialized.len() > 16 * 1024 {
+            return Err("serialized account session has an invalid size".to_string());
+        }
+        let mut sessions = self.account_sessions.lock().map_err(text)?;
+        if let Some(mut previous) = sessions.insert(identity.to_string(), serialized.to_vec()) {
+            previous.zeroize();
+        }
+        Ok(())
+    }
+
+    fn delete_account_session_tokens(&self, identity: &str) -> Result<(), String> {
+        if let Some(mut session) = self.account_sessions.lock().map_err(text)?.remove(identity) {
+            session.zeroize();
         }
         Ok(())
     }
@@ -720,8 +1039,20 @@ pub fn connect(
             .to_string(),
     );
     let scope = format!("{user_id}/{device_id}");
+    let allow_identity_creation = !database_artifacts_exist(db_path);
     let db_key = session_database_key(&scope, db_path, keys)?;
-    build_client(agent, base, tokens, user_id, device_id, db_path, &db_key)
+    build_client(
+        agent,
+        base,
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys,
+        allow_identity_creation,
+        true,
+    )
 }
 
 /// Вход нового устройства аккаунта: подтверждается существующим устройством `approver`.
@@ -803,8 +1134,20 @@ pub fn connect_with_approval(
     };
     let tokens = SessionTokens(tokens.0, tokens.1);
     let scope = format!("{user_id}/{device_id}");
+    let allow_identity_creation = !database_artifacts_exist(db_path);
     let db_key = session_database_key(&scope, db_path, keys)?;
-    build_client(agent, base, tokens, user_id, device_id, db_path, &db_key)
+    build_client(
+        agent,
+        base,
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys,
+        allow_identity_creation,
+        true,
+    )
 }
 
 fn session_database_key(
@@ -829,6 +1172,12 @@ fn session_database_key(
         ),
         (false, None) => Ok(Zeroizing::new(keys.database_key(scope)?)),
     }
+}
+
+fn database_artifacts_exist(database_path: &str) -> bool {
+    ["", "-wal", "-shm", "-journal"]
+        .iter()
+        .any(|suffix| Path::new(&format!("{database_path}{suffix}")).exists())
 }
 
 fn validate_session_base(base: &str) -> Result<(), String> {
@@ -909,6 +1258,7 @@ pub fn connect_with_session(
         return Err("user_id, device_id, access_token и refresh_token обязательны".to_string());
     }
     let scope = format!("{user_id}/{device_id}");
+    let allow_identity_creation = !database_artifacts_exist(db_path);
     let tokens = SessionTokens(access_token.to_string(), refresh_token.to_string());
     let db_key = session_database_key(&scope, db_path, keys)?;
     let agent = ureq::AgentBuilder::new().redirects(0).build();
@@ -920,6 +1270,9 @@ pub fn connect_with_session(
         device_id,
         db_path,
         &db_key,
+        keys,
+        allow_identity_creation,
+        true,
     )
 }
 
@@ -965,7 +1318,196 @@ pub fn resume_with_session(
         device_id,
         db_path,
         &db_key,
+        keys,
+        false,
+        true,
     )
+}
+
+/// Attaches a device-scoped session coordinator shared by every personal/organization
+/// MLS client opened for this account and device in the current process.
+fn shared_account_session_tokens(
+    identity: &str,
+    initial: SessionTokens,
+    store: &dyn KeyStore,
+) -> Result<Arc<Mutex<SessionTokens>>, String> {
+    if identity.trim().is_empty() || identity.len() > 512 || identity.chars().any(char::is_control)
+    {
+        return Err("invalid account/device session identity".to_string());
+    }
+    let registry = ACCOUNT_SESSION_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut sessions = registry.lock().map_err(text)?;
+    sessions.retain(|_, session| session.strong_count() > 0);
+    if let Some(shared) = sessions.get(identity).and_then(Weak::upgrade) {
+        return Ok(shared);
+    }
+    let tokens = match store.load_account_session_tokens(identity)? {
+        Some(serialized) => {
+            let serialized = Zeroizing::new(serialized);
+            deserialize_session_tokens(serialized.as_slice())?
+        }
+        None => {
+            let serialized = serialize_session_tokens(&initial)?;
+            store.save_account_session_tokens(identity, serialized.as_slice())?;
+            initial
+        }
+    };
+    let shared = Arc::new(Mutex::new(tokens));
+    sessions.insert(identity.to_string(), Arc::downgrade(&shared));
+    Ok(shared)
+}
+
+fn attach_account_session_coordinator(
+    mut client: Client,
+    store: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    let identity = format!("{}/{}", client.user_id, client.device_id);
+    let initial = {
+        let tokens = client.tokens.lock().map_err(text)?;
+        SessionTokens(tokens.0.clone(), tokens.1.clone())
+    };
+    client.tokens = shared_account_session_tokens(&identity, initial, store.as_ref())?;
+    client.session_store = Some(store);
+    client.session_identity = Some(identity);
+    Ok(client)
+}
+
+/// Opens an MLS client backed by the shared account/device session coordinator.
+pub fn connect_with_session_coordinated(
+    base: &str,
+    user_id: &str,
+    device_id: &str,
+    access_token: &str,
+    refresh_token: &str,
+    db_path: &str,
+    keys: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    let client = connect_with_session(
+        base,
+        user_id,
+        device_id,
+        access_token,
+        refresh_token,
+        db_path,
+        keys.as_ref(),
+    )?;
+    attach_account_session_coordinator(client, keys)
+}
+
+/// Resumes an MLS client using the shared protected account/device token pair.
+/// If this is an upgrade from the legacy build, the encrypted DB token pair is adopted once.
+pub fn resume_with_session_coordinated(
+    base: &str,
+    user_id: &str,
+    device_id: &str,
+    db_path: &str,
+    keys: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    validate_session_base(base)?;
+    if user_id.trim().is_empty() || device_id.trim().is_empty() {
+        return Err("user_id и device_id обязательны".to_string());
+    }
+    if !Path::new(db_path).is_file() {
+        return Err("сохранённая MLS-сессия не найдена на этом устройстве".to_string());
+    }
+    let identity = format!("{user_id}/{device_id}");
+    let db_key = Zeroizing::new(keys.existing_database_key(&identity)?.ok_or_else(|| {
+        "ключ SQLCipher сохранённой MLS-сессии отсутствует; создание нового ключа запрещено"
+            .to_string()
+    })?);
+    let meta = open_db(db_path, &db_key)?;
+    let has_meta: bool = meta
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'client_meta')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(text)?;
+    if !has_meta {
+        return Err("в базе нет сохранённой MLS-сессии".to_string());
+    }
+    let tokens = match keys.load_account_session_tokens(&identity)? {
+        Some(serialized) => {
+            let serialized = Zeroizing::new(serialized);
+            deserialize_session_tokens(serialized.as_slice())?
+        }
+        None => {
+            let legacy = load_session_tokens(&meta)?;
+            let serialized = serialize_session_tokens(&legacy)?;
+            keys.save_account_session_tokens(&identity, serialized.as_slice())?;
+            legacy
+        }
+    };
+    drop(meta);
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let client = build_client(
+        agent,
+        base.trim(),
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys.as_ref(),
+        false,
+        true,
+    )?;
+    attach_account_session_coordinator(client, keys)
+}
+
+/// Opens a separate organization SQLCipher/OpenMLS client while reusing the
+/// account/device signing identity and protected session coordinator.
+pub fn open_organization_client(
+    base: &str,
+    user_id: &str,
+    device_id: &str,
+    grant: BoundOrganizationStorageGrant,
+    db_path: &str,
+    keys: Arc<dyn KeyStore>,
+) -> Result<Client, String> {
+    validate_session_base(base)?;
+    if user_id.trim().is_empty() || device_id.trim().is_empty() {
+        return Err("user_id и device_id обязательны".to_string());
+    }
+    if grant.org_id.trim().is_empty() {
+        return Err("organization storage grant has no organization identity".to_string());
+    }
+    let storage_id = grant.storage_id;
+    let expected_filename = format!("org-{storage_id}.sqlcipher");
+    let database_path = Path::new(db_path);
+    if !database_path.is_absolute()
+        || database_path.file_name().and_then(|name| name.to_str())
+            != Some(expected_filename.as_str())
+    {
+        return Err(
+            "organization database path must use its opaque storage ID filename".to_string(),
+        );
+    }
+
+    let identity = format!("{user_id}/{device_id}");
+    let database_exists = database_artifacts_exist(db_path);
+    let db_key = Zeroizing::new(keys.organization_database_key(&storage_id, database_exists)?);
+    let serialized_tokens = Zeroizing::new(keys.load_account_session_tokens(&identity)?.ok_or(
+        "protected account/device session is missing; organization database cannot be opened",
+    )?);
+    let tokens = deserialize_session_tokens(serialized_tokens.as_slice())?;
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let mut client = build_client(
+        agent,
+        base.trim(),
+        tokens,
+        user_id,
+        device_id,
+        db_path,
+        &db_key,
+        keys.as_ref(),
+        false,
+        false,
+    )?;
+    client.welcome_scope = RoomStorageScope::Organization {
+        org_id: grant.org_id.clone(),
+    };
+    attach_account_session_coordinator(client, keys)
 }
 
 fn build_client(
@@ -976,6 +1518,9 @@ fn build_client(
     device_id: &str,
     db_path: &str,
     db_key: &[u8; 32],
+    keys: &dyn KeyStore,
+    allow_identity_creation: bool,
+    persist_session_tokens_in_database: bool,
 ) -> Result<Client, String> {
     // OpenMLS migrations require an owned mutable connection. Run them before
     // sharing the long-lived connection used by OpenMLS and the client journal.
@@ -1188,31 +1733,132 @@ fn build_client(
     )
     .map_err(text)?;
 
+    let _identity_guard = DEVICE_IDENTITY_ADOPTION_LOCK
+        .lock()
+        .map_err(|error| format!("shared MLS device identity lock: {error}"))?;
     let stored_public: Option<Vec<u8>> = meta
         .query_row(
             "SELECT value FROM client_meta WHERE key = 'signer_public'",
             [],
-            |r| r.get(0),
+            |row| row.get(0),
         )
-        .ok();
-    let signer = match stored_public {
-        Some(public) => SignatureKeyPair::read(
-            provider.storage(),
-            &public,
-            CIPHERSUITE.signature_algorithm(),
-        )
-        .ok_or("ключ подписи устройства не найден в базе")?,
-        None => {
-            let signer = SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(text)?;
-            signer.store(provider.storage()).map_err(text)?;
-            meta.execute(
-                "INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)",
-                [signer.to_public_vec()],
+        .optional()
+        .map_err(text)?;
+    let legacy_signer = match stored_public.as_deref() {
+        Some(public) => Some(
+            SignatureKeyPair::read(
+                provider.storage(),
+                public,
+                CIPHERSUITE.signature_algorithm(),
             )
-            .map_err(text)?;
+            .ok_or("legacy device signing key is missing from the existing MLS database")?,
+        ),
+        None => None,
+    };
+    let identity_scope = format!("{user_id}/{device_id}");
+    let signer = match keys.load_device_signing_identity(&identity_scope)? {
+        Some(serialized) => {
+            if serialized.is_empty() || serialized.len() > 4096 {
+                return Err("protected MLS device identity has an invalid size".to_string());
+            }
+            let serialized = Zeroizing::new(serialized);
+            let signer: SignatureKeyPair = serde_json::from_slice(serialized.as_slice())
+                .map_err(|_| "protected MLS device identity is malformed".to_string())?;
+            if signer.signature_scheme() != CIPHERSUITE.signature_algorithm() {
+                return Err(
+                    "protected MLS device identity uses an unexpected signature scheme".to_string(),
+                );
+            }
+            if stored_public
+                .as_deref()
+                .is_some_and(|public| public != signer.public())
+            {
+                return Err(
+                    "protected MLS device identity conflicts with the legacy public key"
+                        .to_string(),
+                );
+            }
+            if let Some(legacy) = legacy_signer.as_ref() {
+                let legacy_bytes = Zeroizing::new(serde_json::to_vec(legacy).map_err(text)?);
+                if legacy.public() != signer.public()
+                    || legacy.signature_scheme() != signer.signature_scheme()
+                    || legacy_bytes.as_slice() != serialized.as_slice()
+                {
+                    return Err(
+                        "protected MLS device identity conflicts with the legacy signing key"
+                            .to_string(),
+                    );
+                }
+            }
+            if SignatureKeyPair::read(
+                provider.storage(),
+                signer.public(),
+                CIPHERSUITE.signature_algorithm(),
+            )
+            .is_none()
+            {
+                signer.store(provider.storage()).map_err(text)?;
+            }
+            if stored_public.is_none() {
+                meta.execute(
+                    "INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)",
+                    [signer.to_public_vec()],
+                )
+                .map_err(text)?;
+            }
             signer
         }
+        None => {
+            let adopted = match legacy_signer {
+                Some(legacy) => legacy,
+                None if allow_identity_creation => {
+                    SignatureKeyPair::new(CIPHERSUITE.signature_algorithm()).map_err(text)?
+                }
+                None => {
+                    return Err(
+                        "shared MLS device identity is missing and no legacy signer can be adopted; refusing to generate a replacement"
+                            .to_string(),
+                    )
+                }
+            };
+            let serialized = Zeroizing::new(serde_json::to_vec(&adopted).map_err(text)?);
+            keys.save_device_signing_identity(&identity_scope, serialized.as_slice())?;
+            let read_back = Zeroizing::new(
+                keys.load_device_signing_identity(&identity_scope)?
+                    .ok_or("protected MLS device identity was not readable after persistence")?,
+            );
+            let verified: SignatureKeyPair = serde_json::from_slice(read_back.as_slice())
+                .map_err(|_| "protected MLS device identity read-back is malformed".to_string())?;
+            if verified.public() != adopted.public()
+                || verified.signature_scheme() != adopted.signature_scheme()
+                || verified.signature_scheme() != CIPHERSUITE.signature_algorithm()
+                || read_back.as_slice() != serialized.as_slice()
+            {
+                return Err(
+                    "protected MLS device identity read-back does not match the adopted key"
+                        .to_string(),
+                );
+            }
+            if SignatureKeyPair::read(
+                provider.storage(),
+                verified.public(),
+                CIPHERSUITE.signature_algorithm(),
+            )
+            .is_none()
+            {
+                verified.store(provider.storage()).map_err(text)?;
+            }
+            if stored_public.is_none() {
+                meta.execute(
+                    "INSERT INTO client_meta (key, value) VALUES ('signer_public', ?1)",
+                    [verified.to_public_vec()],
+                )
+                .map_err(text)?;
+            }
+            verified
+        }
     };
+    drop(_identity_guard);
     let credential = CredentialWithKey {
         credential: BasicCredential::new(format!("{user_id}/{device_id}").into_bytes()).into(),
         signature_key: signer.to_public_vec().into(),
@@ -1252,13 +1898,19 @@ fn build_client(
     }
     drop(stmt);
 
-    store_session_tokens(&meta, &tokens)?;
+    if persist_session_tokens_in_database {
+        store_session_tokens(&meta, &tokens)?;
+    }
 
     Ok(Client {
         base: base.to_string(),
-        tokens: Mutex::new(tokens),
+        tokens: Arc::new(Mutex::new(tokens)),
+        session_store: None,
+        session_identity: None,
+        persist_session_tokens_in_database,
         user_id: user_id.to_string(),
         device_id: device_id.to_string(),
+        welcome_scope: RoomStorageScope::Personal,
         agent,
         crypto,
         provider,
@@ -1512,12 +2164,1115 @@ fn is_account_removal_policy_rejection(payload: &Value, error: &str) -> bool {
         || code.starts_with("not a member: ")
 }
 
+/// Copies one explicitly room-owned client table between independently keyed databases.
+/// Identifiers and column lists are compile-time constants supplied by the migration inventory.
+#[rustfmt::skip]
+fn copy_room_table(
+    source: &Connection,
+    destination: &rusqlite::Transaction<'_>,
+    table: &str,
+    columns: &[&str],
+    order_by: Option<&str>,
+    room_id: &str,
+) -> Result<(), String> {
+    let column_list = columns.join(", ");
+    let ordering = order_by.map(|column| format!(" ORDER BY {column}")).unwrap_or_default();
+    let select = format!("SELECT {column_list} FROM {table} WHERE room_id = ?1{ordering}");
+    let mut statement = source.prepare(&select)
+        .map_err(|error| format!("prepare source room migration for {table}: {error}"))?;
+    let source_rows = statement.query_map([room_id], |row| {
+        (0..columns.len()).map(|index| row.get::<_, rusqlite::types::Value>(index))
+            .collect::<rusqlite::Result<Vec<_>>>()
+    }).map_err(|error| format!("read source room migration for {table}: {error}"))?
+      .collect::<rusqlite::Result<Vec<_>>>()
+      .map_err(|error| format!("decode source room migration for {table}: {error}"))?;
+    drop(statement);
+
+    if !source_rows.is_empty() {
+        let placeholders = (1..=columns.len()).map(|index| format!("?{index}")).collect::<Vec<_>>().join(", ");
+        let insert = format!("INSERT OR IGNORE INTO {table} ({column_list}) VALUES ({placeholders})");
+        let mut insert_statement = destination.prepare(&insert)
+            .map_err(|error| format!("prepare destination room migration for {table}: {error}"))?;
+        for row in &source_rows {
+            insert_statement.execute(rusqlite::params_from_iter(row.iter()))
+                .map_err(|error| format!("copy source room row into {table}: {error}"))?;
+        }
+    }
+
+    let destination_select = format!("SELECT {column_list} FROM {table} WHERE room_id = ?1{ordering}");
+    let mut statement = destination.prepare(&destination_select)
+        .map_err(|error| format!("prepare destination room verification for {table}: {error}"))?;
+    let destination_rows = statement.query_map([room_id], |row| {
+        (0..columns.len()).map(|index| row.get::<_, rusqlite::types::Value>(index))
+            .collect::<rusqlite::Result<Vec<_>>>()
+    }).map_err(|error| format!("read destination room verification for {table}: {error}"))?
+      .collect::<rusqlite::Result<Vec<_>>>()
+      .map_err(|error| format!("decode destination room verification for {table}: {error}"))?;
+
+    let mut expected = source_rows;
+    let mut actual = destination_rows;
+    expected.sort_by_key(|row| format!("{row:?}"));
+    actual.sort_by_key(|row| format!("{row:?}"));
+    if actual != expected {
+        return Err(format!("room migration verification failed for {table}"));
+    }
+    Ok(())
+}
+
+fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> bool {
+    let expected: &[&str] = match table {
+        "client_meta" => &["key", "value"],
+        "client_rooms" => &["room_id", "join_epoch"],
+        "client_processed" => &["event_id"],
+        "client_inbox" => &[
+            "seq", "event_id", "room_id", "kind", "body", "payload", "acknowledged",
+            "created_at", "acknowledged_at", "direction", "client_message_id",
+        ],
+        "client_undecryptable" => &["event_id", "room_id", "reason"],
+        "client_desync" => &["room_id", "reason"],
+        "client_waiting_for_commit" => &["room_id", "expected_epoch", "event_ids", "updated_at"],
+        "client_commit_quarantine" => &["room_id", "epoch", "commit_hash", "reason", "created_at"],
+        "client_welcome_receipts" => &[
+            "welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at",
+        ],
+        "client_outbox" => &[
+            "local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch",
+        ],
+        "client_attachments" => &[
+            "file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at",
+        ],
+        "client_attachment_outbox" => &[
+            "client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256",
+            "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch",
+        ],
+        "client_remote_config" => &["id", "etag", "body", "fetched_at"],
+        "client_key_package_claims" => &["room_id", "user_id", "claim_id"],
+        "client_membership_commits" => &[
+            "operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at",
+        ],
+        "client_invite_intents" => &[
+            "operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request",
+        ],
+        "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
+        "openmls_epoch_keys_pairs" => &[
+            "provider_version", "group_id", "epoch_id", "leaf_index", "key_pairs",
+        ],
+        "openmls_group_data" => &["provider_version", "group_id", "data_type", "group_data"],
+        "openmls_key_packages" => &["provider_version", "key_package_ref", "key_package"],
+        "openmls_own_leaf_nodes" => &["provider_version", "id", "group_id", "leaf_node"],
+        "openmls_proposals" => &["provider_version", "group_id", "proposal_ref", "proposal"],
+        "openmls_psks" => &["provider_version", "psk_id", "psk_bundle"],
+        "openmls_signature_keys" => &["provider_version", "public_key", "signature_key"],
+        "openmls_sqlite_storage_migrations" => &["version", "name", "applied_on", "checksum"],
+        _ => return false,
+    };
+    columns.len() == expected.len() && expected.iter().all(|column| columns.contains(*column))
+}
+
+fn legacy_migration_account_global_table(table: &str) -> bool {
+    matches!(
+        table,
+        "client_meta"
+            | "client_remote_config"
+            | "openmls_signature_keys"
+            | "openmls_sqlite_storage_migrations"
+    )
+}
+
+fn legacy_migration_unassigned_key_table(table: &str) -> bool {
+    matches!(
+        table,
+        "openmls_encryption_keys" | "openmls_key_packages" | "openmls_psks"
+    )
+}
+
 impl Client {
+    /// Idempotently copies only client-owned records for one room to a separately
+    /// opened organization client. Account metadata, tokens, remote config and
+    /// OpenMLS provider tables are deliberately excluded.
+    #[rustfmt::skip]
+    pub fn migrate_room_client_state_to(
+        &self,
+        destination: &Client,
+        room_id: &str,
+    ) -> Result<(), String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("room migration requires a valid room ID".to_string());
+        }
+        if Arc::ptr_eq(&self.meta, &destination.meta) {
+            return Err("room migration source and destination must be different databases".to_string());
+        }
+        destination.verify_storage_ready()?;
+
+        let transaction = destination.meta.unchecked_transaction()
+            .map_err(|error| format!("begin destination room migration transaction: {error}"))?;
+        let tables: &[(&str, &[&str], Option<&str>)] = &[
+            ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
+            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
+            ("client_desync", &["room_id", "reason"], None),
+            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
+            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
+            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
+            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
+            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
+            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
+            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
+            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
+        ];
+        for (table, columns, order_by) in tables {
+            copy_room_table(&self.meta, &transaction, table, columns, *order_by, room_id)?;
+        }
+
+        // client_processed has no room_id. Copy only event IDs proven to belong
+        // to this room by its inbox or attachment records.
+        let mut room_event_ids = HashSet::new();
+        for query in [
+            "SELECT event_id FROM client_inbox WHERE room_id = ?1",
+            "SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
+            "SELECT event_id FROM client_attachments WHERE room_id = ?1",
+        ] {
+            let mut statement = self.meta.prepare(query)
+                .map_err(|error| format!("prepare room event ownership query: {error}"))?;
+            let ids = statement.query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("read room event ownership: {error}"))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|error| format!("decode room event ownership: {error}"))?;
+            room_event_ids.extend(ids);
+        }
+        for event_id in room_event_ids {
+            let processed: bool = self.meta.query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                [&event_id], |row| row.get(0),
+            ).map_err(|error| format!("inspect processed room event: {error}"))?;
+            if processed {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+                    [&event_id],
+                ).map_err(|error| format!("copy processed room event: {error}"))?;
+                let verified: bool = transaction.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                    [&event_id], |row| row.get(0),
+                ).map_err(|error| format!("verify processed room event: {error}"))?;
+                if !verified {
+                    return Err("processed room event migration verification failed".to_string());
+                }
+            }
+        }
+        transaction.commit()
+            .map_err(|error| format!("commit destination room migration transaction: {error}"))?;
+        Ok(())
+    }
+
+    /// Migrates one legacy OpenMLS group and its room-owned application state.
+    /// The caller retains the source until the journaled route cutover is verified.
+    #[rustfmt::skip]
+    pub fn migrate_legacy_room_to(
+        &self,
+        destination: &Client,
+        room_id: &str,
+    ) -> Result<String, String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("legacy room migration requires a valid room ID".to_string());
+        }
+        let receipt = legacy_migration::migrate_legacy_group(
+            &self.meta,
+            &destination.meta,
+            room_id.as_bytes(),
+        )?;
+        self.migrate_room_client_state_to(destination, room_id)?;
+        serde_json::to_string(&serde_json::json!({
+            "groupId": hex_encode(&receipt.group_id),
+            "epoch": receipt.epoch,
+            "memberCount": receipt.member_signature_keys.len(),
+        })).map_err(|error| format!("serialize verified room migration receipt: {error}"))
+    }
+
+    /// Verifies the client-owned schema after a new or resumed organization store is opened.
+    /// OpenMLS migrations have already completed in build_client before this check is reachable.
+    pub fn verify_storage_ready(&self) -> Result<(), String> {
+        let required = [
+            "client_meta",
+            "client_rooms",
+            "client_processed",
+            "client_inbox",
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+            "client_remote_config",
+            "client_key_package_claims",
+            "client_membership_commits",
+            "client_invite_intents",
+        ];
+        for table in required {
+            let exists: bool = self
+                .meta
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                    [table],
+                    |row| row.get(0),
+                )
+                .map_err(|error| {
+                    format!("verify organization client schema table {table}: {error}")
+                })?;
+            if !exists {
+                return Err(format!(
+                    "organization client schema is incomplete: missing {table}"
+                ));
+            }
+        }
+        self.meta
+            .query_row("PRAGMA quick_check(1)", [], |row| {
+                let result: String = row.get(0)?;
+                Ok(result)
+            })
+            .map_err(|error| format!("verify organization SQLCipher database integrity: {error}"))
+            .and_then(|result| {
+                if result == "ok" {
+                    Ok(())
+                } else {
+                    Err("organization SQLCipher database integrity check failed".to_string())
+                }
+            })
+    }
+
+    /// Deletes only records explicitly owned by one room. Global provider
+    /// records are never guessed or deleted. Unsupported virtual-client state
+    /// blocks the purge until its epoch ownership can be proven.
+    pub fn purge_room_state(&mut self, room_id: &str) -> Result<usize, String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
+        {
+            return Err("invalid room ID for MLS purge".to_string());
+        }
+
+        self.meta
+            .pragma_update(None, "secure_delete", "ON")
+            .map_err(|error| format!("enable secure deletion for room purge: {error}"))?;
+        let transaction = self
+            .meta
+            .unchecked_transaction()
+            .map_err(|error| format!("begin room-scoped MLS purge: {error}"))?;
+        let mut names_statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare room purge table inventory: {error}"))?;
+        let names = names_statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query room purge table inventory: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read room purge table inventory: {error}"))?;
+        drop(names_statement);
+
+        for name in [
+            "openmls_key_packages",
+            "openmls_psks",
+            "openmls_encryption_keys",
+        ] {
+            if names.iter().any(|table| table == name) {
+                let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+                let count: i64 = transaction
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                        row.get(0)
+                    })
+                    .map_err(|error| {
+                        format!("inspect unassigned provider key material {name}: {error}")
+                    })?;
+                if count > 0 {
+                    return Err(
+                        "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+
+        for name in [
+            "vc_emulation_group_secrets",
+            "vc_emulation_bindings",
+            "vc_operation_trees",
+            "vc_retained_key_package_material",
+            "registered_vc_emulation_epochs",
+        ] {
+            if names.iter().any(|table| table == name) {
+                let quoted = format!("\"{}\"", name);
+                let count: i64 = transaction
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                        row.get(0)
+                    })
+                    .map_err(|error| {
+                        format!("inspect virtual-client purge dependency {name}: {error}")
+                    })?;
+                if count > 0 {
+                    return Err(
+                        "legacy database contains virtual-client provider state with unresolved epoch ownership; refusing room purge"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+
+        // client_processed has no room_id. If a marker cannot be tied to a
+        // surviving inbox, unreadable-event, or attachment row, its ownership
+        // is unknowable. Do not ACK a purge while such markers remain.
+        let unresolved_processed: i64 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM client_processed AS processed
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM client_inbox WHERE event_id = processed.event_id
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM client_undecryptable WHERE event_id = processed.event_id
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM client_attachments WHERE event_id = processed.event_id
+                 )",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("inspect unassigned processed-event markers: {error}"))?;
+        if unresolved_processed > 0 {
+            return Err(
+                "legacy database contains unassigned processed-event markers; refusing room purge until event ownership is resolved"
+                    .to_string(),
+            );
+        }
+
+        let event_ids = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT event_id FROM client_inbox WHERE room_id = ?1
+                     UNION
+                     SELECT event_id FROM client_undecryptable WHERE room_id = ?1
+                     UNION
+                     SELECT event_id FROM client_attachments WHERE room_id = ?1",
+                )
+                .map_err(|error| format!("prepare room event ID inventory: {error}"))?;
+            let rows = statement
+                .query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("query room event ID inventory: {error}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read room event ID inventory: {error}"))?
+        };
+        let mut deleted_rows = 0usize;
+
+        // Remove event-dedup markers only when their corresponding room-owned
+        // payload is still present and can be identified before the room rows go.
+        transaction
+            .execute(
+                "DELETE FROM client_processed
+                 WHERE event_id IN (
+                   SELECT event_id FROM client_inbox WHERE room_id = ?1
+                   UNION
+                   SELECT event_id FROM client_undecryptable WHERE room_id = ?1
+                   UNION
+                   SELECT event_id FROM client_attachments WHERE room_id = ?1
+                 )",
+                [room_id],
+            )
+            .map_err(|error| format!("delete room event deduplication markers: {error}"))?;
+
+        for name in names {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let mut columns_statement = transaction
+                .prepare(&format!("PRAGMA table_xinfo({quoted})"))
+                .map_err(|error| format!("inspect room purge table {name}: {error}"))?;
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("query room purge columns for {name}: {error}"))?
+                .collect::<Result<HashSet<_>, _>>()
+                .map_err(|error| format!("read room purge columns for {name}: {error}"))?;
+            drop(columns_statement);
+
+            let has_group_id = columns.contains("group_id");
+            let has_room_id = columns.contains("room_id");
+            let changed = match (has_group_id, has_room_id) {
+                (true, true) => transaction.execute(
+                    &format!("DELETE FROM {quoted} WHERE group_id = ?1 OR room_id = ?2"),
+                    rusqlite::params![room_id.as_bytes(), room_id],
+                ),
+                (true, false) => transaction.execute(
+                    &format!("DELETE FROM {quoted} WHERE group_id = ?1"),
+                    [room_id.as_bytes()],
+                ),
+                (false, true) => transaction.execute(
+                    &format!("DELETE FROM {quoted} WHERE room_id = ?1"),
+                    [room_id],
+                ),
+                (false, false) => continue,
+            }
+            .map_err(|error| format!("delete room-owned MLS rows from {name}: {error}"))?;
+            deleted_rows = deleted_rows
+                .checked_add(changed)
+                .ok_or_else(|| "room purge deleted-row count overflow".to_string())?;
+        }
+
+        transaction
+            .commit()
+            .map_err(|error| format!("commit room-scoped MLS purge: {error}"))?;
+
+        self.groups.remove(room_id);
+        for event_id in event_ids {
+            self.processed.remove(&event_id);
+        }
+        self.inbox.retain(|message| match message {
+            Incoming::Text {
+                room_id: stored, ..
+            }
+            | Incoming::Attachment {
+                room_id: stored, ..
+            }
+            | Incoming::Unreadable {
+                room_id: stored, ..
+            } => stored != room_id,
+        });
+
+        let (busy, _log_frames, _checkpointed_frames): (i64, i64, i64) = self
+            .meta
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .map_err(|error| format!("checkpoint MLS database after room purge: {error}"))?;
+        if busy != 0 {
+            return Err(
+                "MLS WAL checkpoint is busy; room purge cannot be acknowledged".to_string(),
+            );
+        }
+        if self.has_local_room_state(room_id)? {
+            return Err(
+                "room-owned MLS rows remain after purge; refusing acknowledgement".to_string(),
+            );
+        }
+        Ok(deleted_rows)
+    }
+
+    /// Detects any persisted legacy state owned by a room. GroupId is
+    /// derived from room_id bytes in this client; any matching provider/client
+    /// row blocks first-time provisioning until migration has moved that state.
+    pub fn has_local_room_state(&self, room_id: &str) -> Result<bool, String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
+        {
+            return Err("invalid room ID for legacy MLS state check".to_string());
+        }
+        if self.groups.contains_key(room_id) {
+            return Ok(true);
+        }
+        let transaction = self
+            .meta
+            .unchecked_transaction()
+            .map_err(|error| format!("begin legacy room-state check: {error}"))?;
+        let mut statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare legacy room-state table scan: {error}"))?;
+        let names = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query legacy room-state tables: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read legacy room-state tables: {error}"))?;
+        drop(statement);
+
+        for name in names {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let mut columns_statement = transaction
+                .prepare(&format!("PRAGMA table_info({quoted})"))
+                .map_err(|error| format!("inspect legacy room-state table {name}: {error}"))?;
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("query legacy room-state columns {name}: {error}"))?
+                .collect::<Result<HashSet<_>, _>>()
+                .map_err(|error| format!("read legacy room-state columns {name}: {error}"))?;
+            drop(columns_statement);
+
+            let exists_sql = if columns.contains("group_id") {
+                Some(format!(
+                    "SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"
+                ))
+            } else if columns.contains("room_id") {
+                Some(format!(
+                    "SELECT EXISTS(SELECT 1 FROM {quoted} WHERE room_id = ?1)"
+                ))
+            } else {
+                None
+            };
+            if let Some(sql) = exists_sql {
+                let exists: bool = if columns.contains("group_id") {
+                    transaction.query_row(&sql, [room_id.as_bytes()], |row| row.get(0))
+                } else {
+                    transaction.query_row(&sql, [room_id], |row| row.get(0))
+                }
+                .map_err(|error| format!("check legacy room state in {name}: {error}"))?;
+                if exists {
+                    transaction
+                        .commit()
+                        .map_err(|error| format!("finish legacy room-state check: {error}"))?;
+                    return Ok(true);
+                }
+            }
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("finish legacy room-state check: {error}"))?;
+        Ok(false)
+    }
+
+    /// Returns a metadata-only inventory of every persisted table. No row values,
+    /// MLS secrets, credentials, message bodies, or key material are exported.
+    /// This is the first migration-planning primitive; it deliberately does not
+    /// infer room ownership for provider records whose keys are not room-scoped.
+    pub fn storage_inventory_json(&self) -> Result<String, String> {
+        let transaction = self
+            .meta
+            .unchecked_transaction()
+            .map_err(|error| format!("begin consistent MLS storage inventory: {error}"))?;
+        let mut statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare MLS storage inventory: {error}"))?;
+        let names = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query MLS storage inventory: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read MLS storage inventory: {error}"))?;
+        drop(statement);
+
+        let mut tables = Vec::with_capacity(names.len());
+        for name in names {
+            // Identifiers originate from sqlite_master, not from a caller.
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let count_sql = format!("SELECT COUNT(*) FROM {quoted}");
+            let row_count: i64 = transaction
+                .query_row(&count_sql, [], |row| row.get(0))
+                .map_err(|error| format!("count MLS storage table {name}: {error}"))?;
+            let pragma_sql = format!("PRAGMA table_info({quoted})");
+            let mut columns_statement = transaction
+                .prepare(&pragma_sql)
+                .map_err(|error| format!("inspect MLS storage table {name}: {error}"))?;
+            let columns = columns_statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("read MLS storage columns {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("collect MLS storage columns {name}: {error}"))?;
+            tables.push(json!({
+                "name": name,
+                "rowCount": row_count,
+                "columns": columns
+            }));
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("finish consistent MLS storage inventory: {error}"))?;
+        serde_json::to_string(&json!({
+            "formatVersion": 1,
+            "metadataOnly": true,
+            "tables": tables
+        }))
+        .map_err(|error| format!("serialize MLS storage inventory: {error}"))
+    }
+
+    /// Read-only, versioned schema and ownership inventory for migration planning.
+    /// Column names are evidence candidates only; they never prove row ownership.
+    pub fn migration_ownership_inventory_json(&self) -> Result<String, String> {
+        let transaction = self
+            .meta
+            .unchecked_transaction()
+            .map_err(|error| format!("begin MLS ownership inventory: {error}"))?;
+        let mut room_statement = transaction
+            .prepare("SELECT room_id FROM client_rooms ORDER BY room_id")
+            .map_err(|error| format!("prepare MLS room ownership inventory: {error}"))?;
+        let rooms = room_statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query MLS room ownership inventory: {error}"))?
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(|error| format!("read MLS room ownership inventory: {error}"))?;
+        drop(room_statement);
+
+        let mut names_statement = transaction
+            .prepare(
+                "SELECT name FROM sqlite_master
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                 ORDER BY name",
+            )
+            .map_err(|error| format!("prepare MLS ownership table inventory: {error}"))?;
+        let names = names_statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| format!("query MLS ownership table inventory: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read MLS ownership table inventory: {error}"))?;
+        drop(names_statement);
+
+        let mut tables = Vec::new();
+        let mut ownership = Vec::new();
+        for name in names {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let create_sql: Option<String> = transaction
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [&name],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("read schema SQL for {name}: {error}"))?;
+
+            let mut columns_statement = transaction
+                .prepare(&format!("PRAGMA table_info({quoted})"))
+                .map_err(|error| format!("inspect ownership columns for {name}: {error}"))?;
+            let column_rows = columns_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, i64>(5)?,
+                        row.get::<_, i64>(6)?,
+                    ))
+                })
+                .map_err(|error| format!("query ownership columns for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read ownership columns for {name}: {error}"))?;
+            drop(columns_statement);
+            let columns: HashSet<String> =
+                column_rows.iter().map(|column| column.1.clone()).collect();
+            let column_metadata: Vec<Value> = column_rows
+                .iter()
+                .map(
+                    |(
+                        cid,
+                        column_name,
+                        declared_type,
+                        not_null,
+                        default_value,
+                        primary_key,
+                        hidden,
+                    )| {
+                        json!({
+                            "cid": cid,
+                            "name": column_name,
+                            "declaredType": declared_type,
+                            "notNull": not_null != &0,
+                            "defaultValue": default_value,
+                            "primaryKeyOrdinal": primary_key,
+                            "hidden": hidden
+                        })
+                    },
+                )
+                .collect();
+
+            let mut indexes_statement = transaction
+                .prepare(&format!("PRAGMA index_list({quoted})"))
+                .map_err(|error| format!("inspect indexes for {name}: {error}"))?;
+            let index_rows = indexes_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                    ))
+                })
+                .map_err(|error| format!("query indexes for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read indexes for {name}: {error}"))?;
+            drop(indexes_statement);
+            let mut indexes = Vec::new();
+            for (sequence, index_name, unique, origin, partial) in index_rows {
+                let index_quoted = format!("\"{}\"", index_name.replace('"', "\"\""));
+                let mut index_info_statement = transaction
+                    .prepare(&format!("PRAGMA index_xinfo({index_quoted})"))
+                    .map_err(|error| format!("inspect index {index_name}: {error}"))?;
+                let index_columns = index_info_statement
+                    .query_map([], |row| {
+                        Ok(json!({
+                            "sequence": row.get::<_, i64>(0)?,
+                            "columnId": row.get::<_, i64>(1)?,
+                            "name": row.get::<_, Option<String>>(2)?,
+                            "descending": row.get::<_, i64>(3)? != 0,
+                            "collation": row.get::<_, Option<String>>(4)?,
+                            "isKeyColumn": row.get::<_, i64>(5)? != 0
+                        }))
+                    })
+                    .map_err(|error| format!("query index columns for {index_name}: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("read index columns for {index_name}: {error}"))?;
+                drop(index_info_statement);
+                indexes.push(json!({
+                    "sequence": sequence,
+                    "name": index_name,
+                    "unique": unique != 0,
+                    "origin": origin,
+                    "partial": partial != 0,
+                    "columns": index_columns
+                }));
+            }
+
+            let mut foreign_keys_statement = transaction
+                .prepare(&format!("PRAGMA foreign_key_list({quoted})"))
+                .map_err(|error| format!("inspect foreign keys for {name}: {error}"))?;
+            let foreign_keys = foreign_keys_statement
+                .query_map([], |row| {
+                    Ok(json!({
+                        "id": row.get::<_, i64>(0)?,
+                        "sequence": row.get::<_, i64>(1)?,
+                        "referencedTable": row.get::<_, String>(2)?,
+                        "fromColumn": row.get::<_, Option<String>>(3)?,
+                        "toColumn": row.get::<_, Option<String>>(4)?,
+                        "onUpdate": row.get::<_, String>(5)?,
+                        "onDelete": row.get::<_, String>(6)?,
+                        "match": row.get::<_, String>(7)?
+                    }))
+                })
+                .map_err(|error| format!("query foreign keys for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read foreign keys for {name}: {error}"))?;
+            drop(foreign_keys_statement);
+
+            let mut triggers_statement = transaction
+                .prepare(
+                    "SELECT name, sql FROM sqlite_master
+                     WHERE type = 'trigger' AND tbl_name = ?1
+                     ORDER BY name",
+                )
+                .map_err(|error| format!("inspect triggers for {name}: {error}"))?;
+            let triggers = triggers_statement
+                .query_map([&name], |row| {
+                    Ok(json!({
+                        "name": row.get::<_, String>(0)?,
+                        "sql": row.get::<_, Option<String>>(1)?
+                    }))
+                })
+                .map_err(|error| format!("query triggers for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read triggers for {name}: {error}"))?;
+            drop(triggers_statement);
+
+            let row_count: i64 = transaction
+                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                    row.get(0)
+                })
+                .map_err(|error| format!("count rows for {name}: {error}"))?;
+
+            let ownership_candidate = if columns.contains("group_id") {
+                "group_id_column_only"
+            } else if columns.contains("room_id") {
+                "room_id_column_only"
+            } else {
+                "no_room_or_group_column"
+            };
+            let schema_shape = json!({
+                "createSql": create_sql,
+                "columns": column_metadata,
+                "indexes": indexes,
+                "foreignKeys": foreign_keys,
+                "triggers": triggers
+            });
+            let schema_bytes = serde_json::to_vec(&schema_shape)
+                .map_err(|error| format!("serialize schema fingerprint for {name}: {error}"))?;
+            let schema_digest = Sha256::digest(&schema_bytes);
+            let schema_fingerprint = schema_digest
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            let schema_supported = legacy_migration_schema_supported(&name, &columns);
+            tables.push(json!({
+                "table": name.clone(),
+                "rowCount": row_count,
+                "schemaFingerprint": schema_fingerprint,
+                "ownershipCandidate": ownership_candidate,
+                "schemaSupported": schema_supported,
+                "ownershipProven": false,
+                "schema": schema_shape
+            }));
+
+            if row_count == 0 {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": if schema_supported { "empty_known" } else { "empty_unclassified" },
+                    "rowCount": 0,
+                    "ownershipProven": schema_supported,
+                    "evidence": if schema_supported {
+                        "empty table matches an explicitly supported client/OpenMLS schema"
+                    } else {
+                        "empty table has no reviewed schema classification"
+                    }
+                }));
+                continue;
+            }
+
+            if columns.contains("group_id") {
+                let sql = format!(
+                    "SELECT typeof(group_id), group_id, COUNT(*) FROM {quoted} GROUP BY group_id"
+                );
+                let mut statement = transaction
+                    .prepare(&sql)
+                    .map_err(|error| format!("prepare group ownership for {name}: {error}"))?;
+                let rows = statement
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, SqlValue>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
+                    })
+                    .map_err(|error| format!("query group ownership for {name}: {error}"))?;
+                for row in rows {
+                    let (storage_type, group_id_value, row_count) =
+                        row.map_err(|error| format!("read group ownership for {name}: {error}"))?;
+                    let group_id = match (storage_type.as_str(), group_id_value) {
+                        ("blob", SqlValue::Blob(bytes)) => bytes,
+                        _ => {
+                            ownership.push(json!({
+                                "table": name.clone(),
+                                "scope": "unclassified_group_id_type",
+                                "rowCount": row_count,
+                                "ownershipProven": false,
+                                "evidence": "group_id is not stored as a non-null BLOB"
+                            }));
+                            continue;
+                        }
+                    };
+                    let room_id = String::from_utf8(group_id.clone()).ok();
+                    let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
+                    let group_id_hex = group_id
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect::<String>();
+                    ownership.push(json!({
+                        "table": name.clone(),
+                        "scope": if known_room && schema_supported { "room" } else { "unmapped_group" },
+                        "roomId": if known_room && schema_supported { room_id } else { None::<String> },
+                        "groupIdHex": if known_room && schema_supported { None::<String> } else { Some(group_id_hex) },
+                        "rowCount": row_count,
+                        "ownershipProven": known_room && schema_supported,
+                        "evidence": if known_room && schema_supported {
+                            "supported OpenMLS provider table uses the room's exact UTF-8 GroupId"
+                        } else {
+                            "group_id is not mapped to a known room or the table schema is unsupported"
+                        }
+                    }));
+                }
+            } else if columns.contains("room_id") {
+                let sql = format!(
+                    "SELECT typeof(room_id), room_id, COUNT(*) FROM {quoted} GROUP BY room_id"
+                );
+                let mut statement = transaction
+                    .prepare(&sql)
+                    .map_err(|error| format!("prepare room ownership for {name}: {error}"))?;
+                let rows = statement
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, SqlValue>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
+                    })
+                    .map_err(|error| format!("query room ownership for {name}: {error}"))?;
+                for row in rows {
+                    let (storage_type, room_id_value, row_count) =
+                        row.map_err(|error| format!("read room ownership for {name}: {error}"))?;
+                    let room_id = match (storage_type.as_str(), room_id_value) {
+                        ("text", SqlValue::Text(value)) => value,
+                        _ => {
+                            ownership.push(json!({
+                                "table": name.clone(),
+                                "scope": "unclassified_room_id_type",
+                                "rowCount": row_count,
+                                "ownershipProven": false,
+                                "evidence": "room_id is not stored as non-null TEXT"
+                            }));
+                            continue;
+                        }
+                    };
+                    let known_room = rooms.contains(&room_id);
+                    ownership.push(json!({
+                        "table": name.clone(),
+                        "scope": if known_room && schema_supported { "room" } else { "unmapped_room" },
+                        "roomId": room_id,
+                        "rowCount": row_count,
+                        "ownershipProven": known_room && schema_supported,
+                        "evidence": if known_room && schema_supported {
+                            "supported client table explicitly stores the owning room_id"
+                        } else {
+                            "room_id is not mapped to a known room or the table schema is unsupported"
+                        }
+                    }));
+                }
+            } else if name == "client_processed" && schema_supported {
+                let processed_ids = transaction
+                    .prepare("SELECT event_id FROM client_processed ORDER BY event_id")
+                    .map_err(|error| format!("prepare processed-event IDs for {name}: {error}"))?
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(|error| format!("query processed-event IDs for {name}: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("read processed-event IDs for {name}: {error}"))?;
+                for event_id in processed_ids {
+                    let mut owner_statement = transaction
+                        .prepare(
+                            "SELECT room_id FROM client_inbox WHERE event_id = ?1
+                             UNION
+                             SELECT room_id FROM client_undecryptable WHERE event_id = ?1
+                             UNION
+                             SELECT room_id FROM client_attachments WHERE event_id = ?1",
+                        )
+                        .map_err(|error| format!("prepare processed-event owner lookup: {error}"))?;
+                    let owners = owner_statement
+                        .query_map([&event_id], |row| row.get::<_, String>(0))
+                        .map_err(|error| format!("query processed-event owner lookup: {error}"))?
+                        .collect::<Result<HashSet<_>, _>>()
+                        .map_err(|error| format!("read processed-event owner lookup: {error}"))?;
+                    drop(owner_statement);
+                    let owner = (owners.len() == 1)
+                        .then(|| owners.iter().next().cloned())
+                        .flatten();
+                    let proven = owner.as_ref().is_some_and(|room_id| rooms.contains(room_id));
+                    ownership.push(json!({
+                        "table": name.clone(),
+                        "scope": if proven { "room" } else { "unclassified_processed_event" },
+                        "roomId": if proven { owner } else { None::<String> },
+                        "rowCount": 1,
+                        "ownershipProven": proven,
+                        "evidence": if proven {
+                            "processed event ID resolves to exactly one room across inbox, undecryptable and attachment records"
+                        } else {
+                            "processed event ID has no unique room owner in durable event records"
+                        }
+                    }));
+                }
+            } else if legacy_migration_account_global_table(&name) && schema_supported {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "account_global",
+                    "rowCount": row_count,
+                    "ownershipProven": true,
+                    "evidence": "explicitly allowlisted device/account metadata or OpenMLS device signing identity; retained outside room migration"
+                }));
+            } else if legacy_migration_unassigned_key_table(&name) && schema_supported {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "unassigned_key_material",
+                    "rowCount": row_count,
+                    "ownershipProven": false,
+                    "evidence": "device-global OpenMLS key material has no proven room assignment and blocks destructive source cleanup"
+                }));
+            } else {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "unclassified",
+                    "rowCount": row_count,
+                    "ownershipProven": false,
+                    "evidence": "non-empty table has no reviewed room or account-global ownership rule"
+                }));
+            }
+        }
+
+        let user_version: i64 = transaction
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|error| format!("read MLS database user_version: {error}"))?;
+        let mut foreign_key_check_statement = transaction
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(|error| format!("prepare MLS foreign key check: {error}"))?;
+        let foreign_key_rows = foreign_key_check_statement
+            .query_map([], |row| {
+                Ok(json!({
+                    "table": row.get::<_, String>(0)?,
+                    "rowId": row.get::<_, Option<i64>>(1)?,
+                    "parentTable": row.get::<_, String>(2)?,
+                    "foreignKeyId": row.get::<_, i64>(3)?
+                }))
+            })
+            .map_err(|error| format!("query MLS foreign key check: {error}"))?;
+        let mut foreign_key_violation_count = 0u64;
+        let mut foreign_key_violations = Vec::new();
+        for row in foreign_key_rows {
+            let violation = row.map_err(|error| format!("read MLS foreign key check: {error}"))?;
+            foreign_key_violation_count = foreign_key_violation_count.saturating_add(1);
+            if foreign_key_violations.len() < 50 {
+                foreign_key_violations.push(violation);
+            }
+        }
+        drop(foreign_key_check_statement);
+
+        let mut room_ids = rooms.into_iter().collect::<Vec<_>>();
+        room_ids.sort();
+        for table in &mut tables {
+            let table_name = table
+                .get("table")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "ownership table report has no table name".to_string())?;
+            let expected_rows = table
+                .get("rowCount")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "ownership table report has an invalid row count".to_string())?;
+            let entries: Vec<&Value> = ownership
+                .iter()
+                .filter(|entry| entry.get("table").and_then(Value::as_str) == Some(table_name))
+                .collect();
+            let classified_rows = entries.iter().try_fold(0u64, |total, entry| {
+                total.checked_add(entry.get("rowCount").and_then(Value::as_u64)?)
+            });
+            let proven = table.get("schemaSupported").and_then(Value::as_bool) == Some(true)
+                && entries.iter().all(|entry| {
+                    entry.get("ownershipProven").and_then(Value::as_bool) == Some(true)
+                })
+                && classified_rows == Some(expected_rows)
+                && !entries.is_empty();
+            table["ownershipProven"] = json!(proven);
+        }
+        let classification_complete = tables.iter().all(|table| {
+            table.get("schemaSupported").and_then(Value::as_bool) == Some(true)
+                && table.get("ownershipProven").and_then(Value::as_bool) == Some(true)
+        });
+        let safe_to_partition = classification_complete
+            && foreign_key_violation_count == 0
+            && foreign_key_violations.is_empty();
+        let table_count = tables.len();
+        transaction
+            .commit()
+            .map_err(|error| format!("finish MLS ownership inventory: {error}"))?;
+        serde_json::to_string(&json!({
+            "formatVersion": 2,
+            "databaseUserVersion": user_version,
+            "roomIds": room_ids,
+            "tableCount": table_count,
+            "tables": tables,
+            "ownership": ownership,
+            "foreignKeyViolationCount": foreign_key_violation_count,
+            "foreignKeyViolationSample": foreign_key_violations,
+            "classificationComplete": classification_complete,
+            "safeToPartition": safe_to_partition
+        }))
+        .map_err(|error| format!("serialize MLS ownership inventory: {error}"))
+    }
+
     /// Вызов API. Если токен доступа истёк, токен обновляется и запрос повторяется один раз.
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
-        match self.call_once(method, path, body.clone()) {
-            Err(e) if classify_api_failure(&e).code.as_deref() == Some("token_expired") => {
-                self.renew()?;
+        let attempted_token = Zeroizing::new(self.tokens.lock().map_err(text)?.0.clone());
+        match request(
+            &self.agent,
+            &self.base,
+            attempted_token.as_str(),
+            method,
+            path,
+            body.clone(),
+        ) {
+            Err(error) if classify_api_failure(&error).code.as_deref() == Some("token_expired") => {
+                self.renew_after_rejection(Some(attempted_token.as_str()))?;
                 self.call_once(method, path, body)
             }
             other => other,
@@ -1625,10 +3380,33 @@ impl Client {
 
     /// Rotates the refresh token and persists the complete replacement before updating memory.
     fn renew(&self) -> Result<(), String> {
-        // Serialize rotations so concurrent 401 responses cannot spend one refresh token twice.
+        self.renew_after_rejection(None)
+    }
+
+    /// A 401-triggered refresh is skipped when another organization client has
+    /// already rotated the rejected access token while this request was in flight.
+    fn renew_after_rejection(&self, rejected_access_token: Option<&str>) -> Result<(), String> {
         let mut tokens = self.tokens.lock().map_err(text)?;
         if tokens.1.is_empty() {
             return Err("сессия MLS завершена; требуется повторный вход".to_string());
+        }
+        if rejected_access_token.is_some_and(|rejected| tokens.0 != rejected) {
+            return Ok(());
+        }
+        if let (Some(store), Some(identity)) = (
+            self.session_store.as_ref(),
+            self.session_identity.as_deref(),
+        ) {
+            if let Some(serialized) = store.load_account_session_tokens(identity)? {
+                let serialized = Zeroizing::new(serialized);
+                let latest = deserialize_session_tokens(serialized.as_slice())?;
+                if latest.1 != tokens.1 || latest.0 != tokens.0 {
+                    *tokens = latest;
+                }
+            }
+        }
+        if rejected_access_token.is_some_and(|rejected| tokens.0 != rejected) {
+            return Ok(());
         }
         let refresh = Zeroizing::new(tokens.1.clone());
         let mut response = request(
@@ -1653,9 +3431,21 @@ impl Client {
         })();
         zeroize_json_value(&mut response);
         let next_pair = next_pair?;
-        // One SQLite statement atomically replaces the encrypted token pair. Keep the old
-        // in-memory refresh token if persistence fails after the server response.
-        store_session_tokens(&self.meta, &next_pair)?;
+        // The protected account/device store is canonical and shared by every organization
+        // client. Persist there before updating the in-memory coordinator or DB cache.
+        if let (Some(store), Some(identity)) = (
+            self.session_store.as_ref(),
+            self.session_identity.as_deref(),
+        ) {
+            let serialized = serialize_session_tokens(&next_pair)?;
+            store.save_account_session_tokens(identity, serialized.as_slice())?;
+            // Protected storage is authoritative. Keep the live coordinator on the
+            // rotated pair even if updating the legacy per-database cache subsequently fails.
+            *tokens = SessionTokens(next_pair.0.clone(), next_pair.1.clone());
+        }
+        if self.persist_session_tokens_in_database {
+            store_session_tokens(&self.meta, &next_pair)?;
+        }
         *tokens = next_pair;
         Ok(())
     }
@@ -1675,6 +3465,12 @@ impl Client {
 
     /// Logout always clears the persisted and in-memory token pair, even if the server is offline.
     pub fn logout(&self) -> Result<(), String> {
+        if !self.persist_session_tokens_in_database {
+            return Err(
+                "organization MLS clients cannot terminate the shared account session; close the organization client instead"
+                    .to_string(),
+            );
+        }
         let server_result = match self.call("POST", "/logout", Some(json!({}))) {
             Ok(mut response) => {
                 zeroize_json_value(&mut response);
@@ -1682,11 +3478,25 @@ impl Client {
             }
             Err(error) => Err(error),
         };
-        let local_result = self
+        let database_result = self
             .meta
             .execute("DELETE FROM client_meta WHERE key = 'session_tokens'", [])
             .map(|_| ())
             .map_err(text);
+        let protected_result = match (
+            self.session_store.as_ref(),
+            self.session_identity.as_deref(),
+        ) {
+            (Some(store), Some(identity)) => store.delete_account_session_tokens(identity),
+            _ => Ok(()),
+        };
+        let local_result = match (database_result, protected_result) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+            (Err(database), Err(protected)) => Err(format!(
+                "{database}; protected session cleanup: {protected}"
+            )),
+        };
         let empty = SessionTokens(String::new(), String::new());
         match self.tokens.lock() {
             Ok(mut tokens) => *tokens = empty,
@@ -2057,6 +3867,18 @@ impl Client {
             "/rooms",
             Some(json!({ "roomId": room_id, "members": [self.user_id] })),
         )?;
+        // This API intentionally creates personal rooms only. Verify the server's
+        // persisted ownership before writing any local MLS state; an unexpected
+        // organization assignment must never land in the personal SQLCipher store.
+        match self.room_storage_scope(room_id)? {
+            RoomStorageScope::Personal => {}
+            RoomStorageScope::Organization { .. } => {
+                return Err(
+                    "personal MLS room creation received an organization storage scope; refusing to write group state"
+                        .to_string(),
+                );
+            }
+        }
         let config = MlsGroupCreateConfig::builder()
             .ciphersuite(CIPHERSUITE)
             .use_ratchet_tree_extension(true)
@@ -3579,6 +5401,22 @@ impl Client {
         }
     }
 
+    /// Resolves an attachment's owning room from this client's encrypted metadata.
+    /// Used by the native multi-store router; caller-provided room IDs are not trusted.
+    pub fn attachment_room_id(&self, file_id: &str) -> Result<Option<String>, String> {
+        if file_id.trim().is_empty() || file_id.len() > 128 {
+            return Err("invalid attachment fileId".to_string());
+        }
+        self.meta
+            .query_row(
+                "SELECT room_id FROM client_attachments WHERE file_id = ?1",
+                [file_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)
+    }
+
     /// Fetches the encrypted object only for the active authenticated device, then verifies and decrypts locally.
     pub fn download_attachment(&self, file_id: &str) -> Result<Vec<u8>, String> {
         if file_id.trim().is_empty() || file_id.len() > 128 {
@@ -3842,11 +5680,39 @@ impl Client {
             .map_err(text)
     }
 
+    fn welcome_scope_query(&self) -> String {
+        welcome_scope_query(&self.welcome_scope)
+    }
+
+    fn welcome_scope_payload(&self) -> Value {
+        welcome_scope_payload(&self.welcome_scope)
+    }
+
+    fn welcome_room_matches_scope(&self, room_id: &str) -> Result<bool, String> {
+        let actual = self.room_storage_scope(room_id)?;
+        Ok(welcome_scope_matches(&self.welcome_scope, &actual))
+    }
+
     fn ack_welcome(&mut self, welcome_id: i64) -> Result<(), String> {
+        use rusqlite::OptionalExtension;
+        let room_id: Option<String> = self
+            .meta
+            .query_row(
+                "SELECT room_id FROM client_welcome_receipts WHERE welcome_id = ?1",
+                [welcome_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)?;
+        let room_id =
+            room_id.ok_or_else(|| "Welcome ACK has no durable local receipt".to_string())?;
+        if !self.welcome_room_matches_scope(&room_id)? {
+            return Err("refusing Welcome ACK from a different storage scope".to_string());
+        }
         let response = self.call(
             "POST",
             &format!("/mls/welcomes/{welcome_id}/ack"),
-            Some(json!({})),
+            Some(json!({ "scope": self.welcome_scope_payload() })),
         );
         if let Err(error) = response {
             // 404 means the server already accepted the ACK (or the row is no longer pending).
@@ -3882,11 +5748,14 @@ impl Client {
         Ok(())
     }
 
-    /// Входит в группы по Welcome. Permanent failures first commit a durable receipt, then ACK.
-    /// GroupAlreadyExists and indeterminate Library/Storage failures are never ACKed or quarantined.
-    fn join_welcomes(&mut self) -> Result<(), String> {
-        self.retry_pending_welcome_acks()?;
-        let pending = self.call("GET", "/mls/welcomes", None)?;
+    /// Reads pending Welcome KeyPackage references without ACKing or mutating either store.
+    /// The session coordinator uses this snapshot to locate device-global source material.
+    pub fn pending_welcome_key_package_refs(
+        &mut self,
+    ) -> Result<Vec<PendingWelcomeKeyPackageRefs>, String> {
+        let pending_path = format!("/mls/welcomes?{}", self.welcome_scope_query());
+        let pending = self.call("GET", &pending_path, None)?;
+        let mut snapshots = Vec::new();
         for row in pending["welcomes"].as_array().cloned().unwrap_or_default() {
             let Some(welcome_id) = row["id"].as_i64() else {
                 continue;
@@ -3894,6 +5763,49 @@ impl Client {
             let Some(room_id) = row["roomId"].as_str().filter(|id| !id.trim().is_empty()) else {
                 continue;
             };
+            if !self.welcome_room_matches_scope(room_id)? {
+                continue;
+            }
+            let Some(encoded) = row["welcome"].as_str() else {
+                continue;
+            };
+            let Ok(bytes) = B64.decode(encoded) else {
+                continue;
+            };
+            let Ok(message) = MlsMessageIn::tls_deserialize_exact(&bytes) else {
+                continue;
+            };
+            let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
+                continue;
+            };
+            let references = welcome_key_package_refs(&welcome)?;
+            snapshots.push(PendingWelcomeKeyPackageRefs {
+                welcome_id,
+                room_id: room_id.to_string(),
+                references,
+            });
+        }
+        Ok(snapshots)
+    }
+
+    /// Входит в группы по Welcome. Permanent failures first commit a durable receipt, then ACK.
+    /// GroupAlreadyExists and indeterminate Library/Storage failures are never ACKed or quarantined.
+    fn join_welcomes(&mut self) -> Result<(), String> {
+        self.retry_pending_welcome_acks()?;
+        let pending_path = format!("/mls/welcomes?{}", self.welcome_scope_query());
+        let pending = self.call("GET", &pending_path, None)?;
+        for row in pending["welcomes"].as_array().cloned().unwrap_or_default() {
+            let Some(welcome_id) = row["id"].as_i64() else {
+                continue;
+            };
+            let Some(room_id) = row["roomId"].as_str().filter(|id| !id.trim().is_empty()) else {
+                continue;
+            };
+            // Defense in depth: never persist, quarantine, join, or ACK a Welcome
+            // unless the authenticated server classifies its room in this client's store.
+            if !self.welcome_room_matches_scope(room_id)? {
+                continue;
+            }
             let encoded = row["welcome"].as_str().unwrap_or_default();
             let bytes = match B64.decode(encoded) {
                 Ok(bytes) => bytes,
@@ -3993,6 +5905,32 @@ impl Client {
                     continue;
                 }
             };
+            let serialized_key_package_refs = welcome_key_package_refs(&welcome)?;
+            if serialized_key_package_refs.len() != welcome.secrets().len() {
+                continue;
+            }
+            // Resolve the exact KeyPackage references from the parsed Welcome without
+            // mutating storage. An organization provider must not quarantine or ACK a
+            // Welcome whose one-time device KeyPackage still resides in the personal store.
+            let mut matching_key_packages = 0usize;
+            for encrypted_group_secrets in welcome.secrets() {
+                let key_package_ref = encrypted_group_secrets.new_member();
+                let key_package: Option<openmls::key_packages::KeyPackageBundle> = self
+                    .provider
+                    .storage()
+                    .key_package(&key_package_ref)
+                    .map_err(text)?;
+                if key_package.is_some() {
+                    matching_key_packages += 1;
+                }
+            }
+            if matching_key_packages != 1 {
+                // Missing or ambiguous ownership is recoverable only after the session-level
+                // transfer coordinator proves the exact source bundle. Keep the server item
+                // pending and do not ACK it.
+                continue;
+            }
+
             let join_config = MlsGroupJoinConfig::builder()
                 .use_ratchet_tree_extension(true)
                 .max_past_epochs(MAX_PAST_EPOCHS)
@@ -5502,6 +7440,195 @@ impl Client {
     }
 
     /// Отзывает устройство аккаунта на сервере: его сессии перестают работать.
+    /// Permanently removes one room's OpenMLS group state and all room-scoped
+    /// client content. The caller must persist a durable purge tombstone before
+    /// invoking this method and must not ACK until every room has been purged.
+    pub fn purge_room(&mut self, room_id: &str) -> Result<Vec<String>, String> {
+        self.ensure_writable()?;
+        if room_id.trim().is_empty() || room_id.len() > 255 {
+            return Err("invalid room ID".to_string());
+        }
+
+        let group_id = GroupId::from_slice(room_id.as_bytes());
+        if let Some(mut group) = MlsGroup::load(self.provider.storage(), &group_id).map_err(text)? {
+            group.delete(self.provider.storage()).map_err(text)?;
+        }
+
+        let file_ids = {
+            let mut statement = self
+                .meta
+                .prepare(
+                    "SELECT file_id FROM client_attachments WHERE room_id = ?1
+                 UNION
+                 SELECT file_id FROM client_attachment_outbox WHERE room_id = ?1",
+                )
+                .map_err(text)?;
+            let rows = statement
+                .query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(text)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(text)?
+        };
+
+        let transaction = self.meta.unchecked_transaction().map_err(text)?;
+        let event_ids = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT event_id FROM client_inbox WHERE room_id = ?1
+                 UNION
+                 SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
+                )
+                .map_err(text)?;
+            let rows = statement
+                .query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(text)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(text)?
+        };
+        for event_id in &event_ids {
+            transaction
+                .execute(
+                    "DELETE FROM client_processed WHERE event_id = ?1",
+                    [event_id],
+                )
+                .map_err(text)?;
+            self.processed.remove(event_id);
+        }
+
+        for table in [
+            "client_inbox",
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+            "client_membership_commits",
+            "client_invite_intents",
+            "client_key_package_claims",
+            "client_rooms",
+        ] {
+            let sql = format!("DELETE FROM {table} WHERE room_id = ?1");
+            transaction.execute(&sql, [room_id]).map_err(text)?;
+        }
+        transaction.commit().map_err(text)?;
+
+        self.groups.remove(room_id);
+        self.inbox.retain(|message| match message {
+            Incoming::Text {
+                room_id: stored, ..
+            }
+            | Incoming::Attachment {
+                room_id: stored, ..
+            }
+            | Incoming::Unreadable {
+                room_id: stored, ..
+            } => stored != room_id,
+        });
+        Ok(file_ids)
+    }
+
+    /// Returns every organization room currently visible to this authenticated account.
+    /// The existing server room directory applies membership, organization and purge gates.
+    pub fn organization_room_inventory_json(&self) -> Result<String, String> {
+        let response = self.call("GET", "/rooms/mine", None)?;
+        let rooms = response
+            .get("rooms")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                "authenticated room directory response has no rooms array".to_string()
+            })?;
+        if rooms.len() > 10_000 {
+            return Err(
+                "authenticated room directory exceeds the organization inventory limit".to_string(),
+            );
+        }
+        let mut inventory = Vec::new();
+        let mut seen = HashSet::new();
+        for room in rooms {
+            let room_id = room
+                .get("roomId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 255
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| {
+                    "authenticated room directory contains an invalid room ID".to_string()
+                })?;
+            match room.get("orgId") {
+                None | Some(Value::Null) => continue,
+                Some(Value::String(org_id)) if org_id == "org-default" => continue,
+                Some(Value::String(org_id))
+                    if !org_id.trim().is_empty()
+                        && org_id.len() <= 256
+                        && !org_id.chars().any(char::is_control) =>
+                {
+                    if !seen.insert(room_id.to_string()) {
+                        return Err(
+                            "authenticated room directory contains duplicate room IDs".to_string()
+                        );
+                    }
+                    inventory.push(json!({ "roomId": room_id, "orgId": org_id }));
+                }
+                _ => {
+                    return Err(
+                        "authenticated room directory contains an invalid organization ID"
+                            .to_string(),
+                    )
+                }
+            }
+        }
+        serde_json::to_string(&inventory).map_err(text)
+    }
+
+    /// Resolves the room's storage partition from the authenticated server record.
+    /// Caller-supplied organization IDs are never accepted as routing authority.
+    pub fn room_storage_scope(&self, room_id: &str) -> Result<RoomStorageScope, String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
+        {
+            return Err("invalid room ID for storage-scope resolution".to_string());
+        }
+        let path = format!("/mls/groups/{}/storage-scope", urlencoding::encode(room_id));
+        let response = self.call("GET", &path, None)?;
+        parse_room_storage_scope(room_id, &response)
+    }
+
+    /// Creates an unforgeable organization storage grant from the authenticated server scope.
+    pub fn organization_storage_grant(
+        &self,
+        room_id: &str,
+    ) -> Result<OrganizationStorageGrant, String> {
+        match self.room_storage_scope(room_id)? {
+            RoomStorageScope::Organization { org_id } => Ok(OrganizationStorageGrant { org_id }),
+            RoomStorageScope::Personal => {
+                Err("personal rooms cannot open an organization database".to_string())
+            }
+        }
+    }
+
+    /// Fetches device-bound organization purge work from the authenticated server.
+    pub fn pending_organization_purges_json(&self) -> Result<String, String> {
+        let response = self.call("GET", "/org-purges/pending", None)?;
+        serde_json::to_string(&response).map_err(text)
+    }
+
+    /// ACKs only after the caller has completed local room erasure.
+    pub fn acknowledge_organization_purge(&self, operation_id: &str) -> Result<(), String> {
+        if operation_id.len() < 16
+            || operation_id.len() > 128
+            || !operation_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid organization purge operation ID".to_string());
+        }
+        let path = format!("/org-purges/{operation_id}/ack");
+        self.call("POST", &path, None)?;
+        Ok(())
+    }
+
     pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
         self.call(
             "DELETE",
@@ -5640,6 +7767,123 @@ impl Client {
 }
 
 #[cfg(test)]
+mod room_storage_scope_tests {
+    use super::{parse_room_storage_scope, RoomStorageScope};
+    use serde_json::json;
+
+    #[test]
+    fn accepts_only_server_bound_personal_and_organization_scopes() {
+        assert_eq!(
+            parse_room_storage_scope(
+                "!personal:inone.test",
+                &json!({
+                    "roomId": "!personal:inone.test",
+                    "scope": { "type": "personal" }
+                })
+            )
+            .unwrap(),
+            RoomStorageScope::Personal
+        );
+        assert_eq!(
+            parse_room_storage_scope(
+                "!org:inone.test",
+                &json!({
+                    "roomId": "!org:inone.test",
+                    "scope": { "type": "organization", "orgId": "org-opaque-1" }
+                })
+            )
+            .unwrap(),
+            RoomStorageScope::Organization {
+                org_id: "org-opaque-1".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_mismatched_room_untrusted_org_default_and_malformed_scope() {
+        assert!(parse_room_storage_scope(
+            "!expected:inone.test",
+            &json!({
+                "roomId": "!attacker:inone.test",
+                "scope": { "type": "organization", "orgId": "org-1" }
+            })
+        )
+        .is_err());
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "organization", "orgId": "org-default" }
+            })
+        )
+        .is_err());
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "organization", "orgId": " " }
+            })
+        )
+        .is_err());
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "unknown" }
+            })
+        )
+        .is_err());
+    }
+}
+
+#[cfg(test)]
+mod organization_key_store_tests {
+    use super::{KeyStore, MemoryKeyStore};
+
+    #[test]
+    fn organization_keys_are_independent_and_never_regenerated_for_existing_files() {
+        let keys = MemoryKeyStore::default();
+        let first = "a".repeat(64);
+        let second = "b".repeat(64);
+        let first_key = keys.organization_database_key(&first, false).unwrap();
+        let second_key = keys.organization_database_key(&second, false).unwrap();
+        assert_ne!(first_key, second_key);
+        assert_eq!(
+            keys.organization_database_key(&first, true).unwrap(),
+            first_key
+        );
+        assert!(keys
+            .organization_database_key(&"c".repeat(64), true)
+            .is_err());
+        assert!(keys.organization_database_key("org-raw-id", false).is_err());
+    }
+
+    #[test]
+    fn organization_key_deletion_waits_for_database_and_sidecars() {
+        let keys = MemoryKeyStore::default();
+        let storage_id = "d".repeat(64);
+        let key = keys.organization_database_key(&storage_id, false).unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "inone-org-key-delete-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&root, b"encrypted-db-placeholder").unwrap();
+        assert!(keys
+            .delete_organization_database_key(&storage_id, root.to_str().unwrap())
+            .is_err());
+        std::fs::remove_file(&root).unwrap();
+        keys.delete_organization_database_key(&storage_id, root.to_str().unwrap())
+            .unwrap();
+        assert!(keys.organization_database_key(&storage_id, true).is_err());
+        let _ = key;
+    }
+}
+
+#[cfg(test)]
 mod retry_tests {
     use super::*;
 
@@ -5761,6 +8005,58 @@ mod session_persistence_tests {
         for suffix in ["", "-wal", "-shm", "-journal"] {
             let _ = std::fs::remove_file(format!("{path}{suffix}"));
         }
+    }
+
+    #[test]
+    fn legacy_signer_is_adopted_into_shared_store_without_public_key_rotation() {
+        let database = temp_db("shared-identity-adoption");
+        let identity = "user-shared-identity/device-shared-identity";
+        let keys = MemoryKeyStore::default();
+        let db_key = keys.database_key(identity).unwrap();
+        let agent = ureq::AgentBuilder::new().redirects(0).build();
+
+        let first = build_client(
+            agent.clone(),
+            "https://identity.example.invalid",
+            SessionTokens("access".to_string(), "refresh".to_string()),
+            "user-shared-identity",
+            "device-shared-identity",
+            &database,
+            &db_key,
+            &keys,
+            true,
+            true,
+        )
+        .expect("create initial device identity");
+        let original_public = first.signer.to_public_vec();
+        drop(first);
+
+        // Simulate an installation that still has the legacy SQLCipher signer
+        // but has not yet completed protected-store adoption.
+        if let Some(mut old) = keys.device_identities.lock().unwrap().remove(identity) {
+            old.zeroize();
+        }
+
+        let resumed = build_client(
+            agent,
+            "https://identity.example.invalid",
+            SessionTokens("access-2".to_string(), "refresh-2".to_string()),
+            "user-shared-identity",
+            "device-shared-identity",
+            &database,
+            &db_key,
+            &keys,
+            false,
+            true,
+        )
+        .expect("adopt exact legacy signer");
+        assert_eq!(resumed.signer.public(), original_public.as_slice());
+        assert!(keys
+            .load_device_signing_identity(identity)
+            .unwrap()
+            .is_some());
+        drop(resumed);
+        remove_db(&database);
     }
 
     #[test]
@@ -6071,5 +8367,575 @@ mod security_policy_tests {
             Ciphersuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256
         )
         .is_err());
+    }
+}
+
+#[cfg(test)]
+mod account_session_coordinator_tests {
+    use super::{
+        deserialize_session_tokens, serialize_session_tokens, shared_account_session_tokens,
+        KeyStore, MemoryKeyStore, SessionTokens,
+    };
+    use std::sync::Arc;
+    use zeroize::Zeroizing;
+
+    #[test]
+    fn organization_clients_share_one_rotated_account_device_token_pair() {
+        let identity = "coordinator-regression-account/device";
+        let store: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let first = shared_account_session_tokens(
+            identity,
+            SessionTokens("access-initial".to_string(), "refresh-initial".to_string()),
+            store.as_ref(),
+        )
+        .expect("create account session coordinator");
+
+        let rotated = SessionTokens("access-rotated".to_string(), "refresh-rotated".to_string());
+        let serialized = serialize_session_tokens(&rotated).expect("serialize rotated tokens");
+        store
+            .save_account_session_tokens(identity, serialized.as_slice())
+            .expect("persist rotated account session");
+        *first.lock().expect("lock shared session") = rotated;
+
+        let second = shared_account_session_tokens(
+            identity,
+            SessionTokens("stale-access".to_string(), "stale-refresh".to_string()),
+            store.as_ref(),
+        )
+        .expect("reuse account session coordinator");
+        assert!(Arc::ptr_eq(&first, &second));
+        {
+            let tokens = second.lock().expect("lock reused session");
+            assert_eq!(tokens.0, "access-rotated");
+            assert_eq!(tokens.1, "refresh-rotated");
+        }
+
+        let persisted = Zeroizing::new(
+            store
+                .load_account_session_tokens(identity)
+                .expect("read protected account session")
+                .expect("protected session exists"),
+        );
+        let restored = deserialize_session_tokens(persisted.as_slice())
+            .expect("deserialize protected account session");
+        assert_eq!(restored.0, "access-rotated");
+        assert_eq!(restored.1, "refresh-rotated");
+    }
+}
+
+#[cfg(test)]
+mod organization_client_isolation_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn unique_path(label: &str) -> String {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!(
+                "inone-org-isolation-{}-{nonce}-{label}",
+                std::process::id()
+            ))
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn remove_database_artifacts(path: &str) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{path}{suffix}"));
+        }
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn organization_clients_use_independent_sqlcipher_stores_and_shared_device_authority() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-isolation-account-{}", std::process::id());
+        let device = "org-isolation-device";
+        let personal_path = unique_path("personal.sqlcipher");
+        let storage_a = format!("{:064x}", 0xa1u64);
+        let storage_b = format!("{:064x}", 0xb2u64);
+        let path_a = std::env::temp_dir()
+            .join(format!("org-{storage_a}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        let path_b = std::env::temp_dir()
+            .join(format!("org-{storage_b}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        for path in [&personal_path, &path_a, &path_b] {
+            remove_database_artifacts(path);
+        }
+
+        let personal = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            "initial-access",
+            "initial-refresh",
+            &personal_path,
+            Arc::clone(&keys),
+        )
+        .expect("create account-level session and protected device identity");
+
+        let grant_a = OrganizationStorageGrant {
+            org_id: "organization-a".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_a)
+        .expect("bind organization A to opaque catalog ID");
+        let grant_b = OrganizationStorageGrant {
+            org_id: "organization-b".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_b)
+        .expect("bind organization B to opaque catalog ID");
+
+        let mut organization_a = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant_a,
+            &path_a,
+            Arc::clone(&keys),
+        )
+        .expect("open organization A SQLCipher client");
+        let mut organization_b = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant_b,
+            &path_b,
+            Arc::clone(&keys),
+        )
+        .expect("open organization B SQLCipher client");
+
+        assert_eq!(
+            personal.signer.to_public_vec(),
+            organization_a.signer.to_public_vec(),
+            "organization A must reuse the account/device MLS signing identity"
+        );
+        assert_eq!(
+            organization_a.signer.to_public_vec(),
+            organization_b.signer.to_public_vec(),
+            "organization clients must not create divergent device identities"
+        );
+        assert!(
+            Arc::ptr_eq(&organization_a.tokens, &organization_b.tokens),
+            "organization clients must share one serialized account/device token coordinator"
+        );
+
+        let key_a = keys
+            .organization_database_key(&storage_a, true)
+            .expect("read organization A key");
+        let key_b = keys
+            .organization_database_key(&storage_b, true)
+            .expect("read organization B key");
+        assert_ne!(
+            key_a, key_b,
+            "organization SQLCipher keys must be independent"
+        );
+        assert!(
+            open_db(&path_a, &key_b).is_err(),
+            "organization B key must not open organization A database"
+        );
+        assert!(
+            open_db(&path_b, &key_a).is_err(),
+            "organization A key must not open organization B database"
+        );
+
+        // Exercise the room-scoped application-data migration independently
+        // of OpenMLS provider migration. Replaying the same transfer must be safe.
+        let migration_room = "!migration-room:inone.test";
+        personal.meta.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 7)",
+            [migration_room],
+        ).expect("seed personal room metadata");
+        personal.meta.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction) VALUES (?1, ?2, 'text', 'preserved', NULL, 1, 10, 'incoming')",
+            ["$migration-event", migration_room],
+        ).expect("seed personal room inbox");
+        personal.meta.execute(
+            "INSERT INTO client_processed (event_id) VALUES (?1)",
+            ["$migration-event"],
+        ).expect("seed processed room event");
+        personal.meta.execute(
+            "INSERT INTO client_undecryptable (event_id, room_id, reason) VALUES (?1, ?2, ?3)",
+            ["$migration-unreadable", migration_room, "legacy decode failure"],
+        ).expect("seed unreadable event");
+        personal.meta.execute(
+            "INSERT INTO client_desync (room_id, reason) VALUES (?1, ?2)",
+            [migration_room, "waiting for recovery"],
+        ).expect("seed room recovery state");
+        personal.meta.execute(
+            "INSERT INTO client_waiting_for_commit (room_id, expected_epoch, event_ids, updated_at) VALUES (?1, 8, '[\"$migration-welcome\"]', 11)",
+            [migration_room],
+        ).expect("seed waiting-for-commit state");
+        personal.meta.execute(
+            "INSERT INTO client_commit_quarantine (room_id, epoch, commit_hash, reason, created_at) VALUES (?1, 7, 'migration-hash', 'conflicting commit', 12)",
+            [migration_room],
+        ).expect("seed quarantined commit");
+        personal.meta.execute(
+            "INSERT INTO client_welcome_receipts (welcome_id, room_id, welcome, outcome, reason, created_at, acked_at) VALUES (71, ?1, X'010203', 'quarantined', 'test receipt', 13, NULL)",
+            [migration_room],
+        ).expect("seed Welcome receipt");
+        personal.meta.execute(
+            "INSERT INTO client_outbox (local_id, room_id, body, payload, seq, mls_message, mls_epoch) VALUES ('migration-outbox', ?1, 'queued body', X'0405', 1, X'0607', 7)",
+            [migration_room],
+        ).expect("seed pending text outbox");
+        personal.meta.execute(
+            "INSERT INTO client_attachments (file_id, room_id, event_id, manifest, direction, client_message_id, created_at) VALUES ('migration-file', ?1, '$migration-attachment-event', X'0809', 'outgoing', 'migration-message', 14)",
+            [migration_room],
+        ).expect("seed attachment manifest");
+        personal.meta.execute(
+            "INSERT INTO client_attachment_outbox (client_message_id, room_id, file_id, manifest, ciphertext_sha256, ciphertext_size, ciphertext, created_at, uploaded, mls_message, mls_epoch) VALUES ('migration-message', ?1, 'migration-file', X'0809', 'sha256-test', 2, X'0A0B', 15, 0, X'0C0D', 7)",
+            [migration_room],
+        ).expect("seed attachment outbox");
+        personal.meta.execute(
+            "INSERT INTO client_key_package_claims (room_id, user_id, claim_id) VALUES (?1, '@bob:inone.test', 'migration-claim')",
+            [migration_room],
+        ).expect("seed key package claim");
+        personal.meta.execute(
+            "INSERT INTO client_membership_commits (operation_id, room_id, base_epoch, fingerprint, payload, claim_ids, created_at) VALUES ('migration-membership', ?1, 7, 'fingerprint', 'payload', '[]', 16)",
+            [migration_room],
+        ).expect("seed membership commit");
+        personal.meta.execute(
+            "INSERT INTO client_invite_intents (operation_id, room_id, target_user_id, state, created_at, is_join_request) VALUES ('migration-invite', ?1, '@carol:inone.test', 'claim_pending', 17, 0)",
+            [migration_room],
+        ).expect("seed invite intent");
+
+        personal.migrate_room_client_state_to(&organization_a, migration_room)
+            .expect("copy room-owned client data to organization database");
+        personal.migrate_room_client_state_to(&organization_a, migration_room)
+            .expect("replay room-owned client data migration idempotently");
+
+        let migrated_body: String = organization_a.meta.query_row(
+            "SELECT body FROM client_inbox WHERE event_id = ?1",
+            ["$migration-event"], |row| row.get(0),
+        ).expect("read migrated room inbox");
+        assert_eq!(migrated_body, "preserved");
+        let migrated_processed: bool = organization_a.meta.query_row(
+            "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+            ["$migration-event"], |row| row.get(0),
+        ).expect("verify migrated processed event");
+        assert!(migrated_processed);
+
+        // Verify every room-owned durable queue, recovery marker, attachment
+        // record and membership operation is copied before source cleanup.
+        for table in [
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+            "client_key_package_claims",
+            "client_membership_commits",
+            "client_invite_intents",
+        ] {
+            let destination_count: i64 = organization_a.meta.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
+                [migration_room],
+                |row| row.get(0),
+            ).expect("verify migrated room-owned table");
+            assert_eq!(destination_count, 1, "destination must contain {table}");
+
+            let source_count: i64 = personal.meta.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
+                [migration_room],
+                |row| row.get(0),
+            ).expect("verify source retained room-owned table");
+            assert_eq!(source_count, 1, "source must retain {table} until cutover");
+        }
+
+        let attachment_manifest: Vec<u8> = organization_a.meta.query_row(
+            "SELECT manifest FROM client_attachments WHERE file_id = 'migration-file'",
+            [],
+            |row| row.get(0),
+        ).expect("read migrated attachment manifest");
+        assert_eq!(attachment_manifest, vec![8, 9]);
+        let attachment_ciphertext: Vec<u8> = organization_a.meta.query_row(
+            "SELECT ciphertext FROM client_attachment_outbox WHERE client_message_id = 'migration-message'",
+            [],
+            |row| row.get(0),
+        ).expect("read migrated attachment ciphertext");
+        assert_eq!(attachment_ciphertext, vec![10, 11]);
+        let outbox_body: String = organization_a.meta.query_row(
+            "SELECT body FROM client_outbox WHERE local_id = 'migration-outbox'",
+            [],
+            |row| row.get(0),
+        ).expect("read migrated pending outbox");
+        assert_eq!(outbox_body, "queued body");
+
+        let personal_room_count: i64 = personal.meta.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [migration_room], |row| row.get(0),
+        ).expect("verify source room remains intact");
+        assert_eq!(personal_room_count, 1);
+
+        organization_a
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+                ["!room-a:inone.test"],
+            )
+            .expect("write organization A room metadata");
+        organization_b
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+                ["!room-b:inone.test"],
+            )
+            .expect("write organization B room metadata");
+
+        let count_room = |client: &Client, room_id: &str| -> i64 {
+            client
+                .meta
+                .query_row(
+                    "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+                    [room_id],
+                    |row| row.get(0),
+                )
+                .expect("query organization room metadata")
+        };
+        assert_eq!(count_room(&organization_a, "!room-a:inone.test"), 1);
+        assert_eq!(count_room(&organization_a, "!room-b:inone.test"), 0);
+        assert_eq!(count_room(&organization_b, "!room-a:inone.test"), 0);
+        assert_eq!(count_room(&organization_b, "!room-b:inone.test"), 1);
+
+        drop(organization_a);
+        drop(organization_b);
+        drop(personal);
+        for path in [&personal_path, &path_a, &path_b] {
+            remove_database_artifacts(path);
+        }
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn conflicting_room_row_rolls_back_the_entire_application_state_migration() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-migration-conflict-account-{}", std::process::id());
+        let device = "org-migration-conflict-device";
+        let personal_path = unique_path("migration-conflict-personal.sqlcipher");
+        let storage_id = format!("{:064x}", 0xc3u64);
+        let organization_path = std::env::temp_dir()
+            .join(format!("org-{storage_id}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        remove_database_artifacts(&personal_path);
+        remove_database_artifacts(&organization_path);
+
+        let personal = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            "initial-access",
+            "initial-refresh",
+            &personal_path,
+            Arc::clone(&keys),
+        )
+        .expect("open source personal database");
+        let grant = OrganizationStorageGrant {
+            org_id: "organization-migration-conflict".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_id)
+        .expect("bind destination storage ID");
+        let organization = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant,
+            &organization_path,
+            Arc::clone(&keys),
+        )
+        .expect("open destination organization database");
+
+        let room_id = "!migration-conflict:inone.test";
+        personal.meta.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, ?2)",
+            rusqlite::params![room_id, 7_i64],
+        ).expect("seed source room metadata");
+        personal.meta.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
+             VALUES (?1, ?2, 'text', 'source-body', NULL, 1, 10, 'incoming')",
+            rusqlite::params!["$migration-conflict-event", room_id],
+        ).expect("seed source room inbox");
+        organization.meta.execute(
+            "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
+             VALUES (?1, ?2, 'text', 'preexisting-conflicting-body', NULL, 1, 11, 'incoming')",
+            rusqlite::params!["$migration-conflict-event", room_id],
+        ).expect("seed conflicting destination inbox row");
+
+        let error = personal
+            .migrate_room_client_state_to(&organization, room_id)
+            .expect_err("conflicting destination data must block migration");
+        assert!(error.contains("room migration verification failed for client_inbox"));
+
+        let destination_room_count: i64 = organization.meta.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id],
+            |row| row.get(0),
+        ).expect("inspect destination room metadata");
+        assert_eq!(
+            destination_room_count,
+            0,
+            "the earlier client_rooms insert must roll back with the failed inbox verification"
+        );
+        let destination_body: String = organization.meta.query_row(
+            "SELECT body FROM client_inbox WHERE event_id = ?1",
+            ["$migration-conflict-event"],
+            |row| row.get(0),
+        ).expect("read pre-existing destination inbox row");
+        assert_eq!(destination_body, "preexisting-conflicting-body");
+
+        let source_room_count: i64 = personal.meta.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id],
+            |row| row.get(0),
+        ).expect("verify source room remains intact");
+        assert_eq!(source_room_count, 1);
+
+        drop(organization);
+        drop(personal);
+        remove_database_artifacts(&personal_path);
+        remove_database_artifacts(&organization_path);
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn purge_fails_closed_when_processed_event_ownership_is_unresolved() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-purge-orphan-event-account-{}", std::process::id());
+        let database_path = unique_path("orphan-processed-event.sqlcipher");
+        remove_database_artifacts(&database_path);
+        let mut client = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            "orphan-event-device",
+            "initial-access",
+            "initial-refresh",
+            &database_path,
+            Arc::clone(&keys),
+        )
+        .expect("open account/device SQLCipher database");
+        let room_id = "!orphan-processed-event:inone.test";
+        client.meta.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+            [room_id],
+        ).expect("seed room state");
+        client.meta.execute(
+            "INSERT INTO client_processed (event_id) VALUES (?1)",
+            ["$orphan-event-with-unknown-room"],
+        ).expect("seed event marker with no ownership record");
+
+        let error = client
+            .purge_room_state(room_id)
+            .expect_err("unknown processed-event ownership must block destructive purge");
+        assert!(error.contains("unassigned processed-event markers"));
+        assert!(client.has_local_room_state(room_id).unwrap());
+        let marker_exists: bool = client.meta.query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM client_processed WHERE event_id = ?1
+             )",
+            ["$orphan-event-with-unknown-room"],
+            |row| row.get(0),
+        ).expect("verify unresolved event marker remains intact");
+        assert!(marker_exists);
+
+        drop(client);
+        remove_database_artifacts(&database_path);
+    }
+}
+
+#[cfg(test)]
+mod welcome_storage_scope_tests {
+    use super::{
+        welcome_scope_matches, welcome_scope_payload, welcome_scope_query, RoomStorageScope,
+    };
+
+    #[test]
+    fn personal_and_organization_welcome_scopes_are_disjoint() {
+        let personal = RoomStorageScope::Personal;
+        let organization_a = RoomStorageScope::Organization {
+            org_id: "organization-a".to_string(),
+        };
+        let organization_b = RoomStorageScope::Organization {
+            org_id: "organization-b".to_string(),
+        };
+
+        assert!(welcome_scope_matches(
+            &personal,
+            &RoomStorageScope::Personal
+        ));
+        assert!(!welcome_scope_matches(&personal, &organization_a));
+        assert!(!welcome_scope_matches(&organization_a, &personal));
+        assert!(welcome_scope_matches(&organization_a, &organization_a));
+        assert!(!welcome_scope_matches(&organization_a, &organization_b));
+    }
+
+    #[test]
+    fn welcome_scope_transport_is_explicit_and_organization_id_is_encoded() {
+        let personal = RoomStorageScope::Personal;
+        let organization = RoomStorageScope::Organization {
+            org_id: "org/a".to_string(),
+        };
+
+        assert_eq!(welcome_scope_query(&personal), "scope=personal");
+        assert_eq!(
+            welcome_scope_query(&organization),
+            "scope=organization&orgId=org%2Fa"
+        );
+        assert_eq!(
+            welcome_scope_payload(&personal),
+            serde_json::json!({ "type": "personal" })
+        );
+        assert_eq!(
+            welcome_scope_payload(&organization),
+            serde_json::json!({ "type": "organization", "orgId": "org/a" })
+        );
+    }
+}
+
+#[cfg(test)]
+mod migration_ownership_schema_tests {
+    use super::{
+        legacy_migration_account_global_table, legacy_migration_schema_supported,
+        legacy_migration_unassigned_key_table,
+    };
+    use std::collections::HashSet;
+
+    fn columns(names: &[&str]) -> HashSet<String> {
+        names.iter().map(|name| (*name).to_string()).collect()
+    }
+
+    #[test]
+    fn migration_schema_allowlist_requires_an_exact_known_column_set() {
+        assert!(legacy_migration_schema_supported(
+            "client_meta",
+            &columns(&["key", "value"])
+        ));
+        assert!(!legacy_migration_schema_supported(
+            "client_meta",
+            &columns(&["key", "value", "unexpected_secret"])
+        ));
+        assert!(!legacy_migration_schema_supported(
+            "unknown_client_table",
+            &columns(&["room_id"])
+        ));
+    }
+
+    #[test]
+    fn migration_ownership_separates_device_global_identity_from_unassigned_keys() {
+        assert!(legacy_migration_account_global_table("openmls_signature_keys"));
+        assert!(legacy_migration_account_global_table("client_meta"));
+        assert!(!legacy_migration_account_global_table("openmls_key_packages"));
+
+        assert!(legacy_migration_unassigned_key_table("openmls_key_packages"));
+        assert!(legacy_migration_unassigned_key_table("openmls_psks"));
+        assert!(legacy_migration_unassigned_key_table("openmls_encryption_keys"));
+        assert!(!legacy_migration_unassigned_key_table("openmls_signature_keys"));
     }
 }

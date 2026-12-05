@@ -175,11 +175,11 @@ test('device revocation removes pending MLS Welcomes and blocks acknowledgement'
       changes: { adds: [BOB], removes: [] },
       welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('welcome-material') }],
     });
-    const pending = await store.mlsPendingWelcomes(BOB, 'B_PHONE');
+    const pending = await store.mlsPendingWelcomes(BOB, 'B_PHONE', 'personal');
     assert.equal(pending.length, 1);
     await store.revokeDevice(`${BOB}|B_PHONE`);
     assert.deepEqual(await store.mlsPendingWelcomes(BOB, 'B_PHONE'), []);
-    assert.equal(await store.mlsAckWelcome(pending[0].id, BOB, 'B_PHONE', Date.now()), false);
+    assert.equal(await store.mlsAckWelcome(pending[0].id, BOB, 'B_PHONE', Date.now(), 'personal'), false);
   } finally {
     await stop();
   }

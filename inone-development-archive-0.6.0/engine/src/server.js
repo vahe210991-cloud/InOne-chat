@@ -827,6 +827,13 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         const roomId = file?.roomId ?? null;
         const orgId = roomId ? await storage.roomOrg(roomId) : null;
         if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+      } else if (req.method === 'POST' && /^\/mls\/key-packages\/[^/]+\/claims$/.test(p) && typeof body.roomId === 'string') {
+        // KeyPackage claims are room-scoped even though the room ID is carried in the body.
+        // Resolve the organization from the server's room record, never from caller input.
+        const d = await authed(req);
+        const roomId = body.roomId;
+        const orgId = await storage.roomOrg(roomId);
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
       } else if (scopedRoom) {
         const d = await authed(req);
         const roomId = decodeURIComponent(scopedRoom[1]);
@@ -871,6 +878,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
               return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
             }
           }
+        }
+      }
+
+      // Organization-level routes must use the same purge barrier as room routes.
+      // A pending removal must not leave membership, settings, links or admin logs
+      // readable merely because those endpoints do not carry a room ID.
+      const scopedOrganization = p.match(/^\/orgs\/([^/]+)(?:\/|$)/);
+      if (scopedOrganization) {
+        const d = await authed(req);
+        if (d && await storage.orgPurgeForMember(decodeURIComponent(scopedOrganization[1]), d.userId)) {
+          return send(res, 403, {
+            error: 'organization access is being revoked',
+            code: 'org_purge_pending',
+          });
         }
       }
 
@@ -1761,11 +1782,41 @@ if (req.method === 'GET' && p === '/org-purges/initiated') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   return send(res, 200, { operations: await storage.listInitiatedOrgPurges(d.userId) });
 }
+if (req.method === 'GET' && p === '/org-purges/delegated') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  return send(res, 200, { operations: await storage.listDelegatedOrgPurges(d.userId) });
+}
 if (req.method === 'GET' && p === '/org-purges/pending') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const pending = await storage.listPendingOrgPurgesForDevice(key(d.userId, d.deviceId), now());
   return send(res, 200, { operations: pending });
+}
+const mlsStorageScopeRoute = p.match(/^\/mls\/groups\/([^/]+)\/storage-scope$/);
+if (req.method === 'GET' && mlsStorageScopeRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const roomId = decodeURIComponent(mlsStorageScopeRoute[1]);
+  const room = await storage.getRoom(roomId);
+  // Do not disclose whether a room exists to accounts that are not current members.
+  if (!room || !Array.isArray(room.members) || !room.members.includes(d.userId)) {
+    return send(res, 404, { error: 'room not found' });
+  }
+  // The server's persisted room record is the only source of organization ownership.
+  // org-default is the personal namespace; it must never become a business-org store.
+  const orgId = await storage.roomOrg(roomId);
+  if (typeof orgId !== 'string' || !orgId.trim()) {
+    return send(res, 409, { error: 'room storage scope is unavailable', code: 'room_scope_unavailable' });
+  }
+  if (orgId === 'org-default') {
+    return send(res, 200, { roomId, scope: { type: 'personal' } });
+  }
+  const accessGate = await orgGate(d.userId, orgId);
+  if (accessGate) {
+    return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+  }
+  return send(res, 200, { roomId, scope: { type: 'organization', orgId } });
 }
 if (req.method === 'POST' && orgPurgeAckRoute) {
   const d = await authed(req);
@@ -1889,7 +1940,13 @@ if (req.method === 'GET' && orgAdminLogRoute) {
 if (req.method === 'GET' && p === '/orgs/mine') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
-  return send(res, 200, { orgs: await storage.listUserOrgs(d.userId) });
+  const memberships = await storage.listUserOrgs(d.userId);
+  const visible = [];
+  for (const membership of memberships) {
+    if (await storage.orgPurgeForMember(membership.orgId, d.userId)) continue;
+    visible.push(membership);
+  }
+  return send(res, 200, { orgs: visible });
 }
 if (req.method === 'POST' && p === '/login') {
         // Вход по почте (подтверждённый аккаунт) или по внутреннему идентификатору (режим open и старые аккаунты).
@@ -2189,6 +2246,11 @@ if (req.method === 'POST' && p === '/login') {
       if (req.method === 'PUT' && p.startsWith('/sendToDevice/')) {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
+        // To-device payloads are opaque and may carry MLS material for a room.
+        // Fail closed for the duration of any organization purge.
+        if (await storage.hasActiveOrgPurgeForUser(d.userId)) {
+          return send(res, 403, { error: 'organization purge is in progress', code: 'purge_in_progress' });
+        }
         const [, , rawType = '', rawTxn = ''] = p.split('/');
         const type = decodeURIComponent(rawType);
         const txn = decodeURIComponent(rawTxn);
@@ -2232,6 +2294,7 @@ if (req.method === 'POST' && p === '/login') {
         if (!(await storage.recordSend(senderKey, type, txn, now(), SEND_DEDUP_MS))) return send(res, 200, {});
         const dedupeKey = `${d.userId}|${d.deviceId}|${type}|${txn}`;
         for (const item of normalized) {
+          if (await storage.hasActiveOrgPurgeForUser(item.user)) continue;
           if (!(await sharesOrgOrLink(d.userId, item.user))) continue;
           const recipientKey = key(item.user, item.deviceId);
           const target = await storage.deviceRecord(recipientKey);
@@ -2275,10 +2338,22 @@ if (req.method === 'POST' && p === '/login') {
         const deliveredSignal = await storage.deliveredMax(k, 'signal');
         const queued = await storage.drainQueue(k, Math.min(acked, deliveredTo), Math.min(signalAcked, deliveredSignal), now());
         const events = queued.map((e) => ({ id: e.id, stream: e.stream, dedupeKey: e.dedupeKey, ...e.body }));
-        const toDevice = events.filter((e) => e.stream === 'to_device');
+        const queuedToDevice = events.filter((e) => e.stream === 'to_device');
+        const toDevice = await storage.hasActiveOrgPurgeForUser(d.userId) ? [] : queuedToDevice;
         const signals = events.filter((e) => e.stream !== 'to_device');
+        // A pending organization purge must not disclose even room IDs through
+        // the compatibility sync stream. Keep delivery/ACK cursors based on the
+        // complete fetched batch so hidden notifications are consumed, not replayed.
+        const visibleSignals = [];
+        for (const signal of signals) {
+          if (signal.stream === 'room' && typeof signal.roomId === 'string'
+              && await storage.orgPurgeForRoom(signal.roomId, d.userId)) {
+            continue;
+          }
+          visibleSignals.push(signal);
+        }
         // Отмечаем, что отдано в этом ответе: подтверждения принимаются только до этой отметки.
-        await storage.markDelivered(k, 'to_device', toDevice.reduce((m, e) => Math.max(m, Number(e.id)), 0));
+        await storage.markDelivered(k, 'to_device', queuedToDevice.reduce((m, e) => Math.max(m, Number(e.id)), 0));
         await storage.markDelivered(k, 'signal', signals.reduce((m, e) => Math.max(m, Number(e.id)), 0));
         const last = (list, fallback) => String(list.length ? list.at(-1).id : fallback);
         const wireSignal = (e) => {
@@ -2291,14 +2366,14 @@ if (req.method === 'POST' && p === '/login') {
         return send(res, 200, {
           to_device: {
             events: toDevice.map(({ id, type, sender, content }) => ({ id, type, sender, content })),
-            next_batch: last(toDevice, acked),
+            next_batch: last(queuedToDevice, acked),
           },
-          signals: { items: signals.map(wireSignal), next_batch: last(signals, signalAcked) },
+          signals: { items: visibleSignals.map(wireSignal), next_batch: last(signals, signalAcked) },
           device_one_time_keys_count: { signed_curve25519: count },
           // Прежние поля, оставлены для совместимости с версией 0.5.x. Новому клиенту они не нужны.
           security: signals.filter((e) => e.stream === 'security').map((e) => e.body),
           device_lists: { changed: uniq(signals.filter((e) => e.stream === 'device_list').map((e) => e.userId)), left: [] },
-          rooms: { changed: uniq(signals.filter((e) => e.stream === 'room').map((e) => e.roomId)) },
+          rooms: { changed: uniq(visibleSignals.filter((e) => e.stream === 'room').map((e) => e.roomId)) },
         });
       }
 
@@ -2938,18 +3013,32 @@ if (req.method === 'POST' && p === '/login') {
             if (req.method === 'GET' && p === '/mls/welcomes') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
-              const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
+              const welcomeUrl = new URL(req.url, 'http://local');
+              const scopeType = welcomeUrl.searchParams.get('scope');
+              const orgId = welcomeUrl.searchParams.get('orgId');
+              if (scopeType === 'personal' && orgId === null) {
+                // Personal clients can only enumerate Welcome rows for personal rooms.
+              } else if (scopeType === 'organization'
+                && typeof orgId === 'string'
+                && orgId.trim().length > 0
+                && orgId.length <= 256
+                && orgId !== 'org-default'
+                && !/[\x00-\x1f\x7f]/.test(orgId)) {
+                // Organization identity is checked against the persisted room owner in SQL.
+              } else {
+                return send(res, 400, { error: 'a valid storage scope is required' });
+              }
+              const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId, scopeType, orgId);
               const visible = [];
               for (const welcome of rows) {
                 const room = await storage.getRoom(welcome.roomId);
                 if (!room || !room.members.includes(d.userId)) continue;
-                const orgId = await storage.roomOrg(welcome.roomId);
-                if (!orgId) {
-                  visible.push(welcome);
-                  continue;
+                const actualOrgId = await storage.roomOrg(welcome.roomId);
+                if (actualOrgId && scopeType === 'organization') {
+                  const accessGate = await orgGate(d.userId, actualOrgId);
+                  if (accessGate) continue;
                 }
-                const accessGate = await orgGate(d.userId, orgId);
-                if (!accessGate) visible.push(welcome);
+                visible.push(welcome);
               }
               return send(res, 200, { welcomes: visible.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
             }
@@ -2957,20 +3046,34 @@ if (req.method === 'POST' && p === '/login') {
             if (mlsAckRoute && req.method === 'POST') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
+              const scope = body?.scope;
+              const scopeType = scope?.type;
+              const orgId = scope?.orgId ?? null;
+              if (!(scopeType === 'personal' && orgId === null)
+                && !(scopeType === 'organization'
+                  && typeof orgId === 'string'
+                  && orgId.trim().length > 0
+                  && orgId.length <= 256
+                  && orgId !== 'org-default'
+                && !/[\x00-\x1f\x7f]/.test(orgId))) {
+                return send(res, 400, { error: 'a valid storage scope is required' });
+              }
               const welcomeId = Number(mlsAckRoute[1]);
-              const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
+              const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId, scopeType, orgId);
               const welcome = pending.find((item) => item.id === welcomeId);
-              if (!welcome) return send(res, 404, { error: 'welcome not found' });
+              if (!welcome) return send(res, 404, { error: 'welcome not found for this storage scope' });
               const room = await storage.getRoom(welcome.roomId);
               if (!room || !room.members.includes(d.userId)) return send(res, 404, { error: 'welcome not found' });
-              const orgId = await storage.roomOrg(welcome.roomId);
-              if (orgId) {
-                const accessGate = await orgGate(d.userId, orgId);
+              const actualOrgId = await storage.roomOrg(welcome.roomId);
+              if (actualOrgId && scopeType === 'organization') {
+                const accessGate = await orgGate(d.userId, actualOrgId);
                 if (accessGate) {
                   return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
                 }
               }
-              if (!(await storage.mlsAckWelcome(welcomeId, d.userId, d.deviceId, now()))) return send(res, 404, { error: 'welcome not found' });
+              if (!(await storage.mlsAckWelcome(welcomeId, d.userId, d.deviceId, now(), scopeType, orgId))) {
+                return send(res, 404, { error: 'welcome not found for this storage scope' });
+              }
               return send(res, 200, { ok: true });
             }
       // Ключевые пакеты MLS. Устройство загружает свои пакеты; другой участник получает по одному на устройство.

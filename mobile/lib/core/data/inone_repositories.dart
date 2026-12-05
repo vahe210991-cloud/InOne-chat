@@ -68,6 +68,16 @@ class InOneRepositories {
         InOneOrganizationPurgeOperation.fromJson(Map<String, dynamic>.from(entry as Map))));
   }
 
+  Future<List<InOneOrganizationPurgeOperation>> delegatedOrganizationPurges() async {
+    final response = await session.request('GET', '/org-purges/delegated');
+    final raw = response['operations'];
+    if (raw is! List || raw.any((entry) => entry is! Map)) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return List<InOneOrganizationPurgeOperation>.unmodifiable(raw.map((entry) =>
+        InOneOrganizationPurgeOperation.fromJson(Map<String, dynamic>.from(entry as Map))));
+  }
+
   Future<List<InOneOrganizationPurgeOperation>> pendingOrganizationPurges() async {
     final response = await session.request('GET', '/org-purges/pending');
     final raw = response['operations'];

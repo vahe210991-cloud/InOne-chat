@@ -80,6 +80,7 @@ class InOneOrganizationPurgeOperation {
     required this.roomIds,
     this.action,
     this.targetUserId,
+    this.coordinatorRoomIds = const [],
     this.createdAt,
     this.deviceCount,
   });
@@ -90,6 +91,9 @@ class InOneOrganizationPurgeOperation {
   final List<String> roomIds;
   final String? action;
   final String? targetUserId;
+  /// Room IDs this initiating account is authorized to coordinate for MLS purge.
+  /// Missing data is treated as no assignment, never as permission to process all rooms.
+  final List<String> coordinatorRoomIds;
   final int? createdAt;
   final int? deviceCount;
 
@@ -100,6 +104,7 @@ class InOneOrganizationPurgeOperation {
     final roomIds = json['roomIds'];
     final action = json['action'];
     final targetUserId = json['targetUserId'];
+    final coordinatorRoomIds = json['coordinatorRoomIds'];
     final createdAt = json['createdAt'];
     final deviceCount = json['deviceCount'];
     if (operationId is! String || operationId.trim().isEmpty ||
@@ -109,6 +114,8 @@ class InOneOrganizationPurgeOperation {
         roomIds is! List || roomIds.any((id) => id is! String || id.isEmpty) ||
         action != null && !const {'member_leave', 'member_remove'}.contains(action) ||
         targetUserId != null && (targetUserId is! String || targetUserId.trim().isEmpty) ||
+        coordinatorRoomIds != null && (coordinatorRoomIds is! List ||
+            coordinatorRoomIds.any((id) => id is! String || id.isEmpty || !roomIds.contains(id))) ||
         createdAt != null && (createdAt is! num || !createdAt.isFinite || createdAt < 0) ||
         deviceCount != null && (deviceCount is! int || deviceCount < 0)) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
@@ -120,6 +127,9 @@ class InOneOrganizationPurgeOperation {
       roomIds: List<String>.unmodifiable(roomIds.cast<String>()),
       action: action as String?,
       targetUserId: targetUserId as String?,
+      coordinatorRoomIds: coordinatorRoomIds is List
+          ? List<String>.unmodifiable(coordinatorRoomIds.cast<String>())
+          : const [],
       createdAt: createdAt is num ? createdAt.toInt() : null,
       deviceCount: deviceCount as int?,
     );

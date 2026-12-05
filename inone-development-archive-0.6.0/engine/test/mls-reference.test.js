@@ -45,7 +45,7 @@ test('эталонный клиент: группа через серверны�
       welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: addBob.welcomeB64 }],
     })).epoch, 1);
     aliceState = addBob.newState;
-    let bobState = await joinFromWelcome((await bob.raw('GET', '/mls/welcomes')).welcomes[0].welcome, bobId);
+    let bobState = await joinFromWelcome((await bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes[0].welcome, bobId);
     const hello = await encryptText(aliceState, 'привет, Боб');
     aliceState = hello.newState;
     assert.equal((await decryptText(bobState, hello.messageB64)).text, 'привет, Боб', 'Боб читает сообщение после приглашения');
@@ -60,7 +60,7 @@ test('эталонный клиент: группа через серверны�
     aliceState = addCarol.newState;
     const fromServer = (await bob.raw('GET', `/mls/groups/${enc(ROOM)}/commits?since=1`)).commits;
     for (const c of fromServer) bobState = await processCommit(bobState, c.commit);
-    let carolState = await joinFromWelcome((await carol.raw('GET', '/mls/welcomes')).welcomes[0].welcome, carolId);
+    let carolState = await joinFromWelcome((await carol.raw('GET', '/mls/welcomes?scope=personal')).welcomes[0].welcome, carolId);
     const second = await encryptText(aliceState, 'Кэрол, добро пожаловать');
     aliceState = second.newState;
     assert.equal((await decryptText(carolState, second.messageB64)).text, 'Кэрол, добро пожаловать', 'Кэрол читает');

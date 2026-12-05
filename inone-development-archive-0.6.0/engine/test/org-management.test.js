@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 // Управление организацией (шаг 5.4): владелец меняет роли; владелец и администратор добавляют и удаляют участников;
 // выход из организации снимает доступ к её комнатам; владелец с комнатами не выходит.
 import { test } from 'node:test';
@@ -217,6 +217,39 @@ test('выход и удаление участника создают purge ope
   }
 });
 
+test('organization purge blocks room-scoped MLS KeyPackage claims', async () => {
+  const s = await start();
+  try {
+    await s.store.addOrgMember(ORG, DAVE, 'member', 5);
+    const room = '!purge-key-package-claim:inone.test';
+    const createdRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: room, orgId: ORG, members: [CAROL] },
+    );
+    assert.equal(createdRoom.status, 200, 'the target is a member of an organization room');
+    const granted = await call(
+      s.base, 'POST', `/rooms/${enc(room)}/capabilities`, s.anna.token,
+      { userId: CAROL, capabilities: ['invite_members'] },
+    );
+    assert.equal(granted.status, 200, 'the target has permission to claim room KeyPackages before purge');
+
+    const operationId = randomBytes(18).toString('base64url');
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: BORIS, target: CAROL, action: 'member_remove', operationId, at: 6,
+    });
+    assert.equal(operation.ok, true, 'the target purge is active for the room');
+
+    const claim = await call(
+      s.base, 'POST', `/mls/key-packages/${enc(DAVE)}/claims`, s.carol.token,
+      { claimId: 'claim-id-0123456789', roomId: room },
+    );
+    assert.equal(claim.status, 403, 'a purging member cannot reserve KeyPackages for an organization room');
+    assert.equal(claim.json.code, 'org_purge_pending');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('room creation and public open-join cannot add a member after organization purge starts', async () => {
   const s = await start();
   try {
@@ -362,6 +395,297 @@ test('purge ledger retains a revoked device tombstone instead of silently exclud
   }
 });
 
+test('MLS storage scope is server-derived, membership-checked and separates personal from organization rooms', async () => {
+  const s = await start();
+  try {
+    const orgRoom = '!org-storage-scope:inone.test';
+    const personalRoom = '!personal-storage-scope:inone.test';
+    const createdOrgRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: orgRoom, orgId: ORG, members: [CAROL] },
+    );
+    assert.equal(createdOrgRoom.status, 200);
+    const createdPersonalRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: personalRoom, members: [CAROL] },
+    );
+    assert.equal(createdPersonalRoom.status, 200);
+
+    const organizationScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(orgRoom)}/storage-scope?orgId=org-attacker-controlled`,
+      s.carol.token,
+    );
+    assert.equal(organizationScope.status, 200);
+    assert.deepEqual(organizationScope.json, {
+      roomId: orgRoom,
+      scope: { type: 'organization', orgId: ORG },
+    }, 'scope is derived from the persisted server room, not caller input');
+
+    const personalScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(personalRoom)}/storage-scope`,
+      s.carol.token,
+    );
+    assert.equal(personalScope.status, 200);
+    assert.deepEqual(personalScope.json, {
+      roomId: personalRoom,
+      scope: { type: 'personal' },
+    });
+
+    const outsider = await call(
+      s.base, 'GET', `/mls/groups/${enc(orgRoom)}/storage-scope`,
+      s.dave.token,
+    );
+    assert.equal(outsider.status, 404, 'non-members cannot probe room storage scope');
+
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`,
+      s.anna.token,
+    );
+    assert.equal(removal.status, 202);
+    const revokedScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(orgRoom)}/storage-scope`,
+      s.carol.token,
+    );
+    assert.equal(revokedScope.status, 403);
+    assert.equal(revokedScope.json.code, 'org_purge_pending');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('organization purge blocks organization-level member, settings and membership-list routes', async () => {
+  const s = await start();
+  try {
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.anna.token,
+    );
+    assert.equal(removal.status, 202);
+
+    const members = await call(s.base, 'GET', `/orgs/${ORG}/members`, s.carol.token);
+    assert.equal(members.status, 403);
+    assert.equal(members.json.code, 'org_purge_pending');
+
+    const settings = await call(s.base, 'GET', `/orgs/${ORG}/settings`, s.carol.token);
+    assert.equal(settings.status, 403);
+    assert.equal(settings.json.code, 'org_purge_pending');
+
+    const mine = await call(s.base, 'GET', '/orgs/mine', s.carol.token);
+    assert.equal(mine.status, 200);
+    assert.equal(mine.json.orgs.some((item) => item.orgId === ORG), false,
+      'the purging organization is hidden from the target account membership list');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('organization purge blocks room metadata and previously issued file URLs through alternate routes', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-alternate-file-access:inone.test';
+    const createdRoom = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: room, orgId: ORG, members: [ANNA, CAROL] },
+    );
+    assert.equal(createdRoom.status, 200);
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initialized = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('initial-purge-file-room'), welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, Date.now());
+    assert.equal(initialized.ok, true);
+
+    const bytes = Buffer.from('encrypted-room-attachment-fixture');
+    const upload = await call(s.base, 'POST', '/files', s.carol.token, {
+      kind: 'file', size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      roomId: room,
+    });
+    assert.equal(upload.status, 200);
+    const uploadUrl = new URL(upload.json.uploadUrl);
+    const uploaded = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'content-length': String(bytes.length), 'content-type': 'application/octet-stream' },
+      body: bytes,
+    });
+    assert.equal(uploaded.status, 200);
+    const completed = await call(
+      s.base, 'POST', `/files/${enc(upload.json.fileId)}/complete`, s.carol.token, {},
+    );
+    assert.equal(completed.status, 200);
+    const download = await call(
+      s.base, 'GET', `/files/${enc(upload.json.fileId)}/url`, s.carol.token,
+    );
+    assert.equal(download.status, 200);
+    const issuedObjectUrl = new URL(download.json.downloadUrl);
+
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.boris.token,
+    );
+    assert.equal(removal.status, 202);
+    assert.equal(removal.json.state, 'awaiting_mls');
+
+    const metadata = await call(
+      s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token,
+    );
+    assert.equal(metadata.status, 403);
+    assert.equal(metadata.json.code, 'org_purge_pending');
+
+    const newDownloadLink = await call(
+      s.base, 'GET', `/files/${enc(upload.json.fileId)}/url`, s.carol.token,
+    );
+    assert.equal(newDownloadLink.status, 403);
+    assert.equal(newDownloadLink.json.code, 'org_purge_pending');
+
+    const oldSignedUrl = await fetch(issuedObjectUrl, {
+      headers: { authorization: `Bearer ${s.carol.token}` },
+    });
+    assert.equal(oldSignedUrl.status, 403,
+      'a previously issued object URL cannot bypass the active organization purge barrier');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('initiating admin receives only MLS purge rooms it is authorized to coordinate', async () => {
+  const s = await start();
+  try {
+    const roomA = '!initiator-assignment-a:inone.test';
+    const roomB = '!initiator-assignment-b:inone.test';
+    assert.equal(await s.store.createRoom(roomA, ANNA, [ANNA, CAROL], { orgId: ORG }), true);
+    assert.equal(await s.store.createRoom(roomB, BORIS, [BORIS, CAROL], { orgId: ORG }), true);
+
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: BORIS, target: CAROL, action: 'member_remove', operationId, at: 10,
+    });
+    assert.equal(created.ok, true);
+    assert.deepEqual(new Set(created.roomIds), new Set([roomA, roomB]));
+
+    const [initiated] = await s.store.listInitiatedOrgPurges(BORIS);
+    assert.deepEqual(new Set(initiated.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(initiated.coordinatorRoomIds, [roomB],
+      'the initiating admin coordinates only the room it owns');
+    const [delegated] = await s.store.listDelegatedOrgPurges(ANNA);
+    assert.equal(delegated.operationId, operationId);
+    assert.deepEqual(new Set(delegated.roomIds), new Set([roomA, roomB]),
+      'the delegated response preserves the immutable full room snapshot');
+    assert.deepEqual(delegated.coordinatorRoomIds, [roomA],
+      'the server separately identifies the room assigned to this coordinator');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('delegated MLS coordinators can split an immutable organization purge snapshot across authorized room owners', async () => {
+  const s = await start();
+  try {
+    const roomA = '!delegated-purge-a:inone.test';
+    const roomB = '!delegated-purge-b:inone.test';
+    assert.equal(await s.store.createRoom(roomA, ANNA, [ANNA, CAROL], { orgId: ORG }), true);
+    assert.equal(await s.store.createRoom(roomB, BORIS, [BORIS, CAROL], { orgId: ORG }), true);
+
+    for (const [roomId, ownerId] of [[roomA, ANNA], [roomB, BORIS]]) {
+      const [device] = await s.store.devicesOfUser(ownerId);
+      const initialized = await s.store.mlsApplyCommit(roomId, 0, {
+        senderId: ownerId, deviceId: device.deviceId,
+        clientOperationId: null, requestFingerprint: null,
+        keyPackageClaimId: null, joinRequestUserId: null,
+        commit: Buffer.from(`initial-${roomId}`), welcomes: [],
+        changes: { adds: [], removes: [], removeDevices: [] },
+      }, Date.now());
+      assert.equal(initialized.ok, true);
+    }
+
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: CAROL, target: CAROL, action: 'member_leave', operationId, at: 10,
+    });
+    assert.equal(created.ok, true);
+    assert.deepEqual(new Set(created.roomIds), new Set([roomA, roomB]));
+
+    const [annaWork] = await s.store.listDelegatedOrgPurges(ANNA);
+    const [borisWork] = await s.store.listDelegatedOrgPurges(BORIS);
+    assert.equal(annaWork.operationId, operationId);
+    assert.deepEqual(new Set(annaWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(annaWork.coordinatorRoomIds, [roomA]);
+    assert.equal(borisWork.operationId, operationId);
+    assert.deepEqual(new Set(borisWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(borisWork.coordinatorRoomIds, [roomB]);
+
+    const annaApi = await call(s.base, 'GET', '/org-purges/delegated', s.anna.token);
+    const annaApiWork = annaApi.json.operations.find((item) => item.operationId === operationId);
+    assert.deepEqual(new Set(annaApiWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(annaApiWork.coordinatorRoomIds, [roomA]);
+    const borisApi = await call(s.base, 'GET', '/org-purges/delegated', s.boris.token);
+    const borisApiWork = borisApi.json.operations.find((item) => item.operationId === operationId);
+    assert.deepEqual(new Set(borisApiWork.roomIds), new Set([roomA, roomB]));
+    assert.deepEqual(borisApiWork.coordinatorRoomIds, [roomB]);
+
+    const [annaDevice] = await s.store.devicesOfUser(ANNA);
+    const annaCommit = await s.store.mlsApplyCommit(roomA, 1, {
+      senderId: ANNA, deviceId: annaDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('delegated-remove-carol-a'), welcomes: [],
+      changes: { adds: [], removes: [CAROL], removeDevices: [] },
+    }, Date.now());
+    assert.equal(annaCommit.ok, true);
+
+    const unauthenticatedFinalize = await call(
+      s.base, 'POST', `/org-purges/${operationId}/mls-complete`,
+    );
+    assert.equal(unauthenticatedFinalize.status, 401);
+
+    const incomplete = await call(
+      s.base, 'POST', `/org-purges/${operationId}/mls-complete`, s.anna.token,
+    );
+    assert.equal(incomplete.status, 409);
+    assert.equal(incomplete.json.code, 'mls_commits_incomplete');
+
+    const [borisDevice] = await s.store.devicesOfUser(BORIS);
+    const borisCommit = await s.store.mlsApplyCommit(roomB, 1, {
+      senderId: BORIS, deviceId: borisDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('delegated-remove-carol-b'), welcomes: [],
+      changes: { adds: [], removes: [CAROL], removeDevices: [] },
+    }, Date.now());
+    assert.equal(borisCommit.ok, true);
+
+    const completed = await call(
+      s.base, 'POST', `/org-purges/${operationId}/mls-complete`, s.boris.token,
+    );
+    assert.equal(completed.status, 200);
+    assert.equal(completed.json.state, 'awaiting_device_purge');
+    assert.equal(completed.json.pendingDevices, 1);
+
+    const unauthenticatedPending = await call(s.base, 'GET', '/org-purges/pending');
+    assert.equal(unauthenticatedPending.status, 401);
+    const targetPending = await call(s.base, 'GET', '/org-purges/pending', s.carol.token);
+    assert.equal(targetPending.status, 200);
+    assert.equal(targetPending.json.operations.length, 1);
+    assert.equal(targetPending.json.operations[0].operationId, operationId);
+    const otherDevicePending = await call(s.base, 'GET', '/org-purges/pending', s.dave.token);
+    assert.deepEqual(otherDevicePending.json.operations, []);
+
+    const wrongDeviceAck = await call(
+      s.base, 'POST', `/org-purges/${operationId}/ack`, s.dave.token,
+    );
+    assert.equal(wrongDeviceAck.status, 404);
+    const targetAck = await call(
+      s.base, 'POST', `/org-purges/${operationId}/ack`, s.carol.token,
+    );
+    assert.equal(targetAck.status, 200);
+    assert.equal(targetAck.json.acknowledged, true);
+    assert.equal(targetAck.json.operationCompleted, true);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('durable purge ledger waits for MLS gate, delivers only to assigned device, and completes on device ACK', async () => {
   const s = await start();
   try {
@@ -466,6 +790,178 @@ test('передача владения комнатой блокируется,
     assert.equal(transfer.json.code, 'purge_in_progress');
     const persisted = await s.store.getRoom(room);
     assert.equal(persisted.owner, ANNA, 'purge target must not acquire room ownership');
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('sync does not disclose room IDs from an organization while the member purge barrier is active', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-sync-signal:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+
+    const before = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.equal(before.status, 200);
+    assert.ok(before.json.rooms.changed.includes(room), 'control: active member receives the room signal');
+
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG,
+      actor: ANNA,
+      target: CAROL,
+      action: 'member_remove',
+      operationId: randomBytes(18).toString('base64url'),
+      at: 100,
+    });
+    assert.equal(operation.ok, true);
+
+    // Re-read from the same cursor to model a client that has not yet ACKed
+    // the earlier notification when the server-side purge barrier is created.
+    const during = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.equal(during.status, 200);
+    assert.equal(during.json.rooms.changed.includes(room), false);
+    assert.equal(
+      during.json.signals.items.some((item) => item.roomId === room),
+      false,
+      'the room identifier is hidden from the raw signal stream too',
+    );
+    assert.ok(
+      Number(during.json.signals.next_batch) >= Number(before.json.signals.next_batch),
+      'the hidden signal still advances the delivery cursor so it is not replayed forever',
+    );
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('room owner can coordinate an admin-initiated organization purge when the initiator is not in the MLS room', async () => {
+  const s = await start();
+  try {
+    const room = '!delegated-purge-room:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initialized = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA,
+      deviceId: ownerDevice.deviceId,
+      clientOperationId: null,
+      requestFingerprint: null,
+      keyPackageClaimId: null,
+      joinRequestUserId: null,
+      commit: Buffer.from('delegated-initial-commit'),
+      welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, 100);
+    assert.equal(initialized.ok, true);
+
+    // Boris is an organization admin but is not a member of this room.
+    const removal = await call(
+      s.base,
+      'DELETE',
+      `/orgs/${ORG}/members/${enc(CAROL)}`,
+      s.boris.token,
+    );
+    assert.equal(removal.status, 202);
+    assert.equal(removal.json.state, 'awaiting_mls');
+
+    const outsiderTasks = await call(s.base, 'GET', '/org-purges/delegated', s.dave.token);
+    assert.equal(outsiderTasks.status, 200);
+    assert.equal(outsiderTasks.json.operations.length, 0, 'non-member receives no delegated work');
+
+    const delegatedTasks = await call(s.base, 'GET', '/org-purges/delegated', s.anna.token);
+    assert.equal(delegatedTasks.status, 200);
+    const task = delegatedTasks.json.operations.find((item) => item.operationId === removal.json.operationId);
+    assert.ok(task, 'authorized room owner receives the durable delegated task');
+    assert.deepEqual(task.roomIds, [room]);
+
+    const commit = await call(
+      s.base,
+      'POST',
+      `/mls/groups/${enc(room)}/commits`,
+      s.anna.token,
+      {
+        epoch: 1,
+        commit: Buffer.from('delegated-remove-target').toString('base64'),
+        changes: { adds: [], removes: [CAROL], removeDevices: [] },
+      },
+    );
+    assert.equal(commit.status, 200, 'room owner submits the real MLS removal through the canonical Commit route');
+
+    const completed = await call(
+      s.base,
+      'POST',
+      `/org-purges/${enc(removal.json.operationId)}/mls-complete`,
+      s.anna.token,
+      {},
+    );
+    assert.equal(completed.status, 200, 'delegated room owner may finalize after every room Commit is verified');
+    assert.equal(completed.json.state, 'awaiting_device_purge');
+    assert.equal(completed.json.mlsVerified, true);
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('opaque to-device traffic is blocked and queued payloads are hidden during an organization purge', async () => {
+  const s = await start();
+  try {
+    const sharedOrg = 'org-shared-to-device';
+    await s.store.createOrganization({
+      orgId: sharedOrg, name: 'Shared fallback', status: 'approved',
+      createdBy: ANNA, createdAt: 10,
+    });
+    await s.store.addOrgMember(sharedOrg, ANNA, 'owner', 11);
+    await s.store.addOrgMember(sharedOrg, CAROL, 'member', 12);
+    const [carolDevice] = await s.store.devicesOfUser(CAROL);
+    assert.ok(carolDevice?.deviceId);
+
+    const queuedBefore = await call(
+      s.base, 'PUT', '/sendToDevice/org.mls.encrypted/txn-before-purge', s.anna.token,
+      { messages: { [CAROL]: { [carolDevice.deviceId]: { roomId: '!purged:inone.test', payload: 'secret-before' } } } },
+    );
+    assert.equal(queuedBefore.status, 200);
+
+    const removal = await call(
+      s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.boris.token,
+    );
+    assert.equal(removal.status, 202);
+
+    const sync = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.equal(sync.status, 200);
+    assert.deepEqual(sync.json.to_device.events, []);
+    assert.ok(Number(sync.json.to_device.next_batch) > 0, 'hidden queued messages are consumed, not replayed');
+
+    const queuedDuring = await call(
+      s.base, 'PUT', '/sendToDevice/org.mls.encrypted/txn-during-purge', s.anna.token,
+      { messages: { [CAROL]: { [carolDevice.deviceId]: { roomId: '!purged:inone.test', payload: 'secret-during' } } } },
+    );
+    assert.equal(queuedDuring.status, 200);
+    const after = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.deepEqual(after.json.to_device.events, []);
+
+    const mlsComplete = await call(
+      s.base, 'POST', `/org-purges/${enc(removal.json.operationId)}/mls-complete`, s.boris.token,
+    );
+    assert.equal(mlsComplete.status, 200);
+    const ack = await call(
+      s.base, 'POST', `/org-purges/${removal.json.operationId}/ack`, s.carol.token,
+    );
+    assert.equal(ack.status, 200);
+    const afterCompletion = await call(s.base, 'GET', '/sync', s.carol.token);
+    assert.deepEqual(afterCompletion.json.to_device.events, [], 'pre-purge opaque payloads are deleted, not replayed after completion');
   } finally {
     await s.stop();
   }

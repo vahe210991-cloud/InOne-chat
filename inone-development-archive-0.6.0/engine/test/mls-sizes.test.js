@@ -32,7 +32,7 @@ test('приветствие около 120 КБ (группа из 500 учас
       welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: blob(120) }],
     });
     assert.equal(r.epoch, 1);
-    const delivered = (await bob.raw('GET', '/mls/welcomes')).welcomes[0];
+    const delivered = (await bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes[0];
     assert.equal(Buffer.from(delivered.welcome, 'base64').length, 120 * 1024, 'приветствие доставлено целиком');
   } finally {
     await s.stop();

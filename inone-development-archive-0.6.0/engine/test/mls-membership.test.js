@@ -51,7 +51,7 @@ test('владелец добавляет участника коммитом: �
     assert.deepEqual(history.commits[0].changes, { adds: [DAVE], removes: [], removeDevices: [] });
     assert.deepEqual(history.commits[0].welcomeRecipients, [{ userId: DAVE, deviceId: 'D_PHONE' }]);
     assert.equal((await g.dave.raw('GET', `/mls/groups/${enc(ROOM)}/commits?since=0`)).commits.length, 1, 'новый участник читает коммиты');
-    assert.equal((await g.dave.raw('GET', '/mls/welcomes')).welcomes.length, 1, 'новый участник получил приветствие');
+    assert.equal((await g.dave.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 1, 'новый участник получил приветствие');
   } finally {
     await g.stop();
   }

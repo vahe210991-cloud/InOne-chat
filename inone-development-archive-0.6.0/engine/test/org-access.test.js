@@ -32,6 +32,11 @@ async function post(base, token, p, body) {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
+async function get(base, token, p) {
+  const res = await fetch(base + p, { headers: { authorization: `Bearer ${token}` } });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
 test('создать комнату в организации может только её участник; в неодобренной организации — никто', async () => {
   const s = await start();
   try {
@@ -65,6 +70,65 @@ test('в комнату организации нельзя добавить п�
     await s.store.addOrgMember(ORG_B, BORIS, 'member', 3);
     const member = await post(s.base, s.anna.token, `/rooms/${enc('!acc-3:inone.test')}/members`, { userId: BORIS });
     assert.equal(member.status, 200, 'участник организации добавляется в комнату');
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('storage scope comes only from the persisted room record and is hidden from non-members', async () => {
+  const s = await start();
+  try {
+    await s.store.createOrganization({ orgId: ORG_B, name: 'Вторая', status: 'approved', createdBy: ANNA, createdAt: 1 });
+    await s.store.addOrgMember(ORG_B, ANNA, 'owner', 2);
+
+    const organizationRoom = '!scope-org:inone.test';
+    const createdOrganizationRoom = await post(s.base, s.anna.token, '/rooms', {
+      roomId: organizationRoom,
+      orgId: ORG_B,
+    });
+    assert.equal(createdOrganizationRoom.status, 200);
+
+    const organizationScope = await get(
+      s.base,
+      s.anna.token,
+      `/mls/groups/${enc(organizationRoom)}/storage-scope?orgId=org-attacker-controlled`,
+    );
+    assert.equal(organizationScope.status, 200);
+    assert.deepEqual(organizationScope.json, {
+      roomId: organizationRoom,
+      scope: { type: 'organization', orgId: ORG_B },
+    }, 'query parameters must not override persisted organization ownership');
+
+    const hiddenFromNonMember = await get(
+      s.base,
+      s.boris.token,
+      `/mls/groups/${enc(organizationRoom)}/storage-scope`,
+    );
+    assert.equal(hiddenFromNonMember.status, 404, 'a non-member cannot learn a room storage scope');
+
+    const unknownRoom = await get(
+      s.base,
+      s.boris.token,
+      `/mls/groups/${enc('!unknown-scope:inone.test')}/storage-scope`,
+    );
+    assert.equal(unknownRoom.status, 404, 'unknown and unauthorized rooms use the same response');
+
+    const personalRoom = '!scope-personal:inone.test';
+    const createdPersonalRoom = await post(s.base, s.anna.token, '/rooms', {
+      roomId: personalRoom,
+    });
+    assert.equal(createdPersonalRoom.status, 200);
+    const personalScope = await get(
+      s.base,
+      s.anna.token,
+      `/mls/groups/${enc(personalRoom)}/storage-scope`,
+    );
+    assert.equal(personalScope.status, 200);
+    assert.deepEqual(personalScope.json, {
+      roomId: personalRoom,
+      scope: { type: 'personal' },
+    }, 'the reserved org-default namespace must resolve to personal storage');
   } finally {
     await s.stop();
   }

@@ -332,6 +332,11 @@ export function createMemoryStore({ pinPepper }) {
       const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
       return pending ? null : (orgMembers.get(orgId)?.get(userId)?.role ?? null);
     },
+    hasActiveOrgPurgeForUser(userId) {
+      return [...orgPurgeOperations.values()].some((operation) =>
+        operation.targetUserId === userId
+        && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+    },
     orgPurgeForMember(orgId, userId) {
       const operation = [...orgPurgeOperations.values()]
         .filter((item) => item.orgId === orgId && item.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(item.state))
@@ -521,12 +526,51 @@ export function createMemoryStore({ pinPepper }) {
       return [...orgPurgeOperations.values()]
         .filter((operation) => operation.actorUserId === actor && operation.state === 'awaiting_mls')
         .sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId))
-        .map((operation) => ({ operationId: operation.operationId, orgId: operation.orgId, targetUserId: operation.targetUserId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt }));
+        .map((operation) => ({
+          operationId: operation.operationId, orgId: operation.orgId,
+          targetUserId: operation.targetUserId, action: operation.action,
+          state: operation.state, roomIds: [...operation.roomIds],
+          coordinatorRoomIds: operation.action === 'member_leave' && operation.targetUserId === actor
+            ? [...operation.roomIds]
+            : operation.roomIds.filter((roomId) => {
+                const room = rooms.get(roomId);
+                return room?.members.has(actor)
+                  && (room.owner === actor || (room.capabilities.get(actor) ?? []).includes('remove_members'));
+              }),
+          createdAt: operation.createdAt,
+        }));
+    },
+    listDelegatedOrgPurges(actor) {
+      const result = [];
+      for (const operation of orgPurgeOperations.values()) {
+        if (operation.state !== 'awaiting_mls' || operation.actorUserId === actor || operation.targetUserId === actor) continue;
+        const eligibleRoomIds = operation.roomIds.filter((roomId) => {
+          const room = rooms.get(roomId);
+          if (!room || !room.members.has(actor)) return false;
+          return room.owner === actor || (room.capabilities.get(actor) ?? []).includes('remove_members');
+        });
+        if (eligibleRoomIds.length) {
+          result.push({
+            operationId: operation.operationId, orgId: operation.orgId,
+            targetUserId: operation.targetUserId, action: operation.action,
+            state: operation.state, roomIds: [...operation.roomIds],
+            coordinatorRoomIds: eligibleRoomIds, createdAt: operation.createdAt,
+          });
+        }
+      }
+      return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
     },
     advanceOrgPurgeAfterMls({ operationId, actor, at }) {
       const operation = orgPurgeOperations.get(operationId);
       if (!operation) return { ok: false, reason: 'not_found' };
-      if (operation.actorUserId !== actor) return { ok: false, reason: 'forbidden' };
+      if (operation.actorUserId !== actor) {
+        const delegated = operation.roomIds.some((roomId) => {
+          const room = rooms.get(roomId);
+          return room?.members.has(actor)
+            && (room.owner === actor || (room.capabilities.get(actor) ?? []).includes('remove_members'));
+        });
+        if (!delegated) return { ok: false, reason: 'forbidden' };
+      }
       if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId, orgId: operation.orgId };
       if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
       for (const roomId of operation.roomIds) {
@@ -573,7 +617,15 @@ export function createMemoryStore({ pinPepper }) {
       const operation = orgPurgeOperations.get(operationId);
       const ack = operation?.deviceAcks.get(deviceKey);
       if (!operation || !ack) return { ok: false, reason: 'not_found' };
-      if (ack.state === 'completed') return { ok: true, duplicate: true };
+      if (ack.state === 'completed') {
+        if (operation.state === 'completed') {
+          for (const [key, device] of devices.entries()) {
+            if (device.userId !== operation.targetUserId) continue;
+            inbox.set(key, (inbox.get(key) ?? []).filter((entry) => entry.stream !== 'to_device'));
+          }
+        }
+        return { ok: true, duplicate: true };
+      }
       if (operation.state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
       ack.state = 'completed';
       ack.completedAt = at;
@@ -582,6 +634,12 @@ export function createMemoryStore({ pinPepper }) {
         operation.state = 'completed';
         operation.completedAt = at;
         operation.updatedAt = at;
+        // Remove opaque queued payloads so an offline device cannot replay
+        // them after the purge barrier is lifted.
+        for (const [key, device] of devices.entries()) {
+          if (device.userId !== operation.targetUserId) continue;
+          inbox.set(key, (inbox.get(key) ?? []).filter((entry) => entry.stream !== 'to_device'));
+        }
         return { ok: true, duplicate: false, completed: true };
       }
       return { ok: true, duplicate: false, completed: false };
@@ -1626,11 +1684,15 @@ export function createMemoryStore({ pinPepper }) {
       return mlsCommits.filter((c) => c.roomId === roomId && c.epoch > since).sort((a, b) => a.epoch - b.epoch).slice(0, limit)
         .map((c) => ({ epoch: c.epoch, senderId: c.senderId, commit: Buffer.from(c.commit), changes: c.changes ? structuredClone(c.changes) : null, welcomeRecipients: c.welcomeRecipients ? structuredClone(c.welcomeRecipients) : null }));
     },
-    mlsPendingWelcomes(userId, deviceId) {
+    mlsPendingWelcomes(userId, deviceId, scopeType, orgId = null) {
       const active = [...devices.values()].some((entry) => entry.userId === userId && entry.deviceId === deviceId && !entry.revoked);
       if (!active) return [];
-      return mlsWelcomes.filter((w) => w.userId === userId && w.deviceId === deviceId && w.ackedAt === null)
-        .map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: Buffer.from(w.welcome) }));
+      return mlsWelcomes.filter((w) => {
+        if (w.userId !== userId || w.deviceId !== deviceId || w.ackedAt !== null) return false;
+        const actualOrgId = rooms.get(w.roomId)?.orgId ?? null;
+        if (scopeType === 'personal') return actualOrgId === null || actualOrgId === 'org-default';
+        return scopeType === 'organization' && typeof orgId === 'string' && actualOrgId === orgId;
+      }).map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: Buffer.from(w.welcome) }));
     },
     mlsDropDevicePackages(userId, deviceId) {
       for (let i = mlsPackages.length - 1; i >= 0; i--) {
@@ -1687,11 +1749,16 @@ mlsPendingRemovalsFor(userId) {
     mlsPendingRemovalDevices(roomId) {
       return deviceRemovals.filter((r) => r.roomId === roomId && r.doneAt === null).map((r) => r.deviceId);
     },
-    mlsAckWelcome(id, userId, deviceId, nowMs) {
+    mlsAckWelcome(id, userId, deviceId, nowMs, scopeType, orgId = null) {
       const active = [...devices.values()].some((entry) => entry.userId === userId && entry.deviceId === deviceId && !entry.revoked);
       if (!active) return false;
       const w = mlsWelcomes.find((x) => x.id === id && x.userId === userId && x.deviceId === deviceId && x.ackedAt === null);
       if (!w) return false;
+      const actualOrgId = rooms.get(w.roomId)?.orgId ?? null;
+      const scopeMatches = scopeType === 'personal'
+        ? actualOrgId === null || actualOrgId === 'org-default'
+        : scopeType === 'organization' && typeof orgId === 'string' && actualOrgId === orgId;
+      if (!scopeMatches) return false;
       w.ackedAt = nowMs;
       return true;
     },
