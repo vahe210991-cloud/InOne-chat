@@ -120,9 +120,7 @@ dbTest('SD25a: provider ticket and account creation roll back together when proo
       proofExpiresAt: nowMs + 120_000,
     }), (error) => error.code === '23505');
 
-    const ticketAfterRollback = await store.consumeAuthToken('provider-ticket', 'atomic-provider-ticket-hash', nowMs);
-    assert.equal(ticketAfterRollback?.payload, payload, 'ticket remains retryable after transaction rollback');
-
+    // Retrying the same ticket proves the failed transaction did not consume it.
     const created = await store.createProviderAccountWithTicket({
       ticketHash: 'atomic-provider-ticket-hash',
       nowMs,
