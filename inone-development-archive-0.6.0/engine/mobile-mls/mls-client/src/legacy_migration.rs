@@ -229,26 +229,21 @@ mod tests {
         let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
         let client_schema = "
             CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY, join_epoch INTEGER NOT NULL);
-            CREATE TABLE client_inbox (
-              seq INTEGER PRIMARY KEY AUTOINCREMENT,
-              event_id TEXT NOT NULL UNIQUE,
-              room_id TEXT NOT NULL,
-              kind TEXT NOT NULL,
-              body TEXT,
-              payload BLOB,
-              acknowledged INTEGER NOT NULL,
-              created_at INTEGER NOT NULL,
-              acknowledged_at INTEGER,
-              direction TEXT NOT NULL,
-              client_message_id TEXT
-            );
+            CREATE TABLE client_inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, room_id TEXT NOT NULL, kind TEXT NOT NULL, body TEXT, payload BLOB, acknowledged INTEGER NOT NULL, created_at INTEGER NOT NULL, acknowledged_at INTEGER, direction TEXT NOT NULL, client_message_id TEXT);
+            CREATE TABLE client_undecryptable (event_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, reason TEXT NOT NULL);
+            CREATE TABLE client_desync (room_id TEXT PRIMARY KEY, reason TEXT NOT NULL);
+            CREATE TABLE client_waiting_for_commit (room_id TEXT PRIMARY KEY, expected_epoch INTEGER NOT NULL, event_ids TEXT NOT NULL, updated_at INTEGER NOT NULL);
+            CREATE TABLE client_commit_quarantine (room_id TEXT NOT NULL, epoch INTEGER NOT NULL, commit_hash TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(room_id, epoch, commit_hash));
+            CREATE TABLE client_welcome_receipts (welcome_id INTEGER PRIMARY KEY, room_id TEXT NOT NULL, welcome BLOB NOT NULL, outcome TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL, acked_at INTEGER);
+            CREATE TABLE client_outbox (local_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, body TEXT NOT NULL, payload BLOB, seq INTEGER NOT NULL, mls_message BLOB, mls_epoch INTEGER);
+            CREATE TABLE client_attachments (file_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, event_id TEXT NOT NULL UNIQUE, manifest BLOB NOT NULL, direction TEXT NOT NULL, client_message_id TEXT, created_at INTEGER NOT NULL);
+            CREATE TABLE client_attachment_outbox (client_message_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, file_id TEXT NOT NULL, manifest BLOB NOT NULL, ciphertext_sha256 TEXT NOT NULL, ciphertext_size INTEGER NOT NULL, ciphertext BLOB NOT NULL, created_at INTEGER NOT NULL, uploaded INTEGER NOT NULL, mls_message BLOB, mls_epoch INTEGER);
+            CREATE TABLE client_key_package_claims (room_id TEXT NOT NULL, user_id TEXT NOT NULL, claim_id TEXT NOT NULL, PRIMARY KEY(room_id, user_id, claim_id));
+            CREATE TABLE client_membership_commits (operation_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, base_epoch INTEGER NOT NULL, fingerprint TEXT NOT NULL, payload BLOB NOT NULL, claim_ids TEXT NOT NULL, created_at INTEGER NOT NULL);
+            CREATE TABLE client_invite_intents (operation_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, target_user_id TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, is_join_request INTEGER NOT NULL);
             CREATE TABLE client_processed (event_id TEXT PRIMARY KEY);
             CREATE TABLE client_meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
-            CREATE TABLE client_remote_config (
-              id INTEGER PRIMARY KEY CHECK (id = 1),
-              etag TEXT NOT NULL,
-              body TEXT NOT NULL,
-              fetched_at INTEGER NOT NULL
+            CREATE TABLE client_remote_config (id INTEGER PRIMARY KEY CHECK (id = 1), etag TEXT NOT NULL, body TEXT NOT NULL, fetched_at INTEGER NOT NULL
             );";
         source
             .execute_batch(client_schema)
@@ -264,15 +259,23 @@ mod tests {
             .expect("seed legacy room metadata");
         source.execute(
             "INSERT INTO client_inbox (event_id, room_id, kind, body, payload, acknowledged, created_at, direction)
-             VALUES (?1, ?2, 'text', 'legacy-room-message', NULL, 1, 42, 'incoming')",
+             VALUES (?1, ?2, 'text', 'legacy-room-message', X'0102', 1, 42, 'incoming')",
             rusqlite::params!["$legacy-migration-event", room_id_text],
         ).expect("seed legacy room inbox");
-        source
-            .execute(
-                "INSERT INTO client_processed (event_id) VALUES (?1)",
-                ["$legacy-migration-event"],
-            )
-            .expect("seed legacy processed marker");
+        source.execute("INSERT INTO client_undecryptable (event_id, room_id, reason) VALUES (?1, ?2, 'legacy-decrypt-error')", rusqlite::params!["$legacy-unreadable-event", room_id_text]).expect("seed undecryptable event");
+        source.execute("INSERT INTO client_desync (room_id, reason) VALUES (?1, 'legacy-desync')", [room_id_text]).expect("seed desync marker");
+        source.execute("INSERT INTO client_waiting_for_commit (room_id, expected_epoch, event_ids, updated_at) VALUES (?1, 10, '[\"event-a\"]', 44)", [room_id_text]).expect("seed waiting commit");
+        source.execute("INSERT INTO client_commit_quarantine (room_id, epoch, commit_hash, reason, created_at) VALUES (?1, 9, 'commit-hash', 'legacy-quarantine', 45)", [room_id_text]).expect("seed quarantined commit");
+        source.execute("INSERT INTO client_welcome_receipts (welcome_id, room_id, welcome, outcome, reason, created_at, acked_at) VALUES (7, ?1, X'0304', 'quarantined', 'legacy-welcome', 46, NULL)", [room_id_text]).expect("seed Welcome receipt");
+        source.execute("INSERT INTO client_outbox (local_id, room_id, body, payload, seq, mls_message, mls_epoch) VALUES ('outbox-1', ?1, 'pending-send', X'0506', 3, X'0708', 9)", [room_id_text]).expect("seed outgoing message");
+        source.execute("INSERT INTO client_attachments (file_id, room_id, event_id, manifest, direction, client_message_id, created_at) VALUES ('file-1', ?1, '$legacy-attachment-event', X'090a', 'incoming', NULL, 47)", [room_id_text]).expect("seed attachment");
+        source.execute("INSERT INTO client_attachment_outbox (client_message_id, room_id, file_id, manifest, ciphertext_sha256, ciphertext_size, ciphertext, created_at, uploaded, mls_message, mls_epoch) VALUES ('attachment-out-1', ?1, 'file-out-1', X'0b0c', 'sha256', 2, X'0d0e', 48, 0, X'0f10', 9)", [room_id_text]).expect("seed outgoing attachment");
+        source.execute("INSERT INTO client_key_package_claims (room_id, user_id, claim_id) VALUES (?1, 'user-a', 'claim-a')", [room_id_text]).expect("seed KeyPackage claim");
+        source.execute("INSERT INTO client_membership_commits (operation_id, room_id, base_epoch, fingerprint, payload, claim_ids, created_at) VALUES ('membership-op', ?1, 9, 'fingerprint', X'1112', '[\"claim-a\"]', 49)", [room_id_text]).expect("seed membership journal");
+        source.execute("INSERT INTO client_invite_intents (operation_id, room_id, target_user_id, state, created_at, is_join_request) VALUES ('invite-op', ?1, 'user-b', 'pending', 50, 1)", [room_id_text]).expect("seed invite intent");
+        for event_id in ["$legacy-migration-event", "$legacy-unreadable-event", "$legacy-attachment-event"] {
+            source.execute("INSERT INTO client_processed (event_id) VALUES (?1)", [event_id]).expect("seed room processed marker");
+        }
         source
             .execute(
                 "INSERT INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
@@ -299,53 +302,36 @@ mod tests {
         let transaction = destination
             .unchecked_transaction()
             .expect("begin combined application-state migration");
-        super::super::copy_room_table(
-            &source,
-            &transaction,
-            "client_rooms",
-            &["room_id", "join_epoch"],
-            None,
-            room_id_text,
-        )
-        .expect("migrate room metadata beside OpenMLS group");
-        super::super::copy_room_table(
-            &source,
-            &transaction,
-            "client_inbox",
-            &[
-                "event_id",
-                "room_id",
-                "kind",
-                "body",
-                "payload",
-                "acknowledged",
-                "created_at",
-                "acknowledged_at",
-                "direction",
-                "client_message_id",
-            ],
-            Some("seq"),
-            room_id_text,
-        )
-        .expect("migrate room inbox beside OpenMLS group");
-        let processed: bool = source
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-                ["$legacy-migration-event"],
-                |row| row.get(0),
-            )
-            .expect("inspect legacy processed marker");
-        if processed {
-            transaction
-                .execute(
-                    "INSERT INTO client_processed (event_id) VALUES (?1)",
-                    ["$legacy-migration-event"],
-                )
-                .expect("migrate processed marker");
+        let room_tables: &[(&str, &[&str], Option<&str>)] = &[
+            ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
+            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
+            ("client_desync", &["room_id", "reason"], None),
+            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
+            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
+            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
+            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
+            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
+            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
+            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
+            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
+        ];
+        for (table, columns, order_by) in room_tables {
+            super::super::copy_room_table(&source, &transaction, table, columns, *order_by, room_id_text)
+                .unwrap_or_else(|error| panic!("migrate {table}: {error}"));
         }
-        transaction
-            .commit()
-            .expect("commit combined application-state migration");
+        for event_id in ["$legacy-migration-event", "$legacy-unreadable-event", "$legacy-attachment-event"] {
+            let processed: bool = source.query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                [event_id], |row| row.get(0),
+            ).expect("inspect room processed marker");
+            if processed {
+                transaction.execute("INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)", [event_id])
+                    .expect("migrate room processed marker");
+            }
+        }
+        transaction.commit().expect("commit combined application-state migration");
 
         let migrated_group: Option<MlsGroup> = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
@@ -364,14 +350,29 @@ mod tests {
             )
             .expect("verify combined destination inbox");
         assert_eq!(migrated_body, "legacy-room-message");
-        let migrated_processed: bool = destination
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-                ["$legacy-migration-event"],
-                |row| row.get(0),
-            )
-            .expect("verify combined destination processed marker");
-        assert!(migrated_processed);
+        for (table, expected) in [
+            ("client_rooms", 1_i64), ("client_inbox", 1), ("client_undecryptable", 1),
+            ("client_desync", 1), ("client_waiting_for_commit", 1), ("client_commit_quarantine", 1),
+            ("client_welcome_receipts", 1), ("client_outbox", 1), ("client_attachments", 1),
+            ("client_attachment_outbox", 1), ("client_key_package_claims", 1),
+            ("client_membership_commits", 1), ("client_invite_intents", 1), ("client_processed", 3),
+        ] {
+            let count: i64 = destination.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
+                [room_id_text], |row| row.get(0),
+            ).unwrap_or_else(|error| panic!("verify migrated {table}: {error}"));
+            assert_eq!(count, expected, "room-owned rows must migrate in {table}");
+        }
+        let migrated_payload: Vec<u8> = destination.query_row(
+            "SELECT payload FROM client_inbox WHERE event_id = ?1",
+            ["$legacy-migration-event"], |row| row.get(0),
+        ).expect("verify inbox payload");
+        assert_eq!(migrated_payload, vec![1, 2]);
+        let migrated_attachment: Vec<u8> = destination.query_row(
+            "SELECT ciphertext FROM client_attachment_outbox WHERE client_message_id = 'attachment-out-1'",
+            [], |row| row.get(0),
+        ).expect("verify outgoing attachment ciphertext");
+        assert_eq!(migrated_attachment, vec![13, 14]);
         let global_tokens_copied: bool = destination
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM client_meta WHERE key = 'session_tokens')",
