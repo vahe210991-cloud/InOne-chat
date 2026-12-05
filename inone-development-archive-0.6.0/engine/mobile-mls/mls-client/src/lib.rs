@@ -5754,13 +5754,13 @@ impl Client {
             // Welcome whose one-time device KeyPackage still resides in the personal store.
             let mut matching_key_packages = 0usize;
             for encrypted_group_secrets in welcome.secrets() {
-                if self
+                let key_package_ref = encrypted_group_secrets.new_member();
+                let key_package: Option<openmls::key_packages::KeyPackageBundle> = self
                     .provider
                     .storage()
-                    .key_package(&encrypted_group_secrets.new_member())
-                    .map_err(text)?
-                    .is_some()
-                {
+                    .key_package(&key_package_ref)
+                    .map_err(text)?;
+                if key_package.is_some() {
                     matching_key_packages += 1;
                 }
             }
