@@ -12,6 +12,8 @@ export const DEFAULT_RATE_LIMITS = {
   smsPerPhone: [{ windowMs: DAY_MS, limit: 5 }],
   emailCodePerEmail: [{ windowMs: HOUR_MS, limit: 3 }, { windowMs: DAY_MS, limit: 10 }],
   emailCodePerAddress: [{ windowMs: HOUR_MS, limit: 10 }],
+  registrationConfirmPerEmail: [{ windowMs: HOUR_MS, limit: 10 }, { windowMs: DAY_MS, limit: 30 }],
+  registrationConfirmPerAddress: [{ windowMs: HOUR_MS, limit: 30 }],
   searchPerAccount: [{ windowMs: HOUR_MS, limit: 30 }],
   searchPerAddress: [{ windowMs: HOUR_MS, limit: 60 }],
   authNoncePerAddress: [{ windowMs: HOUR_MS, limit: 60 }],
