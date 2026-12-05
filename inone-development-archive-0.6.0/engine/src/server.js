@@ -1146,6 +1146,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       if (req.method === 'POST' && p === '/register/email/confirm' && registrationMode === 'verified') {
         const email = normalizeEmail(body.email);
         if (!isEmail(email)) return send(res, 400, { error: 'email must be a valid address' });
+        const perAddress = await checkRate('registrationConfirmPerAddress', clientIp(req));
+        const perEmail = await checkRate('registrationConfirmPerEmail', email);
+        if (!perAddress.allowed || !perEmail.allowed) {
+          return send(res, 429, { error: 'too many confirmation attempts, try later' });
+        }
         const code = typeof body.code === 'string' ? body.code : '';
         const token = randomBytes(24).toString('base64url');
         const outcome = await storage.emailCodeUpdate(email, (e) => {
@@ -1157,10 +1162,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
           return { next: out.next, result: out.outcome };
         });
         if (outcome === 'ok') return send(res, 200, { registrationToken: token });
-        if (outcome === 'none') return send(res, 404, { error: 'no code was requested for this email' });
-        if (outcome === 'expired') return send(res, 410, { error: 'code expired, request a new one' });
-        if (outcome === 'locked') return send(res, 403, { error: 'too many wrong codes, request a new one' });
-        return send(res, 403, { error: 'wrong code' });
+        // Do not distinguish an existing address (no challenge) from an unknown
+        // address with a missing, wrong, expired or locked challenge.
+        return send(res, 403, { error: 'email confirmation failed; request a new code' });
       }
 
       if (req.method === 'POST' && p === '/register' && registrationMode === 'verified') {
