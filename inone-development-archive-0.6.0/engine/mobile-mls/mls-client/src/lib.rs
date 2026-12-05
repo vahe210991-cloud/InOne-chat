@@ -3114,18 +3114,6 @@ impl Client {
                     }));
                 }
             } else if name == "client_processed" && schema_supported {
-                let mut statement = transaction
-                    .prepare(
-                        "SELECT room_id FROM client_inbox WHERE event_id = ?1
-                         UNION
-                         SELECT room_id FROM client_undecryptable WHERE event_id = ?1
-                         UNION
-                         SELECT room_id FROM client_attachments WHERE event_id = ?1",
-                    )
-                    .map_err(|error| format!("prepare processed-event ownership for {name}: {error}"))?;
-                let rows = statement
-                    .query_map([], |row| row.get::<_, String>(0))
-                    .map_err(|error| format!("query processed-event ownership for {name}: {error}"))?;
                 let processed_ids = transaction
                     .prepare("SELECT event_id FROM client_processed ORDER BY event_id")
                     .map_err(|error| format!("prepare processed-event IDs for {name}: {error}"))?
@@ -3133,8 +3121,6 @@ impl Client {
                     .map_err(|error| format!("query processed-event IDs for {name}: {error}"))?
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|error| format!("read processed-event IDs for {name}: {error}"))?;
-                drop(rows);
-                drop(statement);
                 for event_id in processed_ids {
                     let mut owner_statement = transaction
                         .prepare(
