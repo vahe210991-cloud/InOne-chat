@@ -195,3 +195,56 @@ dbTest('DB recovery atomic: параллельное завершение с о�
     await db.close();
   }
 });
+
+
+dbTest('DB recovery cancel atomic: пароль, окно и одноразовый код отменяются вместе', async () => {
+  const db = await testDatabase();
+  try {
+    const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+    await store.addAccount(ALICE, 'new-password-hash');
+    await store.recoveryUpdate(ALICE, (r) => ({
+      next: { ...r, reqStatus: 'completed', reqStartedAt: 100, windowStartedAt: 100, windowKeyResetAt: 1_000_000, windowPreviousHash: 'old-password-hash' },
+      result: null,
+    }));
+    await store.recoveryCancelSet(ALICE, 'cancel-hash', 1_000_000);
+    const result = await store.recoveryCancelAtomic(ALICE, {
+      now: 200,
+      codeOk: (hash) => hash === 'cancel-hash',
+    });
+    assert.equal(result.status, 'ok');
+    assert.equal(result.revokeSince, 100);
+    assert.equal(await store.accountHash(ALICE), 'old-password-hash');
+    assert.equal((await store.recoveryGet(ALICE)).windowKeyResetAt, null);
+    assert.equal(await store.recoveryCancelGet(ALICE), null);
+  } finally {
+    await db.close();
+  }
+});
+
+dbTest('DB recovery atomic: provider link cannot race through the recovery restriction', async () => {
+  const db = await testDatabase();
+  try {
+    const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+    await store.addAccount(ALICE, 'old-password-hash');
+    await store.linkProvider({ userId: ALICE, provider: 'google', sub: 'google-sub-1', email: 'alice@example.test', nowMs: 1 });
+    await store.recoveryUpdate(ALICE, (r) => ({
+      next: { ...r, reqStatus: 'pending', reqStartedAt: 1, reqExpiresAt: 3_600_001, reqCodeHash: 'valid-code-hash', reqLinkConfirmed: true },
+      result: null,
+    }));
+    const result = await store.recoveryCompleteAtomic(ALICE, {
+      now: 1000,
+      codeOk: () => true,
+      hashNewPassword: () => 'must-not-be-written',
+      pin: '',
+      pinCheck: () => false,
+      free: FREE,
+      lockDuration,
+      cancelCodeHash: 'cancel-hash',
+    });
+    assert.equal(result.outcome, 'provider-linked');
+    assert.equal(await store.accountHash(ALICE), 'old-password-hash');
+    assert.equal((await store.recoveryGet(ALICE)).reqStatus, 'pending');
+  } finally {
+    await db.close();
+  }
+});
