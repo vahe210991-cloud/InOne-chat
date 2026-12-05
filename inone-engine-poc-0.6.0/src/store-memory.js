@@ -124,7 +124,6 @@ export function createMemoryStore({ pinPepper }) {
       if (!rec) return { ok: false, reason: 'no-pin' };
       if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
       const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
-      if (expiredLockCleared) rec.lockedUntil = null;
       const failed = rec.failed + 1;
       if (failed > free && !expiredLockCleared) {
         rec.failed = failed;
