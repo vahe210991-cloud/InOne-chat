@@ -882,30 +882,30 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         if (await storage.searchNickname(body.nickname)) return send(res, 409, { error: 'nickname taken' });
         const pinHash = await hashPin(pinPepper, pin);
         const ticket = typeof body.ticket === 'string' ? body.ticket : '';
-        const spent = ticket === '' ? null : await storage.consumeAuthToken('provider-ticket', authTokenHash('provider-ticket', ticket), now());
-        if (!spent) return send(res, 403, { error: 'registration ticket invalid or expired' });
-        const identity = JSON.parse(spent.payload);
-        const sameEmailError = 'email already registered: sign in with password and link the provider from settings';
-        if (await storage.userIdByEmail(identity.email)) return send(res, 409, { error: sameEmailError });
         const userId = newUserId();
-        const created = await storage.createVerifiedAccount({
+        const proof = newAuthToken();
+        const created = await storage.createProviderAccountWithTicket({
+          ticketHash: authTokenHash('provider-ticket', ticket),
+          nowMs: now(),
           userId,
-          joinDefaultOrg: defaultOrgAutoJoin,
           // У аккаунта провайдера пароля нет: случайный непоказываемый хэш, вход только через провайдера.
           passwordHash: hashPassword(randomBytes(32).toString('hex')),
           pinHash,
           phoneE164: phoneV?.value.e164 ?? null,
-          email: identity.email,
           nickname: body.nickname,
-          nowMs: now(),
-          provider: { provider: identity.provider, sub: identity.sub },
           locale,
+          proofHash: authTokenHash('provider-proof', proof),
+          proofExpiresAt: now() + 2 * 60_000,
+          joinDefaultOrg: defaultOrgAutoJoin,
         });
-        if (created !== 'ok') {
-          const error = created === 'nickname' ? 'nickname taken'
-            : created === 'email' ? sameEmailError
-              : created === 'phone' ? 'phone already used by another account'
-                : created === 'link' ? 'this provider account is already linked' : 'account exists';
+        if (created.outcome === 'invalid-ticket') {
+          return send(res, 403, { error: 'registration ticket invalid or expired' });
+        }
+        if (created.created !== 'ok') {
+          const error = created.created === 'nickname' ? 'nickname taken'
+            : created.created === 'email' ? 'email already registered: sign in with password and link the provider from settings'
+              : created.created === 'phone' ? 'phone already used by another account'
+                : created.created === 'link' ? 'this provider account is already linked' : 'account exists';
           return send(res, 409, { error });
         }
         if (phoneV && smsEnabled) {
@@ -917,8 +917,6 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
             });
           }
         }
-        const proof = newAuthToken();
-        await storage.issueAuthToken({ kind: 'provider-proof', tokenHash: authTokenHash('provider-proof', proof), userId, payload: null, expiresAt: now() + 2 * 60_000 });
         return send(res, 200, { userId, nickname: body.nickname, verificationLevel: 2, proof });
       }
 
