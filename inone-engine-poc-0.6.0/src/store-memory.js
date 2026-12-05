@@ -526,7 +526,7 @@ export function createMemoryStore({ pinPepper }) {
     },
 
     /** Атомарное завершение восстановления в синхронной критической секции. */
-    recoveryCompleteAtomic(userId, { now, codeOk, newPasswordHash, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
+    recoveryCompleteAtomic(userId, { now, codeOk, hashNewPassword, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
       if (!accounts.has(userId)) return { outcome: 'none' };
       const current = recovery.has(userId) ? structuredClone(recovery.get(userId)) : freshRecovery();
       const checked = checkCode(current, { nowMs: now, codeOk: codeOk(current) });
@@ -555,7 +555,7 @@ export function createMemoryStore({ pinPepper }) {
         p.lockedUntil = null;
       }
       const next = completeRecovery(current, { nowMs: now, previousHash: accounts.get(userId) });
-      accounts.set(userId, newPasswordHash);
+      accounts.set(userId, hashNewPassword());
       recovery.set(userId, structuredClone(next));
       recoveryCancels.set(userId, { codeHash: cancelCodeHash, expiresAt: next.windowKeyResetAt });
       return { outcome: 'ok', keyResetAt: next.windowKeyResetAt };
