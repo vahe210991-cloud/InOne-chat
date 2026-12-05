@@ -1799,7 +1799,7 @@ mlsPendingRemovalsFor(userId) {
         }
         if (accounts.has(userId)) return { outcome: 'created', created: 'account' };
         for (const profile of profiles.values()) {
-          if (profile.emailVerified && profile.email === identity.email) return { outcome: 'created', created: 'email' };
+          if (profile.emailVerified && profile.email.toLowerCase() === identity.email.toLowerCase()) return { outcome: 'created', created: 'email' };
           if (profile.nickname.toLowerCase() === nickname.toLowerCase()) return { outcome: 'created', created: 'nickname' };
         }
         if (phoneE164 && [...phones.values()].some((entry) => entry.phone === phoneE164)) {
