@@ -2722,6 +2722,7 @@ mod tests {
             device_id: "test-device".to_string(),
             identity_scope,
             keys: keys.clone(),
+            control_keys: Arc::new(TestControlKeyStore::default()),
             identity_reservation: Mutex::new(Some(reservation)),
             cross_process_lock: Mutex::new(None),
         };
