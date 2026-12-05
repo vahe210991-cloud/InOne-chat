@@ -87,6 +87,7 @@ export function createStore({ pool, pinPepper }) {
         let lockedUntil = row.locked_until === null ? null : Number(row.locked_until);
         if (lockedUntil && now < lockedUntil) return { ok: false, reason: 'locked', retryAt: lockedUntil };
         const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+        if (expiredLockCleared) lockedUntil = null;
         failed += 1;
         if (failed > free && !expiredLockCleared) {
           lockedUntil = now + lockDuration(failed);
@@ -114,6 +115,7 @@ export function createStore({ pool, pinPepper }) {
         let lockedUntil = row.locked_until === null ? null : Number(row.locked_until);
         if (lockedUntil && now < lockedUntil) return { ok: false, reason: 'locked', retryAt: lockedUntil };
         const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+        if (expiredLockCleared) lockedUntil = null;
         failed += 1;
         if (failed > free && !expiredLockCleared) {
           lockedUntil = now + lockDuration(failed);
