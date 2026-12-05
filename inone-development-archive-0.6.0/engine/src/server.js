@@ -876,10 +876,6 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
           ? normalizePhone(body.phone, { blockedCountries: phoneBlockedCountries, allowedCountries: phoneAllowedCountries })
           : null;
         if (phoneV?.error) return send(res, 400, { error: phoneV.error });
-        if (phoneV && (await storage.phoneOwner(phoneV.value.e164))) {
-          return send(res, 409, { error: 'phone already used by another account' });
-        }
-        if (await storage.searchNickname(body.nickname)) return send(res, 409, { error: 'nickname taken' });
         const pinHash = await hashPin(pinPepper, pin);
         const ticket = typeof body.ticket === 'string' ? body.ticket : '';
         const userId = newUserId();
