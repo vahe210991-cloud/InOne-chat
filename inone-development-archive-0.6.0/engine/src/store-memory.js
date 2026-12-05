@@ -2011,6 +2011,11 @@ mlsPendingRemovalsFor(userId) {
     issueAuthToken({ kind, tokenHash, userId, payload, expiresAt }) {
       authTokens.set(`${kind}|${tokenHash}`, { userId, payload, expiresAt });
     },
+    authTokenGet(kind, tokenHash, nowMs) {
+      const token = authTokens.get(`${kind}|${tokenHash}`);
+      if (!token || token.expiresAt < nowMs) return null;
+      return { userId: token.userId, payload: token.payload, expiresAt: token.expiresAt };
+    },
     consumeAuthToken(kind, tokenHash, nowMs) {
       const key = `${kind}|${tokenHash}`;
       const t = authTokens.get(key);
