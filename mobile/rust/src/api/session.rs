@@ -2903,10 +2903,7 @@ mod tests {
             .to_string();
         let _engine = Engine(child);
 
-        let user = format!(
-            "@session-recovery-{}:inone.test",
-            std::process::id()
-        );
+        let user = format!("@session-recovery-{}:inone.test", std::process::id());
         let device = format!("SESSION_RECOVERY_{}", std::process::id());
         let password = "session-recovery-test-password";
         let _ = post_json(
