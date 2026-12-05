@@ -2742,6 +2742,9 @@ async mlsPendingRemovalsFor(userId) {
       nickname, locale = 'hy', proofHash, proofExpiresAt, joinDefaultOrg = false,
     }) {
       if (typeof pinHash !== 'string' || pinHash.length < 1) throw new TypeError('PIN hash is required');
+      if (typeof ticketHash !== 'string' || !ticketHash || typeof proofHash !== 'string' || !proofHash) {
+        throw new TypeError('provider ticket and proof hashes are required');
+      }
       try {
         return await inTransaction(async (c) => {
           const ticket = await c.query(
