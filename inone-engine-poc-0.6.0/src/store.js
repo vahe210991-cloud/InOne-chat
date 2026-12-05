@@ -64,11 +64,15 @@ export function createStore({ pool, pinPepper }) {
     },
 
     async setPin(userId, pinHash) {
-      await pool.query(
-        `INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL)
-         ON CONFLICT (user_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, failed = 0, locked_until = NULL`,
-        [userId, pinHash],
-      );
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return false;
+        const inserted = await c.query(
+          'INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING RETURNING user_id',
+          [userId, pinHash],
+        );
+        return inserted.rowCount === 1;
+      });
     },
 
     /** Установка/смена PIN под общей блокировкой аккаунта. */
