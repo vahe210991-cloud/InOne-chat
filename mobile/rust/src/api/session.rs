@@ -1134,9 +1134,7 @@ impl MlsSession {
             self.with_room_client(&room_id, |_| Ok(()))?;
             // with_room_client enforces immutable room-to-store bindings. Compare the
             // catalog hint explicitly so a changed local ready-store identity fails closed.
-            let current = open_control_store(
-                self.user_id.clone(),
-                self.device_id.clone(),
+            let current = self.open_control_store(
                 Path::new(&self.database_path)
                     .parent()
                     .ok_or_else(|| "MLS database has no parent directory".to_string())?
@@ -1640,8 +1638,7 @@ impl MlsSession {
         let staged = self.with_client_unchecked(|client| {
             // Acquire the client mutex before opening the control store. This
             // serializes purge staging with every guarded client operation.
-            let control =
-                open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+            let control = self.open_control_store(directory)?;
             let server_response = client.pending_organization_purges_json()?;
             control.record_pending_organization_purges_json(server_response)?;
             let pending_json = control.pending_organization_purges_json()?;
@@ -1720,7 +1717,7 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let control = self.open_control_store(directory)?;
         let pending_json = control.pending_organization_purges_json()?;
         let pending: Value = serde_json::from_str(&pending_json)
             .map_err(|error| format!("decode durable organization purge queue: {error}"))?;
