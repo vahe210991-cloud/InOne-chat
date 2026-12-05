@@ -71,6 +71,65 @@ export function createStore({ pool, pinPepper }) {
       );
     },
 
+    /** Установка/смена PIN под общей блокировкой аккаунта. */
+    async setPinAtomic(userId, pinHash, { currentPin, now, free, lockDuration, check }) {
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return { ok: false, reason: 'no-account' };
+        const found = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (found.rowCount === 0) {
+          await c.query('INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING', [userId, pinHash]);
+          const inserted = await c.query('SELECT 1 FROM pins WHERE user_id = $1', [userId]);
+          return inserted.rowCount === 1 ? { ok: true, created: true } : { ok: false, reason: 'conflict' };
+        }
+        const row = found.rows[0];
+        let failed = row.failed;
+        let lockedUntil = row.locked_until === null ? null : Number(row.locked_until);
+        if (lockedUntil && now < lockedUntil) return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+        failed += 1;
+        if (failed > free && !expiredLockCleared) {
+          lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        }
+        if (!check(String(currentPin ?? ''), row.pin_hash)) {
+          if (failed >= free) lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'wrong' };
+        }
+        await c.query('UPDATE pins SET pin_hash = $2, failed = 0, locked_until = NULL WHERE user_id = $1', [userId, pinHash]);
+        return { ok: true, created: false };
+      });
+    },
+
+    /** Проверка и удаление PIN в одной транзакции. */
+    async removePinAtomic(userId, pin, { now, free, lockDuration, check }) {
+      return inTransaction(async (c) => {
+        await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        const found = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (found.rowCount === 0) return { ok: false, reason: 'no-pin' };
+        const row = found.rows[0];
+        let failed = row.failed;
+        let lockedUntil = row.locked_until === null ? null : Number(row.locked_until);
+        if (lockedUntil && now < lockedUntil) return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+        failed += 1;
+        if (failed > free && !expiredLockCleared) {
+          lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        }
+        if (!check(pin, row.pin_hash)) {
+          if (failed >= free) lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'wrong' };
+        }
+        await c.query('DELETE FROM pins WHERE user_id = $1', [userId]);
+        return { ok: true };
+      });
+    },
+
     /**
      * Проверка PIN с блокировкой (правила те же, что в server.js: verifyPin).
      * Строка пользователя блокируется до конца проверки, поэтому попытки идут по одной:
