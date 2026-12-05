@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual, createPublicKey, createVerify } from 'node:crypto';
 import { createMemoryStore } from './store-memory.js';
 import { LOGIN_POLICY } from './login-throttle.js';
-import { windowOpen, requestCode, confirmLink, checkCode, completeRecovery, cancelWindow, issueIdentity, checkIdentity, closeWindowIfDue } from './recovery-rules.js';
+import { windowOpen, requestCode, confirmLink, cancelWindow, issueIdentity, checkIdentity, closeWindowIfDue } from './recovery-rules.js';
 import { createMemorySms } from './sms.js';
 import { isPhone, requestPhoneCode, checkPhoneCode } from './phone-rules.js';
 import { normalizePhone } from './phone-international.js';
@@ -2667,7 +2667,7 @@ if (req.method === 'POST' && p === '/login') {
         }
         if (check === 'pin-required') return send(res, 403, { error: 'PIN required' });
         if (check === 'pin-wrong') return send(res, 403, { error: 'wrong PIN' });
-        if (check === 'pin-locked') return send(res, 429, { error: 'PIN temporarily locked', retryAt: result.retryAt });
+        if (check === 'pin-locked') return pinError(res, { reason: 'locked', retryAt: result.retryAt });
         const keyResetAt = result.keyResetAt;
         await mail(userId, 'Восстановление выполнено',
           `Пароль изменён. Вход с новых устройств откроется через 48 часов. Отменить можно с устройства, существовавшего до запроса, или кодом отмены: ${cancelCode}.`);
