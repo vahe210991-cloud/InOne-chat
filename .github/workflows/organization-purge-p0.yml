@@ -152,8 +152,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
-      - name: Install canonical Engine B test dependencies
-        run: npm ci
+      - name: Install canonical Engine B test dependencies and verify runtime imports
+        run: |
+          npm ci
+          npm ls qrcode
+          node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
         working-directory: inone-development-archive-0.6.0/engine
       - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
         run: cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
