@@ -104,7 +104,6 @@ export function createMemoryStore({ pinPepper }) {
       }
       if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
       const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
-      if (expiredLockCleared) rec.lockedUntil = null;
       const failed = rec.failed + 1;
       if (failed > free && !expiredLockCleared) {
         rec.failed = failed;
@@ -113,7 +112,7 @@ export function createMemoryStore({ pinPepper }) {
       }
       if (!check(String(currentPin ?? ''), rec.hash)) {
         rec.failed = failed;
-        if (failed >= free) rec.lockedUntil = now + lockDuration(failed);
+        rec.lockedUntil = failed >= free ? now + lockDuration(failed) : null;
         return { ok: false, reason: 'wrong' };
       }
       pins.set(userId, { hash: hashNewPin(), failed: 0, lockedUntil: null });
@@ -134,7 +133,7 @@ export function createMemoryStore({ pinPepper }) {
       }
       if (!check(pin, rec.hash)) {
         rec.failed = failed;
-        if (failed >= free) rec.lockedUntil = now + lockDuration(failed);
+        rec.lockedUntil = failed >= free ? now + lockDuration(failed) : null;
         return { ok: false, reason: 'wrong' };
       }
       pins.delete(userId);
@@ -544,7 +543,6 @@ export function createMemoryStore({ pinPepper }) {
         if (typeof pin !== 'string' || pin === '') return { outcome: 'pin-required' };
         if (p.lockedUntil && now < p.lockedUntil) return { outcome: 'pin-locked', retryAt: p.lockedUntil };
         const expiredLockCleared = !!p.lockedUntil && now >= p.lockedUntil;
-        if (expiredLockCleared) p.lockedUntil = null;
         const failed = p.failed + 1;
         if (failed > free && !expiredLockCleared) {
           p.failed = failed;
@@ -553,7 +551,7 @@ export function createMemoryStore({ pinPepper }) {
         }
         if (!pinCheck(pin, p.hash)) {
           p.failed = failed;
-          if (failed >= free) p.lockedUntil = now + lockDuration(failed);
+          p.lockedUntil = failed >= free ? now + lockDuration(failed) : null;
           return { outcome: 'pin-wrong' };
         }
       }
