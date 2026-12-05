@@ -2094,6 +2094,30 @@ pub fn open_session(
     refresh_token: String,
     database_directory: String,
 ) -> Result<MlsSession, String> {
+    let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+    open_session_with_key_store(
+        base_url,
+        user_id,
+        device_id,
+        access_token,
+        refresh_token,
+        database_directory,
+        keys,
+    )
+}
+
+/// Internal construction seam: production supplies the platform Keychain/Keystore,
+/// while integration tests can reopen the same SQLCipher state with a persistent
+/// test KeyStore without initializing mobile-only native storage.
+fn open_session_with_key_store(
+    base_url: String,
+    user_id: String,
+    device_id: String,
+    access_token: String,
+    refresh_token: String,
+    database_directory: String,
+    keys: Arc<dyn KeyStore>,
+) -> Result<MlsSession, String> {
     ffi_guard(|| {
         let access_token = Zeroizing::new(access_token);
         let refresh_token = Zeroizing::new(refresh_token);
@@ -2103,7 +2127,6 @@ pub fn open_session(
             CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
         let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
-        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
         let has_existing_key = keys.has_database_key(&identity)?;
         let database_existed = database_artifacts_exist(&database_path);
         if database_existed && !has_existing_key {
@@ -2160,6 +2183,20 @@ pub fn resume_session(
     device_id: String,
     database_directory: String,
 ) -> Result<MlsSession, String> {
+    let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+    resume_session_with_key_store(base_url, user_id, device_id, database_directory, keys)
+}
+
+/// Reopens a session with an injected protected-key implementation. Keeping
+/// this path identical to production makes restart tests exercise the same
+/// SQLCipher and MLS restoration code rather than a parallel test-only flow.
+fn resume_session_with_key_store(
+    base_url: String,
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+    keys: Arc<dyn KeyStore>,
+) -> Result<MlsSession, String> {
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
         let database_directory = normalized_database_directory(&database_directory, false)?;
@@ -2167,7 +2204,6 @@ pub fn resume_session(
             CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
         let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
-        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
         let client = resume_with_session_coordinated(
             &base_url,
             &user_id,
