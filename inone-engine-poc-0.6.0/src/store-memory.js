@@ -88,7 +88,9 @@ export function createMemoryStore({ pinPepper }) {
     hasPin: (userId) => pins.has(userId),
     pinHash: (userId) => pins.get(userId)?.hash ?? null,
     setPin(userId, pinHash) {
+      if (pins.has(userId)) return false;
       pins.set(userId, { hash: pinHash, failed: 0, lockedUntil: null });
+      return true;
     },
     removePin(userId) {
       pins.delete(userId);
