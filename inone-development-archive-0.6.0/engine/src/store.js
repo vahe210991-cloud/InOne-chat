@@ -3121,6 +3121,19 @@ async mlsPendingRemovalsFor(userId) {
       );
     },
 
+    /** Read-only preflight. The caller must still consume the token in its final transaction. */
+    async authTokenGet(kind, tokenHash, nowMs) {
+      const { rows } = await pool.query(
+        'SELECT user_id, payload, expires_at FROM auth_tokens WHERE kind = $1 AND token_hash = $2 AND expires_at >= $3',
+        [kind, tokenHash, nowMs],
+      );
+      return rows[0] ? {
+        userId: rows[0].user_id,
+        payload: rows[0].payload,
+        expiresAt: Number(rows[0].expires_at),
+      } : null;
+    },
+
     /** Погашает токен: удаляет его и возвращает { userId, payload }, либо null, если токена нет или он истёк. */
     async consumeAuthToken(kind, tokenHash, nowMs) {
       const { rows } = await pool.query(
