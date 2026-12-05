@@ -739,7 +739,7 @@ export function createStore({ pool, pinPepper }) {
      * Полное завершение восстановления: код, PIN, пароль, состояние окна и код отмены
      * фиксируются одной транзакцией. Account lock задаёт единый порядок с операциями PIN.
      */
-    async recoveryCompleteAtomic(userId, { now, codeOk, newPasswordHash, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
+    async recoveryCompleteAtomic(userId, { now, codeOk, hashNewPassword, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
       return inTransaction(async (c) => {
         const account = await c.query('SELECT password_hash FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
         if (account.rowCount === 0) return { outcome: 'none' };
@@ -785,6 +785,7 @@ export function createStore({ pool, pinPepper }) {
           await c.query('UPDATE pins SET failed=0, locked_until=NULL WHERE user_id=$1', [userId]);
         }
         const next = completeRecovery(current, { nowMs: now, previousHash: account.rows[0].password_hash });
+        const newPasswordHash = hashNewPassword();
         await c.query('UPDATE accounts SET password_hash=$2 WHERE user_id=$1', [userId,newPasswordHash]);
         await c.query(
           `UPDATE recovery SET req_status=$2, req_started_at=$3, req_expires_at=$4, req_code_hash=$5,
