@@ -1778,6 +1778,60 @@ mlsPendingRemovalsFor(userId) {
       });
     },
 
+    async createProviderAccountWithTicket({
+      ticketHash, nowMs, userId, passwordHash, pinHash, phoneE164 = null,
+      nickname, locale = 'hy', proofHash, proofExpiresAt, joinDefaultOrg = false,
+    }) {
+      return withRegistrationLock(async () => {
+        if (typeof pinHash !== 'string' || pinHash.length < 1) throw new TypeError('PIN hash is required');
+        const ticketKey = `provider-ticket|${ticketHash}`;
+        const ticket = authTokens.get(ticketKey);
+        if (!ticket || ticket.expiresAt < nowMs) {
+          authTokens.delete(ticketKey);
+          return { outcome: 'invalid-ticket' };
+        }
+        let identity;
+        try { identity = JSON.parse(ticket.payload); } catch { return { outcome: 'invalid-ticket' }; }
+        if (!identity || !['google', 'apple'].includes(identity.provider)
+            || typeof identity.sub !== 'string' || !identity.sub
+            || typeof identity.email !== 'string' || !identity.email) {
+          return { outcome: 'invalid-ticket' };
+        }
+        if (accounts.has(userId)) return { outcome: 'created', created: 'account' };
+        for (const profile of profiles.values()) {
+          if (profile.emailVerified && profile.email === identity.email) return { outcome: 'created', created: 'email' };
+          if (profile.nickname.toLowerCase() === nickname.toLowerCase()) return { outcome: 'created', created: 'nickname' };
+        }
+        if (phoneE164 && [...phones.values()].some((entry) => entry.phone === phoneE164)) {
+          return { outcome: 'created', created: 'phone' };
+        }
+        if (providerLinks.has(`${identity.provider}|${identity.sub}`)) {
+          return { outcome: 'created', created: 'link' };
+        }
+
+        authTokens.delete(ticketKey);
+        accounts.set(userId, passwordHash);
+        if (joinDefaultOrg) addOrgMembership(DEFAULT_ORG_ID, userId, 'member', nowMs);
+        profiles.set(userId, {
+          email: identity.email, emailVerified: true, nickname, createdAt: nowMs, locale,
+        });
+        pins.set(userId, {
+          hash: pinHash, failed: 0, lockedUntil: null,
+          lastVerifiedAt: nowMs, reminderNextAt: nowMs + 7 * 24 * 60 * 60_000,
+        });
+        if (phoneE164) phones.set(userId, {
+          phone: phoneE164, verified: false, codeHash: null, codeAttempts: 0, codeExpiresAt: 0, sends: [],
+        });
+        providerLinks.set(`${identity.provider}|${identity.sub}`, {
+          userId, email: identity.email, linkedAt: nowMs,
+        });
+        authTokens.set(`provider-proof|${proofHash}`, {
+          userId, payload: null, expiresAt: proofExpiresAt,
+        });
+        return { outcome: 'ok', created: 'ok', identity };
+      });
+    },
+
     async createVerifiedAccount({ userId, passwordHash, pinHash, phoneE164 = null, email, nickname, nowMs, provider = null, joinDefaultOrg = false, locale = 'hy' }) {
       return withRegistrationLock(async () => {
         if (typeof pinHash !== 'string' || pinHash.length < 1) throw new TypeError('PIN hash is required');
