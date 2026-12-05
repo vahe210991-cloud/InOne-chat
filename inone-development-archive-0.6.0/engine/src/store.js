@@ -2732,6 +2732,97 @@ async mlsPendingRemovalsFor(userId) {
       }
     },
 
+    /**
+     * Atomically consumes a provider registration ticket, creates the account and issues
+     * the short-lived proof returned to the newly registered client. Any failed insert
+     * rolls the entire operation back, leaving the ticket retryable.
+     */
+    async createProviderAccountWithTicket({
+      ticketHash, nowMs, userId, passwordHash, pinHash, phoneE164 = null,
+      nickname, locale = 'hy', proofHash, proofExpiresAt, joinDefaultOrg = false,
+    }) {
+      if (typeof pinHash !== 'string' || pinHash.length < 1) throw new TypeError('PIN hash is required');
+      try {
+        return await inTransaction(async (c) => {
+          const ticket = await c.query(
+            "SELECT payload FROM auth_tokens WHERE kind = 'provider-ticket' AND token_hash = $1 AND expires_at >= $2 FOR UPDATE",
+            [ticketHash, nowMs],
+          );
+          if (!ticket.rows[0]) return { outcome: 'invalid-ticket' };
+          let identity;
+          try { identity = JSON.parse(ticket.rows[0].payload); } catch { return { outcome: 'invalid-ticket' }; }
+          if (!identity || !['google', 'apple'].includes(identity.provider)
+              || typeof identity.sub !== 'string' || !identity.sub
+              || typeof identity.email !== 'string' || !identity.email) {
+            return { outcome: 'invalid-ticket' };
+          }
+          const existingEmail = await c.query(
+            'SELECT 1 FROM profiles WHERE email = $1 AND email_verified = TRUE LIMIT 1',
+            [identity.email],
+          );
+          if (existingEmail.rows.length) return { outcome: 'created', created: 'email' };
+          const existingNickname = await c.query(
+            'SELECT 1 FROM profiles WHERE lower(nickname) = lower($1) LIMIT 1',
+            [nickname],
+          );
+          if (existingNickname.rows.length) return { outcome: 'created', created: 'nickname' };
+          if (phoneE164) {
+            await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [phoneE164]);
+            const existingPhone = await c.query('SELECT 1 FROM phones WHERE phone = $1 LIMIT 1', [phoneE164]);
+            if (existingPhone.rows.length) return { outcome: 'created', created: 'phone' };
+          }
+          const existingProvider = await c.query(
+            'SELECT 1 FROM provider_links WHERE provider = $1 AND sub = $2 LIMIT 1',
+            [identity.provider, identity.sub],
+          );
+          if (existingProvider.rows.length) return { outcome: 'created', created: 'link' };
+
+          await c.query(
+            "DELETE FROM auth_tokens WHERE kind = 'provider-ticket' AND token_hash = $1",
+            [ticketHash],
+          );
+          await c.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)', [userId, passwordHash]);
+          if (joinDefaultOrg) {
+            await c.query(
+              "INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES ('org-default', $1, 'member', $2) ON CONFLICT DO NOTHING",
+              [userId, nowMs],
+            );
+          }
+          await c.query(
+            'INSERT INTO profiles (user_id, email, email_verified, nickname, created_at, locale) VALUES ($1, $2, TRUE, $3, $4, $5)',
+            [userId, identity.email, nickname, nowMs, locale],
+          );
+          await c.query(
+            'INSERT INTO pins (user_id, pin_hash, failed, locked_until, last_verified_at, reminder_next_at) VALUES ($1, $2, 0, NULL, $3, $4)',
+            [userId, pinHash, nowMs, nowMs + 7 * 24 * 60 * 60_000],
+          );
+          if (phoneE164) {
+            await c.query(
+              'INSERT INTO phones (user_id, phone, verified, code_hash, code_attempts, code_expires_at) VALUES ($1, $2, FALSE, NULL, 0, 0)',
+              [userId, phoneE164],
+            );
+          }
+          await c.query(
+            'INSERT INTO provider_links (provider, sub, user_id, email, linked_at) VALUES ($1, $2, $3, $4, $5)',
+            [identity.provider, identity.sub, userId, identity.email, nowMs],
+          );
+          await c.query(
+            'INSERT INTO auth_tokens (kind, token_hash, user_id, payload, expires_at) VALUES ($1, $2, $3, NULL, $4)',
+            ['provider-proof', proofHash, userId, proofExpiresAt],
+          );
+          return { outcome: 'ok', created: 'ok', identity };
+        });
+      } catch (error) {
+        if (error.code !== '23505') throw error;
+        if (error.constraint === 'profiles_email_verified') return { outcome: 'created', created: 'email' };
+        if (error.constraint === 'profiles_nickname') return { outcome: 'created', created: 'nickname' };
+        if (error.constraint === 'provider_links_pkey' || error.constraint === 'provider_links_user_provider') {
+          return { outcome: 'created', created: 'link' };
+        }
+        return { outcome: 'created', created: 'account' };
+      }
+    },
+
     async createVerifiedAccount({ userId, passwordHash, pinHash, phoneE164 = null, email, nickname, nowMs, provider = null, joinDefaultOrg = false, locale = 'hy' }) {
       if (typeof pinHash !== 'string' || pinHash.length < 1) throw new TypeError('PIN hash is required');
       try {
