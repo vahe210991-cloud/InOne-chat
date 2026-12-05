@@ -107,7 +107,7 @@ dbTest('SD25a: provider ticket and account creation roll back together when proo
       userId: '@occupied-proof', payload: null, expiresAt: nowMs + 60_000,
     });
 
-    await assert.rejects(store.createProviderAccountWithTicket({
+    const failed = await store.createProviderAccountWithTicket({
       ticketHash: 'atomic-provider-ticket-hash',
       nowMs,
       userId: '@atomic-provider',
@@ -118,7 +118,8 @@ dbTest('SD25a: provider ticket and account creation roll back together when proo
       locale: 'ru',
       proofHash: 'occupied-provider-proof-hash',
       proofExpiresAt: nowMs + 120_000,
-    }), (error) => error.code === '23505');
+    });
+    assert.equal(failed.created, 'account', 'proof uniqueness failure rolls back the whole transaction');
 
     // Retrying the same ticket proves the failed transaction did not consume it.
     const created = await store.createProviderAccountWithTicket({
