@@ -263,7 +263,12 @@ mod tests {
             rusqlite::params!["$legacy-migration-event", room_id_text],
         ).expect("seed legacy room inbox");
         source.execute("INSERT INTO client_undecryptable (event_id, room_id, reason) VALUES (?1, ?2, 'legacy-decrypt-error')", rusqlite::params!["$legacy-unreadable-event", room_id_text]).expect("seed undecryptable event");
-        source.execute("INSERT INTO client_desync (room_id, reason) VALUES (?1, 'legacy-desync')", [room_id_text]).expect("seed desync marker");
+        source
+            .execute(
+                "INSERT INTO client_desync (room_id, reason) VALUES (?1, 'legacy-desync')",
+                [room_id_text],
+            )
+            .expect("seed desync marker");
         source.execute("INSERT INTO client_waiting_for_commit (room_id, expected_epoch, event_ids, updated_at) VALUES (?1, 10, '[\"event-a\"]', 44)", [room_id_text]).expect("seed waiting commit");
         source.execute("INSERT INTO client_commit_quarantine (room_id, epoch, commit_hash, reason, created_at) VALUES (?1, 9, 'commit-hash', 'legacy-quarantine', 45)", [room_id_text]).expect("seed quarantined commit");
         source.execute("INSERT INTO client_welcome_receipts (welcome_id, room_id, welcome, outcome, reason, created_at, acked_at) VALUES (7, ?1, X'0304', 'quarantined', 'legacy-welcome', 46, NULL)", [room_id_text]).expect("seed Welcome receipt");
@@ -273,8 +278,17 @@ mod tests {
         source.execute("INSERT INTO client_key_package_claims (room_id, user_id, claim_id) VALUES (?1, 'user-a', 'claim-a')", [room_id_text]).expect("seed KeyPackage claim");
         source.execute("INSERT INTO client_membership_commits (operation_id, room_id, base_epoch, fingerprint, payload, claim_ids, created_at) VALUES ('membership-op', ?1, 9, 'fingerprint', X'1112', '[\"claim-a\"]', 49)", [room_id_text]).expect("seed membership journal");
         source.execute("INSERT INTO client_invite_intents (operation_id, room_id, target_user_id, state, created_at, is_join_request) VALUES ('invite-op', ?1, 'user-b', 'pending', 50, 1)", [room_id_text]).expect("seed invite intent");
-        for event_id in ["$legacy-migration-event", "$legacy-unreadable-event", "$legacy-attachment-event"] {
-            source.execute("INSERT INTO client_processed (event_id) VALUES (?1)", [event_id]).expect("seed room processed marker");
+        for event_id in [
+            "$legacy-migration-event",
+            "$legacy-unreadable-event",
+            "$legacy-attachment-event",
+        ] {
+            source
+                .execute(
+                    "INSERT INTO client_processed (event_id) VALUES (?1)",
+                    [event_id],
+                )
+                .expect("seed room processed marker");
         }
         source
             .execute(
@@ -304,34 +318,160 @@ mod tests {
             .expect("begin combined application-state migration");
         let room_tables: &[(&str, &[&str], Option<&str>)] = &[
             ("client_rooms", &["room_id", "join_epoch"], None),
-            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
-            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
+            (
+                "client_inbox",
+                &[
+                    "event_id",
+                    "room_id",
+                    "kind",
+                    "body",
+                    "payload",
+                    "acknowledged",
+                    "created_at",
+                    "acknowledged_at",
+                    "direction",
+                    "client_message_id",
+                ],
+                Some("seq"),
+            ),
+            (
+                "client_undecryptable",
+                &["event_id", "room_id", "reason"],
+                None,
+            ),
             ("client_desync", &["room_id", "reason"], None),
-            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
-            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
-            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
-            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
-            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
-            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
-            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
-            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
-            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
+            (
+                "client_waiting_for_commit",
+                &["room_id", "expected_epoch", "event_ids", "updated_at"],
+                None,
+            ),
+            (
+                "client_commit_quarantine",
+                &["room_id", "epoch", "commit_hash", "reason", "created_at"],
+                None,
+            ),
+            (
+                "client_welcome_receipts",
+                &[
+                    "welcome_id",
+                    "room_id",
+                    "welcome",
+                    "outcome",
+                    "reason",
+                    "created_at",
+                    "acked_at",
+                ],
+                None,
+            ),
+            (
+                "client_outbox",
+                &[
+                    "local_id",
+                    "room_id",
+                    "body",
+                    "payload",
+                    "seq",
+                    "mls_message",
+                    "mls_epoch",
+                ],
+                Some("seq"),
+            ),
+            (
+                "client_attachments",
+                &[
+                    "file_id",
+                    "room_id",
+                    "event_id",
+                    "manifest",
+                    "direction",
+                    "client_message_id",
+                    "created_at",
+                ],
+                None,
+            ),
+            (
+                "client_attachment_outbox",
+                &[
+                    "client_message_id",
+                    "room_id",
+                    "file_id",
+                    "manifest",
+                    "ciphertext_sha256",
+                    "ciphertext_size",
+                    "ciphertext",
+                    "created_at",
+                    "uploaded",
+                    "mls_message",
+                    "mls_epoch",
+                ],
+                None,
+            ),
+            (
+                "client_key_package_claims",
+                &["room_id", "user_id", "claim_id"],
+                None,
+            ),
+            (
+                "client_membership_commits",
+                &[
+                    "operation_id",
+                    "room_id",
+                    "base_epoch",
+                    "fingerprint",
+                    "payload",
+                    "claim_ids",
+                    "created_at",
+                ],
+                None,
+            ),
+            (
+                "client_invite_intents",
+                &[
+                    "operation_id",
+                    "room_id",
+                    "target_user_id",
+                    "state",
+                    "created_at",
+                    "is_join_request",
+                ],
+                None,
+            ),
         ];
         for (table, columns, order_by) in room_tables {
-            super::super::copy_room_table(&source, &transaction, table, columns, *order_by, room_id_text)
-                .unwrap_or_else(|error| panic!("migrate {table}: {error}"));
+            super::super::copy_room_table(
+                &source,
+                &transaction,
+                table,
+                columns,
+                *order_by,
+                room_id_text,
+            )
+            .unwrap_or_else(|error| panic!("migrate {table}: {error}"));
         }
-        for event_id in ["$legacy-migration-event", "$legacy-unreadable-event", "$legacy-attachment-event"] {
-            let processed: bool = source.query_row(
-                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-                [event_id], |row| row.get(0),
-            ).expect("inspect room processed marker");
+        for event_id in [
+            "$legacy-migration-event",
+            "$legacy-unreadable-event",
+            "$legacy-attachment-event",
+        ] {
+            let processed: bool = source
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                    [event_id],
+                    |row| row.get(0),
+                )
+                .expect("inspect room processed marker");
             if processed {
-                transaction.execute("INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)", [event_id])
+                transaction
+                    .execute(
+                        "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+                        [event_id],
+                    )
                     .expect("migrate room processed marker");
             }
         }
-        transaction.commit().expect("commit combined application-state migration");
+        transaction
+            .commit()
+            .expect("commit combined application-state migration");
 
         let migrated_group: Option<MlsGroup> = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
@@ -351,26 +491,45 @@ mod tests {
             .expect("verify combined destination inbox");
         assert_eq!(migrated_body, "legacy-room-message");
         for (table, expected) in [
-            ("client_rooms", 1_i64), ("client_inbox", 1), ("client_undecryptable", 1),
-            ("client_desync", 1), ("client_waiting_for_commit", 1), ("client_commit_quarantine", 1),
-            ("client_welcome_receipts", 1), ("client_outbox", 1), ("client_attachments", 1),
-            ("client_attachment_outbox", 1), ("client_key_package_claims", 1),
-            ("client_membership_commits", 1), ("client_invite_intents", 1),
+            ("client_rooms", 1_i64),
+            ("client_inbox", 1),
+            ("client_undecryptable", 1),
+            ("client_desync", 1),
+            ("client_waiting_for_commit", 1),
+            ("client_commit_quarantine", 1),
+            ("client_welcome_receipts", 1),
+            ("client_outbox", 1),
+            ("client_attachments", 1),
+            ("client_attachment_outbox", 1),
+            ("client_key_package_claims", 1),
+            ("client_membership_commits", 1),
+            ("client_invite_intents", 1),
         ] {
-            let count: i64 = destination.query_row(
-                &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
-                [room_id_text], |row| row.get(0),
-            ).unwrap_or_else(|error| panic!("verify migrated {table}: {error}"));
+            let count: i64 = destination
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
+                    [room_id_text],
+                    |row| row.get(0),
+                )
+                .unwrap_or_else(|error| panic!("verify migrated {table}: {error}"));
             assert_eq!(count, expected, "room-owned rows must migrate in {table}");
         }
-        let processed_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_processed", [], |row| row.get(0),
-        ).expect("verify migrated processed markers");
-        assert_eq!(processed_count, 3, "only events proven to belong to this room migrate");
-        let migrated_payload: Vec<u8> = destination.query_row(
-            "SELECT payload FROM client_inbox WHERE event_id = ?1",
-            ["$legacy-migration-event"], |row| row.get(0),
-        ).expect("verify inbox payload");
+        let processed_count: i64 = destination
+            .query_row("SELECT COUNT(*) FROM client_processed", [], |row| {
+                row.get(0)
+            })
+            .expect("verify migrated processed markers");
+        assert_eq!(
+            processed_count, 3,
+            "only events proven to belong to this room migrate"
+        );
+        let migrated_payload: Vec<u8> = destination
+            .query_row(
+                "SELECT payload FROM client_inbox WHERE event_id = ?1",
+                ["$legacy-migration-event"],
+                |row| row.get(0),
+            )
+            .expect("verify inbox payload");
         assert_eq!(migrated_payload, vec![1, 2]);
         let migrated_attachment: Vec<u8> = destination.query_row(
             "SELECT ciphertext FROM client_attachment_outbox WHERE client_message_id = 'attachment-out-1'",
