@@ -355,7 +355,7 @@ mod tests {
             ("client_desync", 1), ("client_waiting_for_commit", 1), ("client_commit_quarantine", 1),
             ("client_welcome_receipts", 1), ("client_outbox", 1), ("client_attachments", 1),
             ("client_attachment_outbox", 1), ("client_key_package_claims", 1),
-            ("client_membership_commits", 1), ("client_invite_intents", 1), ("client_processed", 3),
+            ("client_membership_commits", 1), ("client_invite_intents", 1),
         ] {
             let count: i64 = destination.query_row(
                 &format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1"),
@@ -363,6 +363,10 @@ mod tests {
             ).unwrap_or_else(|error| panic!("verify migrated {table}: {error}"));
             assert_eq!(count, expected, "room-owned rows must migrate in {table}");
         }
+        let processed_count: i64 = destination.query_row(
+            "SELECT COUNT(*) FROM client_processed", [], |row| row.get(0),
+        ).expect("verify migrated processed markers");
+        assert_eq!(processed_count, 3, "only events proven to belong to this room migrate");
         let migrated_payload: Vec<u8> = destination.query_row(
             "SELECT payload FROM client_inbox WHERE event_id = ?1",
             ["$legacy-migration-event"], |row| row.get(0),
