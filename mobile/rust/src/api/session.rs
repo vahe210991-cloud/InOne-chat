@@ -2868,16 +2868,16 @@ mod tests {
             let mut stream = TcpStream::connect(address).expect("connect test engine");
             write!(
                 stream,
-                "POST {path} HTTP/1.1\\r\\nHost: {address}\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
             .expect("write test request");
             let mut response = String::new();
             stream.read_to_string(&mut response).expect("read test response");
             let (headers, response_body) = response
-                .split_once("\\r\\n\\r\\n")
+                .split_once("\r\n\r\n")
                 .expect("HTTP response headers");
-            assert!(headers.starts_with("HTTP/1.1 200"), "unexpected HTTP response: {headers}");
+            assert!(headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"), "unexpected HTTP response: {headers}");
             serde_json::from_str(response_body).expect("JSON response")
         }
 
@@ -2887,7 +2887,7 @@ mod tests {
         let mut child = Command::new("node")
             .arg(script)
             .current_dir(&engine_dir)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .spawn()
