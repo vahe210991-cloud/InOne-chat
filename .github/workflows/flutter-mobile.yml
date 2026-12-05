@@ -66,6 +66,22 @@ jobs:
           components: rustfmt
           targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android"
 
+      - name: Install pinned cargo-expand for Rust 1.94
+        run: cargo install --locked --version 1.0.127 cargo-expand
+
+      - name: Install Node.js and canonical Engine B dependencies for real-server Rust tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Install canonical Engine B test dependencies
+        run: |
+          npm ci
+          npm ls qrcode
+          node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
+        working-directory: inone-development-archive-0.6.0/engine
+
       - name: Install Flutter Rust Bridge code generator
         run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
 
