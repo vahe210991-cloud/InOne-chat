@@ -2863,7 +2863,9 @@ mod tests {
         }
 
         fn post_json(base: &str, path: &str, payload: serde_json::Value) -> serde_json::Value {
-            let address = base.strip_prefix("http://").expect("local HTTP test server");
+            let address = base
+                .strip_prefix("http://")
+                .expect("local HTTP test server");
             let body = payload.to_string();
             let mut stream = TcpStream::connect(address).expect("connect test engine");
             write!(
@@ -2873,11 +2875,16 @@ mod tests {
             )
             .expect("write test request");
             let mut response = String::new();
-            stream.read_to_string(&mut response).expect("read test response");
+            stream
+                .read_to_string(&mut response)
+                .expect("read test response");
             let (headers, response_body) = response
                 .split_once("\r\n\r\n")
                 .expect("HTTP response headers");
-            assert!(headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"), "unexpected HTTP response: {headers}");
+            assert!(
+                headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
+                "unexpected HTTP response: {headers}"
+            );
             serde_json::from_str(response_body).expect("JSON response")
         }
 
@@ -2945,21 +2952,20 @@ mod tests {
         )
         .expect("open session with injected test key store");
         assert_eq!(
-            first.with_client(|client| client.available_key_packages()).unwrap(),
+            first
+                .with_client(|client| client.available_key_packages())
+                .unwrap(),
             0
         );
         first.close().expect("close first process session");
 
-        let resumed = resume_session_with_key_store(
-            base,
-            user,
-            device,
-            directory,
-            Arc::clone(&keys),
-        )
-        .expect("resume SQLCipher session after process restart");
+        let resumed =
+            resume_session_with_key_store(base, user, device, directory, Arc::clone(&keys))
+                .expect("resume SQLCipher session after process restart");
         assert_eq!(
-            resumed.with_client(|client| client.available_key_packages()).unwrap(),
+            resumed
+                .with_client(|client| client.available_key_packages())
+                .unwrap(),
             0,
             "resumed session must authenticate against the real engine"
         );
