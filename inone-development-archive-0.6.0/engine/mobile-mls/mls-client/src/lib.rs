@@ -2225,37 +2225,88 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
         "client_rooms" => &["room_id", "join_epoch"],
         "client_processed" => &["event_id"],
         "client_inbox" => &[
-            "seq", "event_id", "room_id", "kind", "body", "payload", "acknowledged",
-            "created_at", "acknowledged_at", "direction", "client_message_id",
+            "seq",
+            "event_id",
+            "room_id",
+            "kind",
+            "body",
+            "payload",
+            "acknowledged",
+            "created_at",
+            "acknowledged_at",
+            "direction",
+            "client_message_id",
         ],
         "client_undecryptable" => &["event_id", "room_id", "reason"],
         "client_desync" => &["room_id", "reason"],
         "client_waiting_for_commit" => &["room_id", "expected_epoch", "event_ids", "updated_at"],
         "client_commit_quarantine" => &["room_id", "epoch", "commit_hash", "reason", "created_at"],
         "client_welcome_receipts" => &[
-            "welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at",
+            "welcome_id",
+            "room_id",
+            "welcome",
+            "outcome",
+            "reason",
+            "created_at",
+            "acked_at",
         ],
         "client_outbox" => &[
-            "local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch",
+            "local_id",
+            "room_id",
+            "body",
+            "payload",
+            "seq",
+            "mls_message",
+            "mls_epoch",
         ],
         "client_attachments" => &[
-            "file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at",
+            "file_id",
+            "room_id",
+            "event_id",
+            "manifest",
+            "direction",
+            "client_message_id",
+            "created_at",
         ],
         "client_attachment_outbox" => &[
-            "client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256",
-            "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch",
+            "client_message_id",
+            "room_id",
+            "file_id",
+            "manifest",
+            "ciphertext_sha256",
+            "ciphertext_size",
+            "ciphertext",
+            "created_at",
+            "uploaded",
+            "mls_message",
+            "mls_epoch",
         ],
         "client_remote_config" => &["id", "etag", "body", "fetched_at"],
         "client_key_package_claims" => &["room_id", "user_id", "claim_id"],
         "client_membership_commits" => &[
-            "operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at",
+            "operation_id",
+            "room_id",
+            "base_epoch",
+            "fingerprint",
+            "payload",
+            "claim_ids",
+            "created_at",
         ],
         "client_invite_intents" => &[
-            "operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request",
+            "operation_id",
+            "room_id",
+            "target_user_id",
+            "state",
+            "created_at",
+            "is_join_request",
         ],
         "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
         "openmls_epoch_keys_pairs" => &[
-            "provider_version", "group_id", "epoch_id", "leaf_index", "key_pairs",
+            "provider_version",
+            "group_id",
+            "epoch_id",
+            "leaf_index",
+            "key_pairs",
         ],
         "openmls_group_data" => &["provider_version", "group_id", "data_type", "group_data"],
         "openmls_key_packages" => &["provider_version", "key_package_ref", "key_package"],
@@ -3130,7 +3181,9 @@ impl Client {
                              UNION
                              SELECT room_id FROM client_attachments WHERE event_id = ?1",
                         )
-                        .map_err(|error| format!("prepare processed-event owner lookup: {error}"))?;
+                        .map_err(|error| {
+                            format!("prepare processed-event owner lookup: {error}")
+                        })?;
                     let owners = owner_statement
                         .query_map([&event_id], |row| row.get::<_, String>(0))
                         .map_err(|error| format!("query processed-event owner lookup: {error}"))?
@@ -3140,7 +3193,9 @@ impl Client {
                     let owner = (owners.len() == 1)
                         .then(|| owners.iter().next().cloned())
                         .flatten();
-                    let proven = owner.as_ref().is_some_and(|room_id| rooms.contains(room_id));
+                    let proven = owner
+                        .as_ref()
+                        .is_some_and(|room_id| rooms.contains(room_id));
                     ownership.push(json!({
                         "table": name.clone(),
                         "scope": if proven { "room" } else { "unclassified_processed_event" },
@@ -8929,13 +8984,23 @@ mod migration_ownership_schema_tests {
 
     #[test]
     fn migration_ownership_separates_device_global_identity_from_unassigned_keys() {
-        assert!(legacy_migration_account_global_table("openmls_signature_keys"));
+        assert!(legacy_migration_account_global_table(
+            "openmls_signature_keys"
+        ));
         assert!(legacy_migration_account_global_table("client_meta"));
-        assert!(!legacy_migration_account_global_table("openmls_key_packages"));
+        assert!(!legacy_migration_account_global_table(
+            "openmls_key_packages"
+        ));
 
-        assert!(legacy_migration_unassigned_key_table("openmls_key_packages"));
+        assert!(legacy_migration_unassigned_key_table(
+            "openmls_key_packages"
+        ));
         assert!(legacy_migration_unassigned_key_table("openmls_psks"));
-        assert!(legacy_migration_unassigned_key_table("openmls_encryption_keys"));
-        assert!(!legacy_migration_unassigned_key_table("openmls_signature_keys"));
+        assert!(legacy_migration_unassigned_key_table(
+            "openmls_encryption_keys"
+        ));
+        assert!(!legacy_migration_unassigned_key_table(
+            "openmls_signature_keys"
+        ));
     }
 }
