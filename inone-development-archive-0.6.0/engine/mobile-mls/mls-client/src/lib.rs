@@ -15,7 +15,9 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
-use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, storage::StorageProvider, types::HashType};
+use openmls_traits::{
+    crypto::OpenMlsCrypto, random::OpenMlsRand, storage::StorageProvider, types::HashType,
+};
 use rusqlite::{types::Value as SqlValue, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -5755,7 +5757,7 @@ impl Client {
                 if self
                     .provider
                     .storage()
-                    .key_package(encrypted_group_secrets.new_member())
+                    .key_package(&encrypted_group_secrets.new_member())
                     .map_err(text)?
                     .is_some()
                 {
