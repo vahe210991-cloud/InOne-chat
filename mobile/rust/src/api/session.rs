@@ -226,6 +226,18 @@ fn ffi_guard<T>(operation: impl FnOnce() -> Result<T, String>) -> Result<T, Stri
         .unwrap_or_else(|_| Err("panic at the MLS Rust FFI boundary".to_string()))
 }
 
+/// Before the durable catalog cutover, the legacy source remains authoritative.
+/// A destination MLS group alone cannot prove that all application-owned room rows
+/// were copied, so a missing source must never be treated as a completed copy.
+fn require_legacy_source_before_cutover(source_has_room: bool) -> Result<(), String> {
+    if !source_has_room {
+        return Err(
+            "legacy source room is missing before durable cutover; refusing to infer completed application-state migration from destination MLS state".to_string(),
+        );
+    }
+    Ok(())
+}
+
 fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool, String> {
     let pending: Value = serde_json::from_str(pending_json)
         .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
@@ -888,14 +900,9 @@ impl MlsSession {
                 }
                 if current_state == "copying" {
                     for room_id in &room_ids {
-                        if personal.has_local_room_state(room_id)? {
-                            personal.migrate_legacy_room_to(&destination, room_id)?;
-                        } else if !destination.has_local_room_state(room_id)? {
-                            return Err(
-                                "migration source and destination both lack a journaled room"
-                                    .to_string(),
-                            );
-                        }
+                        let source_has_room = personal.has_local_room_state(room_id)?;
+                        require_legacy_source_before_cutover(source_has_room)?;
+                        personal.migrate_legacy_room_to(&destination, room_id)?;
                         if !destination.has_local_room_state(room_id)?
                             || destination.local_epoch(room_id).is_none()
                         {
@@ -921,9 +928,9 @@ impl MlsSession {
                     // Verify the complete destination before atomically making it authoritative.
                     // The source is intentionally untouched until this catalog/journal transaction commits.
                     for room_id in &room_ids {
-                        if personal.has_local_room_state(room_id)? {
-                            personal.migrate_legacy_room_to(&destination, room_id)?;
-                        }
+                        let source_has_room = personal.has_local_room_state(room_id)?;
+                        require_legacy_source_before_cutover(source_has_room)?;
+                        personal.migrate_legacy_room_to(&destination, room_id)?;
                         if !destination.has_local_room_state(room_id)?
                             || destination.local_epoch(room_id).is_none()
                         {
@@ -2508,6 +2515,14 @@ mod tests {
         let error = validate_legacy_migration_ownership(inventory)
             .expect_err("foreign-key violations must block migration");
         assert!(error.contains("foreign-key violations"));
+    }
+
+    #[test]
+    fn pre_cutover_recovery_never_infers_application_copy_from_destination_group() {
+        assert!(require_legacy_source_before_cutover(true).is_ok());
+        let error = require_legacy_source_before_cutover(false)
+            .expect_err("a missing legacy source cannot prove application-state copy completion");
+        assert!(error.contains("before durable cutover"));
     }
 
     #[test]
