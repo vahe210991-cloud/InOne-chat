@@ -2411,10 +2411,11 @@ mod tests {
         let recovered_planned: Value =
             serde_json::from_str(&store.pending_organization_migrations_json().unwrap()).unwrap();
         assert_eq!(recovered_planned[0]["state"], "planned");
-        assert_eq!(
-            recovered_planned[0]["checkpoint"]["phase"],
-            "planned"
-        );
+        let planned_checkpoint: Value = serde_json::from_str(
+            recovered_planned[0]["checkpoint"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(planned_checkpoint["phase"], "planned");
         assert!(store
             .organization_migration_requires_recovery("org-restart-checkpoints".to_string())
             .unwrap());
@@ -2436,10 +2437,11 @@ mod tests {
         let recovered_copying: Value =
             serde_json::from_str(&store.pending_organization_migrations_json().unwrap()).unwrap();
         assert_eq!(recovered_copying[0]["state"], "copying");
-        assert_eq!(
-            recovered_copying[0]["checkpoint"]["phase"],
-            "copying"
-        );
+        let copying_checkpoint: Value = serde_json::from_str(
+            recovered_copying[0]["checkpoint"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(copying_checkpoint["phase"], "copying");
         assert!(store
             .ready_organization_storage_id("org-restart-checkpoints".to_string())
             .is_err());
@@ -2458,10 +2460,11 @@ mod tests {
         let recovered_verifying: Value =
             serde_json::from_str(&store.pending_organization_migrations_json().unwrap()).unwrap();
         assert_eq!(recovered_verifying[0]["state"], "verifying");
-        assert_eq!(
-            recovered_verifying[0]["checkpoint"]["phase"],
-            "verified"
-        );
+        let verifying_checkpoint: Value = serde_json::from_str(
+            recovered_verifying[0]["checkpoint"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(verifying_checkpoint["phase"], "verified");
         assert!(store
             .ready_organization_storage_id("org-restart-checkpoints".to_string())
             .is_err());
@@ -2484,10 +2487,11 @@ mod tests {
             recovered_cutover[0]["state"],
             "cutover_pending_source_purge"
         );
-        assert_eq!(
-            recovered_cutover[0]["checkpoint"]["phase"],
-            "cutover_pending_source_purge"
-        );
+        let cutover_checkpoint: Value = serde_json::from_str(
+            recovered_cutover[0]["checkpoint"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cutover_checkpoint["phase"], "cutover_pending_source_purge");
         assert_eq!(
             store
                 .ready_organization_storage_id("org-restart-checkpoints".to_string())
