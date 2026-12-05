@@ -2891,8 +2891,13 @@ mod tests {
         let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../inone-development-archive-0.6.0/engine");
         let script = engine_dir.join("mobile-mls/mls-client/tests/engine/start-engine.mjs");
+        assert!(
+            engine_dir.join("node_modules/qrcode/package.json").is_file(),
+            "canonical Engine dependencies must be installed before starting the real test server"
+        );
         let mut child = Command::new("node")
             .arg(script)
+            .env("INONE_ENGINE_DIR", &engine_dir)
             .current_dir(&engine_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
