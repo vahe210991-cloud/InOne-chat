@@ -1913,7 +1913,10 @@ mlsPendingRemovalsFor(userId) {
         const registered = [...profiles.values()].some(
           (profile) => profile.emailVerified && profile.email.toLowerCase() === email.toLowerCase(),
         );
-        if (registered) return { sent: false };
+        if (registered) {
+          if (!emailCodes.has(email)) emailCodes.set(email, freshEmailCode());
+          return { sent: false };
+        }
         const cur = emailCodes.get(email);
         const { next, result } = change(cur ? structuredClone(cur) : freshEmailCode());
         emailCodes.set(email, structuredClone({ ...next, locale }));
