@@ -44,7 +44,7 @@ async function group() {
   const addBob = await addMember(aliceState, parseKeyPackage((await claimKeyPackage(alice, BOB)).packages[0].package));
   await alice.raw('POST', `/mls/groups/${enc(ROOM)}/commits`, { epoch: 0, commit: addBob.commitB64, changes: { adds: [BOB], removes: [] }, welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: addBob.welcomeB64 }] });
   aliceState = addBob.newState;
-  const bobState = await joinFromWelcome((await bob.raw('GET', '/mls/welcomes')).welcomes[0].welcome, bobId);
+  const bobState = await joinFromWelcome((await bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes[0].welcome, bobId);
   return { ...s, alice, bob, carol, aliceId, bobId, carolId, aliceState, bobState };
 }
 

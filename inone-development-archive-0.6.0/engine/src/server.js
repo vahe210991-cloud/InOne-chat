@@ -3013,18 +3013,32 @@ if (req.method === 'POST' && p === '/login') {
             if (req.method === 'GET' && p === '/mls/welcomes') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
-              const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
+              const welcomeUrl = new URL(req.url, 'http://local');
+              const scopeType = welcomeUrl.searchParams.get('scope');
+              const orgId = welcomeUrl.searchParams.get('orgId');
+              if (scopeType === 'personal' && orgId === null) {
+                // Personal clients can only enumerate Welcome rows for personal rooms.
+              } else if (scopeType === 'organization'
+                && typeof orgId === 'string'
+                && orgId.trim().length > 0
+                && orgId.length <= 256
+                && orgId !== 'org-default'
+                && !/[\x00-\x1f\x7f]/.test(orgId)) {
+                // Organization identity is checked against the persisted room owner in SQL.
+              } else {
+                return send(res, 400, { error: 'a valid storage scope is required' });
+              }
+              const rows = await storage.mlsPendingWelcomes(d.userId, d.deviceId, scopeType, orgId);
               const visible = [];
               for (const welcome of rows) {
                 const room = await storage.getRoom(welcome.roomId);
                 if (!room || !room.members.includes(d.userId)) continue;
-                const orgId = await storage.roomOrg(welcome.roomId);
-                if (!orgId) {
-                  visible.push(welcome);
-                  continue;
+                const actualOrgId = await storage.roomOrg(welcome.roomId);
+                if (actualOrgId && scopeType === 'organization') {
+                  const accessGate = await orgGate(d.userId, actualOrgId);
+                  if (accessGate) continue;
                 }
-                const accessGate = await orgGate(d.userId, orgId);
-                if (!accessGate) visible.push(welcome);
+                visible.push(welcome);
               }
               return send(res, 200, { welcomes: visible.map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: w.welcome.toString('base64') })) });
             }
@@ -3032,20 +3046,34 @@ if (req.method === 'POST' && p === '/login') {
             if (mlsAckRoute && req.method === 'POST') {
               const d = await authed(req);
               if (!d) return send(res, 401, { error: 'unauthorized' });
+              const scope = body?.scope;
+              const scopeType = scope?.type;
+              const orgId = scope?.orgId ?? null;
+              if (!(scopeType === 'personal' && orgId === null)
+                && !(scopeType === 'organization'
+                  && typeof orgId === 'string'
+                  && orgId.trim().length > 0
+                  && orgId.length <= 256
+                  && orgId !== 'org-default'
+                && !/[\x00-\x1f\x7f]/.test(orgId))) {
+                return send(res, 400, { error: 'a valid storage scope is required' });
+              }
               const welcomeId = Number(mlsAckRoute[1]);
-              const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId);
+              const pending = await storage.mlsPendingWelcomes(d.userId, d.deviceId, scopeType, orgId);
               const welcome = pending.find((item) => item.id === welcomeId);
-              if (!welcome) return send(res, 404, { error: 'welcome not found' });
+              if (!welcome) return send(res, 404, { error: 'welcome not found for this storage scope' });
               const room = await storage.getRoom(welcome.roomId);
               if (!room || !room.members.includes(d.userId)) return send(res, 404, { error: 'welcome not found' });
-              const orgId = await storage.roomOrg(welcome.roomId);
-              if (orgId) {
-                const accessGate = await orgGate(d.userId, orgId);
+              const actualOrgId = await storage.roomOrg(welcome.roomId);
+              if (actualOrgId && scopeType === 'organization') {
+                const accessGate = await orgGate(d.userId, actualOrgId);
                 if (accessGate) {
                   return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
                 }
               }
-              if (!(await storage.mlsAckWelcome(welcomeId, d.userId, d.deviceId, now()))) return send(res, 404, { error: 'welcome not found' });
+              if (!(await storage.mlsAckWelcome(welcomeId, d.userId, d.deviceId, now(), scopeType, orgId))) {
+                return send(res, 404, { error: 'welcome not found for this storage scope' });
+              }
               return send(res, 200, { ok: true });
             }
       // Ключевые пакеты MLS. Устройство загружает свои пакеты; другой участник получает по одному на устройство.

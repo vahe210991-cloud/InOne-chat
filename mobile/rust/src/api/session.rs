@@ -277,6 +277,195 @@ fn validated_migration_checkpoint(
     }
     Ok(room_ids)
 }
+/// Refuses to start a destructive legacy migration until the source database has
+/// an explicit, complete ownership classification. This is deliberately stricter
+/// than the diagnostic inventory: unknown scopes never become migration authority.
+fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), String> {
+    let inventory: Value = serde_json::from_str(inventory_text)
+        .map_err(|error| format!("decode legacy MLS ownership inventory: {error}"))?;
+    if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true) {
+        return Err(
+            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning"
+                .to_string(),
+        );
+    }
+    if inventory.get("formatVersion").and_then(Value::as_u64) != Some(2) {
+        return Err("legacy MLS ownership inventory has an unsupported format".to_string());
+    }
+    if inventory
+        .get("classificationComplete")
+        .and_then(Value::as_bool)
+        != Some(true)
+    {
+        return Err("legacy MLS ownership inventory classification is incomplete".to_string());
+    }
+    if inventory
+        .get("databaseUserVersion")
+        .and_then(Value::as_u64)
+        .is_none()
+    {
+        return Err("legacy MLS ownership inventory has no database schema version".to_string());
+    }
+
+    let tables = inventory
+        .get("tables")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no table schema report".to_string())?;
+    let declared_table_count = inventory
+        .get("tableCount")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "legacy MLS ownership inventory has no table count".to_string())?;
+    if declared_table_count != tables.len() as u64 {
+        return Err("legacy MLS ownership inventory table count is inconsistent".to_string());
+    }
+    for table in tables {
+        if table.get("schemaSupported").and_then(Value::as_bool) != Some(true)
+            || table.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+        {
+            return Err(
+                "legacy MLS ownership inventory contains an unsupported or unclassified table"
+                    .to_string(),
+            );
+        }
+        let fingerprint = table
+            .get("schemaFingerprint")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership table has no schema fingerprint".to_string())?;
+        if fingerprint.len() != 64 || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("legacy MLS ownership table has an invalid schema fingerprint".to_string());
+        }
+    }
+
+    if inventory
+        .get("foreignKeyViolationCount")
+        .and_then(Value::as_u64)
+        != Some(0)
+        || inventory
+            .get("foreignKeyViolationSample")
+            .and_then(Value::as_array)
+            .is_none_or(|violations| !violations.is_empty())
+    {
+        return Err("legacy MLS database has unresolved foreign-key violations".to_string());
+    }
+
+    let room_rows = inventory
+        .get("roomIds")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no room ID list".to_string())?;
+    let mut room_ids = HashSet::with_capacity(room_rows.len());
+    for row in room_rows {
+        let room_id = row
+            .as_str()
+            .filter(|value| {
+                !value.trim().is_empty()
+                    && value.len() <= 255
+                    && !value.chars().any(char::is_control)
+            })
+            .ok_or_else(|| {
+                "legacy MLS ownership inventory contains an invalid room ID".to_string()
+            })?;
+        if !room_ids.insert(room_id) {
+            return Err("legacy MLS ownership inventory contains duplicate room IDs".to_string());
+        }
+    }
+
+    let mut table_row_counts = HashMap::with_capacity(tables.len());
+    for table in tables {
+        let table_name = table
+            .get("table")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership table has no name".to_string())?;
+        let row_count = table
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership table has an invalid row count".to_string())?;
+        if table_row_counts.insert(table_name, row_count).is_some() {
+            return Err(
+                "legacy MLS ownership inventory contains duplicate table names".to_string(),
+            );
+        }
+    }
+
+    let ownership = inventory
+        .get("ownership")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no ownership entries".to_string())?;
+    let mut classified_row_counts: HashMap<&str, u64> = HashMap::new();
+    let mut classified_tables = HashSet::new();
+    let mut empty_classified_tables = HashSet::new();
+    for entry in ownership {
+        if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true) {
+            return Err("legacy MLS ownership entry is not proven".to_string());
+        }
+        let table_name = entry
+            .get("table")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership entry has no table name".to_string())?;
+        if !table_row_counts.contains_key(table_name) {
+            return Err("legacy MLS ownership entry references an unknown table".to_string());
+        }
+        classified_tables.insert(table_name);
+        let row_count = entry
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership entry has an invalid row count".to_string())?;
+        let classified = classified_row_counts.entry(table_name).or_default();
+        *classified = classified
+            .checked_add(row_count)
+            .ok_or_else(|| "legacy MLS ownership row count overflow".to_string())?;
+
+        match entry.get("scope").and_then(Value::as_str) {
+            Some("room") if row_count > 0 => {
+                let room_id = entry
+                    .get("roomId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "room-owned MLS record has no room ID".to_string())?;
+                if !room_ids.contains(room_id) {
+                    return Err(
+                        "room-owned MLS record references a room absent from the ownership inventory"
+                            .to_string(),
+                    );
+                }
+            }
+            Some("empty_known") if row_count == 0 => {
+                if !empty_classified_tables.insert(table_name) {
+                    return Err(
+                        "legacy MLS ownership table has duplicate empty classifications"
+                            .to_string(),
+                    );
+                }
+            }
+            Some(scope) => {
+                return Err(format!(
+                    "legacy MLS ownership inventory contains unresolved scope: {scope}"
+                ));
+            }
+            None => {
+                return Err("legacy MLS ownership entry has no scope".to_string());
+            }
+        }
+    }
+    for (table_name, row_count) in table_row_counts {
+        if !classified_tables.contains(table_name) {
+            return Err(format!(
+                "legacy MLS ownership table has no row classification: {table_name}"
+            ));
+        }
+        if row_count == 0 {
+            if !empty_classified_tables.contains(table_name) {
+                return Err(format!(
+                    "empty MLS ownership table has no explicit empty classification: {table_name}"
+                ));
+            }
+        } else if classified_row_counts.get(table_name).copied().unwrap_or(0) != row_count {
+            return Err(format!(
+                "legacy MLS ownership row coverage is incomplete for table {table_name}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
     items
         .into_iter()
@@ -601,6 +790,12 @@ impl MlsSession {
                         .and_then(Value::as_str)
                         .ok_or_else(|| "pending migration has no state".to_string())?
                         .to_string();
+                    // Once cutover is durable, recovery must move forward to source cleanup;
+                    // do not let a newly stricter preflight strand that committed destination.
+                    if state != "cutover_pending_source_purge" {
+                        let ownership_json = personal.migration_ownership_inventory_json()?;
+                        validate_legacy_migration_ownership(&ownership_json)?;
+                    }
                     let checkpoint_text = row
                         .get("checkpoint")
                         .and_then(Value::as_str)
@@ -617,6 +812,9 @@ impl MlsSession {
                     if room_ids.is_empty() {
                         continue;
                     }
+                    // Preflight before reserving a destination or creating a migration journal.
+                    let ownership_json = personal.migration_ownership_inventory_json()?;
+                    validate_legacy_migration_ownership(&ownership_json)?;
                     let grant = personal.organization_storage_grant(&room_ids[0])?;
                     if grant.organization_id() != org_id {
                         return Err("organization grant changed while planning legacy migration"
@@ -2083,6 +2281,233 @@ mod tests {
             "copying"
         )
         .is_err());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_unclassified_legacy_records() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "classificationComplete": false,
+            "roomIds": ["room-a"],
+            "tables": [],
+            "tableCount": 0,
+            "ownership": [{"table":"openmls_psks","scope":"unclassified","rowCount":1,"ownershipProven":false}],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": false
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("unclassified source state must block migration");
+        assert!(error.contains("not fully classified"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_accepts_only_complete_room_owned_inventory() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 2,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":2,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }, {
+                "table":"client_remote_config",
+                "rowCount":0,
+                "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":2,
+                "ownershipProven":true
+            }, {
+                "table":"client_remote_config",
+                "scope":"empty_known",
+                "rowCount":0,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(inventory).is_ok());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_inconsistent_or_unknown_ownership() {
+        let missing_room = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-b",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(missing_room).is_err());
+
+        let unknown_scope = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"future_scope",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(unknown_scope).is_err());
+
+        let unsupported_schema = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":false,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(unsupported_schema).is_err());
+
+        let duplicate_rooms = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a","room-a"],
+            "tableCount": 0,
+            "tables": [],
+            "ownership": [],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(duplicate_rooms).is_err());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_legacy_v1_even_if_marked_safe() {
+        let legacy = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"client_inbox","scope":"room","roomId":"room-a","rowCount":1}],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(legacy)
+            .expect_err("legacy inventory without schema proof must not authorize migration");
+        assert!(error.contains("unsupported format"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_incomplete_row_coverage() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":2,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("every source row must have exactly one owner");
+        assert!(error.contains("row coverage is incomplete"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_foreign_key_violations() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 1,
+            "foreignKeyViolationSample": [{"table":"client_inbox","rowId":1,"parentTable":"client_rooms","foreignKeyId":0}],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("foreign-key violations must block migration");
+        assert!(error.contains("foreign-key violations"));
     }
 
     #[test]

@@ -1684,11 +1684,15 @@ export function createMemoryStore({ pinPepper }) {
       return mlsCommits.filter((c) => c.roomId === roomId && c.epoch > since).sort((a, b) => a.epoch - b.epoch).slice(0, limit)
         .map((c) => ({ epoch: c.epoch, senderId: c.senderId, commit: Buffer.from(c.commit), changes: c.changes ? structuredClone(c.changes) : null, welcomeRecipients: c.welcomeRecipients ? structuredClone(c.welcomeRecipients) : null }));
     },
-    mlsPendingWelcomes(userId, deviceId) {
+    mlsPendingWelcomes(userId, deviceId, scopeType, orgId = null) {
       const active = [...devices.values()].some((entry) => entry.userId === userId && entry.deviceId === deviceId && !entry.revoked);
       if (!active) return [];
-      return mlsWelcomes.filter((w) => w.userId === userId && w.deviceId === deviceId && w.ackedAt === null)
-        .map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: Buffer.from(w.welcome) }));
+      return mlsWelcomes.filter((w) => {
+        if (w.userId !== userId || w.deviceId !== deviceId || w.ackedAt !== null) return false;
+        const actualOrgId = rooms.get(w.roomId)?.orgId ?? null;
+        if (scopeType === 'personal') return actualOrgId === null || actualOrgId === 'org-default';
+        return scopeType === 'organization' && typeof orgId === 'string' && actualOrgId === orgId;
+      }).map((w) => ({ id: w.id, roomId: w.roomId, epoch: w.epoch, welcome: Buffer.from(w.welcome) }));
     },
     mlsDropDevicePackages(userId, deviceId) {
       for (let i = mlsPackages.length - 1; i >= 0; i--) {
@@ -1745,11 +1749,16 @@ mlsPendingRemovalsFor(userId) {
     mlsPendingRemovalDevices(roomId) {
       return deviceRemovals.filter((r) => r.roomId === roomId && r.doneAt === null).map((r) => r.deviceId);
     },
-    mlsAckWelcome(id, userId, deviceId, nowMs) {
+    mlsAckWelcome(id, userId, deviceId, nowMs, scopeType, orgId = null) {
       const active = [...devices.values()].some((entry) => entry.userId === userId && entry.deviceId === deviceId && !entry.revoked);
       if (!active) return false;
       const w = mlsWelcomes.find((x) => x.id === id && x.userId === userId && x.deviceId === deviceId && x.ackedAt === null);
       if (!w) return false;
+      const actualOrgId = rooms.get(w.roomId)?.orgId ?? null;
+      const scopeMatches = scopeType === 'personal'
+        ? actualOrgId === null || actualOrgId === 'org-default'
+        : scopeType === 'organization' && typeof orgId === 'string' && actualOrgId === orgId;
+      if (!scopeMatches) return false;
       w.ackedAt = nowMs;
       return true;
     },

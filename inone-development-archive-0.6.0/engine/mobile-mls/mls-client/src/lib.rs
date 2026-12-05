@@ -15,9 +15,12 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
-use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, types::HashType};
-use rusqlite::OptionalExtension;
+use openmls_traits::{
+    crypto::OpenMlsCrypto, random::OpenMlsRand, storage::StorageProvider, types::HashType,
+};
+use rusqlite::{types::Value as SqlValue, OptionalExtension};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use url::Url;
 
 mod legacy_migration;
@@ -37,6 +40,27 @@ fn ensure_supported_welcome_ciphersuite(suite: Ciphersuite) -> Result<(), String
     } else {
         Err("unsupported MLS ciphersuite; only X25519/Ed25519 is enabled".to_string())
     }
+}
+
+/// Serializes the exact KeyPackageRef values carried by a parsed Welcome.
+/// This is read-only and deliberately does not look up or consume provider state.
+fn welcome_key_package_refs(welcome: &Welcome) -> Result<Vec<Vec<u8>>, String> {
+    let mut seen = HashSet::new();
+    let mut references = Vec::with_capacity(welcome.secrets().len());
+    for encrypted_group_secrets in welcome.secrets() {
+        let reference = encrypted_group_secrets
+            .new_member()
+            .tls_serialize_detached()
+            .map_err(text)?;
+        if reference.is_empty() || !seen.insert(reference.clone()) {
+            return Err("Welcome contains an empty or duplicate KeyPackage reference".to_string());
+        }
+        references.push(reference);
+    }
+    if references.is_empty() {
+        return Err("Welcome contains no KeyPackage references".to_string());
+    }
+    Ok(references)
 }
 
 fn parse_signed_object_url(base_raw: &str, raw_url: &str) -> Result<Url, String> {
@@ -196,6 +220,28 @@ fn parse_room_storage_scope(room_id: &str, response: &Value) -> Result<RoomStora
     }
 }
 
+fn welcome_scope_matches(expected: &RoomStorageScope, actual: &RoomStorageScope) -> bool {
+    expected == actual
+}
+
+fn welcome_scope_query(scope: &RoomStorageScope) -> String {
+    match scope {
+        RoomStorageScope::Personal => "scope=personal".to_string(),
+        RoomStorageScope::Organization { org_id } => {
+            format!("scope=organization&orgId={}", urlencoding::encode(org_id))
+        }
+    }
+}
+
+fn welcome_scope_payload(scope: &RoomStorageScope) -> Value {
+    match scope {
+        RoomStorageScope::Personal => json!({ "type": "personal" }),
+        RoomStorageScope::Organization { org_id } => {
+            json!({ "type": "organization", "orgId": org_id })
+        }
+    }
+}
+
 /// Кодек хранилища OpenMLS: JSON.
 #[derive(Default)]
 pub struct JsonCodec;
@@ -297,6 +343,14 @@ impl Drop for SessionTokens {
     }
 }
 
+/// Read-only snapshot of the KeyPackage references addressed by one pending Welcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingWelcomeKeyPackageRefs {
+    pub welcome_id: i64,
+    pub room_id: String,
+    pub references: Vec<Vec<u8>>,
+}
+
 pub struct Client {
     base: String,
     /// Access/refresh tokens are retained only in Rust and zeroized when replaced or dropped.
@@ -306,6 +360,8 @@ pub struct Client {
     persist_session_tokens_in_database: bool,
     user_id: String,
     device_id: String,
+    /// Immutable partition authority for this SQLCipher/OpenMLS client.
+    welcome_scope: RoomStorageScope,
     agent: ureq::Agent,
     crypto: Arc<RustCrypto>,
     provider: DeviceProvider<Arc<Connection>>,
@@ -1436,7 +1492,7 @@ pub fn open_organization_client(
     )?);
     let tokens = deserialize_session_tokens(serialized_tokens.as_slice())?;
     let agent = ureq::AgentBuilder::new().redirects(0).build();
-    let client = build_client(
+    let mut client = build_client(
         agent,
         base.trim(),
         tokens,
@@ -1448,6 +1504,9 @@ pub fn open_organization_client(
         false,
         false,
     )?;
+    client.welcome_scope = RoomStorageScope::Organization {
+        org_id: grant.org_id.clone(),
+    };
     attach_account_session_coordinator(client, keys)
 }
 
@@ -1851,6 +1910,7 @@ fn build_client(
         persist_session_tokens_in_database,
         user_id: user_id.to_string(),
         device_id: device_id.to_string(),
+        welcome_scope: RoomStorageScope::Personal,
         agent,
         crypto,
         provider,
@@ -2351,7 +2411,7 @@ impl Client {
             "openmls_encryption_keys",
         ] {
             if names.iter().any(|table| table == name) {
-                let quoted = format!("\"{}\"", name);
+                let quoted = format!("\"{}\"", name.replace('"', "\"\""));
                 let count: i64 = transaction
                     .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
                         row.get(0)
@@ -2456,7 +2516,7 @@ impl Client {
         for name in names {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let mut columns_statement = transaction
-                .prepare(&format!("PRAGMA table_info({quoted})"))
+                .prepare(&format!("PRAGMA table_xinfo({quoted})"))
                 .map_err(|error| format!("inspect room purge table {name}: {error}"))?;
             let columns = columns_statement
                 .query_map([], |row| row.get::<_, String>(1))
@@ -2657,9 +2717,8 @@ impl Client {
         .map_err(|error| format!("serialize MLS storage inventory: {error}"))
     }
 
-    /// Read-only ownership inventory for migration planning. GroupId is
-    /// intentionally interpreted as UTF-8 room_id only because this client
-    /// creates MLS GroupId directly from room_id.as_bytes().
+    /// Read-only, versioned schema and ownership inventory for migration planning.
+    /// Column names are evidence candidates only; they never prove row ownership.
     pub fn migration_ownership_inventory_json(&self) -> Result<String, String> {
         let transaction = self
             .meta
@@ -2689,32 +2748,233 @@ impl Client {
             .map_err(|error| format!("read MLS ownership table inventory: {error}"))?;
         drop(names_statement);
 
+        let mut tables = Vec::new();
         let mut ownership = Vec::new();
         for name in names {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let create_sql: Option<String> = transaction
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [&name],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("read schema SQL for {name}: {error}"))?;
+
             let mut columns_statement = transaction
                 .prepare(&format!("PRAGMA table_info({quoted})"))
                 .map_err(|error| format!("inspect ownership columns for {name}: {error}"))?;
-            let columns = columns_statement
-                .query_map([], |row| row.get::<_, String>(1))
+            let column_rows = columns_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, i64>(5)?,
+                        row.get::<_, i64>(6)?,
+                    ))
+                })
                 .map_err(|error| format!("query ownership columns for {name}: {error}"))?
-                .collect::<Result<HashSet<_>, _>>()
+                .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| format!("read ownership columns for {name}: {error}"))?;
             drop(columns_statement);
+            let columns: HashSet<String> =
+                column_rows.iter().map(|column| column.1.clone()).collect();
+            let column_metadata: Vec<Value> = column_rows
+                .iter()
+                .map(
+                    |(
+                        cid,
+                        column_name,
+                        declared_type,
+                        not_null,
+                        default_value,
+                        primary_key,
+                        hidden,
+                    )| {
+                        json!({
+                            "cid": cid,
+                            "name": column_name,
+                            "declaredType": declared_type,
+                            "notNull": not_null != &0,
+                            "defaultValue": default_value,
+                            "primaryKeyOrdinal": primary_key,
+                            "hidden": hidden
+                        })
+                    },
+                )
+                .collect();
+
+            let mut indexes_statement = transaction
+                .prepare(&format!("PRAGMA index_list({quoted})"))
+                .map_err(|error| format!("inspect indexes for {name}: {error}"))?;
+            let index_rows = indexes_statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                    ))
+                })
+                .map_err(|error| format!("query indexes for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read indexes for {name}: {error}"))?;
+            drop(indexes_statement);
+            let mut indexes = Vec::new();
+            for (sequence, index_name, unique, origin, partial) in index_rows {
+                let index_quoted = format!("\"{}\"", index_name.replace('"', "\"\""));
+                let mut index_info_statement = transaction
+                    .prepare(&format!("PRAGMA index_xinfo({index_quoted})"))
+                    .map_err(|error| format!("inspect index {index_name}: {error}"))?;
+                let index_columns = index_info_statement
+                    .query_map([], |row| {
+                        Ok(json!({
+                            "sequence": row.get::<_, i64>(0)?,
+                            "columnId": row.get::<_, i64>(1)?,
+                            "name": row.get::<_, Option<String>>(2)?,
+                            "descending": row.get::<_, i64>(3)? != 0,
+                            "collation": row.get::<_, Option<String>>(4)?,
+                            "isKeyColumn": row.get::<_, i64>(5)? != 0
+                        }))
+                    })
+                    .map_err(|error| format!("query index columns for {index_name}: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("read index columns for {index_name}: {error}"))?;
+                drop(index_info_statement);
+                indexes.push(json!({
+                    "sequence": sequence,
+                    "name": index_name,
+                    "unique": unique != 0,
+                    "origin": origin,
+                    "partial": partial != 0,
+                    "columns": index_columns
+                }));
+            }
+
+            let mut foreign_keys_statement = transaction
+                .prepare(&format!("PRAGMA foreign_key_list({quoted})"))
+                .map_err(|error| format!("inspect foreign keys for {name}: {error}"))?;
+            let foreign_keys = foreign_keys_statement
+                .query_map([], |row| {
+                    Ok(json!({
+                        "id": row.get::<_, i64>(0)?,
+                        "sequence": row.get::<_, i64>(1)?,
+                        "referencedTable": row.get::<_, String>(2)?,
+                        "fromColumn": row.get::<_, Option<String>>(3)?,
+                        "toColumn": row.get::<_, Option<String>>(4)?,
+                        "onUpdate": row.get::<_, String>(5)?,
+                        "onDelete": row.get::<_, String>(6)?,
+                        "match": row.get::<_, String>(7)?
+                    }))
+                })
+                .map_err(|error| format!("query foreign keys for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read foreign keys for {name}: {error}"))?;
+            drop(foreign_keys_statement);
+
+            let mut triggers_statement = transaction
+                .prepare(
+                    "SELECT name, sql FROM sqlite_master
+                     WHERE type = 'trigger' AND tbl_name = ?1
+                     ORDER BY name",
+                )
+                .map_err(|error| format!("inspect triggers for {name}: {error}"))?;
+            let triggers = triggers_statement
+                .query_map([&name], |row| {
+                    Ok(json!({
+                        "name": row.get::<_, String>(0)?,
+                        "sql": row.get::<_, Option<String>>(1)?
+                    }))
+                })
+                .map_err(|error| format!("query triggers for {name}: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read triggers for {name}: {error}"))?;
+            drop(triggers_statement);
+
+            let row_count: i64 = transaction
+                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                    row.get(0)
+                })
+                .map_err(|error| format!("count rows for {name}: {error}"))?;
+
+            let ownership_candidate = if columns.contains("group_id") {
+                "group_id_column_only"
+            } else if columns.contains("room_id") {
+                "room_id_column_only"
+            } else {
+                "no_room_or_group_column"
+            };
+            let schema_shape = json!({
+                "createSql": create_sql,
+                "columns": column_metadata,
+                "indexes": indexes,
+                "foreignKeys": foreign_keys,
+                "triggers": triggers
+            });
+            let schema_bytes = serde_json::to_vec(&schema_shape)
+                .map_err(|error| format!("serialize schema fingerprint for {name}: {error}"))?;
+            let schema_digest = Sha256::digest(&schema_bytes);
+            let schema_fingerprint = schema_digest
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            tables.push(json!({
+                "table": name.clone(),
+                "rowCount": row_count,
+                "schemaFingerprint": schema_fingerprint,
+                "ownershipCandidate": ownership_candidate,
+                "schemaSupported": false,
+                "ownershipProven": false,
+                "schema": schema_shape
+            }));
+
+            if row_count == 0 {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "empty_unclassified",
+                    "rowCount": 0,
+                    "ownershipProven": false,
+                    "evidence": "empty table still requires a supported schema classification"
+                }));
+                continue;
+            }
 
             if columns.contains("group_id") {
-                let sql = format!("SELECT group_id, COUNT(*) FROM {quoted} GROUP BY group_id");
+                let sql = format!(
+                    "SELECT typeof(group_id), group_id, COUNT(*) FROM {quoted} GROUP BY group_id"
+                );
                 let mut statement = transaction
                     .prepare(&sql)
                     .map_err(|error| format!("prepare group ownership for {name}: {error}"))?;
                 let rows = statement
                     .query_map([], |row| {
-                        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, SqlValue>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
                     })
                     .map_err(|error| format!("query group ownership for {name}: {error}"))?;
                 for row in rows {
-                    let (group_id, row_count) =
+                    let (storage_type, group_id_value, row_count) =
                         row.map_err(|error| format!("read group ownership for {name}: {error}"))?;
+                    let group_id = match (storage_type.as_str(), group_id_value) {
+                        ("blob", SqlValue::Blob(bytes)) => bytes,
+                        _ => {
+                            ownership.push(json!({
+                                "table": name.clone(),
+                                "scope": "unclassified_group_id_type",
+                                "rowCount": row_count,
+                                "ownershipProven": false,
+                                "evidence": "group_id is not stored as a non-null BLOB"
+                            }));
+                            continue;
+                        }
+                    };
                     let room_id = String::from_utf8(group_id.clone()).ok();
                     let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
                     let group_id_hex = group_id
@@ -2723,56 +2983,118 @@ impl Client {
                         .collect::<String>();
                     ownership.push(json!({
                         "table": name.clone(),
-                        "scope": if known_room { "room" } else { "unmapped_group" },
+                        "scope": if known_room { "room_candidate" } else { "unmapped_group" },
                         "roomId": if known_room { room_id } else { None::<String> },
                         "groupIdHex": if known_room { None::<String> } else { Some(group_id_hex) },
-                        "rowCount": row_count
+                        "rowCount": row_count,
+                        "ownershipProven": false,
+                        "evidence": "group_id decodes to a client_rooms room_id; semantic table ownership is not proven"
                     }));
                 }
             } else if columns.contains("room_id") {
-                let sql = format!("SELECT room_id, COUNT(*) FROM {quoted} GROUP BY room_id");
+                let sql = format!(
+                    "SELECT typeof(room_id), room_id, COUNT(*) FROM {quoted} GROUP BY room_id"
+                );
                 let mut statement = transaction
                     .prepare(&sql)
                     .map_err(|error| format!("prepare room ownership for {name}: {error}"))?;
                 let rows = statement
                     .query_map([], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, SqlValue>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
                     })
                     .map_err(|error| format!("query room ownership for {name}: {error}"))?;
                 for row in rows {
-                    let (room_id, row_count) =
+                    let (storage_type, room_id_value, row_count) =
                         row.map_err(|error| format!("read room ownership for {name}: {error}"))?;
+                    let room_id = match (storage_type.as_str(), room_id_value) {
+                        ("text", SqlValue::Text(value)) => value,
+                        _ => {
+                            ownership.push(json!({
+                                "table": name.clone(),
+                                "scope": "unclassified_room_id_type",
+                                "rowCount": row_count,
+                                "ownershipProven": false,
+                                "evidence": "room_id is not stored as non-null TEXT"
+                            }));
+                            continue;
+                        }
+                    };
                     let known_room = rooms.contains(&room_id);
                     ownership.push(json!({
                         "table": name.clone(),
-                        "scope": if known_room { "room" } else { "unmapped_room" },
+                        "scope": if known_room { "room_candidate" } else { "unmapped_room" },
                         "roomId": room_id,
-                        "rowCount": row_count
+                        "rowCount": row_count,
+                        "ownershipProven": false,
+                        "evidence": "room_id matches client_rooms; semantic table ownership is not proven"
                     }));
                 }
+            } else if row_count > 0 {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "unclassified",
+                    "rowCount": row_count,
+                    "ownershipProven": false,
+                    "evidence": "non-empty table has no recognized room/group ownership column"
+                }));
             } else {
-                let row_count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
-                        row.get(0)
-                    })
-                    .map_err(|error| format!("count unclassified MLS rows in {name}: {error}"))?;
-                if row_count > 0 {
-                    ownership.push(json!({
-                        "table": name.clone(),
-                        "scope": "unclassified",
-                        "rowCount": row_count
-                    }));
-                }
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "empty_unclassified",
+                    "rowCount": 0,
+                    "ownershipProven": false,
+                    "evidence": "empty table still requires a supported schema classification"
+                }));
             }
         }
 
+        let user_version: i64 = transaction
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|error| format!("read MLS database user_version: {error}"))?;
+        let mut foreign_key_check_statement = transaction
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(|error| format!("prepare MLS foreign key check: {error}"))?;
+        let foreign_key_rows = foreign_key_check_statement
+            .query_map([], |row| {
+                Ok(json!({
+                    "table": row.get::<_, String>(0)?,
+                    "rowId": row.get::<_, Option<i64>>(1)?,
+                    "parentTable": row.get::<_, String>(2)?,
+                    "foreignKeyId": row.get::<_, i64>(3)?
+                }))
+            })
+            .map_err(|error| format!("query MLS foreign key check: {error}"))?;
+        let mut foreign_key_violation_count = 0u64;
+        let mut foreign_key_violations = Vec::new();
+        for row in foreign_key_rows {
+            let violation = row.map_err(|error| format!("read MLS foreign key check: {error}"))?;
+            foreign_key_violation_count = foreign_key_violation_count.saturating_add(1);
+            if foreign_key_violations.len() < 50 {
+                foreign_key_violations.push(violation);
+            }
+        }
+        drop(foreign_key_check_statement);
+
+        let mut room_ids = rooms.into_iter().collect::<Vec<_>>();
+        room_ids.sort();
+        let table_count = tables.len();
         transaction
             .commit()
             .map_err(|error| format!("finish MLS ownership inventory: {error}"))?;
         serde_json::to_string(&json!({
-            "formatVersion": 1,
-            "roomIds": rooms,
+            "formatVersion": 2,
+            "databaseUserVersion": user_version,
+            "roomIds": room_ids,
+            "tableCount": table_count,
+            "tables": tables,
             "ownership": ownership,
+            "foreignKeyViolationCount": foreign_key_violation_count,
+            "foreignKeyViolationSample": foreign_key_violations,
+            "classificationComplete": false,
             "safeToPartition": false
         }))
         .map_err(|error| format!("serialize MLS ownership inventory: {error}"))
@@ -5198,11 +5520,39 @@ impl Client {
             .map_err(text)
     }
 
+    fn welcome_scope_query(&self) -> String {
+        welcome_scope_query(&self.welcome_scope)
+    }
+
+    fn welcome_scope_payload(&self) -> Value {
+        welcome_scope_payload(&self.welcome_scope)
+    }
+
+    fn welcome_room_matches_scope(&self, room_id: &str) -> Result<bool, String> {
+        let actual = self.room_storage_scope(room_id)?;
+        Ok(welcome_scope_matches(&self.welcome_scope, &actual))
+    }
+
     fn ack_welcome(&mut self, welcome_id: i64) -> Result<(), String> {
+        use rusqlite::OptionalExtension;
+        let room_id: Option<String> = self
+            .meta
+            .query_row(
+                "SELECT room_id FROM client_welcome_receipts WHERE welcome_id = ?1",
+                [welcome_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)?;
+        let room_id =
+            room_id.ok_or_else(|| "Welcome ACK has no durable local receipt".to_string())?;
+        if !self.welcome_room_matches_scope(&room_id)? {
+            return Err("refusing Welcome ACK from a different storage scope".to_string());
+        }
         let response = self.call(
             "POST",
             &format!("/mls/welcomes/{welcome_id}/ack"),
-            Some(json!({})),
+            Some(json!({ "scope": self.welcome_scope_payload() })),
         );
         if let Err(error) = response {
             // 404 means the server already accepted the ACK (or the row is no longer pending).
@@ -5238,11 +5588,14 @@ impl Client {
         Ok(())
     }
 
-    /// Входит в группы по Welcome. Permanent failures first commit a durable receipt, then ACK.
-    /// GroupAlreadyExists and indeterminate Library/Storage failures are never ACKed or quarantined.
-    fn join_welcomes(&mut self) -> Result<(), String> {
-        self.retry_pending_welcome_acks()?;
-        let pending = self.call("GET", "/mls/welcomes", None)?;
+    /// Reads pending Welcome KeyPackage references without ACKing or mutating either store.
+    /// The session coordinator uses this snapshot to locate device-global source material.
+    pub fn pending_welcome_key_package_refs(
+        &mut self,
+    ) -> Result<Vec<PendingWelcomeKeyPackageRefs>, String> {
+        let pending_path = format!("/mls/welcomes?{}", self.welcome_scope_query());
+        let pending = self.call("GET", &pending_path, None)?;
+        let mut snapshots = Vec::new();
         for row in pending["welcomes"].as_array().cloned().unwrap_or_default() {
             let Some(welcome_id) = row["id"].as_i64() else {
                 continue;
@@ -5250,6 +5603,49 @@ impl Client {
             let Some(room_id) = row["roomId"].as_str().filter(|id| !id.trim().is_empty()) else {
                 continue;
             };
+            if !self.welcome_room_matches_scope(room_id)? {
+                continue;
+            }
+            let Some(encoded) = row["welcome"].as_str() else {
+                continue;
+            };
+            let Ok(bytes) = B64.decode(encoded) else {
+                continue;
+            };
+            let Ok(message) = MlsMessageIn::tls_deserialize_exact(&bytes) else {
+                continue;
+            };
+            let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
+                continue;
+            };
+            let references = welcome_key_package_refs(&welcome)?;
+            snapshots.push(PendingWelcomeKeyPackageRefs {
+                welcome_id,
+                room_id: room_id.to_string(),
+                references,
+            });
+        }
+        Ok(snapshots)
+    }
+
+    /// Входит в группы по Welcome. Permanent failures first commit a durable receipt, then ACK.
+    /// GroupAlreadyExists and indeterminate Library/Storage failures are never ACKed or quarantined.
+    fn join_welcomes(&mut self) -> Result<(), String> {
+        self.retry_pending_welcome_acks()?;
+        let pending_path = format!("/mls/welcomes?{}", self.welcome_scope_query());
+        let pending = self.call("GET", &pending_path, None)?;
+        for row in pending["welcomes"].as_array().cloned().unwrap_or_default() {
+            let Some(welcome_id) = row["id"].as_i64() else {
+                continue;
+            };
+            let Some(room_id) = row["roomId"].as_str().filter(|id| !id.trim().is_empty()) else {
+                continue;
+            };
+            // Defense in depth: never persist, quarantine, join, or ACK a Welcome
+            // unless the authenticated server classifies its room in this client's store.
+            if !self.welcome_room_matches_scope(room_id)? {
+                continue;
+            }
             let encoded = row["welcome"].as_str().unwrap_or_default();
             let bytes = match B64.decode(encoded) {
                 Ok(bytes) => bytes,
@@ -5349,6 +5745,32 @@ impl Client {
                     continue;
                 }
             };
+            let serialized_key_package_refs = welcome_key_package_refs(&welcome)?;
+            if serialized_key_package_refs.len() != welcome.secrets().len() {
+                continue;
+            }
+            // Resolve the exact KeyPackage references from the parsed Welcome without
+            // mutating storage. An organization provider must not quarantine or ACK a
+            // Welcome whose one-time device KeyPackage still resides in the personal store.
+            let mut matching_key_packages = 0usize;
+            for encrypted_group_secrets in welcome.secrets() {
+                let key_package_ref = encrypted_group_secrets.new_member();
+                let key_package: Option<openmls::key_packages::KeyPackageBundle> = self
+                    .provider
+                    .storage()
+                    .key_package(&key_package_ref)
+                    .map_err(text)?;
+                if key_package.is_some() {
+                    matching_key_packages += 1;
+                }
+            }
+            if matching_key_packages != 1 {
+                // Missing or ambiguous ownership is recoverable only after the session-level
+                // transfer coordinator proves the exact source bundle. Keep the server item
+                // pending and do not ACK it.
+                continue;
+            }
+
             let join_config = MlsGroupJoinConfig::builder()
                 .use_ratchet_tree_extension(true)
                 .max_past_epochs(MAX_PAST_EPOCHS)
@@ -8265,5 +8687,54 @@ mod organization_client_isolation_tests {
 
         drop(client);
         remove_database_artifacts(&database_path);
+    }
+}
+
+#[cfg(test)]
+mod welcome_storage_scope_tests {
+    use super::{
+        welcome_scope_matches, welcome_scope_payload, welcome_scope_query, RoomStorageScope,
+    };
+
+    #[test]
+    fn personal_and_organization_welcome_scopes_are_disjoint() {
+        let personal = RoomStorageScope::Personal;
+        let organization_a = RoomStorageScope::Organization {
+            org_id: "organization-a".to_string(),
+        };
+        let organization_b = RoomStorageScope::Organization {
+            org_id: "organization-b".to_string(),
+        };
+
+        assert!(welcome_scope_matches(
+            &personal,
+            &RoomStorageScope::Personal
+        ));
+        assert!(!welcome_scope_matches(&personal, &organization_a));
+        assert!(!welcome_scope_matches(&organization_a, &personal));
+        assert!(welcome_scope_matches(&organization_a, &organization_a));
+        assert!(!welcome_scope_matches(&organization_a, &organization_b));
+    }
+
+    #[test]
+    fn welcome_scope_transport_is_explicit_and_organization_id_is_encoded() {
+        let personal = RoomStorageScope::Personal;
+        let organization = RoomStorageScope::Organization {
+            org_id: "org/a".to_string(),
+        };
+
+        assert_eq!(welcome_scope_query(&personal), "scope=personal");
+        assert_eq!(
+            welcome_scope_query(&organization),
+            "scope=organization&orgId=org%2Fa"
+        );
+        assert_eq!(
+            welcome_scope_payload(&personal),
+            serde_json::json!({ "type": "personal" })
+        );
+        assert_eq!(
+            welcome_scope_payload(&organization),
+            serde_json::json!({ "type": "organization", "orgId": "org/a" })
+        );
     }
 }

@@ -2775,7 +2775,7 @@ async mlsPendingRemovalsFor(userId) {
       return rows.map((r) => ({ epoch: Number(r.epoch), senderId: r.sender_id, commit: r.commit, changes: r.changes, welcomeRecipients: r.welcome_recipients }));
     },
 
-    async mlsPendingWelcomes(userId, deviceId) {
+    async mlsPendingWelcomes(userId, deviceId, scopeType, orgId = null) {
       return inTransaction(async (c) => {
         const { rows: devices } = await c.query(
           'SELECT revoked FROM devices WHERE user_id = $1 AND device_id = $2 FOR SHARE',
@@ -2783,8 +2783,14 @@ async mlsPendingRemovalsFor(userId) {
         );
         if (!devices[0] || devices[0].revoked) return [];
         const { rows } = await c.query(
-          'SELECT id, room_id, epoch, welcome FROM mls_welcomes WHERE user_id = $1 AND device_id = $2 AND acked_at IS NULL ORDER BY id',
-          [userId, deviceId],
+          `SELECT w.id, w.room_id, w.epoch, w.welcome
+           FROM mls_welcomes w
+           JOIN rooms r ON r.room_id = w.room_id
+           WHERE w.user_id = $1 AND w.device_id = $2 AND w.acked_at IS NULL
+             AND (($3 = 'personal' AND (r.org_id IS NULL OR r.org_id = 'org-default'))
+               OR ($3 = 'organization' AND r.org_id = $4))
+           ORDER BY w.id`,
+          [userId, deviceId, scopeType, orgId],
         );
         return rows.map((r) => ({ id: Number(r.id), roomId: r.room_id, epoch: Number(r.epoch), welcome: r.welcome }));
       });
@@ -2795,13 +2801,25 @@ async mlsPendingRemovalsFor(userId) {
       await pool.query('DELETE FROM mls_welcomes WHERE user_id = $1 AND device_id = $2 AND acked_at IS NULL', [userId, deviceId]);
     },
 
-    async mlsAckWelcome(id, userId, deviceId, nowMs) {
+    async mlsAckWelcome(id, userId, deviceId, nowMs, scopeType, orgId = null) {
       return inTransaction(async (c) => {
         const { rows: devices } = await c.query(
           'SELECT revoked FROM devices WHERE user_id = $1 AND device_id = $2 FOR SHARE',
           [userId, deviceId],
         );
         if (!devices[0] || devices[0].revoked) return false;
+        const { rows: scoped } = await c.query(
+          `SELECT w.id
+           FROM mls_welcomes AS w
+           JOIN rooms AS r ON r.room_id = w.room_id
+           WHERE w.id = $1 AND w.user_id = $2 AND w.device_id = $3
+             AND w.acked_at IS NULL
+             AND (($4 = 'personal' AND (r.org_id IS NULL OR r.org_id = 'org-default'))
+               OR ($4 = 'organization' AND r.org_id = $5))
+           FOR SHARE OF w, r`,
+          [id, userId, deviceId, scopeType, orgId],
+        );
+        if (scoped.length !== 1) return false;
         const { rowCount } = await c.query(
           'UPDATE mls_welcomes SET acked_at = $4 WHERE id = $1 AND user_id = $2 AND device_id = $3 AND acked_at IS NULL',
           [id, userId, deviceId, nowMs],
