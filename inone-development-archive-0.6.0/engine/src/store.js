@@ -2757,7 +2757,7 @@ async mlsPendingRemovalsFor(userId) {
             return { outcome: 'invalid-ticket' };
           }
           const existingEmail = await c.query(
-            'SELECT 1 FROM profiles WHERE email = $1 AND email_verified = TRUE LIMIT 1',
+            'SELECT 1 FROM profiles WHERE lower(email) = lower($1) AND email_verified = TRUE LIMIT 1',
             [identity.email],
           );
           if (existingEmail.rows.length) return { outcome: 'created', created: 'email' };
