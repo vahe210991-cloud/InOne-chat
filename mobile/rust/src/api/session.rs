@@ -18,7 +18,7 @@ use mls_client::{
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::control::open_control_store;
+use super::control::{open_control_store_with_key_store, ControlKeyStore};
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -35,6 +35,7 @@ pub struct MlsSession {
     device_id: String,
     identity_scope: String,
     keys: Arc<dyn KeyStore>,
+    control_keys: Arc<dyn ControlKeyStore>,
     // Declared after `client`: SQLite/OpenMLS drops before this reservation releases.
     identity_reservation: Mutex<Option<IdentityReservation>>,
     // Held for the complete live-session lifetime; SQLite releases it on crash.
@@ -541,7 +542,12 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let control = open_control_store_with_key_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory,
+            self.control_keys.as_ref(),
+        )?;
         let pending_json = control.pending_organization_purges_json()?;
         if pending_organization_purge_barrier_active(&pending_json)? {
             return Err(
@@ -2095,7 +2101,9 @@ pub fn open_session(
     database_directory: String,
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
-        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+        let platform_keys = Arc::new(PlatformKeyStore::new()?);
+        let keys: Arc<dyn KeyStore> = platform_keys.clone();
+        let control_keys: Arc<dyn ControlKeyStore> = platform_keys;
         open_session_with_key_store(
             base_url,
             user_id,
@@ -2104,6 +2112,7 @@ pub fn open_session(
             refresh_token,
             database_directory,
             keys,
+            control_keys,
         )
     })
 }
@@ -2119,6 +2128,7 @@ fn open_session_with_key_store(
     refresh_token: String,
     database_directory: String,
     keys: Arc<dyn KeyStore>,
+    control_keys: Arc<dyn ControlKeyStore>,
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
         let access_token = Zeroizing::new(access_token);
@@ -2171,6 +2181,7 @@ fn open_session_with_key_store(
             device_id: device_id.clone(),
             identity_scope: identity,
             keys,
+            control_keys,
             identity_reservation: Mutex::new(Some(reservation)),
             cross_process_lock: Mutex::new(Some(cross_process_lock)),
         })
@@ -2186,8 +2197,17 @@ pub fn resume_session(
     database_directory: String,
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
-        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
-        resume_session_with_key_store(base_url, user_id, device_id, database_directory, keys)
+        let platform_keys = Arc::new(PlatformKeyStore::new()?);
+        let keys: Arc<dyn KeyStore> = platform_keys.clone();
+        let control_keys: Arc<dyn ControlKeyStore> = platform_keys;
+        resume_session_with_key_store(
+            base_url,
+            user_id,
+            device_id,
+            database_directory,
+            keys,
+            control_keys,
+        )
     })
 }
 
@@ -2200,6 +2220,7 @@ fn resume_session_with_key_store(
     device_id: String,
     database_directory: String,
     keys: Arc<dyn KeyStore>,
+    control_keys: Arc<dyn ControlKeyStore>,
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
@@ -2226,6 +2247,7 @@ fn resume_session_with_key_store(
             device_id: device_id.clone(),
             identity_scope: identity,
             keys,
+            control_keys,
             identity_reservation: Mutex::new(Some(reservation)),
             cross_process_lock: Mutex::new(Some(cross_process_lock)),
         })
@@ -2261,6 +2283,46 @@ pub fn init_app() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Default)]
+    struct TestControlKeyStore {
+        storage_ids: Mutex<HashMap<String, String>>,
+        database_keys: Mutex<HashMap<String, [u8; 32]>>,
+    }
+
+    impl ControlKeyStore for TestControlKeyStore {
+        fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String> {
+            Ok(self.storage_ids.lock().unwrap().get(identity).cloned())
+        }
+
+        fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String> {
+            let mut storage_ids = self.storage_ids.lock().unwrap();
+            match storage_ids.get(identity) {
+                Some(existing) if existing != storage_id => {
+                    Err("test control storage identity cannot be replaced".to_string())
+                }
+                Some(_) => Ok(()),
+                None => {
+                    storage_ids.insert(identity.to_string(), storage_id.to_string());
+                    Ok(())
+                }
+            }
+        }
+
+        fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String> {
+            let mut keys = self.database_keys.lock().unwrap();
+            if let Some(key) = keys.get(storage_id) {
+                return Ok(*key);
+            }
+            if !create {
+                return Err("test control database key is missing".to_string());
+            }
+            let mut key = [0u8; 32];
+            getrandom::fill(&mut key).map_err(|error| format!("generate test control key: {error}"))?;
+            keys.insert(storage_id.to_string(), key);
+            Ok(key)
+        }
+    }
 
     #[test]
     fn migration_checkpoint_phase_must_match_durable_journal_state() {
@@ -2892,14 +2954,9 @@ mod tests {
                 let mut remaining = response_body;
                 let mut decoded = Vec::new();
                 loop {
-                    let (size, rest) = remaining
-                        .split_once("\r\n")
-                        .expect("chunk size line");
-                    let size = usize::from_str_radix(
-                        size.split(';').next().expect("chunk size"),
-                        16,
-                    )
-                    .expect("valid chunk size");
+                    let (size, rest) = remaining.split_once("\r\n").expect("chunk size line");
+                    let size = usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                        .expect("valid chunk size");
                     remaining = rest;
                     if size == 0 {
                         break;
@@ -2974,6 +3031,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let directory = root.to_string_lossy().into_owned();
         let keys: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let control_keys: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
 
         let first = open_session_with_key_store(
             base.clone(),
@@ -2983,6 +3041,7 @@ mod tests {
             refresh,
             directory.clone(),
             Arc::clone(&keys),
+            Arc::clone(&control_keys),
         )
         .expect("open session with injected test key store");
         assert_eq!(
@@ -2994,8 +3053,15 @@ mod tests {
         first.close().expect("close first process session");
 
         let resumed =
-            resume_session_with_key_store(base, user, device, directory, Arc::clone(&keys))
-                .expect("resume SQLCipher session after process restart");
+            resume_session_with_key_store(
+                base,
+                user,
+                device,
+                directory,
+                Arc::clone(&keys),
+                Arc::clone(&control_keys),
+            )
+            .expect("resume SQLCipher session after process restart");
         assert_eq!(
             resumed
                 .with_client(|client| client.available_key_packages())
