@@ -93,6 +93,47 @@ export function createMemoryStore({ pinPepper }) {
     removePin(userId) {
       pins.delete(userId);
     },
+    setPinAtomic(userId, pinHash, { currentPin, now, free, lockDuration, check }) {
+      const rec = pins.get(userId);
+      if (!rec) {
+        pins.set(userId, { hash: pinHash, failed: 0, lockedUntil: null });
+        return { ok: true, created: true };
+      }
+      if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
+      const failed = rec.failed + 1;
+      if (failed > free && !expiredLockCleared) {
+        rec.failed = failed;
+        rec.lockedUntil = now + lockDuration(failed);
+        return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      }
+      if (!check(String(currentPin ?? ''), rec.hash)) {
+        rec.failed = failed;
+        if (failed >= free) rec.lockedUntil = now + lockDuration(failed);
+        return { ok: false, reason: 'wrong' };
+      }
+      pins.set(userId, { hash: pinHash, failed: 0, lockedUntil: null });
+      return { ok: true, created: false };
+    },
+    removePinAtomic(userId, pin, { now, free, lockDuration, check }) {
+      const rec = pins.get(userId);
+      if (!rec) return { ok: false, reason: 'no-pin' };
+      if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
+      const failed = rec.failed + 1;
+      if (failed > free && !expiredLockCleared) {
+        rec.failed = failed;
+        rec.lockedUntil = now + lockDuration(failed);
+        return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      }
+      if (!check(pin, rec.hash)) {
+        rec.failed = failed;
+        if (failed >= free) rec.lockedUntil = now + lockDuration(failed);
+        return { ok: false, reason: 'wrong' };
+      }
+      pins.delete(userId);
+      return { ok: true };
+    },
 
     verifyPin(userId, pin, { now, free, lockDuration, check }) {
       const rec = pins.get(userId);
