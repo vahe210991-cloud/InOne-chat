@@ -2654,6 +2654,7 @@ if (req.method === 'POST' && p === '/login') {
           cancelCodeHash: recoveryCancelHash(userId, cancelCode),
         });
         const check = result.outcome;
+        if (check === 'provider-linked') return send(res, 409, { error: 'password recovery is disabled for accounts linked to Google or Apple' });
         if (check === 'none') return send(res, 404, { error: 'no active recovery' });
         if (check === 'expired') return send(res, 410, { error: 'recovery expired' });
         if (check === 'unconfirmed') return send(res, 403, { error: 'confirm the link from the email first' });
