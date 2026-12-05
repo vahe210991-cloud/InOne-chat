@@ -416,3 +416,58 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+
+
+  poc-security-concurrency:
+    name: POC PIN and recovery concurrency tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+        env:
+          POSTGRES_DB: inone_test
+          POSTGRES_USER: inone
+          POSTGRES_PASSWORD: inone
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U inone -d inone_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://inone:inone@localhost:5432/inone_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-engine-poc-0.6.0/package-lock.json
+      - name: Install POC engine dependencies
+        run: npm ci
+        working-directory: inone-engine-poc-0.6.0
+      - name: Record POC test toolchain
+        run: |
+          node --version | tee "$RUNNER_TEMP/poc-security-toolchain.txt"
+          npm --version | tee -a "$RUNNER_TEMP/poc-security-toolchain.txt"
+          psql --version | tee -a "$RUNNER_TEMP/poc-security-toolchain.txt"
+      - name: Run POC security and PostgreSQL regression tests
+        shell: bash
+        working-directory: inone-engine-poc-0.6.0
+        run: |
+          set -o pipefail
+          node --test test/security.test.js test/db.test.js 2>&1 | tee "$RUNNER_TEMP/poc-security-tests.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: poc-security-concurrency-evidence
+          path: |
+            ${{ runner.temp }}/poc-security-tests.log
+            ${{ runner.temp }}/poc-security-toolchain.txt
+          if-no-files-found: warn
+          retention-days: 14
