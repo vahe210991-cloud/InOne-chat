@@ -2219,6 +2219,73 @@ fn copy_room_table(
     Ok(())
 }
 
+fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> bool {
+    let expected: &[&str] = match table {
+        "client_meta" => &["key", "value"],
+        "client_rooms" => &["room_id", "join_epoch"],
+        "client_processed" => &["event_id"],
+        "client_inbox" => &[
+            "seq", "event_id", "room_id", "kind", "body", "payload", "acknowledged",
+            "created_at", "acknowledged_at", "direction", "client_message_id",
+        ],
+        "client_undecryptable" => &["event_id", "room_id", "reason"],
+        "client_desync" => &["room_id", "reason"],
+        "client_waiting_for_commit" => &["room_id", "expected_epoch", "event_ids", "updated_at"],
+        "client_commit_quarantine" => &["room_id", "epoch", "commit_hash", "reason", "created_at"],
+        "client_welcome_receipts" => &[
+            "welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at",
+        ],
+        "client_outbox" => &[
+            "local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch",
+        ],
+        "client_attachments" => &[
+            "file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at",
+        ],
+        "client_attachment_outbox" => &[
+            "client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256",
+            "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch",
+        ],
+        "client_remote_config" => &["id", "etag", "body", "fetched_at"],
+        "client_key_package_claims" => &["room_id", "user_id", "claim_id"],
+        "client_membership_commits" => &[
+            "operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at",
+        ],
+        "client_invite_intents" => &[
+            "operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request",
+        ],
+        "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
+        "openmls_epoch_keys_pairs" => &[
+            "provider_version", "group_id", "epoch_id", "leaf_index", "key_pairs",
+        ],
+        "openmls_group_data" => &["provider_version", "group_id", "data_type", "group_data"],
+        "openmls_key_packages" => &["provider_version", "key_package_ref", "key_package"],
+        "openmls_own_leaf_nodes" => &["provider_version", "id", "group_id", "leaf_node"],
+        "openmls_proposals" => &["provider_version", "group_id", "proposal_ref", "proposal"],
+        "openmls_psks" => &["provider_version", "psk_id", "psk_bundle"],
+        "openmls_signature_keys" => &["provider_version", "public_key", "signature_key"],
+        "openmls_sqlite_storage_migrations" => &["version", "name", "applied_on", "checksum"],
+        _ => return false,
+    };
+    columns.len() == expected.len() && expected.iter().all(|column| columns.contains(*column))
+}
+
+fn legacy_migration_account_global_table(table: &str) -> bool {
+    matches!(
+        table,
+        "client_meta"
+            | "client_remote_config"
+            | "openmls_signature_keys"
+            | "openmls_sqlite_storage_migrations"
+    )
+}
+
+fn legacy_migration_unassigned_key_table(table: &str) -> bool {
+    matches!(
+        table,
+        "openmls_encryption_keys" | "openmls_key_packages" | "openmls_psks"
+    )
+}
+
 impl Client {
     /// Idempotently copies only client-owned records for one room to a separately
     /// opened organization client. Account metadata, tokens, remote config and
@@ -2922,12 +2989,13 @@ impl Client {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect::<String>();
+            let schema_supported = legacy_migration_schema_supported(&name, &columns);
             tables.push(json!({
                 "table": name.clone(),
                 "rowCount": row_count,
                 "schemaFingerprint": schema_fingerprint,
                 "ownershipCandidate": ownership_candidate,
-                "schemaSupported": false,
+                "schemaSupported": schema_supported,
                 "ownershipProven": false,
                 "schema": schema_shape
             }));
@@ -2935,10 +3003,14 @@ impl Client {
             if row_count == 0 {
                 ownership.push(json!({
                     "table": name.clone(),
-                    "scope": "empty_unclassified",
+                    "scope": if schema_supported { "empty_known" } else { "empty_unclassified" },
                     "rowCount": 0,
-                    "ownershipProven": false,
-                    "evidence": "empty table still requires a supported schema classification"
+                    "ownershipProven": schema_supported,
+                    "evidence": if schema_supported {
+                        "empty table matches an explicitly supported client/OpenMLS schema"
+                    } else {
+                        "empty table has no reviewed schema classification"
+                    }
                 }));
                 continue;
             }
@@ -2983,12 +3055,16 @@ impl Client {
                         .collect::<String>();
                     ownership.push(json!({
                         "table": name.clone(),
-                        "scope": if known_room { "room_candidate" } else { "unmapped_group" },
-                        "roomId": if known_room { room_id } else { None::<String> },
-                        "groupIdHex": if known_room { None::<String> } else { Some(group_id_hex) },
+                        "scope": if known_room && schema_supported { "room" } else { "unmapped_group" },
+                        "roomId": if known_room && schema_supported { room_id } else { None::<String> },
+                        "groupIdHex": if known_room && schema_supported { None::<String> } else { Some(group_id_hex) },
                         "rowCount": row_count,
-                        "ownershipProven": false,
-                        "evidence": "group_id decodes to a client_rooms room_id; semantic table ownership is not proven"
+                        "ownershipProven": known_room && schema_supported,
+                        "evidence": if known_room && schema_supported {
+                            "supported OpenMLS provider table uses the room's exact UTF-8 GroupId"
+                        } else {
+                            "group_id is not mapped to a known room or the table schema is unsupported"
+                        }
                     }));
                 }
             } else if columns.contains("room_id") {
@@ -3026,28 +3102,95 @@ impl Client {
                     let known_room = rooms.contains(&room_id);
                     ownership.push(json!({
                         "table": name.clone(),
-                        "scope": if known_room { "room_candidate" } else { "unmapped_room" },
+                        "scope": if known_room && schema_supported { "room" } else { "unmapped_room" },
                         "roomId": room_id,
                         "rowCount": row_count,
-                        "ownershipProven": false,
-                        "evidence": "room_id matches client_rooms; semantic table ownership is not proven"
+                        "ownershipProven": known_room && schema_supported,
+                        "evidence": if known_room && schema_supported {
+                            "supported client table explicitly stores the owning room_id"
+                        } else {
+                            "room_id is not mapped to a known room or the table schema is unsupported"
+                        }
                     }));
                 }
-            } else if row_count > 0 {
+            } else if name == "client_processed" && schema_supported {
+                let mut statement = transaction
+                    .prepare(
+                        "SELECT room_id FROM client_inbox WHERE event_id = ?1
+                         UNION
+                         SELECT room_id FROM client_undecryptable WHERE event_id = ?1
+                         UNION
+                         SELECT room_id FROM client_attachments WHERE event_id = ?1",
+                    )
+                    .map_err(|error| format!("prepare processed-event ownership for {name}: {error}"))?;
+                let rows = statement
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(|error| format!("query processed-event ownership for {name}: {error}"))?;
+                let processed_ids = transaction
+                    .prepare("SELECT event_id FROM client_processed ORDER BY event_id")
+                    .map_err(|error| format!("prepare processed-event IDs for {name}: {error}"))?
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(|error| format!("query processed-event IDs for {name}: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("read processed-event IDs for {name}: {error}"))?;
+                drop(rows);
+                drop(statement);
+                for event_id in processed_ids {
+                    let mut owner_statement = transaction
+                        .prepare(
+                            "SELECT room_id FROM client_inbox WHERE event_id = ?1
+                             UNION
+                             SELECT room_id FROM client_undecryptable WHERE event_id = ?1
+                             UNION
+                             SELECT room_id FROM client_attachments WHERE event_id = ?1",
+                        )
+                        .map_err(|error| format!("prepare processed-event owner lookup: {error}"))?;
+                    let owners = owner_statement
+                        .query_map([&event_id], |row| row.get::<_, String>(0))
+                        .map_err(|error| format!("query processed-event owner lookup: {error}"))?
+                        .collect::<Result<HashSet<_>, _>>()
+                        .map_err(|error| format!("read processed-event owner lookup: {error}"))?;
+                    drop(owner_statement);
+                    let owner = (owners.len() == 1)
+                        .then(|| owners.iter().next().cloned())
+                        .flatten();
+                    let proven = owner.as_ref().is_some_and(|room_id| rooms.contains(room_id));
+                    ownership.push(json!({
+                        "table": name.clone(),
+                        "scope": if proven { "room" } else { "unclassified_processed_event" },
+                        "roomId": if proven { owner } else { None::<String> },
+                        "rowCount": 1,
+                        "ownershipProven": proven,
+                        "evidence": if proven {
+                            "processed event ID resolves to exactly one room across inbox, undecryptable and attachment records"
+                        } else {
+                            "processed event ID has no unique room owner in durable event records"
+                        }
+                    }));
+                }
+            } else if legacy_migration_account_global_table(&name) && schema_supported {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "account_global",
+                    "rowCount": row_count,
+                    "ownershipProven": true,
+                    "evidence": "explicitly allowlisted device/account metadata or OpenMLS device signing identity; retained outside room migration"
+                }));
+            } else if legacy_migration_unassigned_key_table(&name) && schema_supported {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "unassigned_key_material",
+                    "rowCount": row_count,
+                    "ownershipProven": false,
+                    "evidence": "device-global OpenMLS key material has no proven room assignment and blocks destructive source cleanup"
+                }));
+            } else {
                 ownership.push(json!({
                     "table": name.clone(),
                     "scope": "unclassified",
                     "rowCount": row_count,
                     "ownershipProven": false,
-                    "evidence": "non-empty table has no recognized room/group ownership column"
-                }));
-            } else {
-                ownership.push(json!({
-                    "table": name.clone(),
-                    "scope": "empty_unclassified",
-                    "rowCount": 0,
-                    "ownershipProven": false,
-                    "evidence": "empty table still requires a supported schema classification"
+                    "evidence": "non-empty table has no reviewed room or account-global ownership rule"
                 }));
             }
         }
@@ -3081,6 +3224,37 @@ impl Client {
 
         let mut room_ids = rooms.into_iter().collect::<Vec<_>>();
         room_ids.sort();
+        for table in &mut tables {
+            let table_name = table
+                .get("table")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "ownership table report has no table name".to_string())?;
+            let expected_rows = table
+                .get("rowCount")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "ownership table report has an invalid row count".to_string())?;
+            let entries: Vec<&Value> = ownership
+                .iter()
+                .filter(|entry| entry.get("table").and_then(Value::as_str) == Some(table_name))
+                .collect();
+            let classified_rows = entries.iter().try_fold(0u64, |total, entry| {
+                total.checked_add(entry.get("rowCount").and_then(Value::as_u64)?)
+            });
+            let proven = table.get("schemaSupported").and_then(Value::as_bool) == Some(true)
+                && entries.iter().all(|entry| {
+                    entry.get("ownershipProven").and_then(Value::as_bool) == Some(true)
+                })
+                && classified_rows == Some(expected_rows)
+                && !entries.is_empty();
+            table["ownershipProven"] = json!(proven);
+        }
+        let classification_complete = tables.iter().all(|table| {
+            table.get("schemaSupported").and_then(Value::as_bool) == Some(true)
+                && table.get("ownershipProven").and_then(Value::as_bool) == Some(true)
+        });
+        let safe_to_partition = classification_complete
+            && foreign_key_violation_count == 0
+            && foreign_key_violations.is_empty();
         let table_count = tables.len();
         transaction
             .commit()
@@ -3094,8 +3268,8 @@ impl Client {
             "ownership": ownership,
             "foreignKeyViolationCount": foreign_key_violation_count,
             "foreignKeyViolationSample": foreign_key_violations,
-            "classificationComplete": false,
-            "safeToPartition": false
+            "classificationComplete": classification_complete,
+            "safeToPartition": safe_to_partition
         }))
         .map_err(|error| format!("serialize MLS ownership inventory: {error}"))
     }
