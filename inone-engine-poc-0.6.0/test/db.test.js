@@ -174,7 +174,7 @@ dbTest('DB recovery atomic: параллельное завершение с о�
     const options = (newPasswordHash) => ({
       now: 1000,
       codeOk: (r) => r.reqCodeHash === 'valid-code-hash',
-      newPasswordHash,
+      hashNewPassword: () => newPasswordHash,
       pin: '',
       pinCheck: () => false,
       free: FREE,
