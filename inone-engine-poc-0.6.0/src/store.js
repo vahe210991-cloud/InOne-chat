@@ -10,7 +10,7 @@ import { MLS_REGULAR_MAX_AGE_MS, MLS_LAST_RESORT_MAX_AGE_MS } from './mls-rules.
 import { DEFAULT_ADMIN_CAPABILITIES, DEFAULT_MEMBER_CAPABILITIES } from './room-permissions.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { decideLogin } from './login-throttle.js';
-import { freshRecovery, checkCode, completeRecovery } from './recovery-rules.js';
+import { freshRecovery, checkCode, completeRecovery, cancelWindow } from './recovery-rules.js';
 import { freshPhone } from './phone-rules.js';
 import { applyHit } from './rate-limit.js';
 
