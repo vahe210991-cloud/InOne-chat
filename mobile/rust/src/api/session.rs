@@ -2430,13 +2430,13 @@ mod tests {
     }
 
     #[test]
-    fn migration_ownership_preflight_accepts_only_complete_room_owned_inventory() {
+    fn migration_ownership_preflight_accepts_room_and_reviewed_account_global_inventory() {
         let inventory = r#"{
             "formatVersion": 2,
             "databaseUserVersion": 1,
             "classificationComplete": true,
             "roomIds": ["room-a"],
-            "tableCount": 2,
+            "tableCount": 3,
             "tables": [{
                 "table":"client_inbox",
                 "rowCount":2,
@@ -2447,6 +2447,12 @@ mod tests {
                 "table":"client_remote_config",
                 "rowCount":0,
                 "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }, {
+                "table":"client_meta",
+                "rowCount":1,
+                "schemaFingerprint":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
                 "schemaSupported":true,
                 "ownershipProven":true
             }],
@@ -2461,12 +2467,22 @@ mod tests {
                 "scope":"empty_known",
                 "rowCount":0,
                 "ownershipProven":true
+            }, {
+                "table":"client_meta",
+                "scope":"account_global",
+                "rowCount":1,
+                "ownershipProven":true
             }],
             "foreignKeyViolationCount": 0,
             "foreignKeyViolationSample": [],
             "safeToPartition": true
         }"#;
         assert!(validate_legacy_migration_ownership(inventory).is_ok());
+        let unreviewed_global = inventory.replace("client_meta", "unreviewed_global_table");
+        assert!(
+            validate_legacy_migration_ownership(&unreviewed_global).is_err(),
+            "arbitrary tables must not gain account-global ownership by assertion"
+        );
     }
 
     #[test]
