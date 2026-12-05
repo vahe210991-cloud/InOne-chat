@@ -247,6 +247,10 @@ jobs:
       - name: Check bridge crate
         if: steps.bridge.outputs.available == 'true'
         run: cargo check --locked --all-targets --manifest-path mobile/rust/Cargo.toml
+      - name: Install canonical Engine test dependencies
+        if: steps.bridge.outputs.available == 'true'
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
       - name: Run bridge lifecycle and persistence tests
         if: steps.bridge.outputs.available == 'true'
         run: cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml
