@@ -2952,11 +2952,9 @@ mod tests {
                 let mut decoded = Vec::new();
                 loop {
                     let (size, rest) = remaining.split_once("\r\n").expect("chunk size line");
-                    let size = usize::from_str_radix(
-                        size.split(';').next().expect("chunk size"),
-                        16,
-                    )
-                    .expect("valid chunk size");
+                    let size =
+                        usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                            .expect("valid chunk size");
                     remaining = rest;
                     if size == 0 {
                         break;
@@ -3053,14 +3051,14 @@ mod tests {
         first.close().expect("close first process session");
 
         let resumed = resume_session_with_key_store(
-                base,
-                user,
-                device,
-                directory,
-                Arc::clone(&keys),
-                Arc::clone(&control_keys),
-            )
-            .expect("resume SQLCipher session after process restart");
+            base,
+            user,
+            device,
+            directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        )
+        .expect("resume SQLCipher session after process restart");
         assert_eq!(
             resumed
                 .with_client(|client| client.available_key_packages())
