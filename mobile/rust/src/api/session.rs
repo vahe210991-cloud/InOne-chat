@@ -2094,16 +2094,18 @@ pub fn open_session(
     refresh_token: String,
     database_directory: String,
 ) -> Result<MlsSession, String> {
-    let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
-    open_session_with_key_store(
-        base_url,
-        user_id,
-        device_id,
-        access_token,
-        refresh_token,
-        database_directory,
-        keys,
-    )
+    ffi_guard(|| {
+        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+        open_session_with_key_store(
+            base_url,
+            user_id,
+            device_id,
+            access_token,
+            refresh_token,
+            database_directory,
+            keys,
+        )
+    })
 }
 
 /// Internal construction seam: production supplies the platform Keychain/Keystore,
@@ -2183,8 +2185,10 @@ pub fn resume_session(
     device_id: String,
     database_directory: String,
 ) -> Result<MlsSession, String> {
-    let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
-    resume_session_with_key_store(base_url, user_id, device_id, database_directory, keys)
+    ffi_guard(|| {
+        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
+        resume_session_with_key_store(base_url, user_id, device_id, database_directory, keys)
+    })
 }
 
 /// Reopens a session with an injected protected-key implementation. Keeping
