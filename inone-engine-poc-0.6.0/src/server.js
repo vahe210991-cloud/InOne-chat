@@ -2602,18 +2602,16 @@ if (req.method === 'POST' && p === '/login') {
         const perEmail = await checkRate('recoveryCancelPerEmail', email);
         if (!perEmail.allowed) return send(res, 429, { error: 'too many attempts, try later' });
         const userId = await storage.userIdByEmail(email);
-        const r = userId ? await storage.recoveryGet(userId) : null;
-        const saved = userId ? await storage.recoveryCancelGet(userId) : null;
         const code = typeof body.code === 'string' ? body.code : '';
-        const ok = !!r && windowOpen(r, now()) && !!saved && now() <= saved.expiresAt && sameHex(recoveryCancelHash(userId, code), saved.codeHash);
-        if (!ok) return send(res, 403, { error: 'wrong code' });
-        // Вернуть прежний пароль и отключить устройства, появившиеся после запроса. PIN не меняется.
-        if (r.windowPreviousHash) await storage.setPasswordHash(userId, r.windowPreviousHash);
+        const cancelled = userId ? await storage.recoveryCancelAtomic(userId, {
+          now: now(),
+          codeOk: (savedHash) => sameHex(recoveryCancelHash(userId, code), savedHash),
+        }) : { status: 'none' };
+        if (cancelled.status !== 'ok') return send(res, cancelled.status === 'none' ? 404 : 403, { error: cancelled.status === 'none' ? 'no active recovery' : 'wrong code' });
+        // Пароль и окно уже отменены атомарно; отзыв новых устройств идемпотентен.
         for (const rec of await storage.devicesOfUser(userId)) {
-          if (!rec.revoked && rec.createdAt >= r.windowStartedAt) await revokeDevice(rec);
+          if (!rec.revoked && rec.createdAt >= cancelled.revokeSince) await revokeDevice(rec);
         }
-        await storage.recoveryUpdate(userId, (cur) => ({ next: cancelWindow(cur), result: null }));
-        await storage.recoveryCancelClear(userId);
         await mail(userId, 'Восстановление отменено', 'Восстановление отменено кодом отмены. Прежний пароль возвращён.');
         await alertDevices(userId, { kind: 'recovery_cancelled' });
         return send(res, 200, { ok: true });
@@ -2621,16 +2619,13 @@ if (req.method === 'POST' && p === '/login') {
       if (req.method === 'POST' && p === '/recovery/cancel') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const r = await storage.recoveryGet(d.userId);
-        if (!windowOpen(r, now())) return send(res, 404, { error: 'no active recovery' });
-        // Отменить могут только устройства, существовавшие до запроса восстановления (D8).
-        if (!(d.createdAt < r.windowStartedAt)) return send(res, 403, { error: 'only devices that existed before the recovery can cancel' });
-        // Вернуть прежний пароль и отключить устройства, появившиеся после запроса. PIN не меняется.
-        if (r.windowPreviousHash) await storage.setPasswordHash(d.userId, r.windowPreviousHash);
+        const cancelled = await storage.recoveryCancelAtomic(d.userId, { now: now(), deviceCreatedAt: d.createdAt });
+        if (cancelled.status === 'none') return send(res, 404, { error: 'no active recovery' });
+        if (cancelled.status === 'forbidden') return send(res, 403, { error: 'only devices that existed before the recovery can cancel' });
+        // Пароль и окно уже отменены атомарно; отзыв новых устройств идемпотентен.
         for (const rec of await storage.devicesOfUser(d.userId)) {
-          if (!rec.revoked && rec.createdAt >= r.windowStartedAt) await revokeDevice(rec);
+          if (!rec.revoked && rec.createdAt >= cancelled.revokeSince) await revokeDevice(rec);
         }
-        await storage.recoveryUpdate(d.userId, (cur) => ({ next: cancelWindow(cur), result: null }));
         await mail(d.userId, 'Восстановление отменено',
           'Восстановление отменено с устройства, которое существовало до запроса. Прежний пароль возвращён.');
         await alertDevices(d.userId, { kind: 'recovery_cancelled' });
