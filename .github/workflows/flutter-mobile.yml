@@ -67,7 +67,9 @@ jobs:
           targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android"
 
       - name: Install pinned cargo-expand for Rust 1.94
-        run: cargo install --locked --version 1.0.127 cargo-expand
+        run: |
+          cargo install --locked --version 1.0.127 cargo-expand
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Install Node.js and canonical Engine B dependencies for real-server Rust tests
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
