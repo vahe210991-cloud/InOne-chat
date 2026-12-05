@@ -1650,11 +1650,16 @@ if (req.method === 'POST' && p === '/login') {
         const pin = String(body.pin ?? '');
         const weak = weakPinReason(pin);
         if (weak) return send(res, 400, { error: weak });
-        if (await storage.hasPin(d.userId)) {
-          const r = await verifyPin(d.userId, String(body.currentPin ?? ''));
-          if (!r.ok) return pinError(res, r);
-        }
-        await storage.setPin(d.userId, hashPin(pinPepper, pin));
+        const result = await storage.setPinAtomic(d.userId, hashPin(pinPepper, pin), {
+          currentPin: body.currentPin,
+          now: now(),
+          free: FREE_PIN_ATTEMPTS,
+          lockDuration: lockDurationMs,
+          check: (candidate, stored) => checkPin(pinPepper, candidate, stored),
+        });
+        if (!result.ok) return result.reason === 'no-account'
+          ? send(res, 404, { error: 'account not found' })
+          : pinError(res, result);
         await alertDevices(d.userId, { kind: 'pin_changed' });
         return send(res, 200, { ok: true });
       }
@@ -1662,9 +1667,13 @@ if (req.method === 'POST' && p === '/login') {
       if (req.method === 'POST' && p === '/pin/remove') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const r = await verifyPin(d.userId, String(body.currentPin ?? ''));
-        if (!r.ok) return pinError(res, r);
-        await storage.removePin(d.userId);
+        const result = await storage.removePinAtomic(d.userId, String(body.currentPin ?? ''), {
+          now: now(),
+          free: FREE_PIN_ATTEMPTS,
+          lockDuration: lockDurationMs,
+          check: (candidate, stored) => checkPin(pinPepper, candidate, stored),
+        });
+        if (!result.ok) return pinError(res, result);
         await alertDevices(d.userId, { kind: 'pin_removed' });
         return send(res, 200, { ok: true });
       }
