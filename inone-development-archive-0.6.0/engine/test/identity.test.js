@@ -77,7 +77,7 @@ test('I2: код истекает через 10 минут, токен реги�
     await call(base, 'POST', '/register/email', { body: { email: 'anna@example.test', locale: 'ru' } });
     const code = codeFor(srv, 'anna@example.test');
     srv.advance(11 * 60_000);
-    assert.equal((await call(base, 'POST', '/register/email/confirm', { body: { email: 'anna@example.test', code } })).status, 410, 'код старше 10 минут не принимается');
+    assert.equal((await call(base, 'POST', '/register/email/confirm', { body: { email: 'anna@example.test', code } })).status, 403, 'просроченный код не раскрывает состояние адреса');
 
     await call(base, 'POST', '/register/email', { body: { email: 'anna@example.test', locale: 'ru' } });
     const fresh = codeFor(srv, 'anna@example.test');
@@ -100,13 +100,16 @@ test('I3: одна подтверждённая почта — один акка
     const again = await call(base, 'POST', '/register/email', { body: { email: 'anna@example.test', locale: 'ru' } });
     assert.equal(again.status, 202, 'ответ тот же, что и для новой почты');
     assert.equal(srv.mailbox('anna@example.test').length, 1, 'письмо на занятую почту не уходит');
+    await call(base, 'POST', '/register/email', { body: { email: 'nobody@example.test', locale: 'ru' } });
+    const issuedUnknownCode = codeFor(srv, 'nobody@example.test');
+    const wrongUnknownCode = issuedUnknownCode === '000000' ? '000001' : '000000';
     const [existingConfirm, unknownConfirm] = await Promise.all([
-      call(base, 'POST', '/register/email/confirm', { body: { email: 'anna@example.test', code: '123456' } }),
-      call(base, 'POST', '/register/email/confirm', { body: { email: 'nobody@example.test', code: '123456' } }),
+      call(base, 'POST', '/register/email/confirm', { body: { email: 'anna@example.test', code: wrongUnknownCode } }),
+      call(base, 'POST', '/register/email/confirm', { body: { email: 'nobody@example.test', code: wrongUnknownCode } }),
     ]);
-    assert.equal(existingConfirm.status, 404);
-    assert.equal(unknownConfirm.status, 404);
-    assert.deepEqual(existingConfirm.body, unknownConfirm.body, 'confirmation does not reveal whether the email is registered');
+    assert.equal(existingConfirm.status, 403);
+    assert.equal(unknownConfirm.status, 403);
+    assert.deepEqual(existingConfirm.body, unknownConfirm.body, 'wrong-code response does not reveal whether the email is registered');
   } finally {
     await stop();
   }
