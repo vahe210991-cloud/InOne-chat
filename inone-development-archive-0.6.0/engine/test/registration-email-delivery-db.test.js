@@ -6,6 +6,7 @@ import { createServer } from '../src/server.js';
 import { createSmtpMailer } from '../src/mail-smtp.js';
 import { createEmailDelivery } from '../src/email-delivery.js';
 import { createStore } from '../src/store.js';
+import { hashPin } from '../src/pin-security.js';
 import { testDatabase } from './helpers.js';
 
 const PEPPER = randomBytes(32).toString('hex');
@@ -135,6 +136,8 @@ test('verified account registration sends its email code through PostgreSQL outb
         registrationToken: confirmed.registrationToken,
         password: PASSWORD,
         nickname: `MailFlow${randomBytes(3).toString('hex')}`,
+        pin: '80421697',
+        pinConfirmation: '80421697',
       }),
     });
     assert.equal(registrationResponse.status, 200);
@@ -165,6 +168,7 @@ test('registration ticket is not consumed when account creation rolls back on ni
     assert.equal(await store.createVerifiedAccount({
       userId: existingUserId,
       passwordHash: 'existing-password-hash',
+      pinHash: await hashPin(PEPPER, '80421697'),
       email: existingEmail,
       nickname: `taken-${suffix}`,
       nowMs: 1,
@@ -228,6 +232,7 @@ test('PostgreSQL persists device-bound identity challenge lifecycle fields', asy
     assert.equal(await store.createVerifiedAccount({
       userId,
       passwordHash: 'identity-password-hash',
+      pinHash: await hashPin(PEPPER, '80421697'),
       email: `identity-${suffix}@example.test`,
       nickname: `identity-${suffix}`,
       nowMs: 1,
