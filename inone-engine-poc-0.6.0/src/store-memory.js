@@ -8,7 +8,7 @@ import { MLS_REGULAR_MAX_AGE_MS, MLS_LAST_RESORT_MAX_AGE_MS } from './mls-rules.
 import { DEFAULT_ADMIN_CAPABILITIES, DEFAULT_MEMBER_CAPABILITIES } from './room-permissions.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import { decideLogin } from './login-throttle.js';
-import { freshRecovery } from './recovery-rules.js';
+import { freshRecovery, checkCode, completeRecovery } from './recovery-rules.js';
 import { freshPhone } from './phone-rules.js';
 import { applyHit } from './rate-limit.js';
 import { freshEmailCode } from './email-code-rules.js';
@@ -521,6 +521,41 @@ export function createMemoryStore({ pinPepper }) {
     },
     setPasswordHash(userId, passwordHash) {
       if (accounts.has(userId)) accounts.set(userId, passwordHash);
+    },
+
+    /** Атомарное завершение восстановления в синхронной критической секции. */
+    recoveryCompleteAtomic(userId, { now, codeOk, newPasswordHash, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
+      if (!accounts.has(userId)) return { outcome: 'none' };
+      const current = recovery.has(userId) ? structuredClone(recovery.get(userId)) : freshRecovery();
+      const checked = checkCode(current, { nowMs: now, codeOk: codeOk(current) });
+      if (checked.outcome !== 'ok') {
+        if (checked.next !== current) recovery.set(userId, structuredClone(checked.next));
+        return { outcome: checked.outcome };
+      }
+      const p = pins.get(userId);
+      if (p) {
+        if (typeof pin !== 'string' || pin === '') return { outcome: 'pin-required' };
+        if (p.lockedUntil && now < p.lockedUntil) return { outcome: 'pin-locked', retryAt: p.lockedUntil };
+        const expiredLockCleared = !!p.lockedUntil && now >= p.lockedUntil;
+        const failed = p.failed + 1;
+        if (failed > free && !expiredLockCleared) {
+          p.failed = failed;
+          p.lockedUntil = now + lockDuration(failed);
+          return { outcome: 'pin-locked', retryAt: p.lockedUntil };
+        }
+        if (!pinCheck(pin, p.hash)) {
+          p.failed = failed;
+          if (failed >= free) p.lockedUntil = now + lockDuration(failed);
+          return { outcome: 'pin-wrong' };
+        }
+        p.failed = 0;
+        p.lockedUntil = null;
+      }
+      const next = completeRecovery(current, { nowMs: now, previousHash: accounts.get(userId) });
+      accounts.set(userId, newPasswordHash);
+      recovery.set(userId, structuredClone(next));
+      recoveryCancels.set(userId, { codeHash: cancelCodeHash, expiresAt: next.windowKeyResetAt });
+      return { outcome: 'ok', keyResetAt: next.windowKeyResetAt };
     },
 
     // ---- состояние восстановления (то же поведение, что в PostgreSQL) ----
