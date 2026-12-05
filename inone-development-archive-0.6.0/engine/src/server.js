@@ -1133,13 +1133,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         const perAddress = await checkRate('emailCodePerAddress', clientIp(req));
         const perEmail = await checkRate('emailCodePerEmail', email);
         if (!perAddress.allowed || !perEmail.allowed) return send(res, 429, { error: 'too many codes, try later' });
-        if (!(await storage.userIdByEmail(email))) {
-          const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-          await storage.emailCodeUpdateWithOutbox(email, (e) => ({
-            next: requestEmailCode(e, { nowMs: now(), codeHash: emailCodeHash(email, code) }),
-            result: null,
-          }), (tx) => mailTo(email, '', '', null, 'registration_code', { code }, locale, tx), locale);
-        }
+        const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+        const codeHash = emailCodeHash(email, code);
+        await storage.requestRegistrationCodeWithOutbox(email, (e) => ({
+          next: requestEmailCode(e, { nowMs: now(), codeHash }),
+          result: null,
+        }), (tx) => mailTo(email, '', '', null, 'registration_code', { code }, locale, tx), locale);
         return send(res, 202, { ok: true });
       }
 
