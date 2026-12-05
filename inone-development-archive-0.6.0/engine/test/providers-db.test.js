@@ -89,6 +89,63 @@ dbTest('SD25: связь с Google переживает перезапуск; о
   }
 });
 
+dbTest('SD25a: provider ticket and account creation roll back together when proof issuance fails', async () => {
+  const db = await testDatabase();
+  try {
+    const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+    const nowMs = Date.now();
+    const payload = JSON.stringify({
+      provider: 'google', sub: 'google-sub-atomic-registration',
+      email: 'atomic-provider@example.test',
+    });
+    await store.issueAuthToken({
+      kind: 'provider-ticket', tokenHash: 'atomic-provider-ticket-hash',
+      userId: null, payload, expiresAt: nowMs + 60_000,
+    });
+    await store.issueAuthToken({
+      kind: 'provider-proof', tokenHash: 'occupied-provider-proof-hash',
+      userId: '@occupied-proof', payload: null, expiresAt: nowMs + 60_000,
+    });
+
+    await assert.rejects(store.createProviderAccountWithTicket({
+      ticketHash: 'atomic-provider-ticket-hash',
+      nowMs,
+      userId: '@atomic-provider',
+      passwordHash: 'provider-password-placeholder',
+      pinHash: 'provider-pin-placeholder',
+      phoneE164: '+37477000991',
+      nickname: 'Atomic.Provider',
+      locale: 'ru',
+      proofHash: 'occupied-provider-proof-hash',
+      proofExpiresAt: nowMs + 120_000,
+    }), (error) => error.code === '23505');
+
+    const ticketAfterRollback = await store.consumeAuthToken('provider-ticket', 'atomic-provider-ticket-hash', nowMs);
+    assert.equal(ticketAfterRollback?.payload, payload, 'ticket remains retryable after transaction rollback');
+
+    const created = await store.createProviderAccountWithTicket({
+      ticketHash: 'atomic-provider-ticket-hash',
+      nowMs,
+      userId: '@atomic-provider',
+      passwordHash: 'provider-password-placeholder',
+      pinHash: 'provider-pin-placeholder',
+      phoneE164: '+37477000991',
+      nickname: 'Atomic.Provider',
+      locale: 'ru',
+      proofHash: 'fresh-provider-proof-hash',
+      proofExpiresAt: nowMs + 120_000,
+    });
+    assert.equal(created.outcome, 'ok');
+    assert.equal(created.created, 'ok');
+    assert.equal(created.identity.sub, 'google-sub-atomic-registration');
+    assert.equal(await store.consumeAuthToken('provider-ticket', 'atomic-provider-ticket-hash', nowMs), null);
+    const proof = await store.consumeAuthToken('provider-proof', 'fresh-provider-proof-hash', nowMs);
+    assert.equal(proof?.userId, '@atomic-provider');
+  } finally {
+    await db.close();
+  }
+});
+
 dbTest('SD26: после привязки пароль отключён и остаётся отключённым после перезапуска', async () => {
   const db = await testDatabase();
   try {
