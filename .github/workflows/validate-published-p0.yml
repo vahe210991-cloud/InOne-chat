@@ -460,7 +460,7 @@ jobs:
         working-directory: inone-engine-poc-0.6.0
         run: |
           set -o pipefail
-          node --test test/security.test.js test/db.test.js 2>&1 | tee "$RUNNER_TEMP/poc-security-tests.log"
+          node --test test/security.test.js test/recovery.test.js test/db.test.js 2>&1 | tee "$RUNNER_TEMP/poc-security-tests.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
