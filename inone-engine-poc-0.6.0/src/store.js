@@ -736,7 +736,10 @@ export function createStore({ pool, pinPepper }) {
 
     /** Новый пароль после восстановления (D1). */
     async setPasswordHash(userId, passwordHash) {
-      await pool.query('UPDATE accounts SET password_hash = $2 WHERE user_id = $1', [userId, passwordHash]);
+      await inTransaction(async (c) => {
+        await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        await c.query('UPDATE accounts SET password_hash = $2 WHERE user_id = $1', [userId, passwordHash]);
+      });
     },
 
     /**
@@ -747,6 +750,8 @@ export function createStore({ pool, pinPepper }) {
       return inTransaction(async (c) => {
         const account = await c.query('SELECT password_hash FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
         if (account.rowCount === 0) return { outcome: 'none' };
+        const linkedProvider = await c.query('SELECT 1 FROM provider_links WHERE user_id=$1 LIMIT 1', [userId]);
+        if (linkedProvider.rowCount > 0) return { outcome: 'provider-linked' };
         await c.query('INSERT INTO recovery (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
         const recoveryRows = await c.query('SELECT * FROM recovery WHERE user_id = $1 FOR UPDATE', [userId]);
         const current = fromRecoveryRow(recoveryRows.rows[0]);
@@ -1576,23 +1581,27 @@ async mlsPendingRemovalsFor(userId) {
 
     /** ok | taken (этот внешний аккаунт привязан к другому аккаунту) | provider-set (этот провайдер уже привязан к аккаунту). */
     async linkProvider({ userId, provider, sub, email, nowMs }) {
-      try {
-        await pool.query(
-          'INSERT INTO provider_links (provider, sub, user_id, email, linked_at) VALUES ($1, $2, $3, $4, $5)',
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT 1 FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return 'no-account';
+        const inserted = await c.query(
+          'INSERT INTO provider_links (provider, sub, user_id, email, linked_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING user_id',
           [provider, sub, userId, email, nowMs],
         );
-        return 'ok';
-      } catch (e) {
-        if (e.code !== '23505') throw e;
-        if (e.constraint === 'provider_links_user_provider') return 'provider-set';
-        const owner = await pool.query('SELECT user_id FROM provider_links WHERE provider = $1 AND sub = $2', [provider, sub]);
+        if (inserted.rowCount === 1) return 'ok';
+        const own = await c.query('SELECT 1 FROM provider_links WHERE user_id=$1 AND provider=$2', [userId,provider]);
+        if (own.rowCount > 0) return 'provider-set';
+        const owner = await c.query('SELECT user_id FROM provider_links WHERE provider=$1 AND sub=$2', [provider,sub]);
         return owner.rows[0]?.user_id === userId ? 'provider-set' : 'taken';
-      }
+      });
     },
 
     async unlinkProvider(userId, provider) {
-      const { rowCount } = await pool.query('DELETE FROM provider_links WHERE user_id = $1 AND provider = $2', [userId, provider]);
-      return rowCount > 0;
+      return inTransaction(async (c) => {
+        await c.query('SELECT 1 FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+        const { rowCount } = await c.query('DELETE FROM provider_links WHERE user_id = $1 AND provider = $2', [userId, provider]);
+        return rowCount > 0;
+      });
     },
 
   };
