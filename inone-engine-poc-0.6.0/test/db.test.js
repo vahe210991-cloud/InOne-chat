@@ -150,8 +150,8 @@ dbTest('DB PIN atomic: параллельная первичная устано�
     await store.addAccount(ALICE, 'x');
     const check = (pin, stored) => stored === `h:${pin}`;
     const results = await Promise.all([
-      store.setPinAtomic(ALICE, 'h:111111', { currentPin: '', now: 1000, free: FREE, lockDuration, check }),
-      store.setPinAtomic(ALICE, 'h:222222', { currentPin: '', now: 1000, free: FREE, lockDuration, check }),
+      store.setPinAtomic(ALICE, { hashNewPin: () => 'h:111111', currentPin: '', now: 1000, free: FREE, lockDuration, check }),
+      store.setPinAtomic(ALICE, { hashNewPin: () => 'h:222222', currentPin: '', now: 1000, free: FREE, lockDuration, check }),
     ]);
     assert.equal(results.filter((r) => r.ok).length, 1);
     assert.equal(results.filter((r) => !r.ok && r.reason === 'wrong').length, 1);
