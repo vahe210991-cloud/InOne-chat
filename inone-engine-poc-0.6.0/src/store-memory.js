@@ -8,7 +8,7 @@ import { MLS_REGULAR_MAX_AGE_MS, MLS_LAST_RESORT_MAX_AGE_MS } from './mls-rules.
 import { DEFAULT_ADMIN_CAPABILITIES, DEFAULT_MEMBER_CAPABILITIES } from './room-permissions.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import { decideLogin } from './login-throttle.js';
-import { freshRecovery } from './recovery-rules.js';
+import { freshRecovery, checkCode, completeRecovery, cancelWindow } from './recovery-rules.js';
 import { freshPhone } from './phone-rules.js';
 import { applyHit } from './rate-limit.js';
 import { freshEmailCode } from './email-code-rules.js';
@@ -88,10 +88,55 @@ export function createMemoryStore({ pinPepper }) {
     hasPin: (userId) => pins.has(userId),
     pinHash: (userId) => pins.get(userId)?.hash ?? null,
     setPin(userId, pinHash) {
+      if (pins.has(userId)) return false;
       pins.set(userId, { hash: pinHash, failed: 0, lockedUntil: null });
+      return true;
     },
     removePin(userId) {
       pins.delete(userId);
+    },
+    setPinAtomic(userId, { hashNewPin, currentPin, now, free, lockDuration, check }) {
+      if (!accounts.has(userId)) return { ok: false, reason: 'no-account' };
+      const rec = pins.get(userId);
+      if (!rec) {
+        pins.set(userId, { hash: hashNewPin(), failed: 0, lockedUntil: null });
+        return { ok: true, created: true };
+      }
+      if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
+      const failed = rec.failed + 1;
+      if (failed > free && !expiredLockCleared) {
+        rec.failed = failed;
+        rec.lockedUntil = now + lockDuration(failed);
+        return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      }
+      if (!check(String(currentPin ?? ''), rec.hash)) {
+        rec.failed = failed;
+        rec.lockedUntil = failed >= free ? now + lockDuration(failed) : null;
+        return { ok: false, reason: 'wrong' };
+      }
+      pins.set(userId, { hash: hashNewPin(), failed: 0, lockedUntil: null });
+      return { ok: true, created: false };
+    },
+    removePinAtomic(userId, pin, { now, free, lockDuration, check }) {
+      if (!accounts.has(userId)) return { ok: false, reason: 'no-pin' };
+      const rec = pins.get(userId);
+      if (!rec) return { ok: false, reason: 'no-pin' };
+      if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
+      const failed = rec.failed + 1;
+      if (failed > free && !expiredLockCleared) {
+        rec.failed = failed;
+        rec.lockedUntil = now + lockDuration(failed);
+        return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+      }
+      if (!check(pin, rec.hash)) {
+        rec.failed = failed;
+        rec.lockedUntil = failed >= free ? now + lockDuration(failed) : null;
+        return { ok: false, reason: 'wrong' };
+      }
+      pins.delete(userId);
+      return { ok: true };
     },
 
     verifyPin(userId, pin, { now, free, lockDuration, check }) {
@@ -482,6 +527,45 @@ export function createMemoryStore({ pinPepper }) {
       if (accounts.has(userId)) accounts.set(userId, passwordHash);
     },
 
+    /** Атомарное завершение восстановления в синхронной критической секции. */
+    recoveryCompleteAtomic(userId, { now, codeOk, hashNewPassword, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
+      if (!accounts.has(userId)) return { outcome: 'none' };
+      if ([...providerLinks.values()].some((link) => link.userId === userId)) return { outcome: 'provider-linked' };
+      const current = recovery.has(userId) ? structuredClone(recovery.get(userId)) : freshRecovery();
+      const checked = checkCode(current, { nowMs: now, codeOk: codeOk(current) });
+      if (checked.outcome !== 'ok') {
+        if (checked.next !== current) recovery.set(userId, structuredClone(checked.next));
+        return { outcome: checked.outcome };
+      }
+      const p = pins.get(userId);
+      if (p) {
+        if (typeof pin !== 'string' || pin === '') return { outcome: 'pin-required' };
+        if (p.lockedUntil && now < p.lockedUntil) return { outcome: 'pin-locked', retryAt: p.lockedUntil };
+        const expiredLockCleared = !!p.lockedUntil && now >= p.lockedUntil;
+        const failed = p.failed + 1;
+        if (failed > free && !expiredLockCleared) {
+          p.failed = failed;
+          p.lockedUntil = now + lockDuration(failed);
+          return { outcome: 'pin-locked', retryAt: p.lockedUntil };
+        }
+        if (!pinCheck(pin, p.hash)) {
+          p.failed = failed;
+          p.lockedUntil = failed >= free ? now + lockDuration(failed) : null;
+          return { outcome: 'pin-wrong' };
+        }
+      }
+      const next = completeRecovery(current, { nowMs: now, previousHash: accounts.get(userId) });
+      const newPasswordHash = hashNewPassword();
+      if (p) {
+        p.failed = 0;
+        p.lockedUntil = null;
+      }
+      accounts.set(userId, newPasswordHash);
+      recovery.set(userId, structuredClone(next));
+      recoveryCancels.set(userId, { codeHash: cancelCodeHash, expiresAt: next.windowKeyResetAt });
+      return { outcome: 'ok', keyResetAt: next.windowKeyResetAt };
+    },
+
     // ---- состояние восстановления (то же поведение, что в PostgreSQL) ----
     recoveryGet(userId) {
       const cur = recovery.get(userId);
@@ -494,6 +578,24 @@ export function createMemoryStore({ pinPepper }) {
       recovery.set(userId, structuredClone(next));
       return result;
     },
+    recoveryCancelAtomic(userId, { now, codeOk, deviceCreatedAt }) {
+      if (!accounts.has(userId)) return { status: 'none' };
+      const current = recovery.has(userId) ? structuredClone(recovery.get(userId)) : freshRecovery();
+      if (current.windowKeyResetAt === null || now >= current.windowKeyResetAt) return { status: 'none' };
+      if (deviceCreatedAt !== undefined) {
+        if (!(deviceCreatedAt < current.windowStartedAt)) return { status: 'forbidden' };
+      } else {
+        const saved = recoveryCancels.get(userId);
+        if (!saved) return { status: 'wrong' };
+        if (now > saved.expiresAt) return { status: 'expired' };
+        if (!codeOk(saved.codeHash)) return { status: 'wrong' };
+      }
+      if (current.windowPreviousHash) accounts.set(userId, current.windowPreviousHash);
+      recovery.set(userId, structuredClone(cancelWindow(current)));
+      recoveryCancels.delete(userId);
+      return { status: 'ok', revokeSince: current.windowStartedAt };
+    },
+
     recoveryHashes() {
       return Object.fromEntries([...recovery]
         .filter(([, r]) => r.reqCodeHash)

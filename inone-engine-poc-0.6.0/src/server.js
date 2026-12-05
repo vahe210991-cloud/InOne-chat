@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual, createPublicKey, createVerify } from 'node:crypto';
 import { createMemoryStore } from './store-memory.js';
 import { LOGIN_POLICY } from './login-throttle.js';
-import { windowOpen, requestCode, confirmLink, checkCode, completeRecovery, cancelWindow, issueIdentity, checkIdentity, closeWindowIfDue } from './recovery-rules.js';
+import { windowOpen, requestCode, confirmLink, issueIdentity, checkIdentity, closeWindowIfDue } from './recovery-rules.js';
 import { createMemorySms } from './sms.js';
 import { isPhone, requestPhoneCode, checkPhoneCode } from './phone-rules.js';
 import { normalizePhone } from './phone-international.js';
@@ -365,14 +365,15 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
    * Проверка PIN с блокировкой. Правила и защита от гонок — в хранилище: store.js (PostgreSQL)
    * или store-memory.js. Сервер подставляет время, лимит и функцию проверки хэша.
    */
+  const checkPinCounted = (candidate, stored) => {
+    pinChecks += 1;
+    return checkPin(pinPepper, candidate, stored);
+  };
   const verifyPin = (userId, pin) => storage.verifyPin(userId, pin, {
     now: now(),
     free: FREE_PIN_ATTEMPTS,
     lockDuration: lockDurationMs,
-    check: (candidate, stored) => {
-      pinChecks += 1;
-      return checkPin(pinPepper, candidate, stored);
-    },
+    check: checkPinCounted,
   });
 
   const pinError = (res, r) => {
@@ -1650,11 +1651,17 @@ if (req.method === 'POST' && p === '/login') {
         const pin = String(body.pin ?? '');
         const weak = weakPinReason(pin);
         if (weak) return send(res, 400, { error: weak });
-        if (await storage.hasPin(d.userId)) {
-          const r = await verifyPin(d.userId, String(body.currentPin ?? ''));
-          if (!r.ok) return pinError(res, r);
-        }
-        await storage.setPin(d.userId, hashPin(pinPepper, pin));
+        const result = await storage.setPinAtomic(d.userId, {
+          hashNewPin: () => hashPin(pinPepper, pin),
+          currentPin: body.currentPin,
+          now: now(),
+          free: FREE_PIN_ATTEMPTS,
+          lockDuration: lockDurationMs,
+          check: checkPinCounted,
+        });
+        if (!result.ok) return result.reason === 'no-account'
+          ? send(res, 404, { error: 'account not found' })
+          : pinError(res, result);
         await alertDevices(d.userId, { kind: 'pin_changed' });
         return send(res, 200, { ok: true });
       }
@@ -1662,9 +1669,13 @@ if (req.method === 'POST' && p === '/login') {
       if (req.method === 'POST' && p === '/pin/remove') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const r = await verifyPin(d.userId, String(body.currentPin ?? ''));
-        if (!r.ok) return pinError(res, r);
-        await storage.removePin(d.userId);
+        const result = await storage.removePinAtomic(d.userId, String(body.currentPin ?? ''), {
+          now: now(),
+          free: FREE_PIN_ATTEMPTS,
+          lockDuration: lockDurationMs,
+          check: checkPinCounted,
+        });
+        if (!result.ok) return pinError(res, result);
         await alertDevices(d.userId, { kind: 'pin_removed' });
         return send(res, 200, { ok: true });
       }
@@ -2593,18 +2604,16 @@ if (req.method === 'POST' && p === '/login') {
         const perEmail = await checkRate('recoveryCancelPerEmail', email);
         if (!perEmail.allowed) return send(res, 429, { error: 'too many attempts, try later' });
         const userId = await storage.userIdByEmail(email);
-        const r = userId ? await storage.recoveryGet(userId) : null;
-        const saved = userId ? await storage.recoveryCancelGet(userId) : null;
         const code = typeof body.code === 'string' ? body.code : '';
-        const ok = !!r && windowOpen(r, now()) && !!saved && now() <= saved.expiresAt && sameHex(recoveryCancelHash(userId, code), saved.codeHash);
-        if (!ok) return send(res, 403, { error: 'wrong code' });
-        // Вернуть прежний пароль и отключить устройства, появившиеся после запроса. PIN не меняется.
-        if (r.windowPreviousHash) await storage.setPasswordHash(userId, r.windowPreviousHash);
+        const cancelled = userId ? await storage.recoveryCancelAtomic(userId, {
+          now: now(),
+          codeOk: (savedHash) => sameHex(recoveryCancelHash(userId, code), savedHash),
+        }) : { status: 'none' };
+        if (cancelled.status !== 'ok') return send(res, 403, { error: 'wrong code' });
+        // Пароль и окно уже отменены атомарно; отзыв новых устройств идемпотентен.
         for (const rec of await storage.devicesOfUser(userId)) {
-          if (!rec.revoked && rec.createdAt >= r.windowStartedAt) await revokeDevice(rec);
+          if (!rec.revoked && rec.createdAt >= cancelled.revokeSince) await revokeDevice(rec);
         }
-        await storage.recoveryUpdate(userId, (cur) => ({ next: cancelWindow(cur), result: null }));
-        await storage.recoveryCancelClear(userId);
         await mail(userId, 'Восстановление отменено', 'Восстановление отменено кодом отмены. Прежний пароль возвращён.');
         await alertDevices(userId, { kind: 'recovery_cancelled' });
         return send(res, 200, { ok: true });
@@ -2612,16 +2621,13 @@ if (req.method === 'POST' && p === '/login') {
       if (req.method === 'POST' && p === '/recovery/cancel') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const r = await storage.recoveryGet(d.userId);
-        if (!windowOpen(r, now())) return send(res, 404, { error: 'no active recovery' });
-        // Отменить могут только устройства, существовавшие до запроса восстановления (D8).
-        if (!(d.createdAt < r.windowStartedAt)) return send(res, 403, { error: 'only devices that existed before the recovery can cancel' });
-        // Вернуть прежний пароль и отключить устройства, появившиеся после запроса. PIN не меняется.
-        if (r.windowPreviousHash) await storage.setPasswordHash(d.userId, r.windowPreviousHash);
+        const cancelled = await storage.recoveryCancelAtomic(d.userId, { now: now(), deviceCreatedAt: d.createdAt });
+        if (cancelled.status === 'none') return send(res, 404, { error: 'no active recovery' });
+        if (cancelled.status === 'forbidden') return send(res, 403, { error: 'only devices that existed before the recovery can cancel' });
+        // Пароль и окно уже отменены атомарно; отзыв новых устройств идемпотентен.
         for (const rec of await storage.devicesOfUser(d.userId)) {
-          if (!rec.revoked && rec.createdAt >= r.windowStartedAt) await revokeDevice(rec);
+          if (!rec.revoked && rec.createdAt >= cancelled.revokeSince) await revokeDevice(rec);
         }
-        await storage.recoveryUpdate(d.userId, (cur) => ({ next: cancelWindow(cur), result: null }));
         await mail(d.userId, 'Восстановление отменено',
           'Восстановление отменено с устройства, которое существовало до запроса. Прежний пароль возвращён.');
         await alertDevices(d.userId, { kind: 'recovery_cancelled' });
@@ -2633,13 +2639,23 @@ if (req.method === 'POST' && p === '/login') {
         // Восстановление по почте: адрес вместо идентификатора (без входа идентификатора не знают).
         const userId = body.userId ?? (typeof body.email === 'string' ? await storage.userIdByEmail(normalizeEmail(body.email)) : null);
         if ((await storage.providerLinksOf(userId)).length > 0) return send(res, 409, { error: 'password recovery is disabled for accounts linked to Google or Apple' });
-        const check = await storage.recoveryUpdate(userId, (r) => {
-          const out = checkCode(r, {
-            nowMs: now(),
-            codeOk: typeof code === 'string' && !!r.reqCodeHash && sameHex(recoveryCodeHash(userId, code), r.reqCodeHash),
-          });
-          return { next: out.next, result: out.outcome };
+        if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+          return send(res, 400, { error: `newPassword required (min ${MIN_PASSWORD_LENGTH} chars)` });
+        }
+        // Все секреты и изменения состояния фиксируются одной операцией хранилища.
+        const cancelCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
+        const result = await storage.recoveryCompleteAtomic(userId, {
+          now: now(),
+          codeOk: (r) => typeof code === 'string' && !!r.reqCodeHash && sameHex(recoveryCodeHash(userId, code), r.reqCodeHash),
+          hashNewPassword: () => hashPassword(newPassword),
+          pin,
+          pinCheck: checkPinCounted,
+          free: FREE_PIN_ATTEMPTS,
+          lockDuration: lockDurationMs,
+          cancelCodeHash: recoveryCancelHash(userId, cancelCode),
         });
+        const check = result.outcome;
+        if (check === 'provider-linked') return send(res, 409, { error: 'password recovery is disabled for accounts linked to Google or Apple' });
         if (check === 'none') return send(res, 404, { error: 'no active recovery' });
         if (check === 'expired') return send(res, 410, { error: 'recovery expired' });
         if (check === 'unconfirmed') return send(res, 403, { error: 'confirm the link from the email first' });
@@ -2647,25 +2663,10 @@ if (req.method === 'POST' && p === '/login') {
           if (check === 'locked') await alertDevices(userId, { kind: 'recovery_locked' });
           return send(res, 403, { error: 'wrong code' });
         }
-        if (await storage.hasPin(userId)) {
-          // PIN не снимается восстановлением (D1): без него восстановление не проходит.
-          if (typeof pin !== 'string' || pin === '') return send(res, 403, { error: 'PIN required' });
-          const r = await verifyPin(userId, pin);
-          if (!r.ok) return pinError(res, r);
-        }
-        if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
-          return send(res, 400, { error: `newPassword required (min ${MIN_PASSWORD_LENGTH} chars)` });
-        }
-        // Новый пароль сразу (D1). Окно открывается; если уже открыто, не сдвигается (D8).
-        const previousHash = await storage.accountHash(userId);
-        await storage.setPasswordHash(userId, hashPassword(newPassword));
-        const keyResetAt = await storage.recoveryUpdate(userId, (r) => {
-          const next = completeRecovery(r, { nowMs: now(), previousHash });
-          return { next, result: next.windowKeyResetAt };
-        });
-        // Код отмены: для аккаунта без устройств тоже. Действует, пока открыто окно (D8).
-        const cancelCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
-        await storage.recoveryCancelSet(userId, recoveryCancelHash(userId, cancelCode), keyResetAt);
+        if (check === 'pin-required') return send(res, 403, { error: 'PIN required' });
+        if (check === 'pin-wrong') return send(res, 403, { error: 'wrong PIN' });
+        if (check === 'pin-locked') return pinError(res, { reason: 'locked', retryAt: result.retryAt });
+        const keyResetAt = result.keyResetAt;
         await mail(userId, 'Восстановление выполнено',
           `Пароль изменён. Вход с новых устройств откроется через 48 часов. Отменить можно с устройства, существовавшего до запроса, или кодом отмены: ${cancelCode}.`);
         await alertDevices(userId, { kind: 'recovery_completed', keyResetAt: new Date(keyResetAt).toISOString() });

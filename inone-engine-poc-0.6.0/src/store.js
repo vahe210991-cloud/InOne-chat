@@ -10,7 +10,7 @@ import { MLS_REGULAR_MAX_AGE_MS, MLS_LAST_RESORT_MAX_AGE_MS } from './mls-rules.
 import { DEFAULT_ADMIN_CAPABILITIES, DEFAULT_MEMBER_CAPABILITIES } from './room-permissions.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { decideLogin } from './login-throttle.js';
-import { freshRecovery } from './recovery-rules.js';
+import { freshRecovery, checkCode, completeRecovery, cancelWindow } from './recovery-rules.js';
 import { freshPhone } from './phone-rules.js';
 import { applyHit } from './rate-limit.js';
 
@@ -64,11 +64,75 @@ export function createStore({ pool, pinPepper }) {
     },
 
     async setPin(userId, pinHash) {
-      await pool.query(
-        `INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL)
-         ON CONFLICT (user_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, failed = 0, locked_until = NULL`,
-        [userId, pinHash],
-      );
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return false;
+        const inserted = await c.query(
+          'INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING RETURNING user_id',
+          [userId, pinHash],
+        );
+        return inserted.rowCount === 1;
+      });
+    },
+
+    /** Установка/смена PIN под общей блокировкой аккаунта. */
+    async setPinAtomic(userId, { hashNewPin, currentPin, now, free, lockDuration, check }) {
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return { ok: false, reason: 'no-account' };
+        const found = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (found.rowCount === 0) {
+          const inserted = await c.query('INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING RETURNING user_id', [userId, hashNewPin()]);
+          return inserted.rowCount === 1 ? { ok: true, created: true } : { ok: false, reason: 'conflict' };
+        }
+        const row = found.rows[0];
+        let failed = row.failed;
+        let lockedUntil = row.locked_until === null ? null : Number(row.locked_until);
+        if (lockedUntil && now < lockedUntil) return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+        if (expiredLockCleared) lockedUntil = null;
+        failed += 1;
+        if (failed > free && !expiredLockCleared) {
+          lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        }
+        if (!check(String(currentPin ?? ''), row.pin_hash)) {
+          if (failed >= free) lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'wrong' };
+        }
+        await c.query('UPDATE pins SET pin_hash = $2, failed = 0, locked_until = NULL WHERE user_id = $1', [userId, hashNewPin()]);
+        return { ok: true, created: false };
+      });
+    },
+
+    /** Проверка и удаление PIN в одной транзакции. */
+    async removePinAtomic(userId, pin, { now, free, lockDuration, check }) {
+      return inTransaction(async (c) => {
+        await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        const found = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (found.rowCount === 0) return { ok: false, reason: 'no-pin' };
+        const row = found.rows[0];
+        let failed = row.failed;
+        let lockedUntil = row.locked_until === null ? null : Number(row.locked_until);
+        if (lockedUntil && now < lockedUntil) return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+        if (expiredLockCleared) lockedUntil = null;
+        failed += 1;
+        if (failed > free && !expiredLockCleared) {
+          lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'locked', retryAt: lockedUntil };
+        }
+        if (!check(pin, row.pin_hash)) {
+          if (failed >= free) lockedUntil = now + lockDuration(failed);
+          await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
+          return { ok: false, reason: 'wrong' };
+        }
+        await c.query('DELETE FROM pins WHERE user_id = $1', [userId]);
+        return { ok: true };
+      });
     },
 
     /**
@@ -672,7 +736,82 @@ export function createStore({ pool, pinPepper }) {
 
     /** Новый пароль после восстановления (D1). */
     async setPasswordHash(userId, passwordHash) {
-      await pool.query('UPDATE accounts SET password_hash = $2 WHERE user_id = $1', [userId, passwordHash]);
+      await inTransaction(async (c) => {
+        await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        await c.query('UPDATE accounts SET password_hash = $2 WHERE user_id = $1', [userId, passwordHash]);
+      });
+    },
+
+    /**
+     * Полное завершение восстановления: код, PIN, пароль, состояние окна и код отмены
+     * фиксируются одной транзакцией. Account lock задаёт единый порядок с операциями PIN.
+     */
+    async recoveryCompleteAtomic(userId, { now, codeOk, hashNewPassword, pin, pinCheck, free, lockDuration, cancelCodeHash }) {
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT password_hash FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return { outcome: 'none' };
+        const linkedProvider = await c.query('SELECT 1 FROM provider_links WHERE user_id=$1 LIMIT 1', [userId]);
+        if (linkedProvider.rowCount > 0) return { outcome: 'provider-linked' };
+        await c.query('INSERT INTO recovery (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
+        const recoveryRows = await c.query('SELECT * FROM recovery WHERE user_id = $1 FOR UPDATE', [userId]);
+        const current = fromRecoveryRow(recoveryRows.rows[0]);
+        const checked = checkCode(current, { nowMs: now, codeOk: codeOk(current) });
+        if (checked.outcome !== 'ok') {
+          if (checked.next !== current) {
+            const n = checked.next;
+            await c.query(
+              `UPDATE recovery SET req_status=$2, req_started_at=$3, req_expires_at=$4, req_code_hash=$5,
+                 req_attempts=$6, window_started_at=$7, window_key_reset_at=$8, window_previous_hash=$9,
+                 identity_check=$10, identity_code_hash=$11, identity_attempts=$12, locked_until=$13,
+                 starts=$14, req_link_hash=$15, req_link_confirmed=$16 WHERE user_id=$1`,
+              [userId,n.reqStatus,n.reqStartedAt,n.reqExpiresAt,n.reqCodeHash,n.reqAttempts,n.windowStartedAt,
+               n.windowKeyResetAt,n.windowPreviousHash,n.identityCheck,n.identityCodeHash,n.identityAttempts,
+               n.lockedUntil,JSON.stringify(n.starts),n.reqLinkHash,n.reqLinkConfirmed],
+            );
+          }
+          return { outcome: checked.outcome };
+        }
+        const pinRows = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (pinRows.rowCount > 0) {
+          if (typeof pin !== 'string' || pin === '') return { outcome: 'pin-required' };
+          const p = pinRows.rows[0];
+          let failed = p.failed;
+          let lockedUntil = p.locked_until === null ? null : Number(p.locked_until);
+          if (lockedUntil && now < lockedUntil) return { outcome: 'pin-locked', retryAt: lockedUntil };
+          const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+          if (expiredLockCleared) lockedUntil = null;
+          failed += 1;
+          if (failed > free && !expiredLockCleared) {
+            lockedUntil = now + lockDuration(failed);
+            await c.query('UPDATE pins SET failed=$2, locked_until=$3 WHERE user_id=$1', [userId,failed,lockedUntil]);
+            return { outcome: 'pin-locked', retryAt: lockedUntil };
+          }
+          if (!pinCheck(pin, p.pin_hash)) {
+            if (failed >= free) lockedUntil = now + lockDuration(failed);
+            await c.query('UPDATE pins SET failed=$2, locked_until=$3 WHERE user_id=$1', [userId,failed,lockedUntil]);
+            return { outcome: 'pin-wrong' };
+          }
+          await c.query('UPDATE pins SET failed=0, locked_until=NULL WHERE user_id=$1', [userId]);
+        }
+        const next = completeRecovery(current, { nowMs: now, previousHash: account.rows[0].password_hash });
+        const newPasswordHash = hashNewPassword();
+        await c.query('UPDATE accounts SET password_hash=$2 WHERE user_id=$1', [userId,newPasswordHash]);
+        await c.query(
+          `UPDATE recovery SET req_status=$2, req_started_at=$3, req_expires_at=$4, req_code_hash=$5,
+             req_attempts=$6, window_started_at=$7, window_key_reset_at=$8, window_previous_hash=$9,
+             identity_check=$10, identity_code_hash=$11, identity_attempts=$12, locked_until=$13,
+             starts=$14, req_link_hash=$15, req_link_confirmed=$16 WHERE user_id=$1`,
+          [userId,next.reqStatus,next.reqStartedAt,next.reqExpiresAt,next.reqCodeHash,next.reqAttempts,next.windowStartedAt,
+           next.windowKeyResetAt,next.windowPreviousHash,next.identityCheck,next.identityCodeHash,next.identityAttempts,
+           next.lockedUntil,JSON.stringify(next.starts),next.reqLinkHash,next.reqLinkConfirmed],
+        );
+        await c.query(
+          `INSERT INTO recovery_cancel_codes (user_id, code_hash, expires_at) VALUES ($1,$2,$3)
+           ON CONFLICT (user_id) DO UPDATE SET code_hash=EXCLUDED.code_hash, expires_at=EXCLUDED.expires_at`,
+          [userId,cancelCodeHash,next.windowKeyResetAt],
+        );
+        return { outcome: 'ok', keyResetAt: next.windowKeyResetAt };
+      });
     },
 
     /** Состояние восстановления пользователя. Меняется только через recoveryUpdate. */
@@ -699,6 +838,41 @@ export function createStore({ pool, pinPepper }) {
            next.identityCodeHash, next.identityAttempts, next.lockedUntil, JSON.stringify(next.starts), next.reqLinkHash, next.reqLinkConfirmed],
         );
         return result;
+      });
+    },
+
+    /** Атомарная отмена окна: восстановление старого пароля, закрытие окна и удаление кода. */
+    async recoveryCancelAtomic(userId, { now, codeOk, deviceCreatedAt }) {
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT password_hash FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return { status: 'none' };
+        await c.query('INSERT INTO recovery (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
+        const rr = await c.query('SELECT * FROM recovery WHERE user_id=$1 FOR UPDATE', [userId]);
+        const current = fromRecoveryRow(rr.rows[0]);
+        if (current.windowKeyResetAt === null || now >= current.windowKeyResetAt) return { status: 'none' };
+        if (deviceCreatedAt !== undefined) {
+          if (!(deviceCreatedAt < current.windowStartedAt)) return { status: 'forbidden' };
+        } else {
+          const cr = await c.query('SELECT code_hash, expires_at FROM recovery_cancel_codes WHERE user_id=$1 FOR UPDATE', [userId]);
+          if (cr.rowCount === 0) return { status: 'wrong' };
+          if (now > Number(cr.rows[0].expires_at)) return { status: 'expired' };
+          if (!codeOk(cr.rows[0].code_hash)) return { status: 'wrong' };
+        }
+        if (current.windowPreviousHash) {
+          await c.query('UPDATE accounts SET password_hash=$2 WHERE user_id=$1', [userId,current.windowPreviousHash]);
+        }
+        const next = cancelWindow(current);
+        await c.query(
+          `UPDATE recovery SET req_status=$2, req_started_at=$3, req_expires_at=$4, req_code_hash=$5,
+             req_attempts=$6, window_started_at=$7, window_key_reset_at=$8, window_previous_hash=$9,
+             identity_check=$10, identity_code_hash=$11, identity_attempts=$12, locked_until=$13,
+             starts=$14, req_link_hash=$15, req_link_confirmed=$16 WHERE user_id=$1`,
+          [userId,next.reqStatus,next.reqStartedAt,next.reqExpiresAt,next.reqCodeHash,next.reqAttempts,next.windowStartedAt,
+           next.windowKeyResetAt,next.windowPreviousHash,next.identityCheck,next.identityCodeHash,next.identityAttempts,
+           next.lockedUntil,JSON.stringify(next.starts),next.reqLinkHash,next.reqLinkConfirmed],
+        );
+        await c.query('DELETE FROM recovery_cancel_codes WHERE user_id=$1', [userId]);
+        return { status: 'ok', revokeSince: current.windowStartedAt };
       });
     },
 
@@ -1407,23 +1581,27 @@ async mlsPendingRemovalsFor(userId) {
 
     /** ok | taken (этот внешний аккаунт привязан к другому аккаунту) | provider-set (этот провайдер уже привязан к аккаунту). */
     async linkProvider({ userId, provider, sub, email, nowMs }) {
-      try {
-        await pool.query(
-          'INSERT INTO provider_links (provider, sub, user_id, email, linked_at) VALUES ($1, $2, $3, $4, $5)',
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT 1 FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return 'no-account';
+        const inserted = await c.query(
+          'INSERT INTO provider_links (provider, sub, user_id, email, linked_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING user_id',
           [provider, sub, userId, email, nowMs],
         );
-        return 'ok';
-      } catch (e) {
-        if (e.code !== '23505') throw e;
-        if (e.constraint === 'provider_links_user_provider') return 'provider-set';
-        const owner = await pool.query('SELECT user_id FROM provider_links WHERE provider = $1 AND sub = $2', [provider, sub]);
+        if (inserted.rowCount === 1) return 'ok';
+        const own = await c.query('SELECT 1 FROM provider_links WHERE user_id=$1 AND provider=$2', [userId,provider]);
+        if (own.rowCount > 0) return 'provider-set';
+        const owner = await c.query('SELECT user_id FROM provider_links WHERE provider=$1 AND sub=$2', [provider,sub]);
         return owner.rows[0]?.user_id === userId ? 'provider-set' : 'taken';
-      }
+      });
     },
 
     async unlinkProvider(userId, provider) {
-      const { rowCount } = await pool.query('DELETE FROM provider_links WHERE user_id = $1 AND provider = $2', [userId, provider]);
-      return rowCount > 0;
+      return inTransaction(async (c) => {
+        await c.query('SELECT 1 FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+        const { rowCount } = await c.query('DELETE FROM provider_links WHERE user_id = $1 AND provider = $2', [userId, provider]);
+        return rowCount > 0;
+      });
     },
 
   };
