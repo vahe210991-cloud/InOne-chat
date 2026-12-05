@@ -76,13 +76,13 @@ export function createStore({ pool, pinPepper }) {
     },
 
     /** Установка/смена PIN под общей блокировкой аккаунта. */
-    async setPinAtomic(userId, pinHash, { currentPin, now, free, lockDuration, check }) {
+    async setPinAtomic(userId, { hashNewPin, currentPin, now, free, lockDuration, check }) {
       return inTransaction(async (c) => {
         const account = await c.query('SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE', [userId]);
         if (account.rowCount === 0) return { ok: false, reason: 'no-account' };
         const found = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
         if (found.rowCount === 0) {
-          const inserted = await c.query('INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING RETURNING user_id', [userId, pinHash]);
+          const inserted = await c.query('INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING RETURNING user_id', [userId, hashNewPin()]);
           return inserted.rowCount === 1 ? { ok: true, created: true } : { ok: false, reason: 'conflict' };
         }
         const row = found.rows[0];
@@ -102,7 +102,7 @@ export function createStore({ pool, pinPepper }) {
           await c.query('UPDATE pins SET failed = $2, locked_until = $3 WHERE user_id = $1', [userId, failed, lockedUntil]);
           return { ok: false, reason: 'wrong' };
         }
-        await c.query('UPDATE pins SET pin_hash = $2, failed = 0, locked_until = NULL WHERE user_id = $1', [userId, pinHash]);
+        await c.query('UPDATE pins SET pin_hash = $2, failed = 0, locked_until = NULL WHERE user_id = $1', [userId, hashNewPin()]);
         return { ok: true, created: false };
       });
     },
