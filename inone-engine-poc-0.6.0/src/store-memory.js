@@ -556,11 +556,14 @@ export function createMemoryStore({ pinPepper }) {
           if (failed >= free) p.lockedUntil = now + lockDuration(failed);
           return { outcome: 'pin-wrong' };
         }
+      }
+      const next = completeRecovery(current, { nowMs: now, previousHash: accounts.get(userId) });
+      const newPasswordHash = hashNewPassword();
+      if (p) {
         p.failed = 0;
         p.lockedUntil = null;
       }
-      const next = completeRecovery(current, { nowMs: now, previousHash: accounts.get(userId) });
-      accounts.set(userId, hashNewPassword());
+      accounts.set(userId, newPasswordHash);
       recovery.set(userId, structuredClone(next));
       recoveryCancels.set(userId, { codeHash: cancelCodeHash, expiresAt: next.windowKeyResetAt });
       return { outcome: 'ok', keyResetAt: next.windowKeyResetAt };
