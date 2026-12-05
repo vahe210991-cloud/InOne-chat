@@ -876,12 +876,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
           ? normalizePhone(body.phone, { blockedCountries: phoneBlockedCountries, allowedCountries: phoneAllowedCountries })
           : null;
         if (phoneV?.error) return send(res, 400, { error: phoneV.error });
-        const pinHash = await hashPin(pinPepper, pin);
         const ticket = typeof body.ticket === 'string' ? body.ticket : '';
+        if (!ticket) return send(res, 403, { error: 'registration ticket invalid or expired' });
+        const ticketHash = authTokenHash('provider-ticket', ticket);
+        // Avoid expensive Argon2 work for absent/expired tickets. The final store method
+        // rechecks and consumes the same ticket atomically with account creation.
+        if (!(await storage.authTokenGet('provider-ticket', ticketHash, now()))) {
+          return send(res, 403, { error: 'registration ticket invalid or expired' });
+        }
+        const pinHash = await hashPin(pinPepper, pin);
         const userId = newUserId();
         const proof = newAuthToken();
         const created = await storage.createProviderAccountWithTicket({
-          ticketHash: authTokenHash('provider-ticket', ticket),
+          ticketHash,
           nowMs: now(),
           userId,
           // У аккаунта провайдера пароля нет: случайный непоказываемый хэш, вход только через провайдера.
