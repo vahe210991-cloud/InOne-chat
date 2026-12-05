@@ -1896,8 +1896,9 @@ impl MlsSession {
     }
 
     /// Native-only ownership map for the legacy mixed-scope MLS database.
-    /// Ambiguous/global records are reported as unclassified; safeToPartition
-    /// remains false until every record has an explicit, reviewed owner.
+    /// Only exact allowlisted schemas and explicit room/account-global ownership
+    /// rules are accepted. Unassigned key material and unknown rows keep the
+    /// destructive migration preflight closed.
     #[frb(ignore)]
     pub fn legacy_migration_ownership_json(&self) -> Result<String, String> {
         let _lifecycle = self
