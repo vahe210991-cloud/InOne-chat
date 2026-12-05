@@ -95,11 +95,11 @@ export function createMemoryStore({ pinPepper }) {
     removePin(userId) {
       pins.delete(userId);
     },
-    setPinAtomic(userId, pinHash, { currentPin, now, free, lockDuration, check }) {
+    setPinAtomic(userId, { hashNewPin, currentPin, now, free, lockDuration, check }) {
       if (!accounts.has(userId)) return { ok: false, reason: 'no-account' };
       const rec = pins.get(userId);
       if (!rec) {
-        pins.set(userId, { hash: pinHash, failed: 0, lockedUntil: null });
+        pins.set(userId, { hash: hashNewPin(), failed: 0, lockedUntil: null });
         return { ok: true, created: true };
       }
       if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
@@ -116,7 +116,7 @@ export function createMemoryStore({ pinPepper }) {
         if (failed >= free) rec.lockedUntil = now + lockDuration(failed);
         return { ok: false, reason: 'wrong' };
       }
-      pins.set(userId, { hash: pinHash, failed: 0, lockedUntil: null });
+      pins.set(userId, { hash: hashNewPin(), failed: 0, lockedUntil: null });
       return { ok: true, created: false };
     },
     removePinAtomic(userId, pin, { now, free, lockDuration, check }) {
