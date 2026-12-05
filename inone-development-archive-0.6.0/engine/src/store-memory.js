@@ -208,8 +208,10 @@ export function createMemoryStore({ pinPepper }) {
         const rec = pins.get(userId);
         if (!rec) return { ok: false, reason: 'no-pin' };
         if (rec.lockedUntil && now < rec.lockedUntil) return { ok: false, reason: 'locked', retryAt: rec.lockedUntil };
+        // Keep the expired lock intact until the verification transition commits.
+        // If the KDF queue is full and check() throws, memory state must remain unchanged,
+        // matching PostgreSQL transaction rollback.
         const expiredLockCleared = !!rec.lockedUntil && now >= rec.lockedUntil;
-        if (expiredLockCleared) rec.lockedUntil = null;
         const previousFailed = rec.failed;
         if (previousFailed > free && !expiredLockCleared) {
           rec.lockedUntil = now + lockDuration(previousFailed + 1);
