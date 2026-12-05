@@ -2646,7 +2646,7 @@ if (req.method === 'POST' && p === '/login') {
         const result = await storage.recoveryCompleteAtomic(userId, {
           now: now(),
           codeOk: (r) => typeof code === 'string' && !!r.reqCodeHash && sameHex(recoveryCodeHash(userId, code), r.reqCodeHash),
-          newPasswordHash: hashPassword(newPassword),
+          hashNewPassword: () => hashPassword(newPassword),
           pin,
           pinCheck: checkPinCounted,
           free: FREE_PIN_ATTEMPTS,
