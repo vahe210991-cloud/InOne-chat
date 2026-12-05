@@ -2609,7 +2609,7 @@ if (req.method === 'POST' && p === '/login') {
           now: now(),
           codeOk: (savedHash) => sameHex(recoveryCancelHash(userId, code), savedHash),
         }) : { status: 'none' };
-        if (cancelled.status !== 'ok') return send(res, cancelled.status === 'none' ? 404 : 403, { error: cancelled.status === 'none' ? 'no active recovery' : 'wrong code' });
+        if (cancelled.status !== 'ok') return send(res, 403, { error: 'wrong code' });
         // Пароль и окно уже отменены атомарно; отзыв новых устройств идемпотентен.
         for (const rec of await storage.devicesOfUser(userId)) {
           if (!rec.revoked && rec.createdAt >= cancelled.revokeSince) await revokeDevice(rec);
