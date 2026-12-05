@@ -536,7 +536,19 @@ fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
 }
 
 impl MlsSession {
-    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {
+    fn open_control_store(
+        &self,
+        directory: String,
+    ) -> Result<super::control::ControlStore, String> {
+        open_control_store_with_key_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory,
+            self.control_keys.as_ref(),
+        )
+    }
+
+    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {(&self) -> Result<(), String> {
         let directory = Path::new(&self.database_path)
             .parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
@@ -609,7 +621,7 @@ impl MlsSession {
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
             .to_string_lossy()
             .into_owned();
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let control = self.open_control_store(directory)?;
         if control.organization_migration_requires_recovery(expected_org.to_string())? {
             return Err(
                 "organization storage has an unfinished migration; automatic provisioning is blocked until journal recovery completes"
@@ -670,9 +682,7 @@ impl MlsSession {
             );
         }
 
-        let control = open_control_store(
-            self.user_id.clone(),
-            self.device_id.clone(),
+        let control = self.open_control_store(
             canonical_parent
                 .parent()
                 .ok_or_else(|| "organization directory has no app-private parent".to_string())?
@@ -759,11 +769,7 @@ impl MlsSession {
                 rooms.dedup();
             }
 
-            let control = open_control_store(
-                self.user_id.clone(),
-                self.device_id.clone(),
-                directory.clone(),
-            )?;
+            let control = self.open_control_store(directory.clone())?;
             let pending_json = control.pending_organization_migrations_json()?;
             let pending_value: Value = serde_json::from_str(&pending_json).map_err(|error| {
                 format!("decode pending organization migration journal: {error}")
@@ -1037,11 +1043,7 @@ impl MlsSession {
             .into_owned();
         let inventory_json =
             self.with_client(|personal| personal.organization_room_inventory_json())?;
-        let control = open_control_store(
-            self.user_id.clone(),
-            self.device_id.clone(),
-            directory.clone(),
-        )?;
+        let control = self.open_control_store(directory.clone())?;
         control.record_organization_room_discovery_json(inventory_json)?;
         let discovery_json = control.organization_room_discovery_json()?;
         drop(control);
@@ -1072,7 +1074,7 @@ impl MlsSession {
             self.with_room_client(room_id, |_| Ok(()))?;
         }
 
-        let control = open_control_store(self.user_id.clone(), self.device_id.clone(), directory)?;
+        let control = self.open_control_store(directory)?;
         let catalog_json = control.organization_room_catalog_json()?;
         drop(control);
         let catalog: Value = serde_json::from_str(&catalog_json)
@@ -1181,11 +1183,7 @@ impl MlsSession {
                         .ok_or_else(|| "MLS database has no parent directory".to_string())?
                         .to_string_lossy()
                         .into_owned();
-                    let control = open_control_store(
-                        self.user_id.clone(),
-                        self.device_id.clone(),
-                        directory,
-                    )?;
+                    let control = self.open_control_store(directory)?;
                     let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
                     control.record_organization_room_binding(
                         room_id.to_string(),
