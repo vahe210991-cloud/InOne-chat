@@ -2958,6 +2958,36 @@ async mlsPendingRemovalsFor(userId) {
       });
     },
 
+    /**
+     * Registration-code request with the account-existence check in the same transaction.
+     * The email-code row lock serializes this check against verified-email registration.
+     */
+    async requestRegistrationCodeWithOutbox(email, change, enqueue, locale = 'hy') {
+      return inTransaction(async (c) => {
+        await c.query('INSERT INTO email_codes (email) VALUES ($1) ON CONFLICT (email) DO NOTHING', [email]);
+        const { rows } = await c.query('SELECT * FROM email_codes WHERE email = $1 FOR UPDATE', [email]);
+        const profile = await c.query(
+          'SELECT 1 FROM profiles WHERE lower(email) = lower($1) AND email_verified = TRUE LIMIT 1',
+          [email],
+        );
+        if (profile.rows.length) return { sent: false };
+
+        const row = rows[0];
+        const current = {
+          codeHash: row.code_hash, codeAttempts: row.code_attempts, codeExpiresAt: Number(row.code_expires_at),
+          tokenHash: row.token_hash, tokenExpiresAt: Number(row.token_expires_at), locale: row.locale ?? 'hy',
+        };
+        const { next, result } = change(current);
+        await c.query(
+          `UPDATE email_codes SET code_hash = $2, code_attempts = $3, code_expires_at = $4,
+             token_hash = $5, token_expires_at = $6, locale = $7 WHERE email = $1`,
+          [email, next.codeHash, next.codeAttempts, next.codeExpiresAt, next.tokenHash, next.tokenExpiresAt, locale],
+        );
+        if (enqueue) await enqueue(c, result);
+        return { sent: true };
+      });
+    },
+
     async emailCodeUpdateWithOutbox(email, change, enqueue, locale = 'hy') {
       return inTransaction(async (c) => {
         await c.query('INSERT INTO email_codes (email) VALUES ($1) ON CONFLICT (email) DO NOTHING', [email]);
