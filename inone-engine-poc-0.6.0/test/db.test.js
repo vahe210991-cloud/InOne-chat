@@ -141,3 +141,57 @@ dbTest('DB6: код восстановления в базе хранится т
     await db.close();
   }
 });
+
+
+dbTest('DB PIN atomic: параллельная первичная установка сохраняет только один PIN', async () => {
+  const db = await testDatabase();
+  try {
+    const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+    await store.addAccount(ALICE, 'x');
+    const check = (pin, stored) => stored === `h:${pin}`;
+    const results = await Promise.all([
+      store.setPinAtomic(ALICE, 'h:111111', { currentPin: '', now: 1000, free: FREE, lockDuration, check }),
+      store.setPinAtomic(ALICE, 'h:222222', { currentPin: '', now: 1000, free: FREE, lockDuration, check }),
+    ]);
+    assert.equal(results.filter((r) => r.ok).length, 1);
+    assert.equal(results.filter((r) => !r.ok && r.reason === 'wrong').length, 1);
+    const { rows } = await db.pool.query('SELECT pin_hash FROM pins WHERE user_id=$1', [ALICE]);
+    assert.ok(['h:111111', 'h:222222'].includes(rows[0].pin_hash));
+  } finally {
+    await db.close();
+  }
+});
+
+dbTest('DB recovery atomic: параллельное завершение с одним кодом применяет только один пароль', async () => {
+  const db = await testDatabase();
+  try {
+    const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+    await store.addAccount(ALICE, 'old-password-hash');
+    await store.recoveryUpdate(ALICE, (r) => ({
+      next: { ...r, reqStatus: 'pending', reqStartedAt: 1, reqExpiresAt: 3_600_001, reqCodeHash: 'valid-code-hash', reqLinkConfirmed: true },
+      result: null,
+    }));
+    const options = (newPasswordHash) => ({
+      now: 1000,
+      codeOk: (r) => r.reqCodeHash === 'valid-code-hash',
+      newPasswordHash,
+      pin: '',
+      pinCheck: () => false,
+      free: FREE,
+      lockDuration,
+      cancelCodeHash: `cancel:${newPasswordHash}`,
+    });
+    const results = await Promise.all([
+      store.recoveryCompleteAtomic(ALICE, options('new-password-one')),
+      store.recoveryCompleteAtomic(ALICE, options('new-password-two')),
+    ]);
+    assert.equal(results.filter((r) => r.outcome === 'ok').length, 1);
+    assert.equal(results.filter((r) => r.outcome === 'none').length, 1);
+    const account = await store.accountHash(ALICE);
+    assert.ok(['new-password-one', 'new-password-two'].includes(account));
+    assert.equal((await store.recoveryGet(ALICE)).reqStatus, 'completed');
+    assert.ok(await store.recoveryCancelGet(ALICE));
+  } finally {
+    await db.close();
+  }
+});
