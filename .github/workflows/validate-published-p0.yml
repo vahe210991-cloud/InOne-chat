@@ -455,7 +455,6 @@ jobs:
         run: |
           node --version | tee "$RUNNER_TEMP/poc-security-toolchain.txt"
           npm --version | tee -a "$RUNNER_TEMP/poc-security-toolchain.txt"
-          psql --version | tee -a "$RUNNER_TEMP/poc-security-toolchain.txt"
       - name: Run POC security and PostgreSQL regression tests
         shell: bash
         working-directory: inone-engine-poc-0.6.0
