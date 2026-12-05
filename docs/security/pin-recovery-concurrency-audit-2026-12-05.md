@@ -54,7 +54,7 @@
 На первом прогоне целевые PIN/recovery тесты и PostgreSQL integration suite прошли; остальные успешные проверки включали Rust bridge, Rust format и OpenMLS. Полный acceptance gate остался красным из-за зависимостей:
 
 - npm audit: `websocket-driver 0.7.5` (все версии до 0.8.3 затронуты опубликованными advisories). В `inone-development-archive-0.6.0/engine/package.json` добавлен override на `^0.8.3`; CI теперь генерирует обновлённый lockfile.
-- cargo audit: `curve25519-dalek 5.0.0`, `RUSTSEC-2026-0620`. Исправление опубликовано в 5.1.0. CI генерирует обновления для всех пяти committed Cargo.lock.
+- cargo audit: `curve25519-dalek 5.0.0`, `RUSTSEC-2026-0620`. Исправление опубликовано в 5.1.0. Уязвимость относится к AVX-512 IFMA backend при соответствующей конфигурации CPU/build; default feature trees не показывают явного включения AVX-512, но зависимость обновляется во всех пяти committed Cargo.lock, чтобы убрать уязвимую версию и не полагаться на текущие флаги сборки.
 
 После получения lockfile-артефактов они будут внесены в ветку, затем повторно запускаются npm audit, cargo audit и полные тестовые наборы. До получения зелёных результатов PR не сливать.
 
