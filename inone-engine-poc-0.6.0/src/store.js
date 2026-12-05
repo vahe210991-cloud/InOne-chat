@@ -829,6 +829,41 @@ export function createStore({ pool, pinPepper }) {
       });
     },
 
+    /** Атомарная отмена окна: восстановление старого пароля, закрытие окна и удаление кода. */
+    async recoveryCancelAtomic(userId, { now, codeOk, deviceCreatedAt }) {
+      return inTransaction(async (c) => {
+        const account = await c.query('SELECT password_hash FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+        if (account.rowCount === 0) return { status: 'none' };
+        const inserted = await c.query('INSERT INTO recovery (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
+        const rr = await c.query('SELECT * FROM recovery WHERE user_id=$1 FOR UPDATE', [userId]);
+        const current = fromRecoveryRow(rr.rows[0]);
+        if (current.windowKeyResetAt === null || now >= current.windowKeyResetAt) return { status: 'none' };
+        if (deviceCreatedAt !== undefined) {
+          if (!(deviceCreatedAt < current.windowStartedAt)) return { status: 'forbidden' };
+        } else {
+          const cr = await c.query('SELECT code_hash, expires_at FROM recovery_cancel_codes WHERE user_id=$1 FOR UPDATE', [userId]);
+          if (cr.rowCount === 0) return { status: 'wrong' };
+          if (now > Number(cr.rows[0].expires_at)) return { status: 'expired' };
+          if (!codeOk(cr.rows[0].code_hash)) return { status: 'wrong' };
+        }
+        if (current.windowPreviousHash) {
+          await c.query('UPDATE accounts SET password_hash=$2 WHERE user_id=$1', [userId,current.windowPreviousHash]);
+        }
+        const next = cancelWindow(current);
+        await c.query(
+          `UPDATE recovery SET req_status=$2, req_started_at=$3, req_expires_at=$4, req_code_hash=$5,
+             req_attempts=$6, window_started_at=$7, window_key_reset_at=$8, window_previous_hash=$9,
+             identity_check=$10, identity_code_hash=$11, identity_attempts=$12, locked_until=$13,
+             starts=$14, req_link_hash=$15, req_link_confirmed=$16 WHERE user_id=$1`,
+          [userId,next.reqStatus,next.reqStartedAt,next.reqExpiresAt,next.reqCodeHash,next.reqAttempts,next.windowStartedAt,
+           next.windowKeyResetAt,next.windowPreviousHash,next.identityCheck,next.identityCodeHash,next.identityAttempts,
+           next.lockedUntil,JSON.stringify(next.starts),next.reqLinkHash,next.reqLinkConfirmed],
+        );
+        await c.query('DELETE FROM recovery_cancel_codes WHERE user_id=$1', [userId]);
+        return { status: 'ok', revokeSince: current.windowStartedAt };
+      });
+    },
+
     /** Только хэши кодов и статусы: для снимка состояния в тестах. */
     async recoveryHashes() {
       const { rows } = await pool.query('SELECT user_id, req_status, req_code_hash FROM recovery WHERE req_code_hash IS NOT NULL');
