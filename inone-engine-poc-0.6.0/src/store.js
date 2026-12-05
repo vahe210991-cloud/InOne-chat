@@ -78,8 +78,7 @@ export function createStore({ pool, pinPepper }) {
         if (account.rowCount === 0) return { ok: false, reason: 'no-account' };
         const found = await c.query('SELECT failed, locked_until, pin_hash FROM pins WHERE user_id = $1 FOR UPDATE', [userId]);
         if (found.rowCount === 0) {
-          await c.query('INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING', [userId, pinHash]);
-          const inserted = await c.query('SELECT 1 FROM pins WHERE user_id = $1', [userId]);
+          const inserted = await c.query('INSERT INTO pins (user_id, pin_hash, failed, locked_until) VALUES ($1, $2, 0, NULL) ON CONFLICT (user_id) DO NOTHING RETURNING user_id', [userId, pinHash]);
           return inserted.rowCount === 1 ? { ok: true, created: true } : { ok: false, reason: 'conflict' };
         }
         const row = found.rows[0];
@@ -771,6 +770,7 @@ export function createStore({ pool, pinPepper }) {
           let lockedUntil = p.locked_until === null ? null : Number(p.locked_until);
           if (lockedUntil && now < lockedUntil) return { outcome: 'pin-locked', retryAt: lockedUntil };
           const expiredLockCleared = !!lockedUntil && now >= lockedUntil;
+          if (expiredLockCleared) lockedUntil = null;
           failed += 1;
           if (failed > free && !expiredLockCleared) {
             lockedUntil = now + lockDuration(failed);
@@ -836,7 +836,7 @@ export function createStore({ pool, pinPepper }) {
       return inTransaction(async (c) => {
         const account = await c.query('SELECT password_hash FROM accounts WHERE user_id=$1 FOR UPDATE', [userId]);
         if (account.rowCount === 0) return { status: 'none' };
-        const inserted = await c.query('INSERT INTO recovery (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
+        await c.query('INSERT INTO recovery (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
         const rr = await c.query('SELECT * FROM recovery WHERE user_id=$1 FOR UPDATE', [userId]);
         const current = fromRecoveryRow(rr.rows[0]);
         if (current.windowKeyResetAt === null || now >= current.windowKeyResetAt) return { status: 'none' };
