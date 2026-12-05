@@ -2379,7 +2379,7 @@ mod tests {
                 "org-restart-checkpoints".to_string(),
                 "legacy-account-device".to_string(),
                 destination.clone(),
-                r#"{\"roomIds\":[\"room-a\"],\"phase\":\"planned\"}"#.to_string(),
+                r#"{"roomIds":["room-a"],"phase":"planned"}"#.to_string(),
             )
             .unwrap();
 
@@ -2423,7 +2423,7 @@ mod tests {
                 migration.clone(),
                 "planned".to_string(),
                 "copying".to_string(),
-                r#"{\"roomIds\":[\"room-a\"],\"phase\":\"copying\"}"#.to_string(),
+                r#"{"roomIds":["room-a"],"phase":"copying"}"#.to_string(),
             )
             .unwrap();
         drop(store);
@@ -2444,7 +2444,7 @@ mod tests {
                 migration.clone(),
                 "copying".to_string(),
                 "verifying".to_string(),
-                r#"{\"roomIds\":[\"room-a\"],\"phase\":\"verified\"}"#.to_string(),
+                r#"{"roomIds":["room-a"],"phase":"verified"}"#.to_string(),
             )
             .unwrap();
         drop(store);
@@ -2466,7 +2466,7 @@ mod tests {
                 "org-restart-checkpoints".to_string(),
                 destination.clone(),
                 r#"[ "room-a" ]"#.to_string(),
-                r#"{\"roomIds\":[\"room-a\"],\"phase\":\"cutover_pending_source_purge\"}"#
+                r#"{"roomIds":["room-a"],"phase":"cutover_pending_source_purge"}"#
                     .to_string(),
             )
             .unwrap();
