@@ -242,6 +242,16 @@ fn require_legacy_source_before_cutover(source_has_room: bool) -> Result<(), Str
 /// Ownership inventory is authoritative only while the legacy source is intact.
 /// After durable cutover, recovery must finish cleanup even if earlier room purges
 /// have already made the source inventory incomplete.
+fn migration_account_global_table_allowed(table_name: &str) -> bool {
+    matches!(
+        table_name,
+        "client_meta"
+            | "client_remote_config"
+            | "openmls_signature_keys"
+            | "openmls_sqlite_storage_migrations"
+    )
+}
+
 fn migration_requires_legacy_ownership_preflight(state: &str) -> Result<bool, String> {
     match state {
         "planned" | "copying" | "verifying" => Ok(true),
@@ -459,6 +469,8 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
                     );
                 }
             }
+            Some("account_global")
+                if row_count > 0 && migration_account_global_table_allowed(table_name) => {}
             Some(scope) => {
                 return Err(format!(
                     "legacy MLS ownership inventory contains unresolved scope: {scope}"
