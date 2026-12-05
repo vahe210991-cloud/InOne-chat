@@ -238,6 +238,17 @@ fn require_legacy_source_before_cutover(source_has_room: bool) -> Result<(), Str
     Ok(())
 }
 
+/// Ownership inventory is authoritative only while the legacy source is intact.
+/// After durable cutover, recovery must finish cleanup even if earlier room purges
+/// have already made the source inventory incomplete.
+fn migration_requires_legacy_ownership_preflight(state: &str) -> Result<bool, String> {
+    match state {
+        "planned" | "copying" | "verifying" => Ok(true),
+        "cutover_pending_source_purge" => Ok(false),
+        _ => Err("organization migration journal is in an unsupported state".to_string()),
+    }
+}
+
 fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool, String> {
     let pending: Value = serde_json::from_str(pending_json)
         .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
@@ -804,7 +815,7 @@ impl MlsSession {
                         .to_string();
                     // Once cutover is durable, recovery must move forward to source cleanup;
                     // do not let a newly stricter preflight strand that committed destination.
-                    if state != "cutover_pending_source_purge" {
+                    if migration_requires_legacy_ownership_preflight(&state)? {
                         let ownership_json = personal.migration_ownership_inventory_json()?;
                         validate_legacy_migration_ownership(&ownership_json)?;
                     }
@@ -2523,6 +2534,24 @@ mod tests {
         let error = require_legacy_source_before_cutover(false)
             .expect_err("a missing legacy source cannot prove application-state copy completion");
         assert!(error.contains("before durable cutover"));
+    }
+
+    #[test]
+    fn migration_recovery_runs_ownership_preflight_only_before_durable_cutover() {
+        for state in ["planned", "copying", "verifying"] {
+            assert_eq!(
+                migration_requires_legacy_ownership_preflight(state).unwrap(),
+                true,
+                "legacy ownership must be proven while the source is authoritative"
+            );
+        }
+        assert_eq!(
+            migration_requires_legacy_ownership_preflight("cutover_pending_source_purge").unwrap(),
+            false,
+            "partial source cleanup must not strand a durably cut-over destination"
+        );
+        assert!(migration_requires_legacy_ownership_preflight("committed").is_err());
+        assert!(migration_requires_legacy_ownership_preflight("failed").is_err());
     }
 
     #[test]
