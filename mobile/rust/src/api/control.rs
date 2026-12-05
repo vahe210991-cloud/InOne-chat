@@ -1855,6 +1855,28 @@ impl ControlStore {
     }
 }
 
+/// Key operations required by the independent account control database.
+/// Production uses the platform Keychain/Keystore; tests inject an isolated store.
+pub(crate) trait ControlKeyStore: Send + Sync {
+    fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String>;
+    fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String>;
+    fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String>;
+}
+
+impl ControlKeyStore for PlatformKeyStore {
+    fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String> {
+        PlatformKeyStore::load_control_storage_id(self, identity)
+    }
+
+    fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String> {
+        PlatformKeyStore::save_control_storage_id(self, identity, storage_id)
+    }
+
+    fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String> {
+        PlatformKeyStore::control_database_key(self, storage_id, create)
+    }
+}
+
 /// Opens only the independent control database. The legacy MLS content database is never opened.
 #[frb(ignore)]
 pub fn open_control_store(
@@ -1862,10 +1884,19 @@ pub fn open_control_store(
     device_id: String,
     database_directory: String,
 ) -> Result<ControlStore, String> {
+    let keys = PlatformKeyStore::new()?;
+    open_control_store_with_key_store(user_id, device_id, database_directory, &keys)
+}
+
+pub(crate) fn open_control_store_with_key_store(
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+    keys: &dyn ControlKeyStore,
+) -> Result<ControlStore, String> {
     let identity = validated_control_identity(&user_id, &device_id)?;
     let reservation = reserve_control_identity(&identity)?;
     let directory = normalized_control_directory(&database_directory)?;
-    let keys = PlatformKeyStore::new()?;
 
     if let Some(storage_id) = keys.load_control_storage_id(&identity)? {
         let path = control_database_path(&directory, &storage_id);
