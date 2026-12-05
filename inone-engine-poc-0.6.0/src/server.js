@@ -1651,7 +1651,8 @@ if (req.method === 'POST' && p === '/login') {
         const pin = String(body.pin ?? '');
         const weak = weakPinReason(pin);
         if (weak) return send(res, 400, { error: weak });
-        const result = await storage.setPinAtomic(d.userId, hashPin(pinPepper, pin), {
+        const result = await storage.setPinAtomic(d.userId, {
+          hashNewPin: () => hashPin(pinPepper, pin),
           currentPin: body.currentPin,
           now: now(),
           free: FREE_PIN_ATTEMPTS,
