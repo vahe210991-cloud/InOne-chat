@@ -8898,3 +8898,44 @@ mod welcome_storage_scope_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod migration_ownership_schema_tests {
+    use super::{
+        legacy_migration_account_global_table, legacy_migration_schema_supported,
+        legacy_migration_unassigned_key_table,
+    };
+    use std::collections::HashSet;
+
+    fn columns(names: &[&str]) -> HashSet<String> {
+        names.iter().map(|name| (*name).to_string()).collect()
+    }
+
+    #[test]
+    fn migration_schema_allowlist_requires_an_exact_known_column_set() {
+        assert!(legacy_migration_schema_supported(
+            "client_meta",
+            &columns(&["key", "value"])
+        ));
+        assert!(!legacy_migration_schema_supported(
+            "client_meta",
+            &columns(&["key", "value", "unexpected_secret"])
+        ));
+        assert!(!legacy_migration_schema_supported(
+            "unknown_client_table",
+            &columns(&["room_id"])
+        ));
+    }
+
+    #[test]
+    fn migration_ownership_separates_device_global_identity_from_unassigned_keys() {
+        assert!(legacy_migration_account_global_table("openmls_signature_keys"));
+        assert!(legacy_migration_account_global_table("client_meta"));
+        assert!(!legacy_migration_account_global_table("openmls_key_packages"));
+
+        assert!(legacy_migration_unassigned_key_table("openmls_key_packages"));
+        assert!(legacy_migration_unassigned_key_table("openmls_psks"));
+        assert!(legacy_migration_unassigned_key_table("openmls_encryption_keys"));
+        assert!(!legacy_migration_unassigned_key_table("openmls_signature_keys"));
+    }
+}
