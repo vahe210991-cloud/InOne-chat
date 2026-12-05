@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual, createPublicKey, createVerify } from 'node:crypto';
 import { createMemoryStore } from './store-memory.js';
 import { LOGIN_POLICY } from './login-throttle.js';
-import { windowOpen, requestCode, confirmLink, cancelWindow, issueIdentity, checkIdentity, closeWindowIfDue } from './recovery-rules.js';
+import { windowOpen, requestCode, confirmLink, issueIdentity, checkIdentity, closeWindowIfDue } from './recovery-rules.js';
 import { createMemorySms } from './sms.js';
 import { isPhone, requestPhoneCode, checkPhoneCode } from './phone-rules.js';
 import { normalizePhone } from './phone-international.js';
@@ -365,14 +365,15 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
    * Проверка PIN с блокировкой. Правила и защита от гонок — в хранилище: store.js (PostgreSQL)
    * или store-memory.js. Сервер подставляет время, лимит и функцию проверки хэша.
    */
+  const checkPinCounted = (candidate, stored) => {
+    pinChecks += 1;
+    return checkPin(pinPepper, candidate, stored);
+  };
   const verifyPin = (userId, pin) => storage.verifyPin(userId, pin, {
     now: now(),
     free: FREE_PIN_ATTEMPTS,
     lockDuration: lockDurationMs,
-    check: (candidate, stored) => {
-      pinChecks += 1;
-      return checkPin(pinPepper, candidate, stored);
-    },
+    check: checkPinCounted,
   });
 
   const pinError = (res, r) => {
@@ -1655,7 +1656,7 @@ if (req.method === 'POST' && p === '/login') {
           now: now(),
           free: FREE_PIN_ATTEMPTS,
           lockDuration: lockDurationMs,
-          check: (candidate, stored) => checkPin(pinPepper, candidate, stored),
+          check: checkPinCounted,
         });
         if (!result.ok) return result.reason === 'no-account'
           ? send(res, 404, { error: 'account not found' })
@@ -2647,7 +2648,7 @@ if (req.method === 'POST' && p === '/login') {
           codeOk: (r) => typeof code === 'string' && !!r.reqCodeHash && sameHex(recoveryCodeHash(userId, code), r.reqCodeHash),
           newPasswordHash: hashPassword(newPassword),
           pin,
-          pinCheck: (candidate, stored) => checkPin(pinPepper, candidate, stored),
+          pinCheck: checkPinCounted,
           free: FREE_PIN_ATTEMPTS,
           lockDuration: lockDurationMs,
           cancelCodeHash: recoveryCancelHash(userId, cancelCode),
