@@ -2849,6 +2849,128 @@ mod tests {
     }
 
     #[test]
+    fn injected_key_store_reopens_real_sqlcipher_session_after_restart() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpStream;
+        use std::process::{Child, Command, Stdio};
+
+        struct Engine(Child);
+        impl Drop for Engine {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        fn post_json(base: &str, path: &str, payload: serde_json::Value) -> serde_json::Value {
+            let address = base.strip_prefix("http://").expect("local HTTP test server");
+            let body = payload.to_string();
+            let mut stream = TcpStream::connect(address).expect("connect test engine");
+            write!(
+                stream,
+                "POST {path} HTTP/1.1\\r\\nHost: {address}\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                body.len()
+            )
+            .expect("write test request");
+            let mut response = String::new();
+            stream.read_to_string(&mut response).expect("read test response");
+            let (headers, response_body) = response
+                .split_once("\\r\\n\\r\\n")
+                .expect("HTTP response headers");
+            assert!(headers.starts_with("HTTP/1.1 200"), "unexpected HTTP response: {headers}");
+            serde_json::from_str(response_body).expect("JSON response")
+        }
+
+        let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../inone-development-archive-0.6.0/engine");
+        let script = engine_dir.join("mobile-mls/mls-client/tests/engine/start-engine.mjs");
+        let mut child = Command::new("node")
+            .arg(script)
+            .current_dir(&engine_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("start real MLS test engine");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().expect("engine stdout"))
+            .read_line(&mut line)
+            .expect("read engine URL");
+        let base = line
+            .trim()
+            .strip_prefix("URL=")
+            .expect("engine URL prefix")
+            .to_string();
+        let _engine = Engine(child);
+
+        let user = format!(
+            "@session-recovery-{}:inone.test",
+            std::process::id()
+        );
+        let device = format!("SESSION_RECOVERY_{}", std::process::id());
+        let password = "session-recovery-test-password";
+        let _ = post_json(
+            &base,
+            "/register",
+            serde_json::json!({"userId": user, "password": password}),
+        );
+        let login = post_json(
+            &base,
+            "/login",
+            serde_json::json!({"userId": user, "password": password, "deviceId": device}),
+        );
+        let access = login["token"].as_str().expect("access token").to_string();
+        let refresh = login["refreshToken"]
+            .as_str()
+            .expect("refresh token")
+            .to_string();
+
+        let root = std::env::temp_dir().join(format!(
+            "inone-session-reopen-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let directory = root.to_string_lossy().into_owned();
+        let keys: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+
+        let first = open_session_with_key_store(
+            base.clone(),
+            user.clone(),
+            device.clone(),
+            access,
+            refresh,
+            directory.clone(),
+            Arc::clone(&keys),
+        )
+        .expect("open session with injected test key store");
+        assert_eq!(
+            first.with_client(|client| client.available_key_packages()).unwrap(),
+            0
+        );
+        first.close().expect("close first process session");
+
+        let resumed = resume_session_with_key_store(
+            base,
+            user,
+            device,
+            directory,
+            Arc::clone(&keys),
+        )
+        .expect("resume SQLCipher session after process restart");
+        assert_eq!(
+            resumed.with_client(|client| client.available_key_packages()).unwrap(),
+            0,
+            "resumed session must authenticate against the real engine"
+        );
+        resumed.close().expect("close resumed session");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn close_releases_handle_without_deleting_persistent_session() {
         let (database, keys, session) = fixture();
         session.close().unwrap();
