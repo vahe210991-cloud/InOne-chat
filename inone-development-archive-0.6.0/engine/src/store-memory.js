@@ -1784,6 +1784,9 @@ mlsPendingRemovalsFor(userId) {
     }) {
       return withRegistrationLock(async () => {
         if (typeof pinHash !== 'string' || pinHash.length < 1) throw new TypeError('PIN hash is required');
+        if (typeof ticketHash !== 'string' || !ticketHash || typeof proofHash !== 'string' || !proofHash) {
+          throw new TypeError('provider ticket and proof hashes are required');
+        }
         const ticketKey = `provider-ticket|${ticketHash}`;
         const ticket = authTokens.get(ticketKey);
         if (!ticket || ticket.expiresAt < nowMs) {
@@ -1807,6 +1810,9 @@ mlsPendingRemovalsFor(userId) {
         }
         if (providerLinks.has(`${identity.provider}|${identity.sub}`)) {
           return { outcome: 'created', created: 'link' };
+        }
+        if (authTokens.has(`provider-proof|${proofHash}`)) {
+          return { outcome: 'created', created: 'account' };
         }
 
         authTokens.delete(ticketKey);
