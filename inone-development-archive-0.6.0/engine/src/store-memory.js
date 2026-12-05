@@ -1908,6 +1908,25 @@ mlsPendingRemovalsFor(userId) {
       });
     },
 
+    async requestRegistrationCodeWithOutbox(email, change, enqueue, locale = 'hy') {
+      return withRegistrationLock(async () => {
+        const registered = [...profiles.values()].some(
+          (profile) => profile.emailVerified && profile.email.toLowerCase() === email.toLowerCase(),
+        );
+        if (registered) return { sent: false };
+        const cur = emailCodes.get(email);
+        const { next, result } = change(cur ? structuredClone(cur) : freshEmailCode());
+        emailCodes.set(email, structuredClone({ ...next, locale }));
+        try {
+          if (enqueue) await enqueue(null, result);
+        } catch (error) {
+          if (cur) emailCodes.set(email, cur); else emailCodes.delete(email);
+          throw error;
+        }
+        return { sent: true };
+      });
+    },
+
     async emailCodeUpdateWithOutbox(email, change, enqueue, locale = 'hy') {
       return withRegistrationLock(async () => {
         const cur = emailCodes.get(email);
