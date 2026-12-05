@@ -548,7 +548,7 @@ impl MlsSession {
         )
     }
 
-    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {(&self) -> Result<(), String> {
+    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {
         let directory = Path::new(&self.database_path)
             .parent()
             .ok_or_else(|| "MLS database has no parent directory".to_string())?
