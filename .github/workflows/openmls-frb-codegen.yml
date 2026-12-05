@@ -151,6 +151,20 @@ jobs:
       - name: Verify Rust formatting without modifying sources
         run: cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
 
+      - name: Install Node.js for real-server Rust integration tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+
+      - name: Install canonical Engine B test dependencies
+        run: |
+          npm ci
+          npm ls qrcode
+          node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
+        working-directory: inone-development-archive-0.6.0/engine
+
       - name: Validate Rust bridge on Linux
         run: cargo test --locked --manifest-path mobile/rust/Cargo.toml
 
