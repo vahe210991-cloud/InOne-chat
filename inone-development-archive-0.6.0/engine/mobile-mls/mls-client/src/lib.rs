@@ -413,7 +413,7 @@ fn open_db(path: &str, key: &[u8; 32]) -> Result<Connection, String> {
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
         r.get::<_, i64>(0)
     })
-    .map_err(|_| "неверный ключ базы устройства или файл повреждён".to_string())?;
+    .map_err(text)?;
     Ok(conn)
 }
 
@@ -10156,5 +10156,29 @@ mod migration_ownership_schema_tests {
         assert!(!legacy_migration_unassigned_key_table(
             "openmls_signature_keys"
         ));
+    }
+}
+
+
+
+#[cfg(all(test, target_os = "linux"))]
+mod disk_io_failure_tests {
+    use super::open_db;
+
+    #[test]
+    fn full_device_preserves_the_underlying_sqlite_io_error() {
+        // Linux /dev/full accepts reads but fails writes with ENOSPC. Opening it
+        // through the production SQLCipher path exercises a real kernel I/O error
+        // rather than a synthetic trigger or a connection-close simulation.
+        let error = open_db("/dev/full", &[0x5a; 32])
+            .expect_err("a full device must never be accepted as an MLS database");
+        let normalized = error.to_ascii_lowercase();
+        assert!(
+            normalized.contains("disk i/o error")
+                || normalized.contains("database or disk is full")
+                || normalized.contains("disk is full")
+                || normalized.contains("no space left on device"),
+            "expected the underlying disk-full/I/O failure, got: {error}"
+        );
     }
 }
