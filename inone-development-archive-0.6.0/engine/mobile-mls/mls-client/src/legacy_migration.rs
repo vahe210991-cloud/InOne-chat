@@ -1086,9 +1086,14 @@ mod tests {
             [room_id],
         ).expect("seed inbox row");
         connection.execute(
-            "INSERT INTO client_processed (event_id) VALUES ('event-1')",
+            "INSERT INTO client_processed (event_id) VALUES ('event-1'), ('event-2')",
             [],
-        ).expect("seed processed event marker");
+        ).expect("seed processed event markers");
+        connection.execute(
+            "INSERT INTO client_undecryptable (event_id, room_id, reason)
+             VALUES ('event-2', ?1, 'test unreadable event')",
+            [room_id],
+        ).expect("seed unreadable room event");
         connection.execute(
             "INSERT INTO client_attachments
              (file_id, room_id, event_id, manifest, direction, created_at)
@@ -1128,13 +1133,13 @@ mod tests {
             ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
             ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
             ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
-            ("client_inbox", &["seq", "event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
-            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("local_id")),
-            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], Some("file_id")),
-            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], Some("client_message_id")),
-            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], Some("operation_id")),
-            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], Some("operation_id")),
-            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], Some("claim_id")),
+            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
+            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
+            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
+            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
+            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
+            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
         ];
         for (table, columns, order_by) in tables {
             super::copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
@@ -1145,6 +1150,8 @@ mod tests {
                 "SELECT event_id FROM client_processed
                  WHERE event_id IN (
                     SELECT event_id FROM client_inbox WHERE room_id = ?1
+                    UNION
+                    SELECT event_id FROM client_undecryptable WHERE room_id = ?1
                     UNION
                     SELECT event_id FROM client_attachments WHERE room_id = ?1
                  )
@@ -1159,6 +1166,8 @@ mod tests {
             let owned: bool = transaction.query_row(
                 "SELECT EXISTS(
                     SELECT 1 FROM client_inbox WHERE event_id = ?1
+                    UNION
+                    SELECT 1 FROM client_undecryptable WHERE event_id = ?1
                     UNION
                     SELECT 1 FROM client_attachments WHERE event_id = ?1
                  )",
@@ -2004,7 +2013,7 @@ mod tests {
                 [],
                 |row| row.get(0),
             ).expect("inspect processed-event marker after child process termination");
-            assert_eq!(processed_count, if committed { 1 } else { 0 });
+            assert_eq!(processed_count, if committed { 2 } else { 0 });
             let destination_global_count: i64 = destination.query_row(
                 "SELECT COUNT(*) FROM client_meta",
                 [],
@@ -2144,7 +2153,7 @@ mod tests {
             [],
             |row| row.get(0),
         ).expect("verify committed processed-event marker");
-        assert_eq!(processed_count, 1);
+        assert_eq!(processed_count, 2);
         let durable_receipt: (i64, i64, String, String, String) = destination.query_row(
             "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
                     migration_id, destination_storage_id
