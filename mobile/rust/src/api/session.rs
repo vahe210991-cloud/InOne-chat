@@ -1013,7 +1013,7 @@ impl MlsSession {
                 }
                 for room_id in &room_ids {
                     if personal.has_local_room_state(room_id)? {
-                        personal.purge_room_state(room_id)?;
+                        personal.purge_room_state_for_migration(room_id, &migration_id, &storage_id)?;
                     }
                     if personal.has_local_room_state(room_id)? {
                         return Err(
