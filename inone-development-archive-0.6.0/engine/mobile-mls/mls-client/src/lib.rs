@@ -2436,6 +2436,278 @@ fn legacy_migration_unassigned_key_table(table: &str) -> bool {
         Ok(())
     }
 
+fn validate_source_key_manifest_schema(connection: &Connection) -> Result<(), String> {
+    for (table, expected_columns, expected_primary_key) in [
+        (
+            "inone_legacy_source_key_manifests",
+            &[
+                ("migration_id", "TEXT"),
+                ("destination_storage_id", "TEXT"),
+                ("group_id", "BLOB"),
+                ("source_bundle_sha256", "TEXT"),
+                ("imported_key_count", "INTEGER"),
+            ][..],
+            &["migration_id", "destination_storage_id", "group_id"][..],
+        ),
+        (
+            "inone_legacy_source_key_ownership",
+            &[
+                ("migration_id", "TEXT"),
+                ("destination_storage_id", "TEXT"),
+                ("group_id", "BLOB"),
+                ("public_key", "BLOB"),
+            ][..],
+            &["migration_id", "destination_storage_id", "group_id", "public_key"][..],
+        ),
+    ] {
+        let quoted = format!("\"{table}\"");
+        let mut statement = connection
+            .prepare(&format!("PRAGMA table_info({quoted})"))
+            .map_err(|error| format!("inspect source key ownership schema {table}: {error}"))?;
+        let columns = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(|error| format!("query source key ownership schema {table}: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode source key ownership schema {table}: {error}"))?;
+        let actual_columns: Vec<(&str, &str)> = columns
+            .iter()
+            .map(|(name, kind, _, _)| (name.as_str(), kind.as_str()))
+            .collect();
+        if actual_columns != expected_columns {
+            return Err(format!(
+                "unknown source key ownership columns for {table}: {actual_columns:?}"
+            ));
+        }
+        if columns.iter().any(|(_, _, not_null, _)| *not_null != 1) {
+            return Err(format!("source key ownership table {table} has nullable columns"));
+        }
+        let mut actual_primary_key: Vec<(i64, String)> = columns
+            .iter()
+            .filter(|(_, _, _, position)| *position > 0)
+            .map(|(name, _, _, position)| (*position, name.clone()))
+            .collect();
+        actual_primary_key.sort_by_key(|(position, _)| *position);
+        let actual_primary_key: Vec<&str> = actual_primary_key
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .collect();
+        if actual_primary_key != expected_primary_key {
+            return Err(format!(
+                "unknown source key ownership primary key for {table}: {actual_primary_key:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn record_legacy_source_key_ownership(
+    source: &Connection,
+    migration_id: &str,
+    destination_storage_id: &str,
+    receipt: &legacy_migration::GroupMigrationReceipt,
+) -> Result<(), String> {
+    if migration_id.len() != 32 || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("source key ownership requires a valid migration ID".to_string());
+    }
+    if destination_storage_id.len() != 64
+        || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err("source key ownership requires a valid destination storage ID".to_string());
+    }
+    if receipt.group_id.is_empty()
+        || receipt.source_bundle_sha256.len() != 64
+        || !receipt
+            .source_bundle_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err("source key ownership receipt identity is invalid".to_string());
+    }
+    if receipt
+        .encryption_key_public_keys
+        .iter()
+        .any(Vec::is_empty)
+        || receipt
+            .encryption_key_public_keys
+            .windows(2)
+            .any(|keys| keys[0] >= keys[1])
+    {
+        return Err("source key ownership receipt contains invalid or non-canonical keys".to_string());
+    }
+
+    let transaction = source
+        .unchecked_transaction()
+        .map_err(|error| format!("begin source encryption-key ownership manifest: {error}"))?;
+    transaction
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS inone_legacy_source_key_manifests (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                source_bundle_sha256 TEXT NOT NULL,
+                imported_key_count INTEGER NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id)
+            );
+            CREATE TABLE IF NOT EXISTS inone_legacy_source_key_ownership (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                public_key BLOB NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
+            );",
+        )
+        .map_err(|error| format!("create source encryption-key ownership manifest: {error}"))?;
+    validate_source_key_manifest_schema(&transaction)?;
+
+    let source_key_table_exists: bool = transaction
+        .query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'openmls_encryption_keys'
+            )",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect source OpenMLS encryption-key table: {error}"))?;
+    if !receipt.encryption_key_public_keys.is_empty() && !source_key_table_exists {
+        return Err("source OpenMLS encryption-key table is missing for imported group keys".to_string());
+    }
+
+    for public_key in &receipt.encryption_key_public_keys {
+        let source_count: i64 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM openmls_encryption_keys WHERE public_key = ?1",
+                [public_key],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("verify source imported encryption key: {error}"))?;
+        if source_count != 1 {
+            return Err(
+                "imported destination encryption key has no unique source provider record"
+                    .to_string(),
+            );
+        }
+        let other_owner_count: i64 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM inone_legacy_source_key_ownership
+                 WHERE public_key = ?1
+                   AND (migration_id != ?2 OR destination_storage_id != ?3 OR group_id != ?4)",
+                rusqlite::params![
+                    public_key,
+                    migration_id,
+                    destination_storage_id,
+                    receipt.group_id
+                ],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check source encryption-key ownership conflicts: {error}"))?;
+        if other_owner_count != 0 {
+            return Err("source OpenMLS encryption key is already owned by another migration or group".to_string());
+        }
+    }
+
+    let existing_manifest: Option<(String, i64)> = transaction
+        .query_row(
+            "SELECT source_bundle_sha256, imported_key_count
+             FROM inone_legacy_source_key_manifests
+             WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
+            rusqlite::params![migration_id, destination_storage_id, receipt.group_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|error| format!("read existing source key ownership manifest: {error}"))?;
+    if let Some((digest, count)) = existing_manifest {
+        if digest != receipt.source_bundle_sha256
+            || count != receipt.encryption_key_public_keys.len() as i64
+        {
+            return Err("existing source key ownership manifest differs from migration receipt".to_string());
+        }
+        let existing_keys = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT public_key FROM inone_legacy_source_key_ownership
+                     WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3
+                     ORDER BY public_key",
+                )
+                .map_err(|error| format!("prepare existing source key ownership rows: {error}"))?;
+            statement
+                .query_map(
+                    rusqlite::params![migration_id, destination_storage_id, receipt.group_id],
+                    |row| row.get::<_, Vec<u8>>(0),
+                )
+                .map_err(|error| format!("query existing source key ownership rows: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("decode existing source key ownership rows: {error}"))?
+        };
+        if existing_keys != receipt.encryption_key_public_keys {
+            return Err("existing source key ownership rows differ from destination import".to_string());
+        }
+    } else {
+        let orphaned_rows: i64 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM inone_legacy_source_key_ownership WHERE group_id = ?1",
+                [&receipt.group_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("inspect orphaned source key ownership rows: {error}"))?;
+        if orphaned_rows != 0 {
+            return Err("source has orphaned key ownership rows without a migration manifest".to_string());
+        }
+        transaction
+            .execute(
+                "INSERT INTO inone_legacy_source_key_manifests
+                    (migration_id, destination_storage_id, group_id, source_bundle_sha256, imported_key_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![
+                    migration_id,
+                    destination_storage_id,
+                    receipt.group_id,
+                    receipt.source_bundle_sha256,
+                    receipt.encryption_key_public_keys.len() as i64
+                ],
+            )
+            .map_err(|error| format!("persist source key ownership manifest header: {error}"))?;
+        for public_key in &receipt.encryption_key_public_keys {
+            transaction
+                .execute(
+                    "INSERT INTO inone_legacy_source_key_ownership
+                        (migration_id, destination_storage_id, group_id, public_key)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    rusqlite::params![
+                        migration_id,
+                        destination_storage_id,
+                        receipt.group_id,
+                        public_key
+                    ],
+                )
+                .map_err(|error| format!("persist source key ownership row: {error}"))?;
+        }
+    }
+
+    let manifest_key_count: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_source_key_ownership
+             WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
+            rusqlite::params![migration_id, destination_storage_id, receipt.group_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("verify source key ownership manifest count: {error}"))?;
+    if manifest_key_count != receipt.encryption_key_public_keys.len() as i64 {
+        return Err("source key ownership manifest count does not match destination import".to_string());
+    }
+
+    transaction
+        .commit()
+        .map_err(|error| format!("commit source encryption-key ownership manifest: {error}"))
+}
+
 impl Client {
     /// Idempotently copies only client-owned records for one room to a separately
     /// opened organization client. Account metadata, tokens, remote config and
