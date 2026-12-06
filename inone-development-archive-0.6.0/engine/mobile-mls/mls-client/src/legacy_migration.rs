@@ -2040,39 +2040,15 @@ mod tests {
         storage.run_migrations().expect("initialize current provider");
         drop(storage);
 
-        source.execute_batch(
-            "CREATE TABLE IF NOT EXISTS client_rooms (
-                room_id TEXT PRIMARY KEY NOT NULL,
-                join_epoch INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS client_meta (
-                key TEXT PRIMARY KEY NOT NULL,
-                value BLOB NOT NULL
-            );"
-        ).expect("create legacy application tables");
+        seed_test_room_application_state(&source, room_id_text);
+        create_test_room_application_schema(&destination);
         destination.execute_batch(
-            "CREATE TABLE client_rooms (
-                room_id TEXT PRIMARY KEY NOT NULL,
-                join_epoch INTEGER NOT NULL
-            );
-            CREATE TABLE client_meta (
-                key TEXT PRIMARY KEY NOT NULL,
-                value BLOB NOT NULL
-            );
-            CREATE TRIGGER reject_room_application_copy
-            BEFORE INSERT ON client_rooms
-            BEGIN
+            "CREATE TRIGGER reject_room_application_copy
+             BEFORE INSERT ON client_attachment_outbox
+             BEGIN
                 SELECT RAISE(ABORT, 'injected application copy failure');
-            END;"
-        ).expect("create destination application tables and failure injection");
-        source.execute(
-            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
-            [room_id_text],
-        ).expect("seed legacy room application state");
-        source.execute(
-            "INSERT INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
-            [],
-        ).expect("seed account-global session tokens");
+             END;"
+        ).expect("install late application-copy failure injection");
 
         // MLS import and application copy share the caller's destination
         // transaction. A failure in the application half must roll back the
@@ -2088,11 +2064,9 @@ mod tests {
             room_id,
         )
             .expect("stage MLS import inside combined transaction");
-        let application_error = transaction.execute(
-            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
-            [room_id_text],
-        ).expect_err("injected application copy must abort combined transaction");
-        assert!(application_error.to_string().contains("injected application copy failure"));
+        let application_error = copy_test_room_application_state(&source, &transaction, room_id_text)
+            .expect_err("injected late application-table copy must abort combined transaction");
+        assert!(application_error.contains("injected application copy failure"));
         drop(transaction);
 
         let rolled_back_group = MlsGroup::load(
@@ -2106,12 +2080,18 @@ mod tests {
             |row| row.get(0),
         ).expect("inspect rolled-back receipt table");
         assert!(!receipt_table_exists, "receipt schema and rows must roll back with MLS import");
-        let destination_room_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
-            [room_id_text],
+        for table in ["client_rooms", "client_inbox", "client_outbox", "client_attachments", "client_attachment_outbox"] {
+            let sql = format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1");
+            let count: i64 = destination.query_row(&sql, [room_id_text], |row| row.get(0))
+                .expect("verify room application rollback");
+            assert_eq!(count, 0, "application table {table} must roll back with MLS");
+        }
+        let processed_count: i64 = destination.query_row(
+            "SELECT COUNT(*) FROM client_processed",
+            [],
             |row| row.get(0),
-        ).expect("verify application copy rollback");
-        assert_eq!(destination_room_count, 0);
+        ).expect("verify processed-event rollback");
+        assert_eq!(processed_count, 0);
 
         destination.execute_batch("DROP TRIGGER reject_room_application_copy;")
             .expect("remove application failure injection");
@@ -2125,10 +2105,8 @@ mod tests {
             TEST_DESTINATION_STORAGE_ID,
             room_id,
         ).expect("stage MLS import for successful combined transaction");
-        transaction.execute(
-            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
-            [room_id_text],
-        ).expect("copy application room state in same transaction");
+        copy_test_room_application_state(&source, &transaction, room_id_text)
+            .expect("copy every room-owned application table in the MLS transaction");
         transaction.commit().expect("commit MLS and application state together");
 
         let committed_group = MlsGroup::load(
@@ -2136,12 +2114,18 @@ mod tests {
             &GroupId::from_slice(room_id),
         ).expect("load committed MLS group");
         assert!(committed_group.is_some());
-        let committed_room_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
-            [room_id_text],
+        for table in ["client_rooms", "client_inbox", "client_outbox", "client_attachments", "client_attachment_outbox", "client_undecryptable", "client_desync", "client_waiting_for_commit", "client_commit_quarantine", "client_welcome_receipts", "client_membership_commits", "client_invite_intents", "client_key_package_claims"] {
+            let sql = format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1");
+            let count: i64 = destination.query_row(&sql, [room_id_text], |row| row.get(0))
+                .expect("verify committed room application state");
+            assert_eq!(count, 1, "application table {table} must commit with MLS");
+        }
+        let processed_count: i64 = destination.query_row(
+            "SELECT COUNT(*) FROM client_processed WHERE event_id = 'event-1'",
+            [],
             |row| row.get(0),
-        ).expect("verify committed application room state");
-        assert_eq!(committed_room_count, 1);
+        ).expect("verify committed processed-event marker");
+        assert_eq!(processed_count, 1);
         let durable_receipt: (i64, i64, String, String, String) = destination.query_row(
             "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
                     migration_id, destination_storage_id
