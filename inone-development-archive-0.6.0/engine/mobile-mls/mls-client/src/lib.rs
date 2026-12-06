@@ -2418,6 +2418,13 @@ fn legacy_migration_unassigned_key_table(table: &str) -> bool {
     )
 }
 
+fn legacy_migration_source_key_metadata_table(table: &str) -> bool {
+    matches!(
+        table,
+        "inone_legacy_source_key_manifests" | "inone_legacy_source_key_ownership"
+    )
+}
+
     #[rustfmt::skip]
     fn copy_room_client_state_in_transaction(
         source: &Connection,
@@ -3706,6 +3713,20 @@ impl Client {
             .map_err(|error| format!("read MLS ownership table inventory: {error}"))?;
         drop(names_statement);
 
+        let source_key_manifest_tables = names
+            .iter()
+            .filter(|name| legacy_migration_source_key_metadata_table(name))
+            .count();
+        if source_key_manifest_tables == 1 {
+            return Err("source encryption-key ownership manifest schema is incomplete".to_string());
+        }
+        if source_key_manifest_tables == 2 {
+            if !names.iter().any(|name| name == "openmls_encryption_keys") {
+                return Err("source encryption-key manifests exist without the OpenMLS key table".to_string());
+            }
+            validate_source_key_manifest_schema(&transaction)?;
+        }
+
         let mut tables = Vec::new();
         let mut ownership = Vec::new();
         for name in names {
@@ -4054,6 +4075,14 @@ impl Client {
                         }
                     }));
                 }
+            } else if legacy_migration_source_key_metadata_table(&name) && schema_supported {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "migration_metadata",
+                    "rowCount": row_count,
+                    "ownershipProven": true,
+                    "evidence": "migration-bound source key metadata; schema and key-count integrity are verified against the OpenMLS provider inventory"
+                }));
             } else if legacy_migration_account_global_table(&name) && schema_supported {
                 ownership.push(json!({
                     "table": name.clone(),
@@ -10047,7 +10076,8 @@ mod source_key_ownership_tests {
 mod migration_ownership_schema_tests {
     use super::{
         legacy_migration_account_global_table, legacy_migration_schema_supported,
-        legacy_migration_schema_types_supported, legacy_migration_unassigned_key_table,
+        legacy_migration_schema_types_supported, legacy_migration_source_key_metadata_table,
+        legacy_migration_unassigned_key_table,
     };
     use std::collections::HashSet;
 
@@ -10134,6 +10164,18 @@ mod migration_ownership_schema_tests {
             "openmls_sqlite_storage_migrations",
             &refinery
         ));
+    }
+
+    #[test]
+    fn source_key_manifest_tables_are_only_internal_migration_metadata() {
+        assert!(legacy_migration_source_key_metadata_table(
+            "inone_legacy_source_key_manifests"
+        ));
+        assert!(legacy_migration_source_key_metadata_table(
+            "inone_legacy_source_key_ownership"
+        ));
+        assert!(!legacy_migration_source_key_metadata_table("openmls_psks"));
+        assert!(!legacy_migration_source_key_metadata_table("openmls_key_packages"));
     }
 
     #[test]
