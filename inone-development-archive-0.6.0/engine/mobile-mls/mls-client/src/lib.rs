@@ -2356,6 +2356,51 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
     columns.len() == expected.len() && expected.iter().all(|column| columns.contains(*column))
 }
 
+fn legacy_migration_schema_types_supported(table: &str, columns: &[(String, String)]) -> bool {
+    let expected: &[(&str, &str)] = match table {
+        "client_meta" => &[("key", "TEXT"), ("value", "BLOB")],
+        "client_rooms" => &[("room_id", "TEXT"), ("join_epoch", "INTEGER")],
+        "client_processed" => &[("event_id", "TEXT")],
+        "client_inbox" => &[
+            ("seq", "INTEGER"), ("event_id", "TEXT"), ("room_id", "TEXT"),
+            ("kind", "TEXT"), ("body", "TEXT"), ("payload", "BLOB"),
+            ("acknowledged", "INTEGER"), ("created_at", "INTEGER"),
+            ("acknowledged_at", "INTEGER"), ("direction", "TEXT"),
+            ("client_message_id", "TEXT"),
+        ],
+        "client_undecryptable" => &[("event_id", "TEXT"), ("room_id", "TEXT"), ("reason", "TEXT")],
+        "client_desync" => &[("room_id", "TEXT"), ("reason", "TEXT")],
+        "client_waiting_for_commit" => &[("room_id", "TEXT"), ("expected_epoch", "INTEGER"), ("event_ids", "TEXT"), ("updated_at", "INTEGER")],
+        "client_commit_quarantine" => &[("room_id", "TEXT"), ("epoch", "INTEGER"), ("commit_hash", "TEXT"), ("reason", "TEXT"), ("created_at", "INTEGER")],
+        "client_welcome_receipts" => &[("welcome_id", "INTEGER"), ("room_id", "TEXT"), ("welcome", "BLOB"), ("outcome", "TEXT"), ("reason", "TEXT"), ("created_at", "INTEGER"), ("acked_at", "INTEGER")],
+        "client_outbox" => &[("local_id", "TEXT"), ("room_id", "TEXT"), ("body", "TEXT"), ("payload", "BLOB"), ("seq", "INTEGER"), ("mls_message", "BLOB"), ("mls_epoch", "INTEGER")],
+        "client_attachments" => &[("file_id", "TEXT"), ("room_id", "TEXT"), ("event_id", "TEXT"), ("manifest", "BLOB"), ("direction", "TEXT"), ("client_message_id", "TEXT"), ("created_at", "INTEGER")],
+        "client_attachment_outbox" => &[("client_message_id", "TEXT"), ("room_id", "TEXT"), ("file_id", "TEXT"), ("manifest", "BLOB"), ("ciphertext_sha256", "TEXT"), ("ciphertext_size", "INTEGER"), ("ciphertext", "BLOB"), ("created_at", "INTEGER"), ("uploaded", "INTEGER"), ("mls_message", "BLOB"), ("mls_epoch", "INTEGER")],
+        "client_remote_config" => &[("id", "INTEGER"), ("etag", "TEXT"), ("body", "TEXT"), ("fetched_at", "INTEGER")],
+        "client_key_package_claims" => &[("room_id", "TEXT"), ("user_id", "TEXT"), ("claim_id", "TEXT")],
+        "client_membership_commits" => &[("operation_id", "TEXT"), ("room_id", "TEXT"), ("base_epoch", "INTEGER"), ("fingerprint", "TEXT"), ("payload", "TEXT"), ("claim_ids", "TEXT"), ("created_at", "INTEGER")],
+        "client_invite_intents" => &[("operation_id", "TEXT"), ("room_id", "TEXT"), ("target_user_id", "TEXT"), ("state", "TEXT"), ("created_at", "INTEGER"), ("is_join_request", "INTEGER")],
+        "inone_legacy_migration_key_ownership" | "inone_legacy_source_key_ownership" => &[("migration_id", "TEXT"), ("destination_storage_id", "TEXT"), ("group_id", "BLOB"), ("public_key", "BLOB")],
+        "inone_legacy_source_key_manifests" => &[("migration_id", "TEXT"), ("destination_storage_id", "TEXT"), ("group_id", "BLOB"), ("source_bundle_sha256", "TEXT"), ("imported_key_count", "INTEGER")],
+        "inone_legacy_migration_receipts" if columns.len() == 3 => &[("group_id", "BLOB"), ("receipt_version", "INTEGER"), ("source_bundle_sha256", "TEXT")],
+        "inone_legacy_migration_receipts" => &[("group_id", "BLOB"), ("receipt_version", "INTEGER"), ("source_bundle_sha256", "TEXT"), ("destination_fingerprint_version", "INTEGER"), ("destination_state_sha256", "TEXT"), ("migration_id", "TEXT"), ("destination_storage_id", "TEXT")],
+        "openmls_encryption_keys" => &[("provider_version", "INTEGER"), ("public_key", "BLOB"), ("key_pair", "BLOB")],
+        "openmls_epoch_keys_pairs" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("epoch_id", "BLOB"), ("leaf_index", "INTEGER"), ("key_pairs", "BLOB")],
+        "openmls_group_data" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("data_type", "TEXT"), ("group_data", "BLOB")],
+        "openmls_key_packages" => &[("provider_version", "INTEGER"), ("key_package_ref", "BLOB"), ("key_package", "BLOB")],
+        "openmls_own_leaf_nodes" => &[("provider_version", "INTEGER"), ("id", "INTEGER"), ("group_id", "BLOB"), ("leaf_node", "BLOB")],
+        "openmls_proposals" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("proposal_ref", "BLOB"), ("proposal", "BLOB")],
+        "openmls_psks" => &[("provider_version", "INTEGER"), ("psk_id", "BLOB"), ("psk_bundle", "BLOB")],
+        "openmls_signature_keys" => &[("provider_version", "INTEGER"), ("public_key", "BLOB"), ("signature_key", "BLOB")],
+        "openmls_sqlite_storage_migrations" => &[("version", "INTEGER"), ("name", "TEXT"), ("applied_on", "TEXT"), ("checksum", "TEXT")],
+        _ => return false,
+    };
+    columns.len() == expected.len()
+        && columns.iter().zip(expected).all(|((name, declared_type), (expected_name, expected_type))| {
+            name == expected_name && declared_type == expected_type
+        })
+}
+
 fn legacy_migration_account_global_table(table: &str) -> bool {
     matches!(
         table,
@@ -3835,7 +3880,12 @@ impl Client {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect::<String>();
-            let schema_supported = legacy_migration_schema_supported(&name, &columns);
+            let declared_columns = column_rows
+                .iter()
+                .map(|column| (column.1.clone(), column.2.trim().to_ascii_uppercase()))
+                .collect::<Vec<_>>();
+            let schema_supported = legacy_migration_schema_supported(&name, &columns)
+                && legacy_migration_schema_types_supported(&name, &declared_columns);
             tables.push(json!({
                 "table": name.clone(),
                 "rowCount": row_count,
