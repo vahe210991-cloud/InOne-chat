@@ -66,7 +66,6 @@ fn verify_sqlcipher(connection: &Connection, label: &str) -> Result<(), String> 
     Ok(())
 }
 
-
 const DESTINATION_FINGERPRINT_VERSION: i64 = 1;
 const OPENMLS_SQLITE_PROVIDER_VERSION: i64 = 1;
 
@@ -85,13 +84,16 @@ fn hash_sql_value(
     let (actual_type, bytes): (u8, &[u8]) = match value {
         ValueRef::Integer(value) => (1, &[]),
         ValueRef::Text(value) => {
-            std::str::from_utf8(value)
-                .map_err(|error| format!("OpenMLS provider contains invalid UTF-8 text: {error}"))?;
+            std::str::from_utf8(value).map_err(|error| {
+                format!("OpenMLS provider contains invalid UTF-8 text: {error}")
+            })?;
             (3, value)
         }
         ValueRef::Blob(value) => (4, value),
         ValueRef::Null | ValueRef::Real(_) => {
-            return Err("OpenMLS provider record contains an unsupported SQL value type".to_string());
+            return Err(
+                "OpenMLS provider record contains an unsupported SQL value type".to_string(),
+            );
         }
     };
     if actual_type != expected_type {
@@ -120,7 +122,9 @@ fn validate_table_schema(
         .prepare(&format!("PRAGMA table_info({table})"))
         .map_err(|error| format!("inspect OpenMLS table {table} schema: {error}"))?;
     let actual = statement
-        .query_map([], |row| Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?)))
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+        })
         .map_err(|error| format!("read OpenMLS table {table} schema: {error}"))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("decode OpenMLS table {table} schema: {error}"))?;
@@ -158,15 +162,18 @@ fn validate_provider_inventory(connection: &Connection) -> Result<(), String> {
         .map_err(|error| format!("decode OpenMLS provider table inventory: {error}"))?;
     for name in names {
         if !allowed.contains(&name.as_str()) {
-            return Err(format!("unknown OpenMLS provider table {name}; refusing migration fingerprint"));
+            return Err(format!(
+                "unknown OpenMLS provider table {name}; refusing migration fingerprint"
+            ));
         }
     }
     Ok(())
 }
 
 fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
-    connection.execute_batch(
-        "CREATE TABLE IF NOT EXISTS inone_legacy_migration_receipts (
+    connection
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS inone_legacy_migration_receipts (
             group_id BLOB PRIMARY KEY NOT NULL,
             receipt_version INTEGER NOT NULL,
             source_bundle_sha256 TEXT NOT NULL,
@@ -177,33 +184,42 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
             group_id BLOB NOT NULL,
             public_key BLOB NOT NULL,
             PRIMARY KEY (group_id, public_key)
-        );"
-    ).map_err(|error| format!("create versioned OpenMLS migration receipt schema: {error}"))?;
+        );",
+        )
+        .map_err(|error| format!("create versioned OpenMLS migration receipt schema: {error}"))?;
 
     let receipt_columns = {
-        let mut statement = connection.prepare("PRAGMA table_info(inone_legacy_migration_receipts)")
+        let mut statement = connection
+            .prepare("PRAGMA table_info(inone_legacy_migration_receipts)")
             .map_err(|error| format!("inspect migration receipt schema: {error}"))?;
-        statement.query_map([], |row| row.get::<_, String>(1))
+        statement
+            .query_map([], |row| row.get::<_, String>(1))
             .map_err(|error| format!("read migration receipt schema: {error}"))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("decode migration receipt schema: {error}"))?
     };
     let receipt_column_names: Vec<&str> = receipt_columns.iter().map(String::as_str).collect();
     if receipt_column_names == ["group_id", "receipt_version", "source_bundle_sha256"] {
-        connection.execute_batch(
-            "ALTER TABLE inone_legacy_migration_receipts
+        connection
+            .execute_batch(
+                "ALTER TABLE inone_legacy_migration_receipts
                 ADD COLUMN destination_fingerprint_version INTEGER NOT NULL DEFAULT 0;
              ALTER TABLE inone_legacy_migration_receipts
-                ADD COLUMN destination_state_sha256 TEXT NOT NULL DEFAULT '';"
-        ).map_err(|error| format!("upgrade legacy migration receipt schema: {error}"))?;
-    } else if receipt_column_names != [
-        "group_id",
-        "receipt_version",
-        "source_bundle_sha256",
-        "destination_fingerprint_version",
-        "destination_state_sha256",
-    ] {
-        return Err(format!("unknown migration receipt columns: {receipt_columns:?}"));
+                ADD COLUMN destination_state_sha256 TEXT NOT NULL DEFAULT '';",
+            )
+            .map_err(|error| format!("upgrade legacy migration receipt schema: {error}"))?;
+    } else if receipt_column_names
+        != [
+            "group_id",
+            "receipt_version",
+            "source_bundle_sha256",
+            "destination_fingerprint_version",
+            "destination_state_sha256",
+        ]
+    {
+        return Err(format!(
+            "unknown migration receipt columns: {receipt_columns:?}"
+        ));
     }
 
     validate_table_schema(
@@ -235,12 +251,14 @@ fn hash_group_table(
     group_id: &[u8],
 ) -> Result<(), String> {
     hash_field(hasher, 0x20, table_name.as_bytes());
-    let mut statement = connection
-        .prepare(sql)
-        .map_err(|error| format!("prepare destination fingerprint query for {table_name}: {error}"))?;
+    let mut statement = connection.prepare(sql).map_err(|error| {
+        format!("prepare destination fingerprint query for {table_name}: {error}")
+    })?;
     let column_count = statement.column_count();
     if column_count != expected_types.len() {
-        return Err(format!("unexpected column count in destination fingerprint query for {table_name}"));
+        return Err(format!(
+            "unexpected column count in destination fingerprint query for {table_name}"
+        ));
     }
     let mut rows = statement
         .query(rusqlite::params![group_id])
@@ -250,13 +268,16 @@ fn hash_group_table(
         .next()
         .map_err(|error| format!("read destination fingerprint rows for {table_name}: {error}"))?
     {
-        row_count = row_count.checked_add(1)
+        row_count = row_count
+            .checked_add(1)
             .ok_or_else(|| format!("row count overflow for {table_name}"))?;
         hash_field(hasher, 0x21, &[table_tag]);
         for index in 0..column_count {
             hash_sql_value(
                 hasher,
-                row.get_ref(index).map_err(|error| format!("read {table_name} fingerprint column {index}: {error}"))?,
+                row.get_ref(index).map_err(|error| {
+                    format!("read {table_name} fingerprint column {index}: {error}")
+                })?,
                 expected_types[index],
             )?;
         }
@@ -270,29 +291,64 @@ fn destination_state_fingerprint(
     group_id: &[u8],
 ) -> Result<String, String> {
     validate_provider_inventory(connection)?;
-    validate_table_schema(connection, "openmls_group_data", &[
-        ("provider_version", "INTEGER"), ("group_id", "BLOB"),
-        ("data_type", "TEXT"), ("group_data", "BLOB"),
-    ])?;
-    validate_table_schema(connection, "openmls_proposals", &[
-        ("provider_version", "INTEGER"), ("group_id", "BLOB"),
-        ("proposal_ref", "BLOB"), ("proposal", "BLOB"),
-    ])?;
-    validate_table_schema(connection, "openmls_own_leaf_nodes", &[
-        ("provider_version", "INTEGER"), ("id", "INTEGER"),
-        ("group_id", "BLOB"), ("leaf_node", "BLOB"),
-    ])?;
-    validate_table_schema(connection, "openmls_epoch_keys_pairs", &[
-        ("provider_version", "INTEGER"), ("group_id", "BLOB"),
-        ("epoch_id", "BLOB"), ("leaf_index", "INTEGER"), ("key_pairs", "BLOB"),
-    ])?;
-    validate_table_schema(connection, "openmls_encryption_keys", &[
-        ("provider_version", "INTEGER"), ("public_key", "BLOB"), ("key_pair", "BLOB"),
-    ])?;
+    validate_table_schema(
+        connection,
+        "openmls_group_data",
+        &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("data_type", "TEXT"),
+            ("group_data", "BLOB"),
+        ],
+    )?;
+    validate_table_schema(
+        connection,
+        "openmls_proposals",
+        &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("proposal_ref", "BLOB"),
+            ("proposal", "BLOB"),
+        ],
+    )?;
+    validate_table_schema(
+        connection,
+        "openmls_own_leaf_nodes",
+        &[
+            ("provider_version", "INTEGER"),
+            ("id", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("leaf_node", "BLOB"),
+        ],
+    )?;
+    validate_table_schema(
+        connection,
+        "openmls_epoch_keys_pairs",
+        &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("epoch_id", "BLOB"),
+            ("leaf_index", "INTEGER"),
+            ("key_pairs", "BLOB"),
+        ],
+    )?;
+    validate_table_schema(
+        connection,
+        "openmls_encryption_keys",
+        &[
+            ("provider_version", "INTEGER"),
+            ("public_key", "BLOB"),
+            ("key_pair", "BLOB"),
+        ],
+    )?;
 
     let mut hasher = Sha256::new();
     hash_field(&mut hasher, 0x01, b"inone-openmls-destination-state");
-    hash_field(&mut hasher, 0x02, &DESTINATION_FINGERPRINT_VERSION.to_be_bytes());
+    hash_field(
+        &mut hasher,
+        0x02,
+        &DESTINATION_FINGERPRINT_VERSION.to_be_bytes(),
+    );
     hash_field(&mut hasher, 0x03, group_id);
 
     for (table, sql, expected_types) in [
@@ -309,89 +365,134 @@ fn destination_state_fingerprint(
         }, table, sql, expected_types, group_id)?;
     }
 
-    let mut statement = connection.prepare(
-        "SELECT public_key, provider_version, key_pair
+    let mut statement = connection
+        .prepare(
+            "SELECT public_key, provider_version, key_pair
          FROM openmls_encryption_keys
          WHERE public_key IN (
              SELECT public_key FROM inone_legacy_migration_key_ownership WHERE group_id = ?1
          )
-         ORDER BY public_key"
-    ).map_err(|error| format!("prepare owned OpenMLS encryption-key fingerprint: {error}"))?;
-    let mut rows = statement.query(rusqlite::params![group_id])
+         ORDER BY public_key",
+        )
+        .map_err(|error| format!("prepare owned OpenMLS encryption-key fingerprint: {error}"))?;
+    let mut rows = statement
+        .query(rusqlite::params![group_id])
         .map_err(|error| format!("query owned OpenMLS encryption keys: {error}"))?;
     let mut key_count = 0u64;
-    while let Some(row) = rows.next()
+    while let Some(row) = rows
+        .next()
         .map_err(|error| format!("read owned OpenMLS encryption keys: {error}"))?
     {
-        let provider_version: i64 = row.get(1)
+        let provider_version: i64 = row
+            .get(1)
             .map_err(|error| format!("read owned encryption-key provider version: {error}"))?;
         if provider_version != OPENMLS_SQLITE_PROVIDER_VERSION {
-            return Err(format!("unsupported provider version {provider_version} for a group-owned encryption key"));
+            return Err(format!(
+                "unsupported provider version {provider_version} for a group-owned encryption key"
+            ));
         }
         hash_field(&mut hasher, 0x30, b"openmls_encryption_keys");
         for index in 0..3 {
             hash_sql_value(
                 &mut hasher,
-                row.get_ref(index).map_err(|error| format!("read owned encryption-key column {index}: {error}"))?,
+                row.get_ref(index).map_err(|error| {
+                    format!("read owned encryption-key column {index}: {error}")
+                })?,
                 [4, 1, 4][index],
             )?;
         }
-        key_count = key_count.checked_add(1)
+        key_count = key_count
+            .checked_add(1)
             .ok_or_else(|| "encryption-key row count overflow".to_string())?;
     }
-    let expected_key_count: i64 = connection.query_row(
-        "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE group_id = ?1",
-        rusqlite::params![group_id],
-        |row| row.get(0),
-    ).map_err(|error| format!("count group-owned encryption-key references: {error}"))?;
+    let expected_key_count: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE group_id = ?1",
+            rusqlite::params![group_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("count group-owned encryption-key references: {error}"))?;
     if expected_key_count < 0 || key_count != expected_key_count as u64 {
-        return Err("one or more group-owned OpenMLS encryption-key records are missing".to_string());
+        return Err(
+            "one or more group-owned OpenMLS encryption-key records are missing".to_string(),
+        );
     }
-    let shared_key_count: i64 = connection.query_row(
-        "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership AS owned
+    let shared_key_count: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership AS owned
          JOIN inone_legacy_migration_key_ownership AS other
            ON other.public_key = owned.public_key AND other.group_id != owned.group_id
          WHERE owned.group_id = ?1",
-        rusqlite::params![group_id],
-        |row| row.get(0),
-    ).map_err(|error| format!("check shared encryption-key ownership: {error}"))?;
+            rusqlite::params![group_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("check shared encryption-key ownership: {error}"))?;
     if shared_key_count != 0 {
-        return Err("OpenMLS encryption-key ownership is shared across groups; refusing fingerprint".to_string());
+        return Err(
+            "OpenMLS encryption-key ownership is shared across groups; refusing fingerprint"
+                .to_string(),
+        );
     }
     hash_field(&mut hasher, 0x31, &key_count.to_be_bytes());
 
     // The imported group must not contain provider records from an unknown
     // storage-provider generation or an unrecognized group-data variant.
     for (table, allowed_types) in [
-        ("openmls_group_data", Some(&[
-            "join_group_config", "tree", "interim_transcript_hash", "context",
-            "confirmation_tag", "group_state", "message_secrets", "resumption_psk_store",
-            "own_leaf_index", "use_ratchet_tree_extension", "group_epoch_secrets",
-        ][..])),
+        (
+            "openmls_group_data",
+            Some(
+                &[
+                    "join_group_config",
+                    "tree",
+                    "interim_transcript_hash",
+                    "context",
+                    "confirmation_tag",
+                    "group_state",
+                    "message_secrets",
+                    "resumption_psk_store",
+                    "own_leaf_index",
+                    "use_ratchet_tree_extension",
+                    "group_epoch_secrets",
+                ][..],
+            ),
+        ),
         ("openmls_proposals", None),
         ("openmls_own_leaf_nodes", None),
         ("openmls_epoch_keys_pairs", None),
     ] {
         let query = match table {
-            "openmls_group_data" => "SELECT provider_version, data_type FROM openmls_group_data WHERE group_id = ?1",
-            "openmls_proposals" => "SELECT provider_version, NULL FROM openmls_proposals WHERE group_id = ?1",
-            "openmls_own_leaf_nodes" => "SELECT provider_version, NULL FROM openmls_own_leaf_nodes WHERE group_id = ?1",
+            "openmls_group_data" => {
+                "SELECT provider_version, data_type FROM openmls_group_data WHERE group_id = ?1"
+            }
+            "openmls_proposals" => {
+                "SELECT provider_version, NULL FROM openmls_proposals WHERE group_id = ?1"
+            }
+            "openmls_own_leaf_nodes" => {
+                "SELECT provider_version, NULL FROM openmls_own_leaf_nodes WHERE group_id = ?1"
+            }
             _ => "SELECT provider_version, NULL FROM openmls_epoch_keys_pairs WHERE group_id = ?1",
         };
-        let mut statement = connection.prepare(query)
+        let mut statement = connection
+            .prepare(query)
             .map_err(|error| format!("validate provider versions in {table}: {error}"))?;
-        let mut rows = statement.query(rusqlite::params![group_id])
+        let mut rows = statement
+            .query(rusqlite::params![group_id])
             .map_err(|error| format!("query provider versions in {table}: {error}"))?;
-        while let Some(row) = rows.next()
+        while let Some(row) = rows
+            .next()
             .map_err(|error| format!("read provider versions in {table}: {error}"))?
         {
-            let version: i64 = row.get(0)
+            let version: i64 = row
+                .get(0)
                 .map_err(|error| format!("read provider version in {table}: {error}"))?;
             if version != OPENMLS_SQLITE_PROVIDER_VERSION {
-                return Err(format!("unsupported OpenMLS provider version {version} in {table}"));
+                return Err(format!(
+                    "unsupported OpenMLS provider version {version} in {table}"
+                ));
             }
             if let Some(allowed) = allowed_types {
-                let data_type: String = row.get(1)
+                let data_type: String = row
+                    .get(1)
                     .map_err(|error| format!("read OpenMLS group-data type: {error}"))?;
                 if !allowed.contains(&data_type.as_str()) {
                     return Err(format!("unknown OpenMLS group-data type {data_type}"));
@@ -404,8 +505,9 @@ fn destination_state_fingerprint(
 }
 
 fn capture_imported_encryption_keys(connection: &Connection) -> Result<(), String> {
-    connection.execute_batch(
-        "CREATE TEMP TABLE inone_migration_capture_keys (
+    connection
+        .execute_batch(
+            "CREATE TEMP TABLE inone_migration_capture_keys (
             public_key BLOB PRIMARY KEY NOT NULL
         );
         CREATE TEMP TRIGGER inone_capture_imported_encryption_keys
@@ -413,24 +515,38 @@ fn capture_imported_encryption_keys(connection: &Connection) -> Result<(), Strin
         BEGIN
             INSERT OR IGNORE INTO inone_migration_capture_keys (public_key)
             VALUES (NEW.public_key);
-        END;"
-    ).map_err(|error| format!("install transaction-local OpenMLS key ownership capture: {error}"))?;
+        END;",
+        )
+        .map_err(|error| {
+            format!("install transaction-local OpenMLS key ownership capture: {error}")
+        })?;
     Ok(())
 }
 
-fn finish_capture_imported_encryption_keys(connection: &Connection) -> Result<Vec<Vec<u8>>, String> {
-    connection.execute_batch("DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;")
-        .map_err(|error| format!("remove transaction-local OpenMLS key capture trigger: {error}"))?;
+fn finish_capture_imported_encryption_keys(
+    connection: &Connection,
+) -> Result<Vec<Vec<u8>>, String> {
+    connection
+        .execute_batch("DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;")
+        .map_err(|error| {
+            format!("remove transaction-local OpenMLS key capture trigger: {error}")
+        })?;
     let keys = {
-        let mut statement = connection.prepare(
-            "SELECT public_key FROM inone_migration_capture_keys ORDER BY public_key"
-        ).map_err(|error| format!("prepare captured OpenMLS encryption-key references: {error}"))?;
-        statement.query_map([], |row| row.get::<_, Vec<u8>>(0))
+        let mut statement = connection
+            .prepare("SELECT public_key FROM inone_migration_capture_keys ORDER BY public_key")
+            .map_err(|error| {
+                format!("prepare captured OpenMLS encryption-key references: {error}")
+            })?;
+        statement
+            .query_map([], |row| row.get::<_, Vec<u8>>(0))
             .map_err(|error| format!("query captured OpenMLS encryption-key references: {error}"))?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| format!("decode captured OpenMLS encryption-key references: {error}"))?
+            .map_err(|error| {
+                format!("decode captured OpenMLS encryption-key references: {error}")
+            })?
     };
-    connection.execute_batch("DROP TABLE inone_migration_capture_keys;")
+    connection
+        .execute_batch("DROP TABLE inone_migration_capture_keys;")
         .map_err(|error| format!("remove transaction-local OpenMLS key capture table: {error}"))?;
     Ok(keys)
 }
@@ -494,14 +610,22 @@ pub(crate) fn migrate_legacy_group(
     if let Some(migrated_group) = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
     {
-        let (receipt_version, stored_source_digest, fingerprint_version, stored_fingerprint): (i64, String, i64, String) =
-            transaction.query_row(
+        let (receipt_version, stored_source_digest, fingerprint_version, stored_fingerprint): (
+            i64,
+            String,
+            i64,
+            String,
+        ) = transaction
+            .query_row(
                 "SELECT receipt_version, source_bundle_sha256,
                         destination_fingerprint_version, destination_state_sha256
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 rusqlite::params![room_id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            ).map_err(|error| format!("existing destination has no complete atomic migration receipt: {error}"))?;
+            )
+            .map_err(|error| {
+                format!("existing destination has no complete atomic migration receipt: {error}")
+            })?;
         if receipt_version != 2
             || stored_source_digest != source_bundle_sha256
             || fingerprint_version != DESTINATION_FINGERPRINT_VERSION
@@ -514,10 +638,15 @@ pub(crate) fn migrate_legacy_group(
         }
         let actual_group_id = migrated_group.group_id().as_slice().to_vec();
         let actual_epoch = migrated_group.epoch().as_u64();
-        let mut actual_members: Vec<Vec<u8>> = migrated_group.members()
-            .map(|member| member.signature_key.clone()).collect();
+        let mut actual_members: Vec<Vec<u8>> = migrated_group
+            .members()
+            .map(|member| member.signature_key.clone())
+            .collect();
         actual_members.sort();
-        if actual_group_id != room_id || actual_epoch != expected_epoch || actual_members != expected_members {
+        if actual_group_id != room_id
+            || actual_epoch != expected_epoch
+            || actual_members != expected_members
+        {
             return Err("existing OpenMLS destination GroupId, epoch, or membership differs from legacy source".to_string());
         }
         return Ok(GroupMigrationReceipt {
@@ -541,13 +670,19 @@ pub(crate) fn migrate_legacy_group(
             |row| row.get(0),
         ).map_err(|error| format!("check imported encryption-key ownership collision: {error}"))?;
         if shared != 0 {
-            return Err("imported OpenMLS encryption key is already owned by another group".to_string());
+            return Err(
+                "imported OpenMLS encryption key is already owned by another group".to_string(),
+            );
         }
-        transaction.execute(
-            "INSERT OR IGNORE INTO inone_legacy_migration_key_ownership (group_id, public_key)
+        transaction
+            .execute(
+                "INSERT OR IGNORE INTO inone_legacy_migration_key_ownership (group_id, public_key)
              VALUES (?1, ?2)",
-            rusqlite::params![room_id, public_key],
-        ).map_err(|error| format!("persist imported OpenMLS encryption-key ownership: {error}"))?;
+                rusqlite::params![room_id, public_key],
+            )
+            .map_err(|error| {
+                format!("persist imported OpenMLS encryption-key ownership: {error}")
+            })?;
     }
 
     let destination_fingerprint = destination_state_fingerprint(&transaction, room_id)?;
@@ -586,7 +721,9 @@ pub(crate) fn migrate_legacy_group(
                 destination_fingerprint
             ],
         )
-        .map_err(|error| format!("persist atomic OpenMLS migration receipt and destination fingerprint: {error}"))?;
+        .map_err(|error| {
+            format!("persist atomic OpenMLS migration receipt and destination fingerprint: {error}")
+        })?;
     transaction
         .commit()
         .map_err(|error| format!("commit atomic OpenMLS migration import and receipt: {error}"))?;
@@ -745,7 +882,8 @@ mod tests {
             .expect("install receipt failure injection");
         let failed_import = migrate_legacy_group(&source, &destination, room_id)
             .expect_err("receipt failure must abort the OpenMLS import transaction");
-        assert!(failed_import.contains("persist atomic OpenMLS migration receipt and destination fingerprint"));
+        assert!(failed_import
+            .contains("persist atomic OpenMLS migration receipt and destination fingerprint"));
         let rolled_back_group = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
             &GroupId::from_slice(room_id),
@@ -803,30 +941,36 @@ mod tests {
         let baseline_fingerprint = destination_state_fingerprint(&destination, room_id)
             .expect("fingerprint reopened destination");
         let other_group = b"unrelated-organization-room";
-        destination.execute(
-            "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
+        destination
+            .execute(
+                "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
              VALUES (1, ?1, 'group_state', X'CAFE')",
-            rusqlite::params![other_group],
-        ).expect("seed unrelated organization group");
+                rusqlite::params![other_group],
+            )
+            .expect("seed unrelated organization group");
         assert_eq!(
             destination_state_fingerprint(&destination, room_id).unwrap(),
             baseline_fingerprint,
             "unrelated group rows must not perturb this group's fingerprint"
         );
-        destination.execute(
-            "INSERT INTO openmls_proposals (provider_version, group_id, proposal_ref, proposal)
+        destination
+            .execute(
+                "INSERT INTO openmls_proposals (provider_version, group_id, proposal_ref, proposal)
              VALUES (1, ?1, X'FE', X'CAFE')",
-            rusqlite::params![room_id],
-        ).expect("inject changed group proposal");
+                rusqlite::params![room_id],
+            )
+            .expect("inject changed group proposal");
         assert_ne!(
             destination_state_fingerprint(&destination, room_id).unwrap(),
             baseline_fingerprint,
             "proposal rows must be fingerprinted"
         );
-        destination.execute(
-            "DELETE FROM openmls_proposals WHERE group_id = ?1 AND proposal_ref = X'FE'",
-            rusqlite::params![room_id],
-        ).expect("remove injected proposal");
+        destination
+            .execute(
+                "DELETE FROM openmls_proposals WHERE group_id = ?1 AND proposal_ref = X'FE'",
+                rusqlite::params![room_id],
+            )
+            .expect("remove injected proposal");
         assert_eq!(
             destination_state_fingerprint(&destination, room_id).unwrap(),
             baseline_fingerprint
@@ -837,36 +981,43 @@ mod tests {
             rusqlite::params![room_id],
             |row| row.get(0),
         ).expect("import must record exact group-owned encryption-key references");
-        let original_key_pair: Vec<u8> = destination.query_row(
-            "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
-            rusqlite::params![owned_key],
-            |row| row.get(0),
-        ).expect("read imported group encryption key");
-        destination.execute(
-            "UPDATE openmls_encryption_keys SET key_pair = X'CAFE' WHERE public_key = ?1",
-            rusqlite::params![owned_key],
-        ).expect("mutate exact imported group encryption key");
+        let original_key_pair: Vec<u8> = destination
+            .query_row(
+                "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
+                rusqlite::params![owned_key],
+                |row| row.get(0),
+            )
+            .expect("read imported group encryption key");
+        destination
+            .execute(
+                "UPDATE openmls_encryption_keys SET key_pair = X'CAFE' WHERE public_key = ?1",
+                rusqlite::params![owned_key],
+            )
+            .expect("mutate exact imported group encryption key");
         assert_ne!(
             destination_state_fingerprint(&destination, room_id).unwrap(),
             baseline_fingerprint,
             "referenced group encryption-key bytes must be fingerprinted"
         );
-        destination.execute(
-            "UPDATE openmls_encryption_keys SET key_pair = ?2 WHERE public_key = ?1",
-            rusqlite::params![owned_key, original_key_pair],
-        ).expect("restore imported group encryption key");
+        destination
+            .execute(
+                "UPDATE openmls_encryption_keys SET key_pair = ?2 WHERE public_key = ?1",
+                rusqlite::params![owned_key, original_key_pair],
+            )
+            .expect("restore imported group encryption key");
         assert_eq!(
             destination_state_fingerprint(&destination, room_id).unwrap(),
             baseline_fingerprint
         );
-        destination.execute(
-            "DELETE FROM openmls_encryption_keys WHERE public_key = ?1",
-            rusqlite::params![owned_key],
-        ).expect("remove referenced group encryption key");
+        destination
+            .execute(
+                "DELETE FROM openmls_encryption_keys WHERE public_key = ?1",
+                rusqlite::params![owned_key],
+            )
+            .expect("remove referenced group encryption key");
         assert!(destination_state_fingerprint(&destination, room_id)
             .expect_err("missing referenced key must fail closed")
             .contains("encryption-key records are missing"));
-
 
         // Run the same room-table copy primitive used by Client migration into
         // this exact OpenMLS destination, in one destination transaction.
