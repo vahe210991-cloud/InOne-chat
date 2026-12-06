@@ -311,9 +311,9 @@ fn validated_migration_checkpoint(
     }
     Ok(room_ids)
 }
-/// Refuses to start a destructive legacy migration until the source database has
-/// an explicit, complete ownership classification. This is deliberately stricter
-/// than the diagnostic inventory: unknown scopes never become migration authority.
+/// Final cutover requires complete ownership. Staging may defer only OpenMLS
+/// encryption-key ownership until each authenticated group import records its
+/// exact source-key manifest; all other unknown scopes remain blocked.
 fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), String> {
     validate_legacy_migration_ownership_with_policy(inventory_text, false)
 }
@@ -470,10 +470,6 @@ fn validate_legacy_migration_ownership_with_policy(
             return Err("legacy MLS ownership entry references an unknown table".to_string());
         }
         classified_tables.insert(table_name);
-        let row_count = entry
-            .get("rowCount")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| "legacy MLS ownership entry has an invalid row count".to_string())?;
         let classified = classified_row_counts.entry(table_name).or_default();
         *classified = classified
             .checked_add(row_count)
@@ -2570,12 +2566,14 @@ mod tests {
             "unassigned source keys must still block final cutover"
         );
 
-        let psk_inventory = inventory
-            .replace("openmls_encryption_keys", "openmls_psks");
-        assert!(
-            validate_legacy_migration_ownership_for_staging(&psk_inventory).is_err(),
-            "application-managed PSKs must never use the provisional encryption-key exception"
-        );
+        for unassigned_table in ["openmls_psks", "openmls_key_packages"] {
+            let unassigned_inventory =
+                inventory.replace("openmls_encryption_keys", unassigned_table);
+            assert!(
+                validate_legacy_migration_ownership_for_staging(&unassigned_inventory).is_err(),
+                "application-managed PSKs and KeyPackages must never use the provisional encryption-key exception"
+            );
+        }
     }
 
     #[test]
