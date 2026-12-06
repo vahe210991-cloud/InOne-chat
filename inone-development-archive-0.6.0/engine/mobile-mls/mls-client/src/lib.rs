@@ -9033,6 +9033,20 @@ mod migration_ownership_schema_tests {
             "inone_legacy_migration_receipts",
             &columns(&["group_id", "receipt_version", "source_bundle_sha256"])
         ));
+        assert!(legacy_migration_schema_supported(
+            "inone_legacy_migration_receipts",
+            &columns(&[
+                "group_id", "receipt_version", "source_bundle_sha256",
+                "destination_fingerprint_version", "destination_state_sha256",
+                "migration_id", "destination_storage_id",
+            ])
+        ));
+        assert!(legacy_migration_schema_supported(
+            "inone_legacy_migration_key_ownership",
+            &columns(&[
+                "migration_id", "destination_storage_id", "group_id", "public_key",
+            ])
+        ));
         assert!(!legacy_migration_schema_supported(
             "inone_legacy_migration_receipts",
             &columns(&[
