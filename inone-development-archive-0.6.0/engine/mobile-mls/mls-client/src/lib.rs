@@ -3029,6 +3029,28 @@ impl Client {
     /// records are never guessed or deleted. Unsupported virtual-client state
     /// blocks the purge until its epoch ownership can be proven.
     pub fn purge_room_state(&mut self, room_id: &str) -> Result<usize, String> {
+        self.purge_room_state_internal(room_id, None, None)
+    }
+
+    pub fn purge_room_state_for_migration(
+        &mut self,
+        room_id: &str,
+        migration_id: &str,
+        destination_storage_id: &str,
+    ) -> Result<usize, String> {
+        self.purge_room_state_internal(
+            room_id,
+            Some(migration_id),
+            Some(destination_storage_id),
+        )
+    }
+
+    fn purge_room_state_internal(
+        &mut self,
+        room_id: &str,
+        migration_id: Option<&str>,
+        destination_storage_id: Option<&str>,
+    ) -> Result<usize, String> {
         if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
         {
             return Err("invalid room ID for MLS purge".to_string());
@@ -3055,20 +3077,12 @@ impl Client {
             .map_err(|error| format!("read room purge table inventory: {error}"))?;
         drop(names_statement);
 
-        for name in [
-            "openmls_key_packages",
-            "openmls_psks",
-            "openmls_encryption_keys",
-        ] {
+        for name in ["openmls_key_packages", "openmls_psks"] {
             if names.iter().any(|table| table == name) {
                 let quoted = format!("\"{}\"", name.replace('"', "\"\""));
                 let count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
-                        row.get(0)
-                    })
-                    .map_err(|error| {
-                        format!("inspect unassigned provider key material {name}: {error}")
-                    })?;
+                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                    .map_err(|error| format!("inspect unassigned provider key material {name}: {error}"))?;
                 if count > 0 {
                     return Err(
                         "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
@@ -3076,6 +3090,185 @@ impl Client {
                     );
                 }
             }
+        }
+
+        let encryption_key_table_exists =
+            names.iter().any(|table| table == "openmls_encryption_keys");
+        let encryption_key_count: i64 = if encryption_key_table_exists {
+            transaction
+                .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
+                .map_err(|error| format!("inspect source OpenMLS encryption keys: {error}"))?
+        } else {
+            0
+        };
+        if encryption_key_count > 0 && migration_id.is_none() {
+            return Err(
+                "legacy database contains unassigned OpenMLS encryption keys; migration-bound ownership is required for purge"
+                    .to_string(),
+            );
+        }
+        if let (Some(migration_id), Some(destination_storage_id)) =
+            (migration_id, destination_storage_id)
+        {
+            if migration_id.len() != 32
+                || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || destination_storage_id.len() != 64
+                || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err("invalid migration identity for source encryption-key purge".to_string());
+            }
+            if !names.iter().any(|table| table == "inone_legacy_source_key_manifests")
+                || !names.iter().any(|table| table == "inone_legacy_source_key_ownership")
+            {
+                return Err("source encryption-key ownership manifest is missing; refusing purge".to_string());
+            }
+            validate_source_key_manifest_schema(&transaction)?;
+
+            let current_manifest: Option<(String, i64)> = transaction
+                .query_row(
+                    "SELECT source_bundle_sha256, imported_key_count
+                     FROM inone_legacy_source_key_manifests
+                     WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
+                    rusqlite::params![migration_id, destination_storage_id, room_id.as_bytes()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(|error| format!("read source key ownership manifest for purge: {error}"))?;
+            let Some((source_digest, imported_key_count)) = current_manifest else {
+                return Err("source key ownership manifest for this migration and group is missing".to_string());
+            };
+            if source_digest.len() != 64
+                || !source_digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err("source key ownership manifest has an invalid source digest".to_string());
+            }
+            let current_manifest_count: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM inone_legacy_source_key_manifests WHERE group_id = ?1",
+                    [room_id.as_bytes()],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("count source key manifests for group purge: {error}"))?;
+            if current_manifest_count != 1 {
+                return Err("source group has multiple migration key manifests; refusing purge".to_string());
+            }
+            let current_key_count: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM inone_legacy_source_key_ownership
+                     WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
+                    rusqlite::params![migration_id, destination_storage_id, room_id.as_bytes()],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("count source key ownership rows for purge: {error}"))?;
+            if current_key_count != imported_key_count {
+                return Err("source key ownership count differs from destination import receipt".to_string());
+            }
+
+            let invalid_manifest_count: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM inone_legacy_source_key_manifests AS manifest
+                     WHERE imported_key_count != (
+                        SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+                        WHERE owned.migration_id = manifest.migration_id
+                          AND owned.destination_storage_id = manifest.destination_storage_id
+                          AND owned.group_id = manifest.group_id
+                     )",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("verify all source key manifests before purge: {error}"))?;
+            let orphan_manifest_keys: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+                     LEFT JOIN inone_legacy_source_key_manifests AS manifest
+                       ON manifest.migration_id = owned.migration_id
+                      AND manifest.destination_storage_id = owned.destination_storage_id
+                      AND manifest.group_id = owned.group_id
+                     WHERE manifest.group_id IS NULL",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("inspect orphan source key ownership before purge: {error}"))?;
+            let missing_source_keys: i64 = if encryption_key_table_exists {
+                transaction
+                    .query_row(
+                        "SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+                         LEFT JOIN openmls_encryption_keys AS source_key
+                           ON source_key.public_key = owned.public_key
+                         WHERE source_key.public_key IS NULL",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| format!("inspect missing source keys before purge: {error}"))?
+            } else {
+                current_key_count
+            };
+            let duplicate_key_owners: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM (
+                        SELECT public_key FROM inone_legacy_source_key_ownership
+                        GROUP BY public_key HAVING COUNT(*) != 1
+                     )",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("inspect duplicate source key owners before purge: {error}"))?;
+            let unowned_source_keys: i64 = if encryption_key_table_exists {
+                transaction
+                    .query_row(
+                        "SELECT COUNT(*) FROM openmls_encryption_keys AS source_key
+                         WHERE NOT EXISTS (
+                            SELECT 1 FROM inone_legacy_source_key_ownership AS owned
+                            WHERE owned.public_key = source_key.public_key
+                         )",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| format!("inspect unowned source encryption keys before purge: {error}"))?
+            } else {
+                0
+            };
+            if invalid_manifest_count != 0
+                || orphan_manifest_keys != 0
+                || missing_source_keys != 0
+                || duplicate_key_owners != 0
+                || unowned_source_keys != 0
+            {
+                return Err(
+                    "source encryption-key inventory contains unowned, missing, orphaned, or multiply-owned records; refusing purge"
+                        .to_string(),
+                );
+            }
+
+            let known_rooms: HashSet<String> = {
+                let mut statement = transaction
+                    .prepare("SELECT room_id FROM client_rooms")
+                    .map_err(|error| format!("prepare source room IDs for key purge: {error}"))?;
+                statement
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(|error| format!("query source room IDs for key purge: {error}"))?
+                    .collect::<Result<HashSet<_>, _>>()
+                    .map_err(|error| format!("read source room IDs for key purge: {error}"))?
+            };
+            let manifest_groups = {
+                let mut statement = transaction
+                    .prepare("SELECT group_id FROM inone_legacy_source_key_manifests")
+                    .map_err(|error| format!("prepare source manifest groups for key purge: {error}"))?;
+                statement
+                    .query_map([], |row| row.get::<_, Vec<u8>>(0))
+                    .map_err(|error| format!("query source manifest groups for key purge: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("read source manifest groups for key purge: {error}"))?
+            };
+            for group_id in manifest_groups {
+                let room = String::from_utf8(group_id)
+                    .map_err(|_| "source key manifest contains a non-UTF-8 GroupId".to_string())?;
+                if !known_rooms.contains(&room) {
+                    return Err("source key manifest GroupId is not mapped to a known room".to_string());
+                }
+            }
+        } else if encryption_key_count > 0 {
+            return Err("source encryption-key ownership is not migration-bound; refusing purge".to_string());
         }
 
         for name in [
@@ -3146,6 +3339,23 @@ impl Client {
                 .map_err(|error| format!("read room event ID inventory: {error}"))?
         };
         let mut deleted_rows = 0usize;
+        if let (Some(migration_id), Some(destination_storage_id)) =
+            (migration_id, destination_storage_id)
+        {
+            if names.iter().any(|table| table == "openmls_encryption_keys") {
+                let removed = transaction
+                    .execute(
+                        "DELETE FROM openmls_encryption_keys
+                         WHERE public_key IN (
+                            SELECT public_key FROM inone_legacy_source_key_ownership
+                            WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3
+                         )",
+                        rusqlite::params![migration_id, destination_storage_id, room_id.as_bytes()],
+                    )
+                    .map_err(|error| format!("delete migration-owned source encryption keys: {error}"))?;
+                deleted_rows += removed;
+            }
+        }
 
         // Remove event-dedup markers only when their corresponding room-owned
         // payload is still present and can be identified before the room rows go.
