@@ -9877,6 +9877,25 @@ mod source_key_ownership_tests {
     }
 
     #[test]
+    fn null_encryption_key_owner_is_rejected_under_openmls_schema() {
+        let source = Connection::open_in_memory().expect("open NULL key ownership test database");
+        source.execute_batch(
+            "CREATE TABLE openmls_encryption_keys (
+                provider_version INTEGER NOT NULL,
+                public_key BLOB PRIMARY KEY,
+                key_pair BLOB NOT NULL
+             );
+             INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+             VALUES (1, NULL, X'0102');"
+        ).expect("seed exact OpenMLS schema with malformed NULL key");
+        let transaction = source.unchecked_transaction().expect("begin NULL key inventory");
+        let error = validate_source_encryption_key_schema(&transaction)
+            .expect_err("NULL provider key cannot establish ownership");
+        assert!(error.contains("NULL ownership key"));
+        transaction.rollback().expect("rollback NULL key inventory");
+    }
+
+    #[test]
     fn source_key_manifest_proves_only_unique_imported_keys_and_blocks_unowned_rows() {
         let source = Connection::open_in_memory().expect("open source ownership test database");
         source.execute_batch(
