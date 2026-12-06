@@ -1016,6 +1016,166 @@ mod tests {
         connection
     }
 
+    fn create_test_room_application_schema(connection: &Connection) {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS client_meta (key TEXT, value BLOB);
+             CREATE TABLE IF NOT EXISTS client_rooms (room_id TEXT, join_epoch INTEGER);
+             CREATE TABLE IF NOT EXISTS client_processed (event_id TEXT);
+             CREATE TABLE IF NOT EXISTS client_inbox (
+                seq INTEGER, event_id TEXT, room_id TEXT, kind TEXT, body TEXT,
+                payload BLOB, acknowledged INTEGER, created_at INTEGER,
+                acknowledged_at INTEGER, direction TEXT, client_message_id TEXT
+             );
+             CREATE TABLE IF NOT EXISTS client_undecryptable (event_id TEXT, room_id TEXT, reason TEXT);
+             CREATE TABLE IF NOT EXISTS client_desync (room_id TEXT, reason TEXT);
+             CREATE TABLE IF NOT EXISTS client_waiting_for_commit (
+                room_id TEXT, expected_epoch INTEGER, event_ids BLOB, updated_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_commit_quarantine (
+                room_id TEXT, epoch INTEGER, commit_hash TEXT, reason TEXT, created_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_welcome_receipts (
+                welcome_id TEXT, room_id TEXT, welcome BLOB, outcome TEXT, reason TEXT,
+                created_at INTEGER, acked_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_outbox (
+                local_id TEXT, room_id TEXT, body TEXT, payload BLOB, seq INTEGER,
+                mls_message BLOB, mls_epoch INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_attachments (
+                file_id TEXT, room_id TEXT, event_id TEXT, manifest BLOB, direction TEXT,
+                client_message_id TEXT, created_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_attachment_outbox (
+                client_message_id TEXT, room_id TEXT, file_id TEXT, manifest BLOB,
+                ciphertext_sha256 TEXT, ciphertext_size INTEGER, ciphertext BLOB,
+                created_at INTEGER, uploaded INTEGER, mls_message BLOB, mls_epoch INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_membership_commits (
+                operation_id TEXT, room_id TEXT, base_epoch INTEGER, fingerprint TEXT,
+                payload BLOB, claim_ids BLOB, created_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_invite_intents (
+                operation_id TEXT, room_id TEXT, target_user_id TEXT, state TEXT,
+                created_at INTEGER, is_join_request INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS client_key_package_claims (
+                room_id TEXT, user_id TEXT, claim_id TEXT
+             );"
+        ).expect("create room application migration schema");
+    }
+
+    fn seed_test_room_application_state(connection: &Connection, room_id: &str) {
+        create_test_room_application_schema(connection);
+        let count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id],
+            |row| row.get(0),
+        ).expect("inspect test room seed");
+        if count != 0 {
+            return;
+        }
+        connection.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+            [room_id],
+        ).expect("seed room row");
+        connection.execute(
+            "INSERT INTO client_inbox
+             (seq, event_id, room_id, kind, body, payload, acknowledged, created_at, direction, client_message_id)
+             VALUES (1, 'event-1', ?1, 'text', 'hello', X'01', 0, 1, 'incoming', 'client-message-1')",
+            [room_id],
+        ).expect("seed inbox row");
+        connection.execute(
+            "INSERT INTO client_processed (event_id) VALUES ('event-1')",
+            [],
+        ).expect("seed processed event marker");
+        connection.execute(
+            "INSERT INTO client_attachments
+             (file_id, room_id, event_id, manifest, direction, created_at)
+             VALUES ('file-1', ?1, 'event-1', X'02', 'incoming', 1)",
+            [room_id],
+        ).expect("seed attachment row");
+        for table in [
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_outbox",
+            "client_attachment_outbox",
+            "client_membership_commits",
+            "client_invite_intents",
+            "client_key_package_claims",
+        ] {
+            let sql = format!("INSERT INTO {table} (room_id) VALUES (?1)");
+            connection.execute(&sql, [room_id]).expect("seed room-owned application row");
+        }
+        connection.execute(
+            "INSERT OR REPLACE INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
+            [],
+        ).expect("seed account-global session tokens");
+    }
+
+    fn copy_test_room_application_state(
+        source: &Connection,
+        transaction: &Transaction<'_>,
+        room_id: &str,
+    ) -> Result<(), String> {
+        let tables: &[(&str, &[&str], Option<&str>)] = &[
+            ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
+            ("client_desync", &["room_id", "reason"], None),
+            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
+            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
+            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
+            ("client_inbox", &["seq", "event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
+            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("local_id")),
+            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], Some("file_id")),
+            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], Some("client_message_id")),
+            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], Some("operation_id")),
+            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], Some("operation_id")),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], Some("claim_id")),
+        ];
+        for (table, columns, order_by) in tables {
+            super::copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
+        }
+
+        let processed_events = {
+            let mut statement = source.prepare(
+                "SELECT event_id FROM client_processed
+                 WHERE event_id IN (
+                    SELECT event_id FROM client_inbox WHERE room_id = ?1
+                    UNION
+                    SELECT event_id FROM client_attachments WHERE room_id = ?1
+                 )
+                 ORDER BY event_id"
+            ).map_err(|error| format!("prepare processed-event ownership copy: {error}"))?;
+            statement.query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("query processed-event ownership copy: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("decode processed-event ownership copy: {error}"))?
+        };
+        for event_id in processed_events {
+            let owned: bool = transaction.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM client_inbox WHERE event_id = ?1
+                    UNION
+                    SELECT 1 FROM client_attachments WHERE event_id = ?1
+                 )",
+                [&event_id],
+                |row| row.get(0),
+            ).map_err(|error| format!("verify processed-event destination ownership: {error}"))?;
+            if !owned {
+                return Err("processed-event ownership is unresolved in destination".to_string());
+            }
+            transaction.execute(
+                "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+                [&event_id],
+            ).map_err(|error| format!("copy processed-event marker: {error}"))?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store() {
         let source_path = PathBuf::from(
