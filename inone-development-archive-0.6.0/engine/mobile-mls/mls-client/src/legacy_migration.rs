@@ -254,10 +254,10 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
         let mut statement = connection
             .prepare("PRAGMA table_info(inone_legacy_migration_receipts)")
             .map_err(|error| format!("inspect migration receipt schema: {error}"))?;
-        statement
+        let rows = statement
             .query_map([], |row| row.get::<_, String>(1))
-            .map_err(|error| format!("read migration receipt schema: {error}"))?
-            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read migration receipt schema: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("decode migration receipt schema: {error}"))?
     };
     let receipt_column_names: Vec<&str> = receipt_columns.iter().map(String::as_str).collect();
@@ -311,12 +311,12 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
         let mut statement = connection
             .prepare("PRAGMA table_info(inone_legacy_migration_key_ownership)")
             .map_err(|error| format!("inspect encryption-key ownership manifest schema: {error}"))?;
-        statement
+        let rows = statement
             .query_map([], |row| {
                 Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
             })
-            .map_err(|error| format!("read encryption-key ownership manifest schema: {error}"))?
-            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read encryption-key ownership manifest schema: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("decode encryption-key ownership manifest schema: {error}"))?
     };
     if ownership_columns
@@ -773,10 +773,10 @@ fn finish_capture_imported_encryption_keys(
             .map_err(|error| {
                 format!("prepare captured OpenMLS encryption-key references: {error}")
             })?;
-        statement
+        let rows = statement
             .query_map([], |row| row.get::<_, Vec<u8>>(0))
-            .map_err(|error| format!("query captured OpenMLS encryption-key references: {error}"))?
-            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("query captured OpenMLS encryption-key references: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| {
                 format!("decode captured OpenMLS encryption-key references: {error}")
             })?
@@ -931,13 +931,13 @@ pub(crate) fn migrate_legacy_group_in_transaction(
                      ORDER BY public_key",
                 )
                 .map_err(|error| format!("prepare resumed destination key ownership: {error}"))?;
-            statement
+            let rows = statement
                 .query_map(
                     rusqlite::params![migration_id, destination_storage_id, room_id],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
-                .map_err(|error| format!("query resumed destination key ownership: {error}"))?
-                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("query resumed destination key ownership: {error}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
                 .map_err(|error| format!("decode resumed destination key ownership: {error}"))?
         };
         return Ok(GroupMigrationReceipt {
