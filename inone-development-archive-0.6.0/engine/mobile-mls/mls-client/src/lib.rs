@@ -2418,6 +2418,27 @@ fn legacy_migration_unassigned_key_table(table: &str) -> bool {
     )
 }
 
+fn ensure_no_unassigned_openmls_key_material(
+    transaction: &Transaction<'_>,
+    tables: &[String],
+) -> Result<(), String> {
+    for name in ["openmls_key_packages", "openmls_psks"] {
+        if tables.iter().any(|table| table == name) {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let count: i64 = transaction
+                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
+                .map_err(|error| format!("inspect unassigned provider key material {name}: {error}"))?;
+            if count > 0 {
+                return Err(
+                    "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
+                        .to_string(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn ensure_no_unowned_virtual_client_state(
     transaction: &Transaction<'_>,
     tables: &[String],
@@ -3247,20 +3268,7 @@ impl Client {
             .map_err(|error| format!("read room purge table inventory: {error}"))?;
         drop(names_statement);
 
-        for name in ["openmls_key_packages", "openmls_psks"] {
-            if names.iter().any(|table| table == name) {
-                let quoted = format!("\"{}\"", name.replace('"', "\"\""));
-                let count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
-                    .map_err(|error| format!("inspect unassigned provider key material {name}: {error}"))?;
-                if count > 0 {
-                    return Err(
-                        "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
-                            .to_string(),
-                    );
-                }
-            }
-        }
+        ensure_no_unassigned_openmls_key_material(&transaction, &names)?;
 
         let encryption_key_table_exists =
             names.iter().any(|table| table == "openmls_encryption_keys");
@@ -10475,6 +10483,55 @@ mod migration_ownership_schema_tests {
         ensure_no_unowned_virtual_client_state(&transaction, &names)
             .expect("empty virtual-client tables have no state to lose");
         transaction.rollback().expect("rollback empty virtual-client preflight");
+    }
+
+    #[test]
+    fn populated_psk_and_key_package_tables_block_real_sql_purge_preflight() {
+        for (table, columns, row) in [
+            (
+                "openmls_psks",
+                "provider_version INTEGER NOT NULL, psk_id BLOB NOT NULL, psk_bundle BLOB NOT NULL",
+                "INSERT INTO openmls_psks VALUES (1, X'01', X'02');",
+            ),
+            (
+                "openmls_key_packages",
+                "provider_version INTEGER NOT NULL, key_package_ref BLOB NOT NULL, key_package BLOB NOT NULL",
+                "INSERT INTO openmls_key_packages VALUES (1, X'01', X'02');",
+            ),
+        ] {
+            let source = Connection::open_in_memory().expect("open provider key preflight database");
+            source
+                .execute_batch(&format!("CREATE TABLE \"{table}\" ({columns}); {row}"))
+                .expect("seed application-managed provider key material");
+            let transaction = source
+                .unchecked_transaction()
+                .expect("begin provider key purge preflight");
+            let names = vec![table.to_string()];
+            let error = ensure_no_unassigned_openmls_key_material(&transaction, &names)
+                .expect_err("unassigned provider key material must block purge");
+            assert!(error.contains("unassigned OpenMLS key material"), "{table}: {error}");
+            transaction.rollback().expect("rollback provider key preflight");
+        }
+    }
+
+    #[test]
+    fn empty_psk_and_key_package_tables_allow_sql_purge_preflight() {
+        let source = Connection::open_in_memory().expect("open empty provider key database");
+        source
+            .execute_batch(
+                "CREATE TABLE openmls_psks (provider_version INTEGER, psk_id BLOB, psk_bundle BLOB);
+                 CREATE TABLE openmls_key_packages (provider_version INTEGER, key_package_ref BLOB, key_package BLOB);",
+            )
+            .expect("create empty provider key tables");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin empty provider key preflight");
+        ensure_no_unassigned_openmls_key_material(
+            &transaction,
+            &["openmls_psks".to_string(), "openmls_key_packages".to_string()],
+        )
+        .expect("empty provider key tables contain no unassigned material");
+        transaction.rollback().expect("rollback empty provider key preflight");
     }
 
     #[test]
