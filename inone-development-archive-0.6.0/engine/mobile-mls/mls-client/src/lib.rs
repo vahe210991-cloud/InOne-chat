@@ -7988,6 +7988,68 @@ mod organization_key_store_tests {
         assert!(keys.organization_database_key("org-raw-id", false).is_err());
     }
 
+    struct FailingOrganizationKeyStore;
+
+    impl KeyStore for FailingOrganizationKeyStore {
+        fn has_database_key(&self, _: &str) -> Result<bool, String> {
+            Err("injected protected key-store read failure".to_string())
+        }
+
+        fn existing_database_key(&self, _: &str) -> Result<Option<[u8; 32]>, String> {
+            Err("injected protected key-store read failure".to_string())
+        }
+
+        fn database_key(&self, _: &str) -> Result<[u8; 32], String> {
+            Err("injected protected key-store write failure".to_string())
+        }
+
+        fn delete_database_key(&self, _: &str) -> Result<(), String> {
+            Err("injected protected key-store delete failure".to_string())
+        }
+    }
+
+    #[test]
+    fn organization_open_fails_closed_when_protected_key_store_fails() {
+        use super::{open_organization_client, OrganizationStorageGrant};
+        use std::sync::Arc;
+
+        let storage_id = "e".repeat(64);
+        let grant = OrganizationStorageGrant {
+            org_id: "org-key-store-failure".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_id)
+        .expect("bind test organization storage identity");
+        let root = std::env::temp_dir().join(format!(
+            "org-key-store-failure-{}-{}.sqlcipher",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos()
+        ));
+        let path = root.with_file_name(format!("org-{storage_id}.sqlcipher"));
+        std::fs::write(&path, b"existing encrypted organization database")
+            .expect("create existing destination database marker");
+        let before = std::fs::read(&path).expect("read destination marker");
+
+        let error = open_organization_client(
+            "http://127.0.0.1:1",
+            "@key-store-failure:inone.test",
+            "KEY_STORE_FAILURE_DEVICE",
+            grant,
+            path.to_str().expect("absolute destination path"),
+            Arc::new(FailingOrganizationKeyStore),
+        )
+        .expect_err("organization open must fail when protected key storage is unavailable");
+        assert!(error.contains("injected protected key-store read failure"));
+        assert_eq!(
+            std::fs::read(&path).expect("destination marker remains intact"),
+            before,
+            "key-store failure must not overwrite or delete the destination database"
+        );
+        std::fs::remove_file(&path).expect("remove destination marker");
+    }
+
     #[test]
     fn organization_key_deletion_waits_for_database_and_sidecars() {
         let keys = MemoryKeyStore::default();
