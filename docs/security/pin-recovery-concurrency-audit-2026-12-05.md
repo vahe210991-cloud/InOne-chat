@@ -39,23 +39,30 @@
 - Хэширование пароля отложено до успешной проверки кода и PIN, чтобы неверные запросы не запускали дорогой KDF.
 - Привязка/отвязка Google/Apple и изменение пароля сериализованы с recovery через блокировку аккаунта. Проверка запрета восстановления для provider-linked аккаунтов повторяется внутри атомарной операции, а не только до неё.
 
-## Регрессионное покрытие добавлено, но ещё не запускалось
+## Регрессионное покрытие и результаты проверки
 
-Добавлены тесты:
+Добавлены регрессионные тесты:
 - параллельная первая установка PIN: только один запрос должен победить;
 - параллельное удаление PIN: только корректный PIN должен пройти;
 - параллельное завершение recovery одним кодом: пароль должен измениться ровно один раз;
-- аналогичные конкурентные проверки атомарных методов PostgreSQL.
+- атомарные PostgreSQL проверки PIN, завершения и отмены recovery, а также ограничения для provider-linked аккаунтов.
 
-**Проверки пока не запускались** по ранее заданному правилу: сначала закончить аудит и проверку изменений, затем запускать тесты.
+**Проверки выполнены на PR HEAD `abc595b687e3087ab83f437abb5d9f2100d0e3da`.** Workflow завершились успешно:
+- Backend Node suite, включая npm audit;
+- PostgreSQL integration suite;
+- POC PIN/recovery concurrency tests;
+- RustSec audit всех пяти committed Cargo.lock;
+- Rust bridge, Rust format и OpenMLS client tests;
+- P0 room-list regression;
+- Native MLS validation;
+- Flutter Android и iOS validation, включая Android runtime smoke;
+- Docker Compose runtime acceptance и Dev Container validation;
+- Email delivery/PostgreSQL validation;
+- exact-SHA acceptance gate;
+- генерация patched lockfiles и чистая установка Node зависимостей (`npm ci`, `npm ls websocket-driver websocket-extensions`).
 
-## Результаты CI и следующий этап
+Устранены выявленные зависимости:
+- `websocket-driver` обновлён до 0.8.3, совместимый `websocket-extensions` до 0.3.0; чистая установка npm прошла.
+- `curve25519-dalek` обновлён до 5.1.0 во всех пяти Cargo.lock; RustSec audit прошёл.
 
-На первом прогоне целевые PIN/recovery тесты и PostgreSQL integration suite прошли; остальные успешные проверки включали Rust bridge, Rust format и OpenMLS. Полный acceptance gate остался красным из-за зависимостей:
-
-- npm audit: `websocket-driver 0.7.5` (все версии до 0.8.3 затронуты опубликованными advisories). В `inone-development-archive-0.6.0/engine/package.json` добавлен override на `^0.8.3`; CI теперь генерирует обновлённый lockfile.
-- cargo audit: `curve25519-dalek 5.0.0`, `RUSTSEC-2026-0620`. Исправление опубликовано в 5.1.0. Уязвимость относится к AVX-512 IFMA backend при соответствующей конфигурации CPU/build; default feature trees не показывают явного включения AVX-512, но зависимость обновляется во всех пяти committed Cargo.lock, чтобы убрать уязвимую версию и не полагаться на текущие флаги сборки.
-
-После получения lockfile-артефактов они будут внесены в ветку, затем повторно запускаются npm audit, cargo audit и полные тестовые наборы. До получения зелёных результатов PR не сливать.
-
-PR #207 и #210 не затрагивались.
+Результат подтверждён для указанного HEAD. PR #215 остаётся отдельным изменением относительно main. PR #207 и #210 не включены в этот PR и не изменялись.
