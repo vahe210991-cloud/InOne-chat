@@ -1175,7 +1175,7 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .expect("atomic import receipt must be durable");
-        assert_eq!(durable_receipt.0, 2);
+        assert_eq!(durable_receipt.0, MIGRATION_RECEIPT_VERSION);
         assert_eq!(durable_receipt.1.len(), 64);
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
@@ -1226,7 +1226,7 @@ mod tests {
             )
             .expect("inject changed group proposal");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint,
             "proposal rows must be fingerprinted"
         );
@@ -1240,7 +1240,7 @@ mod tests {
             )
             .expect("remove injected proposal");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint
         );
 
@@ -1259,7 +1259,7 @@ mod tests {
             rusqlite::params![room_id, group_data_type],
         ).expect("mutate imported group-data record");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint,
             "group-data records must be fingerprinted"
         );
@@ -1268,7 +1268,7 @@ mod tests {
             rusqlite::params![room_id, group_data_type, original_group_data],
         ).expect("restore imported group-data record");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint
         );
 
@@ -1282,7 +1282,7 @@ mod tests {
             rusqlite::params![own_leaf_id],
         ).expect("mutate imported own leaf-node material");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint,
             "own leaf-node records must be fingerprinted"
         );
@@ -1291,7 +1291,7 @@ mod tests {
             rusqlite::params![own_leaf_id, original_leaf_node],
         ).expect("restore imported own leaf-node material");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint
         );
 
@@ -1308,7 +1308,7 @@ mod tests {
             rusqlite::params![room_id, epoch_id, leaf_index],
         ).expect("mutate imported epoch key-pair material");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint,
             "epoch encryption key-pair records must be fingerprinted"
         );
@@ -1318,13 +1318,15 @@ mod tests {
             rusqlite::params![room_id, epoch_id, leaf_index, original_epoch_keys],
         ).expect("restore imported epoch key-pair material");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint
         );
 
         let owned_key: Vec<u8> = destination.query_row(
-            "SELECT public_key FROM inone_legacy_migration_key_ownership WHERE group_id = ?1 ORDER BY public_key LIMIT 1",
-            rusqlite::params![room_id],
+            "SELECT public_key FROM inone_legacy_migration_key_ownership
+             WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3
+             ORDER BY public_key LIMIT 1",
+            rusqlite::params![TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID, room_id],
             |row| row.get(0),
         ).expect("import must record exact group-owned encryption-key references");
         let original_key_pair: Vec<u8> = destination
@@ -1341,7 +1343,7 @@ mod tests {
             )
             .expect("mutate exact imported group encryption key");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint,
             "referenced group encryption-key bytes must be fingerprinted"
         );
@@ -1352,7 +1354,7 @@ mod tests {
             )
             .expect("restore imported group encryption key");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint
         );
         destination
@@ -1361,7 +1363,7 @@ mod tests {
                 rusqlite::params![owned_key],
             )
             .expect("remove referenced group encryption key");
-        assert!(destination_state_fingerprint(&destination, room_id)
+        assert!(destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
             .expect_err("missing referenced key must fail closed")
             .contains("encryption-key records are missing"));
         destination.execute(
@@ -1370,7 +1372,7 @@ mod tests {
             [],
         ).expect("seed unrelated provider-global encryption key");
         assert!(
-            destination_state_fingerprint(&destination, room_id).is_err(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).is_err(),
             "a missing referenced key must remain a hard failure even if unrelated keys exist"
         );
         destination.execute(
@@ -1381,7 +1383,7 @@ mod tests {
         destination.execute_batch("CREATE TABLE openmls_unknown_future_table (id BLOB PRIMARY KEY);")
             .expect("seed unknown future provider table");
         assert!(
-            destination_state_fingerprint(&destination, room_id)
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
                 .expect_err("unknown provider tables must fail closed")
                 .contains("unknown OpenMLS provider table")
         );
@@ -1396,7 +1398,7 @@ mod tests {
             rusqlite::params![room_id],
         ).expect("inject unknown group-data variant");
         assert!(
-            destination_state_fingerprint(&destination, room_id)
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
                 .expect_err("unknown group-data variants must fail closed")
                 .contains("unknown OpenMLS group-data type")
         );
