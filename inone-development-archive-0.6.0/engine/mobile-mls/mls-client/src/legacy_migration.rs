@@ -1198,6 +1198,48 @@ mod tests {
         assert!(destination_state_fingerprint(&destination, room_id)
             .expect_err("missing referenced key must fail closed")
             .contains("encryption-key records are missing"));
+        destination.execute(
+            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+             VALUES (1, X'AA55', X'CAFE')",
+            [],
+        ).expect("seed unrelated provider-global encryption key");
+        assert!(
+            destination_state_fingerprint(&destination, room_id).is_err(),
+            "a missing referenced key must remain a hard failure even if unrelated keys exist"
+        );
+        destination.execute(
+            "DELETE FROM openmls_encryption_keys WHERE public_key = X'AA55'",
+            [],
+        ).expect("remove unrelated provider-global encryption key");
+
+        destination.execute_batch("CREATE TABLE openmls_unknown_future_table (id BLOB PRIMARY KEY);")
+            .expect("seed unknown future provider table");
+        assert!(
+            destination_state_fingerprint(&destination, room_id)
+                .expect_err("unknown provider tables must fail closed")
+                .contains("unknown OpenMLS provider table")
+        );
+        destination.execute_batch("DROP TABLE openmls_unknown_future_table;")
+            .expect("remove unknown provider table");
+
+        destination.execute_batch("PRAGMA ignore_check_constraints = ON;")
+            .expect("enable unknown provider variant fixture");
+        destination.execute(
+            "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
+             VALUES (1, ?1, 'unknown_future_variant', X'CAFE')",
+            rusqlite::params![room_id],
+        ).expect("inject unknown group-data variant");
+        assert!(
+            destination_state_fingerprint(&destination, room_id)
+                .expect_err("unknown group-data variants must fail closed")
+                .contains("unknown OpenMLS group-data type")
+        );
+        destination.execute(
+            "DELETE FROM openmls_group_data WHERE group_id = ?1 AND data_type = 'unknown_future_variant'",
+            rusqlite::params![room_id],
+        ).expect("remove unknown group-data variant");
+        destination.execute_batch("PRAGMA ignore_check_constraints = OFF;")
+            .expect("restore provider check constraints");
 
         // Run the same room-table copy primitive used by Client migration into
         // this exact OpenMLS destination, in one destination transaction.
