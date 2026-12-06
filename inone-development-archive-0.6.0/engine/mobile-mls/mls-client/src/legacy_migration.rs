@@ -169,14 +169,15 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("decode migration receipt schema: {error}"))?
     };
-    if receipt_columns == ["group_id", "receipt_version", "source_bundle_sha256"] {
+    let receipt_column_names: Vec<&str> = receipt_columns.iter().map(String::as_str).collect();
+    if receipt_column_names == ["group_id", "receipt_version", "source_bundle_sha256"] {
         connection.execute_batch(
             "ALTER TABLE inone_legacy_migration_receipts
                 ADD COLUMN destination_fingerprint_version INTEGER NOT NULL DEFAULT 0;
              ALTER TABLE inone_legacy_migration_receipts
                 ADD COLUMN destination_state_sha256 TEXT NOT NULL DEFAULT '';"
         ).map_err(|error| format!("upgrade legacy migration receipt schema: {error}"))?;
-    } else if receipt_columns != [
+    } else if receipt_column_names != [
         "group_id",
         "receipt_version",
         "source_bundle_sha256",
@@ -362,7 +363,7 @@ fn destination_state_fingerprint(
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn capture_imported_encryption_keys(connection: &Connection) -> Result<Vec<Vec<u8>>, String> {
+fn capture_imported_encryption_keys(connection: &Connection) -> Result<(), String> {
     connection.execute_batch(
         "CREATE TEMP TABLE inone_migration_capture_keys (
             public_key BLOB PRIMARY KEY NOT NULL
@@ -374,7 +375,24 @@ fn capture_imported_encryption_keys(connection: &Connection) -> Result<Vec<Vec<u
             VALUES (NEW.public_key);
         END;"
     ).map_err(|error| format!("install transaction-local OpenMLS key ownership capture: {error}"))?;
-    Ok(Vec::new())
+    Ok(())
+}
+
+fn finish_capture_imported_encryption_keys(connection: &Connection) -> Result<Vec<Vec<u8>>, String> {
+    connection.execute_batch("DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;")
+        .map_err(|error| format!("remove transaction-local OpenMLS key capture trigger: {error}"))?;
+    let keys = {
+        let mut statement = connection.prepare(
+            "SELECT public_key FROM inone_migration_capture_keys ORDER BY public_key"
+        ).map_err(|error| format!("prepare captured OpenMLS encryption-key references: {error}"))?;
+        statement.query_map([], |row| row.get::<_, Vec<u8>>(0))
+            .map_err(|error| format!("query captured OpenMLS encryption-key references: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode captured OpenMLS encryption-key references: {error}"))?
+    };
+    connection.execute_batch("DROP TABLE inone_migration_capture_keys;")
+        .map_err(|error| format!("remove transaction-local OpenMLS key capture table: {error}"))?;
+    Ok(keys)
 }
 
 pub(crate) fn migrate_legacy_group(
@@ -431,37 +449,68 @@ pub(crate) fn migrate_legacy_group(
     let transaction = destination_connection
         .unchecked_transaction()
         .map_err(|error| format!("begin atomic OpenMLS migration import: {error}"))?;
-    transaction
-        .execute_batch(
-            "CREATE TABLE IF NOT EXISTS inone_legacy_migration_receipts (
-                group_id BLOB PRIMARY KEY NOT NULL,
-                receipt_version INTEGER NOT NULL,
-                source_bundle_sha256 TEXT NOT NULL
-            );",
-        )
-        .map_err(|error| format!("create OpenMLS migration receipt table: {error}"))?;
+    ensure_receipt_schema(&transaction)?;
 
-    if MlsGroup::load(&destination_storage, &current_group_id)
+    if let Some(migrated_group) = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
-        .is_some()
     {
-        // The atomic receipt proves that the original provider writes and receipt
-        // committed together. It does not prove that every provider-owned record
-        // is still identical after a restart. OpenMLS 0.9.2 has no production
-        // migration-bundle re-export API, and GroupId/epoch/member keys are not a
-        // full-state equality proof. Until a versioned destination-state
-        // fingerprint covers group rows and their exact referenced key material,
-        // reject every pre-existing destination and preserve the legacy source.
-        return Err(
-            "migration destination already contains an unverifiable OpenMLS group; refusing resume to preserve the authoritative legacy source"
-                .to_string(),
-        );
+        let (receipt_version, stored_source_digest, fingerprint_version, stored_fingerprint): (i64, String, i64, String) =
+            transaction.query_row(
+                "SELECT receipt_version, source_bundle_sha256,
+                        destination_fingerprint_version, destination_state_sha256
+                 FROM inone_legacy_migration_receipts WHERE group_id = ?1",
+                rusqlite::params![room_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            ).map_err(|error| format!("existing destination has no complete atomic migration receipt: {error}"))?;
+        if receipt_version != 2
+            || stored_source_digest != source_bundle_sha256
+            || fingerprint_version != DESTINATION_FINGERPRINT_VERSION
+        {
+            return Err("existing OpenMLS destination receipt version or source digest does not match; refusing resume".to_string());
+        }
+        let actual_fingerprint = destination_state_fingerprint(&transaction, room_id)?;
+        if actual_fingerprint != stored_fingerprint {
+            return Err("OpenMLS destination-state fingerprint mismatch; refusing resume and preserving legacy source".to_string());
+        }
+        let actual_group_id = migrated_group.group_id().as_slice().to_vec();
+        let actual_epoch = migrated_group.epoch().as_u64();
+        let mut actual_members: Vec<Vec<u8>> = migrated_group.members()
+            .map(|member| member.signature_key.clone()).collect();
+        actual_members.sort();
+        if actual_group_id != room_id || actual_epoch != expected_epoch || actual_members != expected_members {
+            return Err("existing OpenMLS destination GroupId, epoch, or membership differs from legacy source".to_string());
+        }
+        return Ok(GroupMigrationReceipt {
+            group_id: actual_group_id,
+            epoch: actual_epoch,
+            member_signature_keys: actual_members,
+        });
     }
 
+    capture_imported_encryption_keys(&transaction)?;
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
     drop(current_bundle);
+
+    let imported_key_refs = finish_capture_imported_encryption_keys(&transaction)?;
+    for public_key in imported_key_refs {
+        let shared: i64 = transaction.query_row(
+            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE public_key = ?1 AND group_id != ?2",
+            rusqlite::params![public_key, room_id],
+            |row| row.get(0),
+        ).map_err(|error| format!("check imported encryption-key ownership collision: {error}"))?;
+        if shared != 0 {
+            return Err("imported OpenMLS encryption key is already owned by another group".to_string());
+        }
+        transaction.execute(
+            "INSERT OR IGNORE INTO inone_legacy_migration_key_ownership (group_id, public_key)
+             VALUES (?1, ?2)",
+            rusqlite::params![room_id, public_key],
+        ).map_err(|error| format!("persist imported OpenMLS encryption-key ownership: {error}"))?;
+    }
+
+    let destination_fingerprint = destination_state_fingerprint(&transaction, room_id)?;
 
     let migrated_group = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("reload migrated OpenMLS 0.9.2 group: {error}"))?
@@ -487,11 +536,17 @@ pub(crate) fn migrate_legacy_group(
     transaction
         .execute(
             "INSERT INTO inone_legacy_migration_receipts
-                (group_id, receipt_version, source_bundle_sha256)
-             VALUES (?1, 1, ?2)",
-            rusqlite::params![room_id, source_bundle_sha256],
+                (group_id, receipt_version, source_bundle_sha256,
+                 destination_fingerprint_version, destination_state_sha256)
+             VALUES (?1, 2, ?2, ?3, ?4)",
+            rusqlite::params![
+                room_id,
+                source_bundle_sha256,
+                DESTINATION_FINGERPRINT_VERSION,
+                destination_fingerprint
+            ],
         )
-        .map_err(|error| format!("persist atomic OpenMLS migration receipt: {error}"))?;
+        .map_err(|error| format!("persist atomic OpenMLS migration receipt and destination fingerprint: {error}"))?;
     transaction
         .commit()
         .map_err(|error| format!("commit atomic OpenMLS migration import and receipt: {error}"))?;
