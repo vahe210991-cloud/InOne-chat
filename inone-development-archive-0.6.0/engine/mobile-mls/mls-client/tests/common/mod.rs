@@ -63,8 +63,7 @@ pub fn db(name: &str) -> String {
     // Test binaries may be rerun by CI on persistent runners. Include a per-call
     // nonce and remove every SQLite sidecar, not only the main database file,
     // so an old WAL/journal can never be paired with a newly generated key.
-    static NEXT_DATABASE: std::sync::atomic::AtomicU64 =
-        std::sync::atomic::AtomicU64::new(0);
+    static NEXT_DATABASE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nonce = NEXT_DATABASE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
         "inone-client-test-{}-{nonce}-{name}.db",
