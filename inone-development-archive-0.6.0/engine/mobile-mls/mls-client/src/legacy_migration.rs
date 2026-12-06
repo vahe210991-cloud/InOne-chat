@@ -790,7 +790,7 @@ mod tests {
         let destination_key = [0x72; 32];
         let room_id = b"legacy-openmls-0.8.1-room";
 
-        let source = open_sqlcipher(&source_path, &source_key);
+        let source = open_sqlcipher(&source_copy_path, &source_key);
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
         let mut destination_storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
@@ -1380,13 +1380,18 @@ mod tests {
             std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
                 .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
         );
+        let unique_suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let source_copy_path = std::env::temp_dir().join(format!(
+            "inone-openmls-atomic-source-{}-{unique_suffix}.sqlcipher",
+            std::process::id()
+        ));
+        fs::copy(&source_path, &source_copy_path).expect("isolate legacy fixture for atomic test");
         let destination_path = std::env::temp_dir().join(format!(
-            "inone-openmls-atomic-room-{}-{}.sqlcipher",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("system clock")
-                .as_nanos()
+            "inone-openmls-atomic-room-{}-{unique_suffix}.sqlcipher",
+            std::process::id()
         ));
         let source_key = [0x31; 32];
         let destination_key = [0x73; 32];
@@ -1520,9 +1525,13 @@ mod tests {
         assert_eq!(source_global_count, 1);
 
         drop(destination);
+        drop(source);
         let _ = fs::remove_file(&destination_path);
         let _ = fs::remove_file(destination_path.with_extension("sqlcipher-wal"));
         let _ = fs::remove_file(destination_path.with_extension("sqlcipher-shm"));
+        let _ = fs::remove_file(&source_copy_path);
+        let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-wal"));
+        let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-shm"));
     }
 
 }
