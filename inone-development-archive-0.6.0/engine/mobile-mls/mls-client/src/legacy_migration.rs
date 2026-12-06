@@ -2070,7 +2070,7 @@ mod tests {
             TEST_DESTINATION_STORAGE_ID,
             room_id,
         ).expect("stage MLS import for successful combined transaction");
-        copy_test_room_application_state(&source, &transaction, room_id_text)
+        super::super::copy_room_client_state_in_transaction(&source, &destination, &transaction, room_id_text)
             .expect("copy every room-owned application table in the MLS transaction");
         transaction.commit().expect("commit MLS and application state together");
 
