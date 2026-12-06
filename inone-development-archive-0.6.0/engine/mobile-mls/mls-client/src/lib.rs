@@ -10047,7 +10047,7 @@ mod source_key_ownership_tests {
 mod migration_ownership_schema_tests {
     use super::{
         legacy_migration_account_global_table, legacy_migration_schema_supported,
-        legacy_migration_unassigned_key_table,
+        legacy_migration_schema_types_supported, legacy_migration_unassigned_key_table,
     };
     use std::collections::HashSet;
 
@@ -10108,6 +10108,31 @@ mod migration_ownership_schema_tests {
         assert!(!legacy_migration_schema_supported(
             "unknown_client_table",
             &columns(&["room_id"])
+        ));
+    }
+
+    #[test]
+    fn migration_inventory_requires_exact_declared_column_types() {
+        let valid = vec![
+            ("room_id".to_string(), "TEXT".to_string()),
+            ("join_epoch".to_string(), "INTEGER".to_string()),
+        ];
+        assert!(legacy_migration_schema_types_supported("client_rooms", &valid));
+        let wrong_owner_type = vec![
+            ("room_id".to_string(), "BLOB".to_string()),
+            ("join_epoch".to_string(), "INTEGER".to_string()),
+        ];
+        assert!(!legacy_migration_schema_types_supported("client_rooms", &wrong_owner_type));
+
+        let refinery = vec![
+            ("version".to_string(), "INT4".to_string()),
+            ("name".to_string(), "VARCHAR(255)".to_string()),
+            ("applied_on".to_string(), "VARCHAR(255)".to_string()),
+            ("checksum".to_string(), "VARCHAR(255)".to_string()),
+        ];
+        assert!(legacy_migration_schema_types_supported(
+            "openmls_sqlite_storage_migrations",
+            &refinery
         ));
     }
 
