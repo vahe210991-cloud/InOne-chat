@@ -2443,6 +2443,42 @@ fn legacy_migration_unassigned_key_table(table: &str) -> bool {
         Ok(())
     }
 
+fn validate_source_encryption_key_schema(connection: &Connection) -> Result<(), String> {
+    let mut statement = connection
+        .prepare("PRAGMA table_info(\"openmls_encryption_keys\")")
+        .map_err(|error| format!("inspect source OpenMLS encryption-key schema: {error}"))?;
+    let columns = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(5)?,
+            ))
+        })
+        .map_err(|error| format!("query source OpenMLS encryption-key schema: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("decode source OpenMLS encryption-key schema: {error}"))?;
+    let actual: Vec<(&str, &str)> = columns
+        .iter()
+        .map(|(name, kind, _, _)| (name.as_str(), kind.as_str()))
+        .collect();
+    let expected = [
+        ("provider_version", "INTEGER"),
+        ("public_key", "BLOB"),
+        ("key_pair", "BLOB"),
+    ];
+    if actual != expected
+        || columns.iter().any(|(_, _, not_null, _)| *not_null != 1)
+        || columns.iter().find(|(name, _, _, _)| name == "public_key").map(|(_, _, _, pk)| *pk) != Some(1)
+    {
+        return Err(format!(
+            "unknown source OpenMLS encryption-key schema or ownership key: {actual:?}"
+        ));
+    }
+    Ok(())
+}
+
 fn validate_source_key_manifest_schema(connection: &Connection) -> Result<(), String> {
     for (table, expected_columns, expected_primary_key) in [
         (
@@ -2585,6 +2621,9 @@ fn record_legacy_source_key_ownership(
         .map_err(|error| format!("inspect source OpenMLS encryption-key table: {error}"))?;
     if !receipt.encryption_key_public_keys.is_empty() && !source_key_table_exists {
         return Err("source OpenMLS encryption-key table is missing for imported group keys".to_string());
+    }
+    if source_key_table_exists {
+        validate_source_encryption_key_schema(&transaction)?;
     }
 
     for public_key in &receipt.encryption_key_public_keys {
@@ -2733,16 +2772,19 @@ fn append_source_encryption_key_ownership_inventory(
     rooms: &HashSet<String>,
     ownership: &mut Vec<Value>,
 ) -> Result<(), String> {
-    let manifest_tables_exist: bool = transaction
+    let manifest_table_count: i64 = transaction
         .query_row(
             "SELECT
                 EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_source_key_manifests')
-                AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_source_key_ownership')",
+                + EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_source_key_ownership')",
             [],
             |row| row.get(0),
         )
         .map_err(|error| format!("inspect source encryption-key ownership manifests: {error}"))?;
-    if !manifest_tables_exist {
+    if manifest_table_count == 1 {
+        return Err("source encryption-key ownership manifest schema is incomplete".to_string());
+    }
+    if manifest_table_count == 0 {
         let row_count: i64 = transaction
             .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
             .map_err(|error| format!("count unassigned source OpenMLS encryption keys: {error}"))?;
@@ -2759,6 +2801,7 @@ fn append_source_encryption_key_ownership_inventory(
     }
 
     validate_source_key_manifest_schema(transaction)?;
+    validate_source_encryption_key_schema(transaction)?;
     let invalid_manifest_count: i64 = transaction
         .query_row(
             "SELECT COUNT(*) FROM inone_legacy_source_key_manifests AS manifest
