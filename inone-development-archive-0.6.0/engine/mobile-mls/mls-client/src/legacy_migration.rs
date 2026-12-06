@@ -991,6 +991,84 @@ mod tests {
             baseline_fingerprint
         );
 
+        let group_data_type: String = destination.query_row(
+            "SELECT data_type FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type LIMIT 1",
+            rusqlite::params![room_id],
+            |row| row.get(0),
+        ).expect("imported group must have provider group-data records");
+        let original_group_data: Vec<u8> = destination.query_row(
+            "SELECT group_data FROM openmls_group_data WHERE group_id = ?1 AND data_type = ?2",
+            rusqlite::params![room_id, group_data_type],
+            |row| row.get(0),
+        ).expect("read imported group-data record");
+        destination.execute(
+            "UPDATE openmls_group_data SET group_data = X'CAFE' WHERE group_id = ?1 AND data_type = ?2",
+            rusqlite::params![room_id, group_data_type],
+        ).expect("mutate imported group-data record");
+        assert_ne!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint,
+            "group-data records must be fingerprinted"
+        );
+        destination.execute(
+            "UPDATE openmls_group_data SET group_data = ?3 WHERE group_id = ?1 AND data_type = ?2",
+            rusqlite::params![room_id, group_data_type, original_group_data],
+        ).expect("restore imported group-data record");
+        assert_eq!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint
+        );
+
+        let (own_leaf_id, original_leaf_node): (i64, Vec<u8>) = destination.query_row(
+            "SELECT id, leaf_node FROM openmls_own_leaf_nodes WHERE group_id = ?1 ORDER BY id LIMIT 1",
+            rusqlite::params![room_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).expect("imported group must have own leaf-node material");
+        destination.execute(
+            "UPDATE openmls_own_leaf_nodes SET leaf_node = X'CAFE' WHERE id = ?1",
+            rusqlite::params![own_leaf_id],
+        ).expect("mutate imported own leaf-node material");
+        assert_ne!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint,
+            "own leaf-node records must be fingerprinted"
+        );
+        destination.execute(
+            "UPDATE openmls_own_leaf_nodes SET leaf_node = ?2 WHERE id = ?1",
+            rusqlite::params![own_leaf_id, original_leaf_node],
+        ).expect("restore imported own leaf-node material");
+        assert_eq!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint
+        );
+
+        let (epoch_id, leaf_index, original_epoch_keys): (Vec<u8>, i64, Vec<u8>) =
+            destination.query_row(
+                "SELECT epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs
+                 WHERE group_id = ?1 ORDER BY epoch_id, leaf_index LIMIT 1",
+                rusqlite::params![room_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            ).expect("imported group must have epoch encryption key-pair records");
+        destination.execute(
+            "UPDATE openmls_epoch_keys_pairs SET key_pairs = X'CAFE'
+             WHERE group_id = ?1 AND epoch_id = ?2 AND leaf_index = ?3",
+            rusqlite::params![room_id, epoch_id, leaf_index],
+        ).expect("mutate imported epoch key-pair material");
+        assert_ne!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint,
+            "epoch encryption key-pair records must be fingerprinted"
+        );
+        destination.execute(
+            "UPDATE openmls_epoch_keys_pairs SET key_pairs = ?4
+             WHERE group_id = ?1 AND epoch_id = ?2 AND leaf_index = ?3",
+            rusqlite::params![room_id, epoch_id, leaf_index, original_epoch_keys],
+        ).expect("restore imported epoch key-pair material");
+        assert_eq!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint
+        );
+
         let owned_key: Vec<u8> = destination.query_row(
             "SELECT public_key FROM inone_legacy_migration_key_ownership WHERE group_id = ?1 ORDER BY public_key LIMIT 1",
             rusqlite::params![room_id],
