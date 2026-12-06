@@ -134,6 +134,34 @@ fn validate_table_schema(
     Ok(())
 }
 
+fn validate_not_null_columns(
+    connection: &Connection,
+    table: &str,
+    expected: &[&str],
+) -> Result<(), String> {
+    let mut statement = connection
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|error| format!("inspect OpenMLS nullability for {table}: {error}"))?;
+    let actual = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(1)?, row.get::<_, i64>(3)?))
+        })
+        .map_err(|error| format!("read OpenMLS nullability for {table}: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("decode OpenMLS nullability for {table}: {error}"))?
+        .into_iter()
+        .filter(|(_, not_null)| *not_null != 0)
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    let expected: Vec<String> = expected.iter().map(|name| (*name).to_string()).collect();
+    if actual != expected {
+        return Err(format!(
+            "unsupported OpenMLS nullability schema for {table}; expected {expected:?}, found {actual:?}"
+        ));
+    }
+    Ok(())
+}
+
 fn validate_primary_key(
     connection: &Connection,
     table: &str,
@@ -263,6 +291,13 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
     )?;
     validate_primary_key(connection, "inone_legacy_migration_receipts", &["group_id"])?;
     validate_primary_key(connection, "inone_legacy_migration_key_ownership", &["group_id", "public_key"])?;
+    validate_not_null_columns(connection, "inone_legacy_migration_receipts", &[
+        "group_id", "receipt_version", "source_bundle_sha256",
+        "destination_fingerprint_version", "destination_state_sha256",
+    ])?;
+    validate_not_null_columns(connection, "inone_legacy_migration_key_ownership", &[
+        "group_id", "public_key",
+    ])?;
     Ok(())
 }
 
@@ -371,6 +406,21 @@ fn destination_state_fingerprint(
     validate_primary_key(connection, "openmls_own_leaf_nodes", &["id"])?;
     validate_primary_key(connection, "openmls_epoch_keys_pairs", &["group_id", "epoch_id", "leaf_index"])?;
     validate_primary_key(connection, "openmls_encryption_keys", &["public_key"])?;
+    validate_not_null_columns(connection, "openmls_group_data", &[
+        "provider_version", "group_id", "data_type", "group_data",
+    ])?;
+    validate_not_null_columns(connection, "openmls_proposals", &[
+        "provider_version", "group_id", "proposal_ref", "proposal",
+    ])?;
+    validate_not_null_columns(connection, "openmls_own_leaf_nodes", &[
+        "provider_version", "group_id", "leaf_node",
+    ])?;
+    validate_not_null_columns(connection, "openmls_epoch_keys_pairs", &[
+        "provider_version", "group_id", "epoch_id", "leaf_index", "key_pairs",
+    ])?;
+    validate_not_null_columns(connection, "openmls_encryption_keys", &[
+        "provider_version", "key_pair",
+    ])?;
 
     let mut hasher = Sha256::new();
     hash_field(&mut hasher, 0x01, b"inone-openmls-destination-state");
