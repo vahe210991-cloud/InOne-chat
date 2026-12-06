@@ -10343,9 +10343,10 @@ mod source_key_ownership_tests {
 #[cfg(test)]
 mod migration_ownership_schema_tests {
     use super::{
+        ensure_no_unassigned_openmls_key_material, ensure_no_unowned_virtual_client_state,
         legacy_migration_account_global_table, legacy_migration_schema_supported,
         legacy_migration_schema_types_supported, legacy_migration_source_key_metadata_table,
-        legacy_migration_unassigned_key_table,
+        legacy_migration_unassigned_key_table, Connection, Transaction,
     };
     use std::collections::HashSet;
 
