@@ -3721,10 +3721,22 @@ impl Client {
             return Err("source encryption-key ownership manifest schema is incomplete".to_string());
         }
         if source_key_manifest_tables == 2 {
-            if !names.iter().any(|name| name == "openmls_encryption_keys") {
-                return Err("source encryption-key manifests exist without the OpenMLS key table".to_string());
-            }
             validate_source_key_manifest_schema(&transaction)?;
+            if !names.iter().any(|name| name == "openmls_encryption_keys") {
+                let orphaned_key_rows: i64 = transaction
+                    .query_row(
+                        "SELECT
+                            (SELECT COUNT(*) FROM inone_legacy_source_key_manifests
+                             WHERE imported_key_count != 0)
+                            + (SELECT COUNT(*) FROM inone_legacy_source_key_ownership)",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| format!("verify empty source key manifests: {error}"))?;
+                if orphaned_key_rows != 0 {
+                    return Err("source key manifests reference encryption keys but the OpenMLS key table is missing".to_string());
+                }
+            }
         }
 
         let mut tables = Vec::new();
