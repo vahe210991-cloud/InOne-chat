@@ -252,6 +252,13 @@ fn migration_account_global_table_allowed(table_name: &str) -> bool {
     )
 }
 
+fn migration_source_key_metadata_table_allowed(table_name: &str) -> bool {
+    matches!(
+        table_name,
+        "inone_legacy_source_key_manifests" | "inone_legacy_source_key_ownership"
+    )
+}
+
 fn migration_requires_legacy_ownership_preflight(state: &str) -> Result<bool, String> {
     match state {
         "planned" | "copying" | "verifying" => Ok(true),
@@ -498,6 +505,8 @@ fn validate_legacy_migration_ownership_with_policy(
             }
             Some("account_global")
                 if row_count > 0 && migration_account_global_table_allowed(table_name) => {}
+            Some("migration_metadata")
+                if row_count > 0 && migration_source_key_metadata_table_allowed(table_name) => {}
             Some("unassigned_key_material") if provisional_encryption_key => {}
             Some(scope) => {
                 return Err(format!(
