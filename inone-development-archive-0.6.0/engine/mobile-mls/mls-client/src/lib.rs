@@ -2366,6 +2366,76 @@ fn legacy_migration_unassigned_key_table(table: &str) -> bool {
     )
 }
 
+    #[rustfmt::skip]
+    fn copy_room_client_state_in_transaction(
+        source: &Connection,
+        destination: &Connection,
+        transaction: &Transaction<'_>,
+        room_id: &str,
+    ) -> Result<(), String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("room migration requires a valid room ID".to_string());
+        }
+        if std::ptr::eq(source, destination) {
+            return Err("room migration source and destination must be different databases".to_string());
+        }
+        let tables: &[(&str, &[&str], Option<&str>)] = &[
+            ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
+            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
+            ("client_desync", &["room_id", "reason"], None),
+            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
+            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
+            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
+            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
+            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
+            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
+            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
+            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
+        ];
+        for (table, columns, order_by) in tables {
+            copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
+        }
+
+        // client_processed has no room_id. Copy only event IDs proven to belong
+        // to this room by its inbox or attachment records.
+        let mut room_event_ids = HashSet::new();
+        for query in [
+            "SELECT event_id FROM client_inbox WHERE room_id = ?1",
+            "SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
+            "SELECT event_id FROM client_attachments WHERE room_id = ?1",
+        ] {
+            let mut statement = source.prepare(query)
+                .map_err(|error| format!("prepare room event ownership query: {error}"))?;
+            let ids = statement.query_map([room_id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("read room event ownership: {error}"))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|error| format!("decode room event ownership: {error}"))?;
+            room_event_ids.extend(ids);
+        }
+        for event_id in room_event_ids {
+            let processed: bool = source.query_row(
+                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                [&event_id], |row| row.get(0),
+            ).map_err(|error| format!("inspect processed room event: {error}"))?;
+            if processed {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+                    [&event_id],
+                ).map_err(|error| format!("copy processed room event: {error}"))?;
+                let verified: bool = transaction.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
+                    [&event_id], |row| row.get(0),
+                ).map_err(|error| format!("verify processed room event: {error}"))?;
+                if !verified {
+                    return Err("processed room event migration verification failed".to_string());
+                }
+            }
+        }
+        Ok(())
+    }
+
 impl Client {
     /// Idempotently copies only client-owned records for one room to a separately
     /// opened organization client. Account metadata, tokens, remote config and
@@ -2397,67 +2467,12 @@ impl Client {
         transaction: &Transaction<'_>,
         room_id: &str,
     ) -> Result<(), String> {
-        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
-            return Err("room migration requires a valid room ID".to_string());
-        }
-        if Arc::ptr_eq(&self.meta, &destination.meta) {
-            return Err("room migration source and destination must be different databases".to_string());
-        }
-        let tables: &[(&str, &[&str], Option<&str>)] = &[
-            ("client_rooms", &["room_id", "join_epoch"], None),
-            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
-            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
-            ("client_desync", &["room_id", "reason"], None),
-            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
-            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
-            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
-            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
-            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
-            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
-            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
-            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
-            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
-        ];
-        for (table, columns, order_by) in tables {
-            copy_room_table(&self.meta, transaction, table, columns, *order_by, room_id)?;
-        }
-
-        // client_processed has no room_id. Copy only event IDs proven to belong
-        // to this room by its inbox or attachment records.
-        let mut room_event_ids = HashSet::new();
-        for query in [
-            "SELECT event_id FROM client_inbox WHERE room_id = ?1",
-            "SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
-            "SELECT event_id FROM client_attachments WHERE room_id = ?1",
-        ] {
-            let mut statement = self.meta.prepare(query)
-                .map_err(|error| format!("prepare room event ownership query: {error}"))?;
-            let ids = statement.query_map([room_id], |row| row.get::<_, String>(0))
-                .map_err(|error| format!("read room event ownership: {error}"))?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(|error| format!("decode room event ownership: {error}"))?;
-            room_event_ids.extend(ids);
-        }
-        for event_id in room_event_ids {
-            let processed: bool = self.meta.query_row(
-                "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-                [&event_id], |row| row.get(0),
-            ).map_err(|error| format!("inspect processed room event: {error}"))?;
-            if processed {
-                transaction.execute(
-                    "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
-                    [&event_id],
-                ).map_err(|error| format!("copy processed room event: {error}"))?;
-                let verified: bool = transaction.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM client_processed WHERE event_id = ?1)",
-                    [&event_id], |row| row.get(0),
-                ).map_err(|error| format!("verify processed room event: {error}"))?;
-                if !verified {
-                    return Err("processed room event migration verification failed".to_string());
-                }
-            }
-        }
-        Ok(())
+        copy_room_client_state_in_transaction(
+            &self.meta,
+            &destination.meta,
+            transaction,
+            room_id,
+        )
     }
 
     /// Migrates one legacy OpenMLS group and its room-owned application state.
