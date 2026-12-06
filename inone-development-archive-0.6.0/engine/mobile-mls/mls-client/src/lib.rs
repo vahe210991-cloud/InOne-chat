@@ -7912,6 +7912,24 @@ mod room_storage_scope_tests {
     }
 
     #[test]
+    fn stale_and_revoked_server_scopes_never_create_an_organization_grant() {
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!previous-room:inone.test",
+                "scope": { "type": "organization", "orgId": "org-1" }
+            })
+        ).is_err(), "a stale response for another room must be rejected");
+        assert!(parse_room_storage_scope(
+            "!room:inone.test",
+            &json!({
+                "roomId": "!room:inone.test",
+                "scope": { "type": "revoked", "orgId": "org-1" }
+            })
+        ).is_err(), "a revoked scope is not an organization grant");
+    }
+
+    #[test]
     fn rejects_mismatched_room_untrusted_org_default_and_malformed_scope() {
         assert!(parse_room_storage_scope(
             "!expected:inone.test",
