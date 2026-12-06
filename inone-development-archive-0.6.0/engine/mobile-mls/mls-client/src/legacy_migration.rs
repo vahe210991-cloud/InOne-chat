@@ -130,56 +130,21 @@ pub(crate) fn migrate_legacy_group(
         )
         .map_err(|error| format!("create OpenMLS migration receipt table: {error}"))?;
 
-    if let Some(migrated_group) = MlsGroup::load(&destination_storage, &current_group_id)
+    if MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
+        .is_some()
     {
-        // A receipt proves that provider writes and the source digest were
-        // committed atomically. It is safe to resume only while destination MLS
-        // routing has remained disabled since import (the session lifecycle lock
-        // and migration journal enforce that pre-cutover invariant).
-        let stored_digest: String = transaction
-            .query_row(
-                "SELECT COALESCE(
-                    (SELECT source_bundle_sha256
-                     FROM inone_legacy_migration_receipts
-                     WHERE group_id = ?1 AND receipt_version = 1),
-                    ''
-                )",
-                [room_id],
-                |row| row.get(0),
-            )
-            .map_err(|error| format!("read durable OpenMLS migration receipt: {error}"))?;
-        if stored_digest != source_bundle_sha256 {
-            return Err(
-                "migration destination exists without a matching atomic import receipt; refusing resume"
-                    .to_string(),
-            );
-        }
-
-        let actual_group_id = migrated_group.group_id().as_slice().to_vec();
-        let actual_epoch = migrated_group.epoch().as_u64();
-        let mut actual_members: Vec<Vec<u8>> = migrated_group
-            .members()
-            .map(|member| member.signature_key.clone())
-            .collect();
-        actual_members.sort();
-        if actual_group_id != room_id
-            || actual_epoch != expected_epoch
-            || actual_members != expected_members
-        {
-            return Err(
-                "durably imported OpenMLS group metadata no longer matches the authoritative source"
-                    .to_string(),
-            );
-        }
-        transaction
-            .commit()
-            .map_err(|error| format!("finish verified OpenMLS migration resume: {error}"))?;
-        return Ok(GroupMigrationReceipt {
-            group_id: actual_group_id,
-            epoch: actual_epoch,
-            member_signature_keys: actual_members,
-        });
+        // The atomic receipt proves that the original provider writes and receipt
+        // committed together. It does not prove that every provider-owned record
+        // is still identical after a restart. OpenMLS 0.9.2 has no production
+        // migration-bundle re-export API, and GroupId/epoch/member keys are not a
+        // full-state equality proof. Until a versioned destination-state
+        // fingerprint covers group rows and their exact referenced key material,
+        // reject every pre-existing destination and preserve the legacy source.
+        return Err(
+            "migration destination already contains an unverifiable OpenMLS group; refusing resume to preserve the authoritative legacy source"
+                .to_string(),
+        );
     }
 
     current_bundle
@@ -390,11 +355,9 @@ mod tests {
 
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        let resumed = migrate_legacy_group(&source, &destination, room_id)
-            .expect("atomic receipt permits resume while destination routing is disabled");
-        assert_eq!(resumed.group_id, receipt.group_id);
-        assert_eq!(resumed.epoch, receipt.epoch);
-        assert_eq!(resumed.member_signature_keys, receipt.member_signature_keys);
+        let resume_error = migrate_legacy_group(&source, &destination, room_id)
+            .expect_err("receipt alone must not authorize unverifiable provider-state resume");
+        assert!(resume_error.contains("unverifiable OpenMLS group"));
         let durable_receipt: (i64, String) = destination
             .query_row(
                 "SELECT receipt_version, source_bundle_sha256
@@ -414,14 +377,9 @@ mod tests {
         // reopening the same destination file with its independent key.
         drop(destination);
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
-        let resumed_after_reopen = migrate_legacy_group(&source, &destination, room_id)
-            .expect("durable receipt must permit recovery after SQLCipher reopen");
-        assert_eq!(resumed_after_reopen.group_id, receipt.group_id);
-        assert_eq!(resumed_after_reopen.epoch, receipt.epoch);
-        assert_eq!(
-            resumed_after_reopen.member_signature_keys,
-            receipt.member_signature_keys
-        );
+        let restart_error = migrate_legacy_group(&source, &destination, room_id)
+            .expect_err("SQLCipher receipt must not bypass full-state resume verification");
+        assert!(restart_error.contains("unverifiable OpenMLS group"));
         let reopened_receipt: (i64, String) = destination
             .query_row(
                 "SELECT receipt_version, source_bundle_sha256
