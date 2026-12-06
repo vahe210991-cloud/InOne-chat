@@ -10161,24 +10161,144 @@ mod migration_ownership_schema_tests {
 
 
 
-#[cfg(all(test, target_os = "linux"))]
-mod disk_io_failure_tests {
-    use super::open_db;
+
+#[cfg(test)]
+mod migration_disk_full_tests {
+    use super::{
+        connect_with_session_coordinated, open_organization_client, KeyStore, MemoryKeyStore,
+        OrganizationStorageGrant,
+    };
+    use std::sync::Arc;
+
+    fn remove_artifacts(path: &str) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{path}{suffix}"));
+        }
+    }
 
     #[test]
-    fn full_device_preserves_the_underlying_sqlite_io_error() {
-        // Linux /dev/full accepts reads but fails writes with ENOSPC. Opening it
-        // through the production SQLCipher path exercises a real kernel I/O error
-        // rather than a synthetic trigger or a connection-close simulation.
-        let error = open_db("/dev/full", &[0x5a; 32])
-            .expect_err("a full device must never be accepted as an MLS database");
+    fn destination_sqlcipher_full_rolls_back_migration_and_preserves_source() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-migration-disk-full-{}", std::process::id());
+        let device = "org-migration-disk-full-device";
+        let personal_path = std::env::temp_dir()
+            .join(format!("{}-personal.sqlcipher", identity))
+            .to_string_lossy()
+            .into_owned();
+        let storage_id = format!("{:064x}", 0xd15cu64);
+        let organization_path = std::env::temp_dir()
+            .join(format!("org-{storage_id}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        remove_artifacts(&personal_path);
+        remove_artifacts(&organization_path);
+
+        let personal = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            "initial-access",
+            "initial-refresh",
+            &personal_path,
+            Arc::clone(&keys),
+        )
+        .expect("open source personal SQLCipher database");
+        let grant = OrganizationStorageGrant {
+            org_id: "organization-migration-disk-full".to_string(),
+        }
+        .bind_catalog_storage_id(&storage_id)
+        .expect("bind destination storage ID");
+        let organization = open_organization_client(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            grant,
+            &organization_path,
+            Arc::clone(&keys),
+        )
+        .expect("open destination organization SQLCipher database");
+
+        let room_id = "!migration-disk-full:inone.test";
+        personal
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 7)",
+                [room_id],
+            )
+            .expect("seed source room");
+        let large_body = "x".repeat(2 * 1024 * 1024);
+        personal
+            .meta
+            .execute(
+                "INSERT INTO client_inbox (event_id, room_id, kind, body, acknowledged, created_at, direction)
+                 VALUES (?1, ?2, 'text', ?3, 1, 10, 'incoming')",
+                rusqlite::params!["$migration-disk-full-event", room_id, large_body],
+            )
+            .expect("seed source inbox payload");
+
+        organization
+            .meta
+            .execute_batch("CREATE TABLE disk_capacity_fixture (payload BLOB NOT NULL)")
+            .expect("create destination capacity fixture");
+        organization
+            .meta
+            .execute(
+                "INSERT INTO disk_capacity_fixture (payload) VALUES (?1)",
+                [vec![0x5a; 2 * 1024 * 1024]],
+            )
+            .expect("fill destination database");
+        organization
+            .meta
+            .execute_batch("VACUUM")
+            .expect("compact destination database");
+        let page_count: i64 = organization
+            .meta
+            .query_row("PRAGMA page_count", [], |row| row.get(0))
+            .expect("read destination page count");
+        organization
+            .meta
+            .pragma_update(None, "max_page_count", page_count)
+            .expect("cap destination at its current physical page count");
+
+        let error = personal
+            .migrate_room_client_state_to(&organization, room_id)
+            .err()
+            .expect("destination capacity exhaustion must abort migration");
         let normalized = error.to_ascii_lowercase();
         assert!(
-            normalized.contains("disk i/o error")
-                || normalized.contains("database or disk is full")
-                || normalized.contains("disk is full")
-                || normalized.contains("no space left on device"),
-            "expected the underlying disk-full/I/O failure, got: {error}"
+            normalized.contains("full") || normalized.contains("i/o"),
+            "expected a SQLite disk-capacity/I/O error, got: {error}"
         );
+
+        assert!(
+            personal.has_local_room_state(room_id).expect("inspect source room"),
+            "source room must remain authoritative after destination write failure"
+        );
+        let destination_room_count: i64 = organization
+            .meta
+            .query_row(
+                "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+                [room_id],
+                |row| row.get(0),
+            )
+            .expect("inspect rolled-back destination room");
+        assert_eq!(
+            destination_room_count, 0,
+            "the destination transaction must roll back all earlier copied room rows"
+        );
+        let source_event_count: i64 = personal
+            .meta
+            .query_row(
+                "SELECT COUNT(*) FROM client_inbox WHERE event_id = ?1",
+                ["$migration-disk-full-event"],
+                |row| row.get(0),
+            )
+            .expect("verify source inbox row");
+        assert_eq!(source_event_count, 1);
+
+        drop(organization);
+        drop(personal);
+        remove_artifacts(&personal_path);
+        remove_artifacts(&organization_path);
     }
 }
