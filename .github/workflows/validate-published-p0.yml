@@ -488,6 +488,11 @@ jobs:
       - name: Regenerate Node lockfile with patched websocket-driver
         working-directory: inone-development-archive-0.6.0/engine
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify generated Node lockfile with clean install
+        working-directory: inone-development-archive-0.6.0/engine
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls websocket-driver websocket-extensions
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # pinned toolchain action
         with:
           toolchain: "1.94"
