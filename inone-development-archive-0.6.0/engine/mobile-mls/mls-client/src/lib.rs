@@ -2880,7 +2880,7 @@ impl Client {
                 .map_err(|error| format!("read schema SQL for {name}: {error}"))?;
 
             let mut columns_statement = transaction
-                .prepare(&format!("PRAGMA table_info({quoted})"))
+                .prepare(&format!("PRAGMA table_xinfo({quoted})"))
                 .map_err(|error| format!("inspect ownership columns for {name}: {error}"))?;
             let column_rows = columns_statement
                 .query_map([], |row| {
