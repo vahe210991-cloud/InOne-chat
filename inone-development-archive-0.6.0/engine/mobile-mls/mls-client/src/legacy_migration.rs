@@ -380,7 +380,10 @@ mod tests {
             &GroupId::from_slice(room_id),
         )
         .expect("inspect destination after injected receipt failure");
-        assert!(rolled_back_group.is_none(), "OpenMLS writes must roll back with receipt failure");
+        assert!(
+            rolled_back_group.is_none(),
+            "OpenMLS writes must roll back with receipt failure"
+        );
         destination
             .execute_batch("DROP TRIGGER reject_legacy_migration_receipt;")
             .expect("remove receipt failure injection");
