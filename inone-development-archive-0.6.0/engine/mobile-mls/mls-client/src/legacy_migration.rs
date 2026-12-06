@@ -1122,70 +1122,6 @@ mod tests {
         ).expect("seed account-global identity and session tokens");
     }
 
-    fn copy_test_room_application_state(
-        source: &Connection,
-        transaction: &Transaction<'_>,
-        room_id: &str,
-    ) -> Result<(), String> {
-        let tables: &[(&str, &[&str], Option<&str>)] = &[
-            ("client_rooms", &["room_id", "join_epoch"], None),
-            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
-            ("client_undecryptable", &["event_id", "room_id", "reason"], None),
-            ("client_desync", &["room_id", "reason"], None),
-            ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
-            ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
-            ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
-            ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
-            ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
-            ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
-            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
-            ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
-            ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
-        ];
-        for (table, columns, order_by) in tables {
-            super::super::copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
-        }
-
-        let processed_events = {
-            let mut statement = source.prepare(
-                "SELECT event_id FROM client_processed
-                 WHERE event_id IN (
-                    SELECT event_id FROM client_inbox WHERE room_id = ?1
-                    UNION
-                    SELECT event_id FROM client_undecryptable WHERE room_id = ?1
-                    UNION
-                    SELECT event_id FROM client_attachments WHERE room_id = ?1
-                 )
-                 ORDER BY event_id"
-            ).map_err(|error| format!("prepare processed-event ownership copy: {error}"))?;
-            statement.query_map([room_id], |row| row.get::<_, String>(0))
-                .map_err(|error| format!("query processed-event ownership copy: {error}"))?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|error| format!("decode processed-event ownership copy: {error}"))?
-        };
-        for event_id in processed_events {
-            let owned: bool = transaction.query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM client_inbox WHERE event_id = ?1
-                    UNION
-                    SELECT 1 FROM client_undecryptable WHERE event_id = ?1
-                    UNION
-                    SELECT 1 FROM client_attachments WHERE event_id = ?1
-                 )",
-                [&event_id],
-                |row| row.get(0),
-            ).map_err(|error| format!("verify processed-event destination ownership: {error}"))?;
-            if !owned {
-                return Err("processed-event ownership is unresolved in destination".to_string());
-            }
-            transaction.execute(
-                "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
-                [&event_id],
-            ).map_err(|error| format!("copy processed-event marker: {error}"))?;
-        }
-        Ok(())
-    }
-
     #[test]
     fn migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store() {
         let source_path = PathBuf::from(
@@ -1915,7 +1851,7 @@ mod tests {
             TEST_DESTINATION_STORAGE_ID,
             b"legacy-openmls-0.8.1-room",
         ).expect("stage child MLS import");
-        copy_test_room_application_state(&source, &transaction, room_id)
+        super::super::copy_room_client_state_in_transaction(&source, &destination, &transaction, room_id)
             .expect("stage every child room-owned application table");
         if stage == "after_application_copy_before_commit" {
             std::process::abort();
@@ -2093,7 +2029,7 @@ mod tests {
             room_id,
         )
             .expect("stage MLS import inside combined transaction");
-        let application_error = copy_test_room_application_state(&source, &transaction, room_id_text)
+        let application_error = super::super::copy_room_client_state_in_transaction(&source, &destination, &transaction, room_id_text)
             .expect_err("injected late application-table copy must abort combined transaction");
         assert!(application_error.contains("injected application copy failure"));
         drop(transaction);
