@@ -2526,7 +2526,11 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    fn process_kill_test_control_store(path: &std::path::Path, identity: &str, create: bool) -> ControlStore {
+    fn process_kill_test_control_store(
+        path: &std::path::Path,
+        identity: &str,
+        create: bool,
+    ) -> ControlStore {
         let reservation = reserve_control_identity(identity).expect("reserve process-test identity");
         let database = open_control_database(path, [0x5a; 32], create)
             .expect("open process-test control database");
@@ -2655,12 +2659,17 @@ mod tests {
             std::fs::create_dir_all(&root).expect("create process-kill test directory");
             let control_path = root.join("control.sqlcipher");
             let source_path = root.join("source.sqlite");
-            let identity = format!("migration-process-kill-{}", root.file_name().unwrap().to_string_lossy());
+            let identity = format!(
+                "migration-process-kill-{}",
+                root.file_name().unwrap().to_string_lossy()
+            );
             let source = Connection::open(&source_path).expect("create process-test source database");
-            source.execute_batch(
-                "CREATE TABLE source_rooms (room_id TEXT PRIMARY KEY NOT NULL);
-                 INSERT INTO source_rooms (room_id) VALUES ('room-process-kill');"
-            ).expect("seed process-test source room");
+            source
+                .execute_batch(
+                    "CREATE TABLE source_rooms (room_id TEXT PRIMARY KEY NOT NULL);
+                     INSERT INTO source_rooms (room_id) VALUES ('room-process-kill');",
+                )
+                .expect("seed process-test source room");
             drop(source);
 
             let status = Command::new(std::env::current_exe().expect("current test executable"))
@@ -2676,30 +2685,40 @@ mod tests {
 
             let store = process_kill_test_control_store(&control_path, &identity, false);
             let pending: Value = serde_json::from_str(
-                &store.pending_organization_migrations_json().expect("read durable journal")
-            ).expect("decode durable journal");
+                &store
+                    .pending_organization_migrations_json()
+                    .expect("read durable journal"),
+            )
+            .expect("decode durable journal");
             if expected_state == "finalized" {
                 assert!(pending.as_array().unwrap().is_empty());
-                assert!(!store.organization_migration_requires_recovery(
-                    "org-process-kill".to_string()
-                ).unwrap());
+                assert!(!store
+                    .organization_migration_requires_recovery("org-process-kill".to_string())
+                    .unwrap());
             } else {
                 assert_eq!(pending.as_array().unwrap().len(), 1);
                 assert_eq!(pending[0]["state"], expected_state);
-                assert!(store.organization_migration_requires_recovery(
-                    "org-process-kill".to_string()
-                ).unwrap());
+                assert!(store
+                    .organization_migration_requires_recovery("org-process-kill".to_string())
+                    .unwrap());
             }
 
-            let source = Connection::open(&source_path).expect("reopen process-test source database");
-            let source_count: i64 = source.query_row(
-                "SELECT COUNT(*) FROM source_rooms WHERE room_id = 'room-process-kill'",
-                [],
-                |row| row.get(0),
-            ).expect("inspect source cleanup after process death");
+            let source =
+                Connection::open(&source_path).expect("reopen process-test source database");
+            let source_count: i64 = source
+                .query_row(
+                    "SELECT COUNT(*) FROM source_rooms WHERE room_id = 'room-process-kill'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("inspect source cleanup after process death");
             assert_eq!(
                 source_count,
-                if stage == "source_purged" || stage == "finalized" { 0 } else { 1 },
+                if stage == "source_purged" || stage == "finalized" {
+                    0
+                } else {
+                    1
+                },
                 "source cleanup must be durable only at its explicit checkpoint"
             );
             drop(source);
@@ -2710,49 +2729,59 @@ mod tests {
                 let destination = row["destinationStorageId"].as_str().unwrap().to_string();
                 let state = row["state"].as_str().unwrap();
                 if state == "planned" {
-                    store.advance_organization_migration(
-                        migration.clone(),
-                        "planned".to_string(),
-                        "copying".to_string(),
-                        r#"{"roomIds":["room-process-kill"],"phase":"copying"}"#.to_string(),
-                    ).unwrap();
+                    store
+                        .advance_organization_migration(
+                            migration.clone(),
+                            "planned".to_string(),
+                            "copying".to_string(),
+                            r#"{"roomIds":["room-process-kill"],"phase":"copying"}"#.to_string(),
+                        )
+                        .unwrap();
                 }
                 let state = store.pending_organization_migrations_json().unwrap();
                 let state: Value = serde_json::from_str(&state).unwrap();
                 if state[0]["state"] == "copying" {
-                    store.advance_organization_migration(
-                        migration.clone(),
-                        "copying".to_string(),
-                        "verifying".to_string(),
-                        r#"{"roomIds":["room-process-kill"],"phase":"verified"}"#.to_string(),
-                    ).unwrap();
+                    store
+                        .advance_organization_migration(
+                            migration.clone(),
+                            "copying".to_string(),
+                            "verifying".to_string(),
+                            r#"{"roomIds":["room-process-kill"],"phase":"verified"}"#.to_string(),
+                        )
+                        .unwrap();
                 }
-                let state: Value = serde_json::from_str(
-                    &store.pending_organization_migrations_json().unwrap()
-                ).unwrap();
+                let state: Value =
+                    serde_json::from_str(&store.pending_organization_migrations_json().unwrap())
+                        .unwrap();
                 if state[0]["state"] == "verifying" {
-                    store.commit_organization_migration(
-                        migration.clone(),
-                        "org-process-kill".to_string(),
-                        destination.clone(),
-                        r#"["room-process-kill"]"#.to_string(),
-                        r#"{"roomIds":["room-process-kill"],"phase":"cutover_pending_source_purge"}"#.to_string(),
-                    ).unwrap();
+                    store
+                        .commit_organization_migration(
+                            migration.clone(),
+                            "org-process-kill".to_string(),
+                            destination.clone(),
+                            r#"["room-process-kill"]"#.to_string(),
+                            r#"{"roomIds":["room-process-kill"],"phase":"cutover_pending_source_purge"}"#.to_string(),
+                        )
+                        .unwrap();
                 }
                 let state: Value = serde_json::from_str(
                     &store.pending_organization_migrations_json().unwrap()
                 ).unwrap();
                 if state[0]["state"] == "cutover_pending_source_purge" {
                     let source = Connection::open(&source_path).unwrap();
-                    source.execute(
-                        "DELETE FROM source_rooms WHERE room_id = 'room-process-kill'",
-                        [],
-                    ).unwrap();
+                    source
+                        .execute(
+                            "DELETE FROM source_rooms WHERE room_id = 'room-process-kill'",
+                            [],
+                        )
+                        .unwrap();
                     drop(source);
-                    store.finalize_organization_migration_source_purge(
-                        migration,
-                        r#"{"roomIds":["room-process-kill"],"phase":"committed"}"#.to_string(),
-                    ).unwrap();
+                    store
+                        .finalize_organization_migration_source_purge(
+                            migration,
+                            r#"{"roomIds":["room-process-kill"],"phase":"committed"}"#.to_string(),
+                        )
+                        .unwrap();
                 }
             }
 
@@ -2760,22 +2789,28 @@ mod tests {
             let expected_destination = if let Some(row) = pending.get(0) {
                 row["destinationStorageId"].as_str().unwrap().to_string()
             } else {
-                let catalog: Value = serde_json::from_str(
-                    &store.organization_room_catalog_json().unwrap()
-                ).unwrap();
+                let catalog: Value =
+                    serde_json::from_str(&store.organization_room_catalog_json().unwrap()).unwrap();
                 catalog[0]["storageId"].as_str().unwrap().to_string()
             };
             assert_eq!(
-                store.ready_organization_storage_id("org-process-kill".to_string()).unwrap(),
+                store
+                    .ready_organization_storage_id("org-process-kill".to_string())
+                    .unwrap(),
                 expected_destination
             );
             let recovered_source = Connection::open(&source_path).unwrap();
-            let remaining_source_rows: i64 = recovered_source.query_row(
-                "SELECT COUNT(*) FROM source_rooms WHERE room_id = 'room-process-kill'",
-                [],
-                |row| row.get(0),
-            ).unwrap();
-            assert_eq!(remaining_source_rows, 0, "recovery must finish source cleanup");
+            let remaining_source_rows: i64 = recovered_source
+                .query_row(
+                    "SELECT COUNT(*) FROM source_rooms WHERE room_id = 'room-process-kill'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                remaining_source_rows, 0,
+                "recovery must finish source cleanup"
+            );
             drop(recovered_source);
             drop(store);
             std::fs::remove_dir_all(root).expect("remove process-kill test directory");
