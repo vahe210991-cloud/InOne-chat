@@ -163,7 +163,10 @@ pub(crate) fn migrate_legacy_group(
             .map(|member| member.signature_key.clone())
             .collect();
         actual_members.sort();
-        if actual_group_id != room_id || actual_epoch != expected_epoch || actual_members != expected_members {
+        if actual_group_id != room_id
+            || actual_epoch != expected_epoch
+            || actual_members != expected_members
+        {
             return Err(
                 "durably imported OpenMLS group metadata no longer matches the authoritative source"
                     .to_string(),
@@ -352,6 +355,36 @@ mod tests {
         ).expect("seed account-global remote config");
 
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
+
+        // Force receipt persistence to fail after OpenMLS provider writes. The
+        // shared SQLCipher transaction must roll the provider writes back too.
+        destination
+            .execute_batch(
+                "CREATE TABLE inone_legacy_migration_receipts (
+                    group_id BLOB PRIMARY KEY NOT NULL,
+                    receipt_version INTEGER NOT NULL,
+                    source_bundle_sha256 TEXT NOT NULL
+                );
+                CREATE TRIGGER reject_legacy_migration_receipt
+                BEFORE INSERT ON inone_legacy_migration_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'injected receipt persistence failure');
+                END;",
+            )
+            .expect("install receipt failure injection");
+        let failed_import = migrate_legacy_group(&source, &destination, room_id)
+            .expect_err("receipt failure must abort the OpenMLS import transaction");
+        assert!(failed_import.contains("persist atomic OpenMLS migration receipt"));
+        let rolled_back_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
+            &GroupId::from_slice(room_id),
+        )
+        .expect("inspect destination after injected receipt failure");
+        assert!(rolled_back_group.is_none(), "OpenMLS writes must roll back with receipt failure");
+        destination
+            .execute_batch("DROP TRIGGER reject_legacy_migration_receipt;")
+            .expect("remove receipt failure injection");
+
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
         let resumed = migrate_legacy_group(&source, &destination, room_id)
