@@ -2469,12 +2469,22 @@ fn validate_source_encryption_key_schema(connection: &Connection) -> Result<(), 
         ("key_pair", "BLOB"),
     ];
     if actual != expected
-        || columns.iter().any(|(_, _, not_null, _)| *not_null != 1)
+        || columns.iter().any(|(name, _, not_null, _)| name != "public_key" && *not_null != 1)
         || columns.iter().find(|(name, _, _, _)| name == "public_key").map(|(_, _, _, pk)| *pk) != Some(1)
     {
         return Err(format!(
             "unknown source OpenMLS encryption-key schema or ownership key: {actual:?}"
         ));
+    }
+    let null_public_keys: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM openmls_encryption_keys WHERE public_key IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("check source OpenMLS encryption-key ownership keys: {error}"))?;
+    if null_public_keys != 0 {
+        return Err("source OpenMLS encryption-key table contains a NULL ownership key".to_string());
     }
     Ok(())
 }
