@@ -9826,6 +9826,19 @@ mod migration_ownership_schema_tests {
                 "migration_id", "destination_storage_id", "group_id", "public_key",
             ])
         ));
+        assert!(legacy_migration_schema_supported(
+            "inone_legacy_source_key_manifests",
+            &columns(&[
+                "migration_id", "destination_storage_id", "group_id",
+                "source_bundle_sha256", "imported_key_count",
+            ])
+        ));
+        assert!(legacy_migration_schema_supported(
+            "inone_legacy_source_key_ownership",
+            &columns(&[
+                "migration_id", "destination_storage_id", "group_id", "public_key",
+            ])
+        ));
         assert!(!legacy_migration_schema_supported(
             "inone_legacy_migration_receipts",
             &columns(&[
