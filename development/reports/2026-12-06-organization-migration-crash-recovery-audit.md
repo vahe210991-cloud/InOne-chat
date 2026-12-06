@@ -203,3 +203,14 @@ Required repair sequence:
 4. Only after Rust tests execute, inspect their results for behavioral failures before resuming session-level crash/restart work.
 
 No P0 acceptance is granted. PR #210 remains Draft and unmerged. No source purge is authorized.
+
+
+### Test-module scope repair (2026-12-07)
+
+The ownership-schema regression module's compile errors were traced to a missing explicit import list. The tests call the parent module's private SQL preflight helpers and use the OpenMLS SQLite connection alias and rusqlite transaction type, but the module imported only the schema-classification helpers. The test module now imports `ensure_no_unassigned_openmls_key_material`, `ensure_no_unowned_virtual_client_state`, `Connection`, and `Transaction` from its parent module. No production visibility was widened and no purge behavior was changed.
+
+Implementation commit: `0d7b7dd9cccce208b96919c5f89cf93549a14887`.
+
+A fresh `Organization purge P0 validation` run (run 47703725380) has been created for this exact HEAD and is pending. Formatting and Rust test execution remain unverified until that run completes. The prior run on `34c99bca` was still in progress when this repair was committed and is not evidence for the new HEAD.
+
+PR #210 remains Draft and unmerged. No source purge or merge authorization is granted.
