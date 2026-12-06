@@ -315,9 +315,22 @@ fn validated_migration_checkpoint(
 /// an explicit, complete ownership classification. This is deliberately stricter
 /// than the diagnostic inventory: unknown scopes never become migration authority.
 fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), String> {
+    validate_legacy_migration_ownership_with_policy(inventory_text, false)
+}
+
+fn validate_legacy_migration_ownership_for_staging(inventory_text: &str) -> Result<(), String> {
+    validate_legacy_migration_ownership_with_policy(inventory_text, true)
+}
+
+fn validate_legacy_migration_ownership_with_policy(
+    inventory_text: &str,
+    allow_pending_encryption_keys: bool,
+) -> Result<(), String> {
     let inventory: Value = serde_json::from_str(inventory_text)
         .map_err(|error| format!("decode legacy MLS ownership inventory: {error}"))?;
-    if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true) {
+    if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true)
+        && !allow_pending_encryption_keys
+    {
         return Err(
             "legacy MLS ownership is not fully classified; refusing migration before destination provisioning"
                 .to_string(),
@@ -330,6 +343,7 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         .get("classificationComplete")
         .and_then(Value::as_bool)
         != Some(true)
+        && !allow_pending_encryption_keys
     {
         return Err("legacy MLS ownership inventory classification is incomplete".to_string());
     }
@@ -353,8 +367,13 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
         return Err("legacy MLS ownership inventory table count is inconsistent".to_string());
     }
     for table in tables {
+        let table_name = table.get("table").and_then(Value::as_str);
+        let provisional_encryption_key_table = allow_pending_encryption_keys
+            && table_name == Some("openmls_encryption_keys")
+            && table.get("schemaSupported").and_then(Value::as_bool) == Some(true);
         if table.get("schemaSupported").and_then(Value::as_bool) != Some(true)
-            || table.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+            || (table.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+                && !provisional_encryption_key_table)
         {
             return Err(
                 "legacy MLS ownership inventory contains an unsupported or unclassified table"
@@ -428,13 +447,25 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
     let mut classified_tables = HashSet::new();
     let mut empty_classified_tables = HashSet::new();
     for entry in ownership {
-        if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true) {
-            return Err("legacy MLS ownership entry is not proven".to_string());
-        }
         let table_name = entry
             .get("table")
             .and_then(Value::as_str)
             .ok_or_else(|| "legacy MLS ownership entry has no table name".to_string())?;
+        let scope = entry.get("scope").and_then(Value::as_str);
+        let row_count = entry
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership entry has an invalid row count".to_string())?;
+        let provisional_encryption_key = allow_pending_encryption_keys
+            && table_name == "openmls_encryption_keys"
+            && scope == Some("unassigned_key_material")
+            && row_count > 0
+            && entry.get("ownershipProven").and_then(Value::as_bool) == Some(false);
+        if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+            && !provisional_encryption_key
+        {
+            return Err("legacy MLS ownership entry is not proven".to_string());
+        }
         if !table_row_counts.contains_key(table_name) {
             return Err("legacy MLS ownership entry references an unknown table".to_string());
         }
@@ -471,6 +502,7 @@ fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), Strin
             }
             Some("account_global")
                 if row_count > 0 && migration_account_global_table_allowed(table_name) => {}
+            Some("unassigned_key_material") if provisional_encryption_key => {}
             Some(scope) => {
                 return Err(format!(
                     "legacy MLS ownership inventory contains unresolved scope: {scope}"
@@ -841,7 +873,11 @@ impl MlsSession {
                     // do not let a newly stricter preflight strand that committed destination.
                     if migration_requires_legacy_ownership_preflight(&state)? {
                         let ownership_json = personal.migration_ownership_inventory_json()?;
-                        validate_legacy_migration_ownership(&ownership_json)?;
+                        if state == "verifying" {
+                            validate_legacy_migration_ownership(&ownership_json)?;
+                        } else {
+                            validate_legacy_migration_ownership_for_staging(&ownership_json)?;
+                        }
                     }
                     let checkpoint_text = row
                         .get("checkpoint")
@@ -861,7 +897,7 @@ impl MlsSession {
                     }
                     // Preflight before reserving a destination or creating a migration journal.
                     let ownership_json = personal.migration_ownership_inventory_json()?;
-                    validate_legacy_migration_ownership(&ownership_json)?;
+                    validate_legacy_migration_ownership_for_staging(&ownership_json)?;
                     let grant = personal.organization_storage_grant(&room_ids[0])?;
                     if grant.organization_id() != org_id {
                         return Err("organization grant changed while planning legacy migration"
@@ -975,6 +1011,11 @@ impl MlsSession {
                             return Err("verified migration destination has no members".to_string());
                         }
                     }
+                    // The import receipts now bind every migrated group-owned encryption
+                    // key. Re-run the strict inventory before the durable route cutover;
+                    // any key that remains unassigned keeps the source authoritative.
+                    let ownership_json = personal.migration_ownership_inventory_json()?;
+                    validate_legacy_migration_ownership(&ownership_json)?;
                     let bindings_json = serde_json::to_string(&room_ids).map_err(|error| {
                         format!("serialize verified migration room bindings: {error}")
                     })?;
@@ -2483,6 +2524,57 @@ mod tests {
         assert!(
             validate_legacy_migration_ownership(&unreviewed_global).is_err(),
             "arbitrary tables must not gain account-global ownership by assertion"
+        );
+    }
+
+    #[test]
+    fn staging_preflight_allows_only_unassigned_openmls_encryption_keys() {
+        let inventory = r#"{
+            "formatVersion":2,
+            "databaseUserVersion":1,
+            "classificationComplete":false,
+            "roomIds":["room-a"],
+            "tableCount":2,
+            "tables":[{
+                "table":"client_rooms",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            },{
+                "table":"openmls_encryption_keys",
+                "rowCount":1,
+                "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "schemaSupported":true,
+                "ownershipProven":false
+            }],
+            "ownership":[{
+                "table":"client_rooms",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            },{
+                "table":"openmls_encryption_keys",
+                "scope":"unassigned_key_material",
+                "rowCount":1,
+                "ownershipProven":false
+            }],
+            "foreignKeyViolationCount":0,
+            "foreignKeyViolationSample":[],
+            "safeToPartition":false
+        }"#;
+        assert!(validate_legacy_migration_ownership_for_staging(inventory).is_ok());
+        assert!(
+            validate_legacy_migration_ownership(inventory).is_err(),
+            "unassigned source keys must still block final cutover"
+        );
+
+        let psk_inventory = inventory
+            .replace("openmls_encryption_keys", "openmls_psks");
+        assert!(
+            validate_legacy_migration_ownership_for_staging(&psk_inventory).is_err(),
+            "application-managed PSKs must never use the provisional encryption-key exception"
         );
     }
 
