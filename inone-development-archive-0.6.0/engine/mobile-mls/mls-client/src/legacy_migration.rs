@@ -980,6 +980,9 @@ mod tests {
             baseline_fingerprint,
             "proposal rows must be fingerprinted"
         );
+        let tampered_resume = migrate_legacy_group(&source, &destination, room_id)
+            .expect_err("a changed destination provider row must block migration resume");
+        assert!(tampered_resume.contains("fingerprint mismatch"));
         destination
             .execute(
                 "DELETE FROM openmls_proposals WHERE group_id = ?1 AND proposal_ref = X'FE'",
