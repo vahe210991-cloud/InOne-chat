@@ -8975,6 +8975,14 @@ mod migration_ownership_schema_tests {
             "client_meta",
             &columns(&["key", "value"])
         ));
+        assert!(legacy_migration_schema_supported(
+            "inone_legacy_migration_receipts",
+            &columns(&["group_id", "receipt_version", "source_bundle_sha256"])
+        ));
+        assert!(!legacy_migration_schema_supported(
+            "inone_legacy_migration_receipts",
+            &columns(&["group_id", "receipt_version", "source_bundle_sha256", "unexpected"])
+        ));
         assert!(!legacy_migration_schema_supported(
             "client_meta",
             &columns(&["key", "value", "unexpected_secret"])
