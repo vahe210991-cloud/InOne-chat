@@ -705,7 +705,7 @@ mod tests {
             .expect("install receipt failure injection");
         let failed_import = migrate_legacy_group(&source, &destination, room_id)
             .expect_err("receipt failure must abort the OpenMLS import transaction");
-        assert!(failed_import.contains("persist atomic OpenMLS migration receipt"));
+        assert!(failed_import.contains("persist atomic OpenMLS migration receipt and destination fingerprint"));
         let rolled_back_group = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
             &GroupId::from_slice(room_id),
@@ -721,9 +721,9 @@ mod tests {
 
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        let resume_error = migrate_legacy_group(&source, &destination, room_id)
-            .expect_err("receipt alone must not authorize unverifiable provider-state resume");
-        assert!(resume_error.contains("unverifiable OpenMLS group"));
+        let resumed = migrate_legacy_group(&source, &destination, room_id)
+            .expect("matching source digest and destination fingerprint must authorize resume");
+        assert_eq!(resumed, receipt);
         let durable_receipt: (i64, String) = destination
             .query_row(
                 "SELECT receipt_version, source_bundle_sha256
@@ -732,7 +732,7 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .expect("atomic import receipt must be durable");
-        assert_eq!(durable_receipt.0, 1);
+        assert_eq!(durable_receipt.0, 2);
         assert_eq!(durable_receipt.1.len(), 64);
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
@@ -743,9 +743,9 @@ mod tests {
         // reopening the same destination file with its independent key.
         drop(destination);
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
-        let restart_error = migrate_legacy_group(&source, &destination, room_id)
-            .expect_err("SQLCipher receipt must not bypass full-state resume verification");
-        assert!(restart_error.contains("unverifiable OpenMLS group"));
+        let restarted = migrate_legacy_group(&source, &destination, room_id)
+            .expect("versioned destination fingerprint must survive SQLCipher reopen");
+        assert_eq!(restarted, receipt);
         let reopened_receipt: (i64, String) = destination
             .query_row(
                 "SELECT receipt_version, source_bundle_sha256
@@ -756,6 +756,77 @@ mod tests {
             .expect("receipt must remain readable after SQLCipher reopen");
         assert_eq!(reopened_receipt.0, durable_receipt.0);
         assert_eq!(reopened_receipt.1, durable_receipt.1);
+
+        // Adversarially mutate provider-owned records while keeping GroupId,
+        // epoch and membership intact. Every owned provider record must affect
+        // the fingerprint, while another group's records must not.
+        let baseline_fingerprint = destination_state_fingerprint(&destination, room_id)
+            .expect("fingerprint reopened destination");
+        let other_group = b"unrelated-organization-room";
+        destination.execute(
+            "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
+             VALUES (1, ?1, 'group_state', X'CAFE')",
+            rusqlite::params![other_group],
+        ).expect("seed unrelated organization group");
+        assert_eq!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint,
+            "unrelated group rows must not perturb this group's fingerprint"
+        );
+        destination.execute(
+            "INSERT INTO openmls_proposals (provider_version, group_id, proposal_ref, proposal)
+             VALUES (1, ?1, X'FE', X'CAFE')",
+            rusqlite::params![room_id],
+        ).expect("inject changed group proposal");
+        assert_ne!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint,
+            "proposal rows must be fingerprinted"
+        );
+        destination.execute(
+            "DELETE FROM openmls_proposals WHERE group_id = ?1 AND proposal_ref = X'FE'",
+            rusqlite::params![room_id],
+        ).expect("remove injected proposal");
+        assert_eq!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint
+        );
+
+        let owned_key: Vec<u8> = destination.query_row(
+            "SELECT public_key FROM inone_legacy_migration_key_ownership WHERE group_id = ?1 ORDER BY public_key LIMIT 1",
+            rusqlite::params![room_id],
+            |row| row.get(0),
+        ).expect("import must record exact group-owned encryption-key references");
+        let original_key_pair: Vec<u8> = destination.query_row(
+            "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
+            rusqlite::params![owned_key],
+            |row| row.get(0),
+        ).expect("read imported group encryption key");
+        destination.execute(
+            "UPDATE openmls_encryption_keys SET key_pair = X'CAFE' WHERE public_key = ?1",
+            rusqlite::params![owned_key],
+        ).expect("mutate exact imported group encryption key");
+        assert_ne!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint,
+            "referenced group encryption-key bytes must be fingerprinted"
+        );
+        destination.execute(
+            "UPDATE openmls_encryption_keys SET key_pair = ?2 WHERE public_key = ?1",
+            rusqlite::params![owned_key, original_key_pair],
+        ).expect("restore imported group encryption key");
+        assert_eq!(
+            destination_state_fingerprint(&destination, room_id).unwrap(),
+            baseline_fingerprint
+        );
+        destination.execute(
+            "DELETE FROM openmls_encryption_keys WHERE public_key = ?1",
+            rusqlite::params![owned_key],
+        ).expect("remove referenced group encryption key");
+        assert!(destination_state_fingerprint(&destination, room_id)
+            .expect_err("missing referenced key must fail closed")
+            .contains("encryption-key records are missing"));
+
 
         // Run the same room-table copy primitive used by Client migration into
         // this exact OpenMLS destination, in one destination transaction.
