@@ -10125,6 +10125,53 @@ mod source_key_ownership_tests {
     }
 
     #[test]
+    fn empty_provider_key_table_does_not_hide_invalid_zero_key_manifests() {
+        let source = Connection::open_in_memory().expect("open manifest-only database");
+        source.execute_batch(
+            "CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);
+             CREATE TABLE inone_legacy_source_key_manifests (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                source_bundle_sha256 TEXT NOT NULL,
+                imported_key_count INTEGER NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id)
+             );
+             CREATE TABLE inone_legacy_source_key_ownership (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                public_key BLOB NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
+             );"
+        ).expect("create migration metadata without provider key table");
+        let room_id = "!manifest-only:inone.test";
+        source.execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
+            .expect("seed known room");
+        source.execute(
+            "INSERT INTO inone_legacy_source_key_manifests
+                (migration_id, destination_storage_id, group_id, source_bundle_sha256, imported_key_count)
+             VALUES (?1, ?2, ?3, ?4, 0)",
+            rusqlite::params![
+                "a".repeat(32),
+                "b".repeat(64),
+                b"unknown-group".as_slice(),
+                "c".repeat(64)
+            ],
+        ).expect("seed orphaned zero-key manifest");
+        validate_source_key_manifest_schema(&source)
+            .expect("metadata schema itself is valid");
+        assert_eq!(
+            count_invalid_source_key_manifests(
+                &source,
+                &HashSet::from([room_id.to_string()])
+            ).expect("validate manifest-only metadata"),
+            1,
+            "an unknown GroupId must remain invalid even when no provider key rows exist"
+        );
+    }
+
+    #[test]
     fn zero_key_manifest_still_requires_valid_room_identity_and_source_digest() {
         let source = Connection::open_in_memory().expect("open zero-key manifest test database");
         source.execute_batch(
