@@ -10082,6 +10082,77 @@ mod source_key_ownership_tests {
         }), "corrupted key count must fail closed");
         transaction.commit().expect("finish corrupted manifest inventory");
     }
+
+    #[test]
+    fn complete_inventory_classifies_source_key_manifests_as_verified_metadata() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("source-key-inventory-{}", std::process::id());
+        let database_path = std::env::temp_dir()
+            .join(format!("{identity}.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{database_path}{suffix}"));
+        }
+
+        let client = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            "source-key-inventory-device",
+            "initial-access",
+            "initial-refresh",
+            &database_path,
+            keys,
+        )
+        .expect("open source inventory SQLCipher database");
+        let room_id = "!source-key-inventory:inone.test";
+        client
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 0)",
+                [room_id],
+            )
+            .expect("seed source room");
+        let receipt = legacy_migration::GroupMigrationReceipt {
+            group_id: room_id.as_bytes().to_vec(),
+            epoch: 0,
+            member_signature_keys: Vec::new(),
+            source_bundle_sha256: "a".repeat(64),
+            encryption_key_public_keys: Vec::new(),
+        };
+        record_legacy_source_key_ownership(
+            &client.meta,
+            &"b".repeat(32),
+            &"c".repeat(64),
+            &receipt,
+        )
+        .expect("record empty but complete source key manifest");
+
+        let inventory: Value = serde_json::from_str(
+            &client
+                .migration_ownership_inventory_json()
+                .expect("build complete source ownership inventory"),
+        )
+        .expect("decode source ownership inventory");
+        for table in [
+            "inone_legacy_source_key_manifests",
+            "inone_legacy_source_key_ownership",
+        ] {
+            let entry = inventory["ownership"]
+                .as_array()
+                .expect("ownership entries")
+                .iter()
+                .find(|entry| entry["table"] == table)
+                .expect("source key metadata ownership entry");
+            assert_eq!(entry["scope"], "migration_metadata");
+            assert_eq!(entry["ownershipProven"], true);
+        }
+
+        drop(client);
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{database_path}{suffix}"));
+        }
+    }
 }
 
 #[cfg(test)]
