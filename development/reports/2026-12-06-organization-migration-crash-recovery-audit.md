@@ -134,3 +134,23 @@ The room-purge preflight's virtual-client guard has been extracted into a single
 This is a narrow regression-coverage improvement. It does not establish room/epoch ownership for populated virtual-client records; those records remain fail-closed and prevent source purge. Application-managed PSKs and KeyPackages also remain unassigned and purge-blocking; signature key pairs remain device-global and are retained rather than room-purged.
 
 Validation is pending on the updated branch head. No source purge or merge authorization is granted.
+
+
+### Rust formatting repair and provider-key purge preflight coverage (2026-12-06)
+
+The failed exact-SHA validation run was traced to rustfmt-only differences in the process-kill journal test and the session migration call sites. Those formatting changes were applied in:
+- `c55eb7fe` — format the control-store process-kill recovery tests.
+- `6934fc65` — format the organization migration calls in the session orchestrator.
+
+A follow-up audit confirmed that `openmls_psks` and `openmls_key_packages` are intentionally not assigned to a room by the current migration inventory. Their rows must therefore block source purge until ownership is explicitly resolved. `openmls_signature_keys` are device-global and are not room-purged.
+
+The inline PSK/KeyPackage SQL guard was extracted into `ensure_no_unassigned_openmls_key_material`, used directly by `purge_room_state_internal`, and covered by SQL-backed tests for:
+- a populated PSK table blocking purge preflight;
+- a populated KeyPackage table blocking purge preflight;
+- empty PSK and KeyPackage tables allowing preflight.
+
+Implementation commit: `a89cfb1d`.
+
+Validation on the formatting-fix SHA and the new provider-key test SHA is running; no green exact-HEAD result is claimed yet. This test coverage exercises the real SQL preflight helper but does not resolve ownership of existing application-managed PSK/KeyPackage rows. Signature-key retention is confirmed by the current purge scope (the table has no room/group ownership columns and is excluded from room-scoped deletes), but a dedicated full purge integration test remains outstanding.
+
+PR #210 remains Draft and unmerged. No source purge or merge authorization is granted.
