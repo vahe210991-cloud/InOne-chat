@@ -1115,9 +1115,11 @@ mod tests {
             connection.execute(&sql, [room_id]).expect("seed room-owned application row");
         }
         connection.execute(
-            "INSERT OR REPLACE INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
+            "INSERT OR REPLACE INTO client_meta (key, value) VALUES
+                ('session_tokens', X'010203'),
+                ('account_identity', X'040506')",
             [],
-        ).expect("seed account-global session tokens");
+        ).expect("seed account-global identity and session tokens");
     }
 
     fn copy_test_room_application_state(
@@ -2176,11 +2178,11 @@ mod tests {
         ).expect("verify account-global state was not copied");
         assert_eq!(destination_global_count, 0);
         let source_global_count: i64 = source.query_row(
-            "SELECT COUNT(*) FROM client_meta WHERE key = 'session_tokens'",
+            "SELECT COUNT(*) FROM client_meta WHERE key IN ('session_tokens', 'account_identity')",
             [],
             |row| row.get(0),
         ).expect("verify account-global token remains at source");
-        assert_eq!(source_global_count, 1);
+        assert_eq!(source_global_count, 2);
 
         drop(destination);
         drop(source);
