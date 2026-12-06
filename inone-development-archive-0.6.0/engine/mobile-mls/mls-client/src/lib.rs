@@ -2864,19 +2864,51 @@ fn append_source_encryption_key_ownership_inventory(
     }
 
     validate_source_key_manifest_schema(transaction)?;
-    let invalid_manifest_count: i64 = transaction
-        .query_row(
-            "SELECT COUNT(*) FROM inone_legacy_source_key_manifests AS manifest
-             WHERE imported_key_count != (
-                SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
-                WHERE owned.migration_id = manifest.migration_id
-                  AND owned.destination_storage_id = manifest.destination_storage_id
-                  AND owned.group_id = manifest.group_id
-             )",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("verify source key manifest completeness: {error}"))?;
+    let manifests = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT migration_id, destination_storage_id, group_id,
+                        source_bundle_sha256, imported_key_count,
+                        (SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+                         WHERE owned.migration_id = manifest.migration_id
+                           AND owned.destination_storage_id = manifest.destination_storage_id
+                           AND owned.group_id = manifest.group_id)
+                 FROM inone_legacy_source_key_manifests AS manifest
+                 ORDER BY migration_id, destination_storage_id, group_id",
+            )
+            .map_err(|error| format!("prepare source key manifest integrity check: {error}"))?;
+        statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Vec<u8>>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(|error| format!("query source key manifest integrity: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("read source key manifest integrity: {error}"))?
+    };
+    let invalid_manifest_count = manifests
+        .iter()
+        .filter(|(migration_id, destination_storage_id, group_id, digest, imported, actual)| {
+            migration_id.len() != 32
+                || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || destination_storage_id.len() != 64
+                || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || group_id.is_empty()
+                || String::from_utf8(group_id.clone())
+                    .ok()
+                    .is_none_or(|room_id| !rooms.contains(&room_id))
+                || digest.len() != 64
+                || !digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || *imported < 0
+                || imported != actual
+        })
+        .count() as i64;
     let orphan_manifest_keys: i64 = transaction
         .query_row(
             "SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
