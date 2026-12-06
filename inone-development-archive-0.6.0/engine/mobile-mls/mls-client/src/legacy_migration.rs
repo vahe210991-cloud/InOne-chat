@@ -1294,4 +1294,157 @@ mod tests {
         drop(source);
         let _ = fs::remove_file(destination_path);
     }
+
+
+    #[test]
+    fn openmls_group_and_room_application_rows_share_one_atomic_transaction() {
+        let source_path = PathBuf::from(
+            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+        );
+        let destination_path = std::env::temp_dir().join(format!(
+            "inone-openmls-atomic-room-{}-{}.sqlcipher",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos()
+        ));
+        let source_key = [0x31; 32];
+        let destination_key = [0x73; 32];
+        let room_id = b"legacy-openmls-0.8.1-room";
+        let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
+
+        let source = open_sqlcipher(&source_path, &source_key);
+        let mut destination = open_sqlcipher(&destination_path, &destination_key);
+        let mut storage =
+            SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
+        storage.run_migrations().expect("initialize current provider");
+        drop(storage);
+
+        source.execute_batch(
+            "CREATE TABLE IF NOT EXISTS client_rooms (
+                room_id TEXT PRIMARY KEY NOT NULL,
+                join_epoch INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS client_meta (
+                key TEXT PRIMARY KEY NOT NULL,
+                value BLOB NOT NULL
+            );"
+        ).expect("create legacy application tables");
+        destination.execute_batch(
+            "CREATE TABLE client_rooms (
+                room_id TEXT PRIMARY KEY NOT NULL,
+                join_epoch INTEGER NOT NULL
+            );
+            CREATE TABLE client_meta (
+                key TEXT PRIMARY KEY NOT NULL,
+                value BLOB NOT NULL
+            );
+            CREATE TRIGGER reject_room_application_copy
+            BEFORE INSERT ON client_rooms
+            BEGIN
+                SELECT RAISE(ABORT, 'injected application copy failure');
+            END;"
+        ).expect("create destination application tables and failure injection");
+        source.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+            [room_id_text],
+        ).expect("seed legacy room application state");
+        source.execute(
+            "INSERT INTO client_meta (key, value) VALUES ('session_tokens', X'010203')",
+            [],
+        ).expect("seed account-global session tokens");
+
+        // MLS import and application copy share the caller's destination
+        // transaction. A failure in the application half must roll back the
+        // already-imported group, key ownership manifest and durable receipt.
+        let transaction = destination.unchecked_transaction()
+            .expect("begin combined migration transaction");
+        migrate_legacy_group_in_transaction(&source, &destination, &transaction, room_id)
+            .expect("stage MLS import inside combined transaction");
+        let application_error = transaction.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+            [room_id_text],
+        ).expect_err("injected application copy must abort combined transaction");
+        assert!(application_error.to_string().contains("injected application copy failure"));
+        drop(transaction);
+
+        let rolled_back_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
+            &GroupId::from_slice(room_id),
+        ).expect("inspect group after combined transaction rollback");
+        assert!(rolled_back_group.is_none(), "MLS import must roll back with application copy");
+        let receipt_table_exists: bool = destination.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_migration_receipts')",
+            [],
+            |row| row.get(0),
+        ).expect("inspect rolled-back receipt table");
+        assert!(!receipt_table_exists, "receipt schema and rows must roll back with MLS import");
+        let destination_room_count: i64 = destination.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id_text],
+            |row| row.get(0),
+        ).expect("verify application copy rollback");
+        assert_eq!(destination_room_count, 0);
+
+        destination.execute_batch("DROP TRIGGER reject_room_application_copy;")
+            .expect("remove application failure injection");
+        let transaction = destination.unchecked_transaction()
+            .expect("begin successful combined migration transaction");
+        let receipt = migrate_legacy_group_in_transaction(
+            &source,
+            &destination,
+            &transaction,
+            room_id,
+        ).expect("stage MLS import for successful combined transaction");
+        transaction.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+            [room_id_text],
+        ).expect("copy application room state in same transaction");
+        transaction.commit().expect("commit MLS and application state together");
+
+        let committed_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
+            &GroupId::from_slice(room_id),
+        ).expect("load committed MLS group");
+        assert!(committed_group.is_some());
+        let committed_room_count: i64 = destination.query_row(
+            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+            [room_id_text],
+            |row| row.get(0),
+        ).expect("verify committed application room state");
+        assert_eq!(committed_room_count, 1);
+        let durable_receipt: (i64, i64, String) = destination.query_row(
+            "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256
+             FROM inone_legacy_migration_receipts WHERE group_id = ?1",
+            [room_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).expect("verify durable fingerprint receipt");
+        assert_eq!(durable_receipt.0, 2);
+        assert_eq!(durable_receipt.1, DESTINATION_FINGERPRINT_VERSION);
+        assert_eq!(durable_receipt.2.len(), 64);
+        assert_eq!(receipt.group_id, room_id);
+
+        // Account-global identity and token state stays in its original
+        // account database; it is never copied into the organization store.
+        let destination_global_count: i64 = destination.query_row(
+            "SELECT COUNT(*) FROM client_meta",
+            [],
+            |row| row.get(0),
+        ).expect("verify account-global state was not copied");
+        assert_eq!(destination_global_count, 0);
+        let source_global_count: i64 = source.query_row(
+            "SELECT COUNT(*) FROM client_meta WHERE key = 'session_tokens'",
+            [],
+            |row| row.get(0),
+        ).expect("verify account-global token remains at source");
+        assert_eq!(source_global_count, 1);
+
+        drop(destination);
+        let _ = fs::remove_file(&destination_path);
+        let _ = fs::remove_file(destination_path.with_extension("sqlcipher-wal"));
+        let _ = fs::remove_file(destination_path.with_extension("sqlcipher-shm"));
+    }
+
 }
