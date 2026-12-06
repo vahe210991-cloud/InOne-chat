@@ -1886,17 +1886,14 @@ mod tests {
                 .expect("child destination path"),
         );
         let source = open_sqlcipher(&source_path, &[0x31; 32]);
+        let room_id = "legacy-openmls-0.8.1-room";
+        seed_test_room_application_state(&source, room_id);
         let mut destination = open_sqlcipher(&destination_path, &[0x74; 32]);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
         storage.run_migrations().expect("initialize child destination provider");
         drop(storage);
-        destination.execute_batch(
-            "CREATE TABLE IF NOT EXISTS client_rooms (
-                room_id TEXT PRIMARY KEY NOT NULL,
-                join_epoch INTEGER NOT NULL
-            );"
-        ).expect("initialize child application table");
+        create_test_room_application_schema(&destination);
 
         let transaction = destination.unchecked_transaction()
             .expect("begin child combined migration transaction");
@@ -1908,10 +1905,8 @@ mod tests {
             TEST_DESTINATION_STORAGE_ID,
             b"legacy-openmls-0.8.1-room",
         ).expect("stage child MLS import");
-        transaction.execute(
-            "INSERT INTO client_rooms (room_id, join_epoch) VALUES ('legacy-openmls-0.8.1-room', 0)",
-            [],
-        ).expect("stage child application copy");
+        copy_test_room_application_state(&source, &transaction, room_id)
+            .expect("stage every child room-owned application table");
         if stage == "after_application_copy_before_commit" {
             std::process::abort();
         }
