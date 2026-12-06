@@ -2,12 +2,12 @@
 
 **Date:** 2026-12-06  
 **PR:** #210 (Draft)  
-**Audited head:** `0bec780ec4ae0d0cbfb03283cbbd5711eac0d15a`  
+**Audited head:** `bbddef52088bf74843087f32761f9cb3e00e0a5e`  
 **Disposition:** P0 #4 remains blocked. No source purge or merge authorization is granted by this audit.
 
 ## Scope
 
-Reviewed the session-level migration executor in `mobile/rust/src/api/session.rs`, the application-table migration in `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/src/lib.rs`, the typed OpenMLS bridge in `mls-client/src/legacy_migration.rs`, and the existing migration/ownership tests.
+Reviewed the session-level migration executor in `mobile/rust/src/api/session.rs`, the application-table migration in `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/src/lib.rs`, the typed OpenMLS bridge in `mls-client/src/legacy_migration.rs`, the vendored SQLCipher storage provider schema, and OpenMLS 0.9.2 migration API documentation.
 
 ## Confirmed safe ordering
 
@@ -24,23 +24,36 @@ The current executor has the intended forward-only journal sequence:
 
 These are code-path findings, not proof of process-kill recovery at every boundary.
 
-## Newly identified acceptance gap: OpenMLS resume equality
+## OpenMLS resume equality: API constraint confirmed
 
-In `legacy_migration::migrate_legacy_group`, the existing-destination resume branch describes the destination as an “exact match”, but currently compares only:
+The existing-destination resume branch in `legacy_migration::migrate_legacy_group` checks the durable source-bundle digest, GroupId, epoch, and sorted member signature keys. It does not prove that every imported provider-owned value is unchanged.
 
-- GroupId
-- epoch
-- sorted member signature public keys
+The OpenMLS 0.9.2 API review establishes:
 
-It does not compare the complete typed OpenMLS migration state. Consequently, a destination group with the same visible GroupId/epoch/member keys but divergent queued proposals, pending commit, retained epoch state, or other provider-managed material could pass this resume check.
+- `GroupMigrationBundle` is an opaque import type with private fields and a public `store` method.
+- Its normal feature surface provides `Deserialize`; `Serialize` is gated behind `test-utils`.
+- The 0.9.2 crate does not expose a supported current-version `export_for_migration` API. OpenMLS migration documentation explicitly describes export on the previous-version crate and import on the current-version crate.
+- The bundle owns the group state, queued proposals, pending commit state, group encryption key pairs, and resumption PSK store.
+- Signature key pairs, external/application PSKs, and KeyPackages are application-managed and are not in the group migration bundle. They require separate ownership-aware migration.
 
-This is not sufficient evidence for idempotent recovery after an interruption between OpenMLS import and application-table/journal advancement. Do not weaken source-retention or routing guards to work around it.
+Therefore, a simple deserialize/serialize round-trip of the current destination group is not an available production API and must not be invented or enabled by turning on test-only serialization in a release build.
 
 ### Required correction
 
-Before accepting an existing destination group as a completed import, establish a version-supported, cryptographically meaningful equality proof for the complete migration payload. The comparison must include all state carried by the typed migration bundle, not just metadata. If OpenMLS 0.9.2 does not expose a supported re-export/comparison API, the recovery design must instead add a durable import receipt/fingerprint with safe handling for the crash window between provider import and receipt persistence, or use a fail-closed recovery path that never mistakes an unverifiable destination for a completed import.
+Implement a versioned destination-state fingerprint over the exact OpenMLS provider records owned by the migrated group, persisted atomically with the existing source-bundle digest receipt. The fingerprint must cover all group-scoped provider records, including group data, proposals, own leaf nodes, epoch encryption key pairs, and the encryption-key records referenced by the group's imported state (including pending update leaf material). It must use canonical row ordering and unambiguous length-prefixing/type tags before hashing.
 
-The proof must be tested against a destination deliberately altered while preserving GroupId, epoch, and member signature keys.
+The implementation must fail closed if any required table, column, referenced key row, provider version, or ownership relationship cannot be classified. Do not hash only GroupId/epoch/member keys. Do not include unrelated organization rooms in a way that makes multi-room recovery nondeterministic. Application-managed signature keys, external PSKs, and KeyPackages remain separate migration obligations and must not be silently treated as covered by the OpenMLS group receipt.
+
+The fingerprint is computed after `GroupMigrationBundle::store` and before receipt commit, on the same SQLCipher connection and transaction. On resume, recompute it and require exact equality before accepting the existing group.
+
+### Required adversarial tests
+
+1. Mutate a queued proposal row while preserving GroupId, epoch, and member signature keys. Resume must reject.
+2. Mutate a group-data row (for example retained epoch/message-secret state) while preserving visible metadata. Resume must reject.
+3. Mutate or remove a referenced group encryption-key row, including pending update key material. Resume must reject.
+4. Add an unrelated second group and prove that its records do not perturb the first group's fingerprint.
+5. Confirm that a failed/mismatched fingerprint leaves the source intact, does not enable destination routing, and does not permit source purge.
+6. Confirm fingerprint and receipt are committed atomically with imported provider writes and survive a real process restart.
 
 ## Checkpoint acceptance matrix
 
@@ -50,7 +63,7 @@ The proof must be tested against a destination deliberately altered while preser
 | After destination reservation, before journal | Unreferenced destination remains non-routable and safely reclaimable or explicitly blocked | Not demonstrated end-to-end |
 | After journal `planned` | Retry advances to copying; source intact | Journal validation tests |
 | After journal `copying`, before OpenMLS import | Retry imports from intact source | Not process-kill tested |
-| After OpenMLS import, before application copy | Full import equality must be proven before reuse | **Blocked by incomplete equality check above** |
+| After OpenMLS import, before application copy | Destination provider fingerprint must match before reuse | **Blocked by missing full-state fingerprint** |
 | During application-table transaction | Transaction rolls back; retry copies all room rows | Transaction/conflict tests exist; no process-kill test |
 | After application copy, before `verifying` journal | Retry remains idempotent and verifies complete rows | Partially covered by replay tests |
 | After `verifying` journal, before cutover | Source remains authoritative and intact | Ordering visible in code; no process-kill test |
@@ -61,15 +74,15 @@ The proof must be tested against a destination deliberately altered while preser
 
 ## Additional required tests
 
-1. Mutate destination OpenMLS state while preserving GroupId, epoch and member signature keys; resume must reject it.
-2. Terminate and restart the actual session process at every checkpoint in the matrix, then assert journal state, source state, destination state and routing authority.
-3. Verify a source database with a missing/revoked server scope, missing destination key, SQLCipher open failure, disk-full, destination conflict, or unresolved processed-event ownership never reaches source purge.
-4. After successful cutover and restart, send and receive an MLS application message through the organization route; prove no fallback to the stale personal source.
-5. Verify a multi-room organization migration interrupted after any individual room purge resumes without losing or resurrecting room state.
+1. Terminate and restart the actual session process at every checkpoint in the matrix, then assert journal state, source state, destination state and routing authority.
+2. Verify a source database with a missing/revoked server scope, missing destination key, SQLCipher open failure, disk-full, destination conflict, or unresolved processed-event ownership never reaches source purge.
+3. After successful cutover and restart, send and receive an MLS application message through the organization route; prove no fallback to the stale personal source.
+4. Verify a multi-room organization migration interrupted after any individual room purge resumes without losing or resurrecting room state.
+5. Verify the separately managed signature-key, external-PSK, and KeyPackage ownership paths before declaring the complete organization migration accepted.
 
 ## Current disposition
 
 - Keep PR #210 Draft and unmerged.
 - Keep `safeToPartition: false` for any inventory with unresolved rows or unassigned key material.
 - Do not purge source data, send purge ACK, or infer migration completion from green CI alone.
-- The exact-SHA CI suite on the audited head passed, but this does not close the missing full-state equality proof or process-kill acceptance tests.
+- The exact-SHA CI suite on the audited head passed, but this does not close the missing full-state fingerprint, application-managed key-material, or process-kill acceptance gates.
