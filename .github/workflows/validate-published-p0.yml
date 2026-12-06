@@ -49,7 +49,7 @@ jobs:
         run: |
           cargo fmt --manifest-path mls-client/Cargo.toml -- --check
           cargo fmt --manifest-path mls-bridge/Cargo.toml -- --check
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: rust-format-evidence
@@ -85,7 +85,7 @@ jobs:
           set -o pipefail
           npm test 2>&1 | tee "$RUNNER_TEMP/backend-node-test.log"
         working-directory: ${{ env.ENGINE_DIR }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: backend-node-test-evidence
@@ -118,7 +118,7 @@ jobs:
           set -o pipefail
           node --test test/rooms-mine.test.js 2>&1 | tee "$RUNNER_TEMP/room-list-test.log"
         working-directory: ${{ env.ENGINE_DIR }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: room-list-test-evidence
@@ -175,7 +175,7 @@ jobs:
           set -o pipefail
           npm run test:db 2>&1 | tee "$RUNNER_TEMP/postgres-test.log"
         working-directory: ${{ env.ENGINE_DIR }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: postgres-integration-evidence
@@ -215,7 +215,7 @@ jobs:
             echo "generator=Syft v1.42.3 via anchored action commit e22c389904149dbc22b58101806040fa8d37a610"
           } > "$RUNNER_TEMP/inone-source-sbom.provenance.txt"
       - name: Upload SBOM and provenance as non-release CI evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inone-source-sbom-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -331,7 +331,7 @@ jobs:
           exit "$status"
       - name: Upload RustSec machine-readable reports
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rustsec-cargo-audit-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -372,7 +372,7 @@ jobs:
         run: |
           set -o pipefail
           cargo test --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/openmls-client-test.log"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: openmls-client-test-evidence
@@ -406,7 +406,7 @@ jobs:
         run: |
           set -o pipefail
           cargo test --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/rust-bridge-test.log"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: rust-bridge-test-evidence
@@ -461,7 +461,7 @@ jobs:
         run: |
           set -o pipefail
           node --test test/security.test.js test/recovery.test.js test/db.test.js 2>&1 | tee "$RUNNER_TEMP/poc-security-tests.log"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: poc-security-concurrency-evidence
@@ -511,7 +511,7 @@ jobs:
           set -euo pipefail
           ! grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "5.0.0"'
           grep -A2 '"node_modules/websocket-driver"' inone-development-archive-0.6.0/engine/package-lock.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: patched-dependency-lockfiles
           path: |
