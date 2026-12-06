@@ -8,6 +8,7 @@ use openmls::prelude::{GroupId, MlsGroup};
 use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
 use openmls_0_8_1::prelude::{GroupId as LegacyGroupId, MlsGroup as LegacyMlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
+use rusqlite::Transaction;
 use openmls_sqlite_storage_0_8_1::{
     Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
 };
@@ -556,6 +557,27 @@ pub(crate) fn migrate_legacy_group(
     destination_connection: &Connection,
     room_id: &[u8],
 ) -> Result<GroupMigrationReceipt, String> {
+    let transaction = destination_connection
+        .unchecked_transaction()
+        .map_err(|error| format!("begin atomic OpenMLS migration import: {error}"))?;
+    let receipt = migrate_legacy_group_in_transaction(
+        source_connection,
+        destination_connection,
+        &transaction,
+        room_id,
+    )?;
+    transaction
+        .commit()
+        .map_err(|error| format!("commit atomic OpenMLS migration import and receipt: {error}"))?;
+    Ok(receipt)
+}
+
+pub(crate) fn migrate_legacy_group_in_transaction(
+    source_connection: &Connection,
+    destination_connection: &Connection,
+    transaction: &Transaction<'_>,
+    room_id: &[u8],
+) -> Result<GroupMigrationReceipt, String> {
     if room_id.is_empty() {
         return Err("legacy MLS migration requires a non-empty room ID".to_string());
     }
@@ -599,13 +621,10 @@ pub(crate) fn migrate_legacy_group(
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
 
-    // The provider and this transaction deliberately share the exact same
-    // SQLCipher connection. OpenMLS bundle.store() performs multiple writes,
-    // but all of them remain inside this transaction until the receipt commits.
-    let transaction = destination_connection
-        .unchecked_transaction()
-        .map_err(|error| format!("begin atomic OpenMLS migration import: {error}"))?;
-    ensure_receipt_schema(&transaction)?;
+    // The provider and caller-owned transaction deliberately share the exact
+    // same SQLCipher connection. The caller also copies room application rows
+    // before committing, so MLS and application state become visible together.
+    ensure_receipt_schema(transaction)?;
 
     if let Some(migrated_group) = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
@@ -632,7 +651,7 @@ pub(crate) fn migrate_legacy_group(
         {
             return Err("existing OpenMLS destination receipt version or source digest does not match; refusing resume".to_string());
         }
-        let actual_fingerprint = destination_state_fingerprint(&transaction, room_id)?;
+        let actual_fingerprint = destination_state_fingerprint(transaction, room_id)?;
         if actual_fingerprint != stored_fingerprint {
             return Err("OpenMLS destination-state fingerprint mismatch; refusing resume and preserving legacy source".to_string());
         }
@@ -656,13 +675,13 @@ pub(crate) fn migrate_legacy_group(
         });
     }
 
-    capture_imported_encryption_keys(&transaction)?;
+    capture_imported_encryption_keys(transaction)?;
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
     drop(current_bundle);
 
-    let imported_key_refs = finish_capture_imported_encryption_keys(&transaction)?;
+    let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
     for public_key in imported_key_refs {
         let shared: i64 = transaction.query_row(
             "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE public_key = ?1 AND group_id != ?2",
@@ -724,10 +743,6 @@ pub(crate) fn migrate_legacy_group(
         .map_err(|error| {
             format!("persist atomic OpenMLS migration receipt and destination fingerprint: {error}")
         })?;
-    transaction
-        .commit()
-        .map_err(|error| format!("commit atomic OpenMLS migration import and receipt: {error}"))?;
-
     Ok(GroupMigrationReceipt {
         group_id: actual_group_id,
         epoch: actual_epoch,
