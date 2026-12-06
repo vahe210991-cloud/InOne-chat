@@ -3308,19 +3308,18 @@ impl Client {
                 return Err("source key ownership count differs from destination import receipt".to_string());
             }
 
-            let invalid_manifest_count: i64 = transaction
-                .query_row(
-                    "SELECT COUNT(*) FROM inone_legacy_source_key_manifests AS manifest
-                     WHERE imported_key_count != (
-                        SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
-                        WHERE owned.migration_id = manifest.migration_id
-                          AND owned.destination_storage_id = manifest.destination_storage_id
-                          AND owned.group_id = manifest.group_id
-                     )",
-                    [],
-                    |row| row.get(0),
-                )
-                .map_err(|error| format!("verify all source key manifests before purge: {error}"))?;
+            let known_rooms: HashSet<String> = {
+                let mut statement = transaction
+                    .prepare("SELECT room_id FROM client_rooms")
+                    .map_err(|error| format!("prepare source room IDs for key purge: {error}"))?;
+                statement
+                    .query_map([], |row| row.get::<_, String>(0))
+                    .map_err(|error| format!("query source room IDs for key purge: {error}"))?
+                    .collect::<Result<HashSet<_>, _>>()
+                    .map_err(|error| format!("read source room IDs for key purge: {error}"))?
+            };
+            let invalid_manifest_count =
+                count_invalid_source_key_manifests(&transaction, &known_rooms)?;
             let orphan_manifest_keys: i64 = transaction
                 .query_row(
                     "SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
@@ -3384,33 +3383,7 @@ impl Client {
                 );
             }
 
-            let known_rooms: HashSet<String> = {
-                let mut statement = transaction
-                    .prepare("SELECT room_id FROM client_rooms")
-                    .map_err(|error| format!("prepare source room IDs for key purge: {error}"))?;
-                statement
-                    .query_map([], |row| row.get::<_, String>(0))
-                    .map_err(|error| format!("query source room IDs for key purge: {error}"))?
-                    .collect::<Result<HashSet<_>, _>>()
-                    .map_err(|error| format!("read source room IDs for key purge: {error}"))?
-            };
-            let manifest_groups = {
-                let mut statement = transaction
-                    .prepare("SELECT group_id FROM inone_legacy_source_key_manifests")
-                    .map_err(|error| format!("prepare source manifest groups for key purge: {error}"))?;
-                statement
-                    .query_map([], |row| row.get::<_, Vec<u8>>(0))
-                    .map_err(|error| format!("query source manifest groups for key purge: {error}"))?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|error| format!("read source manifest groups for key purge: {error}"))?
-            };
-            for group_id in manifest_groups {
-                let room = String::from_utf8(group_id)
-                    .map_err(|_| "source key manifest contains a non-UTF-8 GroupId".to_string())?;
-                if !known_rooms.contains(&room) {
-                    return Err("source key manifest GroupId is not mapped to a known room".to_string());
-                }
-            }
+
         } else if encryption_key_count > 0 {
             return Err("source encryption-key ownership is not migration-bound; refusing purge".to_string());
         }
