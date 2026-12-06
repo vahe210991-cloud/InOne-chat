@@ -125,3 +125,12 @@ Latest implementation commits:
 - `c02f772d` — enforce manifest identity before source key purge
 
 This closes a narrow inventory/purge-preflight consistency gap. It does not close the remaining application-managed key ownership or session-level crash/restart acceptance gates.
+
+
+### Virtual-client ownership regression coverage (2026-12-06)
+
+The room-purge preflight's virtual-client guard has been extracted into a single helper and covered with focused SQLCipher-provider tests. The tests enumerate all five known virtual-client state tables and prove that a non-empty table blocks purge when epoch ownership is unresolved. A companion test proves that the presence of empty virtual-client tables does not block cleanup when there are no records to preserve.
+
+This is a narrow regression-coverage improvement. It does not establish room/epoch ownership for populated virtual-client records; those records remain fail-closed and prevent source purge. Application-managed PSKs and KeyPackages also remain unassigned and purge-blocking; signature key pairs remain device-global and are retained rather than room-purged.
+
+Validation is pending on the updated branch head. No source purge or merge authorization is granted.
