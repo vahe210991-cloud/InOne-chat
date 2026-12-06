@@ -2000,7 +2000,7 @@ mod tests {
                 assert_eq!(count, if committed { 1 } else { 0 }, "table {table} must be atomic at {stage}");
             }
             let processed_count: i64 = destination.query_row(
-                "SELECT COUNT(*) FROM client_processed WHERE event_id = 'event-1'",
+                "SELECT COUNT(*) FROM client_processed",
                 [],
                 |row| row.get(0),
             ).expect("inspect processed-event marker after child process termination");
