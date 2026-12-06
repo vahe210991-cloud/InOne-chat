@@ -778,13 +778,18 @@ mod tests {
                 .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
         );
         assert!(source_path.is_file(), "legacy fixture must exist");
+        let unique_suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let source_copy_path = std::env::temp_dir().join(format!(
+            "inone-openmls-migration-source-{}-{unique_suffix}.sqlcipher",
+            std::process::id()
+        ));
+        fs::copy(&source_path, &source_copy_path).expect("isolate legacy fixture for migration test");
         let destination_path = std::env::temp_dir().join(format!(
-            "inone-openmls-migration-{}-{}.sqlcipher",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("system clock")
-                .as_nanos()
+            "inone-openmls-migration-{}-{unique_suffix}.sqlcipher",
+            std::process::id()
         ));
         let source_key = [0x31; 32];
         let destination_key = [0x72; 32];
@@ -1373,7 +1378,12 @@ mod tests {
 
         drop(destination);
         drop(source);
-        let _ = fs::remove_file(destination_path);
+        let _ = fs::remove_file(&destination_path);
+        let _ = fs::remove_file(destination_path.with_extension("sqlcipher-wal"));
+        let _ = fs::remove_file(destination_path.with_extension("sqlcipher-shm"));
+        let _ = fs::remove_file(&source_copy_path);
+        let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-wal"));
+        let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-shm"));
     }
 
 
@@ -1401,7 +1411,7 @@ mod tests {
         let room_id = b"legacy-openmls-0.8.1-room";
         let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
 
-        let source = open_sqlcipher(&source_path, &source_key);
+        let source = open_sqlcipher(&source_copy_path, &source_key);
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
