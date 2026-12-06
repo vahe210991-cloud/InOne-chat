@@ -1987,6 +1987,30 @@ mod tests {
                 if committed { 1 } else { 0 },
                 "application rows must share the MLS transaction at {stage}"
             );
+            for table in [
+                "client_inbox", "client_outbox", "client_attachments",
+                "client_attachment_outbox", "client_undecryptable", "client_desync",
+                "client_waiting_for_commit", "client_commit_quarantine",
+                "client_welcome_receipts", "client_membership_commits",
+                "client_invite_intents", "client_key_package_claims",
+            ] {
+                let sql = format!("SELECT COUNT(*) FROM {table} WHERE room_id = 'legacy-openmls-0.8.1-room'");
+                let count: i64 = destination.query_row(&sql, [], |row| row.get(0))
+                    .expect("inspect room table after child process termination");
+                assert_eq!(count, if committed { 1 } else { 0 }, "table {table} must be atomic at {stage}");
+            }
+            let processed_count: i64 = destination.query_row(
+                "SELECT COUNT(*) FROM client_processed WHERE event_id = 'event-1'",
+                [],
+                |row| row.get(0),
+            ).expect("inspect processed-event marker after child process termination");
+            assert_eq!(processed_count, if committed { 1 } else { 0 });
+            let destination_global_count: i64 = destination.query_row(
+                "SELECT COUNT(*) FROM client_meta",
+                [],
+                |row| row.get(0),
+            ).expect("inspect destination account-global state");
+            assert_eq!(destination_global_count, 0);
             let source_group = LegacyMlsGroup::load(
                 &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
                 &LegacyGroupId::from_slice(b"legacy-openmls-0.8.1-room"),
