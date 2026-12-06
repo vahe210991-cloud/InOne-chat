@@ -2776,6 +2776,7 @@ mod tests {
                 |row| row.get(0),
             ).unwrap();
             assert_eq!(remaining_source_rows, 0, "recovery must finish source cleanup");
+            drop(recovered_source);
             drop(store);
             std::fs::remove_dir_all(root).expect("remove process-kill test directory");
         }
