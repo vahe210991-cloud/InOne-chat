@@ -10116,6 +10116,87 @@ mod source_key_ownership_tests {
     }
 
     #[test]
+    fn zero_key_manifest_still_requires_valid_room_identity_and_source_digest() {
+        let source = Connection::open_in_memory().expect("open zero-key manifest test database");
+        source.execute_batch(
+            "CREATE TABLE openmls_encryption_keys (
+                provider_version INTEGER NOT NULL,
+                public_key BLOB PRIMARY KEY NOT NULL,
+                key_pair BLOB NOT NULL
+             );
+             CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);
+             CREATE TABLE inone_legacy_source_key_manifests (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                source_bundle_sha256 TEXT NOT NULL,
+                imported_key_count INTEGER NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id)
+             );
+             CREATE TABLE inone_legacy_source_key_ownership (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                public_key BLOB NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
+             );"
+        ).expect("create source manifest schema");
+
+        let room_id = "!zero-key-manifest:inone.test";
+        source.execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
+            .expect("seed known room");
+        source.execute(
+            "INSERT INTO inone_legacy_source_key_manifests
+                (migration_id, destination_storage_id, group_id, source_bundle_sha256, imported_key_count)
+             VALUES (?1, ?2, ?3, ?4, 0)",
+            rusqlite::params!["a".repeat(32), "b".repeat(64), b"unknown-group".as_slice(), "not-a-digest"],
+        ).expect("seed malformed empty manifest");
+
+        let rooms = HashSet::from([room_id.to_string()]);
+        let transaction = source.unchecked_transaction().expect("begin malformed manifest inventory");
+        let mut ownership = Vec::new();
+        append_source_encryption_key_ownership_inventory(
+            &transaction,
+            &rooms,
+            &mut ownership,
+        ).expect("inventory malformed zero-key manifest without panicking");
+        assert!(ownership.iter().any(|entry| {
+            entry["table"] == "inone_legacy_source_key_manifests"
+                && entry["ownershipProven"] == false
+        }), "zero-key manifest with unknown GroupId and invalid digest must fail closed");
+        transaction.rollback().expect("rollback malformed manifest inventory");
+
+        source.execute(
+            "DELETE FROM inone_legacy_source_key_manifests",
+            [],
+        ).expect("remove malformed manifest");
+        source.execute(
+            "INSERT INTO inone_legacy_source_key_manifests
+                (migration_id, destination_storage_id, group_id, source_bundle_sha256, imported_key_count)
+             VALUES (?1, ?2, ?3, ?4, 0)",
+            rusqlite::params![
+                "c".repeat(32),
+                "d".repeat(64),
+                room_id.as_bytes(),
+                "e".repeat(64)
+            ],
+        ).expect("seed valid empty manifest");
+
+        let transaction = source.unchecked_transaction().expect("begin valid empty manifest inventory");
+        let mut ownership = Vec::new();
+        append_source_encryption_key_ownership_inventory(
+            &transaction,
+            &rooms,
+            &mut ownership,
+        ).expect("inventory valid zero-key manifest");
+        assert!(!ownership.iter().any(|entry| {
+            entry["table"] == "inone_legacy_source_key_manifests"
+                && entry["ownershipProven"] == false
+        }), "a complete empty manifest for a known room remains valid");
+        transaction.rollback().expect("rollback valid manifest inventory");
+    }
+
+    #[test]
     fn complete_inventory_classifies_source_key_manifests_as_verified_metadata() {
         let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
         let identity = format!("source-key-inventory-{}", std::process::id());
