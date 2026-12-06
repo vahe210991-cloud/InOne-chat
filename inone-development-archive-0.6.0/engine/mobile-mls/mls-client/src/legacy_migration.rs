@@ -82,15 +82,15 @@ fn hash_sql_value(
     expected_type: u8,
 ) -> Result<(), String> {
     use rusqlite::types::ValueRef;
-    let (actual_type, bytes): (u8, &[u8]) = match value {
-        ValueRef::Integer(value) => (1, &[]),
+    let (actual_type, integer_bytes, bytes): (u8, Option<[u8; 8]>, &[u8]) = match value {
+        ValueRef::Integer(value) => (1, Some(value.to_be_bytes()), &[]),
         ValueRef::Text(value) => {
             std::str::from_utf8(value).map_err(|error| {
                 format!("OpenMLS provider contains invalid UTF-8 text: {error}")
             })?;
-            (3, value)
+            (3, None, value)
         }
-        ValueRef::Blob(value) => (4, value),
+        ValueRef::Blob(value) => (4, None, value),
         ValueRef::Null | ValueRef::Real(_) => {
             return Err(
                 "OpenMLS provider record contains an unsupported SQL value type".to_string(),
@@ -102,14 +102,7 @@ fn hash_sql_value(
             "OpenMLS provider record has SQL value type {actual_type}, expected {expected_type}"
         ));
     }
-    let encoded_integer;
-    let encoded = match value {
-        ValueRef::Integer(integer) => {
-            encoded_integer = integer.to_be_bytes();
-            encoded_integer.as_slice()
-        }
-        _ => bytes,
-    };
+    let encoded = integer_bytes.as_ref().map_or(bytes, |value| value.as_slice());
     hash_field(hasher, actual_type, encoded);
     Ok(())
 }
@@ -704,7 +697,7 @@ pub(crate) fn migrate_legacy_group_in_transaction(
             })?;
     }
 
-    let destination_fingerprint = destination_state_fingerprint(&transaction, room_id)?;
+    let destination_fingerprint = destination_state_fingerprint(transaction, room_id)?;
 
     let migrated_group = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("reload migrated OpenMLS 0.9.2 group: {error}"))?
