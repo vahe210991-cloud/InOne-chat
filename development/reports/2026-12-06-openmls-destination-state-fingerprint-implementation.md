@@ -3,7 +3,7 @@
 **Date:** 2026-12-06  
 **PR:** #210 (Draft, unmerged)  
 **Working branch:** `feature/beta1-org-purge-p0-execution-2026-11-30`  
-**Implementation commits:** `1dc691a8e01e35a64b0c6bfe6fd33a60ef589093`, `3465b6c825ea26fd554a2ef907a6ec2a61758438`, `b136f0f73ebb74db92474b6f9c9e4a7fcdfe6ac0`, `241dce558c286304316e6c82d94ba917d9d8194b`
+**Implementation commits:** `1dc691a8e01e35a64b0c6bfe6fd33a60ef589093`, `3465b6c825ea26fd554a2ef907a6ec2a61758438`, `b136f0f73ebb74db92474b6f9c9e4a7fcdfe6ac0`, `241dce558c286304316e6c82d94ba917d9d8194b`, `2c22e0e1285c755628458bcd642f0350c1b0b2ce`, `208fb12dc0ce55d64f12628435a802d7fed3e339`
 
 ## Implemented in the migration bridge
 
@@ -17,7 +17,7 @@ The fingerprint includes, for the migrated GroupId only:
 - `openmls_epoch_keys_pairs`;
 - exact `openmls_encryption_keys` rows referenced by a migration-specific ownership table.
 
-Rows are queried in canonical order. The digest includes a domain separator, fingerprint version, GroupId, table/type tags, explicit length-prefixes, typed SQL values, and per-table row counts. Provider table inventory, column names/types, provider versions and known group-data variants are checked; unknown provider tables, unsupported schema shapes, unsupported SQL value types, missing referenced encryption-key rows, or shared key ownership fail closed.
+Rows are queried in canonical order. The digest includes a domain separator, fingerprint version, GroupId, table/type tags, explicit length-prefixes, typed SQL values, and per-table row counts. Provider table inventory, ordered column names/types, primary-key definitions, nullability constraints, provider versions and known group-data variants are checked; unknown provider tables, unsupported schema shapes, unsupported SQL value types, missing referenced encryption-key rows, or shared key ownership fail closed.
 
 ## Encryption-key ownership capture
 
@@ -60,7 +60,7 @@ This implementation is an initial code increment, not proof that all migration P
 3. The combined fixture test exercises the OpenMLS bridge and room-table copy primitive, but it is not yet a full `MlsSession` end-to-end test through catalog routing and source purge.
 4. SQLCipher connection reopen is not a true process-kill/restart test. Forced process termination and recovery must still cover every durable journal checkpoint, especially source cleanup completed before catalog finalization.
 5. Negative end-to-end tests for stale/revoked scope, missing destination key, destination conflicts, unresolved processed-event ownership, disk failures and key-store failures remain required.
-6. The schema validator currently checks the known provider table inventory, ordered column names and declared SQL types. A follow-up should also validate primary-key/unique-index and nullability constraints as part of the supported-schema fingerprint.
+6. The schema validator checks known provider table inventory, ordered column names/types, primary-key definitions and nullability constraints. Additional schema mutations should still be covered by the native MLS CI suite.
 7. The transaction-local capture proves which encryption-key public keys were written by this import. It does not authorize deleting any source/global key material; source cleanup still requires independently proven ownership.
 
 ## Safety disposition
