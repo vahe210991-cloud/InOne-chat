@@ -15,7 +15,7 @@
     "test:push:live": "node scripts/push-live-smoke.mjs"
   },
   "dependencies": {
-    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.1.0",
     "libphonenumber-js": "1.13.15",
     "nodemailer": "10.3.1",
     "pg": "^8.23.1",
