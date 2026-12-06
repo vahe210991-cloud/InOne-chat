@@ -2620,6 +2620,19 @@ fn record_legacy_source_key_ownership(
         }
     }
 
+    let other_manifest_count: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_source_key_manifests
+             WHERE group_id = ?1
+               AND (migration_id != ?2 OR destination_storage_id != ?3)",
+            rusqlite::params![receipt.group_id, migration_id, destination_storage_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("check source key manifest migration conflicts: {error}"))?;
+    if other_manifest_count != 0 {
+        return Err("source group already has a key manifest for another migration or destination".to_string());
+    }
+
     let existing_manifest: Option<(String, i64)> = transaction
         .query_row(
             "SELECT source_bundle_sha256, imported_key_count
