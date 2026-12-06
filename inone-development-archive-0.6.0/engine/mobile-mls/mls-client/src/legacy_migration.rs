@@ -885,7 +885,7 @@ pub(crate) fn migrate_legacy_group_in_transaction(
             || stored_migration_id != migration_id
             || stored_destination_storage_id != destination_storage_id
         {
-            return Err("existing OpenMLS destination receipt version or source digest does not match; refusing resume".to_string());
+            return Err("existing OpenMLS destination receipt version, source digest, or migration binding does not match; refusing resume".to_string());
         }
         let actual_fingerprint = destination_state_fingerprint(transaction, room_id, migration_id, destination_storage_id)?;
         if actual_fingerprint != stored_fingerprint {
@@ -1193,6 +1193,37 @@ mod tests {
         let restarted = migrate_legacy_group(&source, &destination, room_id)
             .expect("versioned destination fingerprint must survive SQLCipher reopen");
         assert_eq!(restarted, receipt);
+
+        let mismatched_destination_id = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        let mismatched_transaction = destination
+            .unchecked_transaction()
+            .expect("begin migration-binding negative test");
+        let mismatched_destination = migrate_legacy_group_in_transaction(
+            &source,
+            &destination,
+            &mismatched_transaction,
+            TEST_MIGRATION_ID,
+            mismatched_destination_id,
+            room_id,
+        ).expect_err("receipt must not resume under another destination storage identity");
+        assert!(mismatched_destination.contains("migration binding"));
+        drop(mismatched_transaction);
+
+        let mismatched_migration_id = "dddddddddddddddddddddddddddddddd";
+        let mismatched_transaction = destination
+            .unchecked_transaction()
+            .expect("begin migration-ID negative test");
+        let mismatched_migration = migrate_legacy_group_in_transaction(
+            &source,
+            &destination,
+            &mismatched_transaction,
+            mismatched_migration_id,
+            TEST_DESTINATION_STORAGE_ID,
+            room_id,
+        ).expect_err("receipt must not resume under another migration journal ID");
+        assert!(mismatched_migration.contains("migration binding"));
+        drop(mismatched_transaction);
+
         let reopened_receipt: (i64, String, i64, String, String) = destination
             .query_row(
                 "SELECT receipt_version, source_bundle_sha256,
