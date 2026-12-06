@@ -115,30 +115,20 @@ pub(crate) fn migrate_legacy_group(
     // tables or migration journal checkpoint are committed. Resume only when the
     // existing destination is an exact match for the still-authoritative source.
     // Never overwrite a destination that may have processed newer MLS traffic.
-    if let Some(existing_group) = MlsGroup::load(&destination_storage, &current_group_id)
+    if MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
+        .is_some()
     {
-        let existing_group_id = existing_group.group_id().as_slice().to_vec();
-        let existing_epoch = existing_group.epoch().as_u64();
-        let mut existing_members: Vec<Vec<u8>> = existing_group
-            .members()
-            .map(|member| member.signature_key.clone())
-            .collect();
-        existing_members.sort();
-        if existing_group_id != room_id
-            || existing_epoch != expected_epoch
-            || existing_members != expected_members
-        {
-            return Err(
-                "migration destination group conflicts with the authoritative legacy source"
-                    .to_string(),
-            );
-        }
-        return Ok(GroupMigrationReceipt {
-            group_id: existing_group_id,
-            epoch: existing_epoch,
-            member_signature_keys: existing_members,
-        });
+        // OpenMLS 0.9.2 does not currently provide a supported full-state
+        // equality proof for this cross-version migration bundle. GroupId,
+        // epoch and member keys are insufficient: provider-managed state may
+        // differ while those fields remain identical. Refuse automatic resume
+        // rather than treating an unverifiable destination as a completed
+        // import. The legacy source remains authoritative and must not be purged.
+        return Err(
+            "migration destination already contains an unverifiable OpenMLS group; refusing resume to preserve the authoritative legacy source"
+                .to_string(),
+        );
     }
 
     current_bundle
@@ -304,9 +294,9 @@ mod tests {
         assert!(migrate_legacy_group(&source, &source, room_id).is_err());
         let receipt = migrate_legacy_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        let resumed = migrate_legacy_group(&source, &destination, room_id)
-            .expect("an exact pre-existing destination must resume idempotently");
-        assert_eq!(resumed, receipt);
+        let resume_error = migrate_legacy_group(&source, &destination, room_id)
+            .expect_err("an existing destination without full-state proof must fail closed");
+        assert!(resume_error.contains("unverifiable OpenMLS group"));
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
