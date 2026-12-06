@@ -584,6 +584,20 @@ fn destination_state_fingerprint(
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+#[cfg(test)]
+fn migration_process_kill_failpoint(point: &str) {
+    if std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE")
+        .ok()
+        .as_deref()
+        == Some(point)
+    {
+        std::process::abort();
+    }
+}
+
+#[cfg(not(test))]
+fn migration_process_kill_failpoint(_: &str) {}
+
 fn capture_imported_encryption_keys(connection: &Connection) -> Result<(), String> {
     connection
         .execute_batch(
@@ -758,6 +772,7 @@ pub(crate) fn migrate_legacy_group_in_transaction(
     current_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
+    migration_process_kill_failpoint("after_mls_provider_store_before_receipt");
     drop(current_bundle);
 
     let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
@@ -822,6 +837,7 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         .map_err(|error| {
             format!("persist atomic OpenMLS migration receipt and destination fingerprint: {error}")
         })?;
+    migration_process_kill_failpoint("after_receipt_before_application_copy");
     Ok(GroupMigrationReceipt {
         group_id: actual_group_id,
         epoch: actual_epoch,
@@ -1507,6 +1523,141 @@ mod tests {
         let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-shm"));
     }
 
+
+    #[test]
+    fn migration_transaction_process_kill_child() {
+        let Ok(stage) = std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE") else {
+            return;
+        };
+        let source_path = PathBuf::from(
+            std::env::var_os("INONE_MLS_MIGRATION_PROCESS_KILL_SOURCE")
+                .expect("child source path"),
+        );
+        let destination_path = PathBuf::from(
+            std::env::var_os("INONE_MLS_MIGRATION_PROCESS_KILL_DESTINATION")
+                .expect("child destination path"),
+        );
+        let source = open_sqlcipher(&source_path, &[0x31; 32]);
+        let mut destination = open_sqlcipher(&destination_path, &[0x74; 32]);
+        let mut storage =
+            SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
+        storage.run_migrations().expect("initialize child destination provider");
+        drop(storage);
+        destination.execute_batch(
+            "CREATE TABLE IF NOT EXISTS client_rooms (
+                room_id TEXT PRIMARY KEY NOT NULL,
+                join_epoch INTEGER NOT NULL
+            );"
+        ).expect("initialize child application table");
+
+        let transaction = destination.unchecked_transaction()
+            .expect("begin child combined migration transaction");
+        migrate_legacy_group_in_transaction(
+            &source,
+            &destination,
+            &transaction,
+            b"legacy-openmls-0.8.1-room",
+        ).expect("stage child MLS import");
+        transaction.execute(
+            "INSERT INTO client_rooms (room_id, join_epoch) VALUES ('legacy-openmls-0.8.1-room', 0)",
+            [],
+        ).expect("stage child application copy");
+        if stage == "after_application_copy_before_commit" {
+            std::process::abort();
+        }
+        transaction.commit().expect("commit child combined migration");
+        if stage == "after_combined_commit" {
+            std::process::abort();
+        }
+        panic!("unknown migration transaction process-kill stage {stage}");
+    }
+
+    #[test]
+    fn migration_transaction_rolls_back_or_commits_after_real_process_termination() {
+        use std::process::Command;
+
+        let fixture_path = PathBuf::from(
+            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+        );
+        for stage in [
+            "after_mls_provider_store_before_receipt",
+            "after_receipt_before_application_copy",
+            "after_application_copy_before_commit",
+            "after_combined_commit",
+        ] {
+            let suffix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos();
+            let source_path = std::env::temp_dir().join(format!(
+                "inone-mls-kill-source-{}-{suffix}.sqlcipher",
+                std::process::id()
+            ));
+            let destination_path = std::env::temp_dir().join(format!(
+                "inone-mls-kill-destination-{}-{suffix}.sqlcipher",
+                std::process::id()
+            ));
+            fs::copy(&fixture_path, &source_path).expect("copy legacy fixture for child process");
+
+            let status = Command::new(std::env::current_exe().expect("current test executable"))
+                .arg("migration_transaction_process_kill_child")
+                .arg("--nocapture")
+                .env("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE", stage)
+                .env("INONE_MLS_MIGRATION_PROCESS_KILL_SOURCE", &source_path)
+                .env("INONE_MLS_MIGRATION_PROCESS_KILL_DESTINATION", &destination_path)
+                .status()
+                .expect("spawn migration transaction child process");
+            assert!(!status.success(), "child process must terminate at {stage}");
+
+            let source = open_sqlcipher(&source_path, &[0x31; 32]);
+            let destination = open_sqlcipher(&destination_path, &[0x74; 32]);
+            let group = MlsGroup::load(
+                &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
+                &GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+            ).expect("inspect destination after process termination");
+            let committed = stage == "after_combined_commit";
+            assert_eq!(
+                group.is_some(),
+                committed,
+                "MLS group must commit only after the combined transaction commits at {stage}"
+            );
+            let receipt_table_exists: bool = destination.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_migration_receipts')",
+                [],
+                |row| row.get(0),
+            ).expect("inspect migration receipt schema after process termination");
+            assert_eq!(
+                receipt_table_exists,
+                committed,
+                "receipt schema must share the MLS transaction at {stage}"
+            );
+            let application_rows: i64 = destination.query_row(
+                "SELECT COUNT(*) FROM client_rooms WHERE room_id = 'legacy-openmls-0.8.1-room'",
+                [],
+                |row| row.get(0),
+            ).expect("inspect application rows after process termination");
+            assert_eq!(
+                application_rows,
+                if committed { 1 } else { 0 },
+                "application rows must share the MLS transaction at {stage}"
+            );
+            let source_group = LegacyMlsGroup::load(
+                &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
+                &LegacyGroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+            ).expect("inspect retained legacy source after process termination");
+            assert!(source_group.is_some(), "source group must survive every interrupted import");
+
+            drop(destination);
+            drop(source);
+            let _ = fs::remove_file(&source_path);
+            let _ = fs::remove_file(source_path.with_extension("sqlcipher-wal"));
+            let _ = fs::remove_file(source_path.with_extension("sqlcipher-shm"));
+            let _ = fs::remove_file(&destination_path);
+            let _ = fs::remove_file(destination_path.with_extension("sqlcipher-wal"));
+            let _ = fs::remove_file(destination_path.with_extension("sqlcipher-shm"));
+        }
+    }
 
     #[test]
     fn openmls_group_and_room_application_rows_share_one_atomic_transaction() {
