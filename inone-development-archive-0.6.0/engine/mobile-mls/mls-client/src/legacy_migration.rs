@@ -768,6 +768,7 @@ fn finish_capture_imported_encryption_keys(
     Ok(keys)
 }
 
+#[cfg(test)]
 pub(crate) fn migrate_legacy_group(
     source_connection: &Connection,
     destination_connection: &Connection,
@@ -776,17 +777,12 @@ pub(crate) fn migrate_legacy_group(
     let transaction = destination_connection
         .unchecked_transaction()
         .map_err(|error| format!("begin atomic OpenMLS migration import: {error}"))?;
-    let migration_id = "a".repeat(32);
-    let destination_storage_id = format!(
-        "{:x}",
-        Sha256::digest(canonical_database_path(destination_connection)?.as_bytes())
-    );
     let receipt = migrate_legacy_group_in_transaction(
         source_connection,
         destination_connection,
         &transaction,
-        &migration_id,
-        &destination_storage_id,
+        TEST_MIGRATION_ID,
+        TEST_DESTINATION_STORAGE_ID,
         room_id,
     )?;
     transaction
@@ -1207,7 +1203,7 @@ mod tests {
         // Adversarially mutate provider-owned records while keeping GroupId,
         // epoch and membership intact. Every owned provider record must affect
         // the fingerprint, while another group's records must not.
-        let baseline_fingerprint = destination_state_fingerprint(&destination, room_id)
+        let baseline_fingerprint = destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
             .expect("fingerprint reopened destination");
         let other_group = b"unrelated-organization-room";
         destination
@@ -1218,7 +1214,7 @@ mod tests {
             )
             .expect("seed unrelated organization group");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id).unwrap(),
+            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
             baseline_fingerprint,
             "unrelated group rows must not perturb this group's fingerprint"
         );
@@ -1710,6 +1706,8 @@ mod tests {
             &source,
             &destination,
             &transaction,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
             b"legacy-openmls-0.8.1-room",
         ).expect("stage child MLS import");
         transaction.execute(
@@ -1883,7 +1881,14 @@ mod tests {
         // already-imported group, key ownership manifest and durable receipt.
         let transaction = destination.unchecked_transaction()
             .expect("begin combined migration transaction");
-        migrate_legacy_group_in_transaction(&source, &destination, &transaction, room_id)
+        migrate_legacy_group_in_transaction(
+            &source,
+            &destination,
+            &transaction,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
+            room_id,
+        )
             .expect("stage MLS import inside combined transaction");
         let application_error = transaction.execute(
             "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
@@ -1918,6 +1923,8 @@ mod tests {
             &source,
             &destination,
             &transaction,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
             room_id,
         ).expect("stage MLS import for successful combined transaction");
         transaction.execute(
