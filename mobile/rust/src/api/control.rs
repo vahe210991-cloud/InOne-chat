@@ -2526,6 +2526,250 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    fn process_kill_test_control_store(path: &std::path::Path, identity: &str, create: bool) -> ControlStore {
+        let reservation = reserve_control_identity(identity).expect("reserve process-test identity");
+        let database = open_control_database(path, [0x5a; 32], create)
+            .expect("open process-test control database");
+        ControlStore {
+            database: Mutex::new(database),
+            _identity_reservation: reservation,
+            storage_id: "a".repeat(64),
+            database_path: path.to_string_lossy().into_owned(),
+        }
+    }
+
+    #[test]
+    fn migration_journal_process_kill_child() {
+        let Ok(stage) = std::env::var("INONE_MIGRATION_PROCESS_KILL_STAGE") else {
+            return;
+        };
+        let path = std::path::PathBuf::from(
+            std::env::var_os("INONE_MIGRATION_PROCESS_KILL_CONTROL_DB")
+                .expect("child control database path"),
+        );
+        let source_path = std::path::PathBuf::from(
+            std::env::var_os("INONE_MIGRATION_PROCESS_KILL_SOURCE_DB")
+                .expect("child source database path"),
+        );
+        let identity = std::env::var("INONE_MIGRATION_PROCESS_KILL_IDENTITY")
+            .expect("child control identity");
+        let store = process_kill_test_control_store(&path, &identity, true);
+        let destination = store
+            .reserve_organization_storage("org-process-kill".to_string())
+            .expect("reserve destination");
+        let migration = store
+            .begin_organization_migration(
+                "org-process-kill".to_string(),
+                "legacy-account-device".to_string(),
+                destination.clone(),
+                r#"{"roomIds":["room-process-kill"],"phase":"planned"}"#.to_string(),
+            )
+            .expect("persist planned journal checkpoint");
+        if stage == "planned" {
+            std::process::abort();
+        }
+
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "planned".to_string(),
+                "copying".to_string(),
+                r#"{"roomIds":["room-process-kill"],"phase":"copying"}"#.to_string(),
+            )
+            .expect("persist copying journal checkpoint");
+        if stage == "copying" {
+            std::process::abort();
+        }
+
+        store
+            .advance_organization_migration(
+                migration.clone(),
+                "copying".to_string(),
+                "verifying".to_string(),
+                r#"{"roomIds":["room-process-kill"],"phase":"verified"}"#.to_string(),
+            )
+            .expect("persist verifying journal checkpoint");
+        if stage == "verifying" {
+            std::process::abort();
+        }
+
+        store
+            .commit_organization_migration(
+                migration.clone(),
+                "org-process-kill".to_string(),
+                destination,
+                r#"["room-process-kill"]"#.to_string(),
+                r#"{"roomIds":["room-process-kill"],"phase":"cutover_pending_source_purge"}"#.to_string(),
+            )
+            .expect("atomically persist catalog cutover");
+        if stage == "cutover" {
+            std::process::abort();
+        }
+
+        let source = Connection::open(&source_path).expect("open process-test source database");
+        source
+            .execute(
+                "DELETE FROM source_rooms WHERE room_id = 'room-process-kill'",
+                [],
+            )
+            .expect("purge source room after durable cutover");
+        drop(source);
+        if stage == "source_purged" {
+            std::process::abort();
+        }
+
+        store
+            .finalize_organization_migration_source_purge(
+                migration,
+                r#"{"roomIds":["room-process-kill"],"phase":"committed"}"#.to_string(),
+            )
+            .expect("finalize catalog after source cleanup");
+        if stage == "finalized" {
+            std::process::abort();
+        }
+        panic!("unknown process-kill stage {stage}");
+    }
+
+    #[test]
+    fn migration_journal_recovers_after_real_process_termination_at_each_checkpoint() {
+        use std::process::Command;
+
+        let stages = [
+            ("planned", "planned"),
+            ("copying", "copying"),
+            ("verifying", "verifying"),
+            ("cutover", "cutover_pending_source_purge"),
+            ("source_purged", "cutover_pending_source_purge"),
+            ("finalized", "finalized"),
+        ];
+
+        for (stage, expected_state) in stages {
+            let root = std::env::temp_dir().join(format!(
+                "inone-migration-process-kill-{}-{}-{stage}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .expect("system clock")
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&root).expect("create process-kill test directory");
+            let control_path = root.join("control.sqlcipher");
+            let source_path = root.join("source.sqlite");
+            let identity = format!("migration-process-kill-{}", root.file_name().unwrap().to_string_lossy());
+            let source = Connection::open(&source_path).expect("create process-test source database");
+            source.execute_batch(
+                "CREATE TABLE source_rooms (room_id TEXT PRIMARY KEY NOT NULL);
+                 INSERT INTO source_rooms (room_id) VALUES ('room-process-kill');"
+            ).expect("seed process-test source room");
+            drop(source);
+
+            let status = Command::new(std::env::current_exe().expect("current test executable"))
+                .arg("migration_journal_process_kill_child")
+                .arg("--nocapture")
+                .env("INONE_MIGRATION_PROCESS_KILL_STAGE", stage)
+                .env("INONE_MIGRATION_PROCESS_KILL_CONTROL_DB", &control_path)
+                .env("INONE_MIGRATION_PROCESS_KILL_SOURCE_DB", &source_path)
+                .env("INONE_MIGRATION_PROCESS_KILL_IDENTITY", &identity)
+                .status()
+                .expect("spawn migration process-kill child");
+            assert!(!status.success(), "child process must terminate at {stage}");
+
+            let store = process_kill_test_control_store(&control_path, &identity, false);
+            let pending: Value = serde_json::from_str(
+                &store.pending_organization_migrations_json().expect("read durable journal")
+            ).expect("decode durable journal");
+            if expected_state == "finalized" {
+                assert!(pending.as_array().unwrap().is_empty());
+                assert!(!store.organization_migration_requires_recovery(
+                    "org-process-kill".to_string()
+                ).unwrap());
+            } else {
+                assert_eq!(pending.as_array().unwrap().len(), 1);
+                assert_eq!(pending[0]["state"], expected_state);
+                assert!(store.organization_migration_requires_recovery(
+                    "org-process-kill".to_string()
+                ).unwrap());
+            }
+
+            let source = Connection::open(&source_path).expect("reopen process-test source database");
+            let source_count: i64 = source.query_row(
+                "SELECT COUNT(*) FROM source_rooms WHERE room_id = 'room-process-kill'",
+                [],
+                |row| row.get(0),
+            ).expect("inspect source cleanup after process death");
+            assert_eq!(
+                source_count,
+                if stage == "source_purged" || stage == "finalized" { 0 } else { 1 },
+                "source cleanup must be durable only at its explicit checkpoint"
+            );
+            drop(source);
+
+            if expected_state != "finalized" {
+                let row = &pending[0];
+                let migration = row["migrationId"].as_str().unwrap().to_string();
+                let destination = row["destinationStorageId"].as_str().unwrap().to_string();
+                let state = row["state"].as_str().unwrap();
+                if state == "planned" {
+                    store.advance_organization_migration(
+                        migration.clone(),
+                        "planned".to_string(),
+                        "copying".to_string(),
+                        r#"{"roomIds":["room-process-kill"],"phase":"copying"}"#.to_string(),
+                    ).unwrap();
+                }
+                let state = store.pending_organization_migrations_json().unwrap();
+                let state: Value = serde_json::from_str(&state).unwrap();
+                if state[0]["state"] == "copying" {
+                    store.advance_organization_migration(
+                        migration.clone(),
+                        "copying".to_string(),
+                        "verifying".to_string(),
+                        r#"{"roomIds":["room-process-kill"],"phase":"verified"}"#.to_string(),
+                    ).unwrap();
+                }
+                let state: Value = serde_json::from_str(
+                    &store.pending_organization_migrations_json().unwrap()
+                ).unwrap();
+                if state[0]["state"] == "verifying" {
+                    store.commit_organization_migration(
+                        migration.clone(),
+                        "org-process-kill".to_string(),
+                        destination.clone(),
+                        r#"["room-process-kill"]"#.to_string(),
+                        r#"{"roomIds":["room-process-kill"],"phase":"cutover_pending_source_purge"}"#.to_string(),
+                    ).unwrap();
+                }
+                let state: Value = serde_json::from_str(
+                    &store.pending_organization_migrations_json().unwrap()
+                ).unwrap();
+                if state[0]["state"] == "cutover_pending_source_purge" {
+                    let source = Connection::open(&source_path).unwrap();
+                    source.execute(
+                        "DELETE FROM source_rooms WHERE room_id = 'room-process-kill'",
+                        [],
+                    ).unwrap();
+                    drop(source);
+                    store.finalize_organization_migration_source_purge(
+                        migration,
+                        r#"{"roomIds":["room-process-kill"],"phase":"committed"}"#.to_string(),
+                    ).unwrap();
+                }
+            }
+
+            assert_eq!(store.pending_organization_migrations_json().unwrap(), "[]");
+            assert_eq!(
+                store.ready_organization_storage_id("org-process-kill".to_string()).unwrap(),
+                serde_json::from_value::<String>(pending.get(0).and_then(|row| row.get("destinationStorageId")).cloned().unwrap_or(Value::Null)).unwrap_or_else(|_| {
+                    // The finalized child no longer has a pending row; read the catalog binding.
+                    let catalog: Value = serde_json::from_str(&store.organization_room_catalog_json().unwrap()).unwrap();
+                    catalog[0]["storageId"].as_str().unwrap().to_string()
+                })
+            );
+            drop(store);
+            std::fs::remove_dir_all(root).expect("remove process-kill test directory");
+        }
+    }
+
     #[test]
     fn organization_purge_supersedes_interrupted_migration_after_cutover() {
         let (root, _identity, store) = test_store();
