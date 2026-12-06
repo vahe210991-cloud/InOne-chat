@@ -1167,16 +1167,20 @@ mod tests {
         let resumed = migrate_legacy_group(&source, &destination, room_id)
             .expect("matching source digest and destination fingerprint must authorize resume");
         assert_eq!(resumed, receipt);
-        let durable_receipt: (i64, String) = destination
+        let durable_receipt: (i64, String, i64, String, String) = destination
             .query_row(
-                "SELECT receipt_version, source_bundle_sha256
+                "SELECT receipt_version, source_bundle_sha256,
+                        destination_fingerprint_version, migration_id, destination_storage_id
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 [room_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .expect("atomic import receipt must be durable");
         assert_eq!(durable_receipt.0, MIGRATION_RECEIPT_VERSION);
         assert_eq!(durable_receipt.1.len(), 64);
+        assert_eq!(durable_receipt.2, DESTINATION_FINGERPRINT_VERSION);
+        assert_eq!(durable_receipt.3, TEST_MIGRATION_ID);
+        assert_eq!(durable_receipt.4, TEST_DESTINATION_STORAGE_ID);
         assert_eq!(receipt.group_id, room_id);
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
@@ -1189,16 +1193,17 @@ mod tests {
         let restarted = migrate_legacy_group(&source, &destination, room_id)
             .expect("versioned destination fingerprint must survive SQLCipher reopen");
         assert_eq!(restarted, receipt);
-        let reopened_receipt: (i64, String) = destination
+        let reopened_receipt: (i64, String, i64, String, String) = destination
             .query_row(
-                "SELECT receipt_version, source_bundle_sha256
+                "SELECT receipt_version, source_bundle_sha256,
+                        destination_fingerprint_version, migration_id, destination_storage_id
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 [room_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .expect("receipt must remain readable after SQLCipher reopen");
         assert_eq!(reopened_receipt.0, durable_receipt.0);
-        assert_eq!(reopened_receipt.1, durable_receipt.1);
+        assert_eq!(reopened_receipt, durable_receipt);
 
         // Adversarially mutate provider-owned records while keeping GroupId,
         // epoch and membership intact. Every owned provider record must affect
@@ -1946,15 +1951,18 @@ mod tests {
             |row| row.get(0),
         ).expect("verify committed application room state");
         assert_eq!(committed_room_count, 1);
-        let durable_receipt: (i64, i64, String) = destination.query_row(
-            "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256
+        let durable_receipt: (i64, i64, String, String, String) = destination.query_row(
+            "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
+                    migration_id, destination_storage_id
              FROM inone_legacy_migration_receipts WHERE group_id = ?1",
             [room_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
         ).expect("verify durable fingerprint receipt");
-        assert_eq!(durable_receipt.0, 2);
+        assert_eq!(durable_receipt.0, MIGRATION_RECEIPT_VERSION);
         assert_eq!(durable_receipt.1, DESTINATION_FINGERPRINT_VERSION);
         assert_eq!(durable_receipt.2.len(), 64);
+        assert_eq!(durable_receipt.3, TEST_MIGRATION_ID);
+        assert_eq!(durable_receipt.4, TEST_DESTINATION_STORAGE_ID);
         assert_eq!(receipt.group_id, room_id);
 
         // Account-global identity and token state stays in its original
