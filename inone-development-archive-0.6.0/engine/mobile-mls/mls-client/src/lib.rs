@@ -2676,7 +2676,7 @@ fn count_invalid_source_key_manifests(
                  ORDER BY migration_id, destination_storage_id, group_id",
             )
             .map_err(|error| format!("prepare source key manifest integrity check: {error}"))?;
-        statement
+        let rows = statement
             .query_map([], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -2687,8 +2687,8 @@ fn count_invalid_source_key_manifests(
                     row.get::<_, i64>(5)?,
                 ))
             })
-            .map_err(|error| format!("query source key manifest integrity: {error}"))?
-            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("query source key manifest integrity: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("read source key manifest integrity: {error}"))?
     };
     Ok(manifests
@@ -2856,13 +2856,13 @@ fn record_legacy_source_key_ownership(
                      ORDER BY public_key",
                 )
                 .map_err(|error| format!("prepare existing source key ownership rows: {error}"))?;
-            statement
+            let rows = statement
                 .query_map(
                     rusqlite::params![migration_id, destination_storage_id, receipt.group_id],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
-                .map_err(|error| format!("query existing source key ownership rows: {error}"))?
-                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("query existing source key ownership rows: {error}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
                 .map_err(|error| format!("decode existing source key ownership rows: {error}"))?
         };
         if existing_keys != receipt.encryption_key_public_keys {
@@ -3028,7 +3028,7 @@ fn append_source_encryption_key_ownership_inventory(
                      WHERE owned.public_key = ?1",
                 )
                 .map_err(|error| format!("prepare source encryption-key owner lookup: {error}"))?;
-            owner_statement
+            let rows = owner_statement
                 .query_map([&public_key], |row| {
                     Ok((
                         row.get::<_, Vec<u8>>(0)?,
@@ -3037,8 +3037,8 @@ fn append_source_encryption_key_ownership_inventory(
                         row.get::<_, i64>(3)?,
                     ))
                 })
-                .map_err(|error| format!("query source encryption-key owner lookup: {error}"))?
-                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("query source encryption-key owner lookup: {error}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
                 .map_err(|error| format!("read source encryption-key owner lookup: {error}"))?
         };
 
@@ -3346,10 +3346,10 @@ impl Client {
                 let mut statement = transaction
                     .prepare("SELECT room_id FROM client_rooms")
                     .map_err(|error| format!("prepare source room IDs for key purge: {error}"))?;
-                statement
+                let rows = statement
                     .query_map([], |row| row.get::<_, String>(0))
-                    .map_err(|error| format!("query source room IDs for key purge: {error}"))?
-                    .collect::<Result<HashSet<_>, _>>()
+                    .map_err(|error| format!("query source room IDs for key purge: {error}"))?;
+                rows.collect::<Result<HashSet<_>, _>>()
                     .map_err(|error| format!("read source room IDs for key purge: {error}"))?
             };
             let invalid_manifest_count =
@@ -10698,5 +10698,67 @@ mod migration_disk_full_tests {
         drop(personal);
         remove_artifacts(&personal_path);
         remove_artifacts(&organization_path);
+    }
+
+    #[test]
+    fn room_purge_preserves_device_global_signature_keys() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-migration-signature-retention-{}", std::process::id());
+        let device = "org-migration-signature-retention-device";
+        let database_path = std::env::temp_dir()
+            .join(format!("{}-personal.sqlcipher", identity))
+            .to_string_lossy()
+            .into_owned();
+        remove_artifacts(&database_path);
+
+        let mut client = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            device,
+            "initial-access",
+            "initial-refresh",
+            &database_path,
+            Arc::clone(&keys),
+        )
+        .expect("open source SQLCipher client");
+        let room_id = "!signature-retention:inone.test";
+        client
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 7)",
+                [room_id],
+            )
+            .expect("seed room-owned state");
+        let signature_public_key = [0x51, 0x52, 0x53, 0x54];
+        let signature_key_pair = [0x61, 0x62, 0x63, 0x64];
+        client
+            .meta
+            .execute(
+                "INSERT INTO openmls_signature_keys (provider_version, public_key, signature_key)
+                 VALUES (1, ?1, ?2)",
+                rusqlite::params![signature_public_key.as_slice(), signature_key_pair.as_slice()],
+            )
+            .expect("seed device-global signature key");
+
+        assert!(client.has_local_room_state(room_id).expect("inspect seeded room"));
+        let deleted_rows = client
+            .purge_room_state(room_id)
+            .expect("purge room-owned state without deleting device identity");
+        assert!(deleted_rows > 0);
+        assert!(!client.has_local_room_state(room_id).expect("verify room purge"));
+
+        let retained: (Vec<u8>, Vec<u8>) = client
+            .meta
+            .query_row(
+                "SELECT public_key, signature_key FROM openmls_signature_keys WHERE public_key = ?1",
+                [signature_public_key.as_slice()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("device-global signature key must survive full room purge");
+        assert_eq!(retained.0, signature_public_key);
+        assert_eq!(retained.1, signature_key_pair);
+
+        drop(client);
+        remove_artifacts(&database_path);
     }
 }
