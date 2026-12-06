@@ -26,8 +26,8 @@ const badWelcomeRooms = new Set();
 const failNextWelcomeAcks = new Set();
 let replayWelcomeId = 900000000;
 const originalMlsPendingWelcomes = store.mlsPendingWelcomes.bind(store);
-store.mlsPendingWelcomes = (userId, deviceId) => {
-  const pending = originalMlsPendingWelcomes(userId, deviceId);
+store.mlsPendingWelcomes = (userId, deviceId, scopeType, orgId = null) => {
+  const pending = originalMlsPendingWelcomes(userId, deviceId, scopeType, orgId);
   for (const welcome of pending) welcomeArchive.set(`${userId}|${deviceId}|${welcome.roomId}`, { ...structuredClone(welcome), welcome: Buffer.from(welcome.welcome) });
   const replayRoom = replayWelcomeByDevice.get(`${userId}|${deviceId}`);
   const archived = replayRoom ? welcomeArchive.get(`${userId}|${deviceId}|${replayRoom}`) : null;
@@ -125,12 +125,12 @@ rl.on('line', async (line) => {
     return;
   }
   if (parts[0] === 'WELCOME_ID') {
-    const row = originalMlsPendingWelcomes(parts[1], parts[2]).find((item) => item.roomId === parts[3]);
+    const row = originalMlsPendingWelcomes(parts[1], parts[2], 'personal').find((item) => item.roomId === parts[3]);
     console.log(row ? String(row.id) : 'NONE');
     return;
   }
   if (parts[0] === 'WELCOME_PENDING') {
-    console.log(String(originalMlsPendingWelcomes(parts[1], parts[2]).length));
+    console.log(String(originalMlsPendingWelcomes(parts[1], parts[2], 'personal').length));
     return;
   }
   if (parts[0] === 'BAD_WELCOME') {

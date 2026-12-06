@@ -1,5 +1,6 @@
 // Очередь без связи, повторы при сбоях сети и отправка с идентификатором клиента.
 // Прокси между клиентом и сервером можно выключить: тогда связи нет.
+use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -597,6 +598,17 @@ const CAROL: &str = "@carol:inone.test";
 
 struct FixedCrashKeyStore;
 
+impl FixedCrashKeyStore {
+    fn identity_path(identity: &str) -> std::path::PathBuf {
+        let digest = Sha256::digest(identity.as_bytes());
+        let suffix = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        std::env::temp_dir().join(format!("inone-test-device-identity-{suffix}.json"))
+    }
+}
+
 impl KeyStore for FixedCrashKeyStore {
     fn has_database_key(&self, _scope: &str) -> Result<bool, String> {
         Ok(true)
@@ -613,6 +625,31 @@ impl KeyStore for FixedCrashKeyStore {
     fn delete_database_key(&self, _scope: &str) -> Result<(), String> {
         // This test store models a stable platform key across child-process restarts.
         Ok(())
+    }
+
+    fn load_device_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        match std::fs::read(Self::identity_path(identity)) {
+            Ok(serialized) => Ok(Some(serialized)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("read test device identity: {error}")),
+        }
+    }
+
+    fn save_device_signing_identity(
+        &self,
+        identity: &str,
+        serialized: &[u8],
+    ) -> Result<(), String> {
+        let path = Self::identity_path(identity);
+        match std::fs::read(&path) {
+            Ok(existing) if existing == serialized => Ok(()),
+            Ok(_) => Err("test device identity cannot be replaced".to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::write(path, serialized)
+                    .map_err(|error| format!("persist test device identity: {error}"))
+            }
+            Err(error) => Err(format!("read test device identity before save: {error}")),
+        }
     }
 }
 

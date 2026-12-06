@@ -66,6 +66,24 @@ jobs:
           components: rustfmt
           targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android"
 
+      - name: Install pinned cargo-expand for Rust 1.94
+        run: |
+          cargo install --locked --version 1.0.127 cargo-expand
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install Node.js and canonical Engine B dependencies for real-server Rust tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Install canonical Engine B test dependencies
+        run: |
+          npm ci
+          npm ls qrcode
+          node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
+        working-directory: inone-development-archive-0.6.0/engine
+
       - name: Install Flutter Rust Bridge code generator
         run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
 
@@ -91,6 +109,15 @@ jobs:
           test -s "$wrapper" || { echo "::error::Generated Gradle wrapper properties are missing"; exit 1; }
           cp "$wrapper" "$RUNNER_TEMP/android-gradle-wrapper.properties"
           grep -E '^distributionUrl=' "$wrapper"
+      - name: Verify Kotlin Gradle BOM mirror availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          bom_url="https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.20/kotlin-gradle-plugins-bom-2.2.20.pom"
+          bom="$RUNNER_TEMP/kotlin-gradle-plugins-bom-2.2.20.pom"
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "$bom_url" --output "$bom"
+          grep -Fq '<artifactId>kotlin-gradle-plugins-bom</artifactId>' "$bom"
+          sha256sum "$bom"
       - name: Verify Gradle Kotlin DSL plugin marker availability
         shell: bash
         run: |
@@ -168,8 +195,42 @@ jobs:
         env:
           GRADLE_OPTS: "-Dorg.gradle.logging.level=info"
         run: |
-          set -o pipefail
-          flutter build apk --debug --split-per-abi --verbose 2>&1 | tee "$RUNNER_TEMP/flutter-android-build.log"
+          set -uo pipefail
+          log="$RUNNER_TEMP/flutter-android-build.log"
+          : > "$log"
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/flutter-android-build-attempt-$attempt.log"
+            echo "Android APK build attempt $attempt/3"
+            flutter build apk --debug --split-per-abi --verbose 2>&1 | tee "$attempt_log"
+            build_status=${PIPESTATUS[0]}
+            cat "$attempt_log" >> "$log"
+            if [[ "$build_status" -eq 0 ]]; then
+              exit 0
+            fi
+
+            if grep -Fq 'Error on ZipFile unknown archive' "$attempt_log"; then
+              ndk_version="$(sed -nE 's/.*NDK \(Side by side\) ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$attempt_log" | tail -n 1)"
+              if [[ -n "$ndk_version" ]]; then
+                sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+                echo "Detected truncated NDK $ndk_version archive; removing partial package before retry."
+                rm -rf "$sdk_root/ndk/$ndk_version"
+                if [[ "$attempt" -lt 3 ]]; then
+                  sleep "$((attempt * 10))"
+                  continue
+                fi
+              fi
+            elif grep -Eqi 'status code 429|HTTP 429|Too Many Requests|status code 5[0-9][0-9]|HTTP 5[0-9][0-9]|temporarily unavailable|Connection reset|Read timed out|Could not GET .*repo\.maven\.apache\.org' "$attempt_log"; then
+              if [[ "$attempt" -lt 3 ]]; then
+                delay="$((attempt * 20))"
+                echo "Detected transient Maven/Gradle repository failure; retrying Android build in ${delay}s."
+                sleep "$delay"
+                continue
+              fi
+              echo "::error::Android dependency repositories remained unavailable after three attempts."
+            fi
+            exit "$build_status"
+          done
+          exit 1
       - name: Verify native MLS bridge for every Android ABI
         working-directory: mobile
         shell: bash
@@ -193,6 +254,7 @@ jobs:
             }
             echo "Verified libinone_mls_frb.so and $dart_arch in $apk"
           done
+
 
       - name: Verify and grant access to KVM on the ephemeral runner
         working-directory: .

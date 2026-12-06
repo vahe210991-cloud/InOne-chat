@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
 import { storeForTest } from './helpers.js';
+import { createMemoryStore } from '../src/store-memory.js';
 
 const PEPPER = randomBytes(24).toString('hex');
 const ROOM = '!mls:inone.test';
@@ -17,10 +18,11 @@ const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 
 async function start() {
   const db = await storeForTest(PEPPER);
-  const srv = createServer({ defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store: db?.store });
+  const store = db?.store ?? createMemoryStore({ pinPepper: PEPPER });
+  const srv = createServer({ defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
-  return { srv, base, db, stop: async () => { await new Promise((r) => srv.server.close(r)); await db?.close(); } };
+  return { srv, base, db, store, stop: async () => { await new Promise((r) => srv.server.close(r)); await db?.close(); } };
 }
 
 async function group() {
@@ -84,14 +86,69 @@ test('Welcome доставляется устройству адресата, п
       commit: b64('COMMIT-1'),
       welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('WELCOME-BOB') }],
     });
-    const bobWelcomes = (await g.bob.raw('GET', '/mls/welcomes')).welcomes;
+    await assert.rejects(g.bob.raw('GET', '/mls/welcomes'), (e) => e.status === 400, 'scope обязателен');
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=organization&orgId=org-not-this-room')).welcomes.length, 0, 'чужое хранилище не получает Welcome');
+    const bobWelcomes = (await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes;
     assert.equal(bobWelcomes.length, 1);
     assert.equal(Buffer.from(bobWelcomes[0].welcome, 'base64').toString('utf8'), 'WELCOME-BOB');
     assert.equal(bobWelcomes[0].roomId, ROOM);
-    assert.equal((await g.carol.raw('GET', '/mls/welcomes')).welcomes.length, 0, 'чужое приветствие не видно');
-    await g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, {});
-    assert.equal((await g.bob.raw('GET', '/mls/welcomes')).welcomes.length, 0, 'после подтверждения очередь пуста');
-    await assert.rejects(g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, {}), (e) => e.status === 404);
+    assert.equal((await g.carol.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 0, 'чужое приветствие не видно');
+    await assert.rejects(
+      g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, { scope: { type: 'organization', orgId: 'org-not-this-room' } }),
+      (e) => e.status === 404,
+      'другой storage scope не может подтвердить Welcome',
+    );
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 1, 'ошибочный ACK не удалил Welcome из очереди');
+    await g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, { scope: { type: 'personal' } });
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 0, 'после подтверждения очередь пуста');
+    await assert.rejects(g.bob.raw('POST', `/mls/welcomes/${bobWelcomes[0].id}/ack`, { scope: { type: 'personal' } }), (e) => e.status === 404);
+  } finally {
+    await g.stop();
+  }
+});
+
+test('Welcome маршрутизируются строго между personal, organization A и organization B', async () => {
+  const g = await group();
+  try {
+    const orgA = 'org-welcome-a';
+    const orgB = 'org-welcome-b';
+    await g.store.createOrganization({ orgId: orgA, name: 'Welcome A', status: 'approved', createdBy: ALICE, createdAt: 1 });
+    await g.store.createOrganization({ orgId: orgB, name: 'Welcome B', status: 'approved', createdBy: ALICE, createdAt: 2 });
+    for (const orgId of [orgA, orgB]) {
+      await g.store.addOrgMember(orgId, ALICE, 'owner', 3);
+      await g.store.addOrgMember(orgId, BOB, 'member', 4);
+    }
+
+    const roomA = '!welcome-org-a:inone.test';
+    const roomB = '!welcome-org-b:inone.test';
+    assert.equal((await g.alice.raw('POST', '/rooms', { roomId: roomA, orgId: orgA, members: [BOB] })).roomId, roomA);
+    assert.equal((await g.alice.raw('POST', '/rooms', { roomId: roomB, orgId: orgB, members: [BOB] })).roomId, roomB);
+
+    await g.alice.raw('POST', `/mls/groups/${enc(roomA)}/commits`, {
+      epoch: 0, commit: b64('COMMIT-ORG-A'),
+      welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('WELCOME-ORG-A') }],
+    });
+    await g.alice.raw('POST', `/mls/groups/${enc(roomB)}/commits`, {
+      epoch: 0, commit: b64('COMMIT-ORG-B'),
+      welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: b64('WELCOME-ORG-B') }],
+    });
+
+    assert.equal((await g.bob.raw('GET', '/mls/welcomes?scope=personal')).welcomes.length, 0);
+    const a = (await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgA)}`)).welcomes;
+    const b = (await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgB)}`)).welcomes;
+    assert.deepEqual(a.map((item) => item.roomId), [roomA]);
+    assert.deepEqual(b.map((item) => item.roomId), [roomB]);
+
+    await assert.rejects(
+      g.bob.raw('POST', `/mls/welcomes/${a[0].id}/ack`, { scope: { type: 'organization', orgId: orgB } }),
+      (e) => e.status === 404,
+      'organization B cannot ACK organization A Welcome',
+    );
+    assert.equal((await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgA)}`)).welcomes.length, 1);
+    await g.bob.raw('POST', `/mls/welcomes/${a[0].id}/ack`, { scope: { type: 'organization', orgId: orgA } });
+    assert.equal((await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgA)}`)).welcomes.length, 0);
+    assert.equal((await g.bob.raw('GET', `/mls/welcomes?scope=organization&orgId=${enc(orgB)}`)).welcomes.length, 1);
+    await g.bob.raw('POST', `/mls/welcomes/${b[0].id}/ack`, { scope: { type: 'organization', orgId: orgB } });
   } finally {
     await g.stop();
   }
