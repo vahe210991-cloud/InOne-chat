@@ -2784,6 +2784,7 @@ fn append_source_encryption_key_ownership_inventory(
     if manifest_table_count == 1 {
         return Err("source encryption-key ownership manifest schema is incomplete".to_string());
     }
+    validate_source_encryption_key_schema(transaction)?;
     if manifest_table_count == 0 {
         let row_count: i64 = transaction
             .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
@@ -2801,7 +2802,6 @@ fn append_source_encryption_key_ownership_inventory(
     }
 
     validate_source_key_manifest_schema(transaction)?;
-    validate_source_encryption_key_schema(transaction)?;
     let invalid_manifest_count: i64 = transaction
         .query_row(
             "SELECT COUNT(*) FROM inone_legacy_source_key_manifests AS manifest
