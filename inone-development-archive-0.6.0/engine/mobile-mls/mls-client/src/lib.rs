@@ -9966,22 +9966,26 @@ mod source_key_ownership_tests {
     #[test]
     fn partial_source_key_manifest_schema_blocks_ownership_inventory() {
         let source = Connection::open_in_memory().expect("open partial manifest test database");
-        source.execute_batch(
-            "CREATE TABLE openmls_encryption_keys (
-                provider_version INTEGER NOT NULL,
-                public_key BLOB PRIMARY KEY NOT NULL,
-                key_pair BLOB NOT NULL
-             );
-             CREATE TABLE inone_legacy_source_key_manifests (
-                migration_id TEXT NOT NULL,
-                destination_storage_id TEXT NOT NULL,
-                group_id BLOB NOT NULL,
-                source_bundle_sha256 TEXT NOT NULL,
-                imported_key_count INTEGER NOT NULL,
-                PRIMARY KEY (migration_id, destination_storage_id, group_id)
-             );"
-        ).expect("create only one half of the source ownership schema");
-        let transaction = source.unchecked_transaction().expect("begin partial manifest inventory");
+        source
+            .execute_batch(
+                "CREATE TABLE openmls_encryption_keys (
+                    provider_version INTEGER NOT NULL,
+                    public_key BLOB PRIMARY KEY NOT NULL,
+                    key_pair BLOB NOT NULL
+                 );
+                 CREATE TABLE inone_legacy_source_key_manifests (
+                    migration_id TEXT NOT NULL,
+                    destination_storage_id TEXT NOT NULL,
+                    group_id BLOB NOT NULL,
+                    source_bundle_sha256 TEXT NOT NULL,
+                    imported_key_count INTEGER NOT NULL,
+                    PRIMARY KEY (migration_id, destination_storage_id, group_id)
+                 );",
+            )
+            .expect("create only one half of the source ownership schema");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin partial manifest inventory");
         let mut ownership = Vec::new();
         let error = append_source_encryption_key_ownership_inventory(
             &transaction,
@@ -9995,16 +9999,20 @@ mod source_key_ownership_tests {
     #[test]
     fn null_encryption_key_owner_is_rejected_under_openmls_schema() {
         let source = Connection::open_in_memory().expect("open NULL key ownership test database");
-        source.execute_batch(
-            "CREATE TABLE openmls_encryption_keys (
-                provider_version INTEGER NOT NULL,
-                public_key BLOB PRIMARY KEY,
-                key_pair BLOB NOT NULL
-             );
-             INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
-             VALUES (1, NULL, X'0102');"
-        ).expect("seed exact OpenMLS schema with malformed NULL key");
-        let transaction = source.unchecked_transaction().expect("begin NULL key inventory");
+        source
+            .execute_batch(
+                "CREATE TABLE openmls_encryption_keys (
+                    provider_version INTEGER NOT NULL,
+                    public_key BLOB PRIMARY KEY,
+                    key_pair BLOB NOT NULL
+                 );
+                 INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+                 VALUES (1, NULL, X'0102');",
+            )
+            .expect("seed exact OpenMLS schema with malformed NULL key");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin NULL key inventory");
         let error = validate_source_encryption_key_schema(&transaction)
             .expect_err("NULL provider key cannot establish ownership");
         assert!(error.contains("NULL ownership key"));
@@ -10014,22 +10022,27 @@ mod source_key_ownership_tests {
     #[test]
     fn source_key_manifest_proves_only_unique_imported_keys_and_blocks_unowned_rows() {
         let source = Connection::open_in_memory().expect("open source ownership test database");
-        source.execute_batch(
-            "CREATE TABLE openmls_encryption_keys (
-                provider_version INTEGER NOT NULL,
-                public_key BLOB PRIMARY KEY NOT NULL,
-                key_pair BLOB NOT NULL
-             );
-             CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);"
-        ).expect("create source provider and client tables");
+        source
+            .execute_batch(
+                "CREATE TABLE openmls_encryption_keys (
+                    provider_version INTEGER NOT NULL,
+                    public_key BLOB PRIMARY KEY NOT NULL,
+                    key_pair BLOB NOT NULL
+                 );
+                 CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);",
+            )
+            .expect("create source provider and client tables");
         let room_id = "!source-key-room:inone.test";
         let public_key = vec![0x11, 0x22, 0x33];
-        source.execute(
-            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
-             VALUES (1, ?1, X'010203')",
-            [&public_key],
-        ).expect("seed imported source encryption key");
-        source.execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
+        source
+            .execute(
+                "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+                 VALUES (1, ?1, X'010203')",
+                [&public_key],
+            )
+            .expect("seed imported source encryption key");
+        source
+            .execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
             .expect("seed known room");
 
         let receipt = legacy_migration::GroupMigrationReceipt {
