@@ -154,3 +154,28 @@ Implementation commit: `a89cfb1d`.
 Validation on the formatting-fix SHA and the new provider-key test SHA is running; no green exact-HEAD result is claimed yet. This test coverage exercises the real SQL preflight helper but does not resolve ownership of existing application-managed PSK/KeyPackage rows. Signature-key retention is confirmed by the current purge scope (the table has no room/group ownership columns and is excluded from room-scoped deletes), but a dedicated full purge integration test remains outstanding.
 
 PR #210 remains Draft and unmerged. No source purge or merge authorization is granted.
+
+### Purge integration coverage and exact-head CI repair (2026-12-06)
+
+The next implementation pass added direct coverage at the Client::purge_room_state boundary rather than testing only extracted preflight helpers:
+
+- A full room purge test seeds a device-global openmls_signature_keys record, runs the real room purge, verifies room-owned state is removed, and asserts both signature-key columns remain byte-for-byte unchanged.
+- A real purge-path regression test seeds populated openmls_psks and openmls_key_packages tables in separate SQLCipher clients. Each call to purge_room_state must fail closed, preserve the room, and retain the unassigned provider row.
+- The earlier preflight helper tests remain as focused unit coverage.
+
+The first exact-head CI inspection found two additional build gates:
+- Eight Rust borrow-checker errors caused by returning query_map(...).collect() as a block tail while the prepared statement was being dropped. The row iterators are now bound to local variables and collected before statement destruction.
+- Rustfmt differences in the migration journal process-kill tests, migration transaction tests, and source-key ownership tests. These have been corrected.
+
+Implementation commits:
+- d0243157 — fix migration query iterator lifetimes.
+- 88c7e944 — add signature-key retention integration test.
+- 4b3af05c — add real purge-path PSK/KeyPackage blocking tests.
+- 13c91072, b9d0de71, bf30589e — Rust formatting repairs.
+
+Validation boundary:
+- The previous exact-head CI at 4ffb04ab failed. The P0 Rust job exposed formatting differences; OpenMLS compatibility and FRB generation exposed the eight borrow-checker errors. Flutter/iOS jobs consequently failed downstream of Rust compilation.
+- CI runs for the repaired code and test commits were started, but the latest branch head at the time of this report update is bf30589ecd762a5274fd3e4a0ee029bc12fbb5bc; its P0 validation is pending. No successful exact-HEAD CI is claimed.
+- The real MlsSession process-kill/restart orchestration, route-authority assertions, and unresolved application-managed PSK/KeyPackage ownership are still open acceptance gates. The new tests prove safe refusal and signature-key retention, not ownership migration for existing global PSK/KeyPackage material.
+
+PR #210 remains Draft and unmerged. Source data remains protected; no purge or merge authorization is granted.
