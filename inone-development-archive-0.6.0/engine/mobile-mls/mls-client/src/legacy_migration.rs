@@ -1143,7 +1143,7 @@ mod tests {
             ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
         ];
         for (table, columns, order_by) in tables {
-            super::copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
+            super::super::copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
         }
 
         let processed_events = {
