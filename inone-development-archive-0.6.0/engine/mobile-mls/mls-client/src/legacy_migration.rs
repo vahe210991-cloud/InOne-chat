@@ -134,6 +134,35 @@ fn validate_table_schema(
     Ok(())
 }
 
+fn validate_primary_key(
+    connection: &Connection,
+    table: &str,
+    expected: &[&str],
+) -> Result<(), String> {
+    let mut statement = connection
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|error| format!("inspect OpenMLS primary key for {table}: {error}"))?;
+    let mut actual = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(1)?, row.get::<_, i64>(5)?))
+        })
+        .map_err(|error| format!("read OpenMLS primary key for {table}: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("decode OpenMLS primary key for {table}: {error}"))?
+        .into_iter()
+        .filter(|(_, position)| *position > 0)
+        .collect::<Vec<_>>();
+    actual.sort_by_key(|(_, position)| *position);
+    let actual: Vec<String> = actual.into_iter().map(|(name, _)| name).collect();
+    let expected: Vec<String> = expected.iter().map(|name| (*name).to_string()).collect();
+    if actual != expected {
+        return Err(format!(
+            "unsupported OpenMLS primary-key ownership schema for {table}; expected {expected:?}, found {actual:?}"
+        ));
+    }
+    Ok(())
+}
+
 fn validate_provider_inventory(connection: &Connection) -> Result<(), String> {
     let allowed = [
         "openmls_encryption_keys",
@@ -232,6 +261,8 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
         "inone_legacy_migration_key_ownership",
         &[("group_id", "BLOB"), ("public_key", "BLOB")],
     )?;
+    validate_primary_key(connection, "inone_legacy_migration_receipts", &["group_id"])?;
+    validate_primary_key(connection, "inone_legacy_migration_key_ownership", &["group_id", "public_key"])?;
     Ok(())
 }
 
@@ -335,6 +366,11 @@ fn destination_state_fingerprint(
             ("key_pair", "BLOB"),
         ],
     )?;
+    validate_primary_key(connection, "openmls_group_data", &["group_id", "data_type"])?;
+    validate_primary_key(connection, "openmls_proposals", &["group_id", "proposal_ref"])?;
+    validate_primary_key(connection, "openmls_own_leaf_nodes", &["id"])?;
+    validate_primary_key(connection, "openmls_epoch_keys_pairs", &["group_id", "epoch_id", "leaf_index"])?;
+    validate_primary_key(connection, "openmls_encryption_keys", &["public_key"])?;
 
     let mut hasher = Sha256::new();
     hash_field(&mut hasher, 0x01, b"inone-openmls-destination-state");
