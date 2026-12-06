@@ -179,3 +179,27 @@ Validation boundary:
 - The real MlsSession process-kill/restart orchestration, route-authority assertions, and unresolved application-managed PSK/KeyPackage ownership are still open acceptance gates. The new tests prove safe refusal and signature-key retention, not ownership migration for existing global PSK/KeyPackage material.
 
 PR #210 remains Draft and unmerged. Source data remains protected; no purge or merge authorization is granted.
+
+
+### Exact-HEAD CI failure analysis (2026-12-07)
+
+The exact-head validation for `1d5d0ffe1a5af3e392b5be6f493ea639538f13b9` has now completed. The result is **not green**:
+
+- Organization P0 validation: failed.
+- OpenMLS legacy migration compatibility: failed.
+- Native MLS client validation: failed.
+- Exact-SHA acceptance gate: failed.
+- Recovered-source validation: failed.
+- Backend Docker Compose runtime, email/PostgreSQL validation, Dev Container Compose, Flutter mobile, Flutter iOS, and Flutter Rust Bridge generation: passed.
+
+The P0 backend organization/membership regressions and PostgreSQL purge regressions passed. The P0 Rust job stopped at `cargo fmt --check`, so its Rust tests were skipped. The format gate reports rustfmt 1.94 differences in `mls-client/src/legacy_migration.rs` and `mls-client/src/lib.rs`; the earlier formatting repair did not format the complete files with the exact CI toolchain.
+
+The recovered-source validation independently reached compilation and found test-module scope errors in the newly added ownership preflight tests in `lib.rs`: `Connection`, `ensure_no_unowned_virtual_client_state`, and `ensure_no_unassigned_openmls_key_material` are not in scope in `migration_ownership_schema_tests`. The OpenMLS client compile therefore failed before its regression tests could execute. This is a real code/test integration defect, not a transient runner failure.
+
+Required repair sequence:
+1. Move the virtual-client and PSK/KeyPackage tests into the module that owns the corresponding helpers, or import the helpers and connection type through their actual defining module with the narrowest visibility needed. Do not widen production visibility solely to satisfy tests.
+2. Run rustfmt 1.94 over the complete two affected Rust source files and commit the resulting formatting.
+3. Re-run the complete Rust formatting and compilation/test gates, then all required exact-SHA workflows on one final HEAD.
+4. Only after Rust tests execute, inspect their results for behavioral failures before resuming session-level crash/restart work.
+
+No P0 acceptance is granted. PR #210 remains Draft and unmerged. No source purge is authorized.
