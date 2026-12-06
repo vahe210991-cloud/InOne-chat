@@ -36,6 +36,58 @@ class InOneRepositories {
     return List<InOneOrganizationMember>.unmodifiable(raw.map((member) =>
         InOneOrganizationMember.fromJson(Map<String, dynamic>.from(member as Map))));
   }
+  /// Starts the durable voluntary-leave workflow. HTTP 202 means pending MLS work,
+  /// not completed membership removal or local data erasure.
+  Future<InOneOrganizationPurgeOperation> leaveOrganization(
+    String orgId, {
+    String? operationId,
+  }) async {
+    if (orgId.trim().isEmpty) throw ArgumentError.value(orgId, 'orgId');
+    if (operationId != null && !RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(operationId)) {
+      throw ArgumentError.value(operationId, 'operationId');
+    }
+    final response = await session.request(
+      'POST',
+      '/orgs/' + Uri.encodeComponent(orgId) + '/leave',
+      body: operationId == null ? null : {'operationId': operationId},
+    );
+    try {
+      return InOneOrganizationPurgeOperation.fromJson(response);
+    } on ApiException {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+  }
+
+  Future<List<InOneOrganizationPurgeOperation>> initiatedOrganizationPurges() async {
+    final response = await session.request('GET', '/org-purges/initiated');
+    final raw = response['operations'];
+    if (raw is! List || raw.any((entry) => entry is! Map)) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return List<InOneOrganizationPurgeOperation>.unmodifiable(raw.map((entry) =>
+        InOneOrganizationPurgeOperation.fromJson(Map<String, dynamic>.from(entry as Map))));
+  }
+
+  Future<List<InOneOrganizationPurgeOperation>> pendingOrganizationPurges() async {
+    final response = await session.request('GET', '/org-purges/pending');
+    final raw = response['operations'];
+    if (raw is! List || raw.any((entry) => entry is! Map)) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return List<InOneOrganizationPurgeOperation>.unmodifiable(raw.map((entry) =>
+        InOneOrganizationPurgeOperation.fromJson(Map<String, dynamic>.from(entry as Map))));
+  }
+
+  Future<Map<String, dynamic>> confirmOrganizationPurgeMls(String operationId) async {
+    if (operationId.trim().isEmpty) throw ArgumentError.value(operationId, 'operationId');
+    return session.request('POST', '/org-purges/' + Uri.encodeComponent(operationId) + '/mls-complete');
+  }
+
+  /// Call only after this device has completed its own scoped local purge.
+  Future<void> acknowledgeOrganizationPurge(String operationId) async {
+    if (operationId.trim().isEmpty) throw ArgumentError.value(operationId, 'operationId');
+    await session.request('POST', '/org-purges/' + Uri.encodeComponent(operationId) + '/ack');
+  }
   Future<InOneOrganizationSettings> organizationSettings(String orgId) async {
     final response = await session.request(
       'GET', '/orgs/${Uri.encodeComponent(orgId)}/settings',
@@ -172,16 +224,6 @@ class InOneRepositories {
       body: {'role': role},
     );
     if (response['userId'] != userId || response['role'] != role) {
-      throw const ApiException(code: 'invalid_response', statusCode: 200, retryable: false);
-    }
-  }
-
-  Future<void> removeOrganizationMember(String orgId, String userId) async {
-    final response = await session.request(
-      'DELETE',
-      '/orgs/${Uri.encodeComponent(orgId)}/members/${Uri.encodeComponent(userId)}',
-    );
-    if (response['removed'] != true) {
       throw const ApiException(code: 'invalid_response', statusCode: 200, retryable: false);
     }
   }

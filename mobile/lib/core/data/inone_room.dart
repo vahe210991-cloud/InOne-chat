@@ -7,12 +7,16 @@ class InOneRoom {
     required this.kind,
     required this.name,
     required this.role,
+    this.orgId,
   });
 
   final String roomId;
   final String kind;
   final String? name;
   final String role;
+  final String? orgId;
+  /// Organization that owns this room. Null is accepted only for legacy fixtures;
+  /// organization-removal flows must fail closed when the server omits it.
 
   String get displayName => name?.trim().isNotEmpty == true ? name!.trim() : roomId;
 
@@ -21,12 +25,14 @@ class InOneRoom {
     final kind = json['kind'];
     final name = json['name'];
     final role = json['role'];
+    final orgId = json['orgId'];
 
     if (roomId is! String ||
         roomId.trim().isEmpty ||
         kind is! String ||
         kind.trim().isEmpty ||
         (name != null && name is! String) ||
+        (orgId != null && (orgId is! String || orgId.trim().isEmpty)) ||
         role is! String ||
         !const {'owner', 'admin', 'member'}.contains(role)) {
       throw const ApiException(
@@ -41,6 +47,7 @@ class InOneRoom {
       kind: kind,
       name: name as String?,
       role: role,
+      orgId: orgId as String?,
     );
   }
 }

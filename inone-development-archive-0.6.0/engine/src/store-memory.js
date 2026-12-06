@@ -69,6 +69,7 @@ export function createMemoryStore({ pinPepper }) {
   const mlsPackageClaims = new Map();
   const mlsGroups = new Map();
   const mlsCommitOperations = new Map();
+  const orgPurgeOperations = new Map();
   const mlsCommits = [];
   const mlsWelcomes = [];
   const deviceRemovals = [];
@@ -174,6 +175,12 @@ export function createMemoryStore({ pinPepper }) {
         if (!room || !room.members.has(ownerId)) return false;
         const org = organizations.get(room.orgId);
         if (!org || org.status !== 'approved') return false;
+        if ([...orgPurgeOperations.values()].some((operation) =>
+          operation.orgId === room.orgId &&
+          operation.targetUserId === ownerId &&
+          ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) {
+          return false;
+        }
         let eligible = orgMembers.get(room.orgId)?.has(ownerId) ?? false;
         if (!eligible) {
           for (const [memberOrgId, members] of orgMembers) {
@@ -322,13 +329,27 @@ export function createMemoryStore({ pinPepper }) {
       return addOrgMembership(orgId, userId, role, joinedAt);
     },
     orgRoleOf(orgId, userId) {
-      return orgMembers.get(orgId)?.get(userId)?.role ?? null;
+      const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      return pending ? null : (orgMembers.get(orgId)?.get(userId)?.role ?? null);
+    },
+    orgPurgeForMember(orgId, userId) {
+      const operation = [...orgPurgeOperations.values()]
+        .filter((item) => item.orgId === orgId && item.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(item.state))
+        .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
+      return operation ? { operationId: operation.operationId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
+    },
+    orgPurgeForRoom(roomId, userId) {
+      const operation = [...orgPurgeOperations.values()]
+        .filter((item) => item.targetUserId === userId && item.roomIds.includes(roomId) && ['awaiting_mls', 'awaiting_device_purge'].includes(item.state))
+        .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
+      return operation ? { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
     },
     listUserOrgs(userId) {
       const out = [];
       for (const [orgId, members] of orgMembers) {
         const m = members.get(userId);
-        if (m) out.push({ orgId, name: organizations.get(orgId).name, status: organizations.get(orgId).status, role: m.role });
+        const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+        if (m && !pending) out.push({ orgId, name: organizations.get(orgId).name, status: organizations.get(orgId).status, role: m.role });
       }
       return out.sort((a, b) => a.orgId.localeCompare(b.orgId));
     },
@@ -407,6 +428,7 @@ export function createMemoryStore({ pinPepper }) {
       if (actorRole !== 'owner' && actorRole !== 'admin') return { ok: false, reason: 'forbidden' };
       if (actorRole === 'admin' && role !== 'member') return { ok: false, reason: 'forbidden' };
       if (!accounts.has(target)) return { ok: false, reason: 'unknown_user' };
+      if ([...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === target && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) return { ok: false, reason: 'purge_in_progress' };
       if (!addOrgMembership(orgId, target, role, at)) return { ok: false, reason: 'already_member' };
       adminActions.push({ orgId, actor, action: 'member_add', target, detail: role, at });
       return { ok: true };
@@ -418,6 +440,7 @@ export function createMemoryStore({ pinPepper }) {
       const current = members?.get(target)?.role;
       if (actorRole !== 'owner') return { ok: false, reason: 'forbidden' };
       if (!current) return { ok: false, reason: 'not_found' };
+      if ([...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === target && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) return { ok: false, reason: 'purge_in_progress' };
       if (current === 'owner' && role !== 'owner' && [...members.values()].filter((m) => m.role === 'owner').length <= 1) {
         return { ok: false, reason: 'last_owner' };
       }
@@ -446,6 +469,122 @@ export function createMemoryStore({ pinPepper }) {
       members.delete(target);
       adminActions.push({ orgId, actor, action, target, detail: targetRole, at });
       return { ok: true, role: targetRole };
+    },
+    createOrgPurgeOperation({ orgId, actor, target, action, operationId, at }) {
+      const members = orgMembers.get(orgId);
+      if (!organizations.has(orgId)) return { ok: false, reason: 'not_found' };
+      const actorRole = members?.get(actor)?.role;
+      const targetRole = members?.get(target)?.role;
+      if (!targetRole) return { ok: false, reason: 'not_found' };
+      if (action === 'member_leave') {
+        if (actor !== target || !actorRole) return { ok: false, reason: 'not_found' };
+      } else if (action !== 'member_remove' || (actorRole !== 'owner' && !(actorRole === 'admin' && targetRole === 'member'))) {
+        return { ok: false, reason: 'forbidden' };
+      }
+      if (targetRole === 'owner' && [...members.values()].filter((m) => m.role === 'owner').length <= 1) return { ok: false, reason: 'last_owner' };
+      if ([...rooms.values()].some((room) => room.orgId === orgId && room.owner === target)) return { ok: false, reason: 'owns_rooms' };
+      const existing = orgPurgeOperations.get(operationId);
+      if (existing) {
+        if (existing.orgId !== orgId || existing.targetUserId !== target || existing.actorUserId !== actor || existing.action !== action) return { ok: false, reason: 'operation_conflict' };
+        return { ok: true, duplicate: true, operationId, state: existing.state, roomIds: [...existing.roomIds] };
+      }
+      const active = [...orgPurgeOperations.values()].find((operation) => operation.orgId === orgId && operation.targetUserId === target && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (active) {
+        if (active.actorUserId !== actor || active.action !== action) return { ok: false, reason: 'operation_in_progress' };
+        return { ok: true, duplicate: true, operationId: active.operationId, state: active.state, roomIds: [...active.roomIds] };
+      }
+      const linkedOrgIds = new Set([...orgLinks.values()]
+        .filter((link) => link.status === 'active' && (link.orgA === orgId || link.orgB === orgId))
+        .map((link) => link.orgA === orgId ? link.orgB : link.orgA)
+        .filter((linkedOrgId) => organizations.get(linkedOrgId)?.status === 'approved'));
+      const roomIds = [...rooms.entries()].filter(([, room]) => {
+        if (!room.members.has(target)) return false;
+        if (room.orgId === orgId) return true;
+        if (!linkedOrgIds.has(room.orgId)) return false;
+        if (orgMembers.get(room.orgId)?.has(target)) return false;
+        const hasOtherGrant = [...orgMembers.entries()].some(([otherOrgId, members]) =>
+          otherOrgId !== orgId && members.has(target) && [...orgLinks.values()].some((link) =>
+            link.status === 'active' &&
+            ((link.orgA === otherOrgId && link.orgB === room.orgId) ||
+             (link.orgB === otherOrgId && link.orgA === room.orgId))));
+        return !hasOtherGrant;
+      }).map(([roomId]) => roomId).sort();
+      if (roomIds.some((roomId) => rooms.get(roomId)?.owner === target)) return { ok: false, reason: 'owns_rooms' };
+      const deviceAcks = new Map();
+      for (const [deviceKey, device] of devices) {
+        if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
+      }
+      orgPurgeOperations.set(operationId, { operationId, orgId, targetUserId: target, actorUserId: actor, action, state: 'awaiting_mls', roomIds, createdAt: at, updatedAt: at, completedAt: null, deviceAcks });
+      return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceAcks.size };
+    },
+    listInitiatedOrgPurges(actor) {
+      return [...orgPurgeOperations.values()]
+        .filter((operation) => operation.actorUserId === actor && operation.state === 'awaiting_mls')
+        .sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId))
+        .map((operation) => ({ operationId: operation.operationId, orgId: operation.orgId, targetUserId: operation.targetUserId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt }));
+    },
+    advanceOrgPurgeAfterMls({ operationId, actor, at }) {
+      const operation = orgPurgeOperations.get(operationId);
+      if (!operation) return { ok: false, reason: 'not_found' };
+      if (operation.actorUserId !== actor) return { ok: false, reason: 'forbidden' };
+      if (operation.state === 'awaiting_device_purge' || operation.state === 'completed') return { ok: true, duplicate: true, state: operation.state, targetUserId: operation.targetUserId, orgId: operation.orgId };
+      if (operation.state !== 'awaiting_mls') return { ok: false, reason: 'not_ready' };
+      for (const roomId of operation.roomIds) {
+        const commits = mlsCommits.filter((item) =>
+          item.roomId === roomId &&
+          ((item.changes?.adds ?? []).includes(operation.targetUserId) ||
+           (item.changes?.removes ?? []).includes(operation.targetUserId)));
+        const latestCommit = commits[commits.length - 1];
+        const room = rooms.get(roomId);
+        if (!latestCommit || !(latestCommit.changes?.removes ?? []).includes(operation.targetUserId) || room?.members.has(operation.targetUserId)) {
+          return { ok: false, reason: 'mls_commits_incomplete' };
+        }
+      }
+      for (const [roomId, room] of rooms) {
+        if ((room.orgId === operation.orgId || operation.roomIds.includes(roomId)) && room.members.has(operation.targetUserId)) {
+          return { ok: false, reason: 'mls_membership_still_present' };
+        }
+      }
+      for (const roomId of operation.roomIds) {
+        const room = rooms.get(roomId);
+        room?.members.delete(operation.targetUserId);
+        room?.admins.delete(operation.targetUserId);
+      }
+      orgMembers.get(operation.orgId)?.delete(operation.targetUserId);
+      adminActions.push({ orgId: operation.orgId, actor, action: operation.action, target: operation.targetUserId, detail: 'MLS commits verified; device purge started', at });
+      const pendingDevices = [...operation.deviceAcks.values()].filter((item) => item.state === 'pending').length;
+      operation.state = pendingDevices === 0 ? 'completed' : 'awaiting_device_purge';
+      operation.completedAt = pendingDevices === 0 ? at : null;
+      operation.updatedAt = at;
+      return { ok: true, duplicate: false, state: operation.state, pendingDevices, roomIds: [...operation.roomIds], targetUserId: operation.targetUserId, orgId: operation.orgId };
+    },
+    listPendingOrgPurgesForDevice(deviceKey, at) {
+      const result = [];
+      for (const operation of orgPurgeOperations.values()) {
+        const ack = operation.deviceAcks.get(deviceKey);
+        if (operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') continue;
+        ack.attempts += 1;
+        ack.lastDeliveredAt = at;
+        result.push({ operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt });
+      }
+      return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
+    },
+    acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      const operation = orgPurgeOperations.get(operationId);
+      const ack = operation?.deviceAcks.get(deviceKey);
+      if (!operation || !ack) return { ok: false, reason: 'not_found' };
+      if (ack.state === 'completed') return { ok: true, duplicate: true };
+      if (operation.state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
+      ack.state = 'completed';
+      ack.completedAt = at;
+      const pending = [...operation.deviceAcks.values()].filter((item) => item.state === 'pending').length;
+      if (pending === 0) {
+        operation.state = 'completed';
+        operation.completedAt = at;
+        operation.updatedAt = at;
+        return { ok: true, duplicate: false, completed: true };
+      }
+      return { ok: true, duplicate: false, completed: false };
     },
     countOrgOwners(orgId) {
       let n = 0;
@@ -930,6 +1069,13 @@ export function createMemoryStore({ pinPepper }) {
       const org = organizations.get(orgId);
       if (!org || org.status !== 'approved') return { status: 'org_not_approved' };
       const members = [...new Set(memberIds)];
+      for (const userId of [...new Set([owner, ...members])].sort()) {
+        const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+          operation.orgId === orgId &&
+          operation.targetUserId === userId &&
+          ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+        if (pendingPurge) return { status: 'org_purge_pending', userId };
+      }
       for (const userId of [...members].sort()) {
         const direct = orgMembers.get(orgId)?.has(userId) ?? false;
         const linked = !direct && [...orgLinks.values()].some((link) => {
@@ -959,12 +1105,17 @@ export function createMemoryStore({ pinPepper }) {
     },
     transferRoomOwner(roomId, newOwner) {
       const r = rooms.get(roomId);
-      if (!r || !r.members.has(newOwner)) return false;
+      if (!r || !r.members.has(newOwner)) return { ok: false, reason: 'not_member' };
+      const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === newOwner &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (pendingPurge) return { ok: false, reason: 'purge_in_progress' };
       const previous = r.owner;
       r.owner = newOwner;
       r.admins.delete(newOwner);
       r.admins.delete(previous);
-      return true;
+      return { ok: true };
     },
     channelNameTaken(name, exceptRoomId) {
       const key = channelNameKey(name);
@@ -978,7 +1129,7 @@ export function createMemoryStore({ pinPepper }) {
       const out = [];
       for (const [roomId, r] of rooms.entries()) {
         if (![...r.members].includes(userId)) continue;
-        out.push({ roomId, kind: r.kind, name: r.name ?? null, owner: r.owner, isAdmin: [...r.admins].includes(userId) });
+        out.push({ roomId, orgId: r.orgId ?? 'org-default', kind: r.kind, name: r.name ?? null, owner: r.owner, isAdmin: [...r.admins].includes(userId) });
       }
       return out.sort((a, b) => (a.roomId < b.roomId ? -1 : a.roomId > b.roomId ? 1 : 0));
     },
@@ -1000,6 +1151,11 @@ export function createMemoryStore({ pinPepper }) {
       if (r.members.has(userId)) return { status: 'already_member' };
       const roomOrg = organizations.get(r.orgId);
       if (!roomOrg || roomOrg.status !== 'approved') return { status: 'org_not_approved' };
+      const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === userId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (pendingPurge) return { status: 'org_purge_pending' };
 
       let allowed = orgMembers.get(r.orgId)?.has(userId) ?? false;
       if (!allowed) {
@@ -1031,6 +1187,11 @@ export function createMemoryStore({ pinPepper }) {
       if (!r || r.members.has(userId)) return false;
       const org = organizations.get(r.orgId);
       if (!org || org.status !== 'approved') return { status: 'org_not_approved' };
+      const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === userId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (pendingPurge) return { status: 'org_purge_pending' };
       const direct = orgMembers.get(r.orgId)?.has(userId) ?? false;
       const linked = !direct && [...orgLinks.values()].some((link) => {
         if (link.status !== 'active') return false;
@@ -1277,7 +1438,7 @@ export function createMemoryStore({ pinPepper }) {
       const found = [];
       for (const [roomId, r] of rooms) {
         if (r.visibility !== 'public' || !r.name || !r.name.toLowerCase().includes(needle)) continue;
-        found.push({ roomId, name: r.name, join_policy: r.joinPolicy, members: r.members.size });
+        found.push({ roomId, orgId: r.orgId ?? null, name: r.name, join_policy: r.joinPolicy, members: r.members.size });
       }
       return found.sort((a, b) => a.name.localeCompare(b.name)).slice(0, limit);
     },
@@ -1321,6 +1482,12 @@ export function createMemoryStore({ pinPepper }) {
       if (!r) return { state: 'room_not_found' };
       const roomOrg = organizations.get(r.orgId);
       if (!roomOrg || roomOrg.status !== 'approved') return { state: 'org_not_approved' };
+      if ([...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === r.orgId &&
+        operation.targetUserId === sender &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) {
+        return { state: 'org_purge_pending' };
+      }
       const direct = orgMembers.get(r.orgId)?.has(sender) ?? false;
       const linked = !direct && [...orgLinks.values()].some((link) => {
         if (link.status !== 'active') return false;
@@ -1373,6 +1540,9 @@ export function createMemoryStore({ pinPepper }) {
       return { ok: true, epoch: previous.epoch, replayed: true };
     },
     /** Применяет коммит и idempotency receipt одним синхронным шагом. */
+    mlsGroupEpoch(roomId) {
+      return mlsGroups.get(roomId) ?? 0;
+    },
     mlsApplyCommit(roomId, baseEpoch, { senderId, deviceId, clientOperationId, requestFingerprint, keyPackageClaimId, joinRequestUserId, commit, welcomes, changes = { adds: [], removes: [] } }, nowMs) {
       const operationKey = clientOperationId ? JSON.stringify([roomId, senderId, deviceId, clientOperationId]) : null;
       if (operationKey) {
@@ -1398,6 +1568,11 @@ export function createMemoryStore({ pinPepper }) {
         const roomOrg = organizations.get(room.orgId);
         if (!roomOrg || roomOrg.status !== 'approved') return { ok: false, reason: 'org_not_approved', epoch: current };
         for (const targetUserId of [...changes.adds].sort()) {
+          const pendingPurge = [...orgPurgeOperations.values()].some((operation) =>
+            operation.orgId === room.orgId &&
+            operation.targetUserId === targetUserId &&
+            ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+          if (pendingPurge) return { ok: false, reason: 'org_purge_pending', epoch: current };
           const direct = orgMembers.get(room.orgId)?.has(targetUserId) ?? false;
           const linked = !direct && [...orgLinks.values()].some((link) => {
             if (link.status !== 'active') return false;

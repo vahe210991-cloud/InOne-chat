@@ -138,17 +138,69 @@ test('ошибка записи admin audit откатывает изменен�
   }
 });
 
-test('выход из организации снимает доступ к её комнатам; владелец с комнатами не выходит; администратор удаляет только обычных', async () => {
+test('выход и удаление участника создают purge operation и не сообщают об удалении до MLS Commit и device ACK', async () => {
   const s = await start();
   try {
     const room = '!mgmt-room:inone.test';
     const created = await call(s.base, 'POST', '/rooms', s.anna.token, { roomId: room, orgId: ORG, members: [CAROL] });
     assert.equal(created.status, 200, 'владелец создаёт комнату организации с участником');
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initializedMls = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('test-initial-commit'), welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, Date.now());
+    assert.equal(initializedMls.ok, true);
+    const rawAddition = await call(
+      s.base, 'POST', `/rooms/${enc(room)}/members`, s.anna.token, { userId: DAVE },
+    );
+    assert.equal(rawAddition.status, 409, 'raw server membership addition cannot bypass MLS');
+    assert.equal(rawAddition.json.code, 'mls_commit_required');
+    assert.equal((await s.store.getRoom(room)).members.includes(DAVE), false);
+    const rawRemoval = await call(
+      s.base, 'DELETE', `/rooms/${enc(room)}/members/${enc(CAROL)}`, s.anna.token,
+    );
+    assert.equal(rawRemoval.status, 409, 'raw server membership deletion cannot bypass MLS');
+    assert.equal(rawRemoval.json.code, 'mls_commit_required');
+    assert.equal((await s.store.getRoom(room)).members.includes(CAROL), true);
     const left = await call(s.base, 'POST', `/orgs/${ORG}/leave`, s.carol.token, {});
-    assert.equal(left.status, 200, 'участник выходит из организации');
-    const back = await call(s.base, 'POST', `/rooms/${enc(room)}/members`, s.anna.token, { userId: CAROL });
-    assert.equal(back.status, 403, 'после выхода в комнату организации не вернуть');
-    assert.equal(back.json.code, 'org_not_member');
+    assert.equal(left.status, 202, 'выход только ставит протокол очистки в ожидание MLS Commit');
+    assert.equal(left.json.state, 'awaiting_mls');
+    assert.equal(left.json.left, false, 'сервер не сообщает об успешном выходе до подтверждений');
+    const concurrentStoreWrite = await s.store.appendRoomEvent(
+      room, CAROL, 'm.room.message', { body: 'must not be persisted' }, Date.now(),
+    );
+    assert.deepEqual(
+      concurrentStoreWrite,
+      { state: 'org_purge_pending' },
+      'the storage transaction itself rejects writes after purge creation',
+    );
+    assert.equal(
+      (await s.store.roomEventRows(room, 0)).length,
+      0,
+      'a rejected write leaves no room event behind',
+    );
+    const blockedHistory = await call(s.base, 'GET', `/rooms/${enc(room)}/events`, s.carol.token);
+    assert.equal(blockedHistory.status, 403, 'purge immediately blocks room history');
+    assert.equal(blockedHistory.json.code, 'org_purge_pending');
+    const membershipEpoch = await call(s.base, 'GET', `/mls/groups/${enc(room)}/epoch`, s.carol.token);
+    assert.equal(membershipEpoch.status, 200, 'purge allows only the MLS epoch needed for membership reconciliation');
+    const membershipCommits = await call(s.base, 'GET', `/mls/groups/${enc(room)}/commits?since=0`, s.carol.token);
+    assert.equal(membershipCommits.status, 200, 'purge allows membership Commit history without room events');
+    assert.ok(Array.isArray(membershipCommits.json.commits));
+    const blockedMlsMessage = await call(s.base, 'POST', `/mls/groups/${enc(room)}/messages`, s.carol.token, { message: 'not allowed' });
+    assert.equal(blockedMlsMessage.status, 403, 'purge continues to block MLS application messages');
+    assert.equal(blockedMlsMessage.json.code, 'org_purge_pending');
+    const blockedUpload = await call(s.base, 'POST', '/files', s.carol.token, { roomId: room });
+    assert.equal(blockedUpload.status, 403, 'purge blocks new organization-room file uploads');
+    assert.equal(blockedUpload.json.code, 'org_purge_pending');
+    const myRooms = await call(s.base, 'GET', '/rooms/mine', s.carol.token);
+    assert.equal(myRooms.status, 200);
+    assert.equal(myRooms.json.rooms.some((item) => item.roomId === room), false, 'purging organization rooms disappear from the normal room list');
+    const selfRemovalAttempt = await call(s.base, 'POST', `/mls/groups/${enc(room)}/commits`, s.carol.token, { changes: { removes: [CAROL], adds: [] } });
+    assert.notEqual(selfRemovalAttempt.status, 403, 'the narrow MLS self-removal path remains reachable');
     assert.equal((await call(s.base, 'POST', `/orgs/${ORG}/members`, s.anna.token, { userId: EVE, role: 'owner' })).status, 200, 'владелец назначает второго владельца');
     const ownerLeaves = await call(s.base, 'POST', `/orgs/${ORG}/leave`, s.anna.token, {});
     assert.equal(ownerLeaves.status, 409, 'владелец с комнатами не выходит');
@@ -157,7 +209,263 @@ test('выход из организации снимает доступ к её
     const adminRemovesOwner = await call(s.base, 'DELETE', `/orgs/${ORG}/members/${enc(ANNA)}`, s.boris.token);
     assert.equal(adminRemovesOwner.status, 403, 'администратор не удаляет владельца');
     const adminRemovesMember = await call(s.base, 'DELETE', `/orgs/${ORG}/members/${enc(DAVE)}`, s.boris.token);
-    assert.equal(adminRemovesMember.status, 200, 'администратор удаляет обычного участника');
+    assert.equal(adminRemovesMember.status, 202, 'администратор запускает тот же протокол очистки');
+    assert.equal(adminRemovesMember.json.state, 'awaiting_mls');
+    assert.equal(adminRemovesMember.json.removed, false, 'удаление не объявляется завершённым преждевременно');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('room creation and public open-join cannot add a member after organization purge starts', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-open-join:inone.test';
+    const created = await s.store.createRoom(room, ANNA, [ANNA], { orgId: ORG });
+    assert.equal(created, true);
+    await s.store.setRoomSettings(room, { visibility: 'public', joinPolicy: 'open' });
+
+    const operationId = randomBytes(18).toString('base64url');
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 10,
+    });
+    assert.equal(operation.ok, true);
+
+    const createdWithPurgingMember = await s.store.createRoom(
+      '!purge-new-room:inone.test', ANNA, [ANNA, CAROL], { orgId: ORG },
+    );
+    assert.deepEqual(
+      createdWithPurgingMember,
+      { status: 'org_purge_pending', userId: CAROL },
+      'new room creation rejects every purging initial member inside the storage transaction',
+    );
+
+    const joined = await s.store.joinPublicRoomOpen({
+      roomId: room, userId: CAROL, maxMembers: 20,
+    });
+    assert.deepEqual(
+      joined,
+      { status: 'org_purge_pending' },
+      'public open-join rejects a purging member inside the storage transaction',
+    );
+    assert.equal((await s.store.getRoom(room)).members.includes(CAROL), false);
+
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const mlsAdd = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA,
+      deviceId: ownerDevice.deviceId,
+      clientOperationId: null,
+      requestFingerprint: null,
+      keyPackageClaimId: null,
+      joinRequestUserId: null,
+      commit: Buffer.from('test-commit-payload'),
+      welcomes: [],
+      changes: { adds: [CAROL], removes: [], removeDevices: [] },
+    }, 11);
+    assert.deepEqual(
+      mlsAdd,
+      { ok: false, reason: 'org_purge_pending', epoch: 0 },
+      'the canonical MLS Add Commit transaction also rejects a purging target',
+    );
+    assert.equal((await s.store.getRoom(room)).members.includes(CAROL), false);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('organization purge revokes stale room access inherited through an organization link', async () => {
+  const s = await start();
+  try {
+    const linkedOrg = 'org-linked-purge-test';
+    await s.store.createOrganization({
+      orgId: linkedOrg, name: 'Linked organization', status: 'approved',
+      createdBy: EVE, createdAt: 5,
+    });
+    await s.store.addOrgMember(linkedOrg, EVE, 'owner', 6);
+
+    const proposed = await call(
+      s.base, 'POST', `/orgs/${ORG}/links`, s.anna.token, { targetOrgId: linkedOrg },
+    );
+    assert.equal(proposed.status, 200);
+    const accepted = await call(
+      s.base, 'POST', `/orgs/${linkedOrg}/links/${proposed.json.linkId}/accept`, s.eve.token,
+    );
+    assert.equal(accepted.status, 200);
+
+    const room = '!linked-purge-room:inone.test';
+    const created = await call(
+      s.base, 'POST', '/rooms', s.eve.token,
+      { roomId: room, orgId: linkedOrg, members: [CAROL] },
+    );
+    assert.equal(created.status, 200);
+    const before = await call(s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token);
+    assert.equal(before.status, 200, 'active organization link grants room access');
+
+    const operation = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove',
+      operationId: randomBytes(18).toString('base64url'), at: 10,
+    });
+    assert.equal(operation.ok, true);
+    const initiated = await s.store.listInitiatedOrgPurges(ANNA);
+    assert.ok(initiated[0].roomIds.includes(room), 'purge snapshot includes rooms accessible only through the revoked organization link');
+
+    const epoch = await call(s.base, 'GET', `/mls/groups/${enc(room)}/epoch`, s.carol.token);
+    assert.equal(epoch.status, 200, 'target device may read the MLS epoch needed for its own removal Commit');
+    const selfRemoval = await call(
+      s.base, 'POST', `/mls/groups/${enc(room)}/commits`, s.carol.token,
+      {
+        epoch: epoch.json.epoch,
+        clientOperationId: randomBytes(18).toString('base64url'),
+        commit: Buffer.from('linked-room-self-removal').toString('base64'),
+        changes: { adds: [], removes: [CAROL] },
+      },
+    );
+    assert.equal(selfRemoval.status, 200, 'target device can submit its own MLS Remove Commit for a linked room');
+    const advanced = await s.store.advanceOrgPurgeAfterMls({
+      operationId: operation.operationId, actor: ANNA, at: 11,
+    });
+    assert.equal(advanced.ok, true);
+    assert.equal(advanced.state, 'awaiting_device_purge');
+
+    const after = await call(s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token);
+    assert.equal(after.status, 403, 'the linked room remains blocked while its MLS removal is pending');
+    assert.equal(after.json.code, 'org_purge_pending');
+    const myRooms = await call(s.base, 'GET', '/rooms/mine', s.carol.token);
+    assert.equal(myRooms.json.rooms.some((item) => item.roomId === room), false);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('purge ledger retains a revoked device tombstone instead of silently excluding its local data', async () => {
+  const s = await start();
+  try {
+    const [device] = await s.store.devicesOfUser(CAROL);
+    assert.ok(device);
+    const deviceKey = `${CAROL}|${device.deviceId}`;
+    await s.store.revokeDevice(deviceKey);
+
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 20,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.deviceCount, 1, 'revoked devices remain in the immutable purge snapshot');
+
+    const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 21 });
+    assert.equal(advanced.state, 'awaiting_device_purge', 'an unreachable revoked device must not be counted as erased');
+    const pending = await s.store.listPendingOrgPurgesForDevice(deviceKey, 22);
+    assert.equal(pending.length, 1, 'the durable tombstone remains assigned to the revoked device');
+    assert.equal(pending[0].operationId, operationId);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('durable purge ledger waits for MLS gate, delivers only to assigned device, and completes on device ACK', async () => {
+  const s = await start();
+  try {
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 10,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.state, 'awaiting_mls');
+    assert.equal(await s.store.orgRoleOf(ORG, CAROL), null, 'organization-level authorization is hidden while removal is pending');
+    const blockedReadd = await s.store.addOrgMemberAtomic({ orgId: ORG, actor: ANNA, target: CAROL, role: 'member', at: 11 });
+    assert.deepEqual(blockedReadd, { ok: false, reason: 'purge_in_progress' });
+    const [device] = await s.store.devicesOfUser(CAROL);
+    assert.ok(device && !device.revoked);
+    const deviceKey = `${CAROL}|${device.deviceId}`;
+    assert.deepEqual(await s.store.listPendingOrgPurgesForDevice(deviceKey, 11), [], 'device purge is not released before MLS proof');
+    const prematureAck = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 12 });
+    assert.deepEqual(prematureAck, { ok: false, reason: 'not_ready' });
+    const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 13 });
+    assert.equal(advanced.ok, true, 'roomless organization has no MLS group requiring a Commit');
+    assert.equal(advanced.state, 'awaiting_device_purge');
+    const pending = await s.store.listPendingOrgPurgesForDevice(deviceKey, 14);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].operationId, operationId);
+    const otherDevice = (await s.store.devicesOfUser(DAVE))[0];
+    assert.deepEqual(
+      await s.store.listPendingOrgPurgesForDevice(`${DAVE}|${otherDevice.deviceId}`, 14),
+      [],
+      'another account device cannot receive this purge',
+    );
+    const acknowledged = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 15 });
+    assert.deepEqual(acknowledged, { ok: true, duplicate: false, completed: true });
+    const repeated = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 16 });
+    assert.deepEqual(repeated, { ok: true, duplicate: true });
+    assert.equal(await s.store.orgRoleOf(ORG, CAROL), null, 'membership is finalized only after MLS and device purge gates');
+  } finally {
+    await s.stop();
+  }
+});
+test('поиск публичных комнат не раскрывает комнаты организации во время purge участника', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-search-visibility:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+    await s.store.setRoomSettings(room, { name: 'Purge visibility room', visibility: 'public', joinPolicy: 'open' });
+
+    const before = await call(s.base, 'GET', '/rooms/search?q=Purge%20visibility', s.carol.token);
+    assert.ok(before.json.rooms.some((item) => item.roomId === room));
+
+    const removal = await call(s.base, 'DELETE', `/orgs/${ORG}/members/${enc(CAROL)}`, s.anna.token);
+    assert.equal(removal.status, 202);
+    const during = await call(s.base, 'GET', '/rooms/search?q=Purge%20visibility', s.carol.token);
+    assert.equal(during.status, 200);
+    assert.equal(during.json.rooms.some((item) => item.roomId === room), false);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('передача владения комнатой блокируется, если новый владелец уже проходит purge организации', async () => {
+  const s = await start();
+  try {
+    const room = '!purge-owner-transfer:inone.test';
+    const created = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: room,
+      orgId: ORG,
+      members: [CAROL],
+    });
+    assert.equal(created.status, 200);
+
+    const removal = await call(
+      s.base,
+      'DELETE',
+      `/orgs/${ORG}/members/${enc(CAROL)}`,
+      s.anna.token,
+    );
+    assert.equal(removal.status, 202);
+    assert.equal(removal.json.state, 'awaiting_mls');
+
+    const secondRoom = '!purge-add-member:inone.test';
+    const secondCreated = await call(s.base, 'POST', '/rooms', s.anna.token, {
+      roomId: secondRoom,
+      orgId: ORG,
+    });
+    assert.equal(secondCreated.status, 200);
+    const concurrentInvite = await s.store.addRoomMember(secondRoom, CAROL);
+    assert.equal(concurrentInvite?.status, 'org_purge_pending');
+
+    const transfer = await call(
+      s.base,
+      'POST',
+      `/rooms/${enc(room)}/owner`,
+      s.anna.token,
+      { userId: CAROL },
+    );
+    assert.equal(transfer.status, 409);
+    assert.equal(transfer.json.code, 'purge_in_progress');
+    const persisted = await s.store.getRoom(room);
+    assert.equal(persisted.owner, ANNA, 'purge target must not acquire room ownership');
   } finally {
     await s.stop();
   }

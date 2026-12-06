@@ -51,6 +51,106 @@ impl PlatformKeyStore {
             Err(error) => Err(format!("чтение ключа SQLCipher: {error}")),
         }
     }
+
+    fn control_storage_id_entry(identity: &str) -> Result<Entry, String> {
+        Entry::new("com.inone.control.storage-id.v1", identity)
+            .map_err(|error| format!("create control storage identity entry: {error}"))
+    }
+
+    fn control_database_key_entry(storage_id: &str) -> Result<Entry, String> {
+        Entry::new("com.inone.control.sqlcipher-key.v1", storage_id)
+            .map_err(|error| format!("create control database key entry: {error}"))
+    }
+
+    pub fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String> {
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("control key store lock: {error}"))?;
+        let entry = Self::control_storage_id_entry(identity)?;
+        match entry.get_secret() {
+            Ok(mut secret) => {
+                let decoded = std::str::from_utf8(&secret);
+                let value = decoded.ok().map(str::to_string);
+                secret.zeroize();
+                let value = value
+                    .ok_or_else(|| "control storage identity is not valid UTF-8".to_string())?;
+                if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err("control storage identity has an invalid format".to_string());
+                }
+                Ok(Some(value))
+            }
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(format!("read control storage identity: {error}")),
+        }
+    }
+
+    /// The mapping is persisted only after the encrypted database schema exists.
+    /// Existing mappings are immutable and cannot be silently replaced.
+    pub fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String> {
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid opaque control storage identity".to_string());
+        }
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("control key store lock: {error}"))?;
+        let entry = Self::control_storage_id_entry(identity)?;
+        match entry.get_secret() {
+            Ok(mut existing) => {
+                let matches = existing.as_slice() == storage_id.as_bytes();
+                existing.zeroize();
+                if matches {
+                    Ok(())
+                } else {
+                    Err(
+                        "control storage identity is already bound and cannot be replaced"
+                            .to_string(),
+                    )
+                }
+            }
+            Err(KeyringError::NoEntry) => entry
+                .set_secret(storage_id.as_bytes())
+                .map_err(|error| format!("persist control storage identity: {error}")),
+            Err(error) => Err(format!(
+                "read control storage identity before binding: {error}"
+            )),
+        }
+    }
+
+    pub fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String> {
+        if storage_id.len() != 64 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid opaque control storage identity".to_string());
+        }
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("control key store lock: {error}"))?;
+        let entry = Self::control_database_key_entry(storage_id)?;
+        match entry.get_secret() {
+            Ok(mut secret) => {
+                let key = secret
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| "control SQLCipher key has an invalid length".to_string());
+                secret.zeroize();
+                key
+            }
+            Err(KeyringError::NoEntry) if create => {
+                let mut key = [0u8; 32];
+                if let Err(error) = getrandom::fill(&mut key) {
+                    key.zeroize();
+                    return Err(format!("generate control SQLCipher key: {error}"));
+                }
+                if let Err(error) = entry.set_secret(&key) {
+                    key.zeroize();
+                    return Err(format!("persist control SQLCipher key: {error}"));
+                }
+                Ok(key)
+            }
+            Err(KeyringError::NoEntry) => {
+                Err("control SQLCipher key is missing; refusing to replace it".to_string())
+            }
+            Err(error) => Err(format!("read control SQLCipher key: {error}")),
+        }
+    }
 }
 
 impl KeyStore for PlatformKeyStore {

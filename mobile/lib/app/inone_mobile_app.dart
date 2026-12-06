@@ -23,6 +23,7 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import '../core/organization/inone_organization_purge_coordinator.dart';
 import '../core/session/inone_push_lifecycle.dart';
 import '../core/session/inone_push_receive_lifecycle.dart';
 import '../core/session/recovery_deep_link.dart';
@@ -46,9 +47,11 @@ class InOneMobileApp extends StatefulWidget {
 }
 
 class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObserver {
+  static const bool _organizationPurgeReady = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
   late final InOneRepositories _repositories;
+  late final InOneOrganizationPurgeCoordinator _organizationPurgeCoordinator;
   late final InOneEncryptedDocumentStore _documentStore;
   String? _documentOwnerId;
   bool _wasAuthenticated = false;
@@ -102,6 +105,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           : null,
     );
     _repositories = InOneRepositories(_session);
+    _organizationPurgeCoordinator = InOneOrganizationPurgeCoordinator(
+      repositories: _repositories,
+      session: _session,
+    );
     _documentStore = InOneEncryptedDocumentStore();
     _session.addListener(_handleSessionStateChanged);
     unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
@@ -154,12 +161,28 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
     }
     if (_session.hasNativeMlsSession) {
-      // Resume retries durable Engine B outbox work and refreshes the active
-      // room (or the room list) without creating a second logical send.
+      unawaited(_resumeNativeMlsAfterPurgeBarrier());
+    }
+  }
+
+  Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
+    final actorUserId = _session.userId;
+    if (!_session.isAuthenticated || actorUserId == null) return;
+    try {
+      await _organizationPurgeCoordinator.processInitiated(
+        actorUserId: actorUserId,
+      );
+      if (!mounted || !_session.hasNativeMlsSession) return;
+      // Resume retries durable Engine B outbox work only after initiated
+      // organization MLS purges have been advanced or safely failed closed.
       if (_activeMlsRoomId != null) {
-        unawaited(_refreshActiveMlsChat());
+        await _refreshActiveMlsChat();
       } else {
-        unawaited(_loadMlsRooms());
+        await _loadMlsRooms();
+      }
+    } catch (error) {
+      if (mounted) {
+        _notice('Не удалось завершить отзыв доступа к комнатам организации: ${_toFailure(error).message}');
       }
     }
   }
@@ -554,6 +577,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     setState(() => _screen = 'loading');
     try {
+      if (_session.hasNativeMlsSession) {
+        final actorUserId = _session.userId;
+        if (actorUserId == null) {
+          throw StateError('Authenticated native MLS session has no user identity');
+        }
+        // Resolve initiator-owned purge operations before organization data or
+        // room navigation is restored. Any failure keeps the app on loadError.
+        await _organizationPurgeCoordinator.processInitiated(
+          actorUserId: actorUserId,
+        );
+      }
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
@@ -1169,7 +1203,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _loadMlsRooms() async {
+  Future<void> _loadMlsRooms({bool synchronize = true}) async {
     if (mounted) {
       setState(() {
         _messagesLoading = true;
@@ -1177,44 +1211,35 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       });
     }
     try {
-      // The authenticated room directory is a backend read and remains
-      // available even while native MLS is opt-in/disabled. Only message
-      // content, sync and outbox operations require the native Engine B session.
+      // Authorization is refreshed before touching local history or outbox.
+      final rows = (await _repositories.myRooms()).rooms;
       if (_session.hasNativeMlsSession) {
-        try {
-          await _session.syncMlsMessages();
-        } catch (error) {
-          _notice('Серверная синхронизация недоступна; показываю локальную MLS-историю: $error');
-        }
-        try {
-          await _session.flushMlsOutbox();
-        } catch (error) {
-          _notice('Исходящие MLS-сообщения останутся в защищённой очереди: $error');
-        }
-      }
-
-      late final List<InOneRoom> rows;
-      try {
-        rows = (await _repositories.myRooms()).rooms;
-      } catch (error) {
-        // Local SQLCipher room recovery is permitted only when a native
-        // Engine B session is present, and only for transport outages.
-        if (!_session.hasNativeMlsSession ||
-            (error is ApiException &&
-                error.code != 'network_unavailable' &&
-                error.code != 'request_timeout')) {
-          rethrow;
-        }
+        final authorizedRoomIds = rows.map((room) => room.roomId).toSet();
         final localRoomIds = await _session.localMlsRoomIds();
-        rows = localRoomIds
-            .map((roomId) => InOneRoom(
-                  roomId: roomId,
-                  name: roomId,
-                  kind: 'group',
-                  role: 'member',
-                ))
+        final roomsAwaitingPurge = localRoomIds
+            .where((roomId) => !authorizedRoomIds.contains(roomId))
             .toList(growable: false);
-        _notice('Серверный список комнат недоступен; восстановлены локальные комнаты из SQLCipher: $error');
+        if (roomsAwaitingPurge.isNotEmpty) {
+          // Do not sync, flush or render stale organization data until the
+          // native scoped-purge operation has removed every unauthorized room.
+          throw const ApiException(
+            code: 'organization_purge_pending',
+            statusCode: 503,
+            retryable: false,
+          );
+        }
+        if (synchronize) {
+          try {
+            await _session.syncMlsMessages();
+          } catch (error) {
+            _notice('Серверная синхронизация недоступна: $error');
+          }
+          try {
+            await _session.flushMlsOutbox();
+          } catch (error) {
+            _notice('Исходящие MLS-сообщения останутся в защищённой очереди: $error');
+          }
+        }
       }
 
       final chats = <InOneChatPreview>[];
@@ -1253,7 +1278,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _messagesLoading = false;
-        _messagesError = 'Не удалось загрузить список комнат: $error';
+        _messagesError = error is ApiException &&
+                error.code == 'organization_purge_pending'
+            ? 'Доступ к локальным данным организации заблокирован до завершения безопасной очистки.'
+            : 'Не удалось загрузить список комнат: $error';
       });
     }
   }
@@ -2238,36 +2266,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _removeOrganizationMember(String userId) async {
-    final org = _selectedOrganization;
-    if (org == null || userId == _session.userId) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить участника?'),
-        content: Text('Удалить $userId из организации? Сервер проверит права, владение комнатами и наличие других владельцев.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await _repositories.removeOrganizationMember(org.orgId, userId);
-      await _refreshOrganizationMemberCount(org);
-      if (mounted) _notice('Участник удалён из организации.');
-    } catch (error) {
-      _notice('Не удалось удалить участника: ${_toFailure(error).message}');
-    }
-  }
-
   Future<void> _showOrganizationAdminLog() async {
     final org = _selectedOrganization;
     if (org == null || (org.role != 'owner' && org.role != 'admin')) return;
@@ -2677,6 +2675,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                       child: const Text('Журнал действий'),
                     ),
                   TextButton(
+                    onPressed: saving
+                        ? null
+                        : () {
+                            Navigator.of(dialogContext).pop();
+                            if (mounted) {
+                              setState(() => _screen = 'leaveOrganization');
+                            }
+                          },
+                    child: const Text('Выйти из организации'),
+                  ),
+                  TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
                     child: const Text('Закрыть'),
                   ),
@@ -2717,40 +2726,57 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<void> _chooseOrganization() async {
-    if (_organizations.isEmpty) {
-      _notice('Нет доступных организаций для переключения.');
+    if (!mounted) return;
+    setState(() => _screen = 'organizations');
+  }
+
+  void _selectOrganizationFromPicker(InOneOrganization organization) {
+    setState(() {
+      _selectedOrganization = organization;
+      _organizationMemberCount = null;
+      _organizationMembers = const [];
+      _screen = 'workspace';
+    });
+    unawaited(_refreshOrganizationMemberCount(organization));
+  }
+
+  Future<void> _leaveOrganization() async {
+    final organization = _selectedOrganization;
+    if (organization == null) return;
+    if (!_organizationPurgeReady) {
+      _notice('Выход временно недоступен до подключения полной очистки данных организации на всех устройствах.');
       return;
     }
-    if (_organizations.length == 1) {
-      _notice('Доступна одна организация. Переключение не требуется.');
-      return;
+    try {
+      await _repositories.leaveOrganization(organization.orgId);
+    } catch (error) {
+      if (error is ApiException && error.statusCode == 401) {
+        await _handleUnauthorizedSession(
+          _documentOwnerId ?? _session.userId ?? _profile?.userId,
+        );
+      }
+      rethrow;
     }
-    final selected = await showDialog<InOneOrganization>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Выберите организацию'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final org in _organizations)
-              ListTile(
-                title: Text(org.name),
-                subtitle: Text('${org.role} · ${org.status}'),
-                onTap: () => Navigator.of(dialogContext).pop(org),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (selected != null && mounted) {
-      setState(() {
-        _selectedOrganization = selected;
-        _organizationMemberCount = null;
-        _organizationMembers = const [];
-        _screen = 'workspace';
-      });
-      unawaited(_refreshOrganizationMemberCount(selected));
-    }
+    if (!mounted) return;
+    setState(() {
+      _organizations = List<InOneOrganization>.unmodifiable(
+        _organizations.where((item) => item.orgId != organization.orgId),
+      );
+      _selectedOrganization = null;
+      _organizationMemberCount = null;
+      _organizationMembers = const [];
+      _activeMlsRoomId = null;
+      _activeMlsRoomName = '';
+      _activeMlsThread = const [];
+      _mlsChats = const [];
+      _messagesLoading = false;
+      _messagesError = null;
+      _screen = 'organizations';
+    });
+    // Refresh only the server-authorized room directory. Do not sync or flush
+    // pending MLS messages after server-side organization access is removed.
+    await _loadMlsRooms(synchronize: false);
+    _notice('Вы вышли из организации. Серверный доступ к её комнатам отключён; локальная история не удалена.');
   }
 
   Future<void> _showDeviceManagement() async {
@@ -3042,6 +3068,30 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             unawaited(_openAdminRequests());
           },
         );
+      case 'organizations':
+        return InOneMyOrganizationsScreen(
+          organizations: _organizations,
+          selectedOrganizationId: _selectedOrganization?.orgId,
+          locale: _session.locale,
+          onSelect: _selectOrganizationFromPicker,
+          onBack: () => setState(() => _screen = 'workspace'),
+          onTab: _selectTab,
+        );
+      case 'leaveOrganization':
+        final organization = _selectedOrganization;
+        if (organization == null) {
+          return InOneLoadingErrorScreen(
+            onRetry: () => setState(() => _screen = 'organizations'),
+          );
+        }
+        return InOneLeaveOrganizationScreen(
+          organizationName: organization.name,
+          locale: _session.locale,
+          onBack: () => setState(() => _screen = 'organization'),
+          onTab: _selectTab,
+          onLeave: _leaveOrganization,
+          purgeReady: _organizationPurgeReady,
+        );
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
@@ -3078,9 +3128,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onChangeMemberRole: _organizationProfile.canChangeMemberRoles
               ? _changeOrganizationMemberRole
               : null,
-          onRemoveMember: _organizationProfile.removableMemberIds.isNotEmpty
-              ? _removeOrganizationMember
-              : null,
+          onRemoveMember: null,
         );
       case 'systemStatusLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
