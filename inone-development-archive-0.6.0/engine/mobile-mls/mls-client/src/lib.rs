@@ -2221,13 +2221,20 @@ fn copy_room_table(
 
 fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> bool {
     if table == "inone_legacy_migration_receipts" {
-        let legacy: HashSet<String> = [
-            "group_id", "receipt_version", "source_bundle_sha256",
-        ].into_iter().map(str::to_string).collect();
+        let legacy: HashSet<String> = ["group_id", "receipt_version", "source_bundle_sha256"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
         let versioned: HashSet<String> = [
-            "group_id", "receipt_version", "source_bundle_sha256",
-            "destination_fingerprint_version", "destination_state_sha256",
-        ].into_iter().map(str::to_string).collect();
+            "group_id",
+            "receipt_version",
+            "source_bundle_sha256",
+            "destination_fingerprint_version",
+            "destination_state_sha256",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
         return columns == &legacy || columns == &versioned;
     }
     let expected: &[&str] = match table {
