@@ -2392,7 +2392,7 @@ fn legacy_migration_schema_types_supported(table: &str, columns: &[(String, Stri
         "openmls_proposals" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("proposal_ref", "BLOB"), ("proposal", "BLOB")],
         "openmls_psks" => &[("provider_version", "INTEGER"), ("psk_id", "BLOB"), ("psk_bundle", "BLOB")],
         "openmls_signature_keys" => &[("provider_version", "INTEGER"), ("public_key", "BLOB"), ("signature_key", "BLOB")],
-        "openmls_sqlite_storage_migrations" => &[("version", "INTEGER"), ("name", "TEXT"), ("applied_on", "TEXT"), ("checksum", "TEXT")],
+        "openmls_sqlite_storage_migrations" => &[("version", "INT4"), ("name", "VARCHAR(255)"), ("applied_on", "VARCHAR(255)"), ("checksum", "VARCHAR(255)")],
         _ => return false,
     };
     columns.len() == expected.len()
