@@ -727,6 +727,19 @@ fn capture_imported_encryption_keys(connection: &Connection) -> Result<(), Strin
             "CREATE TEMP TABLE inone_migration_capture_keys (
             public_key BLOB PRIMARY KEY NOT NULL
         );
+        CREATE TEMP TRIGGER inone_reject_preexisting_imported_encryption_key
+        BEFORE INSERT ON main.openmls_encryption_keys
+        WHEN EXISTS(
+            SELECT 1 FROM main.openmls_encryption_keys WHERE public_key = NEW.public_key
+        )
+        BEGIN
+            SELECT RAISE(ABORT, 'pre-existing OpenMLS encryption key has unresolved ownership');
+        END;
+        CREATE TEMP TRIGGER inone_reject_imported_encryption_key_update
+        BEFORE UPDATE ON main.openmls_encryption_keys
+        BEGIN
+            SELECT RAISE(ABORT, 'OpenMLS encryption-key updates have unresolved ownership');
+        END;
         CREATE TEMP TRIGGER inone_capture_imported_encryption_keys
         AFTER INSERT ON main.openmls_encryption_keys
         BEGIN
@@ -744,7 +757,11 @@ fn finish_capture_imported_encryption_keys(
     connection: &Connection,
 ) -> Result<Vec<Vec<u8>>, String> {
     connection
-        .execute_batch("DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;")
+        .execute_batch(
+            "DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;
+             DROP TRIGGER IF EXISTS inone_reject_preexisting_imported_encryption_key;
+             DROP TRIGGER IF EXISTS inone_reject_imported_encryption_key_update;"
+        )
         .map_err(|error| {
             format!("remove transaction-local OpenMLS key capture trigger: {error}")
         })?;
@@ -909,6 +926,20 @@ pub(crate) fn migrate_legacy_group_in_transaction(
             epoch: actual_epoch,
             member_signature_keys: actual_members,
         });
+    }
+
+    let orphaned_ownership_rows: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE group_id = ?1",
+            rusqlite::params![room_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect orphaned destination key ownership: {error}"))?;
+    if orphaned_ownership_rows != 0 {
+        return Err(
+            "destination has encryption-key ownership rows without a matching group receipt; refusing import"
+                .to_string(),
+        );
     }
 
     capture_imported_encryption_keys(transaction)?;
