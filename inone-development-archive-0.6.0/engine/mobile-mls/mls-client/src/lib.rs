@@ -9791,6 +9791,108 @@ mod welcome_storage_scope_tests {
 }
 
 #[cfg(test)]
+mod source_key_ownership_tests {
+    use super::*;
+
+    #[test]
+    fn source_key_manifest_proves_only_unique_imported_keys_and_blocks_unowned_rows() {
+        let source = Connection::open_in_memory().expect("open source ownership test database");
+        source.execute_batch(
+            "CREATE TABLE openmls_encryption_keys (
+                provider_version INTEGER NOT NULL,
+                public_key BLOB PRIMARY KEY NOT NULL,
+                key_pair BLOB NOT NULL
+             );
+             CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);"
+        ).expect("create source provider and client tables");
+        let room_id = "!source-key-room:inone.test";
+        let public_key = vec![0x11, 0x22, 0x33];
+        source.execute(
+            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+             VALUES (1, ?1, X'010203')",
+            [&public_key],
+        ).expect("seed imported source encryption key");
+        source.execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
+            .expect("seed known room");
+
+        let receipt = legacy_migration::GroupMigrationReceipt {
+            group_id: room_id.as_bytes().to_vec(),
+            epoch: 4,
+            member_signature_keys: vec![vec![0x44]],
+            source_bundle_sha256: "a".repeat(64),
+            encryption_key_public_keys: vec![public_key.clone()],
+        };
+        let migration_id = "a".repeat(32);
+        let destination_storage_id = "b".repeat(64);
+        record_legacy_source_key_ownership(
+            &source,
+            &migration_id,
+            &destination_storage_id,
+            &receipt,
+        ).expect("persist source-side key ownership manifest");
+        record_legacy_source_key_ownership(
+            &source,
+            &migration_id,
+            &destination_storage_id,
+            &receipt,
+        ).expect("source key ownership manifest is idempotent");
+
+        let rooms = HashSet::from([room_id.to_string()]);
+        let transaction = source.unchecked_transaction().expect("begin ownership inventory");
+        let mut ownership = Vec::new();
+        append_source_encryption_key_ownership_inventory(
+            &transaction,
+            &rooms,
+            &mut ownership,
+        ).expect("inventory migration-bound source keys");
+        assert_eq!(ownership.len(), 1);
+        assert_eq!(ownership[0]["scope"], "room");
+        assert_eq!(ownership[0]["roomId"], room_id);
+        assert_eq!(ownership[0]["ownershipProven"], true);
+        transaction.commit().expect("finish ownership inventory");
+
+        let unowned_key = vec![0x55, 0x66, 0x77];
+        source.execute(
+            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+             VALUES (1, ?1, X'040506')",
+            [&unowned_key],
+        ).expect("seed unowned source encryption key");
+        let transaction = source.unchecked_transaction().expect("begin unowned key inventory");
+        let mut ownership = Vec::new();
+        append_source_encryption_key_ownership_inventory(
+            &transaction,
+            &rooms,
+            &mut ownership,
+        ).expect("inventory owned and unowned source keys");
+        assert!(ownership.iter().any(|entry| {
+            entry["table"] == "openmls_encryption_keys"
+                && entry["scope"] == "unassigned_key_material"
+                && entry["ownershipProven"] == false
+        }), "one unowned key must keep source partitioning blocked");
+        transaction.commit().expect("finish unowned key inventory");
+
+        source.execute(
+            "UPDATE inone_legacy_source_key_manifests
+             SET imported_key_count = 2
+             WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
+            rusqlite::params![migration_id, destination_storage_id, room_id.as_bytes()],
+        ).expect("corrupt source manifest count");
+        let transaction = source.unchecked_transaction().expect("begin corrupted manifest inventory");
+        let mut ownership = Vec::new();
+        append_source_encryption_key_ownership_inventory(
+            &transaction,
+            &rooms,
+            &mut ownership,
+        ).expect("inventory corrupted source manifest");
+        assert!(ownership.iter().any(|entry| {
+            entry["table"] == "inone_legacy_source_key_manifests"
+                && entry["ownershipProven"] == false
+        }), "corrupted key count must fail closed");
+        transaction.commit().expect("finish corrupted manifest inventory");
+    }
+}
+
+#[cfg(test)]
 mod migration_ownership_schema_tests {
     use super::{
         legacy_migration_account_global_table, legacy_migration_schema_supported,
