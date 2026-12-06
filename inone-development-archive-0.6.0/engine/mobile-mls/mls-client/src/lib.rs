@@ -10439,8 +10439,8 @@ mod migration_ownership_schema_tests {
             let source = Connection::open_in_memory()
                 .expect("open virtual-client ownership test database");
             source.execute_batch(&format!(
-                "CREATE TABLE \\"{table}\\" (payload BLOB NOT NULL);
-                 INSERT INTO \\"{table}\\" (payload) VALUES (X'01');"
+                "CREATE TABLE \"{table}\" (payload BLOB NOT NULL);
+                 INSERT INTO \"{table}\" (payload) VALUES (X'01');"
             )).expect("seed unresolved virtual-client provider state");
             let transaction = source.unchecked_transaction()
                 .expect("begin virtual-client ownership preflight");
