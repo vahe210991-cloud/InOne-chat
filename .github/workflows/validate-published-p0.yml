@@ -416,3 +416,110 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+
+
+  poc-security-concurrency:
+    name: POC PIN and recovery concurrency tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+        env:
+          POSTGRES_DB: inone_test
+          POSTGRES_USER: inone
+          POSTGRES_PASSWORD: inone
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U inone -d inone_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://inone:inone@localhost:5432/inone_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-engine-poc-0.6.0/package-lock.json
+      - name: Install POC engine dependencies
+        run: npm ci
+        working-directory: inone-engine-poc-0.6.0
+      - name: Record POC test toolchain
+        run: |
+          node --version | tee "$RUNNER_TEMP/poc-security-toolchain.txt"
+          npm --version | tee -a "$RUNNER_TEMP/poc-security-toolchain.txt"
+      - name: Run POC security and PostgreSQL regression tests
+        shell: bash
+        working-directory: inone-engine-poc-0.6.0
+        run: |
+          set -o pipefail
+          node --test test/security.test.js test/recovery.test.js test/db.test.js 2>&1 | tee "$RUNNER_TEMP/poc-security-tests.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: poc-security-concurrency-evidence
+          path: |
+            ${{ runner.temp }}/poc-security-tests.log
+            ${{ runner.temp }}/poc-security-toolchain.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+
+  dependency-remediation-lockfiles:
+    name: Generate patched dependency lockfiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Regenerate Node lockfile with patched websocket-driver
+        working-directory: inone-development-archive-0.6.0/engine
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify generated Node lockfile with clean install
+        working-directory: inone-development-archive-0.6.0/engine
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls websocket-driver websocket-extensions
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # pinned toolchain action
+        with:
+          toolchain: "1.94"
+      - name: Update all committed curve25519-dalek lockfiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo update --manifest-path mobile/rust/Cargo.toml -p curve25519-dalek --precise 5.1.0
+          cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -p curve25519-dalek --precise 5.1.0
+          cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.toml -p curve25519-dalek --precise 5.1.0
+          cargo update --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml -p curve25519-dalek --precise 5.1.0
+          cargo update --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.toml -p curve25519-dalek --precise 5.1.0
+      - name: Verify patched dependency versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "5.0.0"'
+          grep -A2 '"node_modules/websocket-driver"' inone-development-archive-0.6.0/engine/package-lock.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: patched-dependency-lockfiles
+          path: |
+            inone-development-archive-0.6.0/engine/package-lock.json
+            mobile/rust/Cargo.lock
+            inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
+            inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock
+            inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock
+            inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.lock
+          if-no-files-found: error
+          retention-days: 14
