@@ -318,7 +318,7 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
             .map_err(|error| format!("decode encryption-key ownership manifest schema: {error}"))?
     };
     if ownership_columns
-        == [
+        == vec![
             ("group_id".to_string(), "BLOB".to_string()),
             ("public_key".to_string(), "BLOB".to_string()),
         ]
@@ -346,7 +346,7 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
             )
             .map_err(|error| format!("upgrade empty encryption-key ownership manifest: {error}"))?;
     } else if ownership_columns
-        != [
+        != vec![
             ("migration_id".to_string(), "TEXT".to_string()),
             ("destination_storage_id".to_string(), "TEXT".to_string()),
             ("group_id".to_string(), "BLOB".to_string()),
