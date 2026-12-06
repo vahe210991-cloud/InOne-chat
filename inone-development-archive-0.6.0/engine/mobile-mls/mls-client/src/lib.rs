@@ -10113,12 +10113,31 @@ mod source_key_ownership_tests {
                 [room_id],
             )
             .expect("seed source room");
+        let public_key = vec![0x31, 0x32, 0x33];
+        client
+            .meta
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS openmls_encryption_keys (
+                    provider_version INTEGER NOT NULL,
+                    public_key BLOB PRIMARY KEY NOT NULL,
+                    key_pair BLOB NOT NULL
+                )",
+            )
+            .expect("create exact OpenMLS source key schema");
+        client
+            .meta
+            .execute(
+                "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+                 VALUES (1, ?1, X'010203')",
+                [&public_key],
+            )
+            .expect("seed source encryption key");
         let receipt = legacy_migration::GroupMigrationReceipt {
             group_id: room_id.as_bytes().to_vec(),
             epoch: 0,
             member_signature_keys: Vec::new(),
             source_bundle_sha256: "a".repeat(64),
-            encryption_key_public_keys: Vec::new(),
+            encryption_key_public_keys: vec![public_key],
         };
         record_legacy_source_key_ownership(
             &client.meta,
