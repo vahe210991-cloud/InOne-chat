@@ -86,3 +86,27 @@ The fingerprint is computed after `GroupMigrationBundle::store` and before recei
 - Keep `safeToPartition: false` for any inventory with unresolved rows or unassigned key material.
 - Do not purge source data, send purge ACK, or infer migration completion from green CI alone.
 - The exact-SHA CI suite on the audited head passed, but this does not close the missing full-state fingerprint, application-managed key-material, or process-kill acceptance gates.
+
+
+## Follow-up implementation review (2026-12-06)
+
+The branch has since added meaningful implementation and test coverage beyond the audited baseline above:
+
+1. `Client::migrate_legacy_room_to` now opens one destination SQLCipher transaction, calls `migrate_legacy_group_in_transaction`, copies the explicitly room-owned application tables through that same transaction, and commits only after both MLS and application data succeed. The destination OpenMLS provider, receipt, and application rows therefore share one transaction and one physical connection.
+2. The migration bridge writes a versioned destination provider-state fingerprint and source-bundle digest receipt in that transaction. It fingerprints group data, proposals, own leaf nodes, epoch key pairs, and exact encryption-key public-key references captured during import.
+3. The bridge now has subprocess-abort tests for termination after provider writes but before receipt, after receipt but before application copy, after application copy but before transaction commit, and after the combined transaction commit. The tests reopen SQLCipher and verify that the MLS group, receipt schema and application rows are all absent before commit and all present after commit; the legacy source group remains present.
+4. The control-store test suite now has a subprocess-abort recovery test at the durable journal checkpoints: planned, copying, verifying, cutover, source-purged-before-finalized, and finalized. It reopens the control store and source database after child-process termination, checks the durable journal/catalog state and source row count, and exercises forward recovery to finalization.
+
+These are real child-process terminations, not connection-close simulations. They materially close the previously identified import-transaction and control-journal crash-test gaps.
+
+### Remaining boundary
+
+The new process-kill tests exercise the OpenMLS+application SQLCipher transaction and the control-store journal state machine independently. They do **not yet** prove a single end-to-end `MlsSession` process-kill/restart scenario that invokes the actual server-authorized migration orchestrator, verifies destination routing remains disabled before durable cutover, and resumes source cleanup through the full session lifecycle. The control-store recovery test manually drives the journal transitions after reopening rather than invoking `MlsSession::migrate_legacy_organization_rooms` itself.
+
+The complete P0 acceptance therefore remains blocked by:
+- actual session-level crash/restart recovery and route-authority assertions across every journal checkpoint;
+- negative end-to-end cases for stale/revoked scope, missing destination key, destination conflicts, unresolved processed-event ownership, disk failures and key-store failures;
+- separate ownership-aware handling of application-managed signature keys, external PSKs, KeyPackages, virtual-client state and event-related global rows;
+- successful required CI on the final exact HEAD.
+
+The source ownership inventory remains fail-closed. No source purge or merge authorization is granted by these follow-up tests.
