@@ -8013,7 +8013,13 @@ mod organization_key_store_tests {
         use super::{open_organization_client, OrganizationStorageGrant};
         use std::sync::Arc;
 
-        let storage_id = "e".repeat(64);
+        let storage_id = format!(
+            "{:064x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos()
+        );
         let grant = OrganizationStorageGrant {
             org_id: "org-key-store-failure".to_string(),
         }
