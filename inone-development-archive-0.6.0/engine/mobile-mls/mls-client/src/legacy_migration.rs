@@ -461,6 +461,8 @@ fn hash_group_table(
 fn destination_state_fingerprint(
     connection: &Connection,
     group_id: &[u8],
+    migration_id: &str,
+    destination_storage_id: &str,
 ) -> Result<String, String> {
     validate_provider_inventory(connection)?;
     validate_table_schema(
@@ -542,6 +544,8 @@ fn destination_state_fingerprint(
         &DESTINATION_FINGERPRINT_VERSION.to_be_bytes(),
     );
     hash_field(&mut hasher, 0x03, group_id);
+    hash_field(&mut hasher, 0x04, migration_id.as_bytes());
+    hash_field(&mut hasher, 0x05, destination_storage_id.as_bytes());
 
     for (table, sql, expected_types) in [
         ("openmls_group_data", "SELECT provider_version, group_id, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY", &[1, 4, 3, 4][..]),
@@ -562,13 +566,14 @@ fn destination_state_fingerprint(
             "SELECT public_key, provider_version, key_pair
          FROM openmls_encryption_keys
          WHERE public_key IN (
-             SELECT public_key FROM inone_legacy_migration_key_ownership WHERE group_id = ?1
+             SELECT public_key FROM inone_legacy_migration_key_ownership
+             WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3
          )
          ORDER BY public_key",
         )
         .map_err(|error| format!("prepare owned OpenMLS encryption-key fingerprint: {error}"))?;
     let mut rows = statement
-        .query(rusqlite::params![group_id])
+        .query(rusqlite::params![migration_id, destination_storage_id, group_id])
         .map_err(|error| format!("query owned OpenMLS encryption keys: {error}"))?;
     let mut key_count = 0u64;
     while let Some(row) = rows
@@ -599,8 +604,9 @@ fn destination_state_fingerprint(
     }
     let expected_key_count: i64 = connection
         .query_row(
-            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE group_id = ?1",
-            rusqlite::params![group_id],
+            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership
+             WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
+            rusqlite::params![migration_id, destination_storage_id, group_id],
             |row| row.get(0),
         )
         .map_err(|error| format!("count group-owned encryption-key references: {error}"))?;
@@ -613,9 +619,14 @@ fn destination_state_fingerprint(
         .query_row(
             "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership AS owned
          JOIN inone_legacy_migration_key_ownership AS other
-           ON other.public_key = owned.public_key AND other.group_id != owned.group_id
-         WHERE owned.group_id = ?1",
-            rusqlite::params![group_id],
+           ON other.public_key = owned.public_key
+          AND (other.migration_id != owned.migration_id
+               OR other.destination_storage_id != owned.destination_storage_id
+               OR other.group_id != owned.group_id)
+         WHERE owned.migration_id = ?1
+           AND owned.destination_storage_id = ?2
+           AND owned.group_id = ?3",
+            rusqlite::params![migration_id, destination_storage_id, group_id],
             |row| row.get(0),
         )
         .map_err(|error| format!("check shared encryption-key ownership: {error}"))?;
