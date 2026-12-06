@@ -110,3 +110,18 @@ The complete P0 acceptance therefore remains blocked by:
 - successful required CI on the final exact HEAD.
 
 The source ownership inventory remains fail-closed. No source purge or merge authorization is granted by these follow-up tests.
+
+### Source key manifest integrity hardening (2026-12-06)
+
+The follow-up implementation now validates every source-side encryption-key manifest, including manifests that import zero encryption keys. Each manifest must have a canonical migration ID and destination storage ID, a non-empty UTF-8 GroupId mapped to a known source room, a 64-character hexadecimal source-bundle digest, a non-negative imported-key count, and an exact match between the declared and recorded ownership-row counts.
+
+The same integrity check is applied in both the ownership inventory and the source-key purge preflight. The no-provider-key-table path also validates manifest-only metadata, so an empty key table cannot bypass malformed or orphaned zero-key manifests. Regression tests cover malformed zero-key manifests, valid empty manifests, and manifest-only databases.
+
+Latest implementation commits:
+- `067ad91e` — validate every source key ownership manifest
+- `db8b1673` — reject malformed zero-key source manifests
+- `960d8582` — validate key manifests without provider key table
+- `f5bf1fa0` — test empty provider manifest-only ownership
+- `c02f772d` — enforce manifest identity before source key purge
+
+This closes a narrow inventory/purge-preflight consistency gap. It does not close the remaining application-managed key ownership or session-level crash/restart acceptance gates.
