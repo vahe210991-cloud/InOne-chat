@@ -776,10 +776,17 @@ pub(crate) fn migrate_legacy_group(
     let transaction = destination_connection
         .unchecked_transaction()
         .map_err(|error| format!("begin atomic OpenMLS migration import: {error}"))?;
+    let migration_id = "a".repeat(32);
+    let destination_storage_id = format!(
+        "{:x}",
+        Sha256::digest(canonical_database_path(destination_connection)?.as_bytes())
+    );
     let receipt = migrate_legacy_group_in_transaction(
         source_connection,
         destination_connection,
         &transaction,
+        &migration_id,
+        &destination_storage_id,
         room_id,
     )?;
     transaction
@@ -792,8 +799,18 @@ pub(crate) fn migrate_legacy_group_in_transaction(
     source_connection: &Connection,
     destination_connection: &Connection,
     transaction: &Transaction<'_>,
+    migration_id: &str,
+    destination_storage_id: &str,
     room_id: &[u8],
 ) -> Result<GroupMigrationReceipt, String> {
+    if migration_id.len() != 32 || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("legacy MLS migration requires a valid migration ID".to_string());
+    }
+    if destination_storage_id.len() != 64
+        || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err("legacy MLS migration requires a valid destination storage ID".to_string());
+    }
     if room_id.is_empty() {
         return Err("legacy MLS migration requires a non-empty room ID".to_string());
     }
@@ -845,29 +862,36 @@ pub(crate) fn migrate_legacy_group_in_transaction(
     if let Some(migrated_group) = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("inspect migration destination group: {error}"))?
     {
-        let (receipt_version, stored_source_digest, fingerprint_version, stored_fingerprint): (
-            i64,
-            String,
-            i64,
-            String,
-        ) = transaction
+        let (
+            receipt_version,
+            stored_source_digest,
+            fingerprint_version,
+            stored_fingerprint,
+            stored_migration_id,
+            stored_destination_storage_id,
+        ): (i64, String, i64, String, String, String) = transaction
             .query_row(
                 "SELECT receipt_version, source_bundle_sha256,
-                        destination_fingerprint_version, destination_state_sha256
+                        destination_fingerprint_version, destination_state_sha256,
+                        migration_id, destination_storage_id
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 rusqlite::params![room_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((
+                    row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?,
+                )),
             )
             .map_err(|error| {
                 format!("existing destination has no complete atomic migration receipt: {error}")
             })?;
-        if receipt_version != 2
+        if receipt_version != MIGRATION_RECEIPT_VERSION
             || stored_source_digest != source_bundle_sha256
             || fingerprint_version != DESTINATION_FINGERPRINT_VERSION
+            || stored_migration_id != migration_id
+            || stored_destination_storage_id != destination_storage_id
         {
             return Err("existing OpenMLS destination receipt version or source digest does not match; refusing resume".to_string());
         }
-        let actual_fingerprint = destination_state_fingerprint(transaction, room_id)?;
+        let actual_fingerprint = destination_state_fingerprint(transaction, room_id, migration_id, destination_storage_id)?;
         if actual_fingerprint != stored_fingerprint {
             return Err("OpenMLS destination-state fingerprint mismatch; refusing resume and preserving legacy source".to_string());
         }
@@ -901,8 +925,10 @@ pub(crate) fn migrate_legacy_group_in_transaction(
     let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
     for public_key in imported_key_refs {
         let shared: i64 = transaction.query_row(
-            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership WHERE public_key = ?1 AND group_id != ?2",
-            rusqlite::params![public_key, room_id],
+            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership
+             WHERE public_key = ?1
+               AND (migration_id != ?2 OR destination_storage_id != ?3 OR group_id != ?4)",
+            rusqlite::params![public_key, migration_id, destination_storage_id, room_id],
             |row| row.get(0),
         ).map_err(|error| format!("check imported encryption-key ownership collision: {error}"))?;
         if shared != 0 {
@@ -912,16 +938,17 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         }
         transaction
             .execute(
-                "INSERT OR IGNORE INTO inone_legacy_migration_key_ownership (group_id, public_key)
-             VALUES (?1, ?2)",
-                rusqlite::params![room_id, public_key],
+                "INSERT OR IGNORE INTO inone_legacy_migration_key_ownership
+                    (migration_id, destination_storage_id, group_id, public_key)
+                 VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![migration_id, destination_storage_id, room_id, public_key],
             )
             .map_err(|error| {
                 format!("persist imported OpenMLS encryption-key ownership: {error}")
             })?;
     }
 
-    let destination_fingerprint = destination_state_fingerprint(transaction, room_id)?;
+    let destination_fingerprint = destination_state_fingerprint(transaction, room_id, migration_id, destination_storage_id)?;
 
     let migrated_group = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("reload migrated OpenMLS 0.9.2 group: {error}"))?
@@ -948,13 +975,17 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         .execute(
             "INSERT INTO inone_legacy_migration_receipts
                 (group_id, receipt_version, source_bundle_sha256,
-                 destination_fingerprint_version, destination_state_sha256)
-             VALUES (?1, 2, ?2, ?3, ?4)",
+                 destination_fingerprint_version, destination_state_sha256,
+                 migration_id, destination_storage_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             rusqlite::params![
                 room_id,
+                MIGRATION_RECEIPT_VERSION,
                 source_bundle_sha256,
                 DESTINATION_FINGERPRINT_VERSION,
-                destination_fingerprint
+                destination_fingerprint,
+                migration_id,
+                destination_storage_id
             ],
         )
         .map_err(|error| {
