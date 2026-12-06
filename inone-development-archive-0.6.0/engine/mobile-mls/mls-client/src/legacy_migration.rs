@@ -1101,7 +1101,6 @@ mod tests {
             [room_id],
         ).expect("seed attachment row");
         for table in [
-            "client_undecryptable",
             "client_desync",
             "client_waiting_for_commit",
             "client_commit_quarantine",
@@ -1128,18 +1127,18 @@ mod tests {
     ) -> Result<(), String> {
         let tables: &[(&str, &[&str], Option<&str>)] = &[
             ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
             ("client_undecryptable", &["event_id", "room_id", "reason"], None),
             ("client_desync", &["room_id", "reason"], None),
             ("client_waiting_for_commit", &["room_id", "expected_epoch", "event_ids", "updated_at"], None),
             ("client_commit_quarantine", &["room_id", "epoch", "commit_hash", "reason", "created_at"], None),
             ("client_welcome_receipts", &["welcome_id", "room_id", "welcome", "outcome", "reason", "created_at", "acked_at"], None),
-            ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
             ("client_outbox", &["local_id", "room_id", "body", "payload", "seq", "mls_message", "mls_epoch"], Some("seq")),
             ("client_attachments", &["file_id", "room_id", "event_id", "manifest", "direction", "client_message_id", "created_at"], None),
             ("client_attachment_outbox", &["client_message_id", "room_id", "file_id", "manifest", "ciphertext_sha256", "ciphertext_size", "ciphertext", "created_at", "uploaded", "mls_message", "mls_epoch"], None),
+            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
             ("client_membership_commits", &["operation_id", "room_id", "base_epoch", "fingerprint", "payload", "claim_ids", "created_at"], None),
             ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
-            ("client_key_package_claims", &["room_id", "user_id", "claim_id"], None),
         ];
         for (table, columns, order_by) in tables {
             super::copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
