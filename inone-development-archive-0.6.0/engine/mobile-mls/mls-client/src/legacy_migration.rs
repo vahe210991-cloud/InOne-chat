@@ -409,6 +409,30 @@ mod tests {
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
 
+        // Simulate a process/connection restart after the atomic OpenMLS import.
+        // The durable receipt must survive closing the SQLCipher connection and
+        // reopening the same destination file with its independent key.
+        drop(destination);
+        let mut destination = open_sqlcipher(&destination_path, &destination_key);
+        let resumed_after_reopen = migrate_legacy_group(&source, &destination, room_id)
+            .expect("durable receipt must permit recovery after SQLCipher reopen");
+        assert_eq!(resumed_after_reopen.group_id, receipt.group_id);
+        assert_eq!(resumed_after_reopen.epoch, receipt.epoch);
+        assert_eq!(
+            resumed_after_reopen.member_signature_keys,
+            receipt.member_signature_keys
+        );
+        let reopened_receipt: (i64, String) = destination
+            .query_row(
+                "SELECT receipt_version, source_bundle_sha256
+                 FROM inone_legacy_migration_receipts WHERE group_id = ?1",
+                [room_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("receipt must remain readable after SQLCipher reopen");
+        assert_eq!(reopened_receipt.0, durable_receipt.0);
+        assert_eq!(reopened_receipt.1, durable_receipt.1);
+
         // Run the same room-table copy primitive used by Client migration into
         // this exact OpenMLS destination, in one destination transaction.
         let transaction = destination
