@@ -76,19 +76,38 @@ fn hash_field(hasher: &mut Sha256, tag: u8, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
-fn hash_sql_value(hasher: &mut Sha256, value: rusqlite::types::ValueRef<'_>) -> Result<(), String> {
+fn hash_sql_value(
+    hasher: &mut Sha256,
+    value: rusqlite::types::ValueRef<'_>,
+    expected_type: u8,
+) -> Result<(), String> {
     use rusqlite::types::ValueRef;
-    match value {
-        ValueRef::Null => hash_field(hasher, 0, &[]),
-        ValueRef::Integer(value) => hash_field(hasher, 1, &value.to_be_bytes()),
-        ValueRef::Real(value) => hash_field(hasher, 2, &value.to_bits().to_be_bytes()),
+    let (actual_type, bytes): (u8, &[u8]) = match value {
+        ValueRef::Integer(value) => (1, &[]),
         ValueRef::Text(value) => {
             std::str::from_utf8(value)
                 .map_err(|error| format!("OpenMLS provider contains invalid UTF-8 text: {error}"))?;
-            hash_field(hasher, 3, value);
+            (3, value)
         }
-        ValueRef::Blob(value) => hash_field(hasher, 4, value),
+        ValueRef::Blob(value) => (4, value),
+        ValueRef::Null | ValueRef::Real(_) => {
+            return Err("OpenMLS provider record contains an unsupported SQL value type".to_string());
+        }
+    };
+    if actual_type != expected_type {
+        return Err(format!(
+            "OpenMLS provider record has SQL value type {actual_type}, expected {expected_type}"
+        ));
     }
+    let encoded_integer;
+    let encoded = match value {
+        ValueRef::Integer(integer) => {
+            encoded_integer = integer.to_be_bytes();
+            encoded_integer.as_slice()
+        }
+        _ => bytes,
+    };
+    hash_field(hasher, actual_type, encoded);
     Ok(())
 }
 
@@ -189,6 +208,17 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
 
     validate_table_schema(
         connection,
+        "inone_legacy_migration_receipts",
+        &[
+            ("group_id", "BLOB"),
+            ("receipt_version", "INTEGER"),
+            ("source_bundle_sha256", "TEXT"),
+            ("destination_fingerprint_version", "INTEGER"),
+            ("destination_state_sha256", "TEXT"),
+        ],
+    )?;
+    validate_table_schema(
+        connection,
         "inone_legacy_migration_key_ownership",
         &[("group_id", "BLOB"), ("public_key", "BLOB")],
     )?;
@@ -201,6 +231,7 @@ fn hash_group_table(
     table_tag: u8,
     table_name: &str,
     sql: &str,
+    expected_types: &[u8],
     group_id: &[u8],
 ) -> Result<(), String> {
     hash_field(hasher, 0x20, table_name.as_bytes());
@@ -208,6 +239,9 @@ fn hash_group_table(
         .prepare(sql)
         .map_err(|error| format!("prepare destination fingerprint query for {table_name}: {error}"))?;
     let column_count = statement.column_count();
+    if column_count != expected_types.len() {
+        return Err(format!("unexpected column count in destination fingerprint query for {table_name}"));
+    }
     let mut rows = statement
         .query(rusqlite::params![group_id])
         .map_err(|error| format!("query destination fingerprint rows for {table_name}: {error}"))?;
@@ -220,8 +254,11 @@ fn hash_group_table(
             .ok_or_else(|| format!("row count overflow for {table_name}"))?;
         hash_field(hasher, 0x21, &[table_tag]);
         for index in 0..column_count {
-            hash_sql_value(hasher, row.get_ref(index)
-                .map_err(|error| format!("read {table_name} fingerprint column {index}: {error}"))?)?;
+            hash_sql_value(
+                hasher,
+                row.get_ref(index).map_err(|error| format!("read {table_name} fingerprint column {index}: {error}"))?,
+                expected_types[index],
+            )?;
         }
     }
     hash_field(hasher, 0x22, &row_count.to_be_bytes());
@@ -258,18 +295,18 @@ fn destination_state_fingerprint(
     hash_field(&mut hasher, 0x02, &DESTINATION_FINGERPRINT_VERSION.to_be_bytes());
     hash_field(&mut hasher, 0x03, group_id);
 
-    for (table, sql) in [
-        ("openmls_group_data", "SELECT provider_version, group_id, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY"),
-        ("openmls_proposals", "SELECT provider_version, group_id, proposal_ref, proposal FROM openmls_proposals WHERE group_id = ?1 ORDER BY proposal_ref"),
-        ("openmls_own_leaf_nodes", "SELECT provider_version, id, group_id, leaf_node FROM openmls_own_leaf_nodes WHERE group_id = ?1 ORDER BY id"),
-        ("openmls_epoch_keys_pairs", "SELECT provider_version, group_id, epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs WHERE group_id = ?1 ORDER BY epoch_id, leaf_index"),
+    for (table, sql, expected_types) in [
+        ("openmls_group_data", "SELECT provider_version, group_id, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY", &[1, 4, 3, 4][..]),
+        ("openmls_proposals", "SELECT provider_version, group_id, proposal_ref, proposal FROM openmls_proposals WHERE group_id = ?1 ORDER BY proposal_ref", &[1, 4, 4, 4][..]),
+        ("openmls_own_leaf_nodes", "SELECT provider_version, id, group_id, leaf_node FROM openmls_own_leaf_nodes WHERE group_id = ?1 ORDER BY id", &[1, 1, 4, 4][..]),
+        ("openmls_epoch_keys_pairs", "SELECT provider_version, group_id, epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs WHERE group_id = ?1 ORDER BY epoch_id, leaf_index", &[1, 4, 4, 1, 4][..]),
     ] {
         hash_group_table(connection, &mut hasher, match table {
             "openmls_group_data" => 1,
             "openmls_proposals" => 2,
             "openmls_own_leaf_nodes" => 3,
             _ => 4,
-        }, table, sql, group_id)?;
+        }, table, sql, expected_types, group_id)?;
     }
 
     let mut statement = connection.prepare(
@@ -293,8 +330,11 @@ fn destination_state_fingerprint(
         }
         hash_field(&mut hasher, 0x30, b"openmls_encryption_keys");
         for index in 0..3 {
-            hash_sql_value(&mut hasher, row.get_ref(index)
-                .map_err(|error| format!("read owned encryption-key column {index}: {error}"))?)?;
+            hash_sql_value(
+                &mut hasher,
+                row.get_ref(index).map_err(|error| format!("read owned encryption-key column {index}: {error}"))?,
+                [4, 1, 4][index],
+            )?;
         }
         key_count = key_count.checked_add(1)
             .ok_or_else(|| "encryption-key row count overflow".to_string())?;
