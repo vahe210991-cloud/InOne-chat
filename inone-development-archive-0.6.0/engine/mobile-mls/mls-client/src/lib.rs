@@ -2302,7 +2302,7 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
         ],
         "inone_legacy_migration_receipts" => {
             &["group_id", "receipt_version", "source_bundle_sha256"]
-        }
+        },
         "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
         "openmls_epoch_keys_pairs" => &[
             "provider_version",
