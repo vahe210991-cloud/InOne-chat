@@ -37,6 +37,8 @@ pub(crate) struct GroupMigrationReceipt {
     pub group_id: Vec<u8>,
     pub epoch: u64,
     pub member_signature_keys: Vec<Vec<u8>>,
+    pub source_bundle_sha256: String,
+    pub encryption_key_public_keys: Vec<Vec<u8>>,
 }
 
 /// Exports one legacy group using its original OpenMLS 0.8.1 storage traits,
@@ -921,10 +923,29 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         {
             return Err("existing OpenMLS destination GroupId, epoch, or membership differs from legacy source".to_string());
         }
+        let encryption_key_public_keys = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT public_key FROM inone_legacy_migration_key_ownership
+                     WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3
+                     ORDER BY public_key",
+                )
+                .map_err(|error| format!("prepare resumed destination key ownership: {error}"))?;
+            statement
+                .query_map(
+                    rusqlite::params![migration_id, destination_storage_id, room_id],
+                    |row| row.get::<_, Vec<u8>>(0),
+                )
+                .map_err(|error| format!("query resumed destination key ownership: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("decode resumed destination key ownership: {error}"))?
+        };
         return Ok(GroupMigrationReceipt {
             group_id: actual_group_id,
             epoch: actual_epoch,
             member_signature_keys: actual_members,
+            source_bundle_sha256: stored_source_digest,
+            encryption_key_public_keys,
         });
     }
 
@@ -950,7 +971,7 @@ pub(crate) fn migrate_legacy_group_in_transaction(
     drop(current_bundle);
 
     let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
-    for public_key in imported_key_refs {
+    for public_key in &imported_key_refs {
         let shared: i64 = transaction.query_row(
             "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership
              WHERE public_key = ?1
@@ -1023,6 +1044,8 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         group_id: actual_group_id,
         epoch: actual_epoch,
         member_signature_keys: actual_members,
+        source_bundle_sha256,
+        encryption_key_public_keys: imported_key_refs,
     })
 }
 
