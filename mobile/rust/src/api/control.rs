@@ -2531,7 +2531,8 @@ mod tests {
         identity: &str,
         create: bool,
     ) -> ControlStore {
-        let reservation = reserve_control_identity(identity).expect("reserve process-test identity");
+        let reservation =
+            reserve_control_identity(identity).expect("reserve process-test identity");
         let database = open_control_database(path, [0x5a; 32], create)
             .expect("open process-test control database");
         ControlStore {
@@ -2555,8 +2556,8 @@ mod tests {
             std::env::var_os("INONE_MIGRATION_PROCESS_KILL_SOURCE_DB")
                 .expect("child source database path"),
         );
-        let identity = std::env::var("INONE_MIGRATION_PROCESS_KILL_IDENTITY")
-            .expect("child control identity");
+        let identity =
+            std::env::var("INONE_MIGRATION_PROCESS_KILL_IDENTITY").expect("child control identity");
         let store = process_kill_test_control_store(&path, &identity, true);
         let destination = store
             .reserve_organization_storage("org-process-kill".to_string())
@@ -2603,7 +2604,8 @@ mod tests {
                 "org-process-kill".to_string(),
                 destination,
                 r#"["room-process-kill"]"#.to_string(),
-                r#"{"roomIds":["room-process-kill"],"phase":"cutover_pending_source_purge"}"#.to_string(),
+                r#"{"roomIds":["room-process-kill"],"phase":"cutover_pending_source_purge"}"#
+                    .to_string(),
             )
             .expect("atomically persist catalog cutover");
         if stage == "cutover" {
@@ -2663,7 +2665,8 @@ mod tests {
                 "migration-process-kill-{}",
                 root.file_name().unwrap().to_string_lossy()
             );
-            let source = Connection::open(&source_path).expect("create process-test source database");
+            let source =
+                Connection::open(&source_path).expect("create process-test source database");
             source
                 .execute_batch(
                     "CREATE TABLE source_rooms (room_id TEXT PRIMARY KEY NOT NULL);
@@ -2764,9 +2767,9 @@ mod tests {
                         )
                         .unwrap();
                 }
-                let state: Value = serde_json::from_str(
-                    &store.pending_organization_migrations_json().unwrap()
-                ).unwrap();
+                let state: Value =
+                    serde_json::from_str(&store.pending_organization_migrations_json().unwrap())
+                        .unwrap();
                 if state[0]["state"] == "cutover_pending_source_purge" {
                     let source = Connection::open(&source_path).unwrap();
                     source
