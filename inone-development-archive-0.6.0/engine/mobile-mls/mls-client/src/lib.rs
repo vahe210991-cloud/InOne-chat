@@ -10761,4 +10761,80 @@ mod migration_disk_full_tests {
         drop(client);
         remove_artifacts(&database_path);
     }
+
+    #[test]
+    fn real_room_purge_rejects_populated_psk_and_key_package_tables() {
+        for (table, columns, insert) in [
+            (
+                "openmls_psks",
+                "psk_id, psk_bundle",
+                "INSERT INTO openmls_psks (provider_version, psk_id, psk_bundle)
+                 VALUES (1, X'71', X'72')",
+            ),
+            (
+                "openmls_key_packages",
+                "key_package_ref, key_package",
+                "INSERT INTO openmls_key_packages (provider_version, key_package_ref, key_package)
+                 VALUES (1, X'73', X'74')",
+            ),
+        ] {
+            let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+            let identity = format!(
+                "org-migration-unassigned-{}-{}",
+                table,
+                std::process::id()
+            );
+            let database_path = std::env::temp_dir()
+                .join(format!("{identity}-personal.sqlcipher"))
+                .to_string_lossy()
+                .into_owned();
+            remove_artifacts(&database_path);
+            let mut client = connect_with_session_coordinated(
+                "https://identity.example.invalid",
+                &identity,
+                "org-migration-unassigned-device",
+                "initial-access",
+                "initial-refresh",
+                &database_path,
+                keys,
+            )
+            .expect("open source SQLCipher client");
+            let room_id = format!("!unassigned-{table}:inone.test");
+            client
+                .meta
+                .execute(
+                    "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 3)",
+                    [&room_id],
+                )
+                .expect("seed room-owned state");
+            client
+                .meta
+                .execute(insert, [])
+                .unwrap_or_else(|error| panic!("seed unassigned {table} row: {error}"));
+
+            let error = client
+                .purge_room_state(&room_id)
+                .expect_err("unassigned provider key material must block actual room purge");
+            assert!(
+                error.contains("unassigned OpenMLS key material"),
+                "{table}: {error}"
+            );
+            assert!(
+                client.has_local_room_state(&room_id).expect("inspect source room"),
+                "source room must remain intact when {table} ownership is unresolved"
+            );
+            let retained_rows: i64 = client
+                .meta
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM {table} WHERE {} = ?1", columns.split(", ").next().unwrap()),
+                    [if table == "openmls_psks" { &b"q"[..] } else { &b"s"[..] }],
+                    |row| row.get(0),
+                )
+                .expect("verify unassigned provider key remains present");
+            assert_eq!(retained_rows, 1);
+
+            drop(client);
+            remove_artifacts(&database_path);
+        }
+    }
 }
