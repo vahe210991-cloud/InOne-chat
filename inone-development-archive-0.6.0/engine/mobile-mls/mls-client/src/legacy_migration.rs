@@ -2006,6 +2006,123 @@ mod tests {
     }
 
     #[test]
+    fn refuses_unowned_destination_keys_and_orphaned_key_ownership_rows() {
+        let fixture_path = PathBuf::from(
+            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+        );
+        let suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let source_path = std::env::temp_dir().join(format!(
+            "inone-mls-unowned-source-{}-{suffix}.sqlcipher",
+            std::process::id()
+        ));
+        let orphan_destination_path = std::env::temp_dir().join(format!(
+            "inone-mls-orphan-destination-{}-{suffix}.sqlcipher",
+            std::process::id()
+        ));
+        let collision_destination_path = std::env::temp_dir().join(format!(
+            "inone-mls-key-collision-destination-{}-{suffix}.sqlcipher",
+            std::process::id()
+        ));
+        fs::copy(&fixture_path, &source_path).expect("copy isolated legacy fixture");
+        let source = open_sqlcipher(&source_path, &[0x31; 32]);
+        let room_id = b"legacy-openmls-0.8.1-room";
+
+        let mut orphan_destination = open_sqlcipher(&orphan_destination_path, &[0x75; 32]);
+        let mut storage =
+            SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut orphan_destination);
+        storage.run_migrations().expect("initialize orphan destination provider");
+        drop(storage);
+        let setup = orphan_destination.unchecked_transaction()
+            .expect("begin orphan ownership setup");
+        ensure_receipt_schema(&setup).expect("create migration ownership schema");
+        setup.execute(
+            "INSERT INTO inone_legacy_migration_key_ownership
+                (migration_id, destination_storage_id, group_id, public_key)
+             VALUES (?1, ?2, ?3, X'010203')",
+            rusqlite::params![TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID, room_id],
+        ).expect("seed orphaned key ownership row");
+        setup.commit().expect("commit orphan ownership fixture");
+        let transaction = orphan_destination.unchecked_transaction()
+            .expect("begin orphan ownership migration attempt");
+        let orphan_error = migrate_legacy_group_in_transaction(
+            &source,
+            &orphan_destination,
+            &transaction,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
+            room_id,
+        ).expect_err("orphaned ownership rows must block group import");
+        assert!(orphan_error.contains("ownership rows without a matching group receipt"));
+        drop(transaction);
+        let orphan_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&orphan_destination),
+            &GroupId::from_slice(room_id),
+        ).expect("inspect orphan destination group");
+        assert!(orphan_group.is_none());
+
+        let (provider_version, public_key, key_pair): (i64, Vec<u8>, Vec<u8>) = source
+            .query_row(
+                "SELECT provider_version, public_key, key_pair
+                 FROM openmls_encryption_keys ORDER BY public_key LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("read legacy group encryption key for collision fixture");
+        let mut collision_destination = open_sqlcipher(&collision_destination_path, &[0x76; 32]);
+        let mut storage =
+            SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut collision_destination);
+        storage.run_migrations().expect("initialize key-collision destination provider");
+        drop(storage);
+        collision_destination.execute(
+            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+             VALUES (?1, ?2, ?3)",
+            rusqlite::params![provider_version, public_key, key_pair],
+        ).expect("seed pre-existing unowned destination encryption key");
+        let transaction = collision_destination.unchecked_transaction()
+            .expect("begin key-collision migration attempt");
+        let collision_error = migrate_legacy_group_in_transaction(
+            &source,
+            &collision_destination,
+            &transaction,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
+            room_id,
+        ).expect_err("pre-existing unowned key must block imported group");
+        assert!(collision_error.contains("pre-existing OpenMLS encryption key has unresolved ownership"));
+        drop(transaction);
+        let collision_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&collision_destination),
+            &GroupId::from_slice(room_id),
+        ).expect("inspect key-collision destination group");
+        assert!(collision_group.is_none());
+        let preserved_key: Vec<u8> = collision_destination.query_row(
+            "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
+            [&public_key],
+            |row| row.get(0),
+        ).expect("verify pre-existing unowned key was not replaced");
+        assert_eq!(preserved_key, key_pair);
+
+        let source_group = LegacyMlsGroup::load(
+            &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
+            &LegacyGroupId::from_slice(room_id),
+        ).expect("verify legacy source remains authoritative");
+        assert!(source_group.is_some());
+
+        drop(collision_destination);
+        drop(orphan_destination);
+        drop(source);
+        for path in [&source_path, &orphan_destination_path, &collision_destination_path] {
+            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(path.with_extension("sqlcipher-wal"));
+            let _ = fs::remove_file(path.with_extension("sqlcipher-shm"));
+        }
+    }
+
+    #[test]
     fn openmls_group_and_room_application_rows_share_one_atomic_transaction() {
         let source_path = PathBuf::from(
             std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
