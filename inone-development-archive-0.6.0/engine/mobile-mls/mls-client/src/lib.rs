@@ -2777,6 +2777,12 @@ impl Client {
         self.migrate_room_client_state_in_transaction(destination, &transaction, room_id)?;
         transaction.commit()
             .map_err(|error| format!("commit atomic MLS and application room migration: {error}"))?;
+        record_legacy_source_key_ownership(
+            &self.meta,
+            migration_id,
+            destination_storage_id,
+            &receipt,
+        )?;
         serde_json::to_string(&serde_json::json!({
             "groupId": hex_encode(&receipt.group_id),
             "epoch": receipt.epoch,
