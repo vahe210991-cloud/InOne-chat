@@ -2231,6 +2231,8 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
             "source_bundle_sha256",
             "destination_fingerprint_version",
             "destination_state_sha256",
+            "migration_id",
+            "destination_storage_id",
         ]
         .into_iter()
         .map(str::to_string)
@@ -2317,9 +2319,15 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
             "created_at",
             "is_join_request",
         ],
-        "inone_legacy_migration_key_ownership" => &["group_id", "public_key"],
+        "inone_legacy_migration_key_ownership" => &[
+            "migration_id", "destination_storage_id", "group_id", "public_key",
+        ],
         "inone_legacy_migration_receipts" => {
-            &["group_id", "receipt_version", "source_bundle_sha256"]
+            &[
+                "group_id", "receipt_version", "source_bundle_sha256",
+                "destination_fingerprint_version", "destination_state_sha256",
+                "migration_id", "destination_storage_id",
+            ]
         }
         "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
         "openmls_epoch_keys_pairs" => &[
@@ -2459,6 +2467,8 @@ impl Client {
         &self,
         destination: &Client,
         room_id: &str,
+        migration_id: &str,
+        destination_storage_id: &str,
     ) -> Result<String, String> {
         if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
             return Err("legacy room migration requires a valid room ID".to_string());
@@ -2473,6 +2483,8 @@ impl Client {
             &self.meta,
             &destination.meta,
             &transaction,
+            migration_id,
+            destination_storage_id,
             room_id.as_bytes(),
         )?;
         self.migrate_room_client_state_in_transaction(destination, &transaction, room_id)?;
