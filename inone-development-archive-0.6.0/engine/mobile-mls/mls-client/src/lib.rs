@@ -2418,6 +2418,32 @@ fn legacy_migration_unassigned_key_table(table: &str) -> bool {
     )
 }
 
+fn ensure_no_unowned_virtual_client_state(
+    transaction: &Transaction<'_>,
+    tables: &[String],
+) -> Result<(), String> {
+    for name in [
+        "vc_emulation_group_secrets",
+        "vc_emulation_bindings",
+        "vc_operation_trees",
+        "vc_retained_key_package_material",
+        "registered_vc_emulation_epochs",
+    ] {
+        if tables.iter().any(|table| table == name) {
+            let count: i64 = transaction
+                .query_row(&format!("SELECT COUNT(*) FROM \"{name}\""), [], |row| row.get(0))
+                .map_err(|error| format!("inspect virtual-client purge dependency {name}: {error}"))?;
+            if count > 0 {
+                return Err(
+                    "legacy database contains virtual-client provider state with unresolved epoch ownership; refusing room purge"
+                        .to_string(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn legacy_migration_source_key_metadata_table(table: &str) -> bool {
     matches!(
         table,
@@ -3388,30 +3414,7 @@ impl Client {
             return Err("source encryption-key ownership is not migration-bound; refusing purge".to_string());
         }
 
-        for name in [
-            "vc_emulation_group_secrets",
-            "vc_emulation_bindings",
-            "vc_operation_trees",
-            "vc_retained_key_package_material",
-            "registered_vc_emulation_epochs",
-        ] {
-            if names.iter().any(|table| table == name) {
-                let quoted = format!("\"{}\"", name);
-                let count: i64 = transaction
-                    .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
-                        row.get(0)
-                    })
-                    .map_err(|error| {
-                        format!("inspect virtual-client purge dependency {name}: {error}")
-                    })?;
-                if count > 0 {
-                    return Err(
-                        "legacy database contains virtual-client provider state with unresolved epoch ownership; refusing room purge"
-                            .to_string(),
-                    );
-                }
-            }
-        }
+        ensure_no_unowned_virtual_client_state(&transaction, &names)?;
 
         // client_processed has no room_id. If a marker cannot be tied to a
         // surviving inbox, unreadable-event, or attachment row, its ownership
@@ -10420,6 +10423,58 @@ mod migration_ownership_schema_tests {
         ));
         assert!(!legacy_migration_source_key_metadata_table("openmls_psks"));
         assert!(!legacy_migration_source_key_metadata_table("openmls_key_packages"));
+    }
+
+    #[test]
+    fn every_nonempty_virtual_client_table_blocks_source_room_purge() {
+        const TABLES: [&str; 5] = [
+            "vc_emulation_group_secrets",
+            "vc_emulation_bindings",
+            "vc_operation_trees",
+            "vc_retained_key_package_material",
+            "registered_vc_emulation_epochs",
+        ];
+
+        for table in TABLES {
+            let source = Connection::open_in_memory()
+                .expect("open virtual-client ownership test database");
+            source.execute_batch(&format!(
+                "CREATE TABLE \\"{table}\\" (payload BLOB NOT NULL);
+                 INSERT INTO \\"{table}\\" (payload) VALUES (X'01');"
+            )).expect("seed unresolved virtual-client provider state");
+            let transaction = source.unchecked_transaction()
+                .expect("begin virtual-client ownership preflight");
+            let names = vec![table.to_string()];
+            let error = ensure_no_unowned_virtual_client_state(&transaction, &names)
+                .expect_err("unresolved virtual-client state must block purge");
+            assert!(error.contains("virtual-client provider state"), "{table}: {error}");
+            transaction.rollback().expect("rollback virtual-client preflight");
+        }
+    }
+
+    #[test]
+    fn empty_virtual_client_tables_do_not_block_source_room_purge() {
+        let source = Connection::open_in_memory()
+            .expect("open empty virtual-client ownership test database");
+        source.execute_batch(
+            "CREATE TABLE vc_emulation_group_secrets (payload BLOB NOT NULL);
+             CREATE TABLE vc_emulation_bindings (payload BLOB NOT NULL);
+             CREATE TABLE vc_operation_trees (payload BLOB NOT NULL);
+             CREATE TABLE vc_retained_key_package_material (payload BLOB NOT NULL);
+             CREATE TABLE registered_vc_emulation_epochs (payload BLOB NOT NULL);"
+        ).expect("create empty virtual-client provider tables");
+        let transaction = source.unchecked_transaction()
+            .expect("begin empty virtual-client ownership preflight");
+        let names = vec![
+            "vc_emulation_group_secrets".to_string(),
+            "vc_emulation_bindings".to_string(),
+            "vc_operation_trees".to_string(),
+            "vc_retained_key_package_material".to_string(),
+            "registered_vc_emulation_epochs".to_string(),
+        ];
+        ensure_no_unowned_virtual_client_state(&transaction, &names)
+            .expect("empty virtual-client tables have no state to lose");
+        transaction.rollback().expect("rollback empty virtual-client preflight");
     }
 
     #[test]
