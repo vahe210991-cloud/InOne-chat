@@ -2178,18 +2178,21 @@ mod tests {
 
         seed_test_room_application_state(&source, room_id_text);
         create_test_room_application_schema(&destination);
-        destination.execute_batch(
-            "CREATE TRIGGER reject_room_application_copy
-             BEFORE INSERT ON client_attachment_outbox
-             BEGIN
-                SELECT RAISE(ABORT, 'injected application copy failure');
-             END;"
-        ).expect("install late application-copy failure injection");
+        destination
+            .execute_batch(
+                "CREATE TRIGGER reject_room_application_copy
+                 BEFORE INSERT ON client_attachment_outbox
+                 BEGIN
+                    SELECT RAISE(ABORT, 'injected application copy failure');
+                 END;",
+            )
+            .expect("install late application-copy failure injection");
 
         // MLS import and application copy share the caller's destination
         // transaction. A failure in the application half must roll back the
         // already-imported group, key ownership manifest and durable receipt.
-        let transaction = destination.unchecked_transaction()
+        let transaction = destination
+            .unchecked_transaction()
             .expect("begin combined migration transaction");
         migrate_legacy_group_in_transaction(
             &source,
@@ -2199,16 +2202,22 @@ mod tests {
             TEST_DESTINATION_STORAGE_ID,
             room_id,
         )
-            .expect("stage MLS import inside combined transaction");
-        let application_error = super::super::copy_room_client_state_in_transaction(&source, &destination, &transaction, room_id_text)
-            .expect_err("injected late application-table copy must abort combined transaction");
+        .expect("stage MLS import inside combined transaction");
+        let application_error = super::super::copy_room_client_state_in_transaction(
+            &source,
+            &destination,
+            &transaction,
+            room_id_text,
+        )
+        .expect_err("injected late application-table copy must abort combined transaction");
         assert!(application_error.contains("injected application copy failure"));
         drop(transaction);
 
         let rolled_back_group = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
             &GroupId::from_slice(room_id),
-        ).expect("inspect group after combined transaction rollback");
+        )
+        .expect("inspect group after combined transaction rollback");
         assert!(rolled_back_group.is_none(), "MLS import must roll back with application copy");
         let receipt_table_exists: bool = destination.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_migration_receipts')",
