@@ -18,7 +18,7 @@ use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
 use openmls_traits::{
     crypto::OpenMlsCrypto, random::OpenMlsRand, storage::StorageProvider, types::HashType,
 };
-use rusqlite::{types::Value as SqlValue, OptionalExtension};
+use rusqlite::{types::Value as SqlValue, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -2362,7 +2362,6 @@ impl Client {
     /// Idempotently copies only client-owned records for one room to a separately
     /// opened organization client. Account metadata, tokens, remote config and
     /// OpenMLS provider tables are deliberately excluded.
-    #[rustfmt::skip]
     pub fn migrate_room_client_state_to(
         &self,
         destination: &Client,
@@ -2375,9 +2374,27 @@ impl Client {
             return Err("room migration source and destination must be different databases".to_string());
         }
         destination.verify_storage_ready()?;
-
         let transaction = destination.meta.unchecked_transaction()
             .map_err(|error| format!("begin destination room migration transaction: {error}"))?;
+        self.migrate_room_client_state_in_transaction(destination, &transaction, room_id)?;
+        transaction.commit()
+            .map_err(|error| format!("commit destination room migration transaction: {error}"))?;
+        Ok(())
+    }
+
+    #[rustfmt::skip]
+    fn migrate_room_client_state_in_transaction(
+        &self,
+        destination: &Client,
+        transaction: &Transaction<'_>,
+        room_id: &str,
+    ) -> Result<(), String> {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+            return Err("room migration requires a valid room ID".to_string());
+        }
+        if Arc::ptr_eq(&self.meta, &destination.meta) {
+            return Err("room migration source and destination must be different databases".to_string());
+        }
         let tables: &[(&str, &[&str], Option<&str>)] = &[
             ("client_rooms", &["room_id", "join_epoch"], None),
             ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
@@ -2394,7 +2411,7 @@ impl Client {
             ("client_invite_intents", &["operation_id", "room_id", "target_user_id", "state", "created_at", "is_join_request"], None),
         ];
         for (table, columns, order_by) in tables {
-            copy_room_table(&self.meta, &transaction, table, columns, *order_by, room_id)?;
+            copy_room_table(&self.meta, transaction, table, columns, *order_by, room_id)?;
         }
 
         // client_processed has no room_id. Copy only event IDs proven to belong
@@ -2432,8 +2449,6 @@ impl Client {
                 }
             }
         }
-        transaction.commit()
-            .map_err(|error| format!("commit destination room migration transaction: {error}"))?;
         Ok(())
     }
 
@@ -2448,12 +2463,21 @@ impl Client {
         if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
             return Err("legacy room migration requires a valid room ID".to_string());
         }
-        let receipt = legacy_migration::migrate_legacy_group(
+        if Arc::ptr_eq(&self.meta, &destination.meta) {
+            return Err("legacy room migration source and destination must be different databases".to_string());
+        }
+        destination.verify_storage_ready()?;
+        let transaction = destination.meta.unchecked_transaction()
+            .map_err(|error| format!("begin atomic MLS and application room migration: {error}"))?;
+        let receipt = legacy_migration::migrate_legacy_group_in_transaction(
             &self.meta,
             &destination.meta,
+            &transaction,
             room_id.as_bytes(),
         )?;
-        self.migrate_room_client_state_to(destination, room_id)?;
+        self.migrate_room_client_state_in_transaction(destination, &transaction, room_id)?;
+        transaction.commit()
+            .map_err(|error| format!("commit atomic MLS and application room migration: {error}"))?;
         serde_json::to_string(&serde_json::json!({
             "groupId": hex_encode(&receipt.group_id),
             "epoch": receipt.epoch,
