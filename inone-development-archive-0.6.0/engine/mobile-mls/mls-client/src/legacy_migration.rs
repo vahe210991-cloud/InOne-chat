@@ -67,7 +67,12 @@ fn verify_sqlcipher(connection: &Connection, label: &str) -> Result<(), String> 
     Ok(())
 }
 
-const DESTINATION_FINGERPRINT_VERSION: i64 = 1;
+const DESTINATION_FINGERPRINT_VERSION: i64 = 2;
+const MIGRATION_RECEIPT_VERSION: i64 = 3;
+#[cfg(test)]
+const TEST_MIGRATION_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+#[cfg(test)]
+const TEST_DESTINATION_STORAGE_ID: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const OPENMLS_SQLITE_PROVIDER_VERSION: i64 = 1;
 
 fn hash_field(hasher: &mut Sha256, tag: u8, bytes: &[u8]) {
@@ -225,17 +230,21 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
     connection
         .execute_batch(
             "CREATE TABLE IF NOT EXISTS inone_legacy_migration_receipts (
-            group_id BLOB PRIMARY KEY NOT NULL,
-            receipt_version INTEGER NOT NULL,
-            source_bundle_sha256 TEXT NOT NULL,
-            destination_fingerprint_version INTEGER NOT NULL,
-            destination_state_sha256 TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS inone_legacy_migration_key_ownership (
-            group_id BLOB NOT NULL,
-            public_key BLOB NOT NULL,
-            PRIMARY KEY (group_id, public_key)
-        );",
+                group_id BLOB PRIMARY KEY NOT NULL,
+                receipt_version INTEGER NOT NULL,
+                source_bundle_sha256 TEXT NOT NULL,
+                destination_fingerprint_version INTEGER NOT NULL,
+                destination_state_sha256 TEXT NOT NULL,
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS inone_legacy_migration_key_ownership (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                public_key BLOB NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
+            );",
         )
         .map_err(|error| format!("create versioned OpenMLS migration receipt schema: {error}"))?;
 
@@ -254,13 +263,17 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
         connection
             .execute_batch(
                 "ALTER TABLE inone_legacy_migration_receipts
-                ADD COLUMN destination_fingerprint_version INTEGER NOT NULL DEFAULT 0;
-             ALTER TABLE inone_legacy_migration_receipts
-                ADD COLUMN destination_state_sha256 TEXT NOT NULL DEFAULT '';",
+                    ADD COLUMN destination_fingerprint_version INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE inone_legacy_migration_receipts
+                    ADD COLUMN destination_state_sha256 TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE inone_legacy_migration_receipts
+                    ADD COLUMN migration_id TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE inone_legacy_migration_receipts
+                    ADD COLUMN destination_storage_id TEXT NOT NULL DEFAULT '';",
             )
             .map_err(|error| format!("upgrade legacy migration receipt schema: {error}"))?;
     } else if receipt_column_names
-        != [
+        == [
             "group_id",
             "receipt_version",
             "source_bundle_sha256",
@@ -268,8 +281,80 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
             "destination_state_sha256",
         ]
     {
+        connection
+            .execute_batch(
+                "ALTER TABLE inone_legacy_migration_receipts
+                    ADD COLUMN migration_id TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE inone_legacy_migration_receipts
+                    ADD COLUMN destination_storage_id TEXT NOT NULL DEFAULT '';",
+            )
+            .map_err(|error| format!("bind legacy migration receipt to migration identity: {error}"))?;
+    } else if receipt_column_names
+        != [
+            "group_id",
+            "receipt_version",
+            "source_bundle_sha256",
+            "destination_fingerprint_version",
+            "destination_state_sha256",
+            "migration_id",
+            "destination_storage_id",
+        ]
+    {
         return Err(format!(
             "unknown migration receipt columns: {receipt_columns:?}"
+        ));
+    }
+
+    let ownership_columns = {
+        let mut statement = connection
+            .prepare("PRAGMA table_info(inone_legacy_migration_key_ownership)")
+            .map_err(|error| format!("inspect encryption-key ownership manifest schema: {error}"))?;
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+            })
+            .map_err(|error| format!("read encryption-key ownership manifest schema: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode encryption-key ownership manifest schema: {error}"))?
+    };
+    if ownership_columns
+        == [
+            ("group_id".to_string(), "BLOB".to_string()),
+            ("public_key".to_string(), "BLOB".to_string()),
+        ]
+    {
+        let count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("count unbound legacy encryption-key ownership rows: {error}"))?;
+        if count != 0 {
+            return Err("legacy encryption-key ownership rows are not bound to a migration identity; refusing resume".to_string());
+        }
+        connection
+            .execute_batch(
+                "DROP TABLE inone_legacy_migration_key_ownership;
+                 CREATE TABLE inone_legacy_migration_key_ownership (
+                    migration_id TEXT NOT NULL,
+                    destination_storage_id TEXT NOT NULL,
+                    group_id BLOB NOT NULL,
+                    public_key BLOB NOT NULL,
+                    PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
+                 );",
+            )
+            .map_err(|error| format!("upgrade empty encryption-key ownership manifest: {error}"))?;
+    } else if ownership_columns
+        != [
+            ("migration_id".to_string(), "TEXT".to_string()),
+            ("destination_storage_id".to_string(), "TEXT".to_string()),
+            ("group_id".to_string(), "BLOB".to_string()),
+            ("public_key".to_string(), "BLOB".to_string()),
+        ]
+    {
+        return Err(format!(
+            "unknown encryption-key ownership manifest columns: {ownership_columns:?}"
         ));
     }
 
@@ -282,22 +367,49 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
             ("source_bundle_sha256", "TEXT"),
             ("destination_fingerprint_version", "INTEGER"),
             ("destination_state_sha256", "TEXT"),
+            ("migration_id", "TEXT"),
+            ("destination_storage_id", "TEXT"),
         ],
     )?;
     validate_table_schema(
         connection,
         "inone_legacy_migration_key_ownership",
-        &[("group_id", "BLOB"), ("public_key", "BLOB")],
+        &[
+            ("migration_id", "TEXT"),
+            ("destination_storage_id", "TEXT"),
+            ("group_id", "BLOB"),
+            ("public_key", "BLOB"),
+        ],
     )?;
     validate_primary_key(connection, "inone_legacy_migration_receipts", &["group_id"])?;
-    validate_primary_key(connection, "inone_legacy_migration_key_ownership", &["group_id", "public_key"])?;
-    validate_not_null_columns(connection, "inone_legacy_migration_receipts", &[
-        "group_id", "receipt_version", "source_bundle_sha256",
-        "destination_fingerprint_version", "destination_state_sha256",
-    ])?;
-    validate_not_null_columns(connection, "inone_legacy_migration_key_ownership", &[
-        "group_id", "public_key",
-    ])?;
+    validate_primary_key(
+        connection,
+        "inone_legacy_migration_key_ownership",
+        &["migration_id", "destination_storage_id", "group_id", "public_key"],
+    )?;
+    validate_not_null_columns(
+        connection,
+        "inone_legacy_migration_receipts",
+        &[
+            "group_id",
+            "receipt_version",
+            "source_bundle_sha256",
+            "destination_fingerprint_version",
+            "destination_state_sha256",
+            "migration_id",
+            "destination_storage_id",
+        ],
+    )?;
+    validate_not_null_columns(
+        connection,
+        "inone_legacy_migration_key_ownership",
+        &[
+            "migration_id",
+            "destination_storage_id",
+            "group_id",
+            "public_key",
+        ],
+    )?;
     Ok(())
 }
 
