@@ -8032,15 +8032,17 @@ mod organization_key_store_tests {
             .expect("create existing destination database marker");
         let before = std::fs::read(&path).expect("read destination marker");
 
-        let error = open_organization_client(
+        let error = match open_organization_client(
             "http://127.0.0.1:1",
             "@key-store-failure:inone.test",
             "KEY_STORE_FAILURE_DEVICE",
             grant,
             path.to_str().expect("absolute destination path"),
             Arc::new(FailingOrganizationKeyStore),
-        )
-        .expect_err("organization open must fail when protected key storage is unavailable");
+        ) {
+            Ok(_) => panic!("organization open must fail when protected key storage is unavailable"),
+            Err(error) => error,
+        };
         assert!(error.contains("injected protected key-store read failure"));
         assert_eq!(
             std::fs::read(&path).expect("destination marker remains intact"),
