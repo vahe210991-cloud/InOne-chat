@@ -2715,6 +2715,168 @@ fn record_legacy_source_key_ownership(
         .map_err(|error| format!("commit source encryption-key ownership manifest: {error}"))
 }
 
+fn append_source_encryption_key_ownership_inventory(
+    transaction: &Transaction<'_>,
+    rooms: &HashSet<String>,
+    ownership: &mut Vec<Value>,
+) -> Result<(), String> {
+    let manifest_tables_exist: bool = transaction
+        .query_row(
+            "SELECT
+                EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_source_key_manifests')
+                AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_source_key_ownership')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect source encryption-key ownership manifests: {error}"))?;
+    if !manifest_tables_exist {
+        let row_count: i64 = transaction
+            .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
+            .map_err(|error| format!("count unassigned source OpenMLS encryption keys: {error}"))?;
+        if row_count > 0 {
+            ownership.push(json!({
+                "table": "openmls_encryption_keys",
+                "scope": "unassigned_key_material",
+                "rowCount": row_count,
+                "ownershipProven": false,
+                "evidence": "source encryption keys have no migration-bound source ownership manifest"
+            }));
+        }
+        return Ok(());
+    }
+
+    validate_source_key_manifest_schema(transaction)?;
+    let invalid_manifest_count: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_source_key_manifests AS manifest
+             WHERE imported_key_count != (
+                SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+                WHERE owned.migration_id = manifest.migration_id
+                  AND owned.destination_storage_id = manifest.destination_storage_id
+                  AND owned.group_id = manifest.group_id
+             )",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("verify source key manifest completeness: {error}"))?;
+    let orphan_manifest_keys: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+             LEFT JOIN inone_legacy_source_key_manifests AS manifest
+               ON manifest.migration_id = owned.migration_id
+              AND manifest.destination_storage_id = owned.destination_storage_id
+              AND manifest.group_id = owned.group_id
+             WHERE manifest.group_id IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect orphan source key ownership rows: {error}"))?;
+    let missing_source_keys: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS owned
+             LEFT JOIN openmls_encryption_keys AS source_key
+               ON source_key.public_key = owned.public_key
+             WHERE source_key.public_key IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect missing source encryption-key records: {error}"))?;
+    let duplicate_key_owners: i64 = transaction
+        .query_row(
+            "SELECT COUNT(*) FROM (
+                SELECT public_key FROM inone_legacy_source_key_ownership
+                GROUP BY public_key HAVING COUNT(*) != 1
+             )",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect duplicate source encryption-key owners: {error}"))?;
+    let manifests_valid = invalid_manifest_count == 0
+        && orphan_manifest_keys == 0
+        && missing_source_keys == 0
+        && duplicate_key_owners == 0;
+
+    let mut statement = transaction
+        .prepare("SELECT public_key FROM openmls_encryption_keys ORDER BY public_key")
+        .map_err(|error| format!("prepare source encryption-key ownership inventory: {error}"))?;
+    let keys = statement
+        .query_map([], |row| row.get::<_, Vec<u8>>(0))
+        .map_err(|error| format!("query source encryption-key ownership inventory: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("read source encryption-key ownership inventory: {error}"))?;
+    drop(statement);
+
+    for public_key in keys {
+        let owners = {
+            let mut owner_statement = transaction
+                .prepare(
+                    "SELECT owned.group_id, manifest.imported_key_count,
+                            manifest.source_bundle_sha256,
+                            (SELECT COUNT(*) FROM inone_legacy_source_key_ownership AS sibling
+                             WHERE sibling.migration_id = owned.migration_id
+                               AND sibling.destination_storage_id = owned.destination_storage_id
+                               AND sibling.group_id = owned.group_id)
+                     FROM inone_legacy_source_key_ownership AS owned
+                     JOIN inone_legacy_source_key_manifests AS manifest
+                       ON manifest.migration_id = owned.migration_id
+                      AND manifest.destination_storage_id = owned.destination_storage_id
+                      AND manifest.group_id = owned.group_id
+                     WHERE owned.public_key = ?1",
+                )
+                .map_err(|error| format!("prepare source encryption-key owner lookup: {error}"))?;
+            owner_statement
+                .query_map([&public_key], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                    ))
+                })
+                .map_err(|error| format!("query source encryption-key owner lookup: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("read source encryption-key owner lookup: {error}"))?
+        };
+
+        let owner = if owners.len() == 1 {
+            let (group_id, imported_key_count, digest, actual_key_count) = &owners[0];
+            let room_id = String::from_utf8(group_id.clone()).ok();
+            let valid = manifests_valid
+                && *imported_key_count == *actual_key_count
+                && digest.len() == 64
+                && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+                && room_id.as_ref().is_some_and(|room| rooms.contains(room));
+            valid.then_some(room_id).flatten()
+        } else {
+            None
+        };
+        let proven = owner.is_some();
+        ownership.push(json!({
+            "table": "openmls_encryption_keys",
+            "scope": if proven { "room" } else { "unassigned_key_material" },
+            "roomId": owner,
+            "rowCount": 1,
+            "ownershipProven": proven,
+            "evidence": if proven {
+                "source public key maps to exactly one migration-bound manifest for a known GroupId and its complete key count"
+            } else {
+                "source public key has no unique, complete, migration-bound owner in the source manifest"
+            }
+        }));
+    }
+
+    if !manifests_valid {
+        ownership.push(json!({
+            "table": "inone_legacy_source_key_manifests",
+            "scope": "unassigned_key_material",
+            "rowCount": invalid_manifest_count + orphan_manifest_keys + missing_source_keys + duplicate_key_owners,
+            "ownershipProven": false,
+            "evidence": "source key manifest has missing, orphaned, incomplete, or multiply-owned records"
+        }));
+    }
+    Ok(())
+}
+
 impl Client {
     /// Idempotently copies only client-owned records for one room to a separately
     /// opened organization client. Account metadata, tokens, remote config and
@@ -3574,6 +3736,12 @@ impl Client {
                     "ownershipProven": true,
                     "evidence": "explicitly allowlisted device/account metadata or OpenMLS device signing identity; retained outside room migration"
                 }));
+            } else if name == "openmls_encryption_keys" && schema_supported {
+                append_source_encryption_key_ownership_inventory(
+                    &transaction,
+                    &rooms,
+                    &mut ownership,
+                )?;
             } else if legacy_migration_unassigned_key_table(&name) && schema_supported {
                 ownership.push(json!({
                     "table": name.clone(),
