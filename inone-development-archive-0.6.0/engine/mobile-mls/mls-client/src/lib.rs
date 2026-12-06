@@ -9838,6 +9838,35 @@ mod source_key_ownership_tests {
     use super::*;
 
     #[test]
+    fn partial_source_key_manifest_schema_blocks_ownership_inventory() {
+        let source = Connection::open_in_memory().expect("open partial manifest test database");
+        source.execute_batch(
+            "CREATE TABLE openmls_encryption_keys (
+                provider_version INTEGER NOT NULL,
+                public_key BLOB PRIMARY KEY NOT NULL,
+                key_pair BLOB NOT NULL
+             );
+             CREATE TABLE inone_legacy_source_key_manifests (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                source_bundle_sha256 TEXT NOT NULL,
+                imported_key_count INTEGER NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id)
+             );"
+        ).expect("create only one half of the source ownership schema");
+        let transaction = source.unchecked_transaction().expect("begin partial manifest inventory");
+        let mut ownership = Vec::new();
+        let error = append_source_encryption_key_ownership_inventory(
+            &transaction,
+            &HashSet::new(),
+            &mut ownership,
+        ).expect_err("partial ownership schema must not be treated as legacy unassigned state");
+        assert!(error.contains("schema is incomplete"));
+        transaction.rollback().expect("rollback partial manifest inventory");
+    }
+
+    #[test]
     fn source_key_manifest_proves_only_unique_imported_keys_and_blocks_unowned_rows() {
         let source = Connection::open_in_memory().expect("open source ownership test database");
         source.execute_batch(
