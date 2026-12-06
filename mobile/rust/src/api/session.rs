@@ -965,7 +965,7 @@ impl MlsSession {
                     for room_id in &room_ids {
                         let source_has_room = personal.has_local_room_state(room_id)?;
                         require_legacy_source_before_cutover(source_has_room)?;
-                        personal.migrate_legacy_room_to(&destination, room_id)?;
+                        personal.migrate_legacy_room_to(&destination, room_id, &migration_id, &storage_id)?;;
                         if !destination.has_local_room_state(room_id)?
                             || destination.local_epoch(room_id).is_none()
                         {
