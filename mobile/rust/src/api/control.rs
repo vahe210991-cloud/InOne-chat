@@ -2757,14 +2757,25 @@ mod tests {
             }
 
             assert_eq!(store.pending_organization_migrations_json().unwrap(), "[]");
+            let expected_destination = if let Some(row) = pending.get(0) {
+                row["destinationStorageId"].as_str().unwrap().to_string()
+            } else {
+                let catalog: Value = serde_json::from_str(
+                    &store.organization_room_catalog_json().unwrap()
+                ).unwrap();
+                catalog[0]["storageId"].as_str().unwrap().to_string()
+            };
             assert_eq!(
                 store.ready_organization_storage_id("org-process-kill".to_string()).unwrap(),
-                serde_json::from_value::<String>(pending.get(0).and_then(|row| row.get("destinationStorageId")).cloned().unwrap_or(Value::Null)).unwrap_or_else(|_| {
-                    // The finalized child no longer has a pending row; read the catalog binding.
-                    let catalog: Value = serde_json::from_str(&store.organization_room_catalog_json().unwrap()).unwrap();
-                    catalog[0]["storageId"].as_str().unwrap().to_string()
-                })
+                expected_destination
             );
+            let recovered_source = Connection::open(&source_path).unwrap();
+            let remaining_source_rows: i64 = recovered_source.query_row(
+                "SELECT COUNT(*) FROM source_rooms WHERE room_id = 'room-process-kill'",
+                [],
+                |row| row.get(0),
+            ).unwrap();
+            assert_eq!(remaining_source_rows, 0, "recovery must finish source cleanup");
             drop(store);
             std::fs::remove_dir_all(root).expect("remove process-kill test directory");
         }
