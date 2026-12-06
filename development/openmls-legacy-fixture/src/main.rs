@@ -1,6 +1,6 @@
 use openmls::prelude::{
-    BasicCredential, Ciphersuite, CredentialWithKey, MlsGroup, MlsGroupCreateConfig,
-    OpenMlsProvider,
+    BasicCredential, Ciphersuite, CredentialWithKey, LeafNodeParameters, MlsGroup,
+    MlsGroupCreateConfig, OpenMlsProvider,
 };
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
@@ -94,7 +94,7 @@ fn main() {
         .ciphersuite(ciphersuite)
         .use_ratchet_tree_extension(true)
         .build();
-    let group = MlsGroup::new_with_group_id(
+    let mut group = MlsGroup::new_with_group_id(
         &provider,
         &signer,
         &config,
@@ -103,6 +103,12 @@ fn main() {
     )
     .expect("create legacy OpenMLS group");
 
+    // Keep a real pending self-update in the source fixture. OpenMLS stores
+    // the generated update-leaf HPKE key material in the provider's global
+    // encryption-key table; migration must record its exact group ownership.
+    group
+        .self_update(&provider, &signer, LeafNodeParameters::default())
+        .expect("create pending self-update key material for migration fixture");
     assert_eq!(group.epoch().as_u64(), 0);
     drop(group);
     drop(provider);
