@@ -1530,7 +1530,7 @@ mod tests {
             .execute(
                 "INSERT INTO openmls_proposals (provider_version, group_id, proposal_ref, proposal)
              VALUES (1, ?1, X'FE', X'CAFE')",
-                rusqlite::params![room_id],
+                rusqlite::params![provider_room_id],
             )
             .expect("inject changed group proposal");
         assert_ne!(
@@ -1550,7 +1550,7 @@ mod tests {
         destination
             .execute(
                 "DELETE FROM openmls_proposals WHERE group_id = ?1 AND proposal_ref = X'FE'",
-                rusqlite::params![room_id],
+                rusqlite::params![provider_room_id],
             )
             .expect("remove injected proposal");
         assert_eq!(
