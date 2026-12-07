@@ -1786,6 +1786,17 @@ mod tests {
             )
             .expect("remove unrelated provider-global encryption key");
 
+        // Restore the exact group-owned key after the negative missing-key
+        // assertions above. Later fingerprint checks must start from a valid
+        // imported destination so they exercise their intended guard.
+        destination
+            .execute(
+                "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+                 VALUES (1, ?1, ?2)",
+                rusqlite::params![owned_key, original_key_pair],
+            )
+            .expect("restore referenced group encryption key before later fingerprint checks");
+
         destination
             .execute_batch("CREATE TABLE openmls_unknown_future_table (id BLOB PRIMARY KEY);")
             .expect("seed unknown future provider table");
