@@ -152,13 +152,14 @@ fn main() {
         .merge_pending_commit(&provider)
         .expect("merge legacy member-add commit");
 
-    // Preserve a real pending self-update. Its private HPKE material remains
-    // live in the legacy provider and is part of the exported group migration
-    // bundle. This exercises migration of pending-commit-owned key material,
-    // rather than relying on an application-managed KeyPackage.
+    // Preserve a real pending self-update proposal. OpenMLS retains its
+    // generated leaf node and HPKE private key as update-proposal material;
+    // both are exported in the group migration bundle and imported by 0.9.2.
+    // This exercises group-associated update key material, not an
+    // application-managed KeyPackage.
     group
-        .self_update(&provider, &signer, LeafNodeParameters::default())
-        .expect("create pending self-update key material for migration fixture");
+        .propose_self_update(&provider, &signer, LeafNodeParameters::default())
+        .expect("create pending self-update proposal and persist its key material");
     assert_eq!(group.epoch().as_u64(), 1);
     drop(group);
     drop(provider);
@@ -167,11 +168,36 @@ fn main() {
     // (for example, KeyPackage HPKE private keys) and has no group ownership
     // column, so it must not be treated as part of a group migration bundle.
     let group_epoch_key_count: i64 = connection
-        .query_row("SELECT COUNT(*) FROM openmls_epoch_keys_pairs", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM openmls_epoch_keys_pairs", [], |row| {
+            row.get(0)
+        })
         .expect("count group-owned OpenMLS epoch key pairs");
     assert!(
         group_epoch_key_count > 0,
         "the legacy group must persist its own epoch-scoped key material"
+    );
+    let pending_update_leaf_count: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM openmls_own_leaf_nodes WHERE group_id = ?1",
+            [serde_json::to_vec(&openmls::prelude::GroupId::from_slice(
+                b"legacy-openmls-0.8.1-room",
+            ))
+            .expect("encode legacy group ID")],
+            |row| row.get(0),
+        )
+        .expect("count pending group-owned update leaf nodes");
+    assert!(
+        pending_update_leaf_count > 0,
+        "the pending self-update proposal must persist its own leaf node"
+    );
+    let pending_update_key_count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| {
+            row.get(0)
+        })
+        .expect("count pending group update encryption keys");
+    assert!(
+        pending_update_key_count > 0,
+        "the pending self-update proposal must persist its HPKE private key"
     );
     println!(
         "Generated OpenMLS 0.8.1 SQLCipher fixture at {}",
