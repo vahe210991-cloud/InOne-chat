@@ -1279,6 +1279,8 @@ mod tests {
         let source_key = [0x31; 32];
         let destination_key = [0x72; 32];
         let room_id = b"legacy-openmls-0.8.1-room";
+        let provider_room_id = serde_json::to_vec(&GroupId::from_slice(room_id))
+            .expect("encode current OpenMLS provider GroupId");
 
         let source = open_sqlcipher(&source_copy_path, &source_key);
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
@@ -1564,13 +1566,13 @@ mod tests {
 
         let group_data_type: String = destination.query_row(
             "SELECT data_type FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type LIMIT 1",
-            rusqlite::params![room_id],
+            rusqlite::params![provider_room_id],
             |row| row.get(0),
         ).expect("imported group must have provider group-data records");
         let original_group_data: Vec<u8> = destination
             .query_row(
                 "SELECT group_data FROM openmls_group_data WHERE group_id = ?1 AND data_type = ?2",
-                rusqlite::params![room_id, group_data_type],
+                rusqlite::params![provider_room_id, group_data_type],
                 |row| row.get(0),
             )
             .expect("read imported group-data record");
@@ -1606,7 +1608,7 @@ mod tests {
 
         let (own_leaf_id, original_leaf_node): (i64, Vec<u8>) = destination.query_row(
             "SELECT id, leaf_node FROM openmls_own_leaf_nodes WHERE group_id = ?1 ORDER BY id LIMIT 1",
-            rusqlite::params![room_id],
+            rusqlite::params![provider_room_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         ).expect("imported group must have own leaf-node material");
         destination
