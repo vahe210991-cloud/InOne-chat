@@ -587,6 +587,9 @@ fn destination_state_fingerprint(
     hash_field(&mut hasher, 0x04, migration_id.as_bytes());
     hash_field(&mut hasher, 0x05, destination_storage_id.as_bytes());
 
+    let provider_group_id = serde_json::to_vec(&GroupId::from_slice(group_id))
+        .map_err(|error| format!("encode destination OpenMLS GroupId for fingerprint: {error}"))?;
+
     for (table, sql, expected_types) in [
         ("openmls_group_data", "SELECT provider_version, group_id, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY", &[1, 4, 3, 4][..]),
         ("openmls_proposals", "SELECT provider_version, group_id, proposal_ref, proposal FROM openmls_proposals WHERE group_id = ?1 ORDER BY proposal_ref", &[1, 4, 4, 4][..]),
@@ -598,7 +601,7 @@ fn destination_state_fingerprint(
             "openmls_proposals" => 2,
             "openmls_own_leaf_nodes" => 3,
             _ => 4,
-        }, table, sql, expected_types, group_id)?;
+        }, table, sql, expected_types, &provider_group_id)?;
     }
 
     let mut statement = connection
@@ -723,7 +726,7 @@ fn destination_state_fingerprint(
             .prepare(query)
             .map_err(|error| format!("validate provider versions in {table}: {error}"))?;
         let mut rows = statement
-            .query(rusqlite::params![group_id])
+            .query(rusqlite::params![provider_group_id])
             .map_err(|error| format!("query provider versions in {table}: {error}"))?;
         while let Some(row) = rows
             .next()
