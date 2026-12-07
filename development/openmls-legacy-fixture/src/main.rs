@@ -94,14 +94,17 @@ fn main() {
         credential: key_package_credential.into(),
         signature_key: signer.to_public_vec().into(),
     };
-    let _key_package = KeyPackage::builder()
+    let key_package_bundle = KeyPackage::builder()
         .build(
             ciphersuite,
             &provider,
             &signer,
             key_package_credential_with_key,
         )
-        .expect("create legacy KeyPackage and persist its encryption key");
+        .expect("create legacy KeyPackage bundle");
+    key_package_bundle
+        .store(provider.storage())
+        .expect("persist application-managed KeyPackage private material");
 
     let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
     let credential_with_key = CredentialWithKey {
