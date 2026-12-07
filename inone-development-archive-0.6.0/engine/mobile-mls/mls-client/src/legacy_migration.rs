@@ -1578,7 +1578,7 @@ mod tests {
             .expect("read imported group-data record");
         destination.execute(
             "UPDATE openmls_group_data SET group_data = X'CAFE' WHERE group_id = ?1 AND data_type = ?2",
-            rusqlite::params![room_id, group_data_type],
+            rusqlite::params![provider_room_id, group_data_type],
         ).expect("mutate imported group-data record");
         assert_ne!(
             destination_state_fingerprint(
@@ -1593,7 +1593,7 @@ mod tests {
         );
         destination.execute(
             "UPDATE openmls_group_data SET group_data = ?3 WHERE group_id = ?1 AND data_type = ?2",
-            rusqlite::params![room_id, group_data_type, original_group_data],
+            rusqlite::params![provider_room_id, group_data_type, original_group_data],
         ).expect("restore imported group-data record");
         assert_eq!(
             destination_state_fingerprint(
@@ -1649,7 +1649,7 @@ mod tests {
             .query_row(
                 "SELECT epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs
                  WHERE group_id = ?1 ORDER BY epoch_id, leaf_index LIMIT 1",
-                rusqlite::params![room_id],
+                rusqlite::params![provider_room_id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .expect("imported group must have epoch encryption key-pair records");
@@ -1657,7 +1657,7 @@ mod tests {
             .execute(
                 "UPDATE openmls_epoch_keys_pairs SET key_pairs = X'CAFE'
              WHERE group_id = ?1 AND epoch_id = ?2 AND leaf_index = ?3",
-                rusqlite::params![room_id, epoch_id, leaf_index],
+                rusqlite::params![provider_room_id, epoch_id, leaf_index],
             )
             .expect("mutate imported epoch key-pair material");
         assert_ne!(
@@ -1675,7 +1675,7 @@ mod tests {
             .execute(
                 "UPDATE openmls_epoch_keys_pairs SET key_pairs = ?4
              WHERE group_id = ?1 AND epoch_id = ?2 AND leaf_index = ?3",
-                rusqlite::params![room_id, epoch_id, leaf_index, original_epoch_keys],
+                rusqlite::params![provider_room_id, epoch_id, leaf_index, original_epoch_keys],
             )
             .expect("restore imported epoch key-pair material");
         assert_eq!(
@@ -1798,7 +1798,7 @@ mod tests {
             .execute(
                 "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
              VALUES (1, ?1, 'unknown_future_variant', X'CAFE')",
-                rusqlite::params![room_id],
+                rusqlite::params![provider_room_id],
             )
             .expect("inject unknown group-data variant");
         assert!(destination_state_fingerprint(
@@ -1811,7 +1811,7 @@ mod tests {
         .contains("unknown OpenMLS group-data type"));
         destination.execute(
             "DELETE FROM openmls_group_data WHERE group_id = ?1 AND data_type = 'unknown_future_variant'",
-            rusqlite::params![room_id],
+            rusqlite::params![provider_room_id],
         ).expect("remove unknown group-data variant");
         destination
             .execute_batch("PRAGMA ignore_check_constraints = OFF;")
