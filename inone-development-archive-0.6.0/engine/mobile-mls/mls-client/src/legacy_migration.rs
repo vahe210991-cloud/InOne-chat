@@ -1538,7 +1538,11 @@ mod tests {
             .execute(
                 "UPDATE openmls_group_data SET group_data = ?3
                  WHERE group_id = ?1 AND data_type = ?2",
-                rusqlite::params![provider_room_id, fingerprint_data_type, original_fingerprint_data],
+                rusqlite::params![
+                    provider_room_id,
+                    fingerprint_data_type,
+                    original_fingerprint_data
+                ],
             )
             .expect("restore provider-owned group-data record");
         assert_eq!(
