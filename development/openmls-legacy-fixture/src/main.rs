@@ -94,7 +94,7 @@ fn main() {
         credential: key_package_credential.into(),
         signature_key: signer.to_public_vec().into(),
     };
-    let key_package_bundle = KeyPackage::builder()
+    let _key_package_bundle = KeyPackage::builder()
         .build(
             ciphersuite,
             &provider,
