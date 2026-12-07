@@ -105,7 +105,13 @@ fn hash_sql_value(
             );
         }
     };
-    if actual_type != expected_type {
+    // SQLite applies column affinity but preserves the storage class of values
+    // supplied by historical OpenMLS codecs. For the serialized group_data
+    // payload, accept only the two binary-safe representations observed in
+    // supported 0.8.1 stores (BLOB or UTF-8 TEXT), and hash the actual type tag
+    // so a representation change cannot produce the same fingerprint.
+    let compatible_group_payload = expected_type == 0 && matches!(actual_type, 3 | 4);
+    if actual_type != expected_type && !compatible_group_payload {
         return Err(format!(
             "OpenMLS provider record has SQL value type {actual_type}, expected {expected_type}"
         ));
@@ -592,7 +598,7 @@ fn destination_state_fingerprint(
         .map_err(|error| format!("encode destination OpenMLS GroupId for fingerprint: {error}"))?;
 
     for (table, sql, expected_types) in [
-        ("openmls_group_data", "SELECT provider_version, group_id, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY", &[1, 4, 3, 4][..]),
+        ("openmls_group_data", "SELECT provider_version, group_id, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY", &[1, 4, 3, 0][..]),
         ("openmls_proposals", "SELECT provider_version, group_id, proposal_ref, proposal FROM openmls_proposals WHERE group_id = ?1 ORDER BY proposal_ref", &[1, 4, 4, 4][..]),
         ("openmls_own_leaf_nodes", "SELECT provider_version, id, group_id, leaf_node FROM openmls_own_leaf_nodes WHERE group_id = ?1 ORDER BY id", &[1, 1, 4, 4][..]),
         ("openmls_epoch_keys_pairs", "SELECT provider_version, group_id, epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs WHERE group_id = ?1 ORDER BY epoch_id, leaf_index", &[1, 4, 4, 1, 4][..]),
