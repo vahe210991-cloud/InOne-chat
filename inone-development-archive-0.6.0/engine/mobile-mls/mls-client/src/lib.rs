@@ -4212,6 +4212,7 @@ impl Client {
             // Migration manifests are metadata, not room-owned provider rows.
             // Their group_id binds the manifest to a migration record but does
             // not make the manifest itself part of the room's purgeable state.
+            // Keep this classification ahead of the generic group_id branch.
             if legacy_migration_source_key_metadata_table(&name) && schema_supported {
                 ownership.push(json!({
                     "table": name.clone(),
