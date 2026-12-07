@@ -2266,10 +2266,10 @@ mod tests {
             assert_eq!(count, 1, "application table {table} must commit with MLS");
         }
         let processed_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_processed WHERE event_id = 'event-1'",
+            "SELECT COUNT(*) FROM client_processed WHERE event_id IN ('event-1', 'event-2')",
             [],
             |row| row.get(0),
-        ).expect("verify committed processed-event marker");
+        ).expect("verify both committed processed-event markers");
         assert_eq!(processed_count, 2);
         let durable_receipt: (i64, i64, String, String, String) = destination.query_row(
             "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
