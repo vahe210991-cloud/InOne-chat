@@ -3969,6 +3969,20 @@ impl Client {
                 continue;
             }
 
+            // Migration manifests are metadata, not room-owned provider rows.
+            // Their group_id binds the manifest to a migration record but does
+            // not make the manifest itself part of the room's purgeable state.
+            if legacy_migration_source_key_metadata_table(&name) && schema_supported {
+                ownership.push(json!({
+                    "table": name.clone(),
+                    "scope": "migration_metadata",
+                    "rowCount": row_count,
+                    "ownershipProven": true,
+                    "evidence": "migration-bound source key metadata; schema and key-count integrity are verified against the OpenMLS provider inventory"
+                }));
+                continue;
+            }
+
             if columns.contains("group_id") {
                 let sql = format!(
                     "SELECT typeof(group_id), group_id, COUNT(*) FROM {quoted} GROUP BY group_id"
@@ -4112,14 +4126,6 @@ impl Client {
                         }
                     }));
                 }
-            } else if legacy_migration_source_key_metadata_table(&name) && schema_supported {
-                ownership.push(json!({
-                    "table": name.clone(),
-                    "scope": "migration_metadata",
-                    "rowCount": row_count,
-                    "ownershipProven": true,
-                    "evidence": "migration-bound source key metadata; schema and key-count integrity are verified against the OpenMLS provider inventory"
-                }));
             } else if legacy_migration_account_global_table(&name) && schema_supported {
                 ownership.push(json!({
                     "table": name.clone(),
