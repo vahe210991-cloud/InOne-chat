@@ -2320,22 +2320,33 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
             "is_join_request",
         ],
         "inone_legacy_migration_key_ownership" => &[
-            "migration_id", "destination_storage_id", "group_id", "public_key",
+            "migration_id",
+            "destination_storage_id",
+            "group_id",
+            "public_key",
         ],
         "inone_legacy_source_key_manifests" => &[
-            "migration_id", "destination_storage_id", "group_id",
-            "source_bundle_sha256", "imported_key_count",
+            "migration_id",
+            "destination_storage_id",
+            "group_id",
+            "source_bundle_sha256",
+            "imported_key_count",
         ],
         "inone_legacy_source_key_ownership" => &[
-            "migration_id", "destination_storage_id", "group_id", "public_key",
+            "migration_id",
+            "destination_storage_id",
+            "group_id",
+            "public_key",
         ],
-        "inone_legacy_migration_receipts" => {
-            &[
-                "group_id", "receipt_version", "source_bundle_sha256",
-                "destination_fingerprint_version", "destination_state_sha256",
-                "migration_id", "destination_storage_id",
-            ]
-        }
+        "inone_legacy_migration_receipts" => &[
+            "group_id",
+            "receipt_version",
+            "source_bundle_sha256",
+            "destination_fingerprint_version",
+            "destination_state_sha256",
+            "migration_id",
+            "destination_storage_id",
+        ],
         "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
         "openmls_epoch_keys_pairs" => &[
             "provider_version",
@@ -2362,43 +2373,191 @@ fn legacy_migration_schema_types_supported(table: &str, columns: &[(String, Stri
         "client_rooms" => &[("room_id", "TEXT"), ("join_epoch", "INTEGER")],
         "client_processed" => &[("event_id", "TEXT")],
         "client_inbox" => &[
-            ("seq", "INTEGER"), ("event_id", "TEXT"), ("room_id", "TEXT"),
-            ("kind", "TEXT"), ("body", "TEXT"), ("payload", "BLOB"),
-            ("acknowledged", "INTEGER"), ("created_at", "INTEGER"),
-            ("acknowledged_at", "INTEGER"), ("direction", "TEXT"),
+            ("seq", "INTEGER"),
+            ("event_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("kind", "TEXT"),
+            ("body", "TEXT"),
+            ("payload", "BLOB"),
+            ("acknowledged", "INTEGER"),
+            ("created_at", "INTEGER"),
+            ("acknowledged_at", "INTEGER"),
+            ("direction", "TEXT"),
             ("client_message_id", "TEXT"),
         ],
-        "client_undecryptable" => &[("event_id", "TEXT"), ("room_id", "TEXT"), ("reason", "TEXT")],
+        "client_undecryptable" => &[
+            ("event_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("reason", "TEXT"),
+        ],
         "client_desync" => &[("room_id", "TEXT"), ("reason", "TEXT")],
-        "client_waiting_for_commit" => &[("room_id", "TEXT"), ("expected_epoch", "INTEGER"), ("event_ids", "TEXT"), ("updated_at", "INTEGER")],
-        "client_commit_quarantine" => &[("room_id", "TEXT"), ("epoch", "INTEGER"), ("commit_hash", "TEXT"), ("reason", "TEXT"), ("created_at", "INTEGER")],
-        "client_welcome_receipts" => &[("welcome_id", "INTEGER"), ("room_id", "TEXT"), ("welcome", "BLOB"), ("outcome", "TEXT"), ("reason", "TEXT"), ("created_at", "INTEGER"), ("acked_at", "INTEGER")],
-        "client_outbox" => &[("local_id", "TEXT"), ("room_id", "TEXT"), ("body", "TEXT"), ("payload", "BLOB"), ("seq", "INTEGER"), ("mls_message", "BLOB"), ("mls_epoch", "INTEGER")],
-        "client_attachments" => &[("file_id", "TEXT"), ("room_id", "TEXT"), ("event_id", "TEXT"), ("manifest", "BLOB"), ("direction", "TEXT"), ("client_message_id", "TEXT"), ("created_at", "INTEGER")],
-        "client_attachment_outbox" => &[("client_message_id", "TEXT"), ("room_id", "TEXT"), ("file_id", "TEXT"), ("manifest", "BLOB"), ("ciphertext_sha256", "TEXT"), ("ciphertext_size", "INTEGER"), ("ciphertext", "BLOB"), ("created_at", "INTEGER"), ("uploaded", "INTEGER"), ("mls_message", "BLOB"), ("mls_epoch", "INTEGER")],
-        "client_remote_config" => &[("id", "INTEGER"), ("etag", "TEXT"), ("body", "TEXT"), ("fetched_at", "INTEGER")],
-        "client_key_package_claims" => &[("room_id", "TEXT"), ("user_id", "TEXT"), ("claim_id", "TEXT")],
-        "client_membership_commits" => &[("operation_id", "TEXT"), ("room_id", "TEXT"), ("base_epoch", "INTEGER"), ("fingerprint", "TEXT"), ("payload", "TEXT"), ("claim_ids", "TEXT"), ("created_at", "INTEGER")],
-        "client_invite_intents" => &[("operation_id", "TEXT"), ("room_id", "TEXT"), ("target_user_id", "TEXT"), ("state", "TEXT"), ("created_at", "INTEGER"), ("is_join_request", "INTEGER")],
-        "inone_legacy_migration_key_ownership" | "inone_legacy_source_key_ownership" => &[("migration_id", "TEXT"), ("destination_storage_id", "TEXT"), ("group_id", "BLOB"), ("public_key", "BLOB")],
-        "inone_legacy_source_key_manifests" => &[("migration_id", "TEXT"), ("destination_storage_id", "TEXT"), ("group_id", "BLOB"), ("source_bundle_sha256", "TEXT"), ("imported_key_count", "INTEGER")],
-        "inone_legacy_migration_receipts" if columns.len() == 3 => &[("group_id", "BLOB"), ("receipt_version", "INTEGER"), ("source_bundle_sha256", "TEXT")],
-        "inone_legacy_migration_receipts" => &[("group_id", "BLOB"), ("receipt_version", "INTEGER"), ("source_bundle_sha256", "TEXT"), ("destination_fingerprint_version", "INTEGER"), ("destination_state_sha256", "TEXT"), ("migration_id", "TEXT"), ("destination_storage_id", "TEXT")],
-        "openmls_encryption_keys" => &[("provider_version", "INTEGER"), ("public_key", "BLOB"), ("key_pair", "BLOB")],
-        "openmls_epoch_keys_pairs" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("epoch_id", "BLOB"), ("leaf_index", "INTEGER"), ("key_pairs", "BLOB")],
-        "openmls_group_data" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("data_type", "TEXT"), ("group_data", "BLOB")],
-        "openmls_key_packages" => &[("provider_version", "INTEGER"), ("key_package_ref", "BLOB"), ("key_package", "BLOB")],
-        "openmls_own_leaf_nodes" => &[("provider_version", "INTEGER"), ("id", "INTEGER"), ("group_id", "BLOB"), ("leaf_node", "BLOB")],
-        "openmls_proposals" => &[("provider_version", "INTEGER"), ("group_id", "BLOB"), ("proposal_ref", "BLOB"), ("proposal", "BLOB")],
-        "openmls_psks" => &[("provider_version", "INTEGER"), ("psk_id", "BLOB"), ("psk_bundle", "BLOB")],
-        "openmls_signature_keys" => &[("provider_version", "INTEGER"), ("public_key", "BLOB"), ("signature_key", "BLOB")],
-        "openmls_sqlite_storage_migrations" => &[("version", "INT4"), ("name", "VARCHAR(255)"), ("applied_on", "VARCHAR(255)"), ("checksum", "VARCHAR(255)")],
+        "client_waiting_for_commit" => &[
+            ("room_id", "TEXT"),
+            ("expected_epoch", "INTEGER"),
+            ("event_ids", "TEXT"),
+            ("updated_at", "INTEGER"),
+        ],
+        "client_commit_quarantine" => &[
+            ("room_id", "TEXT"),
+            ("epoch", "INTEGER"),
+            ("commit_hash", "TEXT"),
+            ("reason", "TEXT"),
+            ("created_at", "INTEGER"),
+        ],
+        "client_welcome_receipts" => &[
+            ("welcome_id", "INTEGER"),
+            ("room_id", "TEXT"),
+            ("welcome", "BLOB"),
+            ("outcome", "TEXT"),
+            ("reason", "TEXT"),
+            ("created_at", "INTEGER"),
+            ("acked_at", "INTEGER"),
+        ],
+        "client_outbox" => &[
+            ("local_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("body", "TEXT"),
+            ("payload", "BLOB"),
+            ("seq", "INTEGER"),
+            ("mls_message", "BLOB"),
+            ("mls_epoch", "INTEGER"),
+        ],
+        "client_attachments" => &[
+            ("file_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("event_id", "TEXT"),
+            ("manifest", "BLOB"),
+            ("direction", "TEXT"),
+            ("client_message_id", "TEXT"),
+            ("created_at", "INTEGER"),
+        ],
+        "client_attachment_outbox" => &[
+            ("client_message_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("file_id", "TEXT"),
+            ("manifest", "BLOB"),
+            ("ciphertext_sha256", "TEXT"),
+            ("ciphertext_size", "INTEGER"),
+            ("ciphertext", "BLOB"),
+            ("created_at", "INTEGER"),
+            ("uploaded", "INTEGER"),
+            ("mls_message", "BLOB"),
+            ("mls_epoch", "INTEGER"),
+        ],
+        "client_remote_config" => &[
+            ("id", "INTEGER"),
+            ("etag", "TEXT"),
+            ("body", "TEXT"),
+            ("fetched_at", "INTEGER"),
+        ],
+        "client_key_package_claims" => &[
+            ("room_id", "TEXT"),
+            ("user_id", "TEXT"),
+            ("claim_id", "TEXT"),
+        ],
+        "client_membership_commits" => &[
+            ("operation_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("base_epoch", "INTEGER"),
+            ("fingerprint", "TEXT"),
+            ("payload", "TEXT"),
+            ("claim_ids", "TEXT"),
+            ("created_at", "INTEGER"),
+        ],
+        "client_invite_intents" => &[
+            ("operation_id", "TEXT"),
+            ("room_id", "TEXT"),
+            ("target_user_id", "TEXT"),
+            ("state", "TEXT"),
+            ("created_at", "INTEGER"),
+            ("is_join_request", "INTEGER"),
+        ],
+        "inone_legacy_migration_key_ownership" | "inone_legacy_source_key_ownership" => &[
+            ("migration_id", "TEXT"),
+            ("destination_storage_id", "TEXT"),
+            ("group_id", "BLOB"),
+            ("public_key", "BLOB"),
+        ],
+        "inone_legacy_source_key_manifests" => &[
+            ("migration_id", "TEXT"),
+            ("destination_storage_id", "TEXT"),
+            ("group_id", "BLOB"),
+            ("source_bundle_sha256", "TEXT"),
+            ("imported_key_count", "INTEGER"),
+        ],
+        "inone_legacy_migration_receipts" if columns.len() == 3 => &[
+            ("group_id", "BLOB"),
+            ("receipt_version", "INTEGER"),
+            ("source_bundle_sha256", "TEXT"),
+        ],
+        "inone_legacy_migration_receipts" => &[
+            ("group_id", "BLOB"),
+            ("receipt_version", "INTEGER"),
+            ("source_bundle_sha256", "TEXT"),
+            ("destination_fingerprint_version", "INTEGER"),
+            ("destination_state_sha256", "TEXT"),
+            ("migration_id", "TEXT"),
+            ("destination_storage_id", "TEXT"),
+        ],
+        "openmls_encryption_keys" => &[
+            ("provider_version", "INTEGER"),
+            ("public_key", "BLOB"),
+            ("key_pair", "BLOB"),
+        ],
+        "openmls_epoch_keys_pairs" => &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("epoch_id", "BLOB"),
+            ("leaf_index", "INTEGER"),
+            ("key_pairs", "BLOB"),
+        ],
+        "openmls_group_data" => &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("data_type", "TEXT"),
+            ("group_data", "BLOB"),
+        ],
+        "openmls_key_packages" => &[
+            ("provider_version", "INTEGER"),
+            ("key_package_ref", "BLOB"),
+            ("key_package", "BLOB"),
+        ],
+        "openmls_own_leaf_nodes" => &[
+            ("provider_version", "INTEGER"),
+            ("id", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("leaf_node", "BLOB"),
+        ],
+        "openmls_proposals" => &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("proposal_ref", "BLOB"),
+            ("proposal", "BLOB"),
+        ],
+        "openmls_psks" => &[
+            ("provider_version", "INTEGER"),
+            ("psk_id", "BLOB"),
+            ("psk_bundle", "BLOB"),
+        ],
+        "openmls_signature_keys" => &[
+            ("provider_version", "INTEGER"),
+            ("public_key", "BLOB"),
+            ("signature_key", "BLOB"),
+        ],
+        "openmls_sqlite_storage_migrations" => &[
+            ("version", "INT4"),
+            ("name", "VARCHAR(255)"),
+            ("applied_on", "VARCHAR(255)"),
+            ("checksum", "VARCHAR(255)"),
+        ],
         _ => return false,
     };
     columns.len() == expected.len()
-        && columns.iter().zip(expected).all(|((name, declared_type), (expected_name, expected_type))| {
-            name == expected_name && declared_type == expected_type
-        })
+        && columns.iter().zip(expected).all(
+            |((name, declared_type), (expected_name, expected_type))| {
+                name == expected_name && declared_type == expected_type
+            },
+        )
 }
 
 fn legacy_migration_account_global_table(table: &str) -> bool {
@@ -2426,8 +2585,12 @@ fn ensure_no_unassigned_openmls_key_material(
         if tables.iter().any(|table| table == name) {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let count: i64 = transaction
-                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| row.get(0))
-                .map_err(|error| format!("inspect unassigned provider key material {name}: {error}"))?;
+                .query_row(&format!("SELECT COUNT(*) FROM {quoted}"), [], |row| {
+                    row.get(0)
+                })
+                .map_err(|error| {
+                    format!("inspect unassigned provider key material {name}: {error}")
+                })?;
             if count > 0 {
                 return Err(
                     "legacy database contains unassigned OpenMLS key material; refusing organization purge until key ownership is resolved"
@@ -2452,8 +2615,12 @@ fn ensure_no_unowned_virtual_client_state(
     ] {
         if tables.iter().any(|table| table == name) {
             let count: i64 = transaction
-                .query_row(&format!("SELECT COUNT(*) FROM \"{name}\""), [], |row| row.get(0))
-                .map_err(|error| format!("inspect virtual-client purge dependency {name}: {error}"))?;
+                .query_row(&format!("SELECT COUNT(*) FROM \"{name}\""), [], |row| {
+                    row.get(0)
+                })
+                .map_err(|error| {
+                    format!("inspect virtual-client purge dependency {name}: {error}")
+                })?;
             if count > 0 {
                 return Err(
                     "legacy database contains virtual-client provider state with unresolved epoch ownership; refusing room purge"
@@ -2472,7 +2639,7 @@ fn legacy_migration_source_key_metadata_table(table: &str) -> bool {
     )
 }
 
-    #[rustfmt::skip]
+#[rustfmt::skip]
     fn copy_room_client_state_in_transaction(
         source: &Connection,
         destination: &Connection,
@@ -2568,8 +2735,14 @@ fn validate_source_encryption_key_schema(connection: &Connection) -> Result<(), 
         ("key_pair", "BLOB"),
     ];
     if actual != expected
-        || columns.iter().any(|(name, _, not_null, _)| name != "public_key" && *not_null != 1)
-        || columns.iter().find(|(name, _, _, _)| name == "public_key").map(|(_, _, _, pk)| *pk) != Some(1)
+        || columns
+            .iter()
+            .any(|(name, _, not_null, _)| name != "public_key" && *not_null != 1)
+        || columns
+            .iter()
+            .find(|(name, _, _, _)| name == "public_key")
+            .map(|(_, _, _, pk)| *pk)
+            != Some(1)
     {
         return Err(format!(
             "unknown source OpenMLS encryption-key schema or ownership key: {actual:?}"
@@ -2583,7 +2756,9 @@ fn validate_source_encryption_key_schema(connection: &Connection) -> Result<(), 
         )
         .map_err(|error| format!("check source OpenMLS encryption-key ownership keys: {error}"))?;
     if null_public_keys != 0 {
-        return Err("source OpenMLS encryption-key table contains a NULL ownership key".to_string());
+        return Err(
+            "source OpenMLS encryption-key table contains a NULL ownership key".to_string(),
+        );
     }
     Ok(())
 }
@@ -2609,7 +2784,12 @@ fn validate_source_key_manifest_schema(connection: &Connection) -> Result<(), St
                 ("group_id", "BLOB"),
                 ("public_key", "BLOB"),
             ][..],
-            &["migration_id", "destination_storage_id", "group_id", "public_key"][..],
+            &[
+                "migration_id",
+                "destination_storage_id",
+                "group_id",
+                "public_key",
+            ][..],
         ),
     ] {
         let quoted = format!("\"{table}\"");
@@ -2638,7 +2818,9 @@ fn validate_source_key_manifest_schema(connection: &Connection) -> Result<(), St
             ));
         }
         if columns.iter().any(|(_, _, not_null, _)| *not_null != 1) {
-            return Err(format!("source key ownership table {table} has nullable columns"));
+            return Err(format!(
+                "source key ownership table {table} has nullable columns"
+            ));
         }
         let mut actual_primary_key: Vec<(i64, String)> = columns
             .iter()
@@ -2693,20 +2875,24 @@ fn count_invalid_source_key_manifests(
     };
     Ok(manifests
         .iter()
-        .filter(|(migration_id, destination_storage_id, group_id, digest, imported, actual)| {
-            migration_id.len() != 32
-                || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
-                || destination_storage_id.len() != 64
-                || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
-                || group_id.is_empty()
-                || String::from_utf8(group_id.clone())
-                    .ok()
-                    .is_none_or(|room_id| !rooms.contains(&room_id))
-                || digest.len() != 64
-                || !digest.bytes().all(|byte| byte.is_ascii_hexdigit())
-                || *imported < 0
-                || imported != actual
-        })
+        .filter(
+            |(migration_id, destination_storage_id, group_id, digest, imported, actual)| {
+                migration_id.len() != 32
+                    || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    || destination_storage_id.len() != 64
+                    || !destination_storage_id
+                        .bytes()
+                        .all(|byte| byte.is_ascii_hexdigit())
+                    || group_id.is_empty()
+                    || String::from_utf8(group_id.clone())
+                        .ok()
+                        .is_none_or(|room_id| !rooms.contains(&room_id))
+                    || digest.len() != 64
+                    || !digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    || *imported < 0
+                    || imported != actual
+            },
+        )
         .count() as i64)
 }
 
@@ -2720,7 +2906,9 @@ fn record_legacy_source_key_ownership(
         return Err("source key ownership requires a valid migration ID".to_string());
     }
     if destination_storage_id.len() != 64
-        || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !destination_storage_id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
     {
         return Err("source key ownership requires a valid destination storage ID".to_string());
     }
@@ -2733,16 +2921,15 @@ fn record_legacy_source_key_ownership(
     {
         return Err("source key ownership receipt identity is invalid".to_string());
     }
-    if receipt
-        .encryption_key_public_keys
-        .iter()
-        .any(Vec::is_empty)
+    if receipt.encryption_key_public_keys.iter().any(Vec::is_empty)
         || receipt
             .encryption_key_public_keys
             .windows(2)
             .any(|keys| keys[0] >= keys[1])
     {
-        return Err("source key ownership receipt contains invalid or non-canonical keys".to_string());
+        return Err(
+            "source key ownership receipt contains invalid or non-canonical keys".to_string(),
+        );
     }
 
     let transaction = source
@@ -2780,7 +2967,9 @@ fn record_legacy_source_key_ownership(
         )
         .map_err(|error| format!("inspect source OpenMLS encryption-key table: {error}"))?;
     if !receipt.encryption_key_public_keys.is_empty() && !source_key_table_exists {
-        return Err("source OpenMLS encryption-key table is missing for imported group keys".to_string());
+        return Err(
+            "source OpenMLS encryption-key table is missing for imported group keys".to_string(),
+        );
     }
     if source_key_table_exists {
         validate_source_encryption_key_schema(&transaction)?;
@@ -2815,7 +3004,10 @@ fn record_legacy_source_key_ownership(
             )
             .map_err(|error| format!("check source encryption-key ownership conflicts: {error}"))?;
         if other_owner_count != 0 {
-            return Err("source OpenMLS encryption key is already owned by another migration or group".to_string());
+            return Err(
+                "source OpenMLS encryption key is already owned by another migration or group"
+                    .to_string(),
+            );
         }
     }
 
@@ -2829,7 +3021,10 @@ fn record_legacy_source_key_ownership(
         )
         .map_err(|error| format!("check source key manifest migration conflicts: {error}"))?;
     if other_manifest_count != 0 {
-        return Err("source group already has a key manifest for another migration or destination".to_string());
+        return Err(
+            "source group already has a key manifest for another migration or destination"
+                .to_string(),
+        );
     }
 
     let existing_manifest: Option<(String, i64)> = transaction
@@ -2846,7 +3041,9 @@ fn record_legacy_source_key_ownership(
         if digest != receipt.source_bundle_sha256
             || count != receipt.encryption_key_public_keys.len() as i64
         {
-            return Err("existing source key ownership manifest differs from migration receipt".to_string());
+            return Err(
+                "existing source key ownership manifest differs from migration receipt".to_string(),
+            );
         }
         let existing_keys = {
             let mut statement = transaction
@@ -2866,7 +3063,9 @@ fn record_legacy_source_key_ownership(
                 .map_err(|error| format!("decode existing source key ownership rows: {error}"))?
         };
         if existing_keys != receipt.encryption_key_public_keys {
-            return Err("existing source key ownership rows differ from destination import".to_string());
+            return Err(
+                "existing source key ownership rows differ from destination import".to_string(),
+            );
         }
     } else {
         let orphaned_rows: i64 = transaction
@@ -2877,7 +3076,9 @@ fn record_legacy_source_key_ownership(
             )
             .map_err(|error| format!("inspect orphaned source key ownership rows: {error}"))?;
         if orphaned_rows != 0 {
-            return Err("source has orphaned key ownership rows without a migration manifest".to_string());
+            return Err(
+                "source has orphaned key ownership rows without a migration manifest".to_string(),
+            );
         }
         transaction
             .execute(
@@ -2919,7 +3120,9 @@ fn record_legacy_source_key_ownership(
         )
         .map_err(|error| format!("verify source key ownership manifest count: {error}"))?;
     if manifest_key_count != receipt.encryption_key_public_keys.len() as i64 {
-        return Err("source key ownership manifest count does not match destination import".to_string());
+        return Err(
+            "source key ownership manifest count does not match destination import".to_string(),
+        );
     }
 
     transaction
@@ -2947,7 +3150,9 @@ fn append_source_encryption_key_ownership_inventory(
     validate_source_encryption_key_schema(transaction)?;
     if manifest_table_count == 0 {
         let row_count: i64 = transaction
-            .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| {
+                row.get(0)
+            })
             .map_err(|error| format!("count unassigned source OpenMLS encryption keys: {error}"))?;
         if row_count > 0 {
             ownership.push(json!({
@@ -3090,17 +3295,23 @@ impl Client {
         destination: &Client,
         room_id: &str,
     ) -> Result<(), String> {
-        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control) {
+        if room_id.trim().is_empty() || room_id.len() > 255 || room_id.chars().any(char::is_control)
+        {
             return Err("room migration requires a valid room ID".to_string());
         }
         if Arc::ptr_eq(&self.meta, &destination.meta) {
-            return Err("room migration source and destination must be different databases".to_string());
+            return Err(
+                "room migration source and destination must be different databases".to_string(),
+            );
         }
         destination.verify_storage_ready()?;
-        let transaction = destination.meta.unchecked_transaction()
+        let transaction = destination
+            .meta
+            .unchecked_transaction()
             .map_err(|error| format!("begin destination room migration transaction: {error}"))?;
         self.migrate_room_client_state_in_transaction(destination, &transaction, room_id)?;
-        transaction.commit()
+        transaction
+            .commit()
             .map_err(|error| format!("commit destination room migration transaction: {error}"))?;
         Ok(())
     }
@@ -3229,11 +3440,7 @@ impl Client {
         migration_id: &str,
         destination_storage_id: &str,
     ) -> Result<usize, String> {
-        self.purge_room_state_internal(
-            room_id,
-            Some(migration_id),
-            Some(destination_storage_id),
-        )
+        self.purge_room_state_internal(room_id, Some(migration_id), Some(destination_storage_id))
     }
 
     fn purge_room_state_internal(
@@ -3274,7 +3481,9 @@ impl Client {
             names.iter().any(|table| table == "openmls_encryption_keys");
         let encryption_key_count: i64 = if encryption_key_table_exists {
             transaction
-                .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
+                .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| {
+                    row.get(0)
+                })
                 .map_err(|error| format!("inspect source OpenMLS encryption keys: {error}"))?
         } else {
             0
@@ -3291,14 +3500,25 @@ impl Client {
             if migration_id.len() != 32
                 || !migration_id.bytes().all(|byte| byte.is_ascii_hexdigit())
                 || destination_storage_id.len() != 64
-                || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                || !destination_storage_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit())
             {
-                return Err("invalid migration identity for source encryption-key purge".to_string());
+                return Err(
+                    "invalid migration identity for source encryption-key purge".to_string()
+                );
             }
-            if !names.iter().any(|table| table == "inone_legacy_source_key_manifests")
-                || !names.iter().any(|table| table == "inone_legacy_source_key_ownership")
+            if !names
+                .iter()
+                .any(|table| table == "inone_legacy_source_key_manifests")
+                || !names
+                    .iter()
+                    .any(|table| table == "inone_legacy_source_key_ownership")
             {
-                return Err("source encryption-key ownership manifest is missing; refusing purge".to_string());
+                return Err(
+                    "source encryption-key ownership manifest is missing; refusing purge"
+                        .to_string(),
+                );
             }
             validate_source_key_manifest_schema(&transaction)?;
 
@@ -3311,14 +3531,21 @@ impl Client {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()
-                .map_err(|error| format!("read source key ownership manifest for purge: {error}"))?;
+                .map_err(|error| {
+                    format!("read source key ownership manifest for purge: {error}")
+                })?;
             let Some((source_digest, imported_key_count)) = current_manifest else {
-                return Err("source key ownership manifest for this migration and group is missing".to_string());
+                return Err(
+                    "source key ownership manifest for this migration and group is missing"
+                        .to_string(),
+                );
             };
             if source_digest.len() != 64
                 || !source_digest.bytes().all(|byte| byte.is_ascii_hexdigit())
             {
-                return Err("source key ownership manifest has an invalid source digest".to_string());
+                return Err(
+                    "source key ownership manifest has an invalid source digest".to_string()
+                );
             }
             let current_manifest_count: i64 = transaction
                 .query_row(
@@ -3328,7 +3555,9 @@ impl Client {
                 )
                 .map_err(|error| format!("count source key manifests for group purge: {error}"))?;
             if current_manifest_count != 1 {
-                return Err("source group has multiple migration key manifests; refusing purge".to_string());
+                return Err(
+                    "source group has multiple migration key manifests; refusing purge".to_string(),
+                );
             }
             let current_key_count: i64 = transaction
                 .query_row(
@@ -3339,7 +3568,10 @@ impl Client {
                 )
                 .map_err(|error| format!("count source key ownership rows for purge: {error}"))?;
             if current_key_count != imported_key_count {
-                return Err("source key ownership count differs from destination import receipt".to_string());
+                return Err(
+                    "source key ownership count differs from destination import receipt"
+                        .to_string(),
+                );
             }
 
             let known_rooms: HashSet<String> = {
@@ -3365,7 +3597,9 @@ impl Client {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(|error| format!("inspect orphan source key ownership before purge: {error}"))?;
+                .map_err(|error| {
+                    format!("inspect orphan source key ownership before purge: {error}")
+                })?;
             let missing_source_keys: i64 = if encryption_key_table_exists {
                 transaction
                     .query_row(
@@ -3389,7 +3623,9 @@ impl Client {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(|error| format!("inspect duplicate source key owners before purge: {error}"))?;
+                .map_err(|error| {
+                    format!("inspect duplicate source key owners before purge: {error}")
+                })?;
             let unowned_source_keys: i64 = if encryption_key_table_exists {
                 transaction
                     .query_row(
@@ -3401,7 +3637,9 @@ impl Client {
                         [],
                         |row| row.get(0),
                     )
-                    .map_err(|error| format!("inspect unowned source encryption keys before purge: {error}"))?
+                    .map_err(|error| {
+                        format!("inspect unowned source encryption keys before purge: {error}")
+                    })?
             } else {
                 0
             };
@@ -3416,10 +3654,11 @@ impl Client {
                         .to_string(),
                 );
             }
-
-
         } else if encryption_key_count > 0 {
-            return Err("source encryption-key ownership is not migration-bound; refusing purge".to_string());
+            return Err(
+                "source encryption-key ownership is not migration-bound; refusing purge"
+                    .to_string(),
+            );
         }
 
         ensure_no_unowned_virtual_client_state(&transaction, &names)?;
@@ -3741,7 +3980,9 @@ impl Client {
             .filter(|name| legacy_migration_source_key_metadata_table(name))
             .count();
         if source_key_manifest_tables == 1 {
-            return Err("source encryption-key ownership manifest schema is incomplete".to_string());
+            return Err(
+                "source encryption-key ownership manifest schema is incomplete".to_string(),
+            );
         }
         if source_key_manifest_tables == 2 {
             validate_source_key_manifest_schema(&transaction)?;
@@ -3756,8 +3997,7 @@ impl Client {
                         |row| row.get(0),
                     )
                     .map_err(|error| format!("verify empty source key manifests: {error}"))?;
-                let invalid_manifests =
-                    count_invalid_source_key_manifests(&transaction, &rooms)?;
+                let invalid_manifests = count_invalid_source_key_manifests(&transaction, &rooms)?;
                 if orphaned_key_rows != 0 || invalid_manifests != 0 {
                     return Err("source key manifests are orphaned or invalid while the OpenMLS key table is missing".to_string());
                 }
@@ -8779,20 +9019,28 @@ mod room_storage_scope_tests {
 
     #[test]
     fn stale_and_revoked_server_scopes_never_create_an_organization_grant() {
-        assert!(parse_room_storage_scope(
-            "!room:inone.test",
-            &json!({
-                "roomId": "!previous-room:inone.test",
-                "scope": { "type": "organization", "orgId": "org-1" }
-            })
-        ).is_err(), "a stale response for another room must be rejected");
-        assert!(parse_room_storage_scope(
-            "!room:inone.test",
-            &json!({
-                "roomId": "!room:inone.test",
-                "scope": { "type": "revoked", "orgId": "org-1" }
-            })
-        ).is_err(), "a revoked scope is not an organization grant");
+        assert!(
+            parse_room_storage_scope(
+                "!room:inone.test",
+                &json!({
+                    "roomId": "!previous-room:inone.test",
+                    "scope": { "type": "organization", "orgId": "org-1" }
+                })
+            )
+            .is_err(),
+            "a stale response for another room must be rejected"
+        );
+        assert!(
+            parse_room_storage_scope(
+                "!room:inone.test",
+                &json!({
+                    "roomId": "!room:inone.test",
+                    "scope": { "type": "revoked", "orgId": "org-1" }
+                })
+            )
+            .is_err(),
+            "a revoked scope is not an organization grant"
+        );
     }
 
     #[test]
@@ -8912,7 +9160,9 @@ mod organization_key_store_tests {
             path.to_str().expect("absolute destination path"),
             Arc::new(FailingOrganizationKeyStore),
         ) {
-            Ok(_) => panic!("organization open must fail when protected key storage is unavailable"),
+            Ok(_) => {
+                panic!("organization open must fail when protected key storage is unavailable")
+            }
             Err(error) => error,
         };
         assert!(error.contains("injected protected key-store read failure"));
@@ -9997,9 +10247,12 @@ mod source_key_ownership_tests {
             &transaction,
             &HashSet::new(),
             &mut ownership,
-        ).expect_err("partial ownership schema must not be treated as legacy unassigned state");
+        )
+        .expect_err("partial ownership schema must not be treated as legacy unassigned state");
         assert!(error.contains("schema is incomplete"));
-        transaction.rollback().expect("rollback partial manifest inventory");
+        transaction
+            .rollback()
+            .expect("rollback partial manifest inventory");
     }
 
     #[test]
@@ -10065,22 +10318,23 @@ mod source_key_ownership_tests {
             &migration_id,
             &destination_storage_id,
             &receipt,
-        ).expect("persist source-side key ownership manifest");
+        )
+        .expect("persist source-side key ownership manifest");
         record_legacy_source_key_ownership(
             &source,
             &migration_id,
             &destination_storage_id,
             &receipt,
-        ).expect("source key ownership manifest is idempotent");
+        )
+        .expect("source key ownership manifest is idempotent");
 
         let rooms = HashSet::from([room_id.to_string()]);
-        let transaction = source.unchecked_transaction().expect("begin ownership inventory");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin ownership inventory");
         let mut ownership = Vec::new();
-        append_source_encryption_key_ownership_inventory(
-            &transaction,
-            &rooms,
-            &mut ownership,
-        ).expect("inventory migration-bound source keys");
+        append_source_encryption_key_ownership_inventory(&transaction, &rooms, &mut ownership)
+            .expect("inventory migration-bound source keys");
         assert_eq!(ownership.len(), 1);
         assert_eq!(ownership[0]["scope"], "room");
         assert_eq!(ownership[0]["roomId"], room_id);
@@ -10088,50 +10342,61 @@ mod source_key_ownership_tests {
         transaction.commit().expect("finish ownership inventory");
 
         let unowned_key = vec![0x55, 0x66, 0x77];
-        source.execute(
-            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+        source
+            .execute(
+                "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
              VALUES (1, ?1, X'040506')",
-            [&unowned_key],
-        ).expect("seed unowned source encryption key");
-        let transaction = source.unchecked_transaction().expect("begin unowned key inventory");
+                [&unowned_key],
+            )
+            .expect("seed unowned source encryption key");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin unowned key inventory");
         let mut ownership = Vec::new();
-        append_source_encryption_key_ownership_inventory(
-            &transaction,
-            &rooms,
-            &mut ownership,
-        ).expect("inventory owned and unowned source keys");
-        assert!(ownership.iter().any(|entry| {
-            entry["table"] == "openmls_encryption_keys"
-                && entry["scope"] == "unassigned_key_material"
-                && entry["ownershipProven"] == false
-        }), "one unowned key must keep source partitioning blocked");
+        append_source_encryption_key_ownership_inventory(&transaction, &rooms, &mut ownership)
+            .expect("inventory owned and unowned source keys");
+        assert!(
+            ownership.iter().any(|entry| {
+                entry["table"] == "openmls_encryption_keys"
+                    && entry["scope"] == "unassigned_key_material"
+                    && entry["ownershipProven"] == false
+            }),
+            "one unowned key must keep source partitioning blocked"
+        );
         transaction.commit().expect("finish unowned key inventory");
 
-        source.execute(
-            "UPDATE inone_legacy_source_key_manifests
+        source
+            .execute(
+                "UPDATE inone_legacy_source_key_manifests
              SET imported_key_count = 2
              WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3",
-            rusqlite::params![migration_id, destination_storage_id, room_id.as_bytes()],
-        ).expect("corrupt source manifest count");
-        let transaction = source.unchecked_transaction().expect("begin corrupted manifest inventory");
+                rusqlite::params![migration_id, destination_storage_id, room_id.as_bytes()],
+            )
+            .expect("corrupt source manifest count");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin corrupted manifest inventory");
         let mut ownership = Vec::new();
-        append_source_encryption_key_ownership_inventory(
-            &transaction,
-            &rooms,
-            &mut ownership,
-        ).expect("inventory corrupted source manifest");
-        assert!(ownership.iter().any(|entry| {
-            entry["table"] == "inone_legacy_source_key_manifests"
-                && entry["ownershipProven"] == false
-        }), "corrupted key count must fail closed");
-        transaction.commit().expect("finish corrupted manifest inventory");
+        append_source_encryption_key_ownership_inventory(&transaction, &rooms, &mut ownership)
+            .expect("inventory corrupted source manifest");
+        assert!(
+            ownership.iter().any(|entry| {
+                entry["table"] == "inone_legacy_source_key_manifests"
+                    && entry["ownershipProven"] == false
+            }),
+            "corrupted key count must fail closed"
+        );
+        transaction
+            .commit()
+            .expect("finish corrupted manifest inventory");
     }
 
     #[test]
     fn empty_provider_key_table_does_not_hide_invalid_zero_key_manifests() {
         let source = Connection::open_in_memory().expect("open manifest-only database");
-        source.execute_batch(
-            "CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);
+        source
+            .execute_batch(
+                "CREATE TABLE client_rooms (room_id TEXT PRIMARY KEY NOT NULL);
              CREATE TABLE inone_legacy_source_key_manifests (
                 migration_id TEXT NOT NULL,
                 destination_storage_id TEXT NOT NULL,
@@ -10146,10 +10411,12 @@ mod source_key_ownership_tests {
                 group_id BLOB NOT NULL,
                 public_key BLOB NOT NULL,
                 PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
-             );"
-        ).expect("create migration metadata without provider key table");
+             );",
+            )
+            .expect("create migration metadata without provider key table");
         let room_id = "!manifest-only:inone.test";
-        source.execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
+        source
+            .execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
             .expect("seed known room");
         source.execute(
             "INSERT INTO inone_legacy_source_key_manifests
@@ -10162,13 +10429,10 @@ mod source_key_ownership_tests {
                 "c".repeat(64)
             ],
         ).expect("seed orphaned zero-key manifest");
-        validate_source_key_manifest_schema(&source)
-            .expect("metadata schema itself is valid");
+        validate_source_key_manifest_schema(&source).expect("metadata schema itself is valid");
         assert_eq!(
-            count_invalid_source_key_manifests(
-                &source,
-                &HashSet::from([room_id.to_string()])
-            ).expect("validate manifest-only metadata"),
+            count_invalid_source_key_manifests(&source, &HashSet::from([room_id.to_string()]))
+                .expect("validate manifest-only metadata"),
             1,
             "an unknown GroupId must remain invalid even when no provider key rows exist"
         );
@@ -10177,8 +10441,9 @@ mod source_key_ownership_tests {
     #[test]
     fn zero_key_manifest_still_requires_valid_room_identity_and_source_digest() {
         let source = Connection::open_in_memory().expect("open zero-key manifest test database");
-        source.execute_batch(
-            "CREATE TABLE openmls_encryption_keys (
+        source
+            .execute_batch(
+                "CREATE TABLE openmls_encryption_keys (
                 provider_version INTEGER NOT NULL,
                 public_key BLOB PRIMARY KEY NOT NULL,
                 key_pair BLOB NOT NULL
@@ -10198,11 +10463,13 @@ mod source_key_ownership_tests {
                 group_id BLOB NOT NULL,
                 public_key BLOB NOT NULL,
                 PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
-             );"
-        ).expect("create source manifest schema");
+             );",
+            )
+            .expect("create source manifest schema");
 
         let room_id = "!zero-key-manifest:inone.test";
-        source.execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
+        source
+            .execute("INSERT INTO client_rooms (room_id) VALUES (?1)", [room_id])
             .expect("seed known room");
         source.execute(
             "INSERT INTO inone_legacy_source_key_manifests
@@ -10212,23 +10479,26 @@ mod source_key_ownership_tests {
         ).expect("seed malformed empty manifest");
 
         let rooms = HashSet::from([room_id.to_string()]);
-        let transaction = source.unchecked_transaction().expect("begin malformed manifest inventory");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin malformed manifest inventory");
         let mut ownership = Vec::new();
-        append_source_encryption_key_ownership_inventory(
-            &transaction,
-            &rooms,
-            &mut ownership,
-        ).expect("inventory malformed zero-key manifest without panicking");
-        assert!(ownership.iter().any(|entry| {
-            entry["table"] == "inone_legacy_source_key_manifests"
-                && entry["ownershipProven"] == false
-        }), "zero-key manifest with unknown GroupId and invalid digest must fail closed");
-        transaction.rollback().expect("rollback malformed manifest inventory");
+        append_source_encryption_key_ownership_inventory(&transaction, &rooms, &mut ownership)
+            .expect("inventory malformed zero-key manifest without panicking");
+        assert!(
+            ownership.iter().any(|entry| {
+                entry["table"] == "inone_legacy_source_key_manifests"
+                    && entry["ownershipProven"] == false
+            }),
+            "zero-key manifest with unknown GroupId and invalid digest must fail closed"
+        );
+        transaction
+            .rollback()
+            .expect("rollback malformed manifest inventory");
 
-        source.execute(
-            "DELETE FROM inone_legacy_source_key_manifests",
-            [],
-        ).expect("remove malformed manifest");
+        source
+            .execute("DELETE FROM inone_legacy_source_key_manifests", [])
+            .expect("remove malformed manifest");
         source.execute(
             "INSERT INTO inone_legacy_source_key_manifests
                 (migration_id, destination_storage_id, group_id, source_bundle_sha256, imported_key_count)
@@ -10241,18 +10511,22 @@ mod source_key_ownership_tests {
             ],
         ).expect("seed valid empty manifest");
 
-        let transaction = source.unchecked_transaction().expect("begin valid empty manifest inventory");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin valid empty manifest inventory");
         let mut ownership = Vec::new();
-        append_source_encryption_key_ownership_inventory(
-            &transaction,
-            &rooms,
-            &mut ownership,
-        ).expect("inventory valid zero-key manifest");
-        assert!(!ownership.iter().any(|entry| {
-            entry["table"] == "inone_legacy_source_key_manifests"
-                && entry["ownershipProven"] == false
-        }), "a complete empty manifest for a known room remains valid");
-        transaction.rollback().expect("rollback valid manifest inventory");
+        append_source_encryption_key_ownership_inventory(&transaction, &rooms, &mut ownership)
+            .expect("inventory valid zero-key manifest");
+        assert!(
+            !ownership.iter().any(|entry| {
+                entry["table"] == "inone_legacy_source_key_manifests"
+                    && entry["ownershipProven"] == false
+            }),
+            "a complete empty manifest for a known room remains valid"
+        );
+        transaction
+            .rollback()
+            .expect("rollback valid manifest inventory");
     }
 
     #[test]
@@ -10373,28 +10647,41 @@ mod migration_ownership_schema_tests {
         assert!(legacy_migration_schema_supported(
             "inone_legacy_migration_receipts",
             &columns(&[
-                "group_id", "receipt_version", "source_bundle_sha256",
-                "destination_fingerprint_version", "destination_state_sha256",
-                "migration_id", "destination_storage_id",
+                "group_id",
+                "receipt_version",
+                "source_bundle_sha256",
+                "destination_fingerprint_version",
+                "destination_state_sha256",
+                "migration_id",
+                "destination_storage_id",
             ])
         ));
         assert!(legacy_migration_schema_supported(
             "inone_legacy_migration_key_ownership",
             &columns(&[
-                "migration_id", "destination_storage_id", "group_id", "public_key",
+                "migration_id",
+                "destination_storage_id",
+                "group_id",
+                "public_key",
             ])
         ));
         assert!(legacy_migration_schema_supported(
             "inone_legacy_source_key_manifests",
             &columns(&[
-                "migration_id", "destination_storage_id", "group_id",
-                "source_bundle_sha256", "imported_key_count",
+                "migration_id",
+                "destination_storage_id",
+                "group_id",
+                "source_bundle_sha256",
+                "imported_key_count",
             ])
         ));
         assert!(legacy_migration_schema_supported(
             "inone_legacy_source_key_ownership",
             &columns(&[
-                "migration_id", "destination_storage_id", "group_id", "public_key",
+                "migration_id",
+                "destination_storage_id",
+                "group_id",
+                "public_key",
             ])
         ));
         assert!(!legacy_migration_schema_supported(
@@ -10422,12 +10709,18 @@ mod migration_ownership_schema_tests {
             ("room_id".to_string(), "TEXT".to_string()),
             ("join_epoch".to_string(), "INTEGER".to_string()),
         ];
-        assert!(legacy_migration_schema_types_supported("client_rooms", &valid));
+        assert!(legacy_migration_schema_types_supported(
+            "client_rooms",
+            &valid
+        ));
         let wrong_owner_type = vec![
             ("room_id".to_string(), "BLOB".to_string()),
             ("join_epoch".to_string(), "INTEGER".to_string()),
         ];
-        assert!(!legacy_migration_schema_types_supported("client_rooms", &wrong_owner_type));
+        assert!(!legacy_migration_schema_types_supported(
+            "client_rooms",
+            &wrong_owner_type
+        ));
 
         let refinery = vec![
             ("version".to_string(), "INT4".to_string()),
@@ -10450,7 +10743,9 @@ mod migration_ownership_schema_tests {
             "inone_legacy_source_key_ownership"
         ));
         assert!(!legacy_migration_source_key_metadata_table("openmls_psks"));
-        assert!(!legacy_migration_source_key_metadata_table("openmls_key_packages"));
+        assert!(!legacy_migration_source_key_metadata_table(
+            "openmls_key_packages"
+        ));
     }
 
     #[test]
@@ -10464,19 +10759,27 @@ mod migration_ownership_schema_tests {
         ];
 
         for table in TABLES {
-            let source = Connection::open_in_memory()
-                .expect("open virtual-client ownership test database");
-            source.execute_batch(&format!(
-                "CREATE TABLE \"{table}\" (payload BLOB NOT NULL);
+            let source =
+                Connection::open_in_memory().expect("open virtual-client ownership test database");
+            source
+                .execute_batch(&format!(
+                    "CREATE TABLE \"{table}\" (payload BLOB NOT NULL);
                  INSERT INTO \"{table}\" (payload) VALUES (X'01');"
-            )).expect("seed unresolved virtual-client provider state");
-            let transaction = source.unchecked_transaction()
+                ))
+                .expect("seed unresolved virtual-client provider state");
+            let transaction = source
+                .unchecked_transaction()
                 .expect("begin virtual-client ownership preflight");
             let names = vec![table.to_string()];
             let error = ensure_no_unowned_virtual_client_state(&transaction, &names)
                 .expect_err("unresolved virtual-client state must block purge");
-            assert!(error.contains("virtual-client provider state"), "{table}: {error}");
-            transaction.rollback().expect("rollback virtual-client preflight");
+            assert!(
+                error.contains("virtual-client provider state"),
+                "{table}: {error}"
+            );
+            transaction
+                .rollback()
+                .expect("rollback virtual-client preflight");
         }
     }
 
@@ -10484,14 +10787,17 @@ mod migration_ownership_schema_tests {
     fn empty_virtual_client_tables_do_not_block_source_room_purge() {
         let source = Connection::open_in_memory()
             .expect("open empty virtual-client ownership test database");
-        source.execute_batch(
-            "CREATE TABLE vc_emulation_group_secrets (payload BLOB NOT NULL);
+        source
+            .execute_batch(
+                "CREATE TABLE vc_emulation_group_secrets (payload BLOB NOT NULL);
              CREATE TABLE vc_emulation_bindings (payload BLOB NOT NULL);
              CREATE TABLE vc_operation_trees (payload BLOB NOT NULL);
              CREATE TABLE vc_retained_key_package_material (payload BLOB NOT NULL);
-             CREATE TABLE registered_vc_emulation_epochs (payload BLOB NOT NULL);"
-        ).expect("create empty virtual-client provider tables");
-        let transaction = source.unchecked_transaction()
+             CREATE TABLE registered_vc_emulation_epochs (payload BLOB NOT NULL);",
+            )
+            .expect("create empty virtual-client provider tables");
+        let transaction = source
+            .unchecked_transaction()
             .expect("begin empty virtual-client ownership preflight");
         let names = vec![
             "vc_emulation_group_secrets".to_string(),
@@ -10502,7 +10808,9 @@ mod migration_ownership_schema_tests {
         ];
         ensure_no_unowned_virtual_client_state(&transaction, &names)
             .expect("empty virtual-client tables have no state to lose");
-        transaction.rollback().expect("rollback empty virtual-client preflight");
+        transaction
+            .rollback()
+            .expect("rollback empty virtual-client preflight");
     }
 
     #[test]
@@ -10548,10 +10856,15 @@ mod migration_ownership_schema_tests {
             .expect("begin empty provider key preflight");
         ensure_no_unassigned_openmls_key_material(
             &transaction,
-            &["openmls_psks".to_string(), "openmls_key_packages".to_string()],
+            &[
+                "openmls_psks".to_string(),
+                "openmls_key_packages".to_string(),
+            ],
         )
         .expect("empty provider key tables contain no unassigned material");
-        transaction.rollback().expect("rollback empty provider key preflight");
+        transaction
+            .rollback()
+            .expect("rollback empty provider key preflight");
     }
 
     #[test]
@@ -10576,9 +10889,6 @@ mod migration_ownership_schema_tests {
         ));
     }
 }
-
-
-
 
 #[cfg(test)]
 mod migration_disk_full_tests {
@@ -10689,7 +10999,9 @@ mod migration_disk_full_tests {
         );
 
         assert!(
-            personal.has_local_room_state(room_id).expect("inspect source room"),
+            personal
+                .has_local_room_state(room_id)
+                .expect("inspect source room"),
             "source room must remain authoritative after destination write failure"
         );
         let destination_room_count: i64 = organization
@@ -10756,16 +11068,23 @@ mod migration_disk_full_tests {
             .execute(
                 "INSERT INTO openmls_signature_keys (provider_version, public_key, signature_key)
                  VALUES (1, ?1, ?2)",
-                rusqlite::params![signature_public_key.as_slice(), signature_key_pair.as_slice()],
+                rusqlite::params![
+                    signature_public_key.as_slice(),
+                    signature_key_pair.as_slice()
+                ],
             )
             .expect("seed device-global signature key");
 
-        assert!(client.has_local_room_state(room_id).expect("inspect seeded room"));
+        assert!(client
+            .has_local_room_state(room_id)
+            .expect("inspect seeded room"));
         let deleted_rows = client
             .purge_room_state(room_id)
             .expect("purge room-owned state without deleting device identity");
         assert!(deleted_rows > 0);
-        assert!(!client.has_local_room_state(room_id).expect("verify room purge"));
+        assert!(!client
+            .has_local_room_state(room_id)
+            .expect("verify room purge"));
 
         let retained: (Vec<u8>, Vec<u8>) = client
             .meta
@@ -10799,11 +11118,7 @@ mod migration_disk_full_tests {
             ),
         ] {
             let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
-            let identity = format!(
-                "org-migration-unassigned-{}-{}",
-                table,
-                std::process::id()
-            );
+            let identity = format!("org-migration-unassigned-{}-{}", table, std::process::id());
             let database_path = std::env::temp_dir()
                 .join(format!("{identity}-personal.sqlcipher"))
                 .to_string_lossy()
@@ -10840,14 +11155,23 @@ mod migration_disk_full_tests {
                 "{table}: {error}"
             );
             assert!(
-                client.has_local_room_state(&room_id).expect("inspect source room"),
+                client
+                    .has_local_room_state(&room_id)
+                    .expect("inspect source room"),
                 "source room must remain intact when {table} ownership is unresolved"
             );
             let retained_rows: i64 = client
                 .meta
                 .query_row(
-                    &format!("SELECT COUNT(*) FROM {table} WHERE {} = ?1", columns.split(", ").next().unwrap()),
-                    [if table == "openmls_psks" { &b"q"[..] } else { &b"s"[..] }],
+                    &format!(
+                        "SELECT COUNT(*) FROM {table} WHERE {} = ?1",
+                        columns.split(", ").next().unwrap()
+                    ),
+                    [if table == "openmls_psks" {
+                        &b"q"[..]
+                    } else {
+                        &b"s"[..]
+                    }],
                     |row| row.get(0),
                 )
                 .expect("verify unassigned provider key remains present");
