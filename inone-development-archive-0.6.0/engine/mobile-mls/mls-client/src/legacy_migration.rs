@@ -467,7 +467,8 @@ fn hash_group_table(
                     format!("read {table_name} fingerprint column {index}: {error}")
                 })?,
                 expected_types[index],
-            )?;
+            )
+            .map_err(|error| format!("{table_name} fingerprint column {index}: {error}"))?;
         }
     }
     hash_field(hasher, 0x22, &row_count.to_be_bytes());
@@ -643,7 +644,8 @@ fn destination_state_fingerprint(
                     format!("read owned encryption-key column {index}: {error}")
                 })?,
                 [4, 1, 4][index],
-            )?;
+            )
+            .map_err(|error| format!("openmls_encryption_keys fingerprint column {index}: {error}"))?;
         }
         key_count = key_count
             .checked_add(1)
