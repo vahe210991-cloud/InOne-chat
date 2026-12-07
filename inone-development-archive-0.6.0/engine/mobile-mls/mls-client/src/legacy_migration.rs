@@ -1530,7 +1530,7 @@ mod tests {
         destination
             .execute(
                 "UPDATE openmls_group_data
-                 SET group_data = group_data || X'20'
+                 SET group_data = CAST(group_data || X'20' AS BLOB)
                  WHERE group_id = ?1 AND data_type = ?2",
                 rusqlite::params![provider_room_id, fingerprint_data_type],
             )
