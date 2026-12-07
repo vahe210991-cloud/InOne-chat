@@ -1,8 +1,7 @@
 use openmls::prelude::{
-    BasicCredential, Ciphersuite, CredentialWithKey, LeafNodeParameters, MlsGroup,
+    BasicCredential, Ciphersuite, CredentialWithKey, KeyPackage, LeafNodeParameters, MlsGroup,
     MlsGroupCreateConfig, OpenMlsProvider,
 };
-use openmls_0_8_1::prelude::KeyPackage;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage_0_8_1::{Codec, SqliteStorageProvider};
