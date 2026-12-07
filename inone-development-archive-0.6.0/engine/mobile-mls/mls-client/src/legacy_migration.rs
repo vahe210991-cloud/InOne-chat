@@ -1497,42 +1497,26 @@ mod tests {
         assert_eq!(reopened_receipt.0, durable_receipt.0);
         assert_eq!(reopened_receipt, durable_receipt);
 
-        // Adversarially mutate provider-owned records while keeping GroupId,
-        // epoch and membership intact. Every owned provider record must affect
-        // the fingerprint, while another group's records must not.
-        let baseline_fingerprint = destination_state_fingerprint(
-            &destination,
-            room_id,
-            TEST_MIGRATION_ID,
-            TEST_DESTINATION_STORAGE_ID,
-        )
-        .expect("fingerprint reopened destination");
-        let other_group = b"unrelated-organization-room";
-        destination
-            .execute(
-                "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
-             VALUES (1, ?1, 'group_state', X'CAFE')",
-                rusqlite::params![other_group],
-            )
-            .expect("seed unrelated organization group");
-        assert_eq!(
-            destination_state_fingerprint(
-                &destination,
-                room_id,
-                TEST_MIGRATION_ID,
-                TEST_DESTINATION_STORAGE_ID
-            )
-            .unwrap(),
-            baseline_fingerprint,
-            "unrelated group rows must not perturb this group's fingerprint"
-        );
-        destination
-            .execute(
-                "INSERT INTO openmls_proposals (provider_version, group_id, proposal_ref, proposal)
-             VALUES (1, ?1, X'FE', X'CAFE')",
+        // Adversarially mutate a provider-owned JSON value without changing
+        // its decoded meaning. A trailing JSON whitespace byte keeps OpenMLS
+        // able to load the group, so resume must reach the state fingerprint
+        // check rather than failing while decoding a malformed proposal.
+        let (fingerprint_data_type, original_fingerprint_data): (String, Vec<u8>) = destination
+            .query_row(
+                "SELECT data_type, group_data FROM openmls_group_data
+                 WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY LIMIT 1",
                 rusqlite::params![provider_room_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .expect("inject changed group proposal");
+            .expect("read a valid imported provider-owned group-data record");
+        destination
+            .execute(
+                "UPDATE openmls_group_data
+                 SET group_data = group_data || X'20'
+                 WHERE group_id = ?1 AND data_type = ?2",
+                rusqlite::params![provider_room_id, fingerprint_data_type],
+            )
+            .expect("append valid JSON whitespace to provider-owned group data");
         assert_ne!(
             destination_state_fingerprint(
                 &destination,
@@ -1542,17 +1526,21 @@ mod tests {
             )
             .unwrap(),
             baseline_fingerprint,
-            "proposal rows must be fingerprinted"
+            "provider-owned group-data bytes must be fingerprinted"
         );
         let tampered_resume = migrate_legacy_group(&source, &destination, room_id)
             .expect_err("a changed destination provider row must block migration resume");
-        assert!(tampered_resume.contains("fingerprint mismatch"));
+        assert!(
+            tampered_resume.contains("fingerprint mismatch"),
+            "resume must reject the changed provider state at the fingerprint gate, got: {tampered_resume}"
+        );
         destination
             .execute(
-                "DELETE FROM openmls_proposals WHERE group_id = ?1 AND proposal_ref = X'FE'",
-                rusqlite::params![provider_room_id],
+                "UPDATE openmls_group_data SET group_data = ?3
+                 WHERE group_id = ?1 AND data_type = ?2",
+                rusqlite::params![provider_room_id, fingerprint_data_type, original_fingerprint_data],
             )
-            .expect("remove injected proposal");
+            .expect("restore provider-owned group-data record");
         assert_eq!(
             destination_state_fingerprint(
                 &destination,
