@@ -85,13 +85,24 @@ fn main() {
         .store(provider.storage())
         .expect("store legacy signer");
 
-    // Generate a real legacy KeyPackage so the fixture contains provider-owned
-    // HPKE encryption-key material in openmls_encryption_keys. The migration
-    // collision test reuses that exact source key to verify fail-closed import.
+    // Generate the recipient's real KeyPackage in its own temporary provider.
+    // Its private HPKE key belongs to the recipient, not this group, and must not
+    // contaminate the source group's encryption-key ownership inventory.
+    let mut key_package_connection =
+        Connection::open_in_memory().expect("open temporary recipient key storage");
+    let mut key_package_storage =
+        SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut key_package_connection);
+    key_package_storage
+        .run_migrations()
+        .expect("initialize temporary recipient key storage");
+    let key_package_provider = Provider {
+        crypto: RustCrypto::default(),
+        storage: key_package_storage,
+    };
     let key_package_signer = SignatureKeyPair::new(ciphersuite.signature_algorithm())
         .expect("create distinct legacy KeyPackage signer");
     key_package_signer
-        .store(provider.storage())
+        .store(key_package_provider.storage())
         .expect("store legacy KeyPackage signer");
     let key_package_credential =
         BasicCredential::new(b"legacy-migration-key-package-member".to_vec());
@@ -102,11 +113,13 @@ fn main() {
     let key_package_bundle = KeyPackage::builder()
         .build(
             ciphersuite,
-            &provider,
-            &signer,
+            &key_package_provider,
+            &key_package_signer,
             key_package_credential_with_key,
         )
         .expect("create legacy KeyPackage bundle");
+    drop(key_package_provider);
+    drop(key_package_connection);
     let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
     let credential_with_key = CredentialWithKey {
         credential: credential.into(),
@@ -149,6 +162,13 @@ fn main() {
     assert_eq!(group.epoch().as_u64(), 1);
     drop(group);
     drop(provider);
+    let group_owned_key_count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
+        .expect("count group-owned OpenMLS encryption keys");
+    assert!(
+        group_owned_key_count > 0,
+        "the legacy group must persist its own HPKE encryption-key material"
+    );
     println!(
         "Generated OpenMLS 0.8.1 SQLCipher fixture at {}",
         path.display()
