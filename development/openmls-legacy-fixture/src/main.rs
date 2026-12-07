@@ -121,16 +121,14 @@ fn main() {
     )
     .expect("create legacy OpenMLS group");
 
-    // Keep a real pending self-update in the source fixture. OpenMLS stores
-    // the generated update-leaf HPKE key material in the provider's global
-    // encryption-key table; migration must record its exact group ownership.
+    // Preserve a real pending self-update. Its private HPKE material remains
+    // live in the legacy provider and is part of the exported group migration
+    // bundle. This exercises migration of pending-commit-owned key material,
+    // rather than relying on an application-managed KeyPackage.
     group
         .self_update(&provider, &signer, LeafNodeParameters::default())
         .expect("create pending self-update key material for migration fixture");
-    group
-        .merge_pending_commit(&provider)
-        .expect("persist self-update key material in the legacy provider");
-    assert_eq!(group.epoch().as_u64(), 1);
+    assert_eq!(group.epoch().as_u64(), 0);
     drop(group);
     drop(provider);
     println!(
