@@ -109,7 +109,10 @@ fn main() {
     group
         .self_update(&provider, &signer, LeafNodeParameters::default())
         .expect("create pending self-update key material for migration fixture");
-    assert_eq!(group.epoch().as_u64(), 0);
+    group
+        .merge_pending_commit(&provider)
+        .expect("persist self-update key material in the legacy provider");
+    assert_eq!(group.epoch().as_u64(), 1);
     drop(group);
     drop(provider);
     println!(
