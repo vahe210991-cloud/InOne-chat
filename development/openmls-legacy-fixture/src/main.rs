@@ -85,6 +85,18 @@ fn main() {
         .store(provider.storage())
         .expect("store legacy signer");
 
+    // Generate a real legacy KeyPackage so the fixture contains provider-owned
+    // HPKE encryption-key material in openmls_encryption_keys. The migration
+    // collision test reuses that exact source key to verify fail-closed import.
+    let _key_package = KeyPackage::builder()
+        .build(
+            ciphersuite,
+            &provider,
+            &signer,
+            BasicCredential::new(b"legacy-migration-key-package-member".to_vec()).into(),
+        )
+        .expect("create legacy KeyPackage and persist its encryption key");
+
     let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
     let credential_with_key = CredentialWithKey {
         credential: credential.into(),
