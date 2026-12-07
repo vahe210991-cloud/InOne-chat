@@ -94,7 +94,7 @@ fn main() {
         credential: key_package_credential.into(),
         signature_key: signer.to_public_vec().into(),
     };
-    let _key_package_bundle = KeyPackage::builder()
+    let key_package_bundle = KeyPackage::builder()
         .build(
             ciphersuite,
             &provider,
@@ -119,6 +119,20 @@ fn main() {
         credential_with_key,
     )
     .expect("create legacy OpenMLS group");
+
+    // Exercise a real Add commit with an update path before the pending
+    // self-update. This makes the legacy provider persist group-owned HPKE
+    // encryption-key material through OpenMLS itself.
+    group
+        .add_members(
+            &provider,
+            &signer,
+            std::slice::from_ref(key_package_bundle.key_package()),
+        )
+        .expect("add a real member and persist group encryption-key material");
+    group
+        .merge_pending_commit(&provider)
+        .expect("merge legacy member-add commit");
 
     // Preserve a real pending self-update. Its private HPKE material remains
     // live in the legacy provider and is part of the exported group migration
