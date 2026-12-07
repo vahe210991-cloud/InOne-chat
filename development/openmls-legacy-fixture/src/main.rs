@@ -102,10 +102,6 @@ fn main() {
             key_package_credential_with_key,
         )
         .expect("create legacy KeyPackage bundle");
-    key_package_bundle
-        .store(provider.storage())
-        .expect("persist application-managed KeyPackage private material");
-
     let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
     let credential_with_key = CredentialWithKey {
         credential: credential.into(),
