@@ -645,7 +645,9 @@ fn destination_state_fingerprint(
                 })?,
                 [4, 1, 4][index],
             )
-            .map_err(|error| format!("openmls_encryption_keys fingerprint column {index}: {error}"))?;
+            .map_err(|error| {
+                format!("openmls_encryption_keys fingerprint column {index}: {error}")
+            })?;
         }
         key_count = key_count
             .checked_add(1)
