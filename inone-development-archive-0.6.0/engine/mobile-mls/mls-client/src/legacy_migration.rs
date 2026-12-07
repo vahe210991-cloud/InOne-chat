@@ -1435,6 +1435,14 @@ mod tests {
         assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
 
+        let baseline_fingerprint = destination_state_fingerprint(
+            &destination,
+            room_id,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
+        )
+        .expect("capture imported destination provider-state fingerprint before mutations");
+
         // Simulate a process/connection restart after the atomic OpenMLS import.
         // The durable receipt must survive closing the SQLCipher connection and
         // reopening the same destination file with its independent key.
