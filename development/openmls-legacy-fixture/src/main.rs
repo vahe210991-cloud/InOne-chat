@@ -162,12 +162,16 @@ fn main() {
     assert_eq!(group.epoch().as_u64(), 1);
     drop(group);
     drop(provider);
-    let group_owned_key_count: i64 = connection
-        .query_row("SELECT COUNT(*) FROM openmls_encryption_keys", [], |row| row.get(0))
-        .expect("count group-owned OpenMLS encryption keys");
+    // OpenMLS 0.8.1 stores group/epoch-scoped encryption material in
+    // openmls_epoch_keys_pairs. openmls_encryption_keys is provider-global
+    // (for example, KeyPackage HPKE private keys) and has no group ownership
+    // column, so it must not be treated as part of a group migration bundle.
+    let group_epoch_key_count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM openmls_epoch_keys_pairs", [], |row| row.get(0))
+        .expect("count group-owned OpenMLS epoch key pairs");
     assert!(
-        group_owned_key_count > 0,
-        "the legacy group must persist its own HPKE encryption-key material"
+        group_epoch_key_count > 0,
+        "the legacy group must persist its own epoch-scoped key material"
     );
     println!(
         "Generated OpenMLS 0.8.1 SQLCipher fixture at {}",
