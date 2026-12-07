@@ -1811,14 +1811,17 @@ mod tests {
                 rusqlite::params![provider_room_id],
             )
             .expect("inject unknown group-data variant");
-        assert!(destination_state_fingerprint(
+        let unknown_group_data_error = destination_state_fingerprint(
             &destination,
             room_id,
             TEST_MIGRATION_ID,
-            TEST_DESTINATION_STORAGE_ID
+            TEST_DESTINATION_STORAGE_ID,
         )
-        .expect_err("unknown group-data variants must fail closed")
-        .contains("unknown OpenMLS group-data type"));
+        .expect_err("unknown group-data variants must fail closed");
+        assert!(
+            unknown_group_data_error.contains("unknown OpenMLS group-data type"),
+            "unknown group-data variant must be rejected by the explicit type guard; got: {unknown_group_data_error}"
+        );
         destination.execute(
             "DELETE FROM openmls_group_data WHERE group_id = ?1 AND data_type = 'unknown_future_variant'",
             rusqlite::params![provider_room_id],
