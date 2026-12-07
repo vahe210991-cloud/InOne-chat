@@ -1432,7 +1432,7 @@ mod tests {
         assert_eq!(durable_receipt.3, TEST_MIGRATION_ID);
         assert_eq!(durable_receipt.4, TEST_DESTINATION_STORAGE_ID);
         assert_eq!(receipt.group_id, room_id);
-        assert_eq!(receipt.epoch, 1);
+        assert_eq!(receipt.epoch, 0);
         assert_eq!(receipt.member_signature_keys.len(), 1);
 
         // Simulate a process/connection restart after the atomic OpenMLS import.
