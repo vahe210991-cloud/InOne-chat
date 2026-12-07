@@ -214,3 +214,23 @@ Implementation commit: `0d7b7dd9cccce208b96919c5f89cf93549a14887`.
 A fresh `Organization purge P0 validation` run (run 47703725380) has been created for this exact HEAD and is pending. Formatting and Rust test execution remain unverified until that run completes. The prior run on `34c99bca` was still in progress when this repair was committed and is not evidence for the new HEAD.
 
 PR #210 remains Draft and unmerged. No source purge or merge authorization is granted.
+
+## MLS regression localization and repair (2026-12-07)
+
+Reviewed the exact-HEAD failures from the previous Native MLS run and applied four targeted repairs:
+
+1. **Legacy fixture key material:** the OpenMLS 0.8.1 fixture staged a self-update but never merged its pending commit. The fixture therefore did not persist the generated encryption-key record that the collision/ownership tests require. The fixture now merges the pending commit and asserts epoch 1, so the test data contains persisted provider key material rather than assuming it exists.
+2. **Processed-event assertion:** the atomic migration regression queried only `event-1` while expecting two rows. It now counts both `event-1` and `event-2`, matching the seeded inbox and undecryptable-event ownership evidence.
+3. **Ownership inventory classification:** source key manifest tables contain `group_id`, but are migration metadata, not OpenMLS group-provider rows. The inventory previously routed them through the generic `group_id` branch first and incorrectly labelled them as room state. Migration metadata is now classified before generic group ownership and is not included in room purge ownership.
+4. **Rust formatting:** applied the exact rustfmt 1.94 diff emitted by the previous Native MLS CI job to `legacy_migration.rs` and `lib.rs`; no formatting suppression attributes were introduced.
+
+Changes are committed on the PR branch:
+- `b5ac4e074b872a024bb4abae98b8be8b98996e81` fixture persistence repair
+- `ffcf14c21d98e8eab47aa7e21b7f25c081a9059f` processed-event assertion repair
+- `5d6775bcba56ab7e0369179badccaf302c741120` migration metadata ownership classification repair
+- `97e12938a0c12bfd54479e4e3dc2c7142f6b9438` rustfmt 1.94 for `legacy_migration.rs`
+- `ff9252533bfb51a0bda36e1a1853bfaea6f9e733` rustfmt 1.94 for `lib.rs`
+
+The exact-HEAD CI matrix has been created for `ff9252533bfb51a0bda36e1a1853bfaea6f9e733`. At report time the relevant jobs are queued; none of these changes is marked verified until the new CI results finish. In particular, SQLCipher fixture import, OpenMLS group-data persistence, the full native test suite, crash/restart recovery and exact-SHA P0 acceptance remain pending.
+
+PR #210 remains Draft and unmerged. No source purge or destructive cleanup was run.
