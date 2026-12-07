@@ -8,10 +8,10 @@ use openmls::prelude::{GroupId, MlsGroup};
 use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
 use openmls_0_8_1::prelude::{GroupId as LegacyGroupId, MlsGroup as LegacyMlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
-use rusqlite::Transaction;
 use openmls_sqlite_storage_0_8_1::{
     Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
 };
+use rusqlite::Transaction;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -74,7 +74,8 @@ const MIGRATION_RECEIPT_VERSION: i64 = 3;
 #[cfg(test)]
 const TEST_MIGRATION_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 #[cfg(test)]
-const TEST_DESTINATION_STORAGE_ID: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const TEST_DESTINATION_STORAGE_ID: &str =
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const OPENMLS_SQLITE_PROVIDER_VERSION: i64 = 1;
 
 fn hash_field(hasher: &mut Sha256, tag: u8, bytes: &[u8]) {
@@ -109,7 +110,9 @@ fn hash_sql_value(
             "OpenMLS provider record has SQL value type {actual_type}, expected {expected_type}"
         ));
     }
-    let encoded = integer_bytes.as_ref().map_or(bytes, |value| value.as_slice());
+    let encoded = integer_bytes
+        .as_ref()
+        .map_or(bytes, |value| value.as_slice());
     hash_field(hasher, actual_type, encoded);
     Ok(())
 }
@@ -290,7 +293,9 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
                  ALTER TABLE inone_legacy_migration_receipts
                     ADD COLUMN destination_storage_id TEXT NOT NULL DEFAULT '';",
             )
-            .map_err(|error| format!("bind legacy migration receipt to migration identity: {error}"))?;
+            .map_err(|error| {
+                format!("bind legacy migration receipt to migration identity: {error}")
+            })?;
     } else if receipt_column_names
         != [
             "group_id",
@@ -310,7 +315,9 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
     let ownership_columns = {
         let mut statement = connection
             .prepare("PRAGMA table_info(inone_legacy_migration_key_ownership)")
-            .map_err(|error| format!("inspect encryption-key ownership manifest schema: {error}"))?;
+            .map_err(|error| {
+                format!("inspect encryption-key ownership manifest schema: {error}")
+            })?;
         let rows = statement
             .query_map([], |row| {
                 Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
@@ -331,7 +338,9 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|error| format!("count unbound legacy encryption-key ownership rows: {error}"))?;
+            .map_err(|error| {
+                format!("count unbound legacy encryption-key ownership rows: {error}")
+            })?;
         if count != 0 {
             return Err("legacy encryption-key ownership rows are not bound to a migration identity; refusing resume".to_string());
         }
@@ -387,7 +396,12 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
     validate_primary_key(
         connection,
         "inone_legacy_migration_key_ownership",
-        &["migration_id", "destination_storage_id", "group_id", "public_key"],
+        &[
+            "migration_id",
+            "destination_storage_id",
+            "group_id",
+            "public_key",
+        ],
     )?;
     validate_not_null_columns(
         connection,
@@ -518,25 +532,49 @@ fn destination_state_fingerprint(
         ],
     )?;
     validate_primary_key(connection, "openmls_group_data", &["group_id", "data_type"])?;
-    validate_primary_key(connection, "openmls_proposals", &["group_id", "proposal_ref"])?;
+    validate_primary_key(
+        connection,
+        "openmls_proposals",
+        &["group_id", "proposal_ref"],
+    )?;
     validate_primary_key(connection, "openmls_own_leaf_nodes", &["id"])?;
-    validate_primary_key(connection, "openmls_epoch_keys_pairs", &["group_id", "epoch_id", "leaf_index"])?;
+    validate_primary_key(
+        connection,
+        "openmls_epoch_keys_pairs",
+        &["group_id", "epoch_id", "leaf_index"],
+    )?;
     validate_primary_key(connection, "openmls_encryption_keys", &["public_key"])?;
-    validate_not_null_columns(connection, "openmls_group_data", &[
-        "provider_version", "group_id", "data_type", "group_data",
-    ])?;
-    validate_not_null_columns(connection, "openmls_proposals", &[
-        "provider_version", "group_id", "proposal_ref", "proposal",
-    ])?;
-    validate_not_null_columns(connection, "openmls_own_leaf_nodes", &[
-        "provider_version", "group_id", "leaf_node",
-    ])?;
-    validate_not_null_columns(connection, "openmls_epoch_keys_pairs", &[
-        "provider_version", "group_id", "epoch_id", "leaf_index", "key_pairs",
-    ])?;
-    validate_not_null_columns(connection, "openmls_encryption_keys", &[
-        "provider_version", "key_pair",
-    ])?;
+    validate_not_null_columns(
+        connection,
+        "openmls_group_data",
+        &["provider_version", "group_id", "data_type", "group_data"],
+    )?;
+    validate_not_null_columns(
+        connection,
+        "openmls_proposals",
+        &["provider_version", "group_id", "proposal_ref", "proposal"],
+    )?;
+    validate_not_null_columns(
+        connection,
+        "openmls_own_leaf_nodes",
+        &["provider_version", "group_id", "leaf_node"],
+    )?;
+    validate_not_null_columns(
+        connection,
+        "openmls_epoch_keys_pairs",
+        &[
+            "provider_version",
+            "group_id",
+            "epoch_id",
+            "leaf_index",
+            "key_pairs",
+        ],
+    )?;
+    validate_not_null_columns(
+        connection,
+        "openmls_encryption_keys",
+        &["provider_version", "key_pair"],
+    )?;
 
     let mut hasher = Sha256::new();
     hash_field(&mut hasher, 0x01, b"inone-openmls-destination-state");
@@ -575,7 +613,11 @@ fn destination_state_fingerprint(
         )
         .map_err(|error| format!("prepare owned OpenMLS encryption-key fingerprint: {error}"))?;
     let mut rows = statement
-        .query(rusqlite::params![migration_id, destination_storage_id, group_id])
+        .query(rusqlite::params![
+            migration_id,
+            destination_storage_id,
+            group_id
+        ])
         .map_err(|error| format!("query owned OpenMLS encryption keys: {error}"))?;
     let mut key_count = 0u64;
     while let Some(row) = rows
@@ -762,7 +804,7 @@ fn finish_capture_imported_encryption_keys(
         .execute_batch(
             "DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;
              DROP TRIGGER IF EXISTS inone_reject_preexisting_imported_encryption_key;
-             DROP TRIGGER IF EXISTS inone_reject_imported_encryption_key_update;"
+             DROP TRIGGER IF EXISTS inone_reject_imported_encryption_key_update;",
         )
         .map_err(|error| {
             format!("remove transaction-local OpenMLS key capture trigger: {error}")
@@ -775,11 +817,12 @@ fn finish_capture_imported_encryption_keys(
             })?;
         let rows = statement
             .query_map([], |row| row.get::<_, Vec<u8>>(0))
-            .map_err(|error| format!("query captured OpenMLS encryption-key references: {error}"))?;
-        rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| {
-                format!("decode captured OpenMLS encryption-key references: {error}")
-            })?
+                format!("query captured OpenMLS encryption-key references: {error}")
+            })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|error| {
+            format!("decode captured OpenMLS encryption-key references: {error}")
+        })?
     };
     connection
         .execute_batch("DROP TABLE inone_migration_capture_keys;")
@@ -822,7 +865,9 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         return Err("legacy MLS migration requires a valid migration ID".to_string());
     }
     if destination_storage_id.len() != 64
-        || !destination_storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !destination_storage_id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
     {
         return Err("legacy MLS migration requires a valid destination storage ID".to_string());
     }
@@ -891,9 +936,16 @@ pub(crate) fn migrate_legacy_group_in_transaction(
                         migration_id, destination_storage_id
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 rusqlite::params![room_id],
-                |row| Ok((
-                    row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?,
-                )),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
             )
             .map_err(|error| {
                 format!("existing destination has no complete atomic migration receipt: {error}")
@@ -906,7 +958,12 @@ pub(crate) fn migrate_legacy_group_in_transaction(
         {
             return Err("existing OpenMLS destination receipt version, source digest, or migration binding does not match; refusing resume".to_string());
         }
-        let actual_fingerprint = destination_state_fingerprint(transaction, room_id, migration_id, destination_storage_id)?;
+        let actual_fingerprint = destination_state_fingerprint(
+            transaction,
+            room_id,
+            migration_id,
+            destination_storage_id,
+        )?;
         if actual_fingerprint != stored_fingerprint {
             return Err("OpenMLS destination-state fingerprint mismatch; refusing resume and preserving legacy source".to_string());
         }
@@ -972,13 +1029,17 @@ pub(crate) fn migrate_legacy_group_in_transaction(
 
     let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
     for public_key in &imported_key_refs {
-        let shared: i64 = transaction.query_row(
-            "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership
+        let shared: i64 = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM inone_legacy_migration_key_ownership
              WHERE public_key = ?1
                AND (migration_id != ?2 OR destination_storage_id != ?3 OR group_id != ?4)",
-            rusqlite::params![public_key, migration_id, destination_storage_id, room_id],
-            |row| row.get(0),
-        ).map_err(|error| format!("check imported encryption-key ownership collision: {error}"))?;
+                rusqlite::params![public_key, migration_id, destination_storage_id, room_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| {
+                format!("check imported encryption-key ownership collision: {error}")
+            })?;
         if shared != 0 {
             return Err(
                 "imported OpenMLS encryption key is already owned by another group".to_string(),
@@ -996,7 +1057,8 @@ pub(crate) fn migrate_legacy_group_in_transaction(
             })?;
     }
 
-    let destination_fingerprint = destination_state_fingerprint(transaction, room_id, migration_id, destination_storage_id)?;
+    let destination_fingerprint =
+        destination_state_fingerprint(transaction, room_id, migration_id, destination_storage_id)?;
 
     let migrated_group = MlsGroup::load(&destination_storage, &current_group_id)
         .map_err(|error| format!("reload migrated OpenMLS 0.9.2 group: {error}"))?
@@ -1121,39 +1183,49 @@ mod tests {
 
     fn seed_test_room_application_state(connection: &Connection, room_id: &str) {
         create_test_room_application_schema(connection);
-        let count: i64 = connection.query_row(
-            "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
-            [room_id],
-            |row| row.get(0),
-        ).expect("inspect test room seed");
+        let count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM client_rooms WHERE room_id = ?1",
+                [room_id],
+                |row| row.get(0),
+            )
+            .expect("inspect test room seed");
         if count != 0 {
             return;
         }
-        connection.execute(
-            "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
-            [room_id],
-        ).expect("seed room row");
+        connection
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 9)",
+                [room_id],
+            )
+            .expect("seed room row");
         connection.execute(
             "INSERT INTO client_inbox
              (seq, event_id, room_id, kind, body, payload, acknowledged, created_at, direction, client_message_id)
              VALUES (1, 'event-1', ?1, 'text', 'hello', X'01', 0, 1, 'incoming', 'client-message-1')",
             [room_id],
         ).expect("seed inbox row");
-        connection.execute(
-            "INSERT INTO client_processed (event_id) VALUES ('event-1'), ('event-2')",
-            [],
-        ).expect("seed processed event markers");
-        connection.execute(
-            "INSERT INTO client_undecryptable (event_id, room_id, reason)
+        connection
+            .execute(
+                "INSERT INTO client_processed (event_id) VALUES ('event-1'), ('event-2')",
+                [],
+            )
+            .expect("seed processed event markers");
+        connection
+            .execute(
+                "INSERT INTO client_undecryptable (event_id, room_id, reason)
              VALUES ('event-2', ?1, 'test unreadable event')",
-            [room_id],
-        ).expect("seed unreadable room event");
-        connection.execute(
-            "INSERT INTO client_attachments
+                [room_id],
+            )
+            .expect("seed unreadable room event");
+        connection
+            .execute(
+                "INSERT INTO client_attachments
              (file_id, room_id, event_id, manifest, direction, created_at)
              VALUES ('file-1', ?1, 'event-1', X'02', 'incoming', 1)",
-            [room_id],
-        ).expect("seed attachment row");
+                [room_id],
+            )
+            .expect("seed attachment row");
         for table in [
             "client_desync",
             "client_waiting_for_commit",
@@ -1166,14 +1238,18 @@ mod tests {
             "client_key_package_claims",
         ] {
             let sql = format!("INSERT INTO {table} (room_id) VALUES (?1)");
-            connection.execute(&sql, [room_id]).expect("seed room-owned application row");
+            connection
+                .execute(&sql, [room_id])
+                .expect("seed room-owned application row");
         }
-        connection.execute(
-            "INSERT OR REPLACE INTO client_meta (key, value) VALUES
+        connection
+            .execute(
+                "INSERT OR REPLACE INTO client_meta (key, value) VALUES
                 ('session_tokens', X'010203'),
                 ('account_identity', X'040506')",
-            [],
-        ).expect("seed account-global identity and session tokens");
+                [],
+            )
+            .expect("seed account-global identity and session tokens");
     }
 
     #[test]
@@ -1191,7 +1267,8 @@ mod tests {
             "inone-openmls-migration-source-{}-{unique_suffix}.sqlcipher",
             std::process::id()
         ));
-        fs::copy(&source_path, &source_copy_path).expect("isolate legacy fixture for migration test");
+        fs::copy(&source_path, &source_copy_path)
+            .expect("isolate legacy fixture for migration test");
         let destination_path = std::env::temp_dir().join(format!(
             "inone-openmls-migration-{}-{unique_suffix}.sqlcipher",
             std::process::id()
@@ -1333,7 +1410,15 @@ mod tests {
                         destination_fingerprint_version, migration_id, destination_storage_id
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 [room_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
             )
             .expect("atomic import receipt must be durable");
         assert_eq!(durable_receipt.0, MIGRATION_RECEIPT_VERSION);
@@ -1354,7 +1439,8 @@ mod tests {
             .expect("versioned destination fingerprint must survive SQLCipher reopen");
         assert_eq!(restarted, receipt);
 
-        let mismatched_destination_id = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        let mismatched_destination_id =
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
         let mismatched_transaction = destination
             .unchecked_transaction()
             .expect("begin migration-binding negative test");
@@ -1365,7 +1451,8 @@ mod tests {
             TEST_MIGRATION_ID,
             mismatched_destination_id,
             room_id,
-        ).expect_err("receipt must not resume under another destination storage identity");
+        )
+        .expect_err("receipt must not resume under another destination storage identity");
         assert!(mismatched_destination.contains("migration binding"));
         drop(mismatched_transaction);
 
@@ -1380,7 +1467,8 @@ mod tests {
             mismatched_migration_id,
             TEST_DESTINATION_STORAGE_ID,
             room_id,
-        ).expect_err("receipt must not resume under another migration journal ID");
+        )
+        .expect_err("receipt must not resume under another migration journal ID");
         assert!(mismatched_migration.contains("migration binding"));
         drop(mismatched_transaction);
 
@@ -1390,7 +1478,15 @@ mod tests {
                         destination_fingerprint_version, migration_id, destination_storage_id
                  FROM inone_legacy_migration_receipts WHERE group_id = ?1",
                 [room_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
             )
             .expect("receipt must remain readable after SQLCipher reopen");
         assert_eq!(reopened_receipt.0, durable_receipt.0);
@@ -1399,8 +1495,13 @@ mod tests {
         // Adversarially mutate provider-owned records while keeping GroupId,
         // epoch and membership intact. Every owned provider record must affect
         // the fingerprint, while another group's records must not.
-        let baseline_fingerprint = destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
-            .expect("fingerprint reopened destination");
+        let baseline_fingerprint = destination_state_fingerprint(
+            &destination,
+            room_id,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID,
+        )
+        .expect("fingerprint reopened destination");
         let other_group = b"unrelated-organization-room";
         destination
             .execute(
@@ -1410,7 +1511,13 @@ mod tests {
             )
             .expect("seed unrelated organization group");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint,
             "unrelated group rows must not perturb this group's fingerprint"
         );
@@ -1422,7 +1529,13 @@ mod tests {
             )
             .expect("inject changed group proposal");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint,
             "proposal rows must be fingerprinted"
         );
@@ -1436,7 +1549,13 @@ mod tests {
             )
             .expect("remove injected proposal");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint
         );
 
@@ -1445,17 +1564,25 @@ mod tests {
             rusqlite::params![room_id],
             |row| row.get(0),
         ).expect("imported group must have provider group-data records");
-        let original_group_data: Vec<u8> = destination.query_row(
-            "SELECT group_data FROM openmls_group_data WHERE group_id = ?1 AND data_type = ?2",
-            rusqlite::params![room_id, group_data_type],
-            |row| row.get(0),
-        ).expect("read imported group-data record");
+        let original_group_data: Vec<u8> = destination
+            .query_row(
+                "SELECT group_data FROM openmls_group_data WHERE group_id = ?1 AND data_type = ?2",
+                rusqlite::params![room_id, group_data_type],
+                |row| row.get(0),
+            )
+            .expect("read imported group-data record");
         destination.execute(
             "UPDATE openmls_group_data SET group_data = X'CAFE' WHERE group_id = ?1 AND data_type = ?2",
             rusqlite::params![room_id, group_data_type],
         ).expect("mutate imported group-data record");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint,
             "group-data records must be fingerprinted"
         );
@@ -1464,7 +1591,13 @@ mod tests {
             rusqlite::params![room_id, group_data_type, original_group_data],
         ).expect("restore imported group-data record");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint
         );
 
@@ -1473,58 +1606,93 @@ mod tests {
             rusqlite::params![room_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         ).expect("imported group must have own leaf-node material");
-        destination.execute(
-            "UPDATE openmls_own_leaf_nodes SET leaf_node = X'CAFE' WHERE id = ?1",
-            rusqlite::params![own_leaf_id],
-        ).expect("mutate imported own leaf-node material");
+        destination
+            .execute(
+                "UPDATE openmls_own_leaf_nodes SET leaf_node = X'CAFE' WHERE id = ?1",
+                rusqlite::params![own_leaf_id],
+            )
+            .expect("mutate imported own leaf-node material");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint,
             "own leaf-node records must be fingerprinted"
         );
-        destination.execute(
-            "UPDATE openmls_own_leaf_nodes SET leaf_node = ?2 WHERE id = ?1",
-            rusqlite::params![own_leaf_id, original_leaf_node],
-        ).expect("restore imported own leaf-node material");
+        destination
+            .execute(
+                "UPDATE openmls_own_leaf_nodes SET leaf_node = ?2 WHERE id = ?1",
+                rusqlite::params![own_leaf_id, original_leaf_node],
+            )
+            .expect("restore imported own leaf-node material");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint
         );
 
-        let (epoch_id, leaf_index, original_epoch_keys): (Vec<u8>, i64, Vec<u8>) =
-            destination.query_row(
+        let (epoch_id, leaf_index, original_epoch_keys): (Vec<u8>, i64, Vec<u8>) = destination
+            .query_row(
                 "SELECT epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs
                  WHERE group_id = ?1 ORDER BY epoch_id, leaf_index LIMIT 1",
                 rusqlite::params![room_id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            ).expect("imported group must have epoch encryption key-pair records");
-        destination.execute(
-            "UPDATE openmls_epoch_keys_pairs SET key_pairs = X'CAFE'
+            )
+            .expect("imported group must have epoch encryption key-pair records");
+        destination
+            .execute(
+                "UPDATE openmls_epoch_keys_pairs SET key_pairs = X'CAFE'
              WHERE group_id = ?1 AND epoch_id = ?2 AND leaf_index = ?3",
-            rusqlite::params![room_id, epoch_id, leaf_index],
-        ).expect("mutate imported epoch key-pair material");
+                rusqlite::params![room_id, epoch_id, leaf_index],
+            )
+            .expect("mutate imported epoch key-pair material");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint,
             "epoch encryption key-pair records must be fingerprinted"
         );
-        destination.execute(
-            "UPDATE openmls_epoch_keys_pairs SET key_pairs = ?4
+        destination
+            .execute(
+                "UPDATE openmls_epoch_keys_pairs SET key_pairs = ?4
              WHERE group_id = ?1 AND epoch_id = ?2 AND leaf_index = ?3",
-            rusqlite::params![room_id, epoch_id, leaf_index, original_epoch_keys],
-        ).expect("restore imported epoch key-pair material");
+                rusqlite::params![room_id, epoch_id, leaf_index, original_epoch_keys],
+            )
+            .expect("restore imported epoch key-pair material");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint
         );
 
-        let owned_key: Vec<u8> = destination.query_row(
-            "SELECT public_key FROM inone_legacy_migration_key_ownership
+        let owned_key: Vec<u8> = destination
+            .query_row(
+                "SELECT public_key FROM inone_legacy_migration_key_ownership
              WHERE migration_id = ?1 AND destination_storage_id = ?2 AND group_id = ?3
              ORDER BY public_key LIMIT 1",
-            rusqlite::params![TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID, room_id],
-            |row| row.get(0),
-        ).expect("import must record exact group-owned encryption-key references");
+                rusqlite::params![TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID, room_id],
+                |row| row.get(0),
+            )
+            .expect("import must record exact group-owned encryption-key references");
         let original_key_pair: Vec<u8> = destination
             .query_row(
                 "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
@@ -1539,7 +1707,13 @@ mod tests {
             )
             .expect("mutate exact imported group encryption key");
         assert_ne!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint,
             "referenced group encryption-key bytes must be fingerprinted"
         );
@@ -1550,7 +1724,13 @@ mod tests {
             )
             .expect("restore imported group encryption key");
         assert_eq!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).unwrap(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .unwrap(),
             baseline_fingerprint
         );
         destination
@@ -1559,50 +1739,77 @@ mod tests {
                 rusqlite::params![owned_key],
             )
             .expect("remove referenced group encryption key");
-        assert!(destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
-            .expect_err("missing referenced key must fail closed")
-            .contains("encryption-key records are missing"));
-        destination.execute(
-            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+        assert!(destination_state_fingerprint(
+            &destination,
+            room_id,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID
+        )
+        .expect_err("missing referenced key must fail closed")
+        .contains("encryption-key records are missing"));
+        destination
+            .execute(
+                "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
              VALUES (1, X'AA55', X'CAFE')",
-            [],
-        ).expect("seed unrelated provider-global encryption key");
+                [],
+            )
+            .expect("seed unrelated provider-global encryption key");
         assert!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID).is_err(),
+            destination_state_fingerprint(
+                &destination,
+                room_id,
+                TEST_MIGRATION_ID,
+                TEST_DESTINATION_STORAGE_ID
+            )
+            .is_err(),
             "a missing referenced key must remain a hard failure even if unrelated keys exist"
         );
-        destination.execute(
-            "DELETE FROM openmls_encryption_keys WHERE public_key = X'AA55'",
-            [],
-        ).expect("remove unrelated provider-global encryption key");
+        destination
+            .execute(
+                "DELETE FROM openmls_encryption_keys WHERE public_key = X'AA55'",
+                [],
+            )
+            .expect("remove unrelated provider-global encryption key");
 
-        destination.execute_batch("CREATE TABLE openmls_unknown_future_table (id BLOB PRIMARY KEY);")
+        destination
+            .execute_batch("CREATE TABLE openmls_unknown_future_table (id BLOB PRIMARY KEY);")
             .expect("seed unknown future provider table");
-        assert!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
-                .expect_err("unknown provider tables must fail closed")
-                .contains("unknown OpenMLS provider table")
-        );
-        destination.execute_batch("DROP TABLE openmls_unknown_future_table;")
+        assert!(destination_state_fingerprint(
+            &destination,
+            room_id,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID
+        )
+        .expect_err("unknown provider tables must fail closed")
+        .contains("unknown OpenMLS provider table"));
+        destination
+            .execute_batch("DROP TABLE openmls_unknown_future_table;")
             .expect("remove unknown provider table");
 
-        destination.execute_batch("PRAGMA ignore_check_constraints = ON;")
+        destination
+            .execute_batch("PRAGMA ignore_check_constraints = ON;")
             .expect("enable unknown provider variant fixture");
-        destination.execute(
-            "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
+        destination
+            .execute(
+                "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data)
              VALUES (1, ?1, 'unknown_future_variant', X'CAFE')",
-            rusqlite::params![room_id],
-        ).expect("inject unknown group-data variant");
-        assert!(
-            destination_state_fingerprint(&destination, room_id, TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID)
-                .expect_err("unknown group-data variants must fail closed")
-                .contains("unknown OpenMLS group-data type")
-        );
+                rusqlite::params![room_id],
+            )
+            .expect("inject unknown group-data variant");
+        assert!(destination_state_fingerprint(
+            &destination,
+            room_id,
+            TEST_MIGRATION_ID,
+            TEST_DESTINATION_STORAGE_ID
+        )
+        .expect_err("unknown group-data variants must fail closed")
+        .contains("unknown OpenMLS group-data type"));
         destination.execute(
             "DELETE FROM openmls_group_data WHERE group_id = ?1 AND data_type = 'unknown_future_variant'",
             rusqlite::params![room_id],
         ).expect("remove unknown group-data variant");
-        destination.execute_batch("PRAGMA ignore_check_constraints = OFF;")
+        destination
+            .execute_batch("PRAGMA ignore_check_constraints = OFF;")
             .expect("restore provider check constraints");
 
         // Run the same room-table copy primitive used by Client migration into
@@ -1871,15 +2078,13 @@ mod tests {
         let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-shm"));
     }
 
-
     #[test]
     fn migration_transaction_process_kill_child() {
         let Ok(stage) = std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE") else {
             return;
         };
         let source_path = PathBuf::from(
-            std::env::var_os("INONE_MLS_MIGRATION_PROCESS_KILL_SOURCE")
-                .expect("child source path"),
+            std::env::var_os("INONE_MLS_MIGRATION_PROCESS_KILL_SOURCE").expect("child source path"),
         );
         let destination_path = PathBuf::from(
             std::env::var_os("INONE_MLS_MIGRATION_PROCESS_KILL_DESTINATION")
@@ -1891,11 +2096,14 @@ mod tests {
         let mut destination = open_sqlcipher(&destination_path, &[0x74; 32]);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
-        storage.run_migrations().expect("initialize child destination provider");
+        storage
+            .run_migrations()
+            .expect("initialize child destination provider");
         drop(storage);
         create_test_room_application_schema(&destination);
 
-        let transaction = destination.unchecked_transaction()
+        let transaction = destination
+            .unchecked_transaction()
             .expect("begin child combined migration transaction");
         migrate_legacy_group_in_transaction(
             &source,
@@ -1904,13 +2112,21 @@ mod tests {
             TEST_MIGRATION_ID,
             TEST_DESTINATION_STORAGE_ID,
             b"legacy-openmls-0.8.1-room",
-        ).expect("stage child MLS import");
-        super::super::copy_room_client_state_in_transaction(&source, &destination, &transaction, room_id)
-            .expect("stage every child room-owned application table");
+        )
+        .expect("stage child MLS import");
+        super::super::copy_room_client_state_in_transaction(
+            &source,
+            &destination,
+            &transaction,
+            room_id,
+        )
+        .expect("stage every child room-owned application table");
         if stage == "after_application_copy_before_commit" {
             std::process::abort();
         }
-        transaction.commit().expect("commit child combined migration");
+        transaction
+            .commit()
+            .expect("commit child combined migration");
         if stage == "after_combined_commit" {
             std::process::abort();
         }
@@ -1950,7 +2166,10 @@ mod tests {
                 .arg("--nocapture")
                 .env("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE", stage)
                 .env("INONE_MLS_MIGRATION_PROCESS_KILL_SOURCE", &source_path)
-                .env("INONE_MLS_MIGRATION_PROCESS_KILL_DESTINATION", &destination_path)
+                .env(
+                    "INONE_MLS_MIGRATION_PROCESS_KILL_DESTINATION",
+                    &destination_path,
+                )
                 .status()
                 .expect("spawn migration transaction child process");
             assert!(!status.success(), "child process must terminate at {stage}");
@@ -1960,7 +2179,8 @@ mod tests {
             let group = MlsGroup::load(
                 &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
                 &GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
-            ).expect("inspect destination after process termination");
+            )
+            .expect("inspect destination after process termination");
             let committed = stage == "after_combined_commit";
             assert_eq!(
                 group.is_some(),
@@ -1973,49 +2193,66 @@ mod tests {
                 |row| row.get(0),
             ).expect("inspect migration receipt schema after process termination");
             assert_eq!(
-                receipt_table_exists,
-                committed,
+                receipt_table_exists, committed,
                 "receipt schema must share the MLS transaction at {stage}"
             );
-            let application_rows: i64 = destination.query_row(
-                "SELECT COUNT(*) FROM client_rooms WHERE room_id = 'legacy-openmls-0.8.1-room'",
-                [],
-                |row| row.get(0),
-            ).expect("inspect application rows after process termination");
+            let application_rows: i64 = destination
+                .query_row(
+                    "SELECT COUNT(*) FROM client_rooms WHERE room_id = 'legacy-openmls-0.8.1-room'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("inspect application rows after process termination");
             assert_eq!(
                 application_rows,
                 if committed { 1 } else { 0 },
                 "application rows must share the MLS transaction at {stage}"
             );
             for table in [
-                "client_inbox", "client_outbox", "client_attachments",
-                "client_attachment_outbox", "client_undecryptable", "client_desync",
-                "client_waiting_for_commit", "client_commit_quarantine",
-                "client_welcome_receipts", "client_membership_commits",
-                "client_invite_intents", "client_key_package_claims",
+                "client_inbox",
+                "client_outbox",
+                "client_attachments",
+                "client_attachment_outbox",
+                "client_undecryptable",
+                "client_desync",
+                "client_waiting_for_commit",
+                "client_commit_quarantine",
+                "client_welcome_receipts",
+                "client_membership_commits",
+                "client_invite_intents",
+                "client_key_package_claims",
             ] {
-                let sql = format!("SELECT COUNT(*) FROM {table} WHERE room_id = 'legacy-openmls-0.8.1-room'");
-                let count: i64 = destination.query_row(&sql, [], |row| row.get(0))
+                let sql = format!(
+                    "SELECT COUNT(*) FROM {table} WHERE room_id = 'legacy-openmls-0.8.1-room'"
+                );
+                let count: i64 = destination
+                    .query_row(&sql, [], |row| row.get(0))
                     .expect("inspect room table after child process termination");
-                assert_eq!(count, if committed { 1 } else { 0 }, "table {table} must be atomic at {stage}");
+                assert_eq!(
+                    count,
+                    if committed { 1 } else { 0 },
+                    "table {table} must be atomic at {stage}"
+                );
             }
-            let processed_count: i64 = destination.query_row(
-                "SELECT COUNT(*) FROM client_processed",
-                [],
-                |row| row.get(0),
-            ).expect("inspect processed-event marker after child process termination");
+            let processed_count: i64 = destination
+                .query_row("SELECT COUNT(*) FROM client_processed", [], |row| {
+                    row.get(0)
+                })
+                .expect("inspect processed-event marker after child process termination");
             assert_eq!(processed_count, if committed { 2 } else { 0 });
-            let destination_global_count: i64 = destination.query_row(
-                "SELECT COUNT(*) FROM client_meta",
-                [],
-                |row| row.get(0),
-            ).expect("inspect destination account-global state");
+            let destination_global_count: i64 = destination
+                .query_row("SELECT COUNT(*) FROM client_meta", [], |row| row.get(0))
+                .expect("inspect destination account-global state");
             assert_eq!(destination_global_count, 0);
             let source_group = LegacyMlsGroup::load(
                 &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
                 &LegacyGroupId::from_slice(b"legacy-openmls-0.8.1-room"),
-            ).expect("inspect retained legacy source after process termination");
-            assert!(source_group.is_some(), "source group must survive every interrupted import");
+            )
+            .expect("inspect retained legacy source after process termination");
+            assert!(
+                source_group.is_some(),
+                "source group must survive every interrupted import"
+            );
 
             drop(destination);
             drop(source);
@@ -2057,19 +2294,25 @@ mod tests {
         let mut orphan_destination = open_sqlcipher(&orphan_destination_path, &[0x75; 32]);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut orphan_destination);
-        storage.run_migrations().expect("initialize orphan destination provider");
+        storage
+            .run_migrations()
+            .expect("initialize orphan destination provider");
         drop(storage);
-        let setup = orphan_destination.unchecked_transaction()
+        let setup = orphan_destination
+            .unchecked_transaction()
             .expect("begin orphan ownership setup");
         ensure_receipt_schema(&setup).expect("create migration ownership schema");
-        setup.execute(
-            "INSERT INTO inone_legacy_migration_key_ownership
+        setup
+            .execute(
+                "INSERT INTO inone_legacy_migration_key_ownership
                 (migration_id, destination_storage_id, group_id, public_key)
              VALUES (?1, ?2, ?3, X'010203')",
-            rusqlite::params![TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID, room_id],
-        ).expect("seed orphaned key ownership row");
+                rusqlite::params![TEST_MIGRATION_ID, TEST_DESTINATION_STORAGE_ID, room_id],
+            )
+            .expect("seed orphaned key ownership row");
         setup.commit().expect("commit orphan ownership fixture");
-        let transaction = orphan_destination.unchecked_transaction()
+        let transaction = orphan_destination
+            .unchecked_transaction()
             .expect("begin orphan ownership migration attempt");
         let orphan_error = migrate_legacy_group_in_transaction(
             &source,
@@ -2078,13 +2321,15 @@ mod tests {
             TEST_MIGRATION_ID,
             TEST_DESTINATION_STORAGE_ID,
             room_id,
-        ).expect_err("orphaned ownership rows must block group import");
+        )
+        .expect_err("orphaned ownership rows must block group import");
         assert!(orphan_error.contains("ownership rows without a matching group receipt"));
         drop(transaction);
         let orphan_group = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&orphan_destination),
             &GroupId::from_slice(room_id),
-        ).expect("inspect orphan destination group");
+        )
+        .expect("inspect orphan destination group");
         assert!(orphan_group.is_none());
 
         let (provider_version, public_key, key_pair): (i64, Vec<u8>, Vec<u8>) = source
@@ -2098,14 +2343,19 @@ mod tests {
         let mut collision_destination = open_sqlcipher(&collision_destination_path, &[0x76; 32]);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut collision_destination);
-        storage.run_migrations().expect("initialize key-collision destination provider");
+        storage
+            .run_migrations()
+            .expect("initialize key-collision destination provider");
         drop(storage);
-        collision_destination.execute(
-            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
+        collision_destination
+            .execute(
+                "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair)
              VALUES (?1, ?2, ?3)",
-            rusqlite::params![provider_version, public_key, key_pair],
-        ).expect("seed pre-existing unowned destination encryption key");
-        let transaction = collision_destination.unchecked_transaction()
+                rusqlite::params![provider_version, public_key, key_pair],
+            )
+            .expect("seed pre-existing unowned destination encryption key");
+        let transaction = collision_destination
+            .unchecked_transaction()
             .expect("begin key-collision migration attempt");
         let collision_error = migrate_legacy_group_in_transaction(
             &source,
@@ -2114,31 +2364,41 @@ mod tests {
             TEST_MIGRATION_ID,
             TEST_DESTINATION_STORAGE_ID,
             room_id,
-        ).expect_err("pre-existing unowned key must block imported group");
-        assert!(collision_error.contains("pre-existing OpenMLS encryption key has unresolved ownership"));
+        )
+        .expect_err("pre-existing unowned key must block imported group");
+        assert!(collision_error
+            .contains("pre-existing OpenMLS encryption key has unresolved ownership"));
         drop(transaction);
         let collision_group = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&collision_destination),
             &GroupId::from_slice(room_id),
-        ).expect("inspect key-collision destination group");
+        )
+        .expect("inspect key-collision destination group");
         assert!(collision_group.is_none());
-        let preserved_key: Vec<u8> = collision_destination.query_row(
-            "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
-            [&public_key],
-            |row| row.get(0),
-        ).expect("verify pre-existing unowned key was not replaced");
+        let preserved_key: Vec<u8> = collision_destination
+            .query_row(
+                "SELECT key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
+                [&public_key],
+                |row| row.get(0),
+            )
+            .expect("verify pre-existing unowned key was not replaced");
         assert_eq!(preserved_key, key_pair);
 
         let source_group = LegacyMlsGroup::load(
             &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
             &LegacyGroupId::from_slice(room_id),
-        ).expect("verify legacy source remains authoritative");
+        )
+        .expect("verify legacy source remains authoritative");
         assert!(source_group.is_some());
 
         drop(collision_destination);
         drop(orphan_destination);
         drop(source);
-        for path in [&source_path, &orphan_destination_path, &collision_destination_path] {
+        for path in [
+            &source_path,
+            &orphan_destination_path,
+            &collision_destination_path,
+        ] {
             let _ = fs::remove_file(path);
             let _ = fs::remove_file(path.with_extension("sqlcipher-wal"));
             let _ = fs::remove_file(path.with_extension("sqlcipher-shm"));
@@ -2173,7 +2433,9 @@ mod tests {
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut destination);
-        storage.run_migrations().expect("initialize current provider");
+        storage
+            .run_migrations()
+            .expect("initialize current provider");
         drop(storage);
 
         seed_test_room_application_state(&source, room_id_text);
@@ -2218,29 +2480,47 @@ mod tests {
             &GroupId::from_slice(room_id),
         )
         .expect("inspect group after combined transaction rollback");
-        assert!(rolled_back_group.is_none(), "MLS import must roll back with application copy");
+        assert!(
+            rolled_back_group.is_none(),
+            "MLS import must roll back with application copy"
+        );
         let receipt_table_exists: bool = destination.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inone_legacy_migration_receipts')",
             [],
             |row| row.get(0),
         ).expect("inspect rolled-back receipt table");
-        assert!(!receipt_table_exists, "receipt schema and rows must roll back with MLS import");
-        for table in ["client_rooms", "client_inbox", "client_outbox", "client_attachments", "client_attachment_outbox"] {
+        assert!(
+            !receipt_table_exists,
+            "receipt schema and rows must roll back with MLS import"
+        );
+        for table in [
+            "client_rooms",
+            "client_inbox",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+        ] {
             let sql = format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1");
-            let count: i64 = destination.query_row(&sql, [room_id_text], |row| row.get(0))
+            let count: i64 = destination
+                .query_row(&sql, [room_id_text], |row| row.get(0))
                 .expect("verify room application rollback");
-            assert_eq!(count, 0, "application table {table} must roll back with MLS");
+            assert_eq!(
+                count, 0,
+                "application table {table} must roll back with MLS"
+            );
         }
-        let processed_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_processed",
-            [],
-            |row| row.get(0),
-        ).expect("verify processed-event rollback");
+        let processed_count: i64 = destination
+            .query_row("SELECT COUNT(*) FROM client_processed", [], |row| {
+                row.get(0)
+            })
+            .expect("verify processed-event rollback");
         assert_eq!(processed_count, 0);
 
-        destination.execute_batch("DROP TRIGGER reject_room_application_copy;")
+        destination
+            .execute_batch("DROP TRIGGER reject_room_application_copy;")
             .expect("remove application failure injection");
-        let transaction = destination.unchecked_transaction()
+        let transaction = destination
+            .unchecked_transaction()
             .expect("begin successful combined migration transaction");
         let receipt = migrate_legacy_group_in_transaction(
             &source,
@@ -2249,35 +2529,71 @@ mod tests {
             TEST_MIGRATION_ID,
             TEST_DESTINATION_STORAGE_ID,
             room_id,
-        ).expect("stage MLS import for successful combined transaction");
-        super::super::copy_room_client_state_in_transaction(&source, &destination, &transaction, room_id_text)
-            .expect("copy every room-owned application table in the MLS transaction");
-        transaction.commit().expect("commit MLS and application state together");
+        )
+        .expect("stage MLS import for successful combined transaction");
+        super::super::copy_room_client_state_in_transaction(
+            &source,
+            &destination,
+            &transaction,
+            room_id_text,
+        )
+        .expect("copy every room-owned application table in the MLS transaction");
+        transaction
+            .commit()
+            .expect("commit MLS and application state together");
 
         let committed_group = MlsGroup::load(
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
             &GroupId::from_slice(room_id),
-        ).expect("load committed MLS group");
+        )
+        .expect("load committed MLS group");
         assert!(committed_group.is_some());
-        for table in ["client_rooms", "client_inbox", "client_outbox", "client_attachments", "client_attachment_outbox", "client_undecryptable", "client_desync", "client_waiting_for_commit", "client_commit_quarantine", "client_welcome_receipts", "client_membership_commits", "client_invite_intents", "client_key_package_claims"] {
+        for table in [
+            "client_rooms",
+            "client_inbox",
+            "client_outbox",
+            "client_attachments",
+            "client_attachment_outbox",
+            "client_undecryptable",
+            "client_desync",
+            "client_waiting_for_commit",
+            "client_commit_quarantine",
+            "client_welcome_receipts",
+            "client_membership_commits",
+            "client_invite_intents",
+            "client_key_package_claims",
+        ] {
             let sql = format!("SELECT COUNT(*) FROM {table} WHERE room_id = ?1");
-            let count: i64 = destination.query_row(&sql, [room_id_text], |row| row.get(0))
+            let count: i64 = destination
+                .query_row(&sql, [room_id_text], |row| row.get(0))
                 .expect("verify committed room application state");
             assert_eq!(count, 1, "application table {table} must commit with MLS");
         }
-        let processed_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_processed WHERE event_id IN ('event-1', 'event-2')",
-            [],
-            |row| row.get(0),
-        ).expect("verify both committed processed-event markers");
+        let processed_count: i64 = destination
+            .query_row(
+                "SELECT COUNT(*) FROM client_processed WHERE event_id IN ('event-1', 'event-2')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("verify both committed processed-event markers");
         assert_eq!(processed_count, 2);
-        let durable_receipt: (i64, i64, String, String, String) = destination.query_row(
-            "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
+        let durable_receipt: (i64, i64, String, String, String) = destination
+            .query_row(
+                "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
                     migration_id, destination_storage_id
              FROM inone_legacy_migration_receipts WHERE group_id = ?1",
-            [room_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
-        ).expect("verify durable fingerprint receipt");
+                [room_id],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .expect("verify durable fingerprint receipt");
         assert_eq!(durable_receipt.0, MIGRATION_RECEIPT_VERSION);
         assert_eq!(durable_receipt.1, DESTINATION_FINGERPRINT_VERSION);
         assert_eq!(durable_receipt.2.len(), 64);
@@ -2287,11 +2603,9 @@ mod tests {
 
         // Account-global identity and token state stays in its original
         // account database; it is never copied into the organization store.
-        let destination_global_count: i64 = destination.query_row(
-            "SELECT COUNT(*) FROM client_meta",
-            [],
-            |row| row.get(0),
-        ).expect("verify account-global state was not copied");
+        let destination_global_count: i64 = destination
+            .query_row("SELECT COUNT(*) FROM client_meta", [], |row| row.get(0))
+            .expect("verify account-global state was not copied");
         assert_eq!(destination_global_count, 0);
         let source_global_count: i64 = source.query_row(
             "SELECT COUNT(*) FROM client_meta WHERE key IN ('session_tokens', 'account_identity')",
@@ -2309,5 +2623,4 @@ mod tests {
         let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-wal"));
         let _ = fs::remove_file(source_copy_path.with_extension("sqlcipher-shm"));
     }
-
 }
