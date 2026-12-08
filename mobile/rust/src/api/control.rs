@@ -1628,6 +1628,70 @@ impl ControlStore {
         Ok(Some(storage_id))
     }
 
+    /// Atomically snapshots this identity's complete organization catalog and marks every
+    /// entry purging before any file or key deletion. The encrypted catalog remains intact
+    /// until cleanup can be retried successfully.
+    #[frb(ignore)]
+    pub fn catalogued_organization_storages_for_revoked_cleanup(
+        &self,
+    ) -> Result<Vec<(String, String)>, String> {
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin revoked-device organization cleanup: {error}"))?;
+        let mut statement = transaction
+            .prepare("SELECT org_id, storage_id FROM organization_database_catalog ORDER BY org_id")
+            .map_err(|error| format!("prepare revoked-device organization catalog: {error}"))?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .map_err(|error| format!("read revoked-device organization catalog: {error}"))?;
+        let mut targets = Vec::new();
+        for row in rows {
+            let (org_id, storage_id) = row
+                .map_err(|error| format!("decode revoked-device organization catalog: {error}"))?;
+            if org_id.trim().is_empty()
+                || org_id.len() > 256
+                || org_id.chars().any(char::is_control)
+                || storage_id.len() != 64
+                || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err("revoked-device organization catalog contains an invalid binding".to_string());
+            }
+            targets.push((org_id, storage_id));
+        }
+        drop(statement);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        let checkpoint = serde_json::to_string(&json!({
+            "reason": "superseded_by_revoked_device_local_cleanup"
+        }))
+        .map_err(|error| format!("serialize revoked-device purge checkpoint: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE organization_migration_journal
+                 SET state = 'superseded_by_purge', checkpoint = ?1, updated_at = ?2
+                 WHERE state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge')",
+                params![checkpoint, now],
+            )
+            .map_err(|error| format!("stop organization migrations before revoked-device cleanup: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?1",
+                [now],
+            )
+            .map_err(|error| format!("persist revoked-device organization purge barrier: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("commit revoked-device organization purge barrier: {error}"))?;
+        Ok(targets)
+    }
+
     /// Removes the catalog row only after the caller verifies database, sidecars and key deletion.
     #[frb(ignore)]
     pub fn complete_organization_storage_purge(
@@ -1861,6 +1925,8 @@ pub(crate) trait ControlKeyStore: Send + Sync {
     fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String>;
     fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String>;
     fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String>;
+    fn delete_organization_database_key(&self, storage_id: &str, database_path: &str) -> Result<(), String>;
+    fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String>;
 }
 
 impl ControlKeyStore for PlatformKeyStore {
@@ -1874,6 +1940,15 @@ impl ControlKeyStore for PlatformKeyStore {
 
     fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String> {
         PlatformKeyStore::control_database_key(self, storage_id, create)
+    }
+
+    fn delete_organization_database_key(&self, storage_id: &str, database_path: &str) -> Result<(), String> {
+        PlatformKeyStore::delete_organization_database_key(self, storage_id, database_path)
+    }
+
+    fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String> {
+        let alias = format!("org-db-v1-{storage_id}");
+        mls_client::KeyStore::has_database_key(self, &alias)
     }
 }
 
