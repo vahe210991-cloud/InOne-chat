@@ -4013,6 +4013,27 @@ impl Client {
             .map_err(|error| format!("read MLS room ownership inventory: {error}"))?;
         drop(room_statement);
 
+        // OpenMLS' JsonCodec stores GroupId keys as serde_json bytes, while
+        // InOne migration receipts/manifests store the same room ID as raw UTF-8.
+        // Resolve both reviewed encodings against the authenticated local room
+        // inventory. A byte representation that collides across rooms is
+        // deliberately ambiguous and can never prove ownership.
+        let mut group_id_room_lookup = HashMap::<Vec<u8>, String>::new();
+        let mut ambiguous_group_id_encodings = HashSet::<Vec<u8>>::new();
+        for room_id in &rooms {
+            let provider_group_id = serde_json::to_vec(&GroupId::from_slice(room_id.as_bytes()))
+                .map_err(|error| format!("encode OpenMLS GroupId for ownership inventory: {error}"))?;
+            for encoded in [room_id.as_bytes().to_vec(), provider_group_id] {
+                if let Some(existing_room) = group_id_room_lookup.get(&encoded) {
+                    if existing_room != room_id {
+                        ambiguous_group_id_encodings.insert(encoded.clone());
+                    }
+                } else {
+                    group_id_room_lookup.insert(encoded, room_id.clone());
+                }
+            }
+        }
+
         let mut names_statement = transaction
             .prepare(
                 "SELECT name FROM sqlite_master
@@ -4308,8 +4329,12 @@ impl Client {
                             continue;
                         }
                     };
-                    let room_id = String::from_utf8(group_id.clone()).ok();
-                    let known_room = room_id.as_ref().is_some_and(|id| rooms.contains(id));
+                    let room_id = if ambiguous_group_id_encodings.contains(&group_id) {
+                        None
+                    } else {
+                        group_id_room_lookup.get(&group_id).cloned()
+                    };
+                    let known_room = room_id.is_some();
                     let group_id_hex = group_id
                         .iter()
                         .map(|byte| format!("{byte:02x}"))
@@ -4322,7 +4347,9 @@ impl Client {
                         "rowCount": row_count,
                         "ownershipProven": known_room && schema_supported,
                         "evidence": if known_room && schema_supported {
-                            "supported OpenMLS provider table uses the room's exact UTF-8 GroupId"
+                            "group_id matches a unique known room using a reviewed raw or canonical OpenMLS JSON encoding"
+                        } else if ambiguous_group_id_encodings.contains(&group_id) {
+                            "group_id encoding collides across known rooms"
                         } else {
                             "group_id is not mapped to a known room or the table schema is unsupported"
                         }
