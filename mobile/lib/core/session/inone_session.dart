@@ -1195,7 +1195,7 @@ class InOneSession extends ChangeNotifier {
     } catch (_) {
       pendingMarkerReadFailed = true;
     }
-    final hasPendingPurge = pendingMarkerReadFailed ||
+    var hasPendingPurge = pendingMarkerReadFailed ||
         (pendingPurge != null && pendingPurge.isNotEmpty);
     var deviceIdForPurge = _deviceId;
     if (hasPendingPurge && (deviceIdForPurge == null || deviceIdForPurge.isEmpty)) {
@@ -1226,6 +1226,36 @@ class InOneSession extends ChangeNotifier {
     final bridge = _mlsBridge;
     final savedUserId = _savedMlsUserId ?? pendingUserId;
     var pendingPurgeCompleted = !hasPendingPurge && savedUserId == null;
+
+    // A normal logout is destructive too. Persist and verify its exact retry
+    // identity before deleting the native database or protected keys.
+    if (savedUserId != null &&
+        (pendingPurge == null || pendingPurge.isEmpty || pendingMarkerReadFailed)) {
+      final deviceId = deviceIdForPurge;
+      if (deviceId == null || deviceId.isEmpty) {
+        _deviceId = null;
+        throw StateError('Native MLS cleanup requires the persisted device identity');
+      }
+      final marker = jsonEncode({
+        'userId': savedUserId,
+        'deviceId': deviceId,
+      });
+      try {
+        await _writePendingNativePurge(marker);
+        if (await _readPendingNativePurge() != marker) {
+          throw StateError('Pending native cleanup marker could not be verified');
+        }
+        pendingPurge = marker;
+        hasPendingPurge = true;
+        pendingMarkerReadFailed = false;
+      } catch (_) {
+        // Do not destroy native state without a durable retry locator. Retain
+        // the saved identity and force initialization to re-check it next time.
+        _savedMlsUserId = savedUserId;
+        _deviceId = null;
+        rethrow;
+      }
+    }
     try {
       if (hasPendingPurge && (savedUserId == null || pendingIdentityInvalid)) {
         throw StateError('Pending revoked-device cleanup has no valid account/device identity');
@@ -1271,10 +1301,15 @@ class InOneSession extends ChangeNotifier {
       } finally {
         try {
           if (savedUserId != null) {
-            // The pending marker, when present, remains the retry locator until
-            // native cleanup and secure identity removal have both succeeded.
-            _savedMlsUserId = null;
-            await _deleteMlsUserId();
+            if (pendingPurgeCompleted) {
+              _savedMlsUserId = null;
+              await _deleteMlsUserId();
+            } else {
+              // Keep the revoked identity as a retry locator. The durable marker
+              // blocks restoration until native database/key deletion succeeds.
+              _savedMlsUserId = savedUserId;
+              _deviceId = null;
+            }
           }
           if (hasPendingPurge) {
             if (pendingPurgeCompleted) {
