@@ -48,7 +48,21 @@ impl<'a> OpenMlsProvider for Provider<'a> {
 }
 
 fn main() {
-    let output = env::args_os().nth(1).expect("output SQLCipher path");
+    let mut args = env::args_os().skip(1);
+    let output = args.next().expect("output SQLCipher path");
+    let room_id = args
+        .next()
+        .map(|value| value.into_string().expect("UTF-8 room ID"))
+        .unwrap_or_else(|| "legacy-openmls-0.8.1-room".to_string());
+    let alice_identity = args
+        .next()
+        .map(|value| value.into_string().expect("UTF-8 Alice identity"))
+        .unwrap_or_else(|| "legacy-migration-test-member".to_string());
+    let bob_identity = args
+        .next()
+        .map(|value| value.into_string().expect("UTF-8 Bob identity"))
+        .unwrap_or_else(|| "legacy-migration-key-package-member".to_string());
+    let signer_path = args.next().map(std::path::PathBuf::from);
     let path = Path::new(&output);
     if path.exists() {
         std::fs::remove_file(path).expect("remove previous fixture");
@@ -79,8 +93,15 @@ fn main() {
     };
 
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
-    let signer =
-        SignatureKeyPair::new(ciphersuite.signature_algorithm()).expect("create legacy signer");
+    let signer = match signer_path {
+        Some(path) => {
+            let serialized = std::fs::read(path).expect("read existing Alice device signing identity");
+            serde_json::from_slice(&serialized)
+                .expect("decode existing Alice device signing identity as OpenMLS 0.8.1")
+        }
+        None => SignatureKeyPair::new(ciphersuite.signature_algorithm())
+            .expect("create legacy signer"),
+    };
     signer
         .store(provider.storage())
         .expect("store legacy signer");
@@ -104,8 +125,7 @@ fn main() {
     key_package_signer
         .store(key_package_provider.storage())
         .expect("store legacy KeyPackage signer");
-    let key_package_credential =
-        BasicCredential::new(b"legacy-migration-key-package-member".to_vec());
+    let key_package_credential = BasicCredential::new(bob_identity.into_bytes());
     let key_package_credential_with_key = CredentialWithKey {
         credential: key_package_credential.into(),
         signature_key: key_package_signer.to_public_vec().into(),
@@ -120,7 +140,7 @@ fn main() {
         .expect("create legacy KeyPackage bundle");
     drop(key_package_provider);
     drop(key_package_connection);
-    let credential = BasicCredential::new(b"legacy-migration-test-member".to_vec());
+    let credential = BasicCredential::new(alice_identity.into_bytes());
     let credential_with_key = CredentialWithKey {
         credential: credential.into(),
         signature_key: signer.to_public_vec().into(),
@@ -138,7 +158,7 @@ fn main() {
         &provider,
         &signer,
         &config,
-        openmls::prelude::GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+        openmls::prelude::GroupId::from_slice(room_id.as_bytes()),
         credential_with_key,
     )
     .expect("create legacy OpenMLS group");
@@ -185,7 +205,7 @@ fn main() {
         .query_row(
             "SELECT COUNT(*) FROM openmls_own_leaf_nodes WHERE group_id = ?1",
             [serde_json::to_vec(&openmls::prelude::GroupId::from_slice(
-                b"legacy-openmls-0.8.1-room",
+                room_id.as_bytes(),
             ))
             .expect("encode legacy group ID")],
             |row| row.get(0),
@@ -205,7 +225,8 @@ fn main() {
         "the pending self-update proposal must persist its HPKE private key"
     );
     println!(
-        "Generated OpenMLS 0.8.1 SQLCipher fixture at {}",
+        "Generated OpenMLS 0.8.1 SQLCipher fixture for room {} at {}",
+        room_id,
         path.display()
     );
 }
