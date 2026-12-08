@@ -223,6 +223,8 @@ class InOneSession extends ChangeNotifier {
               _mlsError = 'Revoked native session was locally purged';
             } catch (purgeError) {
               _mlsError = 'Revoked-device local cleanup remains pending: $purgeError';
+              // Force later initialize/login calls to retry the secure marker before use.
+              _deviceId = null;
             }
           }
           try {
