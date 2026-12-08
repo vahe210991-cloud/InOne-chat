@@ -83,3 +83,41 @@ creating another HTTP server.
   state, idempotency/deduplication, and no personal-store fallback.
 - Until these tests execute and pass on the PR head, tests 6 and 7 remain
   NOT IMPLEMENTED / NOT RUN / NOT PASSED.
+
+## 2026-12-08 acceptance execution result (supersedes the earlier pending status)
+
+A fresh inspection of PR #210 at head `a78a0cde3887b28b3d2766f85b89897666d1e3f1` found that the mobile Rust session module already contains both end-to-end acceptance tests. The earlier statement that the tests were not implemented was stale and is superseded by this execution evidence.
+
+The existing canonical Engine B fixture includes the `ORG_ROOM` test-process command. It creates an approved organization, enrolls the existing room members, and associates an already-created personal room through `store.testOnlyAssociateRoomWithOrganization`. That store operation is guarded by `INONE_MLS_TEST_HARNESS=1`, is not an HTTP route, and does not mint or fabricate client storage grants. The client obtains organization scope and grants through the normal authenticated server endpoints. Production HTTP routes and authorization are unchanged.
+
+### Test 6: send after migration, cutover, and restart
+
+`api::session::tests::test_6_send_after_organization_migration_cutover_and_restart`:
+- Creates two real authenticated MLS sessions against Engine B.
+- Installs independent genuine OpenMLS 0.8.1 legacy provider states for Alice and Bob.
+- Associates the existing server room with an approved organization using the test-only store operation.
+- Calls the real `MlsSession::sync` lifecycle to migrate each legacy room and verify personal-store source removal only after migration completion.
+- Closes and resumes Alice's SQLCipher session, then sends through the public `send_text_with_id` API.
+- Retries the same client message ID and requires the original event ID, one server ciphertext event, ciphertext rather than plaintext at the server boundary, and no personal-store room recreation.
+
+### Test 7: receive and decrypt after migration, cutover, and restart
+
+`api::session::tests::test_7_receive_after_organization_migration_cutover_and_restart`:
+- Reopens both migrated SQLCipher sessions.
+- Sends an actual MLS application message from Alice and receives/decrypts it through Bob's public `MlsSession::sync` path.
+- Requires exact plaintext in the expected room, empty repeat sync (processed-event deduplication), durable message history, and no personal-store room recreation.
+- Closes and resumes Bob again, then verifies recovery sync remains empty and decrypted history survives.
+
+### Exact-head evidence
+
+GitHub Actions run `48037624737` (Native MLS client validation) on the exact head above completed successfully. Its persistent Flutter Rust bridge host test job `147382510600` ran 59 tests and explicitly reported:
+- `test_6_send_after_organization_migration_cutover_and_restart ... ok`
+- `test_7_receive_after_organization_migration_cutover_and_restart ... ok`
+- `test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`
+
+The native workflow is being hardened with a dedicated exact-name invocation for each acceptance test. The step will assert exactly one test passed for each name, so removal, renaming, ignoring, or zero-test filter matches cannot silently pass the acceptance gate. The existing full bridge test suite remains in place.
+
+### Current assessment
+
+Tests 6 and 7 are implemented and have passed on the verified exact PR head. This closes the previously recorded missing-test blocker at source/CI level. It does not authorize merging by itself: the full exact-SHA acceptance gate must pass again after the CI guard commit, and the PR remains Draft and unmerged. No production authorization, ownership-preflight, destination verification, tombstone, ACK, purge, or personal-store fallback guard was weakened.
+
