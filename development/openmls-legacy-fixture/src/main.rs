@@ -125,9 +125,14 @@ fn main() {
         credential: credential.into(),
         signature_key: signer.to_public_vec().into(),
     };
+    // Match the production OpenMLS 0.8.1 client configuration. The app
+    // explicitly retains 16 past epochs for out-of-order application delivery;
+    // leaving this at the library default omits the persisted max_past_epochs
+    // field in this legacy storage format and makes the fixture un-loadable.
     let config = MlsGroupCreateConfig::builder()
         .ciphersuite(ciphersuite)
         .use_ratchet_tree_extension(true)
+        .max_past_epochs(16)
         .build();
     let mut group = MlsGroup::new_with_group_id(
         &provider,
