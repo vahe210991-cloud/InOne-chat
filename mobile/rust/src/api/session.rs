@@ -2127,7 +2127,8 @@ fn purge_catalogued_organization_storages(
     let targets = control.catalogued_organization_storages_for_revoked_cleanup()?;
     let mut removed = 0usize;
     for (org_id, storage_id) in targets {
-        let database_path = control.organization_purge_database_path(org_id.clone(), storage_id.clone())?;
+        let database_path =
+            control.organization_purge_database_path(org_id.clone(), storage_id.clone())?;
         remove_database_files(&database_path)?;
         if database_artifacts_exist(&database_path) {
             return Err(
