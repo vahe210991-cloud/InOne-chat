@@ -10,9 +10,9 @@ The normal authenticated organization-purge path has a durable server tombstone,
 
 The revoked-device recovery path is **not closed**. A revoked device cannot call the authenticated pending-purge endpoint. When its native refresh is rejected, the client invalidates the session and invokes `purge_local_session`, but that function currently removes only the account/device MLS database and its ordinary session key/token material. It does not enumerate the encrypted organization storage catalog or delete the corresponding organization SQLCipher databases, sidecars, and protected organization keys.
 
-There is a second independent gap: the Flutter organization-purge executor does not invoke the encrypted document store's organization-specific deletion. The current document store is account-scoped, not organization-scoped. The generic unauthorized-session path deletes all documents for the account, which is not a substitute for a per-organization purge and is not called by the normal organization tombstone executor.
+The document-store finding has been narrowed: the Flutter encrypted document store contains organization-creation application documents owned by an applicant account, not existing-organization membership data. It must remain outside member-leave/member-removal purge. Local MLS attachment manifests and pending encrypted upload payloads live inside each isolated SQLCipher database and are covered by database deletion. The remaining gap in this audit is revoked-device cleanup of those catalogued organization databases and their protected keys.
 
-**Conclusion:** do not treat offline/revoked-device local erasure or complete organization document cleanup as complete. Do not weaken authentication on `GET /org-purges/pending` to solve this.
+**Conclusion:** do not treat offline/revoked-device local erasure as complete. Do not weaken authentication on `GET /org-purges/pending` to solve this.
 
 ## Confirmed implementation facts
 
@@ -56,7 +56,7 @@ The earlier interpretation that `InOneEncryptedDocumentStore` holds documents be
 1. Add a local-only, fail-closed cleanup operation for a rejected native session.
 2. Under the existing account/device lifecycle lock, open the device's encrypted control catalog using the existing protected control key.
 3. Enumerate every catalogued organization storage ID for that account/device identity. Do not scan and delete every `org-*.sqlcipher` file globally: the `organizations` directory may contain data belonging to other identities.
-4. For each catalog entry, mark it as purging, remove its database and all SQLite sidecars, verify the artifacts are absent, delete the exact opaque storage-ID-bound protected key, verify the key is absent, and only then clear the catalog row.
+4. For each catalog entry, durably mark it as purging, remove its database and all SQLite sidecars, verify the artifacts are absent, delete the exact opaque storage-ID-bound protected key, and verify the key is absent. Retain the encrypted purging catalog entry as the idempotent retry ledger until a separately verified finalization step safely retires it.
 5. Keep cleanup retryable across crashes. If catalog access, key deletion, path validation, or file deletion fails, return a failure and preserve enough encrypted recovery state to retry. Never regenerate a missing key for an existing database.
 6. Preserve other account/device identities and personal data. Add tests proving that another identity's database/key remains untouched.
 
@@ -91,7 +91,7 @@ The earlier interpretation that `InOneEncryptedDocumentStore` holds documents be
 
 ## Acceptance boundary
 
-CI/unit tests are necessary but insufficient. Before release, perform physical Android and iOS tests with two account/device identities on the same installation, an organization database containing real encrypted test fixtures, pending attachments/previews, forced offline periods, server-side device revocation, app restart, and filesystem/Keychain/Keystore artifact verification. Capture sanitized logs and a signed test report. Simulator/emulator success must not be described as physical-device acceptance.
+CI/unit tests are necessary but insufficient. Before release, perform physical Android and iOS tests with two account/device identities on the same installation, an organization database containing encrypted message and attachment fixtures plus pending attachment outbox entries, forced offline periods, server-side device revocation, app restart, and filesystem/Keychain/Keystore artifact verification. Separately verify that account-owned organization-creation application documents are preserved during membership removal and removed only by account-wide cleanup. Capture sanitized logs and a signed test report. Simulator/emulator success must not be described as physical-device acceptance.
 
 ## Change status
 
