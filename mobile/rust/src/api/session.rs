@@ -3496,8 +3496,11 @@ mod tests {
             .arg(&alice_fixture)
             .arg(&bob_fixture)
             .arg(room_id)
-            .arg(&alice.user_id)
-            .arg(&bob.user_id)
+            // OpenMLS credentials identify a device as user_id/device_id.
+            // mls_users() folds those device credentials back to the server's
+            // account-level membership IDs; bare user IDs make the local set empty.
+            .arg(format!("{}/{}", alice.user_id, alice.device_id))
+            .arg(format!("{}/{}", bob.user_id, bob.device_id))
             .arg(&alice_signer_path)
             .arg(&bob_signer_path)
             .status()
