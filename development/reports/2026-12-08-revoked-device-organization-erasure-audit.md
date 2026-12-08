@@ -46,6 +46,7 @@ The earlier interpretation that `InOneEncryptedDocumentStore` holds documents be
 - The preview handoff file under the app temporary directory is also created only by the organization-creation request document viewer. It is not an existing-organization membership artifact. It is currently cleared at app startup, after the external viewer handoff resumes, and during account/session cleanup.
 - MLS chat attachments have a different ownership boundary: attachment manifests are stored in `client_attachments`, and pending encrypted upload payloads are stored in `client_attachment_outbox`. These tables live inside the relevant personal or organization SQLCipher database. The organization database deletion path therefore removes its local attachment manifests and queued ciphertext together with the rest of that isolated database. The attachment download path returns plaintext to memory; no separate runtime attachment staging directory was identified in the audited native client path.
 - Account-wide unauthorized-session cleanup still uses `purgeAccount(ownerUserId)`. That is appropriate for account revocation/logout, but it is not part of the organization-membership tombstone ACK contract.
+- A separate account-revocation reliability issue remains: `purgeAccount` aggregates key/file deletion failures, but `_handleUnauthorizedSessionOnce` catches and discards that error and still displays a notice claiming that local documents and keys were cleared. The current startup cleanup retries only legacy unscoped data, not a failed account-specific purge.
 
 **Corrected conclusion:** no separate organization-scoped purge API is required for the current application-document store. The remaining P0 local-erasure gap is the revoked-device organization SQLCipher catalog cleanup. Physical-device acceptance must still verify that no additional platform-specific caches or viewer copies survive.
 
@@ -68,6 +69,15 @@ The earlier interpretation that `InOneEncryptedDocumentStore` holds documents be
 4. Keep account-wide logout/revocation cleanup separate. Verify its account document directory, key, and temporary preview handoff cleanup independently from organization membership removal.
 5. During physical-device acceptance, inspect OS temp/cache behavior and external document-viewer handoff copies. If any future artifact becomes organization-owned, give it an explicit org ID, isolated key/path, and a verified purge hook before adding it to the ACK contract.
 
+
+### P1: account-wide application-document purge reliability
+
+1. Keep account-owned organization-creation application documents separate from organization membership purge.
+2. When an account-wide session revocation triggers `purgeAccount(ownerUserId)`, do not discard a cleanup failure or display a success message unless the store confirms its key and file cleanup contract.
+3. Persist a narrowly scoped retry marker for the applicant account before destructive cleanup, and retry it before a later login/session is accepted. If marker persistence is unavailable, keep the app in a fail-closed cleanup-pending state.
+4. Verify both the secure-storage key and the account document directory. The purge operation should remain idempotent and must not touch other account hashes.
+5. Treat the temporary document-viewer handoff directory as account-level transient data. Do not bind it to an existing organization ID that the application request does not possess.
+
 ### P1: recovery and delivery contract
 
 - Keep revoked-device endpoints authenticated. Do not make pending purge payloads public or authorize them by a device ID supplied by the caller.
@@ -88,7 +98,7 @@ The earlier interpretation that `InOneEncryptedDocumentStore` holds documents be
 - Organization SQLCipher deletion makes that organization's attachment manifests and queued ciphertext inaccessible while preserving another organization's and personal database.
 - Organization tombstone ACK is withheld until MLS rows, the selected organization database, sidecars, and protected key are verified absent.
 - Organization membership removal does not delete organization-creation application documents owned by the account.
-- Account-wide logout/revocation removes the applicant document store key/directory and preview handoff files; failure remains visible and retryable.
+- Account-wide logout/revocation removes the applicant document store key/directory and preview handoff files; failures are not swallowed or reported as success, and pending cleanup is retried before a later login.
 - Crash/restart at every destructive boundary resumes safely without reopening a purging organization store.
 
 ## Acceptance boundary
