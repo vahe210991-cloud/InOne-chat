@@ -48,3 +48,38 @@ At the time this note was written, both parent workflows had returned to `in_pro
 - Existing real-server MLS scenarios are useful prerequisites, not substitutes for post-migration acceptance.
 - PR #210 remains Draft and unmerged.
 - No migration, purge, ACK, ownership-preflight, or organization-grant guard was weakened.
+
+## Follow-up source inspection: mobile-session harness already launches Engine B
+
+A second inspection of `mobile/rust/src/api/session.rs` found an existing integration test,
+`injected_key_store_reopens_real_sqlcipher_session_after_restart`, which already starts the
+canonical Engine B script at
+`engine/mobile-mls/mls-client/tests/engine/start-engine.mjs` (resolved from
+`CARGO_MANIFEST_DIR`). It registers and authenticates against that real server, injects
+persistent test `KeyStore` and `ControlKeyStore` implementations, constructs a real
+`MlsSession` through the private `open_session_with_key_store` seam, closes it, and
+reopens it through `resume_session_with_key_store`.
+
+This is the correct integration seam for acceptance tests 6 and 7. The previous concern
+that the Engine B fixture and `MlsSession` live in separate crates does not require a
+new bridge: the mobile Rust crate already owns a test that launches the exact Engine B
+server process and exercises the real session lifecycle. Keep the new tests in the
+existing `session.rs` test module (or a child test module under the same crate), reuse
+the canonical Engine B server script, and avoid exposing the private migration method or
+creating another HTTP server.
+
+### Remaining implementation work
+
+- Extend the existing Engine B test process control protocol with narrowly scoped
+  test-only organization/room provisioning and assertions, backed by the existing
+  in-memory store primitives. Production routes and authorization must remain unchanged.
+- Build a genuine legacy MLS room fixture before the server reports organization scope;
+  then perform the server-owned organization association through an explicit test-only
+  store operation, not by fabricating a client grant or stubbing the scope endpoint.
+- Reuse the real `MlsSession` test key stores and private lifecycle seam to run migration,
+  verify durable catalog cutover, close all handles, and resume the session.
+- Add the exact acceptance tests 6 and 7 through public `MlsSession` send/sync APIs,
+  asserting server ciphertext, organization destination persistence, sender/receiver
+  state, idempotency/deduplication, and no personal-store fallback.
+- Until these tests execute and pass on the PR head, tests 6 and 7 remain
+  NOT IMPLEMENTED / NOT RUN / NOT PASSED.
