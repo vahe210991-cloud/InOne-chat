@@ -1646,7 +1646,9 @@ impl ControlStore {
             .prepare("SELECT org_id, storage_id FROM organization_database_catalog ORDER BY org_id")
             .map_err(|error| format!("prepare revoked-device organization catalog: {error}"))?;
         let rows = statement
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
             .map_err(|error| format!("read revoked-device organization catalog: {error}"))?;
         let mut targets = Vec::new();
         for row in rows {
@@ -1658,7 +1660,9 @@ impl ControlStore {
                 || storage_id.len() != 64
                 || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
             {
-                return Err("revoked-device organization catalog contains an invalid binding".to_string());
+                return Err(
+                    "revoked-device organization catalog contains an invalid binding".to_string(),
+                );
             }
             targets.push((org_id, storage_id));
         }
@@ -1685,10 +1689,12 @@ impl ControlStore {
                 "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?1",
                 [now],
             )
-            .map_err(|error| format!("persist revoked-device organization purge barrier: {error}"))?;
-        transaction
-            .commit()
-            .map_err(|error| format!("commit revoked-device organization purge barrier: {error}"))?;
+            .map_err(|error| {
+                format!("persist revoked-device organization purge barrier: {error}")
+            })?;
+        transaction.commit().map_err(|error| {
+            format!("commit revoked-device organization purge barrier: {error}")
+        })?;
         Ok(targets)
     }
 
@@ -1925,7 +1931,11 @@ pub(crate) trait ControlKeyStore: Send + Sync {
     fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String>;
     fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String>;
     fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String>;
-    fn delete_organization_database_key(&self, storage_id: &str, database_path: &str) -> Result<(), String>;
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String>;
     fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String>;
 }
 
@@ -1942,7 +1952,11 @@ impl ControlKeyStore for PlatformKeyStore {
         PlatformKeyStore::control_database_key(self, storage_id, create)
     }
 
-    fn delete_organization_database_key(&self, storage_id: &str, database_path: &str) -> Result<(), String> {
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
         PlatformKeyStore::delete_organization_database_key(self, storage_id, database_path)
     }
 
@@ -1979,7 +1993,9 @@ pub(crate) fn open_existing_control_store_with_key_store(
     };
     let path = control_database_path(&directory, &storage_id);
     if !path.is_file() {
-        return Err("account control database is missing; refusing to recreate purge state".to_string());
+        return Err(
+            "account control database is missing; refusing to recreate purge state".to_string(),
+        );
     }
     let key = keys.control_database_key(&storage_id, false)?;
     let database = open_control_database(&path, key, false)?;
@@ -2050,15 +2066,27 @@ mod tests {
             Ok(None)
         }
 
-        fn save_control_storage_id(&self, _identity: &str, _storage_id: &str) -> Result<(), String> {
+        fn save_control_storage_id(
+            &self,
+            _identity: &str,
+            _storage_id: &str,
+        ) -> Result<(), String> {
             Err("unexpected control storage ID write".to_string())
         }
 
-        fn control_database_key(&self, _storage_id: &str, _create: bool) -> Result<[u8; 32], String> {
+        fn control_database_key(
+            &self,
+            _storage_id: &str,
+            _create: bool,
+        ) -> Result<[u8; 32], String> {
             Err("unexpected control database key access".to_string())
         }
 
-        fn delete_organization_database_key(&self, _storage_id: &str, _database_path: &str) -> Result<(), String> {
+        fn delete_organization_database_key(
+            &self,
+            _storage_id: &str,
+            _database_path: &str,
+        ) -> Result<(), String> {
             Ok(())
         }
 
@@ -2123,7 +2151,10 @@ mod tests {
         assert!(store.is_none());
         let control_directory = root.join("control");
         assert!(control_directory.is_dir());
-        assert!(std::fs::read_dir(&control_directory).unwrap().next().is_none());
+        assert!(std::fs::read_dir(&control_directory)
+            .unwrap()
+            .next()
+            .is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -2246,7 +2277,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(purging, 2, "every catalogued store is durably fenced before deletion");
+        assert_eq!(
+            purging, 2,
+            "every catalogued store is durably fenced before deletion"
+        );
         drop(connection);
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
@@ -3435,16 +3469,29 @@ mod tests {
     #[test]
     fn revoked_device_cleanup_snapshots_and_marks_every_catalogued_store_for_retry() {
         let (root, _identity, store) = test_store();
-        let storage_b = store.reserve_organization_storage("org-revoked-b".to_string()).unwrap();
-        let storage_a = store.reserve_organization_storage("org-revoked-a".to_string()).unwrap();
-        store.mark_organization_storage_ready("org-revoked-a".to_string(), storage_a.clone()).unwrap();
-        store.mark_organization_storage_ready("org-revoked-b".to_string(), storage_b.clone()).unwrap();
+        let storage_b = store
+            .reserve_organization_storage("org-revoked-b".to_string())
+            .unwrap();
+        let storage_a = store
+            .reserve_organization_storage("org-revoked-a".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-revoked-a".to_string(), storage_a.clone())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-revoked-b".to_string(), storage_b.clone())
+            .unwrap();
 
         let expected = vec![
             ("org-revoked-a".to_string(), storage_a),
             ("org-revoked-b".to_string(), storage_b),
         ];
-        assert_eq!(store.catalogued_organization_storages_for_revoked_cleanup().unwrap(), expected);
+        assert_eq!(
+            store
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap(),
+            expected
+        );
 
         let database = store.database.lock().unwrap();
         let mut statement = database
@@ -3455,17 +3502,24 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        assert_eq!(states, vec![
-            ("org-revoked-a".to_string(), "purging".to_string()),
-            ("org-revoked-b".to_string(), "purging".to_string()),
-        ]);
+        assert_eq!(
+            states,
+            vec![
+                ("org-revoked-a".to_string(), "purging".to_string()),
+                ("org-revoked-b".to_string(), "purging".to_string()),
+            ]
+        );
         drop(statement);
         drop(database);
 
         // A retry returns the same opaque targets and does not require catalog reconstruction.
-        assert_eq!(store.catalogued_organization_storages_for_revoked_cleanup().unwrap(), expected);
+        assert_eq!(
+            store
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap(),
+            expected
+        );
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
-
 }
