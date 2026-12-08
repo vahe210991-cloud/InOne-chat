@@ -147,29 +147,36 @@ class InOneSession extends ChangeNotifier {
 
     final pendingPurge = await _readPendingNativePurge();
     if (pendingPurge != null && pendingPurge.isNotEmpty) {
-      final bridge = _nativeMlsBridge;
-      if (bridge == null) {
-        throw StateError('Native organization cleanup is pending but the native MLS runtime is unavailable');
+      try {
+        final bridge = _nativeMlsBridge;
+        if (bridge == null) {
+          throw StateError('Native organization cleanup is pending but the native MLS runtime is unavailable');
+        }
+        final decoded = jsonDecode(pendingPurge);
+        if (decoded is! Map<String, dynamic> ||
+            decoded['userId'] is! String ||
+            decoded['deviceId'] is! String ||
+            (decoded['userId'] as String).isEmpty ||
+            decoded['deviceId'] != id) {
+          throw StateError('Pending native cleanup identity is invalid or belongs to another device');
+        }
+        // A revoked identity is never resumed. Complete its durable local purge first;
+        // if cleanup fails, keep the marker and block login/session restoration.
+        await bridge.purgeLocalSession(
+          userId: decoded['userId'] as String,
+          deviceId: id,
+        );
+        await _deletePendingNativePurge();
+        await _deleteMlsUserId();
+        _savedMlsUserId = null;
+        notifyListeners();
+        return;
+      } catch (_) {
+        // initialize() may be called again on the same object. Force it to re-read
+        // the durable marker rather than treating this partial initialization as done.
+        _deviceId = null;
+        rethrow;
       }
-      final decoded = jsonDecode(pendingPurge);
-      if (decoded is! Map<String, dynamic> ||
-          decoded['userId'] is! String ||
-          decoded['deviceId'] is! String ||
-          (decoded['userId'] as String).isEmpty ||
-          decoded['deviceId'] != id) {
-        throw StateError('Pending native cleanup identity is invalid or belongs to another device');
-      }
-      // A revoked identity is never resumed. Complete its durable local purge first;
-      // if cleanup fails, keep the marker and block login/session restoration.
-      await bridge.purgeLocalSession(
-        userId: decoded['userId'] as String,
-        deviceId: id,
-      );
-      await _deletePendingNativePurge();
-      await _deleteMlsUserId();
-      _savedMlsUserId = null;
-      notifyListeners();
-      return;
     }
 
     final savedUserId = await _readMlsUserId();
@@ -205,6 +212,10 @@ class InOneSession extends ChangeNotifier {
           ).hasMatch(error.toString());
           if (revoked) {
             try {
+              await _writePendingNativePurge(jsonEncode({
+                'userId': savedUserId,
+                'deviceId': id,
+              }));
               await bridge.purgeLocalSession(userId: savedUserId, deviceId: id);
               await _deletePendingNativePurge();
               await _deleteMlsUserId();
@@ -768,10 +779,22 @@ class InOneSession extends ChangeNotifier {
     // Persist the exact account/device cleanup target before invoking destructive native
     // operations. A failed purge is retried before any future session can be restored.
     if (userId != null && deviceId != null) {
-      await _writePendingNativePurge(jsonEncode({
-        'userId': userId,
-        'deviceId': deviceId,
-      }));
+      try {
+        await _writePendingNativePurge(jsonEncode({
+          'userId': userId,
+          'deviceId': deviceId,
+        }));
+      } catch (_) {
+        // If secure storage is temporarily unavailable, do not keep using the rejected
+        // native session. Retain the saved identity so a rejected restore can retry purge.
+        try {
+          await bridge.close();
+        } catch (_) {}
+        _mlsBridge = null;
+        _savedMlsUserId = userId;
+        _clearSession();
+        rethrow;
+      }
     }
 
     try {
