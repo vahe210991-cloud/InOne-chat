@@ -74,7 +74,7 @@ void main() {
 
   test('pending revoked-device cleanup retries before restoring any saved identity', () async {
     const deviceId = 'device-pending';
-    var pending = '{"userId":"user-revoked","deviceId":"device-pending"}';
+    String? pending = '{"userId":"user-revoked","deviceId":"device-pending"}';
     String? savedUserId = 'user-revoked';
     final bridge = _FakeMlsSessionBridge();
     final session = InOneSession(
