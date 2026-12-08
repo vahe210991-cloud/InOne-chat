@@ -2543,8 +2543,17 @@ mod tests {
             purge_catalogued_organization_storages(&first, &keys).unwrap(),
             1
         );
-        assert!(first.catalogued_organization_storages_for_revoked_cleanup().unwrap().is_empty());
-        assert_eq!(second.catalogued_organization_storages_for_revoked_cleanup().unwrap().len(), 1);
+        assert!(first
+            .catalogued_organization_storages_for_revoked_cleanup()
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            second
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap()
+                .len(),
+            1
+        );
         assert!(!database_artifacts_exist(&first_path.to_string_lossy()));
         assert!(!keys.has_organization_database_key(&first_storage).unwrap());
         assert!(database_artifacts_exist(&second_path.to_string_lossy()));
@@ -4085,8 +4094,17 @@ mod tests {
             purge_catalogued_organization_storages(&control_a, &keys).unwrap(),
             1
         );
-        assert!(control_a.catalogued_organization_storages_for_revoked_cleanup().unwrap().is_empty());
-        assert_eq!(control_b.catalogued_organization_storages_for_revoked_cleanup().unwrap().len(), 1);
+        assert!(control_a
+            .catalogued_organization_storages_for_revoked_cleanup()
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            control_b
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap()
+                .len(),
+            1
+        );
         assert!(!database_artifacts_exist(&path_a.to_string_lossy()));
         assert!(!keys.has_organization_database_key(&storage_a).unwrap());
         assert!(database_artifacts_exist(&path_b.to_string_lossy()));
