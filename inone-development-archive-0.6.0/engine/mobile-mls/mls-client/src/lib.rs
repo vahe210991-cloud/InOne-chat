@@ -5057,17 +5057,15 @@ impl Client {
             [event_id],
         ).map_err(text)?;
         transaction.execute(
-            "INSERT INTO client_processed_room_owners (event_id, room_id) VALUES (?1, ?2)
-             ON CONFLICT(event_id) DO UPDATE SET room_id = excluded.room_id
-             WHERE client_processed_room_owners.room_id = excluded.room_id",
+            "INSERT OR IGNORE INTO client_processed_room_owners (event_id, room_id) VALUES (?1, ?2)",
             rusqlite::params![event_id, room_id],
         ).map_err(text)?;
-        let owner_count: i64 = transaction.query_row(
-            "SELECT COUNT(DISTINCT room_id) FROM client_processed_room_owners WHERE event_id = ?1",
+        let owner: String = transaction.query_row(
+            "SELECT room_id FROM client_processed_room_owners WHERE event_id = ?1",
             [event_id],
             |row| row.get(0),
         ).map_err(text)?;
-        if owner_count != 1 {
+        if owner != room_id {
             return Err("processed event is already bound to a different room".to_string());
         }
         transaction.commit().map_err(text)?;
