@@ -1250,9 +1250,14 @@ class InOneSession extends ChangeNotifier {
         pendingMarkerReadFailed = false;
       } catch (_) {
         // Do not destroy native state without a durable retry locator. Retain
-        // the saved identity and force initialization to re-check it next time.
+        // the saved identity, close the rejected runtime, and clear credentials.
         _savedMlsUserId = savedUserId;
         _deviceId = null;
+        try {
+          if (bridge != null) await bridge.close();
+        } catch (_) {}
+        _mlsBridge = null;
+        _clearSession();
         rethrow;
       }
     }
