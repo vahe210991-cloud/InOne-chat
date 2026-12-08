@@ -3947,9 +3947,25 @@ mod tests {
         let storage_b = control_b.reserve_organization_storage("org-b".to_string()).unwrap();
         control_a.mark_organization_storage_ready("org-a".to_string(), storage_a.clone()).unwrap();
         control_b.mark_organization_storage_ready("org-b".to_string(), storage_b.clone()).unwrap();
-        let path_a = control_a.organization_purge_database_path_after_marking_for_test("org-a", &storage_a);
-        let path_b = control_b.organization_purge_database_path_after_marking_for_test("org-b", &storage_b);
-        let _ = (path_a, path_b);
+        let organization_dir = root.join("organizations");
+        std::fs::create_dir_all(&organization_dir).unwrap();
+        let path_a = organization_dir.join(format!("org-{storage_a}.sqlcipher"));
+        let path_b = organization_dir.join(format!("org-{storage_b}.sqlcipher"));
+        for path in [&path_a, &path_b] {
+            std::fs::write(path, b"encrypted-fixture").unwrap();
+            for suffix in ["-wal", "-shm", "-journal"] {
+                std::fs::write(format!("{}{suffix}", path.display()), b"sidecar").unwrap();
+            }
+        }
+        keys.organization_keys.lock().unwrap().insert(storage_a.clone(), true);
+        keys.organization_keys.lock().unwrap().insert(storage_b.clone(), true);
+
+        assert_eq!(purge_catalogued_organization_storages(&control_a, &keys).unwrap(), 1);
+        assert!(!database_artifacts_exist(&path_a.to_string_lossy()));
+        assert!(!keys.has_organization_database_key(&storage_a).unwrap());
+        assert!(database_artifacts_exist(&path_b.to_string_lossy()));
+        assert!(keys.has_organization_database_key(&storage_b).unwrap());
+
         drop(control_a);
         drop(control_b);
         std::fs::remove_dir_all(root).unwrap();
