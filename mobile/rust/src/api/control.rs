@@ -3317,4 +3317,38 @@ mod tests {
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn revoked_device_cleanup_snapshots_and_marks_every_catalogued_store_for_retry() {
+        let (root, _identity, store) = test_store();
+        let storage_b = store.reserve_organization_storage("org-revoked-b".to_string()).unwrap();
+        let storage_a = store.reserve_organization_storage("org-revoked-a".to_string()).unwrap();
+        store.mark_organization_storage_ready("org-revoked-a".to_string(), storage_a.clone()).unwrap();
+        store.mark_organization_storage_ready("org-revoked-b".to_string(), storage_b.clone()).unwrap();
+
+        let expected = vec![
+            ("org-revoked-a".to_string(), storage_a),
+            ("org-revoked-b".to_string(), storage_b),
+        ];
+        assert_eq!(store.catalogued_organization_storages_for_revoked_cleanup().unwrap(), expected);
+
+        let database = store.database.lock().unwrap();
+        let states: Vec<(String, String)> = database
+            .prepare("SELECT org_id, state FROM organization_database_catalog ORDER BY org_id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(states, vec![
+            ("org-revoked-a".to_string(), "purging".to_string()),
+            ("org-revoked-b".to_string(), "purging".to_string()),
+        ]);
+        drop(database);
+
+        // A retry returns the same opaque targets and does not require catalog reconstruction.
+        assert_eq!(store.catalogued_organization_storages_for_revoked_cleanup().unwrap(), expected);
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
 }
