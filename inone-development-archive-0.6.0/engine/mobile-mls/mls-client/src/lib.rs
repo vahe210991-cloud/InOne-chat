@@ -3402,6 +3402,13 @@ impl Client {
         self.migrate_room_client_state_in_transaction(destination, &transaction, room_id)?;
         transaction.commit()
             .map_err(|error| format!("commit atomic MLS and application room migration: {error}"))?;
+
+        // The destination Client was opened before the import, so its in-memory
+        // group map does not yet contain the newly committed OpenMLS group.
+        // Reload from the destination provider before the caller verifies epoch
+        // and membership. If reload fails, the source remains authoritative and
+        // a retry can safely reuse the idempotent destination migration receipt.
+        destination.reload_group(room_id)?;
         record_legacy_source_key_ownership(
             &self.meta,
             migration_id,
