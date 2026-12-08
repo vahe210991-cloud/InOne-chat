@@ -1539,6 +1539,7 @@ fn build_client(
         "CREATE TABLE IF NOT EXISTS client_meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
          CREATE TABLE IF NOT EXISTS client_rooms (room_id TEXT PRIMARY KEY, join_epoch INTEGER NOT NULL);
          CREATE TABLE IF NOT EXISTS client_processed (event_id TEXT PRIMARY KEY);
+         CREATE TABLE IF NOT EXISTS client_processed_room_owners (event_id TEXT PRIMARY KEY, room_id TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS client_inbox (
            seq INTEGER PRIMARY KEY AUTOINCREMENT,
            event_id TEXT NOT NULL UNIQUE,
@@ -2243,6 +2244,7 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
         "client_meta" => &["key", "value"],
         "client_rooms" => &["room_id", "join_epoch"],
         "client_processed" => &["event_id"],
+        "client_processed_room_owners" => &["event_id", "room_id"],
         "client_inbox" => &[
             "seq",
             "event_id",
@@ -2381,6 +2383,7 @@ fn legacy_migration_schema_types_supported(table: &str, columns: &[(String, Stri
         "client_meta" => &[("key", "TEXT"), ("value", "BLOB")],
         "client_rooms" => &[("room_id", "TEXT"), ("join_epoch", "INTEGER")],
         "client_processed" => &[("event_id", "TEXT")],
+        "client_processed_room_owners" => &[("event_id", "TEXT"), ("room_id", "TEXT")],
         "client_inbox" => &[
             ("seq", "INTEGER"),
             ("event_id", "TEXT"),
@@ -2690,6 +2693,7 @@ fn legacy_migration_source_key_metadata_table(table: &str) -> bool {
         }
         let tables: &[(&str, &[&str], Option<&str>)] = &[
             ("client_rooms", &["room_id", "join_epoch"], None),
+            ("client_processed_room_owners", &["event_id", "room_id"], None),
             ("client_inbox", &["event_id", "room_id", "kind", "body", "payload", "acknowledged", "created_at", "acknowledged_at", "direction", "client_message_id"], Some("seq")),
             ("client_undecryptable", &["event_id", "room_id", "reason"], None),
             ("client_desync", &["room_id", "reason"], None),
@@ -2707,13 +2711,14 @@ fn legacy_migration_source_key_metadata_table(table: &str) -> bool {
             copy_room_table(source, transaction, table, columns, *order_by, room_id)?;
         }
 
-        // client_processed has no room_id. Copy only event IDs proven to belong
-        // to this room by its inbox or attachment records.
+        // client_processed has no room_id. Its explicit owner sidecar is copied
+        // above; inbox, unreadable, attachment and owner rows prove event scope.
         let mut room_event_ids = HashSet::new();
         for query in [
             "SELECT event_id FROM client_inbox WHERE room_id = ?1",
             "SELECT event_id FROM client_undecryptable WHERE room_id = ?1",
             "SELECT event_id FROM client_attachments WHERE room_id = ?1",
+            "SELECT event_id FROM client_processed_room_owners WHERE room_id = ?1",
         ] {
             let mut statement = source.prepare(query)
                 .map_err(|error| format!("prepare room event ownership query: {error}"))?;
@@ -3417,6 +3422,7 @@ impl Client {
             "client_meta",
             "client_rooms",
             "client_processed",
+            "client_processed_room_owners",
             "client_inbox",
             "client_undecryptable",
             "client_desync",
@@ -3713,6 +3719,9 @@ impl Client {
                  )
                  AND NOT EXISTS (
                    SELECT 1 FROM client_attachments WHERE event_id = processed.event_id
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM client_processed_room_owners WHERE event_id = processed.event_id
                  )",
                 [],
                 |row| row.get(0),
@@ -3732,7 +3741,9 @@ impl Client {
                      UNION
                      SELECT event_id FROM client_undecryptable WHERE room_id = ?1
                      UNION
-                     SELECT event_id FROM client_attachments WHERE room_id = ?1",
+                     SELECT event_id FROM client_attachments WHERE room_id = ?1
+                     UNION
+                     SELECT event_id FROM client_processed_room_owners WHERE room_id = ?1",
                 )
                 .map_err(|error| format!("prepare room event ID inventory: {error}"))?;
             let rows = statement
@@ -3771,6 +3782,8 @@ impl Client {
                    SELECT event_id FROM client_undecryptable WHERE room_id = ?1
                    UNION
                    SELECT event_id FROM client_attachments WHERE room_id = ?1
+                   UNION
+                   SELECT event_id FROM client_processed_room_owners WHERE room_id = ?1
                  )",
                 [room_id],
             )
@@ -4373,7 +4386,9 @@ impl Client {
                              UNION
                              SELECT room_id FROM client_undecryptable WHERE event_id = ?1
                              UNION
-                             SELECT room_id FROM client_attachments WHERE event_id = ?1",
+                             SELECT room_id FROM client_attachments WHERE event_id = ?1
+                             UNION
+                             SELECT room_id FROM client_processed_room_owners WHERE event_id = ?1",
                         )
                         .map_err(|error| {
                             format!("prepare processed-event owner lookup: {error}")
@@ -4397,7 +4412,7 @@ impl Client {
                         "rowCount": 1,
                         "ownershipProven": proven,
                         "evidence": if proven {
-                            "processed event ID resolves to exactly one room across inbox, undecryptable and attachment records"
+                            "processed event ID resolves to exactly one room across inbox, undecryptable, attachment and explicit processed-owner records"
                         } else {
                             "processed event ID has no unique room owner in durable event records"
                         }
@@ -5032,13 +5047,30 @@ impl Client {
         rows.collect::<Result<Vec<_>, _>>().map_err(text)
     }
 
-    fn mark_processed(&mut self, event_id: &str) -> Result<(), String> {
-        self.meta
-            .execute(
-                "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
-                [event_id],
-            )
-            .map_err(text)?;
+    fn mark_processed(&mut self, room_id: &str, event_id: &str) -> Result<(), String> {
+        // Events from epochs before this member joined are intentionally not
+        // exposed as inbox messages. Persist their room ownership separately so
+        // migration and purge can classify the dedup marker without guessing.
+        let transaction = self.meta.unchecked_transaction().map_err(text)?;
+        transaction.execute(
+            "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+            [event_id],
+        ).map_err(text)?;
+        transaction.execute(
+            "INSERT INTO client_processed_room_owners (event_id, room_id) VALUES (?1, ?2)
+             ON CONFLICT(event_id) DO UPDATE SET room_id = excluded.room_id
+             WHERE client_processed_room_owners.room_id = excluded.room_id",
+            rusqlite::params![event_id, room_id],
+        ).map_err(text)?;
+        let owner_count: i64 = transaction.query_row(
+            "SELECT COUNT(DISTINCT room_id) FROM client_processed_room_owners WHERE event_id = ?1",
+            [event_id],
+            |row| row.get(0),
+        ).map_err(text)?;
+        if owner_count != 1 {
+            return Err("processed event is already bound to a different room".to_string());
+        }
+        transaction.commit().map_err(text)?;
         self.processed.insert(event_id.to_string());
         Ok(())
     }
@@ -7738,7 +7770,7 @@ impl Client {
             .map(|(_, id, _, _)| id.clone())
             .collect();
         for event_id in before_join {
-            self.mark_processed(&event_id)?;
+            self.mark_processed(room_id, &event_id)?;
         }
         loop {
             let epoch = self.groups[room_id].mls.epoch().as_u64();
@@ -7884,7 +7916,7 @@ impl Client {
                     &event_id,
                     "вне окна эпох: нужна пересинхронизация по приглашению",
                 )?;
-                self.mark_processed(&event_id)?;
+                self.mark_processed(room_id, &event_id)?;
                 out.push(Incoming::Unreadable {
                     room_id: room_id.to_string(),
                     event_id: event_id.clone(),
