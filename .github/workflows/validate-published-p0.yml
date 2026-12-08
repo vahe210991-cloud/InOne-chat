@@ -378,9 +378,16 @@ jobs:
       - name: Check all OpenMLS client targets
         working-directory: inone-development-archive-0.6.0/engine/mobile-mls/mls-client
         run: cargo check --locked --all-targets
+      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
       - name: Run all OpenMLS client tests with retained log
         shell: bash
         working-directory: inone-development-archive-0.6.0/engine/mobile-mls/mls-client
+        env:
+          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
         run: |
           set -o pipefail
           cargo test --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/openmls-client-test.log"
