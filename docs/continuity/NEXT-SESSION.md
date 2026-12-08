@@ -1,3 +1,45 @@
+# Next-session addendum — InOne Calls architecture (2026-12-01)
+
+Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
+
+## Required reading
+
+1. Root AGENTS.md.
+2. development/AI-AGENT-MANDATE.md.
+3. development/WORKING-RULES.md and development/AI-AGENT-GIT-INTEGRATION-POLICY.md.
+4. development/PROGRESS-BASELINE.md (WBS v1.1 remains unchanged).
+5. development/architecture/calls/README.md and all linked ADR/roadmap/workstream/contracts.
+6. This current-state addendum and latest session report.
+
+## Immediate order
+
+1. Re-fetch current main and confirm the architecture archive files.
+2. Complete a focused source audit of device identity keys, existing chat membership authorization, WebSocket infrastructure, native mobile lifecycle, and push registration.
+3. Select a native WebRTC SDK only after Android/iOS compatibility, codec, background-call and E2EE API review.
+4. Design and review the authenticated DTLS fingerprint-to-device-identity binding. Do not implement media until the protocol is approved.
+5. Prepare a versioned owner-approved WBS addendum for Calls. Do not alter WBS v1.1 weights/percentages without this versioned step.
+6. Prepare exact REST/OpenAPI and WebSocket/AsyncAPI contracts from actual backend source. Draft routes in CALLS-API-CONTRACTS-DRAFT.md are not existing routes.
+7. Validate PushKit/APNs VoIP requirements separately from the existing FCM/FID message push pipeline.
+8. Prototype Opus + H.264 Constrained Baseline/VP8 and adaptive video-first degradation on real Android/iOS devices.
+9. Only then begin Beta 1.0 implementation in a unique task branch from the exact live main SHA, following the main-first policy.
+
+## Release boundaries
+
+- Beta 1.0: personal 1:1 calls only; no conference, screen sharing, recording, or tariffs.
+- Beta 2.0: InOne Conference, SFU, screen sharing, recording notice and recorder trust model.
+- Beta 3.0: Basic 5 / Plus 10 / Smart 25 / Enterprise 50 total participants including organizer.
+- Guest admission prohibited. APNs/FCM wake-up only. Do not change MLS chat protocol.
+
+## Current acceptance status
+
+Architecture docs: published.  
+Implementation: NOT STARTED by this archive.  
+Tests/builds/device verification: NOT RUN.  
+External agents: none assigned; current mandate names ChatGPT as sole executor.  
+No merge or product-code change authorized by this documentation task.
+
+---
+
 # Next execution addendum — FEED / PROFILE (2026-11-26)
 
 This addendum supersedes the older historical starting-SHA instructions below for FEED/PROFILE work. **Always fetch the live `main` ref first**; the latest source baseline and exact publication commits are recorded in [CURRENT-STATE.md](CURRENT-STATE.md).

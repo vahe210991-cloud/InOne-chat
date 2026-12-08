@@ -1,3 +1,19 @@
+# Current state addendum — InOne Calls architecture archive (2026-12-01)
+
+- Published architecture archive in main at commit 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447, based on main 1f3dc57443967222b7c15b0a3a9e3eb38254c699.
+- Archive index: [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
+- Owner-approved release sequence: Beta 1.0 personal 1:1 voice/video calls; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.
+- Codec baseline: Opus audio; H.264 Constrained Baseline / VP8 negotiated video; adaptive video-first degradation and audio-only fallback. Device/SDK matrix remains NOT RUN.
+- Beta 1.0 architecture: P2P WebRTC, own signaling and coturn; no SFU for 1:1. Beta 2.0: own SFU with frame-level E2EE requirement.
+- APNs/FCM are wake-up only. Existing message push ADR-004 remains intact; iOS PushKit VoIP delivery is a separate call-specific path requiring implementation/verification.
+- Conference recording is Beta 2.0 only, organizer-started after notice, subject to regional legal policy and explicit recorder trust boundary.
+- Agent workstreams are documented; the current repository mandate still identifies ChatGPT as the sole actual executor. No external agent has been assigned.
+- No product source, dependencies, migrations, workflows, infrastructure, secrets or WBS weights changed. No tests/builds/device checks were run. Architecture archive is documentation, not implementation acceptance.
+- WBS v1.1 and its percentages remain unchanged. A versioned owner-approved WBS addendum is required before implementation starts.
+- Follow-up documentation/continuity/index commit: 09f132f677ab6f510a72787d5526468d07ac1bf0.
+
+---
+
 # Current state addendum — FEED / PROFILE audit (2026-11-26)
 
 This addendum is newer than the historical post-PR #131 snapshot below. Fetch live `main` before further work; the FEED/PROFILE audit and its follow-up records were documentation-only.

@@ -198,3 +198,41 @@ test('восстановление требует PIN, если он задан,
     await stop();
   }
 });
+
+
+test('PIN: параллельная первоначальная установка принимает только один PIN', async () => {
+  const { base, stop } = await start();
+  try {
+    const phone = await ChatClient.create(base, ALICE, 'PIN_RACE', PW);
+    const results = await Promise.allSettled([
+      phone.setPin('483920'),
+      phone.setPin('907314'),
+    ]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((r) => r.status === 'rejected' && r.reason.status === 403).length, 1);
+    const active = await Promise.allSettled([
+      phone.removePin('483920'),
+      phone.removePin('907314'),
+    ]);
+    assert.equal(active.filter((r) => r.status === 'fulfilled').length, 1, 'только установленный PIN должен пройти');
+  } finally {
+    await stop();
+  }
+});
+
+test('восстановление: параллельное завершение одним кодом меняет пароль ровно один раз', async () => {
+  const NEW_PW = 'новый-пароль-гонка-2026';
+  const { srv, base, stop } = await start();
+  try {
+    await createVerified(base, srv, ALICE, 'RECOVERY_RACE', PW, '+37477000002');
+    const code = await startRecovery(base, srv, ALICE, '+37477000002');
+    const results = await Promise.allSettled([
+      call(base, 'POST', '/recovery/complete', { userId: ALICE, code, newPassword: NEW_PW }),
+      call(base, 'POST', '/recovery/complete', { userId: ALICE, code, newPassword: 'другой-пароль-гонка-2026' }),
+    ]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((r) => r.status === 'rejected' && r.reason.status === 404).length, 1);
+  } finally {
+    await stop();
+  }
+});
