@@ -71,8 +71,10 @@ The earlier interpretation that `InOneEncryptedDocumentStore` holds documents be
 ### P1: recovery and delivery contract
 
 - Keep revoked-device endpoints authenticated. Do not make pending purge payloads public or authorize them by a device ID supplied by the caller.
-- Define a narrow recovery protocol for a revoked device that proves possession of an existing device-bound credential without restoring general API access. The proof must be non-replayable, rate-limited, scoped only to retrieving the device's immutable purge tombstones, and unable to ACK or perform MLS operations until local cleanup is verified.
-- If secure proof cannot be established, the server must continue to show the device as pending and the product must not claim that remote erasure occurred. Document the unavoidable limitation for devices that never reconnect.
+- A rejected native refresh is the signal for device-wide local cleanup. The revoked-device cleanup path should enumerate and delete every organization store in that device identity's encrypted catalog, so it does not need to retrieve per-organization tombstones to erase local data.
+- Do not introduce a special revoked-device recovery credential merely to fetch tombstones. Possession of a device signing key can prove device identity, but it cannot cryptographically prove that local files and keys were actually deleted. A recovery credential must never be treated as proof of erasure or grant general API/MLS access.
+- Because a revoked device cannot send the ordinary authenticated ACK, retain the server purge ledger entry as pending. Do not mark it complete or claim verified remote erasure based only on a local client assertion. If a future product requirement needs server-side reconciliation, design it as a separate status-only protocol with an explicit trust model.
+- A device that never reconnects cannot be remotely erased. Keep that limitation explicit.
 
 ## Required regression tests
 
