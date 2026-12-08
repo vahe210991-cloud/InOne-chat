@@ -217,8 +217,8 @@ class InOneSession extends ChangeNotifier {
                 'deviceId': id,
               }));
               await bridge.purgeLocalSession(userId: savedUserId, deviceId: id);
-              await _deletePendingNativePurge();
               await _deleteMlsUserId();
+              await _deletePendingNativePurge();
               _savedMlsUserId = null;
               _mlsError = 'Revoked native session was locally purged';
             } catch (purgeError) {
