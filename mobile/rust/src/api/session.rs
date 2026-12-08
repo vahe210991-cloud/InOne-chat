@@ -3262,7 +3262,6 @@ mod tests {
         );
     }
 
-
     struct MigrationTestEngine {
         child: std::process::Child,
         stdin: std::process::ChildStdin,
@@ -3300,7 +3299,12 @@ mod tests {
                 .strip_prefix("URL=")
                 .expect("Engine B URL prefix")
                 .to_string();
-            Self { child, stdin, stdout, base }
+            Self {
+                child,
+                stdin,
+                stdout,
+                base,
+            }
         }
 
         fn command(&mut self, command: &str) -> String {
@@ -3308,7 +3312,9 @@ mod tests {
             writeln!(self.stdin, "{command}").expect("write Engine B test command");
             self.stdin.flush().expect("flush Engine B test command");
             let mut response = String::new();
-            self.stdout.read_line(&mut response).expect("read Engine B test response");
+            self.stdout
+                .read_line(&mut response)
+                .expect("read Engine B test response");
             response.trim().to_string()
         }
     }
@@ -3338,24 +3344,24 @@ mod tests {
         )
         .expect("write Engine B HTTP request");
         let mut response = String::new();
-        stream.read_to_string(&mut response).expect("read Engine B HTTP response");
+        stream
+            .read_to_string(&mut response)
+            .expect("read Engine B HTTP response");
         let (headers, response_body) = response.split_once("\r\n\r\n").expect("HTTP headers");
         assert!(
             headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
             "unexpected Engine B HTTP status: {headers}"
         );
-        let body = if headers.lines().any(|header| {
-            header.eq_ignore_ascii_case("transfer-encoding: chunked")
-        }) {
+        let body = if headers
+            .lines()
+            .any(|header| header.eq_ignore_ascii_case("transfer-encoding: chunked"))
+        {
             let mut remaining = response_body;
             let mut decoded = Vec::new();
             loop {
                 let (size, rest) = remaining.split_once("\r\n").expect("HTTP chunk size");
-                let size = usize::from_str_radix(
-                    size.split(';').next().expect("chunk size"),
-                    16,
-                )
-                .expect("valid HTTP chunk size");
+                let size = usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                    .expect("valid HTTP chunk size");
                 remaining = rest;
                 if size == 0 {
                     break;
@@ -3399,7 +3405,10 @@ mod tests {
             user_id.to_string(),
             device_id.to_string(),
             login["token"].as_str().expect("access token").to_string(),
-            login["refreshToken"].as_str().expect("refresh token").to_string(),
+            login["refreshToken"]
+                .as_str()
+                .expect("refresh token")
+                .to_string(),
             directory.to_string_lossy().into_owned(),
             keys,
             control_keys,
@@ -3432,7 +3441,7 @@ mod tests {
     }
 
     fn migrated_organization_pair() -> MigratedOrganizationPair {
-        let engine = MigrationTestEngine::start();
+        let mut engine = MigrationTestEngine::start();
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock")
@@ -3469,29 +3478,46 @@ mod tests {
             Arc::clone(&control_keys),
         );
         bob.ensure_key_packages(3).expect("Bob key packages");
-        alice.create_room(room_id.clone()).expect("create genuine legacy personal MLS room");
-        alice.invite(room_id.clone(), bob_user.clone()).expect("invite Bob through MLS");
+        alice
+            .create_room(room_id.clone())
+            .expect("create genuine legacy personal MLS room");
+        alice
+            .invite(room_id.clone(), bob_user.clone())
+            .expect("invite Bob through MLS");
         assert!(bob.sync().expect("process real MLS Welcome").is_empty());
 
         let provision = engine.command(&format!(
             "ORG_ROOM {room_id} {org_id} {alice_user} {bob_user}"
         ));
-        assert_eq!(provision, "OK", "test-only server organization provisioning: {provision}");
+        assert_eq!(
+            provision, "OK",
+            "test-only server organization provisioning: {provision}"
+        );
 
-        assert!(matches!(
-            alice.with_client(|client| client.room_storage_scope(&room_id)).unwrap(),
-            RoomStorageScope::Organization { org_id: actual } if actual == org_id
-        ), "the authenticated server endpoint must report the newly approved organization scope");
+        assert!(
+            matches!(
+                alice.with_client(|client| client.room_storage_scope(&room_id)).unwrap(),
+                RoomStorageScope::Organization { org_id: actual } if actual == org_id
+            ),
+            "the authenticated server endpoint must report the newly approved organization scope"
+        );
 
-        alice.sync().expect("migrate Alice's genuine legacy MLS room");
+        alice
+            .sync()
+            .expect("migrate Alice's genuine legacy MLS room");
         bob.sync().expect("migrate Bob's genuine legacy MLS room");
         for (label, session) in [("Alice", &alice), ("Bob", &bob)] {
             assert!(
-                !session.with_client(|client| client.has_local_room_state(&room_id)).unwrap(),
+                !session
+                    .with_client(|client| client.has_local_room_state(&room_id))
+                    .unwrap(),
                 "{label} personal SQLCipher store must no longer own the migrated room"
             );
             assert!(
-                session.local_room_ids().expect("combined local room inventory").contains(&room_id),
+                session
+                    .local_room_ids()
+                    .expect("combined local room inventory")
+                    .contains(&room_id),
                 "{label} must retain the room through the organization store"
             );
         }
@@ -3547,20 +3573,32 @@ mod tests {
 
         let message_id = "post-migration-send-6";
         let plaintext = "application message after organization cutover";
-        let event_id = pair.alice.send_text_with_id(
-            pair.room_id.clone(),
-            plaintext.to_string(),
-            message_id.to_string(),
-        ).expect("send through the public MlsSession API after restart");
-        let retry_event_id = pair.alice.send_text_with_id(
-            pair.room_id.clone(),
-            plaintext.to_string(),
-            message_id.to_string(),
-        ).expect("retry the same durable client message ID");
-        assert_eq!(retry_event_id, event_id, "idempotent retry must return the original event ID");
+        let event_id = pair
+            .alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                message_id.to_string(),
+            )
+            .expect("send through the public MlsSession API after restart");
+        let retry_event_id = pair
+            .alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                message_id.to_string(),
+            )
+            .expect("retry the same durable client message ID");
+        assert_eq!(
+            retry_event_id, event_id,
+            "idempotent retry must return the original event ID"
+        );
 
         assert!(
-            !pair.alice.with_client(|client| client.has_local_room_state(&pair.room_id)).unwrap(),
+            !pair
+                .alice
+                .with_client(|client| client.has_local_room_state(&pair.room_id))
+                .unwrap(),
             "send must not recreate the room in the personal SQLCipher store"
         );
         assert_eq!(
@@ -3569,10 +3607,16 @@ mod tests {
             "the post-restart send must route through the catalogued organization client"
         );
 
-        let raw = pair.engine.command(&format!("ROOM_EVENTS {}", pair.room_id));
-        let events: Vec<serde_json::Value> = serde_json::from_str(&raw)
-            .expect("read actual encrypted room events from Engine B");
-        assert_eq!(events.len(), 1, "idempotent retry must not append a duplicate ciphertext event");
+        let raw = pair
+            .engine
+            .command(&format!("ROOM_EVENTS {}", pair.room_id));
+        let events: Vec<serde_json::Value> =
+            serde_json::from_str(&raw).expect("read actual encrypted room events from Engine B");
+        assert_eq!(
+            events.len(),
+            1,
+            "idempotent retry must not append a duplicate ciphertext event"
+        );
         assert_eq!(events[0]["event_id"].as_str(), Some(event_id.as_str()));
         let ciphertext = events[0]["ciphertext"].as_str().expect("server ciphertext");
         assert!(!ciphertext.is_empty());
@@ -3605,12 +3649,17 @@ mod tests {
         );
 
         let plaintext = "decrypted by Bob after organization migration restart";
-        pair.alice.send_text_with_id(
-            pair.room_id.clone(),
-            plaintext.to_string(),
-            "post-migration-receive-7".to_string(),
-        ).expect("Alice sends a real MLS application message");
-        let received = pair.bob.sync().expect("Bob receives and decrypts server ciphertext");
+        pair.alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                "post-migration-receive-7".to_string(),
+            )
+            .expect("Alice sends a real MLS application message");
+        let received = pair
+            .bob
+            .sync()
+            .expect("Bob receives and decrypts server ciphertext");
         assert!(
             received.iter().any(|item| matches!(
                 item,
@@ -3619,11 +3668,23 @@ mod tests {
             )),
             "Bob must decrypt the application payload through his organization SQLCipher store"
         );
-        assert!(pair.bob.sync().expect("repeat sync").is_empty(), "processed event must be deduplicated");
-        let history = pair.bob.messages_for_room_json(pair.room_id.clone()).expect("durable organization inbox history");
-        assert!(history.contains(plaintext), "decrypted history must persist in the organization store");
         assert!(
-            !pair.bob.with_client(|client| client.has_local_room_state(&pair.room_id)).unwrap(),
+            pair.bob.sync().expect("repeat sync").is_empty(),
+            "processed event must be deduplicated"
+        );
+        let history = pair
+            .bob
+            .messages_for_room_json(pair.room_id.clone())
+            .expect("durable organization inbox history");
+        assert!(
+            history.contains(plaintext),
+            "decrypted history must persist in the organization store"
+        );
+        assert!(
+            !pair
+                .bob
+                .with_client(|client| client.has_local_room_state(&pair.room_id))
+                .unwrap(),
             "receive must not recreate the room in Bob's personal SQLCipher store"
         );
 
@@ -3637,12 +3698,13 @@ mod tests {
             Arc::clone(&pair.control_keys),
         );
         assert!(pair.bob.sync().expect("restart recovery sync").is_empty());
-        let recovered_history = pair.bob.messages_for_room_json(pair.room_id.clone())
+        let recovered_history = pair
+            .bob
+            .messages_for_room_json(pair.room_id.clone())
             .expect("read history after second restart");
         assert!(
             recovered_history.contains(plaintext),
             "decrypted inbox history and processed-event marker must survive another restart"
         );
     }
-
 }
