@@ -382,10 +382,21 @@ fn validate_legacy_migration_ownership_with_policy(
             || (table.get("ownershipProven").and_then(Value::as_bool) != Some(true)
                 && !provisional_encryption_key_table)
         {
-            return Err(
-                "legacy MLS ownership inventory contains an unsupported or unclassified table"
-                    .to_string(),
-            );
+            let scopes = inventory
+                .get("ownership")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|entry| entry.get("table").and_then(Value::as_str) == table_name)
+                .filter_map(|entry| entry.get("scope").and_then(Value::as_str))
+                .collect::<Vec<_>>();
+            return Err(format!(
+                "legacy MLS ownership inventory rejected table {:?}: schemaSupported={}, ownershipProven={}, scopes={:?}",
+                table_name,
+                table.get("schemaSupported").and_then(Value::as_bool).unwrap_or(false),
+                table.get("ownershipProven").and_then(Value::as_bool).unwrap_or(false),
+                scopes
+            ));
         }
         let fingerprint = table
             .get("schemaFingerprint")
