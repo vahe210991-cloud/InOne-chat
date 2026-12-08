@@ -2166,6 +2166,43 @@ mod tests {
     }
 
     #[test]
+    fn revoked_device_cleanup_marks_and_enumerates_every_catalogued_organization() {
+        let (root, _identity, store) = test_store();
+        let storage_b = store
+            .reserve_organization_storage("org-b".to_string())
+            .unwrap();
+        let storage_a = store
+            .reserve_organization_storage("org-a".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-a".to_string(), storage_a.clone())
+            .unwrap();
+
+        let targets = store
+            .catalogued_organization_storages_for_revoked_cleanup()
+            .unwrap();
+        assert_eq!(
+            targets,
+            vec![
+                ("org-a".to_string(), storage_a),
+                ("org-b".to_string(), storage_b),
+            ]
+        );
+        let connection = store.database.lock().unwrap();
+        let purging: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM organization_database_catalog WHERE state = 'purging'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(purging, 2, "every catalogued store is durably fenced before deletion");
+        drop(connection);
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn pending_purge_deny_marker_blocks_existing_and_new_organization_storage_opens() {
         let (root, _identity, store) = test_store();
         let storage_id = store
