@@ -200,7 +200,7 @@ class InOneSession extends ChangeNotifier {
         } catch (error) {
           _mlsError = 'Saved MLS session could not be restored: $error';
           final revoked = RegExp(
-            r'(?:\\b401\\b|unauthori[sz]ed|refresh.?token.*revok|session.*revok)',
+            r'(?:\b401\b|unauthori[sz]ed|refresh.?token.*revok|session.*revok)',
             caseSensitive: false,
           ).hasMatch(error.toString());
           if (revoked) {
