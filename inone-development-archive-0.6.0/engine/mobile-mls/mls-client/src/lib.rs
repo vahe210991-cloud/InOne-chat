@@ -4022,7 +4022,9 @@ impl Client {
         let mut ambiguous_group_id_encodings = HashSet::<Vec<u8>>::new();
         for room_id in &rooms {
             let provider_group_id = serde_json::to_vec(&GroupId::from_slice(room_id.as_bytes()))
-                .map_err(|error| format!("encode OpenMLS GroupId for ownership inventory: {error}"))?;
+                .map_err(|error| {
+                    format!("encode OpenMLS GroupId for ownership inventory: {error}")
+                })?;
             for encoded in [room_id.as_bytes().to_vec(), provider_group_id] {
                 if let Some(existing_room) = group_id_room_lookup.get(&encoded) {
                     if existing_room != room_id {
