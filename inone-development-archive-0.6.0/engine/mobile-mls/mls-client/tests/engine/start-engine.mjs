@@ -10,6 +10,9 @@ const { createServer } = await import(pathToFileURL(path.join(engineDir, 'src', 
 const { createMemoryStore } = await import(pathToFileURL(path.join(engineDir, 'src', 'store-memory.js')).href);
 const accessMs = process.env.INONE_ACCESS_TTL_MS ? Number(process.env.INONE_ACCESS_TTL_MS) : undefined;
 const PEPPER = 'test-pepper-0123456789-0123456789-abcd';
+// The test-only store mutation below is enabled only in this child process.
+// No HTTP route or production authorization behavior is changed.
+process.env.INONE_MLS_TEST_HARNESS = '1';
 const store = createMemoryStore({ pinPepper: PEPPER });
 const srv = createServer({ defaultOrgAutoJoin: true, rateLimits: { registrationsPerAddress: [{ windowMs: 60 * 60_000, limit: 1000 }, { windowMs: 24 * 60 * 60_000, limit: 10000 }] }, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store, sessionTtl: accessMs ? { accessMs } : {} });
 await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
@@ -171,6 +174,35 @@ rl.on('line', async (line) => {
   if (parts[0] === 'BADMETADATA') {
     badMetadataRooms.add(parts[1]);
     console.log('OK');
+    return;
+  }
+  if (parts[0] === 'ORG_ROOM') {
+    try {
+      const [roomId, orgId, ...userIds] = parts.slice(1);
+      if (!roomId || !orgId || userIds.length === 0) {
+        throw new Error('usage: ORG_ROOM <roomId> <orgId> <ownerUserId> [memberUserId...]');
+      }
+      const room = store.getRoom(roomId);
+      if (!room) throw new Error('room does not exist');
+      const owner = room.owner;
+      if (!userIds.includes(owner) || userIds.some((userId) => !room.members.has(userId))) {
+        throw new Error('organization fixture users must exactly reference existing room members');
+      }
+      store.createOrganization({
+        orgId,
+        name: 'MLS migration integration fixture',
+        status: 'approved',
+        createdBy: owner,
+        createdAt: Date.now(),
+      });
+      for (const userId of userIds) {
+        store.addOrgMember(orgId, userId, userId === owner ? 'owner' : 'member', Date.now());
+      }
+      store.testOnlyAssociateRoomWithOrganization(roomId, orgId);
+      console.log('OK');
+    } catch (error) {
+      console.log(`ERR ${error.message}`);
+    }
     return;
   }
   if (parts[0] === 'ADD_MEMBER' || parts[0] === 'REMOVE_MEMBER') {
