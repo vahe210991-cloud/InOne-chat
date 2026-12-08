@@ -467,7 +467,13 @@ fn validate_legacy_migration_ownership_with_policy(
         if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true)
             && !provisional_encryption_key
         {
-            return Err("legacy MLS ownership entry is not proven".to_string());
+            let evidence = entry
+                .get("evidence")
+                .and_then(Value::as_str)
+                .unwrap_or("no evidence supplied");
+            return Err(format!(
+                "legacy MLS ownership entry is not proven: table={table_name}, scope={scope:?}, row_count={row_count}, evidence={evidence}"
+            ));
         }
         if !table_row_counts.contains_key(table_name) {
             return Err("legacy MLS ownership entry references an unknown table".to_string());
