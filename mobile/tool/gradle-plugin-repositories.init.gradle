@@ -1,0 +1,20 @@
+// Resolve Kotlin Gradle plugin artifacts from Google's read-only Maven Central
+// mirror before the Plugin Portal, which redirects these artifacts to Maven Central
+// and can be rate-limited (HTTP 429). Keep the mirror scoped to the canonical Kotlin
+// group so plugin marker resolution still falls through to the Plugin Portal.
+// Flutter's included Gradle build has independent pluginManagement repositories,
+// so the app's generated settings.gradle.kts alone is not sufficient.
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven {
+            name = "GoogleCloudKotlinMavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content {
+                includeGroup("org.jetbrains.kotlin")
+            }
+        }
+        gradlePluginPortal()
+        google()
+        mavenCentral()
+    }
+}
