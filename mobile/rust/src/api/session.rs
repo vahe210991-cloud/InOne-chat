@@ -3546,7 +3546,6 @@ mod tests {
             "openmls_own_leaf_nodes",
             "openmls_proposals",
             "openmls_psks",
-            "openmls_signature_keys",
         ] {
             connection
                 .execute_batch(&format!(
