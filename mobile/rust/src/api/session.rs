@@ -2142,6 +2142,10 @@ fn purge_catalogued_organization_storages(
                     .to_string(),
             );
         }
+        // Remove the durable purge barrier only after database artifacts and the
+        // protected database key have both been verified absent. If this catalog
+        // update fails, retain the purging entry so the next startup retries.
+        control.complete_organization_storage_purge(org_id, storage_id)?;
         removed += 1;
     }
     Ok(removed)
