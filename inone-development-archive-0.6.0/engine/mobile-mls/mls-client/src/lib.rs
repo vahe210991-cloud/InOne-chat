@@ -3377,7 +3377,7 @@ impl Client {
     #[rustfmt::skip]
     pub fn migrate_legacy_room_to(
         &self,
-        destination: &Client,
+        destination: &mut Client,
         room_id: &str,
         migration_id: &str,
         destination_storage_id: &str,
