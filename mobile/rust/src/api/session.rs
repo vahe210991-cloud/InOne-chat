@@ -1208,6 +1208,11 @@ impl MlsSession {
             self.with_room_client(&room_id, |_| Ok(()))?;
             // with_room_client enforces immutable room-to-store bindings. Compare the
             // catalog hint explicitly so a changed local ready-store identity fails closed.
+            // Resolve the authenticated grant before reserving the control-store handle.
+            // with_client performs its own purge-barrier check by opening that same store;
+            // keeping the handle alive first would self-conflict with the single-open guard.
+            let grant =
+                self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
             let current = self.open_control_store(
                 Path::new(&self.database_path)
                     .parent()
@@ -1215,8 +1220,6 @@ impl MlsSession {
                     .to_string_lossy()
                     .into_owned(),
             )?;
-            let grant =
-                self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
             let (bound, _) = current.bind_ready_organization_storage(grant)?;
             if bound.organization_id() != expected_org || bound.storage_id() != expected_storage {
                 return Err("durable organization room catalog no longer matches the ready server-authorized store".to_string());
