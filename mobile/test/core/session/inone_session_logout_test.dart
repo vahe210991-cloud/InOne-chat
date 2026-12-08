@@ -78,6 +78,9 @@ void main() {
     InOneSession createSession() => InOneSession(
           baseUrl: 'https://api.inone.test',
           nativeMlsBridge: bridge,
+          readPendingNativePurge: () async => null,
+          writePendingNativePurge: (_) async {},
+          deletePendingNativePurge: () async {},
           readDeviceId: () async => savedDeviceId,
           writeDeviceId: (value) async {
             savedDeviceId = value;
@@ -127,6 +130,9 @@ void main() {
       InOneSession createSession({MlsSessionBridge? bridge}) => InOneSession(
             baseUrl: 'https://api.inone.test',
             nativeMlsBridge: bridge,
+            readPendingNativePurge: () async => null,
+            writePendingNativePurge: (_) async {},
+            deletePendingNativePurge: () async {},
             readDeviceId: () async => savedDeviceId,
             writeDeviceId: (value) async {
               savedDeviceId = value;
