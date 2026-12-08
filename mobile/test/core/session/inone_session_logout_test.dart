@@ -6,6 +6,7 @@ import 'package:inone_mobile/core/session/inone_session.dart';
 class _FakeMlsSessionBridge implements MlsSessionBridge {
   int resumeCalls = 0;
   int purgeCalls = 0;
+  int closeCalls = 0;
   bool failPurge = true;
 
   @override
@@ -45,7 +46,7 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   }
 
   @override
-  Future<void> close() async {}
+  Future<void> close() async { closeCalls++; }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -118,6 +119,36 @@ void main() {
     expect(bridge.resumeCalls, 0);
     expect(pending, isNull);
     expect(savedUserId, isNull);
+    expect(session.isAuthenticated, isFalse);
+    session.dispose();
+  });
+
+  test('logout fails closed when secure retry marker cannot be persisted', () async {
+    String? savedUserId = 'user-marker-failure';
+    final bridge = _FakeMlsSessionBridge();
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      nativeMlsBridge: bridge,
+      readDeviceId: () async => 'device-marker-failure',
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => savedUserId,
+      writeMlsUserId: (_) async {},
+      deleteMlsUserId: () async { savedUserId = null; },
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {
+        throw StateError('secure storage unavailable');
+      },
+      deletePendingNativePurge: () async {},
+    );
+
+    await session.initialize();
+    expect(session.isAuthenticated, isTrue);
+
+    await expectLater(session.logout(), throwsA(isA<StateError>()));
+
+    expect(bridge.purgeCalls, 0);
+    expect(bridge.closeCalls, 1);
+    expect(savedUserId, 'user-marker-failure');
     expect(session.isAuthenticated, isFalse);
     session.dispose();
   });
