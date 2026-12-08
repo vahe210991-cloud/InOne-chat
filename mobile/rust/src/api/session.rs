@@ -3474,12 +3474,21 @@ mod tests {
         let bob_fixture = root.join("bob-openmls-0.8.1.sqlcipher");
         let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../development/openmls-legacy-fixture/Cargo.toml");
-        let status = std::process::Command::new("cargo")
-            .arg("run")
-            .arg("--locked")
-            .arg("--manifest-path")
-            .arg(manifest)
-            .arg("--")
+        let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture");
+        let mut command = if generator.is_file() {
+            std::process::Command::new(generator)
+        } else {
+            let mut cargo = std::process::Command::new("cargo");
+            cargo
+                .arg("run")
+                .arg("--locked")
+                .arg("--manifest-path")
+                .arg(manifest)
+                .arg("--");
+            cargo
+        };
+        let status = command
             .arg("--two-party")
             .arg(&alice_fixture)
             .arg(&bob_fixture)
