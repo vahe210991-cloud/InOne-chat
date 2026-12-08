@@ -18,7 +18,10 @@ use mls_client::{
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::control::{open_existing_control_store_with_key_store, open_control_store_with_key_store, ControlKeyStore, ControlStore};
+use super::control::{
+    open_control_store_with_key_store, open_existing_control_store_with_key_store, ControlKeyStore,
+    ControlStore,
+};
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -2127,11 +2130,17 @@ fn purge_catalogued_organization_storages(
         let database_path = control.organization_purge_database_path(org_id, storage_id.clone())?;
         remove_database_files(&database_path)?;
         if database_artifacts_exist(&database_path) {
-            return Err("organization SQLCipher database or sidecars remain after revoked-device cleanup".to_string());
+            return Err(
+                "organization SQLCipher database or sidecars remain after revoked-device cleanup"
+                    .to_string(),
+            );
         }
         keys.delete_organization_database_key(&storage_id, &database_path)?;
         if keys.has_organization_database_key(&storage_id)? {
-            return Err("organization SQLCipher protected key remains after revoked-device cleanup".to_string());
+            return Err(
+                "organization SQLCipher protected key remains after revoked-device cleanup"
+                    .to_string(),
+            );
         }
         removed += 1;
     }
