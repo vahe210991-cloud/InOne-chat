@@ -185,7 +185,7 @@ rl.on('line', async (line) => {
       const room = store.getRoom(roomId);
       if (!room) throw new Error('room does not exist');
       const owner = room.owner;
-      if (!userIds.includes(owner) || userIds.some((userId) => !room.members.has(userId))) {
+      if (!userIds.includes(owner) || userIds.some((userId) => !room.members.includes(userId))) {
         throw new Error('organization fixture users must exactly reference existing room members');
       }
       store.createOrganization({
