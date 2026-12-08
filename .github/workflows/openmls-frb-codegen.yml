@@ -257,14 +257,15 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048
-          # Run integration_test through Android instrumentation. Disable DDS
-          # for this API 35 emulator smoke: Flutter's own Android CI disables DDS
-          # for emulator tests because DDS startup is unstable on this runner class.
-          # android-emulator-runner starts each script line in a fresh shell.
-          # Keep cwd, variables, installation, permission grant and instrumentation
-          # test inside one POSIX shell process; use the workspace-absolute APK path.
+          # Use Flutter's integration_test driver, matching the already-green
+          # API 35 smoke in mobile/tool/android_runtime_smoke.sh. Running this
+          # instrumentation target through `flutter test` triggers a VM-service
+          # golden-comparator stream subscription unsupported by the device proxy
+          # (streamListen: invalid streamId VmServiceProxyGoldenFileComparator).
+          # Disable DDS for this runner class and keep the driver invocation in
+          # one shell so the working directory and device selection stay stable.
           script: |
-            sh -c 'set -eu; adb devices; adb wait-for-device; apk="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-debug.apk"; test -f "$apk"; aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"; test -x "$aapt"; package_name="$("$aapt" dump badging "$apk" | head -n 1 | cut -d " " -f 2 | cut -d "=" -f 2 | tr -d "\\047")"; test -n "$package_name"; adb install -r "$apk"; adb shell pm grant "$package_name" android.permission.POST_NOTIFICATIONS; cd "$GITHUB_WORKSPACE/mobile"; flutter test --no-dds integration_test/mls_secure_store_test.dart -d emulator-5554 || { adb logcat -d -t 5000 || true; exit 1; }'
+            sh -c 'set -eu; adb devices; adb wait-for-device; adb uninstall com.inone.app >/dev/null 2>&1 || true; cd "$GITHUB_WORKSPACE/mobile"; flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554'
 
       - name: Upload Android preview APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
