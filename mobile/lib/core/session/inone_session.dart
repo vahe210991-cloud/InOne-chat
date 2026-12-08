@@ -1197,11 +1197,22 @@ class InOneSession extends ChangeNotifier {
     }
     final hasPendingPurge = pendingMarkerReadFailed ||
         (pendingPurge != null && pendingPurge.isNotEmpty);
+    var deviceIdForPurge = _deviceId;
+    if (hasPendingPurge && (deviceIdForPurge == null || deviceIdForPurge.isEmpty)) {
+      try {
+        deviceIdForPurge = await _readDeviceId();
+        _deviceId = deviceIdForPurge;
+      } catch (_) {
+        // Keep the marker and fail closed below if the device identity is unavailable.
+      }
+    }
     String? pendingUserId;
     if (pendingPurge != null && pendingPurge.isNotEmpty) {
       try {
         final decoded = jsonDecode(pendingPurge);
-        if (decoded is Map<String, dynamic> && decoded['userId'] is String) {
+        if (decoded is Map<String, dynamic> &&
+            decoded['userId'] is String &&
+            decoded['deviceId'] == deviceIdForPurge) {
           pendingUserId = decoded['userId'] as String;
         }
       } catch (_) {
@@ -1221,7 +1232,7 @@ class InOneSession extends ChangeNotifier {
           await bridge.logout();
         } finally {
           if (savedUserId != null) {
-            final deviceId = _deviceId;
+            final deviceId = deviceIdForPurge;
             if (deviceId == null) {
               throw StateError(
                 'Native MLS cleanup requires the persisted device identity',
@@ -1236,7 +1247,7 @@ class InOneSession extends ChangeNotifier {
         }
       } else if (savedUserId != null) {
         final native = _nativeMlsBridge;
-        final deviceId = _deviceId;
+        final deviceId = deviceIdForPurge;
         if (native == null || deviceId == null) {
           throw StateError(
             'Native MLS cleanup unavailable; saved identity will not be resumed',
