@@ -3332,9 +3332,10 @@ mod tests {
         assert_eq!(store.catalogued_organization_storages_for_revoked_cleanup().unwrap(), expected);
 
         let database = store.database.lock().unwrap();
-        let states: Vec<(String, String)> = database
+        let mut statement = database
             .prepare("SELECT org_id, state FROM organization_database_catalog ORDER BY org_id")
-            .unwrap()
+            .unwrap();
+        let states: Vec<(String, String)> = statement
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
             .unwrap()
             .map(Result::unwrap)
