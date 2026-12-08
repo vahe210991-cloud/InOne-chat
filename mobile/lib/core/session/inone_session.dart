@@ -199,6 +199,21 @@ class InOneSession extends ChangeNotifier {
           _mlsError = null;
         } catch (error) {
           _mlsError = 'Saved MLS session could not be restored: $error';
+          final revoked = RegExp(
+            r'(?:\\b401\\b|unauthori[sz]ed|refresh.?token.*revok|session.*revok)',
+            caseSensitive: false,
+          ).hasMatch(error.toString());
+          if (revoked) {
+            try {
+              await bridge.purgeLocalSession(userId: savedUserId, deviceId: id);
+              await _deletePendingNativePurge();
+              await _deleteMlsUserId();
+              _savedMlsUserId = null;
+              _mlsError = 'Revoked native session was locally purged';
+            } catch (purgeError) {
+              _mlsError = 'Revoked-device local cleanup remains pending: $purgeError';
+            }
+          }
           try {
             await bridge.close();
           } catch (_) {
