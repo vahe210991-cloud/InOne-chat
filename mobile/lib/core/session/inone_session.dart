@@ -793,6 +793,7 @@ class InOneSession extends ChangeNotifier {
         _mlsBridge = null;
         _savedMlsUserId = userId;
         _clearSession();
+        _deviceId = null;
         rethrow;
       }
     }
