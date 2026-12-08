@@ -106,6 +106,18 @@ rl.on('line', async (line) => {
     console.log('OK');
     return;
   }
+  if (parts[0] === 'ROOM_EVENTS') {
+    const rows = await store.roomEventRows(parts[1], 0);
+    const encrypted = rows
+      .filter((event) => event.type === 'm.room.encrypted' && event.content?.mls)
+      .map((event) => ({
+        event_id: event.event_id,
+        sender: event.sender,
+        ciphertext: event.content.mls,
+      }));
+    console.log(JSON.stringify(encrypted));
+    return;
+  }
   if (parts[0] === 'COMMIT_COUNT') {
     const rows = await store.mlsCommitsSince(parts[1], 0, 1000);
     console.log(String(rows.length));
