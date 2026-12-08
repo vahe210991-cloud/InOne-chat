@@ -361,6 +361,27 @@ export function createMemoryStore({ pinPepper }) {
     roomOrg(roomId) {
       return rooms.get(roomId)?.orgId ?? null;
     },
+    // Available only to the canonical MLS test-engine process. This mutates
+    // server-owned fixture state after a real personal room has been created;
+    // it is not an HTTP route and cannot be used to mint a client storage grant.
+    testOnlyAssociateRoomWithOrganization(roomId, orgId) {
+      if (process.env.INONE_MLS_TEST_HARNESS !== '1') {
+        throw new Error('MLS test fixture operation is disabled');
+      }
+      const room = rooms.get(roomId);
+      const organization = organizations.get(orgId);
+      if (!room) throw new Error('test fixture room does not exist');
+      if (!organization || organization.status !== 'approved') {
+        throw new Error('test fixture organization is not approved');
+      }
+      for (const userId of room.members) {
+        if (!orgMembers.get(orgId)?.has(userId)) {
+          throw new Error(`test fixture room member is not an organization member: ${userId}`);
+        }
+      }
+      room.orgId = orgId;
+      return true;
+    },
     orgStatus(orgId) {
       return organizations.get(orgId)?.status ?? null;
     },
