@@ -2373,11 +2373,17 @@ pub fn purge_local_session(
                 database_directory,
                 keys,
             ) {
-                Ok(Some(control)) => purge_catalogued_organization_storages(&control, keys).map(|_| ()),
+                Ok(Some(control)) => {
+                    purge_catalogued_organization_storages(&control, keys).map(|_| ())
+                }
                 Ok(None) => Ok(()),
-                Err(error) => Err(format!("open revoked-device organization control catalog: {error}")),
+                Err(error) => Err(format!(
+                    "open revoked-device organization control catalog: {error}"
+                )),
             },
-            Err(error) => Err(format!("initialize protected key store for organization cleanup: {error}")),
+            Err(error) => Err(format!(
+                "initialize protected key store for organization cleanup: {error}"
+            )),
         };
 
         // Always attempt removal of the account/device database, even if organization
@@ -2445,7 +2451,11 @@ mod tests {
             Ok(key)
         }
 
-        fn delete_organization_database_key(&self, storage_id: &str, database_path: &str) -> Result<(), String> {
+        fn delete_organization_database_key(
+            &self,
+            storage_id: &str,
+            database_path: &str,
+        ) -> Result<(), String> {
             if database_artifacts_exist(database_path) {
                 return Err("test organization database artifacts remain".to_string());
             }
@@ -2454,7 +2464,11 @@ mod tests {
         }
 
         fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String> {
-            Ok(self.organization_keys.lock().unwrap().contains_key(storage_id))
+            Ok(self
+                .organization_keys
+                .lock()
+                .unwrap()
+                .contains_key(storage_id))
         }
     }
 
@@ -2512,7 +2526,10 @@ mod tests {
             (second_storage.clone(), true),
         ]);
 
-        assert_eq!(purge_catalogued_organization_storages(&first, &keys).unwrap(), 1);
+        assert_eq!(
+            purge_catalogued_organization_storages(&first, &keys).unwrap(),
+            1
+        );
         assert!(!database_artifacts_exist(&first_path.to_string_lossy()));
         assert!(!keys.has_organization_database_key(&first_storage).unwrap());
         assert!(database_artifacts_exist(&second_path.to_string_lossy()));
@@ -3997,7 +4014,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "inone-revoked-org-purge-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir_all(&root).unwrap();
         let keys = TestControlKeyStore::default();
@@ -4059,5 +4079,4 @@ mod tests {
         drop(control_b);
         std::fs::remove_dir_all(root).unwrap();
     }
-
 }
