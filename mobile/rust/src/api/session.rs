@@ -18,7 +18,7 @@ use mls_client::{
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::control::{open_control_store_with_key_store, ControlKeyStore};
+use super::control::{open_control_store_with_key_store, ControlKeyStore, ControlStore};
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -2117,6 +2117,27 @@ fn database_artifacts_exist(database_path: &str) -> bool {
         .any(|suffix| Path::new(&format!("{database_path}{suffix}")).exists())
 }
 
+fn purge_catalogued_organization_storages(
+    control: &ControlStore,
+    keys: &dyn ControlKeyStore,
+) -> Result<usize, String> {
+    let targets = control.catalogued_organization_storages_for_revoked_cleanup()?;
+    let mut removed = 0usize;
+    for (org_id, storage_id) in targets {
+        let database_path = control.organization_purge_database_path(org_id, storage_id.clone())?;
+        remove_database_files(&database_path)?;
+        if database_artifacts_exist(&database_path) {
+            return Err("organization SQLCipher database or sidecars remain after revoked-device cleanup".to_string());
+        }
+        keys.delete_organization_database_key(&storage_id, &database_path)?;
+        if keys.has_organization_database_key(&storage_id)? {
+            return Err("organization SQLCipher protected key remains after revoked-device cleanup".to_string());
+        }
+        removed += 1;
+    }
+    Ok(removed)
+}
+
 fn cleanup_local_session_with_key_store(
     database_path: &str,
     identity_scope: &str,
@@ -2342,11 +2363,36 @@ pub fn purge_local_session(
         let _reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let platform_keys = PlatformKeyStore::new();
+
+        // Organization databases are enumerated only through this identity's encrypted
+        // control catalog. Never glob the shared organizations directory.
+        let organization_result = match &platform_keys {
+            Ok(keys) => match open_control_store_with_key_store(
+                user_id,
+                device_id,
+                database_directory,
+                keys,
+            ) {
+                Ok(control) => purge_catalogued_organization_storages(&control, keys).map(|_| ()),
+                Err(error) => Err(format!("open revoked-device organization control catalog: {error}")),
+            },
+            Err(error) => Err(format!("initialize protected key store for organization cleanup: {error}")),
+        };
+
+        // Always attempt removal of the account/device database, even if organization
+        // catalog access or one organization deletion failed. Any error is returned so
+        // the caller can retain the identity and retry on the next launch.
         let keys: Result<&dyn KeyStore, String> = match &platform_keys {
             Ok(keys) => Ok(keys),
             Err(error) => Err(error.clone()),
         };
-        cleanup_local_session_with_key_store(&database_path, &identity, keys)
+        let session_result = cleanup_local_session_with_key_store(&database_path, &identity, keys);
+        match (organization_result, session_result) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(org_error), Ok(())) => Err(org_error),
+            (Ok(()), Err(session_error)) => Err(session_error),
+            (Err(org_error), Err(session_error)) => Err(format!("{org_error}; {session_error}")),
+        }
     })
 }
 
@@ -2395,6 +2441,14 @@ mod tests {
                 .map_err(|error| format!("generate test control key: {error}"))?;
             keys.insert(storage_id.to_string(), key);
             Ok(key)
+        }
+
+        fn delete_organization_database_key(&self, _storage_id: &str, _database_path: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn has_organization_database_key(&self, _storage_id: &str) -> Result<bool, String> {
+            Ok(false)
         }
     }
 
