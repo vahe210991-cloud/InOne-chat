@@ -48,7 +48,6 @@ impl<'a> OpenMlsProvider for Provider<'a> {
     }
 }
 
-
 fn generate_two_party_fixture(
     alice_path: &Path,
     bob_path: &Path,
@@ -67,7 +66,10 @@ fn generate_two_party_fixture(
     let mut alice_connection = Connection::open(alice_path).expect("create Alice legacy database");
     let mut bob_connection = Connection::open(bob_path).expect("create Bob legacy database");
     let key = [0x31u8; 32];
-    let key_hex = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let key_hex = key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     for connection in [&alice_connection, &bob_connection] {
         connection
             .pragma_update(None, "key", format!("x'{key_hex}'"))
@@ -75,19 +77,26 @@ fn generate_two_party_fixture(
         let cipher_version: String = connection
             .query_row("PRAGMA cipher_version", [], |row| row.get(0))
             .expect("verify two-party fixture SQLCipher");
-        assert!(!cipher_version.is_empty(), "two-party fixtures must use SQLCipher");
+        assert!(
+            !cipher_version.is_empty(),
+            "two-party fixtures must use SQLCipher"
+        );
     }
 
     let mut alice_storage =
         SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut alice_connection);
-    alice_storage.run_migrations().expect("initialize Alice legacy storage");
+    alice_storage
+        .run_migrations()
+        .expect("initialize Alice legacy storage");
     let alice_provider = Provider {
         crypto: RustCrypto::default(),
         storage: alice_storage,
     };
     let mut bob_storage =
         SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut bob_connection);
-    bob_storage.run_migrations().expect("initialize Bob legacy storage");
+    bob_storage
+        .run_migrations()
+        .expect("initialize Bob legacy storage");
     let bob_provider = Provider {
         crypto: RustCrypto::default(),
         storage: bob_storage,
@@ -102,10 +111,20 @@ fn generate_two_party_fixture(
         &std::fs::read(bob_signer_path).expect("read Bob protected signing identity"),
     )
     .expect("decode Bob OpenMLS 0.8.1 signing identity");
-    assert_eq!(alice_signer.signature_scheme(), ciphersuite.signature_algorithm());
-    assert_eq!(bob_signer.signature_scheme(), ciphersuite.signature_algorithm());
-    alice_signer.store(alice_provider.storage()).expect("store Alice legacy signer");
-    bob_signer.store(bob_provider.storage()).expect("store Bob legacy signer");
+    assert_eq!(
+        alice_signer.signature_scheme(),
+        ciphersuite.signature_algorithm()
+    );
+    assert_eq!(
+        bob_signer.signature_scheme(),
+        ciphersuite.signature_algorithm()
+    );
+    alice_signer
+        .store(alice_provider.storage())
+        .expect("store Alice legacy signer");
+    bob_signer
+        .store(bob_provider.storage())
+        .expect("store Bob legacy signer");
 
     let alice_credential = CredentialWithKey {
         credential: BasicCredential::new(alice_identity.as_bytes().to_vec()).into(),
@@ -182,8 +201,10 @@ fn generate_two_party_fixture(
         let group_rows: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM openmls_group_data WHERE group_id = ?1",
-                [serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
-                    .expect("encode two-party legacy GroupId")],
+                [
+                    serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
+                        .expect("encode two-party legacy GroupId"),
+                ],
                 |row| row.get(0),
             )
             .expect("count persisted legacy group rows");
@@ -191,7 +212,10 @@ fn generate_two_party_fixture(
         let cipher_version: String = connection
             .query_row("PRAGMA cipher_version", [], |row| row.get(0))
             .expect("verify persisted legacy SQLCipher");
-        assert!(!cipher_version.is_empty(), "{label} database must remain encrypted");
+        assert!(
+            !cipher_version.is_empty(),
+            "{label} database must remain encrypted"
+        );
     }
     println!("Generated genuine two-party OpenMLS 0.8.1 fixtures for {room_id}");
 }
@@ -202,12 +226,27 @@ fn main() {
     if first == "--two-party" {
         let alice_path = std::path::PathBuf::from(args.next().expect("Alice SQLCipher path"));
         let bob_path = std::path::PathBuf::from(args.next().expect("Bob SQLCipher path"));
-        let room_id = args.next().expect("UTF-8 room ID").into_string().expect("UTF-8 room ID");
-        let alice_identity = args.next().expect("Alice identity").into_string().expect("UTF-8 Alice identity");
-        let bob_identity = args.next().expect("Bob identity").into_string().expect("UTF-8 Bob identity");
+        let room_id = args
+            .next()
+            .expect("UTF-8 room ID")
+            .into_string()
+            .expect("UTF-8 room ID");
+        let alice_identity = args
+            .next()
+            .expect("Alice identity")
+            .into_string()
+            .expect("UTF-8 Alice identity");
+        let bob_identity = args
+            .next()
+            .expect("Bob identity")
+            .into_string()
+            .expect("UTF-8 Bob identity");
         let alice_signer_path = std::path::PathBuf::from(args.next().expect("Alice signer path"));
         let bob_signer_path = std::path::PathBuf::from(args.next().expect("Bob signer path"));
-        assert!(args.next().is_none(), "unexpected two-party fixture arguments");
+        assert!(
+            args.next().is_none(),
+            "unexpected two-party fixture arguments"
+        );
         generate_two_party_fixture(
             &alice_path,
             &bob_path,
@@ -265,12 +304,14 @@ fn main() {
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
     let signer = match signer_path {
         Some(path) => {
-            let serialized = std::fs::read(path).expect("read existing Alice device signing identity");
+            let serialized =
+                std::fs::read(path).expect("read existing Alice device signing identity");
             serde_json::from_slice(&serialized)
                 .expect("decode existing Alice device signing identity as OpenMLS 0.8.1")
         }
-        None => SignatureKeyPair::new(ciphersuite.signature_algorithm())
-            .expect("create legacy signer"),
+        None => {
+            SignatureKeyPair::new(ciphersuite.signature_algorithm()).expect("create legacy signer")
+        }
     };
     signer
         .store(provider.storage())
@@ -374,10 +415,10 @@ fn main() {
     let pending_update_leaf_count: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM openmls_own_leaf_nodes WHERE group_id = ?1",
-            [serde_json::to_vec(&openmls::prelude::GroupId::from_slice(
-                room_id.as_bytes(),
-            ))
-            .expect("encode legacy group ID")],
+            [
+                serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
+                    .expect("encode legacy group ID"),
+            ],
             |row| row.get(0),
         )
         .expect("count pending group-owned update leaf nodes");
