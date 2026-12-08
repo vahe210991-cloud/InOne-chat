@@ -40,8 +40,10 @@ class InOneEncryptedDocumentStore {
   final Future<void> Function(String keyName)? _deleteKeyOverride;
   final Future<void> Function()? _deleteLegacyKeyOverride;
   final AesGcm _algorithm = AesGcm.with256bits();
+  static const _pendingAccountPurgeIndexKey = 'inone.organization_document_purge_pending.v1';
   final Map<String, Future<SecretKey>> _keyInFlight = {};
   final Map<String, Future<void>> _ownerQueues = {};
+  Future<void>? _pendingIndexQueue;
 
   Future<T> _serializeOwner<T>(String ownerUserId, Future<T> Function() operation) async {
     final previous = _ownerQueues[ownerUserId] ?? Future<void>.value();
@@ -285,6 +287,83 @@ class InOneEncryptedDocumentStore {
     if (await file.exists()) await file.delete();
   }
 
+  Future<T> _serializePendingIndex<T>(Future<T> Function() operation) async {
+    final previous = _pendingIndexQueue ?? Future<void>.value();
+    final completed = Completer<void>();
+    final tail = completed.future;
+    _pendingIndexQueue = tail;
+    try {
+      await previous;
+      return await operation();
+    } finally {
+      completed.complete();
+      if (identical(_pendingIndexQueue, tail)) _pendingIndexQueue = null;
+    }
+  }
+
+  Future<List<String>> _readPendingAccountPurges() async {
+    final encoded = await _readKey(_pendingAccountPurgeIndexKey);
+    if (encoded == null || encoded.isEmpty) return <String>[];
+    final decoded = jsonDecode(encoded);
+    if (decoded is! List || decoded.any((value) =>
+        value is! String || value.trim().isEmpty || value.length > 256)) {
+      throw StateError('Pending account document purge index is invalid');
+    }
+    return decoded.cast<String>().toSet().toList(growable: true);
+  }
+
+  Future<void> _writePendingAccountPurges(List<String> owners) async {
+    if (owners.isEmpty) {
+      await _deleteKey(_pendingAccountPurgeIndexKey);
+      if (await _readKey(_pendingAccountPurgeIndexKey) != null) {
+        throw StateError('Pending account document purge index could not be cleared');
+      }
+      return;
+    }
+    final encoded = jsonEncode(owners);
+    await _writeKey(_pendingAccountPurgeIndexKey, encoded);
+    if (await _readKey(_pendingAccountPurgeIndexKey) != encoded) {
+      throw StateError('Pending account document purge index could not be verified');
+    }
+  }
+
+  Future<void> _markAccountPurgePending(String ownerUserId) =>
+      _serializePendingIndex(() async {
+        final owners = await _readPendingAccountPurges();
+        if (!owners.contains(ownerUserId)) {
+          owners.add(ownerUserId);
+          await _writePendingAccountPurges(owners);
+        }
+      });
+
+  Future<void> _clearAccountPurgePending(String ownerUserId) =>
+      _serializePendingIndex(() async {
+        final owners = await _readPendingAccountPurges();
+        owners.remove(ownerUserId);
+        await _writePendingAccountPurges(owners);
+      });
+
+  /// Persists a secure retry locator before deleting either the account key or files.
+  /// The marker remains until both destructive operations and marker removal succeed.
+  Future<void> purgeAccountWithRetry(String ownerUserId) =>
+      _serializeOwner(ownerUserId, () async {
+        if (ownerUserId.trim().isEmpty || ownerUserId.length > 256) {
+          throw ArgumentError.value(ownerUserId, 'ownerUserId', 'Invalid document owner');
+        }
+        await _markAccountPurgePending(ownerUserId);
+        await _purgeAccount(ownerUserId);
+        await _clearAccountPurgePending(ownerUserId);
+      });
+
+  /// Retries every previously recorded account purge. A failure is propagated and
+  /// the failing account remains in the secure index for the next startup/login.
+  Future<void> retryPendingAccountPurges() async {
+    final owners = await _serializePendingIndex(_readPendingAccountPurges);
+    for (final owner in owners) {
+      await purgeAccountWithRetry(owner);
+    }
+  }
+
   /// Irrevocably removes one account's local document files and its encryption key.
   /// Other accounts on the same installation retain independent keys and files.
   Future<void> purgeAccount(String ownerUserId) =>
@@ -307,6 +386,9 @@ class InOneEncryptedDocumentStore {
     // Crypto-erase first, but still attempt file deletion if secure storage fails.
     try {
       await _deleteKey(keyName);
+      if (await _readKey(keyName) != null) {
+        throw StateError('Account document encryption key remains after purge');
+      }
     } catch (error) {
       failures.add(error);
     }
@@ -314,6 +396,9 @@ class InOneEncryptedDocumentStore {
     try {
       final directory = await _ownerDirectory(ownerUserId);
       if (await directory.exists()) await directory.delete(recursive: true);
+      if (await directory.exists()) {
+        throw StateError('Account document ciphertext directory remains after purge');
+      }
     } catch (error) {
       failures.add(error);
     }

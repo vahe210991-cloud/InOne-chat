@@ -176,6 +176,69 @@ void main() {
     );
   });
 
+  test('account purge retry marker survives failure and clears only after verified retry', () async {
+    final file = await store.save(
+      ownerUserId: '@owner:inone.test',
+      requestId: 'request-123',
+      documentId: 'document-retry',
+      filename: 'private.pdf',
+      bytes: utf8.encode('private document'),
+    );
+    var failKeyDeletion = true;
+    final retryStore = InOneEncryptedDocumentStore(
+      rootDirectory: () async => root,
+      readKey: (keyName) async => storedKeys[keyName],
+      writeKey: (keyName, value) async => storedKeys[keyName] = value,
+      deleteKey: (keyName) async {
+        if (failKeyDeletion && keyName != 'inone.organization_document_purge_pending.v1') {
+          throw StateError('secure key store unavailable');
+        }
+        storedKeys.remove(keyName);
+      },
+    );
+
+    await expectLater(
+      retryStore.purgeAccountWithRetry('@owner:inone.test'),
+      throwsA(isA<StateError>()),
+    );
+    const markerKey = 'inone.organization_document_purge_pending.v1';
+    expect(storedKeys[markerKey], contains('@owner:inone.test'));
+    expect(await file.exists(), isFalse);
+
+    failKeyDeletion = false;
+    await retryStore.retryPendingAccountPurges();
+
+    expect(storedKeys.containsKey(markerKey), isFalse);
+    expect(storedKeys.keys.where((key) => key.startsWith('inone.organization_document_key.v1.')), isEmpty);
+  });
+
+  test('pending purge index serializes concurrent account updates without losing owners', () async {
+    var failKeyDeletion = true;
+    final concurrentStore = InOneEncryptedDocumentStore(
+      rootDirectory: () async => root,
+      readKey: (keyName) async => storedKeys[keyName],
+      writeKey: (keyName, value) async => storedKeys[keyName] = value,
+      deleteKey: (keyName) async {
+        if (failKeyDeletion && keyName != 'inone.organization_document_purge_pending.v1') {
+          throw StateError('secure key store unavailable');
+        }
+        storedKeys.remove(keyName);
+      },
+    );
+
+    await Future.wait([
+      expectLater(concurrentStore.purgeAccountWithRetry('@first:inone.test'), throwsA(isA<StateError>())),
+      expectLater(concurrentStore.purgeAccountWithRetry('@second:inone.test'), throwsA(isA<StateError>())),
+    ]);
+    const markerKey = 'inone.organization_document_purge_pending.v1';
+    final pending = (jsonDecode(storedKeys[markerKey]!) as List).cast<String>();
+    expect(pending.toSet(), {'@first:inone.test', '@second:inone.test'});
+
+    failKeyDeletion = false;
+    await concurrentStore.retryPendingAccountPurges();
+    expect(storedKeys.containsKey(markerKey), isFalse);
+  });
+
   test('purge waits for an in-flight save and cannot leave a resurrected key or file', () async {
     final save = store.save(
       ownerUserId: '@owner:inone.test',
