@@ -1963,6 +1963,34 @@ pub fn open_control_store(
     open_control_store_with_key_store(user_id, device_id, database_directory, &keys)
 }
 
+/// Opens an existing control catalog for destructive recovery without creating a new
+/// catalog when this identity has never provisioned organization storage.
+pub(crate) fn open_existing_control_store_with_key_store(
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+    keys: &dyn ControlKeyStore,
+) -> Result<Option<ControlStore>, String> {
+    let identity = validated_control_identity(&user_id, &device_id)?;
+    let reservation = reserve_control_identity(&identity)?;
+    let directory = normalized_control_directory(&database_directory)?;
+    let Some(storage_id) = keys.load_control_storage_id(&identity)? else {
+        return Ok(None);
+    };
+    let path = control_database_path(&directory, &storage_id);
+    if !path.is_file() {
+        return Err("account control database is missing; refusing to recreate purge state".to_string());
+    }
+    let key = keys.control_database_key(&storage_id, false)?;
+    let database = open_control_database(&path, key, false)?;
+    Ok(Some(ControlStore {
+        database: Mutex::new(database),
+        _identity_reservation: reservation,
+        storage_id,
+        database_path: path.to_string_lossy().into_owned(),
+    }))
+}
+
 pub(crate) fn open_control_store_with_key_store(
     user_id: String,
     device_id: String,
