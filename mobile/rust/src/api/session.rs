@@ -18,7 +18,7 @@ use mls_client::{
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::control::{open_control_store_with_key_store, ControlKeyStore, ControlStore};
+use super::control::{open_existing_control_store_with_key_store, open_control_store_with_key_store, ControlKeyStore, ControlStore};
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -2367,13 +2367,14 @@ pub fn purge_local_session(
         // Organization databases are enumerated only through this identity's encrypted
         // control catalog. Never glob the shared organizations directory.
         let organization_result = match &platform_keys {
-            Ok(keys) => match open_control_store_with_key_store(
+            Ok(keys) => match open_existing_control_store_with_key_store(
                 user_id,
                 device_id,
                 database_directory,
                 keys,
             ) {
-                Ok(control) => purge_catalogued_organization_storages(&control, keys).map(|_| ()),
+                Ok(Some(control)) => purge_catalogued_organization_storages(&control, keys).map(|_| ()),
+                Ok(None) => Ok(()),
                 Err(error) => Err(format!("open revoked-device organization control catalog: {error}")),
             },
             Err(error) => Err(format!("initialize protected key store for organization cleanup: {error}")),
