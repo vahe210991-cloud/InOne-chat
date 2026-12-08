@@ -2459,6 +2459,71 @@ mod tests {
     }
 
     #[test]
+    fn revoked_device_cleanup_deletes_only_the_current_identity_organization_stores() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-revoked-org-isolation-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let keys = TestControlKeyStore::default();
+        let first = open_control_store_with_key_store(
+            "@first:inone.test".to_string(),
+            "device-first".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let second = open_control_store_with_key_store(
+            "@second:inone.test".to_string(),
+            "device-second".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let first_storage = first
+            .reserve_organization_storage("org-first".to_string())
+            .unwrap();
+        let second_storage = second
+            .reserve_organization_storage("org-second".to_string())
+            .unwrap();
+        first
+            .mark_organization_storage_ready("org-first".to_string(), first_storage.clone())
+            .unwrap();
+        second
+            .mark_organization_storage_ready("org-second".to_string(), second_storage.clone())
+            .unwrap();
+
+        let organization_directory = root.join("organizations");
+        std::fs::create_dir_all(&organization_directory).unwrap();
+        let first_path = organization_directory.join(format!("org-{first_storage}.sqlcipher"));
+        let second_path = organization_directory.join(format!("org-{second_storage}.sqlcipher"));
+        for path in [&first_path, &second_path] {
+            std::fs::write(path, b"encrypted organization database fixture").unwrap();
+            for suffix in ["-wal", "-shm", "-journal"] {
+                std::fs::write(format!("{}{suffix}", path.display()), b"sidecar").unwrap();
+            }
+        }
+        keys.organization_keys.lock().unwrap().extend([
+            (first_storage.clone(), true),
+            (second_storage.clone(), true),
+        ]);
+
+        assert_eq!(purge_catalogued_organization_storages(&first, &keys).unwrap(), 1);
+        assert!(!database_artifacts_exist(&first_path.to_string_lossy()));
+        assert!(!keys.has_organization_database_key(&first_storage).unwrap());
+        assert!(database_artifacts_exist(&second_path.to_string_lossy()));
+        assert!(keys.has_organization_database_key(&second_storage).unwrap());
+
+        drop(first);
+        drop(second);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn migration_checkpoint_phase_must_match_durable_journal_state() {
         assert_eq!(
             validated_migration_checkpoint(
