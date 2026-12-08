@@ -27,7 +27,9 @@ adb logcat -b all -v threadtime > "$diag_dir/logcat.txt" 2>&1 &
 logcat_pid=$!
 
 set +e
-timeout --signal=TERM --kill-after=30s 8m flutter drive --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
+# Flutter's API 35 emulator runner has a known DDS startup failure mode.
+# The instrumentation test needs the VM service, not DDS, so disable DDS here.
+timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
 smoke_status=$?
 set -e
 
