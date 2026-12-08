@@ -5,6 +5,8 @@ import 'package:inone_mobile/core/session/inone_session.dart';
 
 class _FakeMlsSessionBridge implements MlsSessionBridge {
   int resumeCalls = 0;
+  int purgeCalls = 0;
+  bool failPurge = true;
 
   @override
   Future<void> open({
@@ -38,7 +40,8 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
     required String userId,
     required String deviceId,
   }) async {
-    throw StateError('protected store unavailable');
+    purgeCalls++;
+    if (failPurge) throw StateError('protected store unavailable');
   }
 
   @override
@@ -68,6 +71,39 @@ void main() {
   });
   tearDown(() =>
       binaryMessenger.setMockMethodCallHandler(secureStorageChannel, null));
+
+  test('pending revoked-device cleanup retries before restoring any saved identity', () async {
+    const deviceId = 'device-pending';
+    var pending = '{"userId":"user-revoked","deviceId":"device-pending"}';
+    String? savedUserId = 'user-revoked';
+    final bridge = _FakeMlsSessionBridge();
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      nativeMlsBridge: bridge,
+      readDeviceId: () async => deviceId,
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => savedUserId,
+      writeMlsUserId: (value) async { savedUserId = value; },
+      deleteMlsUserId: () async { savedUserId = null; },
+      readPendingNativePurge: () async => pending,
+      writePendingNativePurge: (value) async { pending = value; },
+      deletePendingNativePurge: () async { pending = null; },
+    );
+
+    await expectLater(session.initialize(), throwsA(isA<StateError>()));
+    expect(bridge.purgeCalls, 1);
+    expect(bridge.resumeCalls, 0);
+    expect(pending, isNotNull);
+
+    bridge.failPurge = false;
+    await session.initialize();
+    expect(bridge.purgeCalls, 2);
+    expect(bridge.resumeCalls, 0);
+    expect(pending, isNull);
+    expect(savedUserId, isNull);
+    expect(session.isAuthenticated, isFalse);
+    session.dispose();
+  });
 
   test('logout clears saved MLS identity when native purge fails', () async {
     String? savedDeviceId = 'device-1';
