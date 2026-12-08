@@ -3721,7 +3721,10 @@ impl Client {
                    SELECT 1 FROM client_attachments WHERE event_id = processed.event_id
                  )
                  AND NOT EXISTS (
-                   SELECT 1 FROM client_processed_room_owners WHERE event_id = processed.event_id
+                   SELECT 1
+                   FROM client_processed_room_owners AS owner
+                   JOIN client_rooms AS room ON room.room_id = owner.room_id
+                   WHERE owner.event_id = processed.event_id
                  )",
                 [],
                 |row| row.get(0),
