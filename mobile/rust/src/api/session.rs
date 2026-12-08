@@ -3442,6 +3442,120 @@ mod tests {
         }
     }
 
+
+    fn create_two_party_legacy_fixtures(
+        alice: &MlsSession,
+        bob: &MlsSession,
+        room_id: &str,
+        root: &std::path::Path,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        use std::io::Write;
+
+        let alice_signer = alice
+            .keys
+            .load_device_signing_identity(&alice.identity_scope)
+            .expect("load Alice protected MLS signing identity")
+            .expect("Alice protected MLS signing identity exists");
+        let bob_signer = bob
+            .keys
+            .load_device_signing_identity(&bob.identity_scope)
+            .expect("load Bob protected MLS signing identity")
+            .expect("Bob protected MLS signing identity exists");
+        let alice_signer_path = root.join("alice-legacy-signer.json");
+        let bob_signer_path = root.join("bob-legacy-signer.json");
+        std::fs::File::create(&alice_signer_path)
+            .and_then(|mut file| file.write_all(&alice_signer))
+            .expect("write Alice legacy signer input");
+        std::fs::File::create(&bob_signer_path)
+            .and_then(|mut file| file.write_all(&bob_signer))
+            .expect("write Bob legacy signer input");
+
+        let alice_fixture = root.join("alice-openmls-0.8.1.sqlcipher");
+        let bob_fixture = root.join("bob-openmls-0.8.1.sqlcipher");
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../development/openmls-legacy-fixture/Cargo.toml");
+        let status = std::process::Command::new("cargo")
+            .arg("run")
+            .arg("--locked")
+            .arg("--manifest-path")
+            .arg(manifest)
+            .arg("--")
+            .arg("--two-party")
+            .arg(&alice_fixture)
+            .arg(&bob_fixture)
+            .arg(room_id)
+            .arg(&alice.user_id)
+            .arg(&bob.user_id)
+            .arg(&alice_signer_path)
+            .arg(&bob_signer_path)
+            .status()
+            .expect("run genuine OpenMLS 0.8.1 two-party fixture generator");
+        assert!(
+            status.success(),
+            "genuine OpenMLS 0.8.1 two-party fixture generation failed: {status}"
+        );
+        (alice_fixture, bob_fixture)
+    }
+
+    fn install_legacy_provider_state(
+        session: &MlsSession,
+        fixture_path: &std::path::Path,
+    ) {
+        let database_key = session
+            .keys
+            .existing_database_key(&session.identity_scope)
+            .expect("read existing personal SQLCipher key")
+            .expect("personal SQLCipher key exists");
+        let database_key_hex = database_key
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let fixture_key_hex = "31".repeat(32);
+        let escaped_fixture_path = fixture_path
+            .to_string_lossy()
+            .replace('\'', "''");
+        let connection = rusqlite::Connection::open(&session.database_path)
+            .expect("open closed personal SQLCipher database");
+        connection
+            .pragma_update(None, "key", format!("x'{database_key_hex}'"))
+            .expect("unlock personal SQLCipher database");
+        connection
+            .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .expect("verify personal SQLCipher key");
+        connection
+            .execute_batch(&format!(
+                "ATTACH DATABASE '{escaped_fixture_path}' AS legacy KEY \"x'{fixture_key_hex}'\";"
+            ))
+            .expect("attach genuine OpenMLS 0.8.1 fixture");
+        for table in [
+            "openmls_encryption_keys",
+            "openmls_epoch_keys_pairs",
+            "openmls_group_data",
+            "openmls_key_packages",
+            "openmls_own_leaf_nodes",
+            "openmls_proposals",
+            "openmls_psks",
+            "openmls_signature_keys",
+        ] {
+            connection
+                .execute_batch(&format!(
+                    "DELETE FROM main.{table}; INSERT INTO main.{table} SELECT * FROM legacy.{table};"
+                ))
+                .unwrap_or_else(|error| panic!("install legacy provider table {table}: {error}"));
+        }
+        let group_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM main.openmls_group_data", [], |row| {
+                row.get(0)
+            })
+            .expect("verify copied legacy group state");
+        assert!(group_rows > 0, "legacy provider state must contain a real MLS group");
+        connection
+            .execute_batch("DETACH DATABASE legacy; PRAGMA wal_checkpoint(TRUNCATE);")
+            .expect("detach legacy fixture and checkpoint personal database");
+    }
+
     fn migrated_organization_pair() -> MigratedOrganizationPair {
         let mut engine = MigrationTestEngine::start();
         let stamp = std::time::SystemTime::now()
@@ -3453,7 +3567,9 @@ mod tests {
         let bob_user = format!("@mls-migration-{suffix}-bob:inone.test");
         let alice_device = format!("MIGRATION_ALICE_{suffix}");
         let bob_device = format!("MIGRATION_BOB_{suffix}");
-        let room_id = format!("!mls-migration-{suffix}:inone.test");
+        // The isolated OpenMLS 0.8.1 generator and both device stores use this
+        // exact group ID. Each test owns a separate Engine B process/database.
+        let room_id = "legacy-openmls-0.8.1-room".to_string();
         let org_id = format!("org-mls-migration-{suffix}");
         let root = std::env::temp_dir().join(format!("inone-post-migration-{suffix}"));
         let alice_directory = root.join("alice");
@@ -3479,7 +3595,7 @@ mod tests {
             Arc::clone(&keys),
             Arc::clone(&control_keys),
         );
-        bob.ensure_key_packages(3).expect("Bob key packages");
+        bob.ensure_key_packages(1).expect("Bob key package");
         alice
             .create_room(room_id.clone())
             .expect("create genuine legacy personal MLS room");
@@ -3494,6 +3610,33 @@ mod tests {
         assert_eq!(
             provision, "OK",
             "test-only server organization provisioning: {provision}"
+        );
+
+        // Replace the just-created 0.9.2 test groups with authentic, independent
+        // OpenMLS 0.8.1 Alice/Bob stores at the same GroupId and epoch. This keeps
+        // the integration test honest: the migration reader must load old storage,
+        // not a current group mislabeled as legacy.
+        alice.close().expect("close Alice before installing legacy source");
+        bob.close().expect("close Bob before installing legacy source");
+        let (alice_legacy_fixture, bob_legacy_fixture) =
+            create_two_party_legacy_fixtures(&alice, &bob, &room_id, &root);
+        install_legacy_provider_state(&alice, &alice_legacy_fixture);
+        install_legacy_provider_state(&bob, &bob_legacy_fixture);
+        alice = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device,
+            &alice_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        bob = resume_migration_pair_member(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
         );
 
         assert!(
