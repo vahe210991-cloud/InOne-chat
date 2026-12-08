@@ -265,7 +265,7 @@ jobs:
             }
             printf '%s\\n' "$output"
             printf '%s\\n' "$output" | grep -F "test api::session::tests::$test_name ... ok"
-            printf '%s\\n' "$output" | grep -F "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"
+            printf '%s\\n' "$output" | grep -E "test result: ok\\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out"
           done
 
       - name: Run bridge lifecycle and persistence tests
