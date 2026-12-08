@@ -1188,9 +1188,34 @@ class InOneSession extends ChangeNotifier {
       }
     }
 
-    final bridge = _mlsBridge;
-    final savedUserId = _savedMlsUserId;
+    String? pendingPurge;
+    var pendingMarkerReadFailed = false;
     try {
+      pendingPurge = await _readPendingNativePurge();
+    } catch (_) {
+      pendingMarkerReadFailed = true;
+    }
+    final hasPendingPurge = pendingMarkerReadFailed ||
+        (pendingPurge != null && pendingPurge.isNotEmpty);
+    String? pendingUserId;
+    if (pendingPurge != null && pendingPurge.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(pendingPurge);
+        if (decoded is Map<String, dynamic> && decoded['userId'] is String) {
+          pendingUserId = decoded['userId'] as String;
+        }
+      } catch (_) {
+        // Keep the marker and fail closed below if no saved identity is available.
+      }
+    }
+
+    final bridge = _mlsBridge;
+    final savedUserId = _savedMlsUserId ?? pendingUserId;
+    var pendingPurgeCompleted = !hasPendingPurge && savedUserId == null;
+    try {
+      if (hasPendingPurge && savedUserId == null) {
+        throw StateError('Pending revoked-device cleanup has no valid account identity');
+      }
       if (bridge != null) {
         try {
           await bridge.logout();
@@ -1206,6 +1231,7 @@ class InOneSession extends ChangeNotifier {
               userId: savedUserId,
               deviceId: deviceId,
             );
+            pendingPurgeCompleted = true;
           }
         }
       } else if (savedUserId != null) {
@@ -1220,6 +1246,7 @@ class InOneSession extends ChangeNotifier {
           userId: savedUserId,
           deviceId: deviceId,
         );
+        pendingPurgeCompleted = true;
       } else if (isAuthenticated) {
         await _client.post('/logout');
       }
@@ -1230,13 +1257,23 @@ class InOneSession extends ChangeNotifier {
       } finally {
         try {
           if (savedUserId != null) {
-            // Never auto-resume a session after an explicit logout attempt,
-            // even if native storage cleanup reports an error. The encrypted
-            // database/key may remain for a later explicit recovery, but the
-            // persisted identity must not silently authenticate on next launch.
+            // The pending marker, when present, remains the retry locator until
+            // native cleanup and secure identity removal have both succeeded.
             _savedMlsUserId = null;
             await _deleteMlsUserId();
           }
+          if (hasPendingPurge) {
+            if (pendingPurgeCompleted) {
+              await _deletePendingNativePurge();
+            } else {
+              // initialize() must re-read the marker instead of short-circuiting
+              // because a device ID was already loaded earlier in this process.
+              _deviceId = null;
+            }
+          }
+        } catch (_) {
+          if (hasPendingPurge) _deviceId = null;
+          rethrow;
         } finally {
           try {
             await _writeLocaleSyncPending(false);
