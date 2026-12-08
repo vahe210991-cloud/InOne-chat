@@ -809,7 +809,6 @@ class InOneSession extends ChangeNotifier {
       if (userId != null && deviceId != null) {
         await bridge.purgeLocalSession(userId: userId, deviceId: deviceId);
         purgeCompleted = true;
-        await _deletePendingNativePurge();
       }
     } catch (error) {
       _mlsError = 'Revoked-device local cleanup is pending and will be retried: $error';
@@ -824,6 +823,7 @@ class InOneSession extends ChangeNotifier {
         _savedMlsUserId = null;
         try {
           await _deleteMlsUserId();
+          await _deletePendingNativePurge();
         } catch (_) {
           // A completed purge is safe; a stale identity will be rejected and cleaned again.
         }
