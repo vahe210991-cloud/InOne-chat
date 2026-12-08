@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -10,8 +11,14 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use flutter_rust_bridge::frb;
-use mls_client::{connect_with_session, resume_with_session, Client, Incoming, KeyStore};
+use mls_client::{
+    connect_with_session_coordinated, open_organization_client, resume_with_session_coordinated,
+    Client, Incoming, KeyStore, RoomStorageScope,
+};
+use rusqlite::Connection;
+use serde_json::Value;
 
+use super::control::{open_control_store_with_key_store, ControlKeyStore};
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -19,11 +26,20 @@ use crate::secure_store::PlatformKeyStore;
 #[frb(opaque)]
 pub struct MlsSession {
     client: Mutex<Option<Client>>,
+    base_url: String,
+    organization_lifecycle: Mutex<()>,
+    organization_discovery_lock: Mutex<()>,
+    organization_clients: Mutex<HashMap<String, Client>>,
     database_path: String,
+    user_id: String,
+    device_id: String,
     identity_scope: String,
     keys: Arc<dyn KeyStore>,
+    control_keys: Arc<dyn ControlKeyStore>,
     // Declared after `client`: SQLite/OpenMLS drops before this reservation releases.
     identity_reservation: Mutex<Option<IdentityReservation>>,
+    // Held for the complete live-session lifetime; SQLite releases it on crash.
+    cross_process_lock: Mutex<Option<CrossProcessLifecycleLock>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -49,6 +65,74 @@ pub enum IncomingMessage {
         event_id: String,
         mine: bool,
     },
+}
+
+/// Cross-process account/device exclusion backed by SQLite's OS-managed
+/// database locking. BEGIN IMMEDIATE is held for the live session lifetime;
+/// process termination releases it without a stale lease or timeout race.
+struct CrossProcessLifecycleLock {
+    _connection: Connection,
+}
+
+impl CrossProcessLifecycleLock {
+    fn acquire(directory: &str, identity: &str) -> Result<Self, String> {
+        Self::acquire_with_timeout(directory, identity, std::time::Duration::from_secs(5))
+    }
+
+    fn acquire_with_timeout(
+        directory: &str,
+        identity: &str,
+        timeout: std::time::Duration,
+    ) -> Result<Self, String> {
+        let digest = format!("{:x}", Sha256::digest(identity.as_bytes()));
+        let path = Path::new(directory).join(format!(".inone-session-{digest}.lock.sqlite"));
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+                return Err("MLS lifecycle lock path is not a regular file".to_string());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut options = OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                match options.open(&path) {
+                    Ok(file) => drop(file),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) => {
+                        return Err(format!("create MLS lifecycle lock file: {error}"));
+                    }
+                }
+            }
+            Err(error) => return Err(format!("inspect MLS lifecycle lock file: {error}")),
+        }
+        let metadata = std::fs::symlink_metadata(&path)
+            .map_err(|error| format!("verify MLS lifecycle lock file: {error}"))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err("MLS lifecycle lock path is not a regular file".to_string());
+        }
+        let connection =
+            Connection::open(&path).map_err(|error| format!("open MLS lifecycle lock: {error}"))?;
+        connection
+            .busy_timeout(timeout)
+            .map_err(|error| format!("configure MLS lifecycle lock timeout: {error}"))?;
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode = DELETE;
+                 PRAGMA synchronous = FULL;
+                 CREATE TABLE IF NOT EXISTS lifecycle_lock_meta (
+                   singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
+                 );
+                 BEGIN IMMEDIATE;",
+            )
+            .map_err(|error| format!("acquire cross-process MLS lifecycle lock: {error}"))?;
+        Ok(Self {
+            _connection: connection,
+        })
+    }
 }
 
 static ACTIVE_IDENTITIES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
@@ -118,9 +202,9 @@ fn purge_database_directory(directory: &str) -> Result<String, String> {
         Ok(canonical) if canonical.is_dir() => Ok(canonical.to_string_lossy().into_owned()),
         Ok(_) => Err("MLS database path is not a directory".to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // Preserve key deletion even if the app-private database directory
-            // itself has already disappeared.
-            Ok(path.to_string_lossy().into_owned())
+            // Without the stable lock directory, cross-process exclusion cannot
+            // be proven. Never delete a protected key through an unlocked path.
+            Err("MLS database directory is missing; refusing key cleanup without cross-process lifecycle exclusion".to_string())
         }
         Err(error) => Err(format!("проверка каталога базы MLS: {error}")),
     }
@@ -141,6 +225,320 @@ fn database_path_for_identity(directory: &str, identity: &str) -> String {
 fn ffi_guard<T>(operation: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(operation))
         .unwrap_or_else(|_| Err("panic at the MLS Rust FFI boundary".to_string()))
+}
+
+/// Before the durable catalog cutover, the legacy source remains authoritative.
+/// A destination MLS group alone cannot prove that all application-owned room rows
+/// were copied, so a missing source must never be treated as a completed copy.
+fn require_legacy_source_before_cutover(source_has_room: bool) -> Result<(), String> {
+    if !source_has_room {
+        return Err(
+            "legacy source room is missing before durable cutover; refusing to infer completed application-state migration from destination MLS state".to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// Ownership inventory is authoritative only while the legacy source is intact.
+/// After durable cutover, recovery must finish cleanup even if earlier room purges
+/// have already made the source inventory incomplete.
+fn migration_account_global_table_allowed(table_name: &str) -> bool {
+    matches!(
+        table_name,
+        "client_meta"
+            | "client_remote_config"
+            | "openmls_signature_keys"
+            | "openmls_sqlite_storage_migrations"
+    )
+}
+
+fn migration_source_key_metadata_table_allowed(table_name: &str) -> bool {
+    matches!(
+        table_name,
+        "inone_legacy_source_key_manifests" | "inone_legacy_source_key_ownership"
+    )
+}
+
+fn migration_requires_legacy_ownership_preflight(state: &str) -> Result<bool, String> {
+    match state {
+        "planned" | "copying" | "verifying" => Ok(true),
+        "cutover_pending_source_purge" => Ok(false),
+        _ => Err("organization migration journal is in an unsupported state".to_string()),
+    }
+}
+
+fn pending_organization_purge_barrier_active(pending_json: &str) -> Result<bool, String> {
+    let pending: Value = serde_json::from_str(pending_json)
+        .map_err(|error| format!("decode local organization purge barriers: {error}"))?;
+    let operations = pending
+        .as_array()
+        .ok_or_else(|| "local organization purge barriers are not a valid array".to_string())?;
+    Ok(!operations.is_empty())
+}
+
+fn validated_migration_checkpoint(
+    checkpoint_text: &str,
+    state: &str,
+) -> Result<Vec<String>, String> {
+    let expected_phase = match state {
+        "planned" => "planned",
+        "copying" => "copying",
+        "verifying" => "verified",
+        "cutover_pending_source_purge" => "cutover_pending_source_purge",
+        _ => return Err("organization migration journal is in an unsupported state".to_string()),
+    };
+    let checkpoint: Value = serde_json::from_str(checkpoint_text)
+        .map_err(|error| format!("decode pending migration checkpoint: {error}"))?;
+    if checkpoint.get("phase").and_then(Value::as_str) != Some(expected_phase) {
+        return Err(
+            "pending migration checkpoint phase conflicts with durable journal state".to_string(),
+        );
+    }
+    let rooms = checkpoint
+        .get("roomIds")
+        .and_then(Value::as_array)
+        .filter(|rooms| !rooms.is_empty())
+        .ok_or_else(|| "pending migration checkpoint has no room list".to_string())?;
+    let mut room_ids = Vec::with_capacity(rooms.len());
+    for room in rooms {
+        let room_id = room
+            .as_str()
+            .filter(|value| {
+                !value.trim().is_empty()
+                    && value.len() <= 255
+                    && !value.chars().any(char::is_control)
+            })
+            .ok_or_else(|| "pending migration checkpoint has an invalid room ID".to_string())?;
+        room_ids.push(room_id.to_string());
+    }
+    room_ids.sort();
+    room_ids.dedup();
+    if room_ids.len() != rooms.len() {
+        return Err("pending migration checkpoint contains duplicate room IDs".to_string());
+    }
+    Ok(room_ids)
+}
+/// Final cutover requires complete ownership. Staging may defer only OpenMLS
+/// encryption-key ownership until each authenticated group import records its
+/// exact source-key manifest; all other unknown scopes remain blocked.
+fn validate_legacy_migration_ownership(inventory_text: &str) -> Result<(), String> {
+    validate_legacy_migration_ownership_with_policy(inventory_text, false)
+}
+
+fn validate_legacy_migration_ownership_for_staging(inventory_text: &str) -> Result<(), String> {
+    validate_legacy_migration_ownership_with_policy(inventory_text, true)
+}
+
+fn validate_legacy_migration_ownership_with_policy(
+    inventory_text: &str,
+    allow_pending_encryption_keys: bool,
+) -> Result<(), String> {
+    let inventory: Value = serde_json::from_str(inventory_text)
+        .map_err(|error| format!("decode legacy MLS ownership inventory: {error}"))?;
+    if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true)
+        && !allow_pending_encryption_keys
+    {
+        return Err(
+            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning"
+                .to_string(),
+        );
+    }
+    if inventory.get("formatVersion").and_then(Value::as_u64) != Some(2) {
+        return Err("legacy MLS ownership inventory has an unsupported format".to_string());
+    }
+    if inventory
+        .get("classificationComplete")
+        .and_then(Value::as_bool)
+        != Some(true)
+        && !allow_pending_encryption_keys
+    {
+        return Err("legacy MLS ownership inventory classification is incomplete".to_string());
+    }
+    if inventory
+        .get("databaseUserVersion")
+        .and_then(Value::as_u64)
+        .is_none()
+    {
+        return Err("legacy MLS ownership inventory has no database schema version".to_string());
+    }
+
+    let tables = inventory
+        .get("tables")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no table schema report".to_string())?;
+    let declared_table_count = inventory
+        .get("tableCount")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "legacy MLS ownership inventory has no table count".to_string())?;
+    if declared_table_count != tables.len() as u64 {
+        return Err("legacy MLS ownership inventory table count is inconsistent".to_string());
+    }
+    for table in tables {
+        let table_name = table.get("table").and_then(Value::as_str);
+        // The table catalog proves schema shape only. Ownership is deliberately
+        // recorded per row in the separate ownership inventory below.
+        if table.get("schemaSupported").and_then(Value::as_bool) != Some(true) {
+            return Err(format!(
+                "legacy MLS ownership inventory contains an unsupported schema for table {:?}",
+                table_name
+            ));
+        }
+        let fingerprint = table
+            .get("schemaFingerprint")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership table has no schema fingerprint".to_string())?;
+        if fingerprint.len() != 64 || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("legacy MLS ownership table has an invalid schema fingerprint".to_string());
+        }
+    }
+
+    if inventory
+        .get("foreignKeyViolationCount")
+        .and_then(Value::as_u64)
+        != Some(0)
+        || inventory
+            .get("foreignKeyViolationSample")
+            .and_then(Value::as_array)
+            .is_none_or(|violations| !violations.is_empty())
+    {
+        return Err("legacy MLS database has unresolved foreign-key violations".to_string());
+    }
+
+    let room_rows = inventory
+        .get("roomIds")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no room ID list".to_string())?;
+    let mut room_ids = HashSet::with_capacity(room_rows.len());
+    for row in room_rows {
+        let room_id = row
+            .as_str()
+            .filter(|value| {
+                !value.trim().is_empty()
+                    && value.len() <= 255
+                    && !value.chars().any(char::is_control)
+            })
+            .ok_or_else(|| {
+                "legacy MLS ownership inventory contains an invalid room ID".to_string()
+            })?;
+        if !room_ids.insert(room_id) {
+            return Err("legacy MLS ownership inventory contains duplicate room IDs".to_string());
+        }
+    }
+
+    let mut table_row_counts = HashMap::with_capacity(tables.len());
+    for table in tables {
+        let table_name = table
+            .get("table")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership table has no name".to_string())?;
+        let row_count = table
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership table has an invalid row count".to_string())?;
+        if table_row_counts.insert(table_name, row_count).is_some() {
+            return Err(
+                "legacy MLS ownership inventory contains duplicate table names".to_string(),
+            );
+        }
+    }
+
+    let ownership = inventory
+        .get("ownership")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "legacy MLS ownership inventory has no ownership entries".to_string())?;
+    let mut classified_row_counts: HashMap<&str, u64> = HashMap::new();
+    let mut classified_tables = HashSet::new();
+    let mut empty_classified_tables = HashSet::new();
+    for entry in ownership {
+        let table_name = entry
+            .get("table")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "legacy MLS ownership entry has no table name".to_string())?;
+        let scope = entry.get("scope").and_then(Value::as_str);
+        let row_count = entry
+            .get("rowCount")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| "legacy MLS ownership entry has an invalid row count".to_string())?;
+        let provisional_encryption_key = allow_pending_encryption_keys
+            && table_name == "openmls_encryption_keys"
+            && scope == Some("unassigned_key_material")
+            && row_count > 0
+            && entry.get("ownershipProven").and_then(Value::as_bool) == Some(false);
+        if entry.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+            && !provisional_encryption_key
+        {
+            let evidence = entry
+                .get("evidence")
+                .and_then(Value::as_str)
+                .unwrap_or("no evidence supplied");
+            return Err(format!(
+                "legacy MLS ownership entry is not proven: table={table_name}, scope={scope:?}, row_count={row_count}, evidence={evidence}"
+            ));
+        }
+        if !table_row_counts.contains_key(table_name) {
+            return Err("legacy MLS ownership entry references an unknown table".to_string());
+        }
+        classified_tables.insert(table_name);
+        let classified = classified_row_counts.entry(table_name).or_default();
+        *classified = classified
+            .checked_add(row_count)
+            .ok_or_else(|| "legacy MLS ownership row count overflow".to_string())?;
+
+        match entry.get("scope").and_then(Value::as_str) {
+            Some("room") if row_count > 0 => {
+                let room_id = entry
+                    .get("roomId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "room-owned MLS record has no room ID".to_string())?;
+                if !room_ids.contains(room_id) {
+                    return Err(
+                        "room-owned MLS record references a room absent from the ownership inventory"
+                            .to_string(),
+                    );
+                }
+            }
+            Some("empty_known") if row_count == 0 => {
+                if !empty_classified_tables.insert(table_name) {
+                    return Err(
+                        "legacy MLS ownership table has duplicate empty classifications"
+                            .to_string(),
+                    );
+                }
+            }
+            Some("account_global")
+                if row_count > 0 && migration_account_global_table_allowed(table_name) => {}
+            Some("migration_metadata")
+                if row_count > 0 && migration_source_key_metadata_table_allowed(table_name) => {}
+            Some("unassigned_key_material") if provisional_encryption_key => {}
+            Some(scope) => {
+                return Err(format!(
+                    "legacy MLS ownership inventory contains unresolved scope: {scope}"
+                ));
+            }
+            None => {
+                return Err("legacy MLS ownership entry has no scope".to_string());
+            }
+        }
+    }
+    for (table_name, row_count) in table_row_counts {
+        if !classified_tables.contains(table_name) {
+            return Err(format!(
+                "legacy MLS ownership table has no row classification: {table_name}"
+            ));
+        }
+        if row_count == 0 {
+            if !empty_classified_tables.contains(table_name) {
+                return Err(format!(
+                    "empty MLS ownership table has no explicit empty classification: {table_name}"
+                ));
+            }
+        } else if classified_row_counts.get(table_name).copied().unwrap_or(0) != row_count {
+            return Err(format!(
+                "legacy MLS ownership row coverage is incomplete for table {table_name}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
@@ -189,7 +587,746 @@ fn map_incoming(items: Vec<Incoming>) -> Vec<IncomingMessage> {
 }
 
 impl MlsSession {
+    fn open_control_store(
+        &self,
+        directory: String,
+    ) -> Result<super::control::ControlStore, String> {
+        open_control_store_with_key_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory,
+            self.control_keys.as_ref(),
+        )
+    }
+
+    fn ensure_no_pending_organization_purge(&self) -> Result<(), String> {
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = open_control_store_with_key_store(
+            self.user_id.clone(),
+            self.device_id.clone(),
+            directory,
+            self.control_keys.as_ref(),
+        )?;
+        let pending_json = control.pending_organization_purges_json()?;
+        if pending_organization_purge_barrier_active(&pending_json)? {
+            return Err(
+                "MLS operations are blocked by a pending organization purge barrier".to_string(),
+            );
+        }
+        Ok(())
+    }
+
     fn with_client<T>(
+        &self,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        // Check after acquiring the client mutex. The purge synchronization
+        // path holds the same mutex until its durable tombstones are committed,
+        // preventing an operation from passing a stale pre-lock barrier check.
+        self.with_client_unchecked(|client| {
+            self.ensure_no_pending_organization_purge()?;
+            operation(client)
+        })
+    }
+
+    /// Creates or resumes an organization store only from a fresh authenticated room grant.
+    /// The catalog remains provisioning until SQLCipher, OpenMLS migrations, client schema,
+    /// and database integrity have all been verified.
+    fn provision_discovered_organization_storage(
+        &self,
+        room_id: &str,
+        expected_org: &str,
+    ) -> Result<(), String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let grant = self.with_client(|personal| {
+            match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    if personal.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy MLS room state is still present in the personal database; organization provisioning is blocked until verified migration"
+                                .to_string(),
+                        );
+                    }
+                    let grant = personal.organization_storage_grant(room_id)?;
+                    if grant.organization_id() != expected_org {
+                        return Err("organization room scope changed during provisioning grant resolution".to_string());
+                    }
+                    Ok(grant)
+                }
+                RoomStorageScope::Organization { .. } =>
+                    Err("server organization scope conflicts with provisioning inventory".to_string()),
+                RoomStorageScope::Personal =>
+                    Err("server reclassified a provisioning room as personal".to_string()),
+            }
+        })?;
+
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = self.open_control_store(directory)?;
+        if control.organization_migration_requires_recovery(expected_org.to_string())? {
+            return Err(
+                "organization storage has an unfinished migration; automatic provisioning is blocked until journal recovery completes"
+                    .to_string(),
+            );
+        }
+        match control.ready_organization_storage_id(expected_org.to_string()) {
+            Ok(_) => return Ok(()),
+            Err(error) if error == "organization database is not provisioned and ready" => {}
+            Err(error) => return Err(error),
+        }
+        let storage_id = control.reserve_organization_storage(expected_org.to_string())?;
+        let (bound, database_path) = control.bind_provisioning_organization_storage(grant)?;
+        if bound.storage_id() != storage_id || bound.organization_id() != expected_org {
+            return Err(
+                "organization provisioning reservation does not match the authenticated grant"
+                    .to_string(),
+            );
+        }
+        drop(control);
+
+        let database = Path::new(&database_path);
+        if let Ok(metadata) = std::fs::symlink_metadata(database) {
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err(
+                    "organization provisioning path is not a regular database file".to_string(),
+                );
+            }
+        }
+        let mut client = open_organization_client(
+            &self.base_url,
+            &self.user_id,
+            &self.device_id,
+            bound,
+            &database_path,
+            Arc::clone(&self.keys),
+        )?;
+        client.verify_storage_ready()?;
+        drop(client);
+
+        let metadata = std::fs::symlink_metadata(database)
+            .map_err(|error| format!("verify provisioned organization database file: {error}"))?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() == 0 {
+            return Err(
+                "provisioned organization database is not a non-empty regular file".to_string(),
+            );
+        }
+        let canonical_database = std::fs::canonicalize(database)
+            .map_err(|error| format!("canonicalize provisioned organization database: {error}"))?;
+        let canonical_parent = database
+            .parent()
+            .ok_or_else(|| "organization database path has no parent".to_string())?;
+        let canonical_parent = std::fs::canonicalize(canonical_parent)
+            .map_err(|error| format!("canonicalize organization database directory: {error}"))?;
+        if canonical_database.parent() != Some(canonical_parent.as_path()) {
+            return Err(
+                "provisioned organization database escaped its catalog directory".to_string(),
+            );
+        }
+
+        let control = self.open_control_store(
+            canonical_parent
+                .parent()
+                .ok_or_else(|| "organization directory has no app-private parent".to_string())?
+                .to_string_lossy()
+                .into_owned(),
+        )?;
+        control.mark_organization_storage_ready(expected_org.to_string(), storage_id.clone())?;
+        control.record_organization_room_binding(
+            room_id.to_string(),
+            expected_org.to_string(),
+            storage_id,
+        )?;
+        Ok(())
+    }
+
+    /// Completes journaled migration of legacy organization rooms before normal routing.
+    /// Source records are retained until every destination room has been verified; the
+    /// source is then purged while the lifecycle lock prevents concurrent room traffic.
+    fn migrate_legacy_organization_rooms(&self) -> Result<usize, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization migration lifecycle lock: {error}"))?;
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        self.with_client(|personal| {
+            let inventory_json = personal.organization_room_inventory_json()?;
+            let inventory: Value = serde_json::from_str(&inventory_json).map_err(|error| {
+                format!("decode authenticated organization room inventory: {error}")
+            })?;
+            let rows = inventory.as_array().ok_or_else(|| {
+                "authenticated organization room inventory is not an array".to_string()
+            })?;
+            let mut rooms_by_org: HashMap<String, Vec<String>> = HashMap::new();
+            for row in rows {
+                let room_id = row
+                    .get("roomId")
+                    .and_then(Value::as_str)
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 255
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| {
+                        "authenticated organization inventory has an invalid room ID".to_string()
+                    })?;
+                let org_id = row
+                    .get("orgId")
+                    .and_then(Value::as_str)
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 256
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| {
+                        "authenticated organization inventory has an invalid organization ID"
+                            .to_string()
+                    })?;
+                match personal.room_storage_scope(room_id)? {
+                    RoomStorageScope::Organization { org_id: actual } if actual == org_id => {}
+                    RoomStorageScope::Organization { .. } => {
+                        return Err(
+                            "server room scope conflicts with authenticated organization inventory"
+                                .to_string(),
+                        )
+                    }
+                    RoomStorageScope::Personal => {
+                        return Err(
+                            "server reclassified an organization migration room as personal"
+                                .to_string(),
+                        )
+                    }
+                }
+                rooms_by_org
+                    .entry(org_id.to_string())
+                    .or_default()
+                    .push(room_id.to_string());
+            }
+            for rooms in rooms_by_org.values_mut() {
+                rooms.sort();
+                rooms.dedup();
+            }
+
+            let control = self.open_control_store(directory.clone())?;
+            let pending_json = control.pending_organization_migrations_json()?;
+            let pending_value: Value = serde_json::from_str(&pending_json).map_err(|error| {
+                format!("decode pending organization migration journal: {error}")
+            })?;
+            let pending_rows = pending_value.as_array().ok_or_else(|| {
+                "pending organization migration journal is not an array".to_string()
+            })?;
+            let mut pending_by_org: HashMap<String, Value> = HashMap::new();
+            for row in pending_rows {
+                let org_id = row
+                    .get("orgId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "pending migration has no organization identity".to_string())?;
+                if pending_by_org
+                    .insert(org_id.to_string(), row.clone())
+                    .is_some()
+                {
+                    return Err(
+                        "multiple active migration journals exist for one organization".to_string(),
+                    );
+                }
+            }
+
+            let mut organizations: HashSet<String> = rooms_by_org.keys().cloned().collect();
+            organizations.extend(pending_by_org.keys().cloned());
+            let mut migrated_rooms = 0usize;
+            let mut organizations: Vec<String> = organizations.into_iter().collect();
+            organizations.sort();
+
+            for org_id in organizations {
+                let pending = pending_by_org.get(&org_id);
+                let (migration_id, storage_id, state, room_ids) = if let Some(row) = pending {
+                    let migration_id = row
+                        .get("migrationId")
+                        .and_then(Value::as_str)
+                        .filter(|value| {
+                            value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        })
+                        .ok_or_else(|| "pending migration has an invalid operation ID".to_string())?
+                        .to_string();
+                    let storage_id = row
+                        .get("destinationStorageId")
+                        .and_then(Value::as_str)
+                        .filter(|value| {
+                            value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        })
+                        .ok_or_else(|| {
+                            "pending migration has an invalid destination storage ID".to_string()
+                        })?
+                        .to_string();
+                    let state = row
+                        .get("state")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| "pending migration has no state".to_string())?
+                        .to_string();
+                    // Once cutover is durable, recovery must move forward to source cleanup;
+                    // do not let a newly stricter preflight strand that committed destination.
+                    if migration_requires_legacy_ownership_preflight(&state)? {
+                        let ownership_json = personal.migration_ownership_inventory_json()?;
+                        if state == "verifying" {
+                            validate_legacy_migration_ownership(&ownership_json)?;
+                        } else {
+                            validate_legacy_migration_ownership_for_staging(&ownership_json)?;
+                        }
+                    }
+                    let checkpoint_text = row
+                        .get("checkpoint")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| "pending migration has no checkpoint".to_string())?;
+                    let room_ids = validated_migration_checkpoint(checkpoint_text, &state)?;
+                    (migration_id, storage_id, state, room_ids)
+                } else {
+                    let mut room_ids = Vec::new();
+                    for room_id in rooms_by_org.get(&org_id).into_iter().flatten() {
+                        if personal.has_local_room_state(room_id)? {
+                            room_ids.push(room_id.clone());
+                        }
+                    }
+                    if room_ids.is_empty() {
+                        continue;
+                    }
+                    // Preflight before reserving a destination or creating a migration journal.
+                    let ownership_json = personal.migration_ownership_inventory_json()?;
+                    validate_legacy_migration_ownership_for_staging(&ownership_json)?;
+                    let grant = personal.organization_storage_grant(&room_ids[0])?;
+                    if grant.organization_id() != org_id {
+                        return Err("organization grant changed while planning legacy migration"
+                            .to_string());
+                    }
+                    let storage_id = control.reserve_organization_storage(org_id.clone())?;
+                    let checkpoint =
+                        serde_json::json!({"roomIds": room_ids, "phase": "planned"}).to_string();
+                    let migration_id = control.begin_organization_migration(
+                        org_id.clone(),
+                        "legacy-personal-v1".to_string(),
+                        storage_id.clone(),
+                        checkpoint,
+                    )?;
+                    (migration_id, storage_id, "planned".to_string(), room_ids)
+                };
+
+                if room_ids.is_empty() {
+                    return Err("organization migration has an empty room set".to_string());
+                }
+                for room_id in &room_ids {
+                    match personal.room_storage_scope(room_id)? {
+                        RoomStorageScope::Organization { org_id: actual } if actual == org_id => {}
+                        RoomStorageScope::Organization { .. } => {
+                            return Err(
+                                "server organization scope changed during migration recovery"
+                                    .to_string(),
+                            )
+                        }
+                        RoomStorageScope::Personal => {
+                            return Err("server reclassified a pending migration room as personal"
+                                .to_string())
+                        }
+                    }
+                }
+                let grant = personal.organization_storage_grant(&room_ids[0])?;
+                if grant.organization_id() != org_id {
+                    return Err(
+                        "server organization grant does not match migration journal".to_string()
+                    );
+                }
+                let (bound, database_path) = if state == "cutover_pending_source_purge" {
+                    control.bind_ready_organization_storage(grant)?
+                } else {
+                    control.bind_provisioning_organization_storage(grant)?
+                };
+                if bound.organization_id() != org_id || bound.storage_id() != storage_id {
+                    return Err(
+                        "migration destination binding does not match durable journal".to_string(),
+                    );
+                }
+                let mut destination = open_organization_client(
+                    &self.base_url,
+                    &self.user_id,
+                    &self.device_id,
+                    bound,
+                    &database_path,
+                    Arc::clone(&self.keys),
+                )?;
+                destination.verify_storage_ready()?;
+
+                let mut current_state = state;
+                if current_state == "planned" {
+                    control.advance_organization_migration(
+                        migration_id.clone(),
+                        "planned".to_string(),
+                        "copying".to_string(),
+                        serde_json::json!({"roomIds": room_ids, "phase": "copying"}).to_string(),
+                    )?;
+                    current_state = "copying".to_string();
+                }
+                if current_state == "copying" {
+                    for room_id in &room_ids {
+                        let source_has_room = personal.has_local_room_state(room_id)?;
+                        require_legacy_source_before_cutover(source_has_room)?;
+                        personal.migrate_legacy_room_to(
+                            &mut destination,
+                            room_id,
+                            &migration_id,
+                            &storage_id,
+                        )?;
+                        if !destination.has_local_room_state(room_id)?
+                            || destination.local_epoch(room_id).is_none()
+                        {
+                            return Err("destination MLS room verification failed before cutover"
+                                .to_string());
+                        }
+                        if destination.members_of(room_id)?.is_empty() {
+                            return Err(
+                                "destination MLS room has no verified membership".to_string()
+                            );
+                        }
+                    }
+                    control.advance_organization_migration(
+                        migration_id.clone(),
+                        "copying".to_string(),
+                        "verifying".to_string(),
+                        serde_json::json!({"roomIds": room_ids, "phase": "verified"}).to_string(),
+                    )?;
+                    current_state = "verifying".to_string();
+                }
+
+                if current_state == "verifying" {
+                    // Verify the complete destination before atomically making it authoritative.
+                    // The source is intentionally untouched until this catalog/journal transaction commits.
+                    for room_id in &room_ids {
+                        let source_has_room = personal.has_local_room_state(room_id)?;
+                        require_legacy_source_before_cutover(source_has_room)?;
+                        personal.migrate_legacy_room_to(
+                            &mut destination,
+                            room_id,
+                            &migration_id,
+                            &storage_id,
+                        )?;
+                        if !destination.has_local_room_state(room_id)?
+                            || destination.local_epoch(room_id).is_none()
+                        {
+                            return Err("verified migration destination is incomplete".to_string());
+                        }
+                        if destination.members_of(room_id)?.is_empty() {
+                            return Err("verified migration destination has no members".to_string());
+                        }
+                    }
+                    // The import receipts now bind every migrated group-owned encryption
+                    // key. Re-run the strict inventory before the durable route cutover;
+                    // any key that remains unassigned keeps the source authoritative.
+                    let ownership_json = personal.migration_ownership_inventory_json()?;
+                    validate_legacy_migration_ownership(&ownership_json)?;
+                    let bindings_json = serde_json::to_string(&room_ids).map_err(|error| {
+                        format!("serialize verified migration room bindings: {error}")
+                    })?;
+                    control.commit_organization_migration(
+                        migration_id.clone(),
+                        org_id.clone(),
+                        storage_id.clone(),
+                        bindings_json,
+                        serde_json::json!({
+                            "roomIds": room_ids,
+                            "phase": "cutover_pending_source_purge"
+                        })
+                        .to_string(),
+                    )?;
+                    current_state = "cutover_pending_source_purge".to_string();
+                }
+
+                if current_state != "cutover_pending_source_purge" {
+                    return Err(
+                        "organization migration journal is in an unsupported state".to_string()
+                    );
+                }
+
+                // Recovery from this state never copies source data again: cutover is durable,
+                // so the destination is authoritative. Purge is idempotently resumed room by room.
+                for room_id in &room_ids {
+                    if !destination.has_local_room_state(room_id)?
+                        || destination.local_epoch(room_id).is_none()
+                        || destination.members_of(room_id)?.is_empty()
+                    {
+                        return Err(
+                            "cutover destination failed recovery verification; source is retained"
+                                .to_string(),
+                        );
+                    }
+                }
+                for room_id in &room_ids {
+                    if personal.has_local_room_state(room_id)? {
+                        personal.purge_room_state_for_migration(
+                            room_id,
+                            &migration_id,
+                            &storage_id,
+                        )?;
+                    }
+                    if personal.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy source room remains after verified migration cleanup"
+                                .to_string(),
+                        );
+                    }
+                }
+                control.finalize_organization_migration_source_purge(
+                    migration_id.clone(),
+                    serde_json::json!({"roomIds": room_ids, "phase": "committed"}).to_string(),
+                )?;
+                let mut clients = self
+                    .organization_clients
+                    .lock()
+                    .map_err(|error| format!("organization client registry lock: {error}"))?;
+                clients.entry(storage_id).or_insert(destination);
+                migrated_rooms = migrated_rooms
+                    .checked_add(room_ids.len())
+                    .ok_or_else(|| "migrated room count overflow".to_string())?;
+            }
+            Ok(migrated_rooms)
+        })
+    }
+
+    /// Reopens previously catalogued organization stores after process restart.
+    /// Every persisted hint is re-authorized against the server before a database is opened.
+    fn restore_catalogued_organization_clients(&self) -> Result<(), String> {
+        let _discovery = self
+            .organization_discovery_lock
+            .lock()
+            .map_err(|error| format!("organization discovery lock: {error}"))?;
+        // Recover journaled legacy room moves before ordinary provisioning can open stores.
+        self.migrate_legacy_organization_rooms()?;
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let inventory_json =
+            self.with_client(|personal| personal.organization_room_inventory_json())?;
+        let control = self.open_control_store(directory.clone())?;
+        control.record_organization_room_discovery_json(inventory_json)?;
+        let discovery_json = control.organization_room_discovery_json()?;
+        drop(control);
+
+        let discovered: Value = serde_json::from_str(&discovery_json)
+            .map_err(|error| format!("decode persisted organization room discovery: {error}"))?;
+        let discovered_rooms = discovered
+            .as_array()
+            .ok_or_else(|| "persisted organization room discovery is not an array".to_string())?;
+        for room in discovered_rooms {
+            let room_id = room.get("roomId").and_then(Value::as_str).ok_or_else(|| {
+                "persisted organization discovery has an invalid room ID".to_string()
+            })?;
+            let expected_org = room.get("orgId").and_then(Value::as_str).ok_or_else(|| {
+                "persisted organization discovery has an invalid organization ID".to_string()
+            })?;
+            self.with_client(|personal| match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => Ok(()),
+                RoomStorageScope::Organization { .. } => Err(
+                    "server organization scope conflicts with discovered room inventory"
+                        .to_string(),
+                ),
+                RoomStorageScope::Personal => Err(
+                    "server reclassified a discovered organization room as personal".to_string(),
+                ),
+            })?;
+            self.provision_discovered_organization_storage(room_id, expected_org)?;
+            self.with_room_client(room_id, |_| Ok(()))?;
+        }
+
+        let control = self.open_control_store(directory)?;
+        let catalog_json = control.organization_room_catalog_json()?;
+        drop(control);
+        let catalog: Value = serde_json::from_str(&catalog_json)
+            .map_err(|error| format!("decode durable organization room catalog: {error}"))?;
+        let rows = catalog
+            .as_array()
+            .ok_or_else(|| "durable organization room catalog is not an array".to_string())?;
+        let mut rooms = Vec::with_capacity(rows.len());
+        for row in rows {
+            let room_id = row
+                .get("roomId")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid room ID".to_string()
+                })?;
+            let org_id = row
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid organization ID".to_string()
+                })?;
+            let storage_id = row
+                .get("storageId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })
+                .ok_or_else(|| {
+                    "durable organization room catalog has an invalid storage ID".to_string()
+                })?;
+            rooms.push((
+                room_id.to_string(),
+                org_id.to_string(),
+                storage_id.to_string(),
+            ));
+        }
+        for (room_id, expected_org, expected_storage) in rooms {
+            self.with_client(|personal| match personal.room_storage_scope(&room_id)? {
+                RoomStorageScope::Organization { org_id } if org_id == expected_org => {
+                    let grant = personal.organization_storage_grant(&room_id)?;
+                    if grant.organization_id() != expected_org {
+                        return Err(
+                            "organization room scope changed during startup recovery".to_string()
+                        );
+                    }
+                    Ok(())
+                }
+                RoomStorageScope::Organization { .. } => {
+                    Err("server organization scope conflicts with durable room catalog".to_string())
+                }
+                RoomStorageScope::Personal => Err(
+                    "server now classifies a catalogued organization room as personal".to_string(),
+                ),
+            })?;
+            self.with_room_client(&room_id, |_| Ok(()))?;
+            // with_room_client enforces immutable room-to-store bindings. Compare the
+            // catalog hint explicitly so a changed local ready-store identity fails closed.
+            // Resolve the authenticated grant before reserving the control-store handle.
+            // with_client performs its own purge-barrier check by opening that same store;
+            // keeping the handle alive first would self-conflict with the single-open guard.
+            let grant =
+                self.with_client(|personal| personal.organization_storage_grant(&room_id))?;
+            let current = self.open_control_store(
+                Path::new(&self.database_path)
+                    .parent()
+                    .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                    .to_string_lossy()
+                    .into_owned(),
+            )?;
+            let (bound, _) = current.bind_ready_organization_storage(grant)?;
+            if bound.organization_id() != expected_org || bound.storage_id() != expected_storage {
+                return Err("durable organization room catalog no longer matches the ready server-authorized store".to_string());
+            }
+        }
+        Ok(())
+    }
+
+    /// Routes a room operation to the personal client or its ready organization store.
+    /// The lifecycle mutex serializes first-open and future close/purge transitions.
+    fn with_room_client<T>(
+        &self,
+        room_id: &str,
+        operation: impl FnOnce(&mut Client) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let resolved = self.with_client(|personal| {
+            match personal.room_storage_scope(room_id)? {
+                RoomStorageScope::Personal => Ok(None),
+                RoomStorageScope::Organization { org_id } => {
+                    if personal.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy MLS room state remains in the personal database; organization routing is blocked until verified migration"
+                                .to_string(),
+                        );
+                    }
+                    let grant = personal.organization_storage_grant(room_id)?;
+                    if grant.organization_id() != org_id {
+                        return Err("organization room scope changed during grant resolution".to_string());
+                    }
+                    let directory = Path::new(&self.database_path)
+                        .parent()
+                        .ok_or_else(|| "MLS database has no parent directory".to_string())?
+                        .to_string_lossy()
+                        .into_owned();
+                    let control = self.open_control_store(directory)?;
+                    let (bound, database_path) = control.bind_ready_organization_storage(grant)?;
+                    control.record_organization_room_binding(
+                        room_id.to_string(),
+                        bound.organization_id().to_string(),
+                        bound.storage_id().to_string(),
+                    )?;
+                    Ok(Some((bound, database_path)))
+                }
+            }
+        })?;
+        let (bound, database_path) = match resolved {
+            None => return self.with_client(operation),
+            Some(resolved) => resolved,
+        };
+
+        let storage_id = bound.storage_id().to_string();
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        if !clients.contains_key(&storage_id) {
+            let database = Path::new(&database_path);
+            let metadata = std::fs::symlink_metadata(database).map_err(|error| {
+                format!("ready organization database is missing or inaccessible: {error}")
+            })?;
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err(
+                    "ready organization database must be an existing regular file, not a symlink"
+                        .to_string(),
+                );
+            }
+            let canonical_database = std::fs::canonicalize(database)
+                .map_err(|error| format!("canonicalize ready organization database: {error}"))?;
+            let canonical_parent = database
+                .parent()
+                .ok_or_else(|| "organization database path has no parent".to_string())?;
+            let canonical_parent = std::fs::canonicalize(canonical_parent).map_err(|error| {
+                format!("canonicalize organization database directory: {error}")
+            })?;
+            if canonical_database.parent() != Some(canonical_parent.as_path()) {
+                return Err("organization database path escaped its catalog directory".to_string());
+            }
+
+            let client = open_organization_client(
+                &self.base_url,
+                &self.user_id,
+                &self.device_id,
+                bound,
+                &database_path,
+                Arc::clone(&self.keys),
+            )?;
+            clients.insert(storage_id.clone(), client);
+        }
+        let client = clients
+            .get_mut(&storage_id)
+            .ok_or_else(|| "organization client registration failed".to_string())?;
+        match catch_unwind(AssertUnwindSafe(|| operation(client))) {
+            Ok(result) => result,
+            Err(_) => {
+                clients.remove(&storage_id);
+                Err("panic inside organization MLS operation; client was invalidated".to_string())
+            }
+        }
+    }
+
+    // Only the authenticated purge synchronization path may bypass the local
+    // barrier, so it can refresh the server queue and persist new tombstones.
+    fn with_client_unchecked<T>(
         &self,
         operation: impl FnOnce(&mut Client) -> Result<T, String>,
     ) -> Result<T, String> {
@@ -230,32 +1367,49 @@ impl MlsSession {
         self.with_client(|client| client.ensure_key_packages(target))
     }
 
+    /// Creates a personal room. The canonical endpoint omits orgId and the server
+    /// assigns org-default; organization room creation must use an explicit server
+    /// organization creation flow and may not be inferred from a caller-supplied ID.
     pub fn create_room(&self, room_id: String) -> Result<(), String> {
         self.with_client(|client| client.create_room(&room_id))
     }
 
     pub fn invite(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.invite(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.invite(&room_id, &user_id))
     }
 
     /// Approves a pending room join request through a durable MLS Add Commit + Welcome.
     pub fn approve_join_request(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.approve_join_request(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| {
+            client.approve_join_request(&room_id, &user_id)
+        })
     }
 
     /// Cancels an invite only when its server-side KeyPackage claim can be safely released.
     pub fn cancel_invite(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.cancel_invite(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.cancel_invite(&room_id, &user_id))
     }
 
     /// Returns a room-scoped RecoveryRequired, WaitingForCommit or membership mismatch reason.
     pub fn room_recovery_status(&self, room_id: String) -> Result<Option<String>, String> {
-        self.with_client(|client| client.desync_reason(&room_id))
+        self.with_room_client(&room_id, |client| client.desync_reason(&room_id))
     }
 
     /// Returns durable diagnostics for unreadable MLS events without exposing plaintext keys.
     pub fn undecryptable_json(&self) -> Result<String, String> {
-        let items = self.with_client(|client| client.undecryptable())?;
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.undecryptable())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.undecryptable()?);
+        }
         serde_json::to_string(&items).map_err(|error| error.to_string())
     }
 
@@ -263,8 +1417,25 @@ impl MlsSession {
     // Rust-only helper; no production Dart bridge contract currently consumes this DTO.
     #[frb(ignore)]
     pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
-        let status = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
-        serde_json::to_string(&status).map_err(|error| error.to_string())
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut found = self.with_client(|client| client.welcome_receipt_status(welcome_id))?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            if let Some(status) = client.welcome_receipt_status(welcome_id)? {
+                if found.as_ref().is_some_and(|existing| existing != &status) {
+                    return Err("Welcome receipt ID is ambiguous across MLS stores".to_string());
+                }
+                found = Some(status);
+            }
+        }
+        serde_json::to_string(&found).map_err(|error| error.to_string())
     }
 
     /// Returns a quarantined Commit reason for the requested room epoch.
@@ -273,12 +1444,16 @@ impl MlsSession {
         room_id: String,
         epoch: u64,
     ) -> Result<Option<String>, String> {
-        self.with_client(|client| client.quarantined_commit_reason(&room_id, epoch))
+        self.with_room_client(&room_id, |client| {
+            client.quarantined_commit_reason(&room_id, epoch)
+        })
     }
 
     pub fn send_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| client.send_text(&room_id, plaintext.as_str()))
+        self.with_room_client(&room_id, |client| {
+            client.send_text(&room_id, plaintext.as_str())
+        })
     }
 
     /// Sends text with a caller-stable operation ID for exact retry after restart.
@@ -289,14 +1464,16 @@ impl MlsSession {
         client_message_id: String,
     ) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| {
+        self.with_room_client(&room_id, |client| {
             client.send_text_with_id(&room_id, plaintext.as_str(), &client_message_id)
         })
     }
 
     /// Returns durable pending text/opaque/attachment bubbles for one room.
     pub fn pending_outbox_for_room_json(&self, room_id: String) -> Result<String, String> {
-        self.with_client(|client| client.pending_outbox_for_room_json(&room_id))
+        self.with_room_client(&room_id, |client| {
+            client.pending_outbox_for_room_json(&room_id)
+        })
     }
 
     pub fn send_attachment(
@@ -307,7 +1484,7 @@ impl MlsSession {
         plaintext: Vec<u8>,
     ) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| {
+        self.with_room_client(&room_id, |client| {
             client.send_attachment(&room_id, &name, &mime_type, plaintext.as_slice())
         })
     }
@@ -321,7 +1498,7 @@ impl MlsSession {
         client_message_id: String,
     ) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| {
+        self.with_room_client(&room_id, |client| {
             client.send_attachment_with_id(
                 &room_id,
                 &name,
@@ -333,20 +1510,59 @@ impl MlsSession {
     }
 
     pub fn download_attachment(&self, file_id: String) -> Result<Vec<u8>, String> {
-        let plaintext =
-            Zeroizing::new(self.with_client(|client| client.download_attachment(&file_id))?);
-        Ok(plaintext.to_vec())
+        // Restore authorized organization clients before searching their manifests.
+        // Otherwise an attachment in an organization store would appear missing
+        // immediately after process restart until an unrelated sync happened.
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let personal = self.with_client(|client| match client.attachment_room_id(&file_id)? {
+            Some(_) => Ok(Some(client.download_attachment(&file_id)?)),
+            None => Ok(None),
+        })?;
+        if let Some(plaintext) = personal {
+            return Ok(Zeroizing::new(plaintext).to_vec());
+        }
+
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            if client.attachment_room_id(&file_id)?.is_some() {
+                let plaintext = Zeroizing::new(client.download_attachment(&file_id)?);
+                return Ok(plaintext.to_vec());
+            }
+        }
+        Err("attachment manifest is not available in any authorized local MLS store".to_string())
     }
 
     pub fn enqueue_text(&self, room_id: String, plaintext: String) -> Result<String, String> {
         let plaintext = Zeroizing::new(plaintext);
-        self.with_client(|client| client.enqueue_text(&room_id, plaintext.as_str()))
+        self.with_room_client(&room_id, |client| {
+            client.enqueue_text(&room_id, plaintext.as_str())
+        })
     }
 
     // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn sync(&self) -> Result<Vec<IncomingMessage>, String> {
-        self.with_client(|client| client.sync().map(map_incoming))
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.sync())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.sync()?);
+        }
+        Ok(map_incoming(items))
     }
 
     /// JSON form keeps the Dart API stable without exposing MLS internals.
@@ -359,7 +1575,20 @@ impl MlsSession {
     // The Dart adapter consumes pending_incoming_json() to preserve the stable JSON DTO boundary.
     #[frb(ignore)]
     pub fn pending_incoming(&self) -> Result<Vec<IncomingMessage>, String> {
-        self.with_client(|client| client.pending_incoming().map(map_incoming))
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut items = self.with_client(|client| client.pending_incoming())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            items.extend(client.pending_incoming()?);
+        }
+        Ok(map_incoming(items))
     }
 
     pub fn pending_incoming_json(&self) -> Result<String, String> {
@@ -369,40 +1598,324 @@ impl MlsSession {
 
     /// Returns decrypted message history for a room from the SQLCipher inbox.
     pub fn messages_for_room_json(&self, room_id: String) -> Result<String, String> {
-        let items =
-            self.with_client(|client| client.messages_for_room(&room_id).map(map_incoming))?;
+        let items = self.with_room_client(&room_id, |client| {
+            client.messages_for_room(&room_id).map(map_incoming)
+        })?;
         serde_json::to_string(&items).map_err(|error| error.to_string())
     }
 
     /// Returns room IDs persisted in the local SQLCipher-backed OpenMLS store.
     pub fn local_room_ids(&self) -> Result<Vec<String>, String> {
-        self.with_client(|client| Ok(client.local_room_ids()))
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut rooms = self.with_client(|client| Ok(client.local_room_ids()))?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            rooms.extend(client.local_room_ids());
+        }
+        rooms.sort();
+        rooms.dedup();
+        Ok(rooms)
     }
 
     /// Marks inbox entries acknowledged after the app confirms durable acceptance; history remains available.
     pub fn acknowledge_incoming(&self, event_ids: Vec<String>) -> Result<(), String> {
-        self.with_client(|client| client.acknowledge_incoming(&event_ids))
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.with_client(|client| client.acknowledge_incoming(&event_ids))?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            client.acknowledge_incoming(&event_ids)?;
+        }
+        Ok(())
     }
 
     pub fn outbox_len(&self) -> Result<u64, String> {
-        self.with_client(|client| client.outbox_len())
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(|client| client.outbox_len())?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total
+                .checked_add(client.outbox_len()?)
+                .ok_or_else(|| "combined MLS outbox length overflow".to_string())?;
+        }
+        Ok(total)
     }
 
     pub fn flush_outbox(&self) -> Result<usize, String> {
-        self.with_client(Client::flush_outbox)
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(Client::flush_outbox)?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total
+                .checked_add(client.flush_outbox()?)
+                .ok_or_else(|| "combined MLS flush count overflow".to_string())?;
+        }
+        Ok(total)
     }
 
     pub fn local_epoch(&self, room_id: String) -> Result<Option<u64>, String> {
-        self.with_client(|client| Ok(client.local_epoch(&room_id)))
+        self.with_room_client(&room_id, |client| Ok(client.local_epoch(&room_id)))
     }
 
     pub fn members_of(&self, room_id: String) -> Result<Vec<String>, String> {
-        self.with_client(|client| client.members_of(&room_id))
+        self.with_room_client(&room_id, |client| client.members_of(&room_id))
     }
 
     /// Removes an account from an MLS room using a durable OpenMLS membership Commit.
     pub fn remove_member(&self, room_id: String, user_id: String) -> Result<(), String> {
-        self.with_client(|client| client.remove_member(&room_id, &user_id))
+        self.with_room_client(&room_id, |client| client.remove_member(&room_id, &user_id))
+    }
+
+    /// Persists server purge work as a durable tombstone.
+    ///
+    /// The current Engine B database is account/device-scoped and can contain
+    /// personal rooms and multiple organizations. Deleting room rows here would
+    /// destroy data before organization-scoped migration has been verified.
+    /// Therefore this method records the deny barrier only. Physical deletion
+    /// is deliberately deferred until the organization database executor exists.
+    pub fn stage_pending_organization_purges(&self) -> Result<Vec<String>, String> {
+        // Serialize the durable deny-marker transition with every organization
+        // client open and room operation. Once recorded, drop all org clients.
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let staged = self.with_client_unchecked(|client| {
+            // Acquire the client mutex before opening the control store. This
+            // serializes purge staging with every guarded client operation.
+            let control = self.open_control_store(directory)?;
+            let server_response = client.pending_organization_purges_json()?;
+            control.record_pending_organization_purges_json(server_response)?;
+            let pending_json = control.pending_organization_purges_json()?;
+            let pending: Value = serde_json::from_str(&pending_json).map_err(|error| {
+                format!("decode durable local organization purge queue: {error}")
+            })?;
+            let operations = pending.as_array().ok_or_else(|| {
+                "durable local organization purge queue is not an array".to_string()
+            })?;
+            let mut staged = Vec::with_capacity(operations.len());
+            for operation in operations {
+                let operation_id = operation
+                    .get("operationId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "local organization purge has no operation ID".to_string())?;
+                let room_ids = operation
+                    .get("roomIds")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+                // Validate the complete server snapshot, but do not erase rows
+                // from the legacy mixed-scope database.
+                for room in room_ids {
+                    room.as_str()
+                        .filter(|room_id| !room_id.trim().is_empty())
+                        .ok_or_else(|| {
+                            "local organization purge contains an invalid room ID".to_string()
+                        })?;
+                }
+                staged.push(operation_id.to_string());
+            }
+            Ok(staged)
+        })?;
+        self.organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+        Ok(staged)
+    }
+
+    /// Executes tombstone-first organization purge. Legacy room rows are
+    /// deleted transactionally; ambiguous global provider key material blocks
+    /// ACK. Organization databases, sidecars and protected keys are removed
+    /// before the authenticated server ACK.
+    pub fn acknowledge_organization_purges(
+        &self,
+        operation_ids: Vec<String>,
+    ) -> Result<Vec<String>, String> {
+        if operation_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut requested = HashSet::new();
+        for operation_id in &operation_ids {
+            if !(16..=128).contains(&operation_id.len())
+                || !operation_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            {
+                return Err("invalid organization purge operation ID".to_string());
+            }
+            if !requested.insert(operation_id.clone()) {
+                return Err("duplicate organization purge operation ID".to_string());
+            }
+        }
+
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        self.organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let control = self.open_control_store(directory)?;
+        let pending_json = control.pending_organization_purges_json()?;
+        let pending: Value = serde_json::from_str(&pending_json)
+            .map_err(|error| format!("decode durable organization purge queue: {error}"))?;
+        let operations = pending
+            .as_array()
+            .ok_or_else(|| "durable organization purge queue is not an array".to_string())?;
+
+        let mut completed = Vec::with_capacity(operation_ids.len());
+        for operation_id in operation_ids {
+            let operation = operations
+                .iter()
+                .find(|operation| {
+                    operation.get("operationId").and_then(Value::as_str)
+                        == Some(operation_id.as_str())
+                })
+                .ok_or_else(|| {
+                    "requested organization purge is not present in the durable local queue"
+                        .to_string()
+                })?;
+            let org_id = operation
+                .get("orgId")
+                .and_then(Value::as_str)
+                .filter(|value| {
+                    !value.trim().is_empty()
+                        && value.len() <= 256
+                        && !value.chars().any(char::is_control)
+                })
+                .ok_or_else(|| "local organization purge has an invalid org ID".to_string())?
+                .to_string();
+            let room_ids = operation
+                .get("roomIds")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "local organization purge has no room snapshot".to_string())?;
+            if operation.get("state").and_then(Value::as_str) != Some("awaiting_device_purge") {
+                return Err("local organization purge is not awaiting device cleanup".to_string());
+            }
+            let mut unique_rooms = HashSet::new();
+            let mut validated_rooms = Vec::with_capacity(room_ids.len());
+            for room in room_ids {
+                let room_id = room
+                    .as_str()
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 255
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| "local organization purge has an invalid room ID".to_string())?
+                    .to_string();
+                if !unique_rooms.insert(room_id.clone()) {
+                    return Err("local organization purge contains duplicate room IDs".to_string());
+                }
+                validated_rooms.push(room_id);
+            }
+
+            // Persist the catalog purge state before deleting any local data.
+            // The state and tombstone survive a crash and are reused on retry.
+            let storage_id = control.mark_organization_storage_purging(org_id.clone())?;
+
+            self.with_client_unchecked(|client| {
+                for room_id in &validated_rooms {
+                    client.purge_room_state(room_id)?;
+                }
+                Ok(())
+            })?;
+
+            if let Some(storage_id) = storage_id.as_deref() {
+                let database_path = control
+                    .organization_purge_database_path(org_id.clone(), storage_id.to_string())?;
+                remove_database_files(&database_path)?;
+                if database_artifacts_exist(&database_path) {
+                    return Err(
+                        "organization SQLCipher database or sidecars remain after purge"
+                            .to_string(),
+                    );
+                }
+
+                let key_alias = format!("org-db-v1-{storage_id}");
+                if self.keys.has_database_key(&key_alias)? {
+                    self.keys
+                        .delete_organization_database_key(storage_id, &database_path)?;
+                }
+                if self.keys.has_database_key(&key_alias)? {
+                    return Err(
+                        "organization SQLCipher protected key remains after purge".to_string()
+                    );
+                }
+            }
+
+            // The personal database must no longer contain any room-owned rows.
+            self.with_client_unchecked(|client| {
+                for room_id in &validated_rooms {
+                    if client.has_local_room_state(room_id)? {
+                        return Err(
+                            "legacy organization room state remains after purge; refusing ACK"
+                                .to_string(),
+                        );
+                    }
+                }
+                Ok(())
+            })?;
+
+            // Server ACK follows verified deletion only. A retry after a lost
+            // response is safe because the server endpoint treats duplicate ACKs idempotently.
+            self.with_client_unchecked(|client| {
+                client.acknowledge_organization_purge(&operation_id)
+            })?;
+
+            control.complete_organization_purge_after_ack(
+                org_id,
+                storage_id,
+                operation_id.clone(),
+            )?;
+            completed.push(operation_id);
+        }
+        Ok(completed)
+    }
+
+    /// Room erasure for organization purge is orchestrated by the durable executor.
+    #[frb(ignore)]
+    pub fn purge_room(&self, room_id: String) -> Result<Vec<String>, String> {
+        self.with_room_client(&room_id, |client| client.purge_room(&room_id))
     }
 
     pub fn revoke_device(&self, device_id: String) -> Result<(), String> {
@@ -410,12 +1923,81 @@ impl MlsSession {
     }
 
     pub fn remove_revoked_devices(&self) -> Result<usize, String> {
-        self.with_client(Client::remove_revoked_devices)
+        self.restore_catalogued_organization_clients()?;
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let mut total = self.with_client(Client::remove_revoked_devices)?;
+        let mut clients = self
+            .organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?;
+        for client in clients.values_mut() {
+            total = total
+                .checked_add(client.remove_revoked_devices()?)
+                .ok_or_else(|| "combined revoked-device removal count overflow".to_string())?;
+        }
+        Ok(total)
+    }
+
+    /// Native-only, read-only inventory of the legacy mixed-scope database.
+    /// This is diagnostic input for the migration planner, never an authorization
+    /// source and never exposed through the Flutter bridge.
+    #[frb(ignore)]
+    pub fn legacy_storage_inventory_json(&self) -> Result<String, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
+        let client = self
+            .client
+            .lock()
+            .map_err(|error| format!("MLS client lock: {error}"))?;
+        client
+            .as_ref()
+            .ok_or_else(|| "MLS session is closed".to_string())?
+            .storage_inventory_json()
+    }
+
+    /// Native-only ownership map for the legacy mixed-scope MLS database.
+    /// Only exact allowlisted schemas and explicit room/account-global ownership
+    /// rules are accepted. Unassigned key material and unknown rows keep the
+    /// destructive migration preflight closed.
+    #[frb(ignore)]
+    pub fn legacy_migration_ownership_json(&self) -> Result<String, String> {
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("MLS lifecycle lock: {error}"))?;
+        let client = self
+            .client
+            .lock()
+            .map_err(|error| format!("MLS client lock: {error}"))?;
+        client
+            .as_ref()
+            .ok_or_else(|| "MLS session is closed".to_string())?
+            .migration_ownership_inventory_json()
     }
 
     /// Logs out remotely when possible, then always destroys local MLS state.
     /// A network error is returned after local database and key cleanup.
     pub fn logout(&self) -> Result<(), String> {
+        let _lifecycle = match self.organization_lifecycle.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                self.organization_lifecycle.clear_poison();
+                poisoned.into_inner()
+            }
+        };
+        match self.organization_clients.lock() {
+            Ok(mut clients) => clients.clear(),
+            Err(poisoned) => {
+                let mut clients = poisoned.into_inner();
+                clients.clear();
+                self.organization_clients.clear_poison();
+            }
+        }
         let mut reservation = self
             .identity_reservation
             .lock()
@@ -452,6 +2034,10 @@ impl MlsSession {
         );
         // Release only after the client handle and local cleanup attempt are complete.
         reservation.take();
+        self.cross_process_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
         let mut errors = Vec::new();
         if let Err(error) = cleanup_result {
             errors.push(error);
@@ -469,6 +2055,21 @@ impl MlsSession {
     /// Drops the Rust client and releases the encrypted database connection.
     /// It does not revoke the server session; call logout first when required.
     pub fn close(&self) -> Result<(), String> {
+        let _lifecycle = match self.organization_lifecycle.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                self.organization_lifecycle.clear_poison();
+                poisoned.into_inner()
+            }
+        };
+        match self.organization_clients.lock() {
+            Ok(mut clients) => clients.clear(),
+            Err(poisoned) => {
+                let mut clients = poisoned.into_inner();
+                clients.clear();
+                self.organization_clients.clear_poison();
+            }
+        }
         let mut reservation = self
             .identity_reservation
             .lock()
@@ -485,6 +2086,10 @@ impl MlsSession {
             }
         };
         reservation.take();
+        self.cross_process_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
         result
     }
 }
@@ -522,9 +2127,15 @@ fn cleanup_local_session_with_key_store(
     // retried, but a transient Keystore/Keychain failure must not preserve
     // decrypted local history on disk.
     let database_result = remove_database_files(database_path);
-    let key_result = match keys {
-        Ok(keys) => keys.delete_database_key(identity_scope),
-        Err(error) => Err(format!("инициализация защищённого хранилища: {error}")),
+    let (key_result, session_result) = match keys {
+        Ok(keys) => (
+            keys.delete_database_key(identity_scope),
+            keys.delete_account_session_tokens(identity_scope),
+        ),
+        Err(error) => {
+            let error = format!("инициализация защищённого хранилища: {error}");
+            (Err(error.clone()), Err(error))
+        }
     };
     let mut errors = Vec::new();
     if let Err(error) = database_result {
@@ -532,6 +2143,9 @@ fn cleanup_local_session_with_key_store(
     }
     if let Err(error) = key_result {
         errors.push(format!("удаление ключа SQLCipher: {error}"));
+    }
+    if let Err(error) = session_result {
+        errors.push(format!("удаление защищённой сессии: {error}"));
     }
     if errors.is_empty() {
         Ok(())
@@ -560,13 +2174,44 @@ pub fn open_session(
     database_directory: String,
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
+        let platform_keys = Arc::new(PlatformKeyStore::new()?);
+        let keys: Arc<dyn KeyStore> = platform_keys.clone();
+        let control_keys: Arc<dyn ControlKeyStore> = platform_keys;
+        open_session_with_key_store(
+            base_url,
+            user_id,
+            device_id,
+            access_token,
+            refresh_token,
+            database_directory,
+            keys,
+            control_keys,
+        )
+    })
+}
+
+/// Internal construction seam: production supplies the platform Keychain/Keystore,
+/// while integration tests can reopen the same SQLCipher state with a persistent
+/// test KeyStore without initializing mobile-only native storage.
+fn open_session_with_key_store(
+    base_url: String,
+    user_id: String,
+    device_id: String,
+    access_token: String,
+    refresh_token: String,
+    database_directory: String,
+    keys: Arc<dyn KeyStore>,
+    control_keys: Arc<dyn ControlKeyStore>,
+) -> Result<MlsSession, String> {
+    ffi_guard(|| {
         let access_token = Zeroizing::new(access_token);
         let refresh_token = Zeroizing::new(refresh_token);
         let identity = validated_identity(&user_id, &device_id)?;
-        let reservation = reserve_identity(&identity)?;
         let database_directory = normalized_database_directory(&database_directory, true)?;
+        let cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
-        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
         let has_existing_key = keys.has_database_key(&identity)?;
         let database_existed = database_artifacts_exist(&database_path);
         if database_existed && !has_existing_key {
@@ -575,14 +2220,14 @@ pub fn open_session(
                 .to_string(),
         );
         }
-        let client = match connect_with_session(
+        let client = match connect_with_session_coordinated(
             &base_url,
             &user_id,
             &device_id,
             access_token.as_str(),
             refresh_token.as_str(),
             &database_path,
-            keys.as_ref(),
+            Arc::clone(&keys),
         ) {
             Ok(client) => client,
             Err(error) => {
@@ -600,10 +2245,18 @@ pub fn open_session(
         };
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
+            base_url: base_url.clone(),
+            organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
             database_path,
+            user_id: user_id.clone(),
+            device_id: device_id.clone(),
             identity_scope: identity,
             keys,
+            control_keys,
             identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(Some(cross_process_lock)),
         })
     })
 }
@@ -617,24 +2270,59 @@ pub fn resume_session(
     database_directory: String,
 ) -> Result<MlsSession, String> {
     ffi_guard(|| {
+        let platform_keys = Arc::new(PlatformKeyStore::new()?);
+        let keys: Arc<dyn KeyStore> = platform_keys.clone();
+        let control_keys: Arc<dyn ControlKeyStore> = platform_keys;
+        resume_session_with_key_store(
+            base_url,
+            user_id,
+            device_id,
+            database_directory,
+            keys,
+            control_keys,
+        )
+    })
+}
+
+/// Reopens a session with an injected protected-key implementation. Keeping
+/// this path identical to production makes restart tests exercise the same
+/// SQLCipher and MLS restoration code rather than a parallel test-only flow.
+fn resume_session_with_key_store(
+    base_url: String,
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+    keys: Arc<dyn KeyStore>,
+    control_keys: Arc<dyn ControlKeyStore>,
+) -> Result<MlsSession, String> {
+    ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
-        let reservation = reserve_identity(&identity)?;
         let database_directory = normalized_database_directory(&database_directory, false)?;
+        let cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
-        let keys: Arc<dyn KeyStore> = Arc::new(PlatformKeyStore::new()?);
-        let client = resume_with_session(
+        let client = resume_with_session_coordinated(
             &base_url,
             &user_id,
             &device_id,
             &database_path,
-            keys.as_ref(),
+            Arc::clone(&keys),
         )?;
         Ok(MlsSession {
             client: Mutex::new(Some(client)),
+            base_url: base_url.clone(),
+            organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
             database_path,
+            user_id: user_id.clone(),
+            device_id: device_id.clone(),
             identity_scope: identity,
             keys,
+            control_keys,
             identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(Some(cross_process_lock)),
         })
     })
 }
@@ -648,8 +2336,10 @@ pub fn purge_local_session(
 ) -> Result<(), String> {
     ffi_guard(|| {
         let identity = validated_identity(&user_id, &device_id)?;
-        let _reservation = reserve_identity(&identity)?;
         let database_directory = purge_database_directory(&database_directory)?;
+        let _cross_process_lock =
+            CrossProcessLifecycleLock::acquire(&database_directory, &identity)?;
+        let _reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let platform_keys = PlatformKeyStore::new();
         let keys: Result<&dyn KeyStore, String> = match &platform_keys {
@@ -666,6 +2356,459 @@ pub fn init_app() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Default)]
+    struct TestControlKeyStore {
+        storage_ids: Mutex<HashMap<String, String>>,
+        database_keys: Mutex<HashMap<String, [u8; 32]>>,
+    }
+
+    impl ControlKeyStore for TestControlKeyStore {
+        fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String> {
+            Ok(self.storage_ids.lock().unwrap().get(identity).cloned())
+        }
+
+        fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String> {
+            let mut storage_ids = self.storage_ids.lock().unwrap();
+            match storage_ids.get(identity) {
+                Some(existing) if existing != storage_id => {
+                    Err("test control storage identity cannot be replaced".to_string())
+                }
+                Some(_) => Ok(()),
+                None => {
+                    storage_ids.insert(identity.to_string(), storage_id.to_string());
+                    Ok(())
+                }
+            }
+        }
+
+        fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String> {
+            let mut keys = self.database_keys.lock().unwrap();
+            if let Some(key) = keys.get(storage_id) {
+                return Ok(*key);
+            }
+            if !create {
+                return Err("test control database key is missing".to_string());
+            }
+            let mut key = [0u8; 32];
+            getrandom::fill(&mut key)
+                .map_err(|error| format!("generate test control key: {error}"))?;
+            keys.insert(storage_id.to_string(), key);
+            Ok(key)
+        }
+    }
+
+    #[test]
+    fn migration_checkpoint_phase_must_match_durable_journal_state() {
+        assert_eq!(
+            validated_migration_checkpoint(
+                r#"{"phase":"planned","roomIds":["room-a"]}"#,
+                "planned"
+            )
+            .unwrap(),
+            vec!["room-a"]
+        );
+        assert_eq!(
+            validated_migration_checkpoint(
+                r#"{"phase":"copying","roomIds":["room-b","room-a"]}"#,
+                "copying"
+            )
+            .unwrap(),
+            vec!["room-a", "room-b"]
+        );
+        assert_eq!(
+            validated_migration_checkpoint(
+                r#"{"phase":"verified","roomIds":["room-a"]}"#,
+                "verifying"
+            )
+            .unwrap(),
+            vec!["room-a"]
+        );
+        assert_eq!(
+            validated_migration_checkpoint(
+                r#"{"phase":"cutover_pending_source_purge","roomIds":["room-a"]}"#,
+                "cutover_pending_source_purge"
+            )
+            .unwrap(),
+            vec!["room-a"]
+        );
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"verified","roomIds":["room-a"]}"#,
+            "cutover_pending_source_purge"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"copying","roomIds":["room-a"]}"#,
+            "planned"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a"]}"#,
+            "verifying"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a"]}"#,
+            "failed"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn migration_checkpoint_rejects_ambiguous_room_ownership() {
+        assert!(
+            validated_migration_checkpoint(r#"{"phase":"planned","roomIds":[]}"#, "planned")
+                .is_err()
+        );
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a","room-a"]}"#,
+            "planned"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a",7]}"#,
+            "planned"
+        )
+        .is_err());
+        assert!(validated_migration_checkpoint(
+            r#"{"phase":"planned","roomIds":["room-a"]}"#,
+            "copying"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_unclassified_legacy_records() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "classificationComplete": false,
+            "roomIds": ["room-a"],
+            "tables": [],
+            "tableCount": 0,
+            "ownership": [{"table":"openmls_psks","scope":"unclassified","rowCount":1,"ownershipProven":false}],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": false
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("unclassified source state must block migration");
+        assert!(error.contains("not fully classified"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_accepts_room_and_reviewed_account_global_inventory() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 3,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":2,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":false
+            }, {
+                "table":"client_remote_config",
+                "rowCount":0,
+                "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "schemaSupported":true,
+                "ownershipProven":false
+            }, {
+                "table":"client_meta",
+                "rowCount":1,
+                "schemaFingerprint":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "schemaSupported":true,
+                "ownershipProven":false
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":2,
+                "ownershipProven":true
+            }, {
+                "table":"client_remote_config",
+                "scope":"empty_known",
+                "rowCount":0,
+                "ownershipProven":true
+            }, {
+                "table":"client_meta",
+                "scope":"account_global",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(inventory).is_ok());
+        let unreviewed_global = inventory.replace("client_meta", "unreviewed_global_table");
+        assert!(
+            validate_legacy_migration_ownership(&unreviewed_global).is_err(),
+            "arbitrary tables must not gain account-global ownership by assertion"
+        );
+    }
+
+    #[test]
+    fn staging_preflight_allows_only_unassigned_openmls_encryption_keys() {
+        let inventory = r#"{
+            "formatVersion":2,
+            "databaseUserVersion":1,
+            "classificationComplete":false,
+            "roomIds":["room-a"],
+            "tableCount":2,
+            "tables":[{
+                "table":"client_rooms",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":false
+            },{
+                "table":"openmls_encryption_keys",
+                "rowCount":1,
+                "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "schemaSupported":true,
+                "ownershipProven":false
+            }],
+            "ownership":[{
+                "table":"client_rooms",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            },{
+                "table":"openmls_encryption_keys",
+                "scope":"unassigned_key_material",
+                "rowCount":1,
+                "ownershipProven":false
+            }],
+            "foreignKeyViolationCount":0,
+            "foreignKeyViolationSample":[],
+            "safeToPartition":false
+        }"#;
+        assert!(validate_legacy_migration_ownership_for_staging(inventory).is_ok());
+        assert!(
+            validate_legacy_migration_ownership(inventory).is_err(),
+            "unassigned source keys must still block final cutover"
+        );
+
+        for unassigned_table in ["openmls_psks", "openmls_key_packages"] {
+            let unassigned_inventory =
+                inventory.replace("openmls_encryption_keys", unassigned_table);
+            assert!(
+                validate_legacy_migration_ownership_for_staging(&unassigned_inventory).is_err(),
+                "application-managed PSKs and KeyPackages must never use the provisional encryption-key exception"
+            );
+        }
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_inconsistent_or_unknown_ownership() {
+        let missing_room = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-b",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(missing_room).is_err());
+
+        let unknown_scope = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"future_scope",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(unknown_scope).is_err());
+
+        let unsupported_schema = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":false,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(unsupported_schema).is_err());
+
+        let duplicate_rooms = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a","room-a"],
+            "tableCount": 0,
+            "tables": [],
+            "ownership": [],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        assert!(validate_legacy_migration_ownership(duplicate_rooms).is_err());
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_legacy_v1_even_if_marked_safe() {
+        let legacy = r#"{
+            "formatVersion": 1,
+            "roomIds": ["room-a"],
+            "ownership": [{"table":"client_inbox","scope":"room","roomId":"room-a","rowCount":1}],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(legacy)
+            .expect_err("legacy inventory without schema proof must not authorize migration");
+        assert!(error.contains("unsupported format"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_incomplete_row_coverage() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":2,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 0,
+            "foreignKeyViolationSample": [],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("every source row must have exactly one owner");
+        assert!(error.contains("row coverage is incomplete"));
+    }
+
+    #[test]
+    fn migration_ownership_preflight_rejects_foreign_key_violations() {
+        let inventory = r#"{
+            "formatVersion": 2,
+            "databaseUserVersion": 1,
+            "classificationComplete": true,
+            "roomIds": ["room-a"],
+            "tableCount": 1,
+            "tables": [{
+                "table":"client_inbox",
+                "rowCount":1,
+                "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "schemaSupported":true,
+                "ownershipProven":true
+            }],
+            "ownership": [{
+                "table":"client_inbox",
+                "scope":"room",
+                "roomId":"room-a",
+                "rowCount":1,
+                "ownershipProven":true
+            }],
+            "foreignKeyViolationCount": 1,
+            "foreignKeyViolationSample": [{"table":"client_inbox","rowId":1,"parentTable":"client_rooms","foreignKeyId":0}],
+            "safeToPartition": true
+        }"#;
+        let error = validate_legacy_migration_ownership(inventory)
+            .expect_err("foreign-key violations must block migration");
+        assert!(error.contains("foreign-key violations"));
+    }
+
+    #[test]
+    fn pre_cutover_recovery_never_infers_application_copy_from_destination_group() {
+        assert!(require_legacy_source_before_cutover(true).is_ok());
+        let error = require_legacy_source_before_cutover(false)
+            .expect_err("a missing legacy source cannot prove application-state copy completion");
+        assert!(error.contains("before durable cutover"));
+    }
+
+    #[test]
+    fn migration_recovery_runs_ownership_preflight_only_before_durable_cutover() {
+        for state in ["planned", "copying", "verifying"] {
+            assert_eq!(
+                migration_requires_legacy_ownership_preflight(state).unwrap(),
+                true,
+                "legacy ownership must be proven while the source is authoritative"
+            );
+        }
+        assert_eq!(
+            migration_requires_legacy_ownership_preflight("cutover_pending_source_purge").unwrap(),
+            false,
+            "partial source cleanup must not strand a durably cut-over destination"
+        );
+        assert!(migration_requires_legacy_ownership_preflight("committed").is_err());
+        assert!(migration_requires_legacy_ownership_preflight("failed").is_err());
+    }
+
+    #[test]
+    fn pending_purge_barrier_fails_closed_for_nonempty_or_malformed_state() {
+        assert!(!pending_organization_purge_barrier_active("[]").unwrap());
+        assert!(pending_organization_purge_barrier_active(
+            r#"[{"operationId":"purge_operation_0001"}]"#
+        )
+        .unwrap());
+        assert!(pending_organization_purge_barrier_active("{}").is_err());
+        assert!(pending_organization_purge_barrier_active("not-json").is_err());
+    }
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[derive(Default)]
@@ -690,6 +2833,10 @@ mod tests {
             self.deleted.store(true, Ordering::SeqCst);
             Ok(())
         }
+
+        fn delete_account_session_tokens(&self, _identity: &str) -> Result<(), String> {
+            Ok(())
+        }
     }
 
     fn fixture() -> (std::path::PathBuf, Arc<TestKeyStore>, MlsSession) {
@@ -709,12 +2856,55 @@ mod tests {
         let reservation = reserve_identity(&identity_scope).unwrap();
         let session = MlsSession {
             client: Mutex::new(None),
+            base_url: "https://test.invalid".to_string(),
+            organization_lifecycle: Mutex::new(()),
+            organization_discovery_lock: Mutex::new(()),
+            organization_clients: Mutex::new(HashMap::new()),
             database_path: database.to_string_lossy().into_owned(),
+            user_id: "@test:inone.test".to_string(),
+            device_id: "test-device".to_string(),
             identity_scope,
             keys: keys.clone(),
+            control_keys: Arc::new(TestControlKeyStore::default()),
             identity_reservation: Mutex::new(Some(reservation)),
+            cross_process_lock: Mutex::new(None),
         };
         (database, keys, session)
+    }
+
+    #[test]
+    fn cross_process_lifecycle_lock_excludes_competing_database_owners() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-cross-process-lock-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let directory = root.to_string_lossy().into_owned();
+        let first = CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        )
+        .unwrap();
+        assert!(CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        )
+        .is_err());
+        drop(first);
+        let second = CrossProcessLifecycleLock::acquire_with_timeout(
+            &directory,
+            "user/device-lock-test",
+            std::time::Duration::from_millis(20),
+        )
+        .unwrap();
+        drop(second);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -776,7 +2966,7 @@ mod tests {
     }
 
     #[test]
-    fn purge_can_delete_protected_key_when_database_directory_is_missing() {
+    fn purge_refuses_key_cleanup_when_database_directory_is_missing() {
         let root = std::env::temp_dir().join(format!(
             "inone-mls-missing-purge-dir-{}-{}",
             std::process::id(),
@@ -786,15 +2976,16 @@ mod tests {
                 .as_nanos()
         ));
         let missing_directory = root.join("missing");
-        let normalized = purge_database_directory(&missing_directory.to_string_lossy()).unwrap();
-        let expected = missing_directory.to_string_lossy().into_owned();
-        assert_eq!(normalized, expected);
-
-        let identity = "user/missing-directory-purge";
-        let database_path = database_path_for_identity(&normalized, identity);
         let keys = TestKeyStore::default();
-        cleanup_local_session(&database_path, identity, &keys).unwrap();
-        assert!(keys.deleted.load(Ordering::SeqCst));
+
+        let error = purge_database_directory(&missing_directory.to_string_lossy())
+            .expect_err("missing lock directory must block protected-key cleanup");
+
+        assert!(error.contains("cross-process lifecycle exclusion"));
+        assert!(
+            !keys.deleted.load(Ordering::SeqCst),
+            "protected key must remain when cross-process exclusion cannot be proven"
+        );
         assert!(!missing_directory.exists());
     }
 
@@ -864,6 +3055,169 @@ mod tests {
     }
 
     #[test]
+    fn injected_key_store_reopens_real_sqlcipher_session_after_restart() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpStream;
+        use std::process::{Child, Command, Stdio};
+
+        struct Engine(Child);
+        impl Drop for Engine {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        fn post_json(base: &str, path: &str, payload: serde_json::Value) -> serde_json::Value {
+            let address = base
+                .strip_prefix("http://")
+                .expect("local HTTP test server");
+            let body = payload.to_string();
+            let mut stream = TcpStream::connect(address).expect("connect test engine");
+            write!(
+                stream,
+                "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .expect("write test request");
+            let mut response = String::new();
+            stream
+                .read_to_string(&mut response)
+                .expect("read test response");
+            let (headers, response_body) = response
+                .split_once("\r\n\r\n")
+                .expect("HTTP response headers");
+            assert!(
+                headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
+                "unexpected HTTP response: {headers}"
+            );
+            let body = if headers
+                .lines()
+                .any(|header| header.eq_ignore_ascii_case("transfer-encoding: chunked"))
+            {
+                let mut remaining = response_body;
+                let mut decoded = Vec::new();
+                loop {
+                    let (size, rest) = remaining.split_once("\r\n").expect("chunk size line");
+                    let size =
+                        usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                            .expect("valid chunk size");
+                    remaining = rest;
+                    if size == 0 {
+                        break;
+                    }
+                    assert!(remaining.len() >= size + 2, "complete HTTP chunk");
+                    decoded.extend_from_slice(&remaining.as_bytes()[..size]);
+                    remaining = &remaining[size + 2..];
+                }
+                String::from_utf8(decoded).expect("UTF-8 JSON body")
+            } else {
+                response_body.to_string()
+            };
+            serde_json::from_str(&body).expect("JSON response")
+        }
+
+        let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../inone-development-archive-0.6.0/engine");
+        let script = engine_dir.join("mobile-mls/mls-client/tests/engine/start-engine.mjs");
+        assert!(
+            engine_dir
+                .join("node_modules/qrcode/package.json")
+                .is_file(),
+            "canonical Engine dependencies must be installed before starting the real test server"
+        );
+        let mut child = Command::new("node")
+            .arg(script)
+            .env("INONE_ENGINE_DIR", &engine_dir)
+            .current_dir(&engine_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("start real MLS test engine");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().expect("engine stdout"))
+            .read_line(&mut line)
+            .expect("read engine URL");
+        let base = line
+            .trim()
+            .strip_prefix("URL=")
+            .expect("engine URL prefix")
+            .to_string();
+        let _engine = Engine(child);
+
+        let user = format!("@session-recovery-{}:inone.test", std::process::id());
+        let device = format!("SESSION_RECOVERY_{}", std::process::id());
+        let password = "session-recovery-test-password";
+        let _ = post_json(
+            &base,
+            "/register",
+            serde_json::json!({"userId": user, "password": password}),
+        );
+        let login = post_json(
+            &base,
+            "/login",
+            serde_json::json!({"userId": user, "password": password, "deviceId": device}),
+        );
+        let access = login["token"].as_str().expect("access token").to_string();
+        let refresh = login["refreshToken"]
+            .as_str()
+            .expect("refresh token")
+            .to_string();
+
+        let root = std::env::temp_dir().join(format!(
+            "inone-session-reopen-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let directory = root.to_string_lossy().into_owned();
+        let keys: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let control_keys: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+
+        let first = open_session_with_key_store(
+            base.clone(),
+            user.clone(),
+            device.clone(),
+            access,
+            refresh,
+            directory.clone(),
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        )
+        .expect("open session with injected test key store");
+        assert_eq!(
+            first
+                .with_client(|client| client.available_key_packages())
+                .unwrap(),
+            0
+        );
+        first.close().expect("close first process session");
+
+        let resumed = resume_session_with_key_store(
+            base,
+            user,
+            device,
+            directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        )
+        .expect("resume SQLCipher session after process restart");
+        assert_eq!(
+            resumed
+                .with_client(|client| client.available_key_packages())
+                .unwrap(),
+            0,
+            "resumed session must authenticate against the real engine"
+        );
+        resumed.close().expect("close resumed session");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn close_releases_handle_without_deleting_persistent_session() {
         let (database, keys, session) = fixture();
         session.close().unwrap();
@@ -910,6 +3264,607 @@ mod tests {
         assert!(
             !keys.deleted.load(Ordering::SeqCst),
             "a failed platform-store initialization cannot claim key deletion"
+        );
+    }
+
+    struct MigrationTestEngine {
+        child: std::process::Child,
+        stdin: std::process::ChildStdin,
+        stdout: std::io::BufReader<std::process::ChildStdout>,
+        base: String,
+    }
+
+    impl MigrationTestEngine {
+        fn start() -> Self {
+            use std::io::{BufRead, BufReader};
+            use std::process::{Command, Stdio};
+
+            let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../inone-development-archive-0.6.0/engine");
+            let script = engine_dir.join("mobile-mls/mls-client/tests/engine/start-engine.mjs");
+            assert!(
+                engine_dir.join("node_modules/qrcode/package.json").is_file(),
+                "canonical Engine B dependencies must be installed before starting the real test server"
+            );
+            let mut child = Command::new("node")
+                .arg(script)
+                .env("INONE_ENGINE_DIR", &engine_dir)
+                .current_dir(&engine_dir)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .expect("start canonical Engine B test server");
+            let stdin = child.stdin.take().expect("engine stdin");
+            let mut stdout = BufReader::new(child.stdout.take().expect("engine stdout"));
+            let mut line = String::new();
+            stdout.read_line(&mut line).expect("read Engine B URL");
+            let base = line
+                .trim()
+                .strip_prefix("URL=")
+                .expect("Engine B URL prefix")
+                .to_string();
+            Self {
+                child,
+                stdin,
+                stdout,
+                base,
+            }
+        }
+
+        fn command(&mut self, command: &str) -> String {
+            use std::io::{BufRead, Write};
+            writeln!(self.stdin, "{command}").expect("write Engine B test command");
+            self.stdin.flush().expect("flush Engine B test command");
+            let mut response = String::new();
+            self.stdout
+                .read_line(&mut response)
+                .expect("read Engine B test response");
+            response.trim().to_string()
+        }
+    }
+
+    impl Drop for MigrationTestEngine {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn migration_test_post_json(
+        base: &str,
+        path: &str,
+        payload: serde_json::Value,
+    ) -> serde_json::Value {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+
+        let address = base.strip_prefix("http://").expect("local Engine B URL");
+        let body = payload.to_string();
+        let mut stream = TcpStream::connect(address).expect("connect Engine B");
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("write Engine B HTTP request");
+        let mut response = String::new();
+        stream
+            .read_to_string(&mut response)
+            .expect("read Engine B HTTP response");
+        let (headers, response_body) = response.split_once("\r\n\r\n").expect("HTTP headers");
+        assert!(
+            headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
+            "unexpected Engine B HTTP status: {headers}"
+        );
+        let body = if headers
+            .lines()
+            .any(|header| header.eq_ignore_ascii_case("transfer-encoding: chunked"))
+        {
+            let mut remaining = response_body;
+            let mut decoded = Vec::new();
+            loop {
+                let (size, rest) = remaining.split_once("\r\n").expect("HTTP chunk size");
+                let size = usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                    .expect("valid HTTP chunk size");
+                remaining = rest;
+                if size == 0 {
+                    break;
+                }
+                assert!(remaining.len() >= size + 2, "complete HTTP chunk");
+                decoded.extend_from_slice(&remaining.as_bytes()[..size]);
+                remaining = &remaining[size + 2..];
+            }
+            String::from_utf8(decoded).expect("UTF-8 HTTP JSON")
+        } else {
+            response_body.to_string()
+        };
+        serde_json::from_str(&body).expect("Engine B JSON response")
+    }
+
+    fn migration_test_open_session(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    ) -> MlsSession {
+        let password = "post-migration-acceptance-test-password";
+        let _ = migration_test_post_json(
+            base,
+            "/register",
+            serde_json::json!({ "userId": user_id, "password": password }),
+        );
+        let login = migration_test_post_json(
+            base,
+            "/login",
+            serde_json::json!({
+                "userId": user_id,
+                "password": password,
+                "deviceId": device_id
+            }),
+        );
+        open_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            login["token"].as_str().expect("access token").to_string(),
+            login["refreshToken"]
+                .as_str()
+                .expect("refresh token")
+                .to_string(),
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("open real MLS session against Engine B")
+    }
+
+    struct MigratedOrganizationPair {
+        engine: MigrationTestEngine,
+        alice: MlsSession,
+        bob: MlsSession,
+        alice_user: String,
+        bob_user: String,
+        alice_device: String,
+        bob_device: String,
+        room_id: String,
+        alice_directory: std::path::PathBuf,
+        bob_directory: std::path::PathBuf,
+        root: std::path::PathBuf,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    }
+
+    impl Drop for MigratedOrganizationPair {
+        fn drop(&mut self) {
+            let _ = self.alice.close();
+            let _ = self.bob.close();
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn create_two_party_legacy_fixtures(
+        alice: &MlsSession,
+        bob: &MlsSession,
+        room_id: &str,
+        root: &std::path::Path,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        use std::io::Write;
+
+        let alice_signer = alice
+            .keys
+            .load_device_signing_identity(&alice.identity_scope)
+            .expect("load Alice protected MLS signing identity")
+            .expect("Alice protected MLS signing identity exists");
+        let bob_signer = bob
+            .keys
+            .load_device_signing_identity(&bob.identity_scope)
+            .expect("load Bob protected MLS signing identity")
+            .expect("Bob protected MLS signing identity exists");
+        let alice_signer_path = root.join("alice-legacy-signer.json");
+        let bob_signer_path = root.join("bob-legacy-signer.json");
+        std::fs::File::create(&alice_signer_path)
+            .and_then(|mut file| file.write_all(&alice_signer))
+            .expect("write Alice legacy signer input");
+        std::fs::File::create(&bob_signer_path)
+            .and_then(|mut file| file.write_all(&bob_signer))
+            .expect("write Bob legacy signer input");
+
+        let alice_fixture = root.join("alice-openmls-0.8.1.sqlcipher");
+        let bob_fixture = root.join("bob-openmls-0.8.1.sqlcipher");
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../development/openmls-legacy-fixture/Cargo.toml");
+        let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture",
+        );
+        let mut command = if generator.is_file() {
+            std::process::Command::new(generator)
+        } else {
+            let mut cargo = std::process::Command::new("cargo");
+            cargo
+                .arg("run")
+                .arg("--locked")
+                .arg("--manifest-path")
+                .arg(manifest)
+                .arg("--");
+            cargo
+        };
+        let status = command
+            .arg("--two-party")
+            .arg(&alice_fixture)
+            .arg(&bob_fixture)
+            .arg(room_id)
+            // OpenMLS credentials identify a device as user_id/device_id.
+            // mls_users() folds those device credentials back to the server's
+            // account-level membership IDs; bare user IDs make the local set empty.
+            .arg(format!("{}/{}", alice.user_id, alice.device_id))
+            .arg(format!("{}/{}", bob.user_id, bob.device_id))
+            .arg(&alice_signer_path)
+            .arg(&bob_signer_path)
+            .status()
+            .expect("run genuine OpenMLS 0.8.1 two-party fixture generator");
+        assert!(
+            status.success(),
+            "genuine OpenMLS 0.8.1 two-party fixture generation failed: {status}"
+        );
+        (alice_fixture, bob_fixture)
+    }
+
+    fn install_legacy_provider_state(session: &MlsSession, fixture_path: &std::path::Path) {
+        let database_key = session
+            .keys
+            .existing_database_key(&session.identity_scope)
+            .expect("read existing personal SQLCipher key")
+            .expect("personal SQLCipher key exists");
+        let database_key_hex = database_key
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let fixture_key_hex = "31".repeat(32);
+        let escaped_fixture_path = fixture_path.to_string_lossy().replace('\'', "''");
+        let connection = rusqlite::Connection::open(&session.database_path)
+            .expect("open closed personal SQLCipher database");
+        connection
+            .pragma_update(None, "key", format!("x'{database_key_hex}'"))
+            .expect("unlock personal SQLCipher database");
+        connection
+            .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .expect("verify personal SQLCipher key");
+        connection
+            .execute_batch(&format!(
+                "ATTACH DATABASE '{escaped_fixture_path}' AS legacy KEY \"x'{fixture_key_hex}'\";"
+            ))
+            .expect("attach genuine OpenMLS 0.8.1 fixture");
+        for table in [
+            "openmls_encryption_keys",
+            "openmls_epoch_keys_pairs",
+            "openmls_group_data",
+            "openmls_key_packages",
+            "openmls_own_leaf_nodes",
+            "openmls_proposals",
+            "openmls_psks",
+        ] {
+            connection
+                .execute_batch(&format!(
+                    "DELETE FROM main.{table}; INSERT INTO main.{table} SELECT * FROM legacy.{table};"
+                ))
+                .unwrap_or_else(|error| panic!("install legacy provider table {table}: {error}"));
+        }
+        let group_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM main.openmls_group_data", [], |row| {
+                row.get(0)
+            })
+            .expect("verify copied legacy group state");
+        assert!(
+            group_rows > 0,
+            "legacy provider state must contain a real MLS group"
+        );
+        connection
+            .execute_batch("DETACH DATABASE legacy; PRAGMA wal_checkpoint(TRUNCATE);")
+            .expect("detach legacy fixture and checkpoint personal database");
+    }
+
+    fn migrated_organization_pair() -> MigratedOrganizationPair {
+        let mut engine = MigrationTestEngine::start();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let suffix = format!("{}-{stamp}", std::process::id());
+        let alice_user = format!("@mls-migration-{suffix}-alice:inone.test");
+        let bob_user = format!("@mls-migration-{suffix}-bob:inone.test");
+        let alice_device = format!("MIGRATION_ALICE_{suffix}");
+        let bob_device = format!("MIGRATION_BOB_{suffix}");
+        // The isolated OpenMLS 0.8.1 generator and both device stores use this
+        // exact group ID. Each test owns a separate Engine B process/database.
+        let room_id = "!legacy-openmls-0.8.1-room:inone.test".to_string();
+        let org_id = format!("org-mls-migration-{suffix}");
+        let root = std::env::temp_dir().join(format!("inone-post-migration-{suffix}"));
+        let alice_directory = root.join("alice");
+        let bob_directory = root.join("bob");
+        std::fs::create_dir_all(&alice_directory).expect("create Alice SQLCipher directory");
+        std::fs::create_dir_all(&bob_directory).expect("create Bob SQLCipher directory");
+        let keys: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let control_keys: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+
+        let mut alice = migration_test_open_session(
+            &engine.base,
+            &alice_user,
+            &alice_device,
+            &alice_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        let mut bob = migration_test_open_session(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        bob.ensure_key_packages(1).expect("Bob key package");
+        alice
+            .create_room(room_id.clone())
+            .expect("create genuine legacy personal MLS room");
+        alice
+            .invite(room_id.clone(), bob_user.clone())
+            .expect("invite Bob through MLS");
+        assert!(bob.sync().expect("process real MLS Welcome").is_empty());
+
+        let provision = engine.command(&format!(
+            "ORG_ROOM {room_id} {org_id} {alice_user} {bob_user}"
+        ));
+        assert_eq!(
+            provision, "OK",
+            "test-only server organization provisioning: {provision}"
+        );
+
+        // Replace the just-created 0.9.2 test groups with authentic, independent
+        // OpenMLS 0.8.1 Alice/Bob stores at the same GroupId and epoch. This keeps
+        // the integration test honest: the migration reader must load old storage,
+        // not a current group mislabeled as legacy.
+        alice
+            .close()
+            .expect("close Alice before installing legacy source");
+        bob.close()
+            .expect("close Bob before installing legacy source");
+        let (alice_legacy_fixture, bob_legacy_fixture) =
+            create_two_party_legacy_fixtures(&alice, &bob, &room_id, &root);
+        install_legacy_provider_state(&alice, &alice_legacy_fixture);
+        install_legacy_provider_state(&bob, &bob_legacy_fixture);
+        alice = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device,
+            &alice_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        bob = resume_migration_pair_member(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+
+        assert!(
+            matches!(
+                alice.with_client(|client| client.room_storage_scope(&room_id)).unwrap(),
+                RoomStorageScope::Organization { org_id: actual } if actual == org_id
+            ),
+            "the authenticated server endpoint must report the newly approved organization scope"
+        );
+
+        alice
+            .sync()
+            .expect("migrate Alice's genuine legacy MLS room");
+        bob.sync().expect("migrate Bob's genuine legacy MLS room");
+        for (label, session) in [("Alice", &alice), ("Bob", &bob)] {
+            assert!(
+                !session
+                    .with_client(|client| client.has_local_room_state(&room_id))
+                    .unwrap(),
+                "{label} personal SQLCipher store must no longer own the migrated room"
+            );
+            assert!(
+                session
+                    .local_room_ids()
+                    .expect("combined local room inventory")
+                    .contains(&room_id),
+                "{label} must retain the room through the organization store"
+            );
+        }
+
+        MigratedOrganizationPair {
+            engine,
+            alice,
+            bob,
+            alice_user,
+            bob_user,
+            alice_device,
+            bob_device,
+            room_id,
+            alice_directory,
+            bob_directory,
+            root,
+            keys,
+            control_keys,
+        }
+    }
+
+    fn resume_migration_pair_member(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    ) -> MlsSession {
+        resume_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("resume real SQLCipher MLS session after migration restart")
+    }
+
+    #[test]
+    fn test_6_send_after_organization_migration_cutover_and_restart() {
+        let mut pair = migrated_organization_pair();
+        pair.alice.close().expect("close Alice before restart");
+        pair.alice = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.alice_user,
+            &pair.alice_device,
+            &pair.alice_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+
+        let message_id = "post-migration-send-6";
+        let plaintext = "application message after organization cutover";
+        let event_id = pair
+            .alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                message_id.to_string(),
+            )
+            .expect("send through the public MlsSession API after restart");
+        let retry_event_id = pair
+            .alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                message_id.to_string(),
+            )
+            .expect("retry the same durable client message ID");
+        assert_eq!(
+            retry_event_id, event_id,
+            "idempotent retry must return the original event ID"
+        );
+
+        assert!(
+            !pair
+                .alice
+                .with_client(|client| client.has_local_room_state(&pair.room_id))
+                .unwrap(),
+            "send must not recreate the room in the personal SQLCipher store"
+        );
+        assert_eq!(
+            pair.alice.organization_clients.lock().unwrap().len(),
+            1,
+            "the post-restart send must route through the catalogued organization client"
+        );
+
+        let raw = pair
+            .engine
+            .command(&format!("ROOM_EVENTS {}", pair.room_id));
+        let events: Vec<serde_json::Value> =
+            serde_json::from_str(&raw).expect("read actual encrypted room events from Engine B");
+        assert_eq!(
+            events.len(),
+            1,
+            "idempotent retry must not append a duplicate ciphertext event"
+        );
+        assert_eq!(events[0]["event_id"].as_str(), Some(event_id.as_str()));
+        let ciphertext = events[0]["ciphertext"].as_str().expect("server ciphertext");
+        assert!(!ciphertext.is_empty());
+        assert!(
+            !ciphertext.contains(plaintext),
+            "server persistence must contain MLS ciphertext, never application plaintext"
+        );
+    }
+
+    #[test]
+    fn test_7_receive_after_organization_migration_cutover_and_restart() {
+        let mut pair = migrated_organization_pair();
+        pair.alice.close().expect("close Alice before restart");
+        pair.bob.close().expect("close Bob before restart");
+        pair.alice = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.alice_user,
+            &pair.alice_device,
+            &pair.alice_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+        pair.bob = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.bob_user,
+            &pair.bob_device,
+            &pair.bob_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+
+        let plaintext = "decrypted by Bob after organization migration restart";
+        pair.alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                "post-migration-receive-7".to_string(),
+            )
+            .expect("Alice sends a real MLS application message");
+        let received = pair
+            .bob
+            .sync()
+            .expect("Bob receives and decrypts server ciphertext");
+        assert!(
+            received.iter().any(|item| matches!(
+                item,
+                IncomingMessage::Text { room_id, text, .. }
+                    if room_id == &pair.room_id && text == plaintext
+            )),
+            "Bob must decrypt the application payload through his organization SQLCipher store"
+        );
+        assert!(
+            pair.bob.sync().expect("repeat sync").is_empty(),
+            "processed event must be deduplicated"
+        );
+        let history = pair
+            .bob
+            .messages_for_room_json(pair.room_id.clone())
+            .expect("durable organization inbox history");
+        assert!(
+            history.contains(plaintext),
+            "decrypted history must persist in the organization store"
+        );
+        assert!(
+            !pair
+                .bob
+                .with_client(|client| client.has_local_room_state(&pair.room_id))
+                .unwrap(),
+            "receive must not recreate the room in Bob's personal SQLCipher store"
+        );
+
+        pair.bob.close().expect("close Bob after receiving");
+        pair.bob = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.bob_user,
+            &pair.bob_device,
+            &pair.bob_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+        assert!(pair.bob.sync().expect("restart recovery sync").is_empty());
+        let recovered_history = pair
+            .bob
+            .messages_for_room_json(pair.room_id.clone())
+            .expect("read history after second restart");
+        assert!(
+            recovered_history.contains(plaintext),
+            "decrypted inbox history and processed-event marker must survive another restart"
         );
     }
 }

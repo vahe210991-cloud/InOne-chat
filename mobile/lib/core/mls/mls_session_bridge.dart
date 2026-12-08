@@ -186,6 +186,10 @@ abstract interface class MlsSessionBridge {
   Future<List<String>> membersOf(String roomId);
   Future<void> removeMember(String roomId, String userId);
   Future<void> revokeDevice(String deviceId);
+  /// Persists authenticated server tombstones before local organization purge.
+  /// ACK is available only after the native executor verifies local deletion.
+  Future<List<String>> stagePendingOrganizationPurges();
+  Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds);
   Future<int> removeRevokedDevices();
 
   /// Removes a local session even when it cannot be reopened.

@@ -19,7 +19,9 @@ permissions:
 
 concurrency:
   group: flutter-ios-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: true
+  # iOS simulator/device builds can run for a long time. Do not cancel an
+  # in-flight exact-SHA validation when a duplicate dispatch/retry is queued.
+  cancel-in-progress: false
 
 jobs:
   ios:

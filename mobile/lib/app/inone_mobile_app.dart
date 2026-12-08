@@ -48,6 +48,7 @@ class InOneMobileApp extends StatefulWidget {
 
 class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObserver {
   static const bool _organizationPurgeReady = false;
+  bool _organizationPurgeBlocked = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
   late final InOneRepositories _repositories;
@@ -165,16 +166,57 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _runTargetDeviceOrganizationPurges() async {
+    if (!_session.hasNativeMlsSession) return;
+    final staged = await _session.stagePendingOrganizationPurges();
+    if (staged.isEmpty) {
+      if (mounted && _organizationPurgeBlocked) {
+        setState(() => _organizationPurgeBlocked = false);
+      }
+      return;
+    }
+
+    // Hide cached room content immediately. The native executor keeps this
+    // barrier active until legacy rows, isolated databases, sidecars and keys
+    // are verified absent and the authenticated server ACK succeeds.
+    if (mounted) {
+      setState(() {
+        _organizationPurgeBlocked = true;
+        _mlsChats = const [];
+        _activeMlsRoomId = null;
+        _activeMlsRoomName = '';
+        _activeMlsThread = const [];
+        _messagesLoading = false;
+        _messagesError = 'Доступ к данным организации заблокирован до безопасного удаления.';
+        _screen = 'loadError';
+      });
+    }
+
+    final completed = await _session.acknowledgeOrganizationPurges(staged);
+    final completedSet = completed.toSet();
+    if (completed.length != staged.length ||
+        !staged.every(completedSet.contains)) {
+      throw StateError(
+        'Native organization purge executor did not complete every staged operation',
+      );
+    }
+    if (mounted) {
+      setState(() => _organizationPurgeBlocked = false);
+    }
+  }
+
   Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
     final actorUserId = _session.userId;
     if (!_session.isAuthenticated || actorUserId == null) return;
     try {
+      await _runTargetDeviceOrganizationPurges();
       await _organizationPurgeCoordinator.processInitiated(
         actorUserId: actorUserId,
       );
+      await _organizationPurgeCoordinator.processDelegated();
       if (!mounted || !_session.hasNativeMlsSession) return;
-      // Resume retries durable Engine B outbox work only after initiated
-      // organization MLS purges have been advanced or safely failed closed.
+      // Resume retries durable Engine B outbox work only after initiated and
+      // delegated organization MLS purge work has been processed or left pending.
       if (_activeMlsRoomId != null) {
         await _refreshActiveMlsChat();
       } else {
@@ -582,11 +624,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         if (actorUserId == null) {
           throw StateError('Authenticated native MLS session has no user identity');
         }
-        // Resolve initiator-owned purge operations before organization data or
+        // Execute target-device tombstones before any organization data or
         // room navigation is restored. Any failure keeps the app on loadError.
+        await _runTargetDeviceOrganizationPurges();
         await _organizationPurgeCoordinator.processInitiated(
           actorUserId: actorUserId,
         );
+        await _organizationPurgeCoordinator.processDelegated();
       }
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
@@ -1204,6 +1248,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<void> _loadMlsRooms({bool synchronize = true}) async {
+    if (_organizationPurgeBlocked) {
+      if (mounted) {
+        setState(() {
+          _mlsChats = const [];
+          _messagesLoading = false;
+          _messagesError =
+              'Доступ к локальным данным организации заблокирован до безопасной очистки.';
+        });
+      }
+      return;
+    }
     if (mounted) {
       setState(() {
         _messagesLoading = true;

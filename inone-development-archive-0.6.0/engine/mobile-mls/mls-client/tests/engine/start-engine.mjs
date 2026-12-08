@@ -10,6 +10,9 @@ const { createServer } = await import(pathToFileURL(path.join(engineDir, 'src', 
 const { createMemoryStore } = await import(pathToFileURL(path.join(engineDir, 'src', 'store-memory.js')).href);
 const accessMs = process.env.INONE_ACCESS_TTL_MS ? Number(process.env.INONE_ACCESS_TTL_MS) : undefined;
 const PEPPER = 'test-pepper-0123456789-0123456789-abcd';
+// The test-only store mutation below is enabled only in this child process.
+// No HTTP route or production authorization behavior is changed.
+process.env.INONE_MLS_TEST_HARNESS = '1';
 const store = createMemoryStore({ pinPepper: PEPPER });
 const srv = createServer({ defaultOrgAutoJoin: true, rateLimits: { registrationsPerAddress: [{ windowMs: 60 * 60_000, limit: 1000 }, { windowMs: 24 * 60 * 60_000, limit: 10000 }] }, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store, sessionTtl: accessMs ? { accessMs } : {} });
 await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
@@ -26,8 +29,8 @@ const badWelcomeRooms = new Set();
 const failNextWelcomeAcks = new Set();
 let replayWelcomeId = 900000000;
 const originalMlsPendingWelcomes = store.mlsPendingWelcomes.bind(store);
-store.mlsPendingWelcomes = (userId, deviceId) => {
-  const pending = originalMlsPendingWelcomes(userId, deviceId);
+store.mlsPendingWelcomes = (userId, deviceId, scopeType, orgId = null) => {
+  const pending = originalMlsPendingWelcomes(userId, deviceId, scopeType, orgId);
   for (const welcome of pending) welcomeArchive.set(`${userId}|${deviceId}|${welcome.roomId}`, { ...structuredClone(welcome), welcome: Buffer.from(welcome.welcome) });
   const replayRoom = replayWelcomeByDevice.get(`${userId}|${deviceId}`);
   const archived = replayRoom ? welcomeArchive.get(`${userId}|${deviceId}|${replayRoom}`) : null;
@@ -103,6 +106,18 @@ rl.on('line', async (line) => {
     console.log('OK');
     return;
   }
+  if (parts[0] === 'ROOM_EVENTS') {
+    const rows = await store.roomEventRows(parts[1], 0);
+    const encrypted = rows
+      .filter((event) => event.type === 'm.room.encrypted' && event.content?.mls)
+      .map((event) => ({
+        event_id: event.event_id,
+        sender: event.sender,
+        ciphertext: event.content.mls,
+      }));
+    console.log(JSON.stringify(encrypted));
+    return;
+  }
   if (parts[0] === 'COMMIT_COUNT') {
     const rows = await store.mlsCommitsSince(parts[1], 0, 1000);
     console.log(String(rows.length));
@@ -125,12 +140,12 @@ rl.on('line', async (line) => {
     return;
   }
   if (parts[0] === 'WELCOME_ID') {
-    const row = originalMlsPendingWelcomes(parts[1], parts[2]).find((item) => item.roomId === parts[3]);
+    const row = originalMlsPendingWelcomes(parts[1], parts[2], 'personal').find((item) => item.roomId === parts[3]);
     console.log(row ? String(row.id) : 'NONE');
     return;
   }
   if (parts[0] === 'WELCOME_PENDING') {
-    console.log(String(originalMlsPendingWelcomes(parts[1], parts[2]).length));
+    console.log(String(originalMlsPendingWelcomes(parts[1], parts[2], 'personal').length));
     return;
   }
   if (parts[0] === 'BAD_WELCOME') {
@@ -171,6 +186,35 @@ rl.on('line', async (line) => {
   if (parts[0] === 'BADMETADATA') {
     badMetadataRooms.add(parts[1]);
     console.log('OK');
+    return;
+  }
+  if (parts[0] === 'ORG_ROOM') {
+    try {
+      const [roomId, orgId, ...userIds] = parts.slice(1);
+      if (!roomId || !orgId || userIds.length === 0) {
+        throw new Error('usage: ORG_ROOM <roomId> <orgId> <ownerUserId> [memberUserId...]');
+      }
+      const room = store.getRoom(roomId);
+      if (!room) throw new Error('room does not exist');
+      const owner = room.owner;
+      if (!userIds.includes(owner) || userIds.some((userId) => !room.members.includes(userId))) {
+        throw new Error('organization fixture users must exactly reference existing room members');
+      }
+      store.createOrganization({
+        orgId,
+        name: 'MLS migration integration fixture',
+        status: 'approved',
+        createdBy: owner,
+        createdAt: Date.now(),
+      });
+      for (const userId of userIds) {
+        store.addOrgMember(orgId, userId, userId === owner ? 'owner' : 'member', Date.now());
+      }
+      store.testOnlyAssociateRoomWithOrganization(roomId, orgId);
+      console.log('OK');
+    } catch (error) {
+      console.log(`ERR ${error.message}`);
+    }
     return;
   }
   if (parts[0] === 'ADD_MEMBER' || parts[0] === 'REMOVE_MEMBER') {

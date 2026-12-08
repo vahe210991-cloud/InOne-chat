@@ -995,6 +995,16 @@ class InOneSession extends ChangeNotifier {
     return _requireNativeMlsBridge().removeMember(roomId, userId);
   }
 
+  /// Persists authenticated server purge tombstones before local deletion.
+  /// ACK is sent only after native verification of room rows, databases, sidecars and keys.
+  Future<List<String>> stagePendingOrganizationPurges() async {
+    return _requireNativeMlsBridge().stagePendingOrganizationPurges();
+  }
+
+  Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds) async {
+    return _requireNativeMlsBridge().acknowledgeOrganizationPurges(operationIds);
+  }
+
   Future<void> revokeMlsDevice(String deviceId) {
     if (deviceId.trim().isEmpty || deviceId.length > 255) {
       throw ArgumentError.value(deviceId, 'deviceId', 'A valid device ID is required');
