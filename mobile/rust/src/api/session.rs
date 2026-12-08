@@ -4002,17 +4002,31 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let keys = TestControlKeyStore::default();
         let control_a = open_control_store_with_key_store(
-            "@account-a:inone.test".to_string(), "device-a".to_string(),
-            root.to_string_lossy().into_owned(), &keys,
-        ).unwrap();
+            "@account-a:inone.test".to_string(),
+            "device-a".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
         let control_b = open_control_store_with_key_store(
-            "@account-b:inone.test".to_string(), "device-b".to_string(),
-            root.to_string_lossy().into_owned(), &keys,
-        ).unwrap();
-        let storage_a = control_a.reserve_organization_storage("org-a".to_string()).unwrap();
-        let storage_b = control_b.reserve_organization_storage("org-b".to_string()).unwrap();
-        control_a.mark_organization_storage_ready("org-a".to_string(), storage_a.clone()).unwrap();
-        control_b.mark_organization_storage_ready("org-b".to_string(), storage_b.clone()).unwrap();
+            "@account-b:inone.test".to_string(),
+            "device-b".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let storage_a = control_a
+            .reserve_organization_storage("org-a".to_string())
+            .unwrap();
+        let storage_b = control_b
+            .reserve_organization_storage("org-b".to_string())
+            .unwrap();
+        control_a
+            .mark_organization_storage_ready("org-a".to_string(), storage_a.clone())
+            .unwrap();
+        control_b
+            .mark_organization_storage_ready("org-b".to_string(), storage_b.clone())
+            .unwrap();
         let organization_dir = root.join("organizations");
         std::fs::create_dir_all(&organization_dir).unwrap();
         let path_a = organization_dir.join(format!("org-{storage_a}.sqlcipher"));
@@ -4023,10 +4037,19 @@ mod tests {
                 std::fs::write(format!("{}{suffix}", path.display()), b"sidecar").unwrap();
             }
         }
-        keys.organization_keys.lock().unwrap().insert(storage_a.clone(), true);
-        keys.organization_keys.lock().unwrap().insert(storage_b.clone(), true);
+        keys.organization_keys
+            .lock()
+            .unwrap()
+            .insert(storage_a.clone(), true);
+        keys.organization_keys
+            .lock()
+            .unwrap()
+            .insert(storage_b.clone(), true);
 
-        assert_eq!(purge_catalogued_organization_storages(&control_a, &keys).unwrap(), 1);
+        assert_eq!(
+            purge_catalogued_organization_storages(&control_a, &keys).unwrap(),
+            1
+        );
         assert!(!database_artifacts_exist(&path_a.to_string_lossy()));
         assert!(!keys.has_organization_database_key(&storage_a).unwrap());
         assert!(database_artifacts_exist(&path_b.to_string_lossy()));
