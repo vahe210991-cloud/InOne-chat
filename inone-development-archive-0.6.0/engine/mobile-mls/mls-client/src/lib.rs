@@ -2347,6 +2347,15 @@ fn legacy_migration_schema_supported(table: &str, columns: &HashSet<String>) -> 
             "migration_id",
             "destination_storage_id",
         ],
+        "registered_vc_emulation_epochs" => &["provider_version", "group_id", "registration"],
+        "vc_emulation_bindings" => &["provider_version", "group_id", "bindings"],
+        "vc_emulation_group_secrets" => {
+            &["provider_version", "epoch_id", "secret_type", "vc_secret"]
+        }
+        "vc_operation_trees" => &["provider_version", "epoch_id", "operation_tree"],
+        "vc_retained_key_package_material" => {
+            &["provider_version", "key_package_ref", "epoch_id", "record"]
+        }
         "openmls_encryption_keys" => &["provider_version", "public_key", "key_pair"],
         "openmls_epoch_keys_pairs" => &[
             "provider_version",
@@ -2498,6 +2507,33 @@ fn legacy_migration_schema_types_supported(table: &str, columns: &[(String, Stri
             ("destination_state_sha256", "TEXT"),
             ("migration_id", "TEXT"),
             ("destination_storage_id", "TEXT"),
+        ],
+        "registered_vc_emulation_epochs" => &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("registration", "BLOB"),
+        ],
+        "vc_emulation_bindings" => &[
+            ("provider_version", "INTEGER"),
+            ("group_id", "BLOB"),
+            ("bindings", "BLOB"),
+        ],
+        "vc_emulation_group_secrets" => &[
+            ("provider_version", "INTEGER"),
+            ("epoch_id", "BLOB"),
+            ("secret_type", "TEXT"),
+            ("vc_secret", "BLOB"),
+        ],
+        "vc_operation_trees" => &[
+            ("provider_version", "INTEGER"),
+            ("epoch_id", "BLOB"),
+            ("operation_tree", "BLOB"),
+        ],
+        "vc_retained_key_package_material" => &[
+            ("provider_version", "INTEGER"),
+            ("key_package_ref", "BLOB"),
+            ("epoch_id", "BLOB"),
+            ("record", "BLOB"),
         ],
         "openmls_encryption_keys" => &[
             ("provider_version", "INTEGER"),
@@ -10641,6 +10677,33 @@ mod migration_ownership_schema_tests {
             "client_meta",
             &columns(&["key", "value"])
         ));
+        for (table, names) in [
+            (
+                "registered_vc_emulation_epochs",
+                &["provider_version", "group_id", "registration"][..],
+            ),
+            (
+                "vc_emulation_bindings",
+                &["provider_version", "group_id", "bindings"][..],
+            ),
+            (
+                "vc_emulation_group_secrets",
+                &["provider_version", "epoch_id", "secret_type", "vc_secret"][..],
+            ),
+            (
+                "vc_operation_trees",
+                &["provider_version", "epoch_id", "operation_tree"][..],
+            ),
+            (
+                "vc_retained_key_package_material",
+                &["provider_version", "key_package_ref", "epoch_id", "record"][..],
+            ),
+        ] {
+            assert!(
+                legacy_migration_schema_supported(table, &columns(names)),
+                "{table} must match its reviewed OpenMLS migration schema"
+            );
+        }
         assert!(legacy_migration_schema_supported(
             "inone_legacy_migration_receipts",
             &columns(&["group_id", "receipt_version", "source_bundle_sha256"])
@@ -10713,6 +10776,24 @@ mod migration_ownership_schema_tests {
         assert!(legacy_migration_schema_types_supported(
             "client_rooms",
             &valid
+        ));
+        let registered_vc_epoch = vec![
+            ("provider_version".to_string(), "INTEGER".to_string()),
+            ("group_id".to_string(), "BLOB".to_string()),
+            ("registration".to_string(), "BLOB".to_string()),
+        ];
+        assert!(legacy_migration_schema_types_supported(
+            "registered_vc_emulation_epochs",
+            &registered_vc_epoch
+        ));
+        let invalid_registered_vc_epoch = vec![
+            ("provider_version".to_string(), "INTEGER".to_string()),
+            ("group_id".to_string(), "TEXT".to_string()),
+            ("registration".to_string(), "BLOB".to_string()),
+        ];
+        assert!(!legacy_migration_schema_types_supported(
+            "registered_vc_emulation_epochs",
+            &invalid_registered_vc_epoch
         ));
         let wrong_owner_type = vec![
             ("room_id".to_string(), "BLOB".to_string()),
