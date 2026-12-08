@@ -122,18 +122,19 @@ void main() {
     session.dispose();
   });
 
-  test('logout clears saved MLS identity when native purge fails', () async {
+  test('normal logout persists retry marker when native purge fails', () async {
     String? savedDeviceId = 'device-1';
     String? savedUserId = 'user-1';
+    String? pending;
     var deleteCalls = 0;
     final bridge = _FakeMlsSessionBridge();
 
     InOneSession createSession() => InOneSession(
           baseUrl: 'https://api.inone.test',
           nativeMlsBridge: bridge,
-          readPendingNativePurge: () async => null,
-          writePendingNativePurge: (_) async {},
-          deletePendingNativePurge: () async {},
+          readPendingNativePurge: () async => pending,
+          writePendingNativePurge: (value) async { pending = value; },
+          deletePendingNativePurge: () async { pending = null; },
           readDeviceId: () async => savedDeviceId,
           writeDeviceId: (value) async {
             savedDeviceId = value;
@@ -155,18 +156,19 @@ void main() {
 
     await expectLater(session.logout(), throwsA(isA<StateError>()));
 
-    expect(deleteCalls, 1);
-    expect(savedUserId, isNull);
+    expect(deleteCalls, 0);
+    expect(savedUserId, 'user-1');
+    expect(pending, contains('user-1'));
     expect(session.isAuthenticated, isFalse);
 
+    bridge.failPurge = false;
     final nextLaunch = createSession();
     await nextLaunch.initialize();
-    expect(
-      bridge.resumeCalls,
-      1,
-      reason:
-          'logout must not restore the previous MLS session',
-    );
+    expect(bridge.resumeCalls, 1, reason: 'pending cleanup must run before resume');
+    expect(bridge.purgeCalls, 2);
+    expect(savedUserId, isNull);
+    expect(deleteCalls, 1);
+    expect(pending, isNull);
     expect(nextLaunch.isAuthenticated, isFalse);
 
     session.dispose();
@@ -174,18 +176,19 @@ void main() {
   });
 
   test(
-    'logout clears saved MLS identity when native runtime is unavailable',
+    'logout retains durable cleanup target when native runtime is unavailable',
     () async {
       String? savedDeviceId = 'device-2';
       String? savedUserId = 'user-2';
+      String? pending;
       var deleteCalls = 0;
 
       InOneSession createSession({MlsSessionBridge? bridge}) => InOneSession(
             baseUrl: 'https://api.inone.test',
             nativeMlsBridge: bridge,
-            readPendingNativePurge: () async => null,
-            writePendingNativePurge: (_) async {},
-            deletePendingNativePurge: () async {},
+            readPendingNativePurge: () async => pending,
+            writePendingNativePurge: (value) async { pending = value; },
+            deletePendingNativePurge: () async { pending = null; },
             readDeviceId: () async => savedDeviceId,
             writeDeviceId: (value) async {
               savedDeviceId = value;
@@ -206,13 +209,18 @@ void main() {
 
       await expectLater(session.logout(), throwsA(isA<StateError>()));
 
-      expect(deleteCalls, 1);
-      expect(savedUserId, isNull);
+      expect(deleteCalls, 0);
+      expect(savedUserId, 'user-2');
+      expect(pending, contains('user-2'));
 
-      final bridge = _FakeMlsSessionBridge();
+      final bridge = _FakeMlsSessionBridge()..failPurge = false;
       final nextLaunch = createSession(bridge: bridge);
       await nextLaunch.initialize();
       expect(bridge.resumeCalls, 0);
+      expect(bridge.purgeCalls, 1);
+      expect(savedUserId, isNull);
+      expect(deleteCalls, 1);
+      expect(pending, isNull);
       expect(nextLaunch.isAuthenticated, isFalse);
 
       session.dispose();
