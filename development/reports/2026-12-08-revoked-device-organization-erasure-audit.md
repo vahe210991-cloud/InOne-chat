@@ -37,12 +37,17 @@ There is a second independent gap: the Flutter organization-purge executor does 
 - That function does not open the encrypted organization control catalog, enumerate `organization_database_catalog`, delete `org-<storage_id>.sqlcipher` files, or delete their `org-db-v1-<storage_id>` protected keys.
 - Organization databases are stored separately under the app-private `organizations` directory, so deleting the account/device database path does not imply deletion of those files.
 
-### 4. Organization document deletion is account-scoped, not organization-scoped
+### 4. Document-store scope correction and attachment inventory
 
-- `mobile/lib/core/data/inone_encrypted_document_store.dart` derives its key and directory from `ownerUserId` only.
-- Its public destructive operation is `purgeAccount(ownerUserId)`; there is no `purgeOrganization(orgId)` operation or organization-scoped key/path.
-- The normal target-device organization purge path calls the Rust MLS bridge, not `InOneEncryptedDocumentStore`.
-- The generic unauthorized-session cleanup purges the entire account document directory and preview cache. It is a broad fallback, not a precise organization purge, and its document purge failure is swallowed by the current caller.
+The earlier interpretation that `InOneEncryptedDocumentStore` holds documents belonging to an existing organization was too broad and is corrected here.
+
+- The store is called by the `/org-requests` flow for documents attached to an **organization-creation application**. Server-side requests are keyed by `requestId` and `applicantId`; they are not organization-membership records and do not carry an existing organization ID.
+- The store's account-scoped key and directory, plus `purgeAccount(ownerUserId)`, therefore protect applicant/platform-review documents. They must not be deleted by an unrelated member-leave or member-removal tombstone. Adding `purgeOrganization(orgId)` to this store without first changing the data model would risk deleting the wrong user's application documents.
+- The preview handoff file under the app temporary directory is also created only by the organization-creation request document viewer. It is not an existing-organization membership artifact. It is currently cleared at app startup, after the external viewer handoff resumes, and during account/session cleanup.
+- MLS chat attachments have a different ownership boundary: attachment manifests are stored in `client_attachments`, and pending encrypted upload payloads are stored in `client_attachment_outbox`. These tables live inside the relevant personal or organization SQLCipher database. The organization database deletion path therefore removes its local attachment manifests and queued ciphertext together with the rest of that isolated database. The attachment download path returns plaintext to memory; no separate runtime attachment staging directory was identified in the audited native client path.
+- Account-wide unauthorized-session cleanup still uses `purgeAccount(ownerUserId)`. That is appropriate for account revocation/logout, but it is not part of the organization-membership tombstone ACK contract.
+
+**Corrected conclusion:** no separate organization-scoped purge API is required for the current application-document store. The remaining P0 local-erasure gap is the revoked-device organization SQLCipher catalog cleanup. Physical-device acceptance must still verify that no additional platform-specific caches or viewer copies survive.
 
 ## Required implementation work
 
@@ -55,13 +60,13 @@ There is a second independent gap: the Flutter organization-purge executor does 
 5. Keep cleanup retryable across crashes. If catalog access, key deletion, path validation, or file deletion fails, return a failure and preserve enough encrypted recovery state to retry. Never regenerate a missing key for an existing database.
 6. Preserve other account/device identities and personal data. Add tests proving that another identity's database/key remains untouched.
 
-### P0: organization-scoped document and attachment cleanup
+### P0: verify the actual local attachment boundary
 
-1. Introduce an organization-scoped encrypted document namespace. Bind the organization ID into the key alias, directory derivation, and AEAD associated data.
-2. Provide a destructive `purgeOrganization(ownerUserId, orgId)` operation that serializes with in-flight saves/reads, deletes the exact organization key and directory, verifies absence, and is idempotent.
-3. Wire this operation into the target-device tombstone executor before server ACK. The ACK must not be sent if document/attachment cleanup fails.
-4. Keep account-wide logout cleanup as a separate operation. Do not use it to emulate an organization removal.
-5. Inventory all document/attachment staging files, previews, thumbnails, temporary exports, indexes, notifications, deep links, and in-memory viewers. Make the inventory explicit and test every owned location.
+1. Preserve the existing organization SQLCipher deletion as the local attachment cleanup boundary. It must delete the complete catalogued database, WAL/SHM/journal sidecars, and the exact protected key before ACK.
+2. Add regression coverage proving that the selected organization's `client_attachments` and `client_attachment_outbox` rows/ciphertext are inaccessible after database deletion, while another organization and personal database remain intact.
+3. Do not wire `InOneEncryptedDocumentStore.purgeAccount` into organization tombstone handling. That store contains organization-creation application documents and is account-scoped by design in the current data model.
+4. Keep account-wide logout/revocation cleanup separate. Verify its account document directory, key, and temporary preview handoff cleanup independently from organization membership removal.
+5. During physical-device acceptance, inspect OS temp/cache behavior and external document-viewer handoff copies. If any future artifact becomes organization-owned, give it an explicit org ID, isolated key/path, and a verified purge hook before adding it to the ACK contract.
 
 ### P1: recovery and delivery contract
 
@@ -78,8 +83,10 @@ There is a second independent gap: the Flutter organization-purge executor does 
 - A symlink or path escape in the organization database location fails closed.
 - Revoked device cannot call ordinary organization or MLS APIs and cannot obtain a general access token through the purge-recovery path.
 - Recovery proof is device-bound, expiring, one-time, rate-limited, and cannot ACK a purge.
-- Organization document purge deletes only the selected organization while preserving another organization and personal documents.
-- Normal organization tombstone ACK is withheld until MLS rows, organization database/key, documents, attachments, previews, and temporary artifacts are verified absent.
+- Organization SQLCipher deletion makes that organization's attachment manifests and queued ciphertext inaccessible while preserving another organization's and personal database.
+- Organization tombstone ACK is withheld until MLS rows, the selected organization database, sidecars, and protected key are verified absent.
+- Organization membership removal does not delete organization-creation application documents owned by the account.
+- Account-wide logout/revocation removes the applicant document store key/directory and preview handoff files; failure remains visible and retryable.
 - Crash/restart at every destructive boundary resumes safely without reopening a purging organization store.
 
 ## Acceptance boundary
@@ -88,4 +95,4 @@ CI/unit tests are necessary but insufficient. Before release, perform physical A
 
 ## Change status
 
-This commit records an audit and implementation requirements only. It does not implement the missing cleanup paths and does not claim that revoked-device erasure, organization-scoped document cleanup, or physical-device acceptance is complete.
+This commit records an audit and implementation requirements only. It does not implement the missing cleanup paths and does not claim that revoked-device erasure, physical-device acceptance is complete.
