@@ -2042,6 +2042,31 @@ pub(crate) fn open_control_store_with_key_store(
 mod tests {
     use super::*;
 
+    #[derive(Default)]
+    struct EmptyControlKeyStore;
+
+    impl ControlKeyStore for EmptyControlKeyStore {
+        fn load_control_storage_id(&self, _identity: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+
+        fn save_control_storage_id(&self, _identity: &str, _storage_id: &str) -> Result<(), String> {
+            Err("unexpected control storage ID write".to_string())
+        }
+
+        fn control_database_key(&self, _storage_id: &str, _create: bool) -> Result<[u8; 32], String> {
+            Err("unexpected control database key access".to_string())
+        }
+
+        fn delete_organization_database_key(&self, _storage_id: &str, _database_path: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn has_organization_database_key(&self, _storage_id: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+
     fn test_store() -> (PathBuf, String, ControlStore) {
         let root = std::env::temp_dir().join(format!(
             "inone-control-store-{}-{}",
@@ -2075,6 +2100,31 @@ mod tests {
             "createdAt": 1_798_000_000_000_i64
         }])
         .to_string()
+    }
+
+    #[test]
+    fn revoked_cleanup_does_not_create_a_control_store_for_an_uninitialized_identity() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-control-empty-revocation-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = open_existing_control_store_with_key_store(
+            "@empty:inone.test".to_string(),
+            "empty-device".to_string(),
+            root.to_string_lossy().into_owned(),
+            &EmptyControlKeyStore,
+        )
+        .unwrap();
+        assert!(store.is_none());
+        let control_directory = root.join("control");
+        assert!(control_directory.is_dir());
+        assert!(std::fs::read_dir(&control_directory).unwrap().next().is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
