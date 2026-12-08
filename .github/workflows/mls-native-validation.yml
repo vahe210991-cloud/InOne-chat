@@ -251,6 +251,23 @@ jobs:
         if: steps.bridge.outputs.available == 'true'
         run: npm ci
         working-directory: inone-development-archive-0.6.0/engine
+      - name: Require post-migration organization MLS send/receive acceptance tests
+        if: steps.bridge.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test_name in \
+            test_6_send_after_organization_migration_cutover_and_restart \
+            test_7_receive_after_organization_migration_cutover_and_restart; do
+            output="$(cargo test --locked --manifest-path mobile/rust/Cargo.toml "api::session::tests::$test_name" -- --exact --test-threads=1 2>&1)" || {
+              printf '%s\\n' "$output"
+              exit 1
+            }
+            printf '%s\\n' "$output"
+            printf '%s\\n' "$output" | grep -F "test api::session::tests::$test_name ... ok"
+            printf '%s\\n' "$output" | grep -F "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"
+          done
+
       - name: Run bridge lifecycle and persistence tests
         if: steps.bridge.outputs.available == 'true'
         run: cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml
