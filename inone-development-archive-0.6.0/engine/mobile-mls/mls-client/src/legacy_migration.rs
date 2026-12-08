@@ -2247,6 +2247,7 @@ mod tests {
             );
             for table in [
                 "client_inbox",
+                "client_processed_room_owners",
                 "client_outbox",
                 "client_attachments",
                 "client_attachment_outbox",
@@ -2276,7 +2277,7 @@ mod tests {
                     row.get(0)
                 })
                 .expect("inspect processed-event marker after child process termination");
-            assert_eq!(processed_count, if committed { 2 } else { 0 });
+            assert_eq!(processed_count, if committed { 3 } else { 0 });
             let destination_global_count: i64 = destination
                 .query_row("SELECT COUNT(*) FROM client_meta", [], |row| row.get(0))
                 .expect("inspect destination account-global state");
