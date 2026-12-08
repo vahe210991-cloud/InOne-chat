@@ -1207,6 +1207,7 @@ class InOneSession extends ChangeNotifier {
       }
     }
     String? pendingUserId;
+    var pendingIdentityInvalid = false;
     if (pendingPurge != null && pendingPurge.isNotEmpty) {
       try {
         final decoded = jsonDecode(pendingPurge);
@@ -1214,6 +1215,8 @@ class InOneSession extends ChangeNotifier {
             decoded['userId'] is String &&
             decoded['deviceId'] == deviceIdForPurge) {
           pendingUserId = decoded['userId'] as String;
+        } else {
+          pendingIdentityInvalid = true;
         }
       } catch (_) {
         // Keep the marker and fail closed below if no saved identity is available.
@@ -1224,8 +1227,8 @@ class InOneSession extends ChangeNotifier {
     final savedUserId = _savedMlsUserId ?? pendingUserId;
     var pendingPurgeCompleted = !hasPendingPurge && savedUserId == null;
     try {
-      if (hasPendingPurge && savedUserId == null) {
-        throw StateError('Pending revoked-device cleanup has no valid account identity');
+      if (hasPendingPurge && (savedUserId == null || pendingIdentityInvalid)) {
+        throw StateError('Pending revoked-device cleanup has no valid account/device identity');
       }
       if (bridge != null) {
         try {
