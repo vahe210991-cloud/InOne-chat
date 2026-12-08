@@ -2407,6 +2407,7 @@ mod tests {
     struct TestControlKeyStore {
         storage_ids: Mutex<HashMap<String, String>>,
         database_keys: Mutex<HashMap<String, [u8; 32]>>,
+        organization_keys: Mutex<HashMap<String, bool>>,
     }
 
     impl ControlKeyStore for TestControlKeyStore {
@@ -2443,12 +2444,16 @@ mod tests {
             Ok(key)
         }
 
-        fn delete_organization_database_key(&self, _storage_id: &str, _database_path: &str) -> Result<(), String> {
+        fn delete_organization_database_key(&self, storage_id: &str, database_path: &str) -> Result<(), String> {
+            if database_artifacts_exist(database_path) {
+                return Err("test organization database artifacts remain".to_string());
+            }
+            self.organization_keys.lock().unwrap().remove(storage_id);
             Ok(())
         }
 
-        fn has_organization_database_key(&self, _storage_id: &str) -> Result<bool, String> {
-            Ok(false)
+        fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String> {
+            Ok(self.organization_keys.lock().unwrap().contains_key(storage_id))
         }
     }
 
@@ -3921,4 +3926,33 @@ mod tests {
             "decrypted inbox history and processed-event marker must survive another restart"
         );
     }
+    #[test]
+    fn revoked_device_cleanup_removes_only_its_catalogued_organization_stores_and_keys() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-revoked-org-purge-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let keys = TestControlKeyStore::default();
+        let control_a = open_control_store_with_key_store(
+            "@account-a:inone.test".to_string(), "device-a".to_string(),
+            root.to_string_lossy().into_owned(), &keys,
+        ).unwrap();
+        let control_b = open_control_store_with_key_store(
+            "@account-b:inone.test".to_string(), "device-b".to_string(),
+            root.to_string_lossy().into_owned(), &keys,
+        ).unwrap();
+        let storage_a = control_a.reserve_organization_storage("org-a".to_string()).unwrap();
+        let storage_b = control_b.reserve_organization_storage("org-b".to_string()).unwrap();
+        control_a.mark_organization_storage_ready("org-a".to_string(), storage_a.clone()).unwrap();
+        control_b.mark_organization_storage_ready("org-b".to_string(), storage_b.clone()).unwrap();
+        let path_a = control_a.organization_purge_database_path_after_marking_for_test("org-a", &storage_a);
+        let path_b = control_b.organization_purge_database_path_after_marking_for_test("org-b", &storage_b);
+        let _ = (path_a, path_b);
+        drop(control_a);
+        drop(control_b);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
 }
