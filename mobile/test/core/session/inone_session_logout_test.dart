@@ -95,9 +95,18 @@ void main() {
     expect(bridge.resumeCalls, 0);
     expect(pending, isNotNull);
 
+    await expectLater(
+      session.login(email: 'revoked@example.test', password: 'not-used'),
+      throwsA(isA<StateError>()),
+      reason: 'login must not proceed while revoked-device local cleanup is pending',
+    );
+    expect(bridge.purgeCalls, 2);
+    expect(bridge.resumeCalls, 0);
+    expect(pending, isNotNull);
+
     bridge.failPurge = false;
     await session.initialize();
-    expect(bridge.purgeCalls, 2);
+    expect(bridge.purgeCalls, 3);
     expect(bridge.resumeCalls, 0);
     expect(pending, isNull);
     expect(savedUserId, isNull);
