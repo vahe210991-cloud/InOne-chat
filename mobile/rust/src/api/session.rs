@@ -3442,7 +3442,6 @@ mod tests {
         }
     }
 
-
     fn create_two_party_legacy_fixtures(
         alice: &MlsSession,
         bob: &MlsSession,
@@ -3474,8 +3473,9 @@ mod tests {
         let bob_fixture = root.join("bob-openmls-0.8.1.sqlcipher");
         let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../development/openmls-legacy-fixture/Cargo.toml");
-        let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture");
+        let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture",
+        );
         let mut command = if generator.is_file() {
             std::process::Command::new(generator)
         } else {
@@ -3506,10 +3506,7 @@ mod tests {
         (alice_fixture, bob_fixture)
     }
 
-    fn install_legacy_provider_state(
-        session: &MlsSession,
-        fixture_path: &std::path::Path,
-    ) {
+    fn install_legacy_provider_state(session: &MlsSession, fixture_path: &std::path::Path) {
         let database_key = session
             .keys
             .existing_database_key(&session.identity_scope)
@@ -3520,9 +3517,7 @@ mod tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         let fixture_key_hex = "31".repeat(32);
-        let escaped_fixture_path = fixture_path
-            .to_string_lossy()
-            .replace('\'', "''");
+        let escaped_fixture_path = fixture_path.to_string_lossy().replace('\'', "''");
         let connection = rusqlite::Connection::open(&session.database_path)
             .expect("open closed personal SQLCipher database");
         connection
@@ -3558,7 +3553,10 @@ mod tests {
                 row.get(0)
             })
             .expect("verify copied legacy group state");
-        assert!(group_rows > 0, "legacy provider state must contain a real MLS group");
+        assert!(
+            group_rows > 0,
+            "legacy provider state must contain a real MLS group"
+        );
         connection
             .execute_batch("DETACH DATABASE legacy; PRAGMA wal_checkpoint(TRUNCATE);")
             .expect("detach legacy fixture and checkpoint personal database");
@@ -3624,8 +3622,11 @@ mod tests {
         // OpenMLS 0.8.1 Alice/Bob stores at the same GroupId and epoch. This keeps
         // the integration test honest: the migration reader must load old storage,
         // not a current group mislabeled as legacy.
-        alice.close().expect("close Alice before installing legacy source");
-        bob.close().expect("close Bob before installing legacy source");
+        alice
+            .close()
+            .expect("close Alice before installing legacy source");
+        bob.close()
+            .expect("close Bob before installing legacy source");
         let (alice_legacy_fixture, bob_legacy_fixture) =
             create_two_party_legacy_fixtures(&alice, &bob, &room_id, &root);
         install_legacy_provider_state(&alice, &alice_legacy_fixture);
