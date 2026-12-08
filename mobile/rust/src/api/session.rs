@@ -3261,4 +3261,388 @@ mod tests {
             "a failed platform-store initialization cannot claim key deletion"
         );
     }
+
+
+    struct MigrationTestEngine {
+        child: std::process::Child,
+        stdin: std::process::ChildStdin,
+        stdout: std::io::BufReader<std::process::ChildStdout>,
+        base: String,
+    }
+
+    impl MigrationTestEngine {
+        fn start() -> Self {
+            use std::io::{BufRead, BufReader};
+            use std::process::{Command, Stdio};
+
+            let engine_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../inone-development-archive-0.6.0/engine");
+            let script = engine_dir.join("mobile-mls/mls-client/tests/engine/start-engine.mjs");
+            assert!(
+                engine_dir.join("node_modules/qrcode/package.json").is_file(),
+                "canonical Engine B dependencies must be installed before starting the real test server"
+            );
+            let mut child = Command::new("node")
+                .arg(script)
+                .env("INONE_ENGINE_DIR", &engine_dir)
+                .current_dir(&engine_dir)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .expect("start canonical Engine B test server");
+            let stdin = child.stdin.take().expect("engine stdin");
+            let mut stdout = BufReader::new(child.stdout.take().expect("engine stdout"));
+            let mut line = String::new();
+            stdout.read_line(&mut line).expect("read Engine B URL");
+            let base = line
+                .trim()
+                .strip_prefix("URL=")
+                .expect("Engine B URL prefix")
+                .to_string();
+            Self { child, stdin, stdout, base }
+        }
+
+        fn command(&mut self, command: &str) -> String {
+            use std::io::{BufRead, Write};
+            writeln!(self.stdin, "{command}").expect("write Engine B test command");
+            self.stdin.flush().expect("flush Engine B test command");
+            let mut response = String::new();
+            self.stdout.read_line(&mut response).expect("read Engine B test response");
+            response.trim().to_string()
+        }
+    }
+
+    impl Drop for MigrationTestEngine {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn migration_test_post_json(
+        base: &str,
+        path: &str,
+        payload: serde_json::Value,
+    ) -> serde_json::Value {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+
+        let address = base.strip_prefix("http://").expect("local Engine B URL");
+        let body = payload.to_string();
+        let mut stream = TcpStream::connect(address).expect("connect Engine B");
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("write Engine B HTTP request");
+        let mut response = String::new();
+        stream.read_to_string(&mut response).expect("read Engine B HTTP response");
+        let (headers, response_body) = response.split_once("\r\n\r\n").expect("HTTP headers");
+        assert!(
+            headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
+            "unexpected Engine B HTTP status: {headers}"
+        );
+        let body = if headers.lines().any(|header| {
+            header.eq_ignore_ascii_case("transfer-encoding: chunked")
+        }) {
+            let mut remaining = response_body;
+            let mut decoded = Vec::new();
+            loop {
+                let (size, rest) = remaining.split_once("\r\n").expect("HTTP chunk size");
+                let size = usize::from_str_radix(
+                    size.split(';').next().expect("chunk size"),
+                    16,
+                )
+                .expect("valid HTTP chunk size");
+                remaining = rest;
+                if size == 0 {
+                    break;
+                }
+                assert!(remaining.len() >= size + 2, "complete HTTP chunk");
+                decoded.extend_from_slice(&remaining.as_bytes()[..size]);
+                remaining = &remaining[size + 2..];
+            }
+            String::from_utf8(decoded).expect("UTF-8 HTTP JSON")
+        } else {
+            response_body.to_string()
+        };
+        serde_json::from_str(&body).expect("Engine B JSON response")
+    }
+
+    fn migration_test_open_session(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    ) -> MlsSession {
+        let password = "post-migration-acceptance-test-password";
+        let _ = migration_test_post_json(
+            base,
+            "/register",
+            serde_json::json!({ "userId": user_id, "password": password }),
+        );
+        let login = migration_test_post_json(
+            base,
+            "/login",
+            serde_json::json!({
+                "userId": user_id,
+                "password": password,
+                "deviceId": device_id
+            }),
+        );
+        open_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            login["token"].as_str().expect("access token").to_string(),
+            login["refreshToken"].as_str().expect("refresh token").to_string(),
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("open real MLS session against Engine B")
+    }
+
+    struct MigratedOrganizationPair {
+        engine: MigrationTestEngine,
+        alice: MlsSession,
+        bob: MlsSession,
+        alice_user: String,
+        bob_user: String,
+        alice_device: String,
+        bob_device: String,
+        room_id: String,
+        alice_directory: std::path::PathBuf,
+        bob_directory: std::path::PathBuf,
+        root: std::path::PathBuf,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    }
+
+    impl Drop for MigratedOrganizationPair {
+        fn drop(&mut self) {
+            let _ = self.alice.close();
+            let _ = self.bob.close();
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn migrated_organization_pair() -> MigratedOrganizationPair {
+        let engine = MigrationTestEngine::start();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let suffix = format!("{}-{stamp}", std::process::id());
+        let alice_user = format!("@mls-migration-{suffix}-alice:inone.test");
+        let bob_user = format!("@mls-migration-{suffix}-bob:inone.test");
+        let alice_device = format!("MIGRATION_ALICE_{suffix}");
+        let bob_device = format!("MIGRATION_BOB_{suffix}");
+        let room_id = format!("!mls-migration-{suffix}:inone.test");
+        let org_id = format!("org-mls-migration-{suffix}");
+        let root = std::env::temp_dir().join(format!("inone-post-migration-{suffix}"));
+        let alice_directory = root.join("alice");
+        let bob_directory = root.join("bob");
+        std::fs::create_dir_all(&alice_directory).expect("create Alice SQLCipher directory");
+        std::fs::create_dir_all(&bob_directory).expect("create Bob SQLCipher directory");
+        let keys: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let control_keys: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+
+        let mut alice = migration_test_open_session(
+            &engine.base,
+            &alice_user,
+            &alice_device,
+            &alice_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        let mut bob = migration_test_open_session(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_directory,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        bob.ensure_key_packages(3).expect("Bob key packages");
+        alice.create_room(room_id.clone()).expect("create genuine legacy personal MLS room");
+        alice.invite(room_id.clone(), bob_user.clone()).expect("invite Bob through MLS");
+        assert!(bob.sync().expect("process real MLS Welcome").is_empty());
+
+        let provision = engine.command(&format!(
+            "ORG_ROOM {room_id} {org_id} {alice_user} {bob_user}"
+        ));
+        assert_eq!(provision, "OK", "test-only server organization provisioning: {provision}");
+
+        assert!(matches!(
+            alice.with_client(|client| client.room_storage_scope(&room_id)).unwrap(),
+            RoomStorageScope::Organization { org_id: actual } if actual == org_id
+        ), "the authenticated server endpoint must report the newly approved organization scope");
+
+        alice.sync().expect("migrate Alice's genuine legacy MLS room");
+        bob.sync().expect("migrate Bob's genuine legacy MLS room");
+        for (label, session) in [("Alice", &alice), ("Bob", &bob)] {
+            assert!(
+                !session.with_client(|client| client.has_local_room_state(&room_id)).unwrap(),
+                "{label} personal SQLCipher store must no longer own the migrated room"
+            );
+            assert!(
+                session.local_room_ids().expect("combined local room inventory").contains(&room_id),
+                "{label} must retain the room through the organization store"
+            );
+        }
+
+        MigratedOrganizationPair {
+            engine,
+            alice,
+            bob,
+            alice_user,
+            bob_user,
+            alice_device,
+            bob_device,
+            room_id,
+            alice_directory,
+            bob_directory,
+            root,
+            keys,
+            control_keys,
+        }
+    }
+
+    fn resume_migration_pair_member(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    ) -> MlsSession {
+        resume_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("resume real SQLCipher MLS session after migration restart")
+    }
+
+    #[test]
+    fn test_6_send_after_organization_migration_cutover_and_restart() {
+        let mut pair = migrated_organization_pair();
+        pair.alice.close().expect("close Alice before restart");
+        pair.alice = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.alice_user,
+            &pair.alice_device,
+            &pair.alice_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+
+        let message_id = "post-migration-send-6";
+        let plaintext = "application message after organization cutover";
+        let event_id = pair.alice.send_text_with_id(
+            pair.room_id.clone(),
+            plaintext.to_string(),
+            message_id.to_string(),
+        ).expect("send through the public MlsSession API after restart");
+        let retry_event_id = pair.alice.send_text_with_id(
+            pair.room_id.clone(),
+            plaintext.to_string(),
+            message_id.to_string(),
+        ).expect("retry the same durable client message ID");
+        assert_eq!(retry_event_id, event_id, "idempotent retry must return the original event ID");
+
+        assert!(
+            !pair.alice.with_client(|client| client.has_local_room_state(&pair.room_id)).unwrap(),
+            "send must not recreate the room in the personal SQLCipher store"
+        );
+        assert_eq!(
+            pair.alice.organization_clients.lock().unwrap().len(),
+            1,
+            "the post-restart send must route through the catalogued organization client"
+        );
+
+        let raw = pair.engine.command(&format!("ROOM_EVENTS {}", pair.room_id));
+        let events: Vec<serde_json::Value> = serde_json::from_str(&raw)
+            .expect("read actual encrypted room events from Engine B");
+        assert_eq!(events.len(), 1, "idempotent retry must not append a duplicate ciphertext event");
+        assert_eq!(events[0]["event_id"].as_str(), Some(event_id.as_str()));
+        let ciphertext = events[0]["ciphertext"].as_str().expect("server ciphertext");
+        assert!(!ciphertext.is_empty());
+        assert!(
+            !ciphertext.contains(plaintext),
+            "server persistence must contain MLS ciphertext, never application plaintext"
+        );
+    }
+
+    #[test]
+    fn test_7_receive_after_organization_migration_cutover_and_restart() {
+        let mut pair = migrated_organization_pair();
+        pair.alice.close().expect("close Alice before restart");
+        pair.bob.close().expect("close Bob before restart");
+        pair.alice = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.alice_user,
+            &pair.alice_device,
+            &pair.alice_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+        pair.bob = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.bob_user,
+            &pair.bob_device,
+            &pair.bob_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+
+        let plaintext = "decrypted by Bob after organization migration restart";
+        pair.alice.send_text_with_id(
+            pair.room_id.clone(),
+            plaintext.to_string(),
+            "post-migration-receive-7".to_string(),
+        ).expect("Alice sends a real MLS application message");
+        let received = pair.bob.sync().expect("Bob receives and decrypts server ciphertext");
+        assert!(
+            received.iter().any(|item| matches!(
+                item,
+                IncomingMessage::Text { room_id, text, .. }
+                    if room_id == &pair.room_id && text == plaintext
+            )),
+            "Bob must decrypt the application payload through his organization SQLCipher store"
+        );
+        assert!(pair.bob.sync().expect("repeat sync").is_empty(), "processed event must be deduplicated");
+        let history = pair.bob.messages_for_room_json(pair.room_id.clone()).expect("durable organization inbox history");
+        assert!(history.contains(plaintext), "decrypted history must persist in the organization store");
+        assert!(
+            !pair.bob.with_client(|client| client.has_local_room_state(&pair.room_id)).unwrap(),
+            "receive must not recreate the room in Bob's personal SQLCipher store"
+        );
+
+        pair.bob.close().expect("close Bob after receiving");
+        pair.bob = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.bob_user,
+            &pair.bob_device,
+            &pair.bob_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+        assert!(pair.bob.sync().expect("restart recovery sync").is_empty());
+        let recovered_history = pair.bob.messages_for_room_json(pair.room_id.clone())
+            .expect("read history after second restart");
+        assert!(
+            recovered_history.contains(plaintext),
+            "decrypted inbox history and processed-event marker must survive another restart"
+        );
+    }
+
 }
