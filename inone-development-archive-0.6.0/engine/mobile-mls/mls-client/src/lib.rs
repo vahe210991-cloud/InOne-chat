@@ -5055,19 +5055,23 @@ impl Client {
         // exposed as inbox messages. Persist their room ownership separately so
         // migration and purge can classify the dedup marker without guessing.
         let transaction = self.meta.unchecked_transaction().map_err(text)?;
-        transaction.execute(
-            "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
-            [event_id],
-        ).map_err(text)?;
+        transaction
+            .execute(
+                "INSERT OR IGNORE INTO client_processed (event_id) VALUES (?1)",
+                [event_id],
+            )
+            .map_err(text)?;
         transaction.execute(
             "INSERT OR IGNORE INTO client_processed_room_owners (event_id, room_id) VALUES (?1, ?2)",
             rusqlite::params![event_id, room_id],
         ).map_err(text)?;
-        let owner: String = transaction.query_row(
-            "SELECT room_id FROM client_processed_room_owners WHERE event_id = ?1",
-            [event_id],
-            |row| row.get(0),
-        ).map_err(text)?;
+        let owner: String = transaction
+            .query_row(
+                "SELECT room_id FROM client_processed_room_owners WHERE event_id = ?1",
+                [event_id],
+                |row| row.get(0),
+            )
+            .map_err(text)?;
         if owner != room_id {
             return Err("processed event is already bound to a different room".to_string());
         }
