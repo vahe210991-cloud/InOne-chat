@@ -3344,6 +3344,7 @@ mod tests {
             ("org-revoked-a".to_string(), "purging".to_string()),
             ("org-revoked-b".to_string(), "purging".to_string()),
         ]);
+        drop(statement);
         drop(database);
 
         // A retry returns the same opaque targets and does not require catalog reconstruction.
