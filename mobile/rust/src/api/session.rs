@@ -375,27 +375,12 @@ fn validate_legacy_migration_ownership_with_policy(
     }
     for table in tables {
         let table_name = table.get("table").and_then(Value::as_str);
-        let provisional_encryption_key_table = allow_pending_encryption_keys
-            && table_name == Some("openmls_encryption_keys")
-            && table.get("schemaSupported").and_then(Value::as_bool) == Some(true);
-        if table.get("schemaSupported").and_then(Value::as_bool) != Some(true)
-            || (table.get("ownershipProven").and_then(Value::as_bool) != Some(true)
-                && !provisional_encryption_key_table)
-        {
-            let scopes = inventory
-                .get("ownership")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter(|entry| entry.get("table").and_then(Value::as_str) == table_name)
-                .filter_map(|entry| entry.get("scope").and_then(Value::as_str))
-                .collect::<Vec<_>>();
+        // The table catalog proves schema shape only. Ownership is deliberately
+        // recorded per row in the separate ownership inventory below.
+        if table.get("schemaSupported").and_then(Value::as_bool) != Some(true) {
             return Err(format!(
-                "legacy MLS ownership inventory rejected table {:?}: schemaSupported={}, ownershipProven={}, scopes={:?}",
-                table_name,
-                table.get("schemaSupported").and_then(Value::as_bool).unwrap_or(false),
-                table.get("ownershipProven").and_then(Value::as_bool).unwrap_or(false),
-                scopes
+                "legacy MLS ownership inventory contains an unsupported schema for table {:?}",
+                table_name
             ));
         }
         let fingerprint = table
@@ -2514,19 +2499,19 @@ mod tests {
                 "rowCount":2,
                 "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "schemaSupported":true,
-                "ownershipProven":true
+                "ownershipProven":false
             }, {
                 "table":"client_remote_config",
                 "rowCount":0,
                 "schemaFingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "schemaSupported":true,
-                "ownershipProven":true
+                "ownershipProven":false
             }, {
                 "table":"client_meta",
                 "rowCount":1,
                 "schemaFingerprint":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
                 "schemaSupported":true,
-                "ownershipProven":true
+                "ownershipProven":false
             }],
             "ownership": [{
                 "table":"client_inbox",
@@ -2570,7 +2555,7 @@ mod tests {
                 "rowCount":1,
                 "schemaFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "schemaSupported":true,
-                "ownershipProven":true
+                "ownershipProven":false
             },{
                 "table":"openmls_encryption_keys",
                 "rowCount":1,
