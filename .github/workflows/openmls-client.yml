@@ -1,0 +1,59 @@
+name: OpenMLS client validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feature/stage-4-native-mls-runtime-2026-11-11]
+    paths:
+      - ".github/workflows/openmls-client.yml"
+      - "inone-engine-poc-0.6.0/mobile-mls/mls-client/**"
+      - "inone-engine-poc-0.6.0/src/**"
+      - "inone-engine-poc-0.6.0/package.json"
+      - "inone-development-archive-0.6.0/engine/package.json"
+      - "inone-development-archive-0.6.0/engine/package-lock.json"
+      - "inone-development-archive-0.6.0/engine/src/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openmls-client-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  openmls-client:
+    name: Rust client + real engine integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INONE_ENGINE_DIR: ${{ github.workspace }}/inone-development-archive-0.6.0/engine
+      RUST_TEST_THREADS: "1"
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+
+      - name: Install engine dependencies
+        run: npm ci --prefix inone-development-archive-0.6.0/engine
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94"
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            inone-engine-poc-0.6.0/mobile-mls/mls-client -> target
+
+      - name: Test persistent OpenMLS client
+        run: cargo test --locked --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
