@@ -3578,7 +3578,7 @@ mod tests {
         let bob_device = format!("MIGRATION_BOB_{suffix}");
         // The isolated OpenMLS 0.8.1 generator and both device stores use this
         // exact group ID. Each test owns a separate Engine B process/database.
-        let room_id = "legacy-openmls-0.8.1-room".to_string();
+        let room_id = "!legacy-openmls-0.8.1-room:inone.test".to_string();
         let org_id = format!("org-mls-migration-{suffix}");
         let root = std::env::temp_dir().join(format!("inone-post-migration-{suffix}"));
         let alice_directory = root.join("alice");
