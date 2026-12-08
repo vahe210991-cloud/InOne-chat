@@ -1150,6 +1150,7 @@ mod tests {
             "CREATE TABLE IF NOT EXISTS client_meta (key TEXT, value BLOB);
              CREATE TABLE IF NOT EXISTS client_rooms (room_id TEXT, join_epoch INTEGER);
              CREATE TABLE IF NOT EXISTS client_processed (event_id TEXT);
+             CREATE TABLE IF NOT EXISTS client_processed_room_owners (event_id TEXT PRIMARY KEY, room_id TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS client_inbox (
                 seq INTEGER, event_id TEXT, room_id TEXT, kind TEXT, body TEXT,
                 payload BLOB, acknowledged INTEGER, created_at INTEGER,
@@ -1220,10 +1221,16 @@ mod tests {
         ).expect("seed inbox row");
         connection
             .execute(
-                "INSERT INTO client_processed (event_id) VALUES ('event-1'), ('event-2')",
+                "INSERT INTO client_processed (event_id) VALUES ('event-1'), ('event-2'), ('prejoin-event')",
                 [],
             )
             .expect("seed processed event markers");
+        connection
+            .execute(
+                "INSERT INTO client_processed_room_owners (event_id, room_id) VALUES ('prejoin-event', ?1)",
+                [room_id],
+            )
+            .expect("seed pre-join processed-event room ownership");
         connection
             .execute(
                 "INSERT INTO client_undecryptable (event_id, room_id, reason)
@@ -1320,6 +1327,7 @@ mod tests {
             CREATE TABLE client_membership_commits (operation_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, base_epoch INTEGER NOT NULL, fingerprint TEXT NOT NULL, payload BLOB NOT NULL, claim_ids TEXT NOT NULL, created_at INTEGER NOT NULL);
             CREATE TABLE client_invite_intents (operation_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, target_user_id TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, is_join_request INTEGER NOT NULL);
             CREATE TABLE client_processed (event_id TEXT PRIMARY KEY);
+            CREATE TABLE client_processed_room_owners (event_id TEXT PRIMARY KEY, room_id TEXT NOT NULL);
             CREATE TABLE client_meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
             CREATE TABLE client_remote_config (id INTEGER PRIMARY KEY CHECK (id = 1), etag TEXT NOT NULL, body TEXT NOT NULL, fetched_at INTEGER NOT NULL
             );";
@@ -2524,6 +2532,7 @@ mod tests {
         );
         for table in [
             "client_rooms",
+            "client_processed_room_owners",
             "client_inbox",
             "client_outbox",
             "client_attachments",
@@ -2579,6 +2588,7 @@ mod tests {
         assert!(committed_group.is_some());
         for table in [
             "client_rooms",
+            "client_processed_room_owners",
             "client_inbox",
             "client_outbox",
             "client_attachments",
@@ -2600,12 +2610,20 @@ mod tests {
         }
         let processed_count: i64 = destination
             .query_row(
-                "SELECT COUNT(*) FROM client_processed WHERE event_id IN ('event-1', 'event-2')",
+                "SELECT COUNT(*) FROM client_processed WHERE event_id IN ('event-1', 'event-2', 'prejoin-event')",
                 [],
                 |row| row.get(0),
             )
             .expect("verify both committed processed-event markers");
-        assert_eq!(processed_count, 2);
+        assert_eq!(processed_count, 3);
+        let processed_owner: String = destination
+            .query_row(
+                "SELECT room_id FROM client_processed_room_owners WHERE event_id = 'prejoin-event'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("verify pre-join processed-event owner was copied");
+        assert_eq!(processed_owner, room_id_text);
         let durable_receipt: (i64, i64, String, String, String) = destination
             .query_row(
                 "SELECT receipt_version, destination_fingerprint_version, destination_state_sha256,
