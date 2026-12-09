@@ -17,7 +17,7 @@ class AppContactCardTransport implements ContactCardTransport {
   @override
   Future<ContactCardResponse> send(ContactCardRequest request) async {
     final method = request.method.toUpperCase();
-    if (!const {'GET', 'POST', 'PUT', 'DELETE'}.contains(method)) {
+    if (!const {'GET', 'POST', 'PUT', 'PATCH', 'DELETE'}.contains(method)) {
       throw ArgumentError.value(request.method, 'method', 'Unsupported Contact Card method');
     }
     if (request.path.isEmpty ||
