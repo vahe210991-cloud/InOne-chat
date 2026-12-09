@@ -157,3 +157,23 @@ test('lease and finalizer reject malformed or unbounded identifiers and manifest
     /non-empty bounded artifact manifest/u,
   );
 });
+
+
+test('lease heartbeat aborts the processing signal immediately after renewal is rejected', async () => {
+  const { store, leases } = setup();
+  const lease = await leases.claim({
+    jobId: JOB_ID, ownerId: OWNER_A, leaseDurationMs: 1_000,
+  });
+  store.renewLease = async () => false;
+  const watch = await leases.watch(lease, {
+    leaseDurationMs: 1_000,
+    renewEveryMs: 50,
+  });
+
+  await new Promise((resolve) => {
+    watch.signal.addEventListener('abort', resolve, { once: true });
+  });
+  assert.equal(watch.signal.aborted, true);
+  assert.ok(watch.signal.reason instanceof FeedLeaseLostError);
+  watch.stop();
+});
