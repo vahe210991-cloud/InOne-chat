@@ -1449,6 +1449,7 @@ class InOneSession extends ChangeNotifier {
     if (await _storage.read(key: _cleanupKeyRegistrationKey) != registration) {
       throw StateError('Cleanup key registration marker could not be verified');
     }
+    _cleanupKeyEnrollmentError = null;
   }
 
   Future<void> setLocale(String locale) async {
