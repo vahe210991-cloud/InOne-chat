@@ -1021,6 +1021,36 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     });
     assert.equal(crossDevice.status, 404, 'another revoked device cannot request this device assignment');
 
+    // A device that was offline during revocation cannot know operation IDs.
+    // A signed list challenge discovers only this device's immutable assignments.
+    const listChallenge = await call(s.base, 'POST', '/org-purges/cleanup/challenge', null, {
+      keyId: enrollment.json.keyId, purpose: 'list',
+    });
+    assert.equal(listChallenge.status, 200);
+    assert.equal(listChallenge.json.operationId, '');
+    const listed = await call(s.base, 'POST', '/org-purges/cleanup/list', null, {
+      challengeId: listChallenge.json.challengeId, signature: signChallenge(listChallenge.json),
+    });
+    assert.equal(listed.status, 200);
+    assert.deepEqual(listed.json.operations, [{
+      operationId, orgId: ORG, action: 'member_remove', state: 'awaiting_device_purge', roomIds: [], createdAt: 20,
+    }]);
+    const listReplay = await call(s.base, 'POST', '/org-purges/cleanup/list', null, {
+      challengeId: listChallenge.json.challengeId, signature: signChallenge(listChallenge.json),
+    });
+    assert.equal(listReplay.status, 404, 'assignment discovery challenges are single-use');
+
+    const otherListChallenge = await call(s.base, 'POST', '/org-purges/cleanup/challenge', null, {
+      keyId: otherEnrollment.json.keyId, purpose: 'list',
+    });
+    assert.equal(otherListChallenge.status, 200);
+    const otherListed = await call(s.base, 'POST', '/org-purges/cleanup/list', null, {
+      challengeId: otherListChallenge.json.challengeId, signature: createSign('SHA256').update(otherListChallenge.json.message)
+        .sign({ key: otherKeyPair.privateKey, dsaEncoding: 'der' }).toString('base64url'),
+    });
+    assert.equal(otherListed.status, 200);
+    assert.deepEqual(otherListed.json.operations, [], 'another revoked device sees no unassigned operations');
+
     const wrongOperation = await issue('fetch', randomBytes(18).toString('base64url'));
     assert.equal(wrongOperation.status, 404, 'key cannot request another operation');
 
