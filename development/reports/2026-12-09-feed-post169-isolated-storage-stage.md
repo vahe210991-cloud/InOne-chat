@@ -78,9 +78,9 @@ The handoff requires explicit owner authorization before tests, builds or CI. Th
 
 ## Next
 
-1. Harden the processor boundary with an enforceable worker-side deadline/cancellation contract and stored-object collision-safe writes.
-2. Define the worker supervisor/process isolation and resource limits without adding a queue or shared infrastructure.
-3. Keep queue/outbox, persistence, routes and production wiring blocked until shared PR #207 integration is reconciled and the owner authorizes the next scope.
+1. Define the worker supervisor/process isolation and resource limits without adding a queue or shared infrastructure.
+2. Review the Feed API/persistence integration boundary against the now-merged main and prepare a separate owner-approved proposal.
+3. Keep queue/outbox, persistence, routes and production wiring out of this isolated storage PR until separately scoped and reviewed.
 
 
 ## Follow-up stage: cooperative cancellation (2026-12-09)
@@ -104,3 +104,32 @@ The handoff requires explicit owner authorization before tests, builds or CI. Th
 - Builds and GitHub Actions were NOT RUN.
 - No runtime, timeout-hard-kill, collision-safety or production acceptance PASS is claimed.
 - PR #207 was re-fetched at 116 changed paths before this follow-up; the current 17 PR #230 paths have zero intersection with it.
+
+
+## Follow-up stage: atomic create-only Feed object publication (2026-12-09)
+
+The owner confirmed PRs #207, #232 and #233 are merged. Their current GitHub state was independently checked: all three are closed and merged. PR #230 remains open Draft.
+
+Implemented on the dedicated Feed branch:
+
+- Added Feed-only `createFeedFsObjectStore()`. The shared chat `object-store.js` was not changed.
+- Writes first land in a unique mode-0600 temporary file under the Feed root. The file is fsynced and then published under its final object ID using same-filesystem `link()`, which is atomic and create-only. An existing target returns `FEED_OBJECT_EXISTS`; it is never replaced.
+- Temp and final names share one root/filesystem. Unsupported hard-link behavior fails closed rather than falling back to overwrite-capable rename.
+- Updated Feed runtime factories to use this Feed-only store for both quarantine and output storage.
+- Updated the processor adapter to track an object for cleanup only after storage confirms publication. A collision therefore cannot cause cleanup to delete an earlier object's data. A post-publication confirmation failure is explicitly identified so the adapter can clean the newly published object.
+- Added test source for duplicate IDs, concurrent same-ID writes, malformed IDs, incomplete streams, runtime no-overwrite behavior and preserving an existing artifact after a generated-ID collision.
+- Added a cancellation check immediately before final publication, reducing the chance that an aborted stream is published.
+
+### Guarantees and limits
+
+- This provides atomic no-overwrite semantics for a single filesystem namespace and works across concurrent processes sharing that filesystem, subject to the filesystem's hard-link guarantees.
+- It is not a distributed object-store protocol. A future remote/object-storage backend must provide its own conditional create/If-None-Match equivalent.
+- The store requires a filesystem/volume that supports hard links within the Feed root. Unsupported environments fail closed; deployment compatibility still needs explicit validation.
+- This does not implement worker process isolation or hard-kill deadlines. The processor cancellation contract remains cooperative.
+
+### Validation
+
+- Test source added/updated; tests were NOT RUN.
+- Builds and GitHub Actions were NOT RUN.
+- No filesystem compatibility, concurrency runtime or production PASS is claimed.
+- PR #230 remains Draft and unmerged. Its changed paths remain Feed-specific; no shared chat object-store, server startup, queue, schema, routes, dependencies, decoders or mobile files were changed.
