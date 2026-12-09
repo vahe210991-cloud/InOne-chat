@@ -16,8 +16,8 @@ on:
 permissions:
   contents: read
 
-# Keep runs for distinct SHAs alive: each job set is a complete, reproducible
-# acceptance run for exactly one PR head, and all independent gates run in parallel.
+# Supersede older runs for the same PR; the newest run still validates its exact head SHA.
+# Distinct PRs and push refs use separate concurrency groups.
 concurrency:
   group: p0-validate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
