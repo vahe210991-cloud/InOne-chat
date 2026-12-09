@@ -1,0 +1,66 @@
+import { FeedLeaseLostError } from './feed-lease-fence.js';
+
+/**
+ * Runs one durable Feed job. The worker receives only the processor capability;
+ * READY remains a server-only fenced database transaction.
+ */
+export function createFeedJobOrchestrator({
+  jobStore,
+  leaseCoordinator,
+  processorAdapter,
+  finalizer,
+  leaseDurationMs = 30_000,
+  renewEveryMs = 5_000,
+}) {
+  if (!jobStore || typeof jobStore.claimNextJob !== 'function'
+    || typeof jobStore.markFailed !== 'function') throw new TypeError('Feed job store is incomplete');
+  if (!leaseCoordinator || typeof leaseCoordinator.watch !== 'function'
+    || typeof leaseCoordinator.assertCurrent !== 'function'
+    || typeof leaseCoordinator.release !== 'function') throw new TypeError('Feed lease coordinator is incomplete');
+  if (!processorAdapter || typeof processorAdapter.process !== 'function') throw new TypeError('Feed processor adapter is required');
+  if (!finalizer || typeof finalizer.finalizeReady !== 'function') throw new TypeError('Feed finalizer is required');
+  if (!Number.isSafeInteger(leaseDurationMs) || leaseDurationMs < 1000
+    || !Number.isSafeInteger(renewEveryMs) || renewEveryMs < 50 || renewEveryMs >= leaseDurationMs / 2) {
+    throw new RangeError('Invalid Feed heartbeat configuration');
+  }
+
+  return Object.freeze({
+    async runOne({ ownerId }) {
+      const claimed = await jobStore.claimNextJob({ ownerId, leaseDurationMs });
+      if (!claimed) return false;
+      const { lease, mediaId, quarantineObjectId } = claimed;
+      let watcher;
+      let failure;
+      try {
+        watcher = await leaseCoordinator.watch(lease, { leaseDurationMs, renewEveryMs });
+        const result = await processorAdapter.process(quarantineObjectId, {
+          signal: watcher.signal,
+          assertLeaseCurrent: () => leaseCoordinator.assertCurrent(lease),
+        });
+        if (watcher.signal.aborted) throw watcher.signal.reason ?? new FeedLeaseLostError();
+        await leaseCoordinator.assertCurrent(lease);
+        const artifactManifest = result.artifacts.map((artifact) => ({
+          variant: artifact.variant,
+          objectId: artifact.objectId,
+          contentType: artifact.contentType,
+          byteLength: artifact.byteLength,
+          sha256: artifact.sha256,
+          width: artifact.width,
+          height: artifact.height,
+          durationMs: artifact.durationMs,
+        }));
+        await finalizer.finalizeReady({ lease, mediaId, artifactManifest });
+        return true;
+      } catch (error) {
+        failure = error;
+        if (!(error instanceof FeedLeaseLostError) && error?.code !== 'FEED_LEASE_LOST') {
+          await jobStore.markFailed(lease).catch(() => false);
+        }
+        throw error;
+      } finally {
+        watcher?.stop();
+        await leaseCoordinator.release(lease).catch(() => false);
+      }
+    },
+  });
+}
