@@ -846,7 +846,7 @@ For a closed task preserve ID, original description, acceptance criteria, PR lin
 - **Guarantees implemented in source:** database `clock_timestamp()` is authoritative; claims lock the job/media rows and increment a monotonic per-job token; renewal/current/release operations compare owner + token + live expiry; READY finalization verifies job/media relation and commits the artifact manifest, media READY state and job READY state in one transaction.
 - **Acceptance still outstanding:** execute migration tests and the focused PostgreSQL test suite on the exact PR head; review SQL concurrency/locking behavior; wire the adapter into server-side Feed orchestration; connect heartbeat cancellation to the Docker supervisor; verify cleanup and real Docker/cgroup behavior.
 - **Tests/builds/Actions:** NOT RUN. No PASS is claimed.
-- **Exact PR head at report time:** `e88d9b7c289de4e6e28e9f724bae786e4db5cbb7`.
+- **Implementation commit before continuity-only updates:** `e88d9b7c289de4e6e28e9f724bae786e4db5cbb7`. Re-fetch PR #246 for its live head.
 - **Remaining:** job creation/outbox, worker orchestration, heartbeat-to-adapter/supervisor wiring, atomic route-level READY integration, Feed upload/post APIs, authorization, media delivery, Flutter integration and full Beta 1.0 acceptance.
 
 The source adapter is not production-wired and does not activate any worker or decoder. The PR remains Draft and unmerged.
