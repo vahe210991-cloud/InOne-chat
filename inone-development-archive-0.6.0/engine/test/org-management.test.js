@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, generateKeyPairSync, createSign } from 'node:crypto';
 // Управление организацией (шаг 5.4): владелец меняет роли; владелец и администратор добавляют и удаляют участников;
 // выход из организации снимает доступ к её комнатам; владелец с комнатами не выходит.
 import { test } from 'node:test';
@@ -962,6 +962,100 @@ test('opaque to-device traffic is blocked and queued payloads are hidden during 
     assert.equal(ack.status, 200);
     const afterCompletion = await call(s.base, 'GET', '/sync', s.carol.token);
     assert.deepEqual(afterCompletion.json.to_device.events, [], 'pre-purge opaque payloads are deleted, not replayed after completion');
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('revoked device uses single-use signed cleanup challenges without regaining ordinary access', async () => {
+  const s = await start();
+  try {
+    const [device] = await s.store.devicesOfUser(CAROL);
+    assert.ok(device);
+    const deviceKey = `${CAROL}|${device.deviceId}`;
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const enrollment = await call(s.base, 'POST', '/devices/cleanup-signing-key', s.carol.token, {
+      publicKey: publicKey.export({ format: 'jwk' }), password: PW,
+    });
+    assert.equal(enrollment.status, 200);
+    assert.match(enrollment.json.keyId, /^[A-Za-z0-9_-]{32,128}$/);
+
+    await s.store.revokeDevice(deviceKey);
+    const operationId = randomBytes(18).toString('base64url');
+    const created = await s.store.createOrgPurgeOperation({
+      orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 20,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.deviceCount, 1);
+    const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 21 });
+    assert.equal(advanced.state, 'awaiting_device_purge');
+
+    const ordinaryPending = await call(s.base, 'GET', '/org-purges/pending', s.carol.token);
+    assert.equal(ordinaryPending.status, 401, 'revoked device cannot use ordinary authenticated purge polling');
+    const ordinaryRooms = await call(s.base, 'GET', '/rooms/mine', s.carol.token);
+    assert.equal(ordinaryRooms.status, 401, 'cleanup proof does not restore ordinary account access');
+
+    const issue = async (purpose, requestedOperation = operationId) => call(
+      s.base, 'POST', '/org-purges/cleanup/challenge', null,
+      { keyId: enrollment.json.keyId, operationId: requestedOperation, purpose },
+    );
+    const signChallenge = (challenge) => createSign('SHA256').update(challenge.message)
+      .sign({ key: privateKey, dsaEncoding: 'der' }).toString('base64url');
+
+    const wrongOperation = await issue('fetch', randomBytes(18).toString('base64url'));
+    assert.equal(wrongOperation.status, 404, 'key cannot request another operation');
+
+    const invalidChallenge = await issue('fetch');
+    assert.equal(invalidChallenge.status, 200);
+    const invalidProof = await call(s.base, 'POST', '/org-purges/cleanup/fetch', null, {
+      challengeId: invalidChallenge.json.challengeId, signature: 'A'.repeat(100),
+    });
+    assert.equal(invalidProof.status, 403, 'invalid proof is rejected');
+    const replayAfterInvalidProof = await call(s.base, 'POST', '/org-purges/cleanup/fetch', null, {
+      challengeId: invalidChallenge.json.challengeId, signature: signChallenge(invalidChallenge.json),
+    });
+    assert.equal(replayAfterInvalidProof.status, 404, 'invalid signature consumes the challenge before verification');
+
+    const fetchChallenge = await issue('fetch');
+    assert.equal(fetchChallenge.status, 200);
+    const fetched = await call(s.base, 'POST', '/org-purges/cleanup/fetch', null, {
+      challengeId: fetchChallenge.json.challengeId, signature: signChallenge(fetchChallenge.json),
+    });
+    assert.equal(fetched.status, 200);
+    assert.deepEqual(fetched.json.operation, {
+      operationId, orgId: ORG, action: 'member_remove', state: 'awaiting_device_purge', roomIds: [], createdAt: 20,
+    });
+    const replay = await call(s.base, 'POST', '/org-purges/cleanup/fetch', null, {
+      challengeId: fetchChallenge.json.challengeId, signature: signChallenge(fetchChallenge.json),
+    });
+    assert.equal(replay.status, 404, 'a consumed challenge cannot be replayed');
+
+    const expiredChallenge = await issue('fetch');
+    assert.equal(expiredChallenge.status, 200);
+    s.srv.advance(60_001);
+    const expired = await call(s.base, 'POST', '/org-purges/cleanup/fetch', null, {
+      challengeId: expiredChallenge.json.challengeId, signature: signChallenge(expiredChallenge.json),
+    });
+    assert.equal(expired.status, 404, 'expired challenges cannot be consumed');
+
+    const ackChallenge = await issue('ack');
+    assert.equal(ackChallenge.status, 200);
+    const acknowledged = await call(s.base, 'POST', '/org-purges/cleanup/ack', null, {
+      challengeId: ackChallenge.json.challengeId, signature: signChallenge(ackChallenge.json),
+    });
+    assert.equal(acknowledged.status, 200);
+    assert.equal(acknowledged.json.acknowledged, true);
+    assert.equal(acknowledged.json.operationCompleted, true);
+
+    const duplicateAckChallenge = await issue('ack');
+    assert.equal(duplicateAckChallenge.status, 200, 'fresh ACK challenge supports retry after a lost response');
+    const duplicateAck = await call(s.base, 'POST', '/org-purges/cleanup/ack', null, {
+      challengeId: duplicateAckChallenge.json.challengeId, signature: signChallenge(duplicateAckChallenge.json),
+    });
+    assert.equal(duplicateAck.status, 200);
+    assert.equal(duplicateAck.json.duplicate, true);
+    assert.equal(duplicateAck.json.operationCompleted, true);
   } finally {
     await s.stop();
   }
