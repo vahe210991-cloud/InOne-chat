@@ -264,3 +264,43 @@ test('processor adapter verifies each artifact by streaming it back from encrypt
   );
   assert.equal(stored, null);
 });
+
+
+test('processor adapter aborts cooperatively when maxJobRuntimeMs expires', async () => {
+  const state = setup({
+    limits: { ...limits, maxJobRuntimeMs: 20 },
+    processor: {
+      async process({ source, signal }) {
+        for await (const _chunk of source) {
+          // Consume the source before waiting on the cooperative cancellation contract.
+        }
+        await new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    },
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(
+    () => state.adapter.process(QUARANTINE_ID),
+    /exceeded maxJobRuntimeMs/u,
+  );
+});
+
+test('processor adapter passes its cancellation signal to output storage', async () => {
+  const backing = createMemoryObjectStore();
+  let receivedSignal;
+  const outputStore = {
+    async putStream(key, source, options = {}) {
+      receivedSignal = options.signal;
+      return backing.putStream(key, source);
+    },
+    getStream: backing.getStream,
+    remove: backing.remove,
+  };
+  const state = setup({ outputStore });
+  await seed(state.quarantineStore);
+  await state.adapter.process(QUARANTINE_ID);
+  assert.ok(receivedSignal instanceof AbortSignal);
+  assert.equal(receivedSignal.aborted, false);
+});
