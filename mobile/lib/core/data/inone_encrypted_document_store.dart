@@ -341,8 +341,12 @@ class InOneEncryptedDocumentStore {
     final temporary = File('${file.path}.tmp');
     await temporary.writeAsString(jsonEncode(owners), flush: true);
     await temporary.rename(file.path);
-    if (!await file.exists() ||
-        _decodePendingOwners(await file.readAsString()).toSet().difference(owners.toSet()).isNotEmpty) {
+    if (!await file.exists()) {
+      throw StateError('Fallback account document purge index could not be verified');
+    }
+    final writtenOwners = _decodePendingOwners(await file.readAsString()).toSet();
+    if (writtenOwners.length != owners.toSet().length ||
+        !writtenOwners.containsAll(owners)) {
       throw StateError('Fallback account document purge index could not be verified');
     }
   }
@@ -393,6 +397,8 @@ class InOneEncryptedDocumentStore {
         final secureOwners = secureEncoded == null || secureEncoded.isEmpty
             ? <String>[]
             : _decodePendingOwners(secureEncoded);
+        final allOwners = <String>{...fallbackOwners, ...secureOwners}.toList();
+        await _writeFallbackPendingOwners(allOwners);
         if (!secureOwners.contains(ownerUserId)) {
           secureOwners.add(ownerUserId);
           await _writePendingAccountPurges(secureOwners);
