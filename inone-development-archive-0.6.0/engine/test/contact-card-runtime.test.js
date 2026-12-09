@@ -49,7 +49,7 @@ test('runtime hashes trusted client identity and rate-limits before invalid-toke
     method: 'POST',
     url: 'https://cards.inone.example/contact-cards/resolve',
     headers: {},
-    body: { token: 'not-a-valid-share-token' },
+    body: { token: 'invalid-token' },
     session: null,
     requestMeta: { clientIp: '203.0.113.10' },
   });
