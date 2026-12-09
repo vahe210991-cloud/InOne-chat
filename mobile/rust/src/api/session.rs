@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use p256::ecdsa::{signature::Signer, Signature, SigningKey};
+use p256::ecdsa::{signature::{Signer, Verifier}, Signature, SigningKey, VerifyingKey};
+use p256::EncodedPoint;
 use p256::elliptic_curve::sec1::ToEncodedPoint;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -3107,6 +3108,31 @@ mod tests {
             cross_process_lock: Mutex::new(None),
         };
         (database, keys, session)
+    }
+
+    #[test]
+    fn cleanup_signing_identity_is_persisted_and_signs_the_exact_challenge() {
+        let (_database, _keys, session) = fixture();
+        let first_jwk: Value = serde_json::from_str(&session.cleanup_signing_public_key_json().unwrap()).unwrap();
+        let second_jwk: Value = serde_json::from_str(&session.cleanup_signing_public_key_json().unwrap()).unwrap();
+        assert_eq!(first_jwk, second_jwk, "cleanup identity is generated once and remains stable");
+        assert_eq!(first_jwk["kty"], "EC");
+        assert_eq!(first_jwk["crv"], "P-256");
+
+        let message = r#"["inone-org-purge-cleanup-v1","https://inone.test","fetch","key-id","device-key","operation-id","nonce",100,200]"#;
+        let signature = session.sign_cleanup_challenge(message.to_string()).unwrap();
+        let x = URL_SAFE_NO_PAD.decode(first_jwk["x"].as_str().unwrap()).unwrap();
+        let y = URL_SAFE_NO_PAD.decode(first_jwk["y"].as_str().unwrap()).unwrap();
+        assert_eq!(x.len(), 32);
+        assert_eq!(y.len(), 32);
+        let mut point_bytes = vec![4u8];
+        point_bytes.extend_from_slice(&x);
+        point_bytes.extend_from_slice(&y);
+        let point = EncodedPoint::from_bytes(&point_bytes).unwrap();
+        let verifier = VerifyingKey::from_encoded_point(&point).unwrap();
+        let signature_bytes = URL_SAFE_NO_PAD.decode(signature).unwrap();
+        let signature = Signature::from_der(&signature_bytes).unwrap();
+        verifier.verify(message.as_bytes(), &signature).unwrap();
     }
 
     #[test]
