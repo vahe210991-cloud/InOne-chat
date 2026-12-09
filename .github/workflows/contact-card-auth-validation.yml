@@ -6,6 +6,12 @@ on:
       - integration/contact-card-main-sync-2026-12-09
     paths:
       - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/src/server.js'
+      - 'inone-development-archive-0.6.0/engine/src/main.js'
+      - 'inone-development-archive-0.6.0/engine/src/config.js'
+      - 'inone-development-archive-0.6.0/engine/test/config.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/main.test.js'
+      - 'inone-development-archive-0.6.0/engine/docker-compose.yml'
       - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
       - 'inone-development-archive-0.6.0/engine/migrations/0038-contact-card-*.sql'
       - 'inone-development-archive-0.6.0/engine/src/migrate.js'
@@ -16,6 +22,12 @@ on:
   pull_request:
     paths:
       - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/src/server.js'
+      - 'inone-development-archive-0.6.0/engine/src/main.js'
+      - 'inone-development-archive-0.6.0/engine/src/config.js'
+      - 'inone-development-archive-0.6.0/engine/test/config.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/main.test.js'
+      - 'inone-development-archive-0.6.0/engine/docker-compose.yml'
       - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
       - 'inone-development-archive-0.6.0/engine/migrations/0038-contact-card-*.sql'
       - 'inone-development-archive-0.6.0/engine/src/migrate.js'
