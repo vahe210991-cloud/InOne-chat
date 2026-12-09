@@ -1865,7 +1865,7 @@ if (req.method === 'POST' && p === '/org-purges/cleanup/fetch') {
   const peerRate = await storage.rateHit(`org-purge-cleanup-proof-ip|${peer}`, now(), 60_000, 60);
   if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: peerRate.retryAt });
   const identity = await storage.cleanupSigningKeyGetById(challenge.keyId);
-  if (!identity || identity.deviceKey !== challenge.deviceKey) return send(res, 404, { error: 'cleanup challenge not found' });
+  if (!identity || identity.deviceKey !== challenge.deviceKey || identity.revoked !== true) return send(res, 404, { error: 'cleanup challenge not found' });
   const message = cleanupChallengeMessage(challenge);
   if (!verifyCleanupSignature(identity.publicJwk, message, body.signature)) return send(res, 403, { error: 'cleanup proof rejected' });
   const operation = await storage.getPendingOrgPurgeForDevice({
@@ -1886,7 +1886,7 @@ if (req.method === 'POST' && p === '/org-purges/cleanup/ack') {
   const peerRate = await storage.rateHit(`org-purge-cleanup-proof-ip|${peer}`, now(), 60_000, 60);
   if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: peerRate.retryAt });
   const identity = await storage.cleanupSigningKeyGetById(challenge.keyId);
-  if (!identity || identity.deviceKey !== challenge.deviceKey) return send(res, 404, { error: 'cleanup challenge not found' });
+  if (!identity || identity.deviceKey !== challenge.deviceKey || identity.revoked !== true) return send(res, 404, { error: 'cleanup challenge not found' });
   const message = cleanupChallengeMessage(challenge);
   if (!verifyCleanupSignature(identity.publicJwk, message, body.signature)) return send(res, 403, { error: 'cleanup proof rejected' });
   const ack = await storage.acknowledgeOrgPurgeForDevice({
