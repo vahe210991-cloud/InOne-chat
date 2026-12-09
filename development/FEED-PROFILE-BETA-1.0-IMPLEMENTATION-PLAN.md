@@ -829,3 +829,24 @@ For a closed task preserve ID, original description, acceptance criteria, PR lin
 - Change scope: one documentation file only.
 
 Владелец запросил публикацию этого документа в `main`. Документ опубликован отдельным документационным коммитом `8260beb7070d959dce17ee423e2768dbea4399c9`, без изменения product source, API, схемы, миграций, конфигурации или Flutter UI. После повторного чтения файла из `main` черновой PR [#167](https://github.com/vahe210991-cloud/InOne-chat/pull/167) закрыт как superseded; его task branch сохранена. Blob SHA опубликованного файла: `7365dfa59e6feec057c232cd9c7454b84e11deba`.
+
+
+## 24. Feed durable lease persistence — 2026-12-09
+
+### FEED-LEASE-001 — PostgreSQL durable lease/fencing and READY transaction
+
+- **Release:** Beta 1.0 (owner decision SCOPE-001, 2026-12-09).
+- **Status:** IN PROGRESS / NOT ACCEPTED.
+- **Implementation branch:** `work/feed-postgres-lease-adapter-2026-12-09`.
+- **PR:** [#246](https://github.com/vahe210991-cloud/InOne-chat/pull/246), stacked on PR #242 and PR #241.
+- **Implemented source:**
+  - `inone-development-archive-0.6.0/engine/src/feed-postgres-lease-store.js` — PostgreSQL CAS lease adapter.
+  - `inone-development-archive-0.6.0/engine/migrations/0038-feed-media-lease-fencing.sql` — Feed media/job persistence and fencing columns.
+  - `inone-development-archive-0.6.0/engine/test/feed-postgres-lease-store.test.js` — PostgreSQL concurrency, expiry/reclaim, stale-token, stale-media and READY tests.
+- **Guarantees implemented in source:** database `clock_timestamp()` is authoritative; claims lock the job/media rows and increment a monotonic per-job token; renewal/current/release operations compare owner + token + live expiry; READY finalization verifies job/media relation and commits the artifact manifest, media READY state and job READY state in one transaction.
+- **Acceptance still outstanding:** execute migration tests and the focused PostgreSQL test suite on the exact PR head; review SQL concurrency/locking behavior; wire the adapter into server-side Feed orchestration; connect heartbeat cancellation to the Docker supervisor; verify cleanup and real Docker/cgroup behavior.
+- **Tests/builds/Actions:** NOT RUN. No PASS is claimed.
+- **Exact PR head at report time:** `e88d9b7c289de4e6e28e9f724bae786e4db5cbb7`.
+- **Remaining:** job creation/outbox, worker orchestration, heartbeat-to-adapter/supervisor wiring, atomic route-level READY integration, Feed upload/post APIs, authorization, media delivery, Flutter integration and full Beta 1.0 acceptance.
+
+The source adapter is not production-wired and does not activate any worker or decoder. The PR remains Draft and unmerged.
