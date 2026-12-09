@@ -781,3 +781,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No worker polling/startup or decoder activation. Docker/cgroup runtime termination and daemon-loss behavior remain unverified.
 - Tests/builds/migrations/Actions NOT RUN. No acceptance or production-readiness claim.
 - Report: `development/reports/2026-12-09-feed-worker-shutdown-lifecycle.md`.
+
+
+- Follow-up: Draft PR #251 also adds an opt-in bounded single-flight runner with graceful stop/drain. It is deliberately not wired into server startup; no worker activation or decoder is enabled.
