@@ -774,7 +774,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           return send(res, 403, { error: 'device is restricted during the recovery window' });
         }
         const rawLength = req.headers['content-length'];
-        const contentLength = typeof rawLength === 'string' && /^\\d+$/u.test(rawLength) ? Number(rawLength) : NaN;
+        const contentLength = typeof rawLength === 'string' && /^\d+$/u.test(rawLength) ? Number(rawLength) : NaN;
         if (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > 100 * 1024 * 1024) {
           res.setHeader('Connection', 'close');
           return send(res, 413, { error: 'invalid or oversized Feed upload length' });
