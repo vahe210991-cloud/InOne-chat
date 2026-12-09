@@ -20,6 +20,88 @@ async function assertOrgRequestDocumentMetadata(pool) {
   assert.deepEqual(rows.map((row) => row.column_name), ['filename', 'mime_type']);
 }
 
+async function assertContactCardShareSchema(pool) {
+  const columns = (await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_shares'",
+  )).rows.map((row) => row.column_name);
+  assert.ok(columns.includes('token_hash'));
+  assert.ok(columns.includes('owner_user_id'));
+  assert.ok(columns.includes('expires_at'));
+  assert.ok(!columns.includes('raw_token'), 'raw share token is never stored');
+  const indexes = (await pool.query(
+    "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'contact_card_shares'",
+  )).rows.map((row) => row.indexname);
+  assert.ok(indexes.includes('contact_card_shares_owner_idempotency'));
+
+  const ownerId = `cc_owner_${randomBytes(6).toString('hex')}`;
+  await pool.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)', [ownerId, 'test-hash']);
+  const insert = `INSERT INTO contact_card_shares
+    (share_id, owner_user_id, subject_type, subject_id, context, channel,
+     token_hash, idempotency_key_hash, request_fingerprint, created_at, expires_at)
+    VALUES ($1, $2, 'user', $2, 'personal', 'qr', $3, $4, $5, 100, 200)`;
+  await pool.query(insert, [
+    `cc_share_${randomBytes(6).toString('hex')}`,
+    ownerId,
+    'a'.repeat(64),
+    'b'.repeat(64),
+    'c'.repeat(64),
+  ]);
+  await assert.rejects(
+    pool.query(insert, [
+      `cc_share_${randomBytes(6).toString('hex')}`,
+      ownerId,
+      'd'.repeat(64),
+      'b'.repeat(64),
+      'c'.repeat(64),
+    ]),
+    (error) => error.code === '23505',
+    'one owner cannot reuse the same idempotency key hash',
+  );
+  await assert.rejects(
+    pool.query(
+      `INSERT INTO contact_card_shares
+        (share_id, owner_user_id, subject_type, subject_id, context, channel,
+         organization_id, token_hash, created_at, expires_at)
+        VALUES ($1, $2, 'user', $2, 'business', 'qr', NULL, $3, 100, 200)`,
+      [`cc_share_${randomBytes(6).toString('hex')}`, ownerId, 'e'.repeat(64)],
+    ),
+    (error) => error.code === '23514',
+    'business shares require an authorized organization context',
+  );
+}
+
+async function assertContactCardOwnerPublicationSchema(pool) {
+  const columns = (await pool.query(
+    "SELECT column_name, column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='contact_card_user_profiles'",
+  )).rows;
+  const defaults = Object.fromEntries(columns.map((r) => [r.column_name,r.column_default]));
+  for (const field of ['share_display_name','share_inone_id','share_headline','share_organization_name','share_description']) {
+    assert.equal(defaults[field], 'false', field + ' must default to private');
+  }
+  const subjectColumns = (await pool.query(
+    "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='subject_ref' AND table_name IN ('contact_card_user_profiles','contact_card_organization_profiles')",
+)).rows;
+  assert.equal(subjectColumns.length,2,'both card subjects have independent opaque routing references');
+  const methodDefault = (await pool.query(
+    "SELECT column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='contact_card_user_methods' AND column_name='is_published'",
+  )).rows[0];
+  assert.equal(methodDefault.column_default,'false');
+
+  const userId = 'cc_profile_' + randomBytes(6).toString('hex');
+  await pool.query('INSERT INTO accounts (user_id,password_hash) VALUES ($1,$2)',[userId,'test-hash']);
+  await pool.query('INSERT INTO profiles (user_id,email,nickname) VALUES ($1,$2,$3)',[userId,userId+'@example.test',userId]);
+  const publicId = randomBytes(16).toString('base64url');
+  await pool.query('INSERT INTO contact_card_user_profiles (user_id,public_id,updated_at) VALUES ($1,$2,1)',[userId,publicId]);
+  const visible = await pool.query('SELECT public_id FROM contact_card_user_profiles WHERE user_id=$1 AND share_display_name=TRUE',[userId]);
+  assert.equal(visible.rowCount,0,'new card is not public');
+  await assert.rejects(
+    pool.query('INSERT INTO contact_card_user_methods (method_id,user_id,method_type,value,created_at,updated_at) VALUES ($1,$2,$3,$4,1,1)',
+      ['cc_method_'+randomBytes(6).toString('hex'),userId,'fax','123']),
+    (error) => error.code==='23514',
+    'unknown method types must be rejected',
+  );
+}
+
 async function isolatedPool() {
   const admin = new pg.Pool({ connectionString: URL_, max: 1 });
   const schema = `t_mig_${randomBytes(6).toString('hex')}`;
@@ -42,6 +124,8 @@ test('новая база создаётся из schema.sql и получает
     const { rows } = await db.pool.query('SELECT version FROM schema_migrations ORDER BY version');
     assert.deepEqual(rows.map((r) => r.version), listMigrations());
     await assertOrgRequestDocumentMetadata(db.pool);
+    await assertContactCardShareSchema(db.pool);
+    await assertContactCardOwnerPublicationSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
@@ -64,6 +148,8 @@ test('старая база из выпуска alpha.21 обновляется,
     assert.deepEqual(room, { owner: '@alice', visibility: 'private', join_policy: 'approval' });
     assert.equal((await db.pool.query("SELECT to_regclass('group_assets') IS NOT NULL AS ok")).rows[0].ok, true);
     await assertOrgRequestDocumentMetadata(db.pool);
+    await assertContactCardShareSchema(db.pool);
+    await assertContactCardOwnerPublicationSchema(db.pool);
   } finally {
     await db.close();
   }
