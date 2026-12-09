@@ -263,16 +263,22 @@ export function createEncryptedFeedObjectStore(innerStore, keyProvider, {
     throw new TypeError('Feed encryption key provider must implement getKey(keyId)');
   }
 
-  const putStream = async (key, source) => {
+  const putStream = async (key, source, options = {}) => {
     validateObjectKey(key);
-    const encrypted = Readable.from(encryptedRecords(source, key, keyProvider, chunkBytes));
-    return innerStore.putStream(key, encrypted);
+    const encrypted = Readable.from(
+      encryptedRecords(source, key, keyProvider, chunkBytes),
+      options.signal ? { signal: options.signal } : {},
+    );
+    return innerStore.putStream(key, encrypted, options);
   };
-  const getStream = async (key) => {
+  const getStream = async (key, options = {}) => {
     validateObjectKey(key);
-    const encrypted = await innerStore.getStream(key);
+    const encrypted = await innerStore.getStream(key, options);
     if (!encrypted) return null;
-    return Readable.from(decryptedRecords(encrypted, key, keyProvider, chunkBytes));
+    return Readable.from(
+      decryptedRecords(encrypted, key, keyProvider, chunkBytes),
+      options.signal ? { signal: options.signal } : {},
+    );
   };
 
   return {
