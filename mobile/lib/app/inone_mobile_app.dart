@@ -948,6 +948,23 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<InOneFailure?> _logout() async {
     final ownerUserId = _documentOwnerId ?? _profile?.userId ?? _session.userId;
+
+    // Establish and complete the durable document purge before clearing the
+    // authenticated identity. If journaling or deletion fails, keep the session
+    // available so the owner ID remains recoverable and logout can be retried.
+    try {
+      if (ownerUserId != null) {
+        await _documentStore.purgeAccountWithRetry(ownerUserId);
+        if (_volatileDocumentPurgeOwner == ownerUserId) {
+          _volatileDocumentPurgeOwner = null;
+        }
+      }
+      await _clearDocumentPreviewCache();
+    } catch (error) {
+      if (ownerUserId != null) _volatileDocumentPurgeOwner = ownerUserId;
+      return _toFailure(error);
+    }
+
     InOneFailure? failure;
     _manualLogoutInProgress = true;
     try {
@@ -963,22 +980,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       }
     } finally {
       _manualLogoutInProgress = false;
-    }
-    try {
-      await _clearDocumentPreviewCache();
-    } catch (error) {
-      failure ??= _toFailure(error);
-    }
-    if (ownerUserId != null) {
-      try {
-        await _documentStore.purgeAccountWithRetry(ownerUserId);
-        if (_volatileDocumentPurgeOwner == ownerUserId) {
-          _volatileDocumentPurgeOwner = null;
-        }
-      } catch (error) {
-        _volatileDocumentPurgeOwner = ownerUserId;
-        failure ??= _toFailure(error);
-      }
     }
     return failure;
   }
