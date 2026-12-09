@@ -834,3 +834,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
 - Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
 - Merge to `main` is not authorized by this test request.
+
+
+## 2026-12-09 — post-merge Native MLS exact-main CI acceptance and documentation reconciliation
+
+- Re-fetched `main`: exact HEAD `550b750d93631046684af7a84f14694b105009d9`, the verified squash merge of PR #238. The owner had explicitly authorized the merge after the separate validation request; this supersedes the earlier validation-only/no-merge note recorded above.
+- Queried all seven push workflows triggered by that exact SHA. All seven completed with conclusion `success`: Backend Docker Compose (`48328521453`), Email delivery and PostgreSQL (`48328521384`), Dev Container Compose (`48328521440`), recovered InOne P0 source (`48328521324`), Flutter mobile (`48328521351`), Flutter iOS (`48328521551`), OpenMLS Flutter Rust Bridge generation (`48328521605`).
+- Inspected job-level results: Android Flutter analyze/test and APK build passed; native bridge ABI checks and Android Emulator Keystore/SQLCipher lifecycle smoke passed. iOS Flutter validation and unsigned simulator/device builds passed. FRB deterministic generation/contract checks and iOS native-assets compile passed. P0 jobs passed including backend Node, PostgreSQL integration, OpenMLS client tests, Rust bridge tests, room-list regression, PIN/recovery concurrency, Rust format, RustSec advisory audit and SPDX source SBOM.
+- No failed steps were returned in the completed Flutter, iOS or FRB jobs. All P0 jobs completed successfully.
+- Corrected `mobile/README.md`, `development/AI-AGENT-MANDATE.md` and `docs/continuity/DECISIONS.md` to reflect the actual owner-authorized merge, the `main` default being true, the exact-SHA 7/7 PASS, and the remaining acceptance boundaries. Historical session entries remain preserved as historical records and are superseded by this entry and the current decisions document.
+- CI evidence is automated/headless. It does not establish physical Android/iOS device acceptance, real two-device MLS exchange, provider delivery, production signing, remote secure erasure or full production operations. Beta 1.0 remains NOT READY pending those independent gates.
+- No product code was changed in this documentation reconciliation. No merge to `main` was performed. Branch: `docs/native-mls-main-ci-acceptance-2026-12-09`.
