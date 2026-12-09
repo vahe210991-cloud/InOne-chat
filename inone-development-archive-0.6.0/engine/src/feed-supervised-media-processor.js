@@ -134,7 +134,6 @@ export function createFeedSupervisedMediaProcessor({ supervisor, randomJobId }) 
         throw error;
       }
       const artifacts = (async function* () {
-        try {
           for (const artifact of normalized.artifacts) {
             yield {
               variant: artifact.variant,
@@ -145,14 +144,12 @@ export function createFeedSupervisedMediaProcessor({ supervisor, randomJobId }) 
               stream: candidateStream(attempt.scratchDir, artifact),
             };
           }
-        } finally {
-          await attempt.cleanup();
-        }
       }());
       return {
         detectedContentType: normalized.detectedContentType,
         metadata: normalized.metadata,
         artifacts,
+        cleanup: attempt.cleanup,
       };
     },
   });
