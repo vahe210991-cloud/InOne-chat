@@ -81,3 +81,26 @@ The handoff requires explicit owner authorization before tests, builds or CI. Th
 1. Harden the processor boundary with an enforceable worker-side deadline/cancellation contract and stored-object collision-safe writes.
 2. Define the worker supervisor/process isolation and resource limits without adding a queue or shared infrastructure.
 3. Keep queue/outbox, persistence, routes and production wiring blocked until shared PR #207 integration is reconciled and the owner authorizes the next scope.
+
+
+## Follow-up stage: cooperative cancellation (2026-12-09)
+
+- Added an optional caller AbortSignal to the processor adapter entry point and passed a derived signal to the processor contract.
+- The adapter starts a finite maxJobRuntimeMs deadline for active stream processing. Timeout or caller cancellation aborts the source stream, stops artifact iteration where the processor/stream honors cancellation, and enters the existing private-output cleanup path.
+- Added signal-aware Readable.from streams for processor input and artifact output.
+- Extended the Feed encrypted object-store wrapper to forward stream options and propagate abort through encrypted input/output streams to the underlying private store. No shared object-store implementation was changed.
+- Added test source for cooperative timeout, output-store signal propagation and encrypted-store option forwarding.
+
+### Cancellation limits and unresolved risks
+
+- This is cooperative cancellation only. A processor that ignores its signal can continue running; the adapter is not a process supervisor and cannot hard-kill native decoders. A separately constrained worker supervisor must enforce the hard wall-clock deadline before real Sharp/FFmpeg decoders are introduced.
+- The deadline begins after the quarantine stream is opened. It bounds processor and artifact work, not the preceding metadata lookup or stream-open operation.
+- Collision-safe create-only publication is NOT yet implemented. Random 128-bit object IDs reduce accidental collision probability but do not provide atomic no-overwrite semantics. The next storage hardening step must introduce an atomic Feed-only create-if-absent contract; a preflight existence check alone is insufficient.
+- No queue, outbox, schema, shared object-store, route, startup, dependency, decoder, mobile or chat changes were made.
+
+### Validation status for this follow-up
+
+- Test source was added but tests were NOT RUN.
+- Builds and GitHub Actions were NOT RUN.
+- No runtime, timeout-hard-kill, collision-safety or production acceptance PASS is claimed.
+- PR #207 was re-fetched at 116 changed paths before this follow-up; the current 17 PR #230 paths have zero intersection with it.
