@@ -21,6 +21,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -58,6 +61,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -100,6 +106,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -131,6 +140,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,

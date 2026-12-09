@@ -12,4 +12,5 @@ export const ORG_ERROR_CODES = Object.freeze([
   'not_platform_owner',
   'org_channels_disabled',
   'org_quota_exceeded',
+  'org_purge_pending',
 ]);

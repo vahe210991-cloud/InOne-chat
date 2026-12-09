@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: openmls-frb-codegen-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   generate-and-validate:
@@ -151,6 +151,20 @@ jobs:
       - name: Verify Rust formatting without modifying sources
         run: cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
 
+      - name: Install Node.js for real-server Rust integration tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+
+      - name: Install canonical Engine B test dependencies
+        run: |
+          npm ci
+          npm ls qrcode
+          node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
+        working-directory: inone-development-archive-0.6.0/engine
+
       - name: Validate Rust bridge on Linux
         run: cargo test --locked --manifest-path mobile/rust/Cargo.toml
 
@@ -194,7 +208,31 @@ jobs:
 
       - name: Build Android with native OpenMLS assets
         working-directory: mobile
-        run: flutter build apk --debug --target-platform android-x64
+        shell: bash
+        run: |
+          set -uo pipefail
+          log_file="$RUNNER_TEMP/inone-android-gradle-build.log"
+          for attempt in 1 2 3 4; do
+            echo "Android build attempt $attempt/4"
+            if flutter build apk --debug --target-platform android-x64 2>&1 | tee "$log_file"; then
+              exit 0
+            else
+              status="${PIPESTATUS[0]}"
+            fi
+            # Retry only transient Maven/Gradle repository throttling or server
+            # failures. Compiler, source, dependency-conflict and configuration
+            # errors remain immediate failures.
+            if ! grep -Eqi 'status code (429|5[0-9][0-9])|HTTP (429|5[0-9][0-9])|Too Many Requests|temporarily unavailable|Connection reset|Read timed out' "$log_file"; then
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Android dependency repositories remained unavailable after four attempts."
+              exit "$status"
+            fi
+            delay=$((attempt * 30))
+            echo "Transient repository failure; retrying after ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Enable KVM for Android emulator
         run: |
@@ -219,15 +257,15 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048
-          # Run integration_test through Android instrumentation rather than the
-          # legacy Flutter Driver VM Service. The old driver path intermittently
-          # lost the emulator transport while attaching to the VM Service, even
-          # though FRB, Rust, Flutter and both iOS builds had passed.
-          # android-emulator-runner starts each script line in a fresh shell.
-          # Keep cwd, variables, installation, permission grant and instrumentation
-          # test inside one POSIX shell process; use the workspace-absolute APK path.
+          # Use Flutter's integration_test driver, matching the already-green
+          # API 35 smoke in mobile/tool/android_runtime_smoke.sh. Running this
+          # instrumentation target through `flutter test` triggers a VM-service
+          # golden-comparator stream subscription unsupported by the device proxy
+          # (streamListen: invalid streamId VmServiceProxyGoldenFileComparator).
+          # Disable DDS for this runner class and keep the driver invocation in
+          # one shell so the working directory and device selection stay stable.
           script: |
-            sh -c 'set -eu; adb devices; adb wait-for-device; apk="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-debug.apk"; test -f "$apk"; aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"; test -x "$aapt"; package_name="$("$aapt" dump badging "$apk" | head -n 1 | cut -d " " -f 2 | cut -d "=" -f 2 | tr -d "\\047")"; test -n "$package_name"; adb install -r "$apk"; adb shell pm grant "$package_name" android.permission.POST_NOTIFICATIONS; cd "$GITHUB_WORKSPACE/mobile"; flutter test integration_test/mls_secure_store_test.dart -d emulator-5554 || { adb logcat -d -t 5000 || true; exit 1; }'
+            sh -c 'set -eu; adb devices; adb wait-for-device; adb uninstall com.inone.app >/dev/null 2>&1 || true; cd "$GITHUB_WORKSPACE/mobile"; flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554'
 
       - name: Upload Android preview APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -328,6 +366,13 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           git diff --exit-code -- pubspec.yaml
+
+      - name: Apply Apple Silicon simulator architecture settings
+        working-directory: mobile
+        run: |
+          node tool/prepare_ios_build.mjs
+          cd ios
+          pod install
 
       - name: Configure Rust iOS deployment target
         working-directory: mobile

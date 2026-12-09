@@ -75,7 +75,13 @@ void main() {
     for (var attempt = 0;
         attempt < 50 && find.byType(InOneLoginScreen).evaluate().isEmpty;
         attempt++) {
-      await tester.pump(const Duration(milliseconds: 100));
+      // Startup now performs real filesystem checks while retrying durable
+      // document cleanup. Let those IO futures complete outside FakeAsync,
+      // then pump the resulting widget state.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
     }
 
     expect(find.byType(InOneLoginScreen), findsOneWidget);
