@@ -91,10 +91,56 @@ function spawnAndCollect(spawn, executable, args, options, limits = {}) {
   });
 }
 
-async function dockerControl(spawn, dockerPath, args) {
-  await spawnAndCollect(spawn, dockerPath, args, { stdio: ['ignore', 'ignore', 'pipe'] }, {
-    stdout: 1024,
-    stderr: 4096,
+async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_000, killGraceMs = 500 } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(dockerPath, args, {
+      shell: false,
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
+    });
+    let stderr = '';
+    let settled = false;
+    let deadline;
+    let killTimer;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      signal?.removeEventListener('abort', onAbort);
+      if (error) reject(error);
+      else resolve();
+    };
+    const killGroup = (name) => {
+      try { process.kill(-child.pid, name); }
+      catch { try { child.kill(name); } catch {} }
+    };
+    const terminate = (reason) => {
+      killGroup('SIGTERM');
+      killTimer = setTimeout(() => killGroup('SIGKILL'), killGraceMs);
+      killTimer.unref?.();
+      finish(reason);
+    };
+    const onAbort = () => terminate(signal.reason instanceof Error
+      ? signal.reason : new Error('Feed worker Docker control was aborted'));
+    if (signal?.aborted) {
+      terminate(signal.reason);
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+    deadline = setTimeout(() => terminate(new Error('Feed worker Docker control deadline exceeded')), timeoutMs);
+    deadline.unref?.();
+    child.stderr?.on('data', (chunk) => {
+      try { stderr = boundedAppend(stderr, chunk, 4096, 'Docker control diagnostics'); }
+      catch (error) { terminate(error); }
+    });
+    child.once('error', finish);
+    child.once('close', (code, exitSignal) => {
+      clearTimeout(killTimer);
+      if (code !== 0) finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
+      else finish();
+    });
   });
 }
 
@@ -114,7 +160,7 @@ function dockerArgs(config, scratchDir, cidFile, jobId, kind) {
     '--ulimit', `nofile=${config.nofile}:${config.nofile}`,
     '--user', `${config.uid}:${config.gid}`,
     '--tmpfs', `/tmp:rw,noexec,nosuid,nodev,size=${Math.min(config.scratchBytes, 64 * 1024 * 1024)}`,
-    '--tmpfs', `/work:rw,noexec,nosuid,nodev,size=${config.scratchBytes},uid=${config.uid},gid=${config.gid}`,
+    '--tmpfs', `/work:rw,noexec,nosuid,nodev,size=${config.scratchBytes},nr_inodes=128,uid=${config.uid},gid=${config.gid}`,
     '--workdir', '/work',
     '--env', `INONE_FEED_JOB_ID=${jobId}`,
     '--env', `INONE_FEED_KIND=${kind}`,
@@ -260,9 +306,17 @@ export function createFeedWorkerSupervisor(options) {
           candidateNames.add(name);
         }
         for (const name of candidateNames) {
-          await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir]);
+          await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir], {
+            signal: controller.signal,
+            timeoutMs: config.timeoutMs,
+            killGraceMs: config.killGraceMs,
+          });
         }
-        await dockerControl(spawn, options.dockerPath, ['rm', containerId]);
+        await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
+          signal: controller.signal,
+          timeoutMs: config.timeoutMs,
+          killGraceMs: config.killGraceMs,
+        });
         return Object.freeze({
           manifest,
           scratchDir,
