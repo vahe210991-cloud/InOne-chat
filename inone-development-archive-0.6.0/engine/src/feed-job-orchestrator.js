@@ -30,7 +30,6 @@ export function createFeedJobOrchestrator({
       if (!claimed) return false;
       const { lease, mediaId, quarantineObjectId } = claimed;
       let watcher;
-      let failure;
       try {
         watcher = await leaseCoordinator.watch(lease, { leaseDurationMs, renewEveryMs });
         const result = await processorAdapter.process(quarantineObjectId, {
@@ -52,8 +51,8 @@ export function createFeedJobOrchestrator({
         await finalizer.finalizeReady({ lease, mediaId, artifactManifest });
         return true;
       } catch (error) {
-        failure = error;
-        if (!(error instanceof FeedLeaseLostError) && error?.code !== 'FEED_LEASE_LOST') {
+        if (!watcher?.signal.aborted
+          && !(error instanceof FeedLeaseLostError) && error?.code !== 'FEED_LEASE_LOST') {
           await jobStore.markFailed(lease).catch(() => false);
         }
         throw error;
