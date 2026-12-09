@@ -223,6 +223,19 @@ The adapter's AbortSignal is cooperative and is not a hard deadline. Before any 
 - A retry starts a fresh process, scratch directory and attempt identity. No child process or decoder state is reused between attempts.
 - The durable queue/outbox, lease persistence and READY transaction remain separate work and are not implemented by this proposal.
 
-### 12.6 Implementation gate
+### 12.6 Accepted deployment baseline
 
-This section is an architecture contract, not a claim that a supervisor exists. Before implementation, approve the worker deployment boundary, Linux/cgroup version, child UID strategy, IPC framing and scratch-volume policy. Then implement the supervisor and adversarial lifecycle tests without adding real Sharp/FFmpeg decoders. Decoder integration is a later separately reviewed step.
+The owner approved **Linux + Docker + cgroup v2** as the initial worker boundary on 2026-12-09. The first implementation uses one fresh container per attempt, a digest-pinned image, a non-root UID/GID, no network, a read-only root filesystem, dropped capabilities, no-new-privileges, and cgroup-backed CPU/memory/PID limits. Docker stdin carries plaintext input; a bounded JSON manifest is returned on stdout. Candidate files are copied out only by manifest-listed flat filenames and are opened with no-follow semantics before hashing.
+
+The supervisor and Feed adapter integration are implementation-stage code, not production deployment proof. A real daemon, cgroup enforcement, hard-kill behavior, lease fencing and adversarial lifecycle tests remain acceptance gates. No decoder may be enabled until those gates pass.
+
+
+## 13. Supervisor integration stage (2026-12-09)
+
+- Added a Linux/Docker/cgroup-v2 supervisor implementation in `engine/src/feed-worker-supervisor.js` and integrated it with the existing Feed processor contract through `engine/src/feed-supervised-media-processor.js`.
+- The adapter keeps ownership of quarantine reads, source byte-count/SHA-256 verification, policy validation, encrypted output writes, read-back verification and create-only object publication. The worker receives only the source stream and bounded job metadata; it cannot access Feed keys or object stores.
+- Worker manifest version 1 has exact top-level fields `version`, `detectedContentType`, `metadata`, `artifacts`. Each artifact declares `variant`, `contentType`, `fileName`, `byteLength`, `sha256`, `width`, `height`, and `durationMs`. Candidate filenames are flat basenames, unique, and bounded. The supervisor copies only those named files from the container.
+- The bridge opens candidates with `O_NOFOLLOW`, confirms regular-file type and exact byte length, verifies SHA-256 before exposing streams, then reopens with no-follow semantics for the adapter's streaming encrypted publication.
+- The processor adapter now supports an optional result `cleanup()` callback and invokes it on both success and failure so worker scratch data is not retained after artifact processing.
+- No worker image, decoder, queue/DB integration, durable lease/fencing transaction, READY state, server startup wiring or production credentials are included.
+- Test source added for the bridge's checksum, symlink and path traversal checks. Tests/builds/Actions remain NOT RUN; no PASS is claimed.
