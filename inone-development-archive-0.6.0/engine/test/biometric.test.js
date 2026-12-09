@@ -185,6 +185,8 @@ test('cleanup signing identity is separate from optional biometric key and requi
     assert.equal(missingStepUp.status, 403, 'cleanup key enrollment requires fresh step-up');
     const invalid = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: { ...cleanup.jwk, d: 'private-material' }, password: PW } });
     assert.equal(invalid.status, 400, 'private JWK material is never accepted');
+    const biometric = await call(base, 'POST', '/devices/signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    assert.equal(biometric.status, 200, 'biometric key can coexist with the cleanup identity');
     const competing = await Promise.all([
       call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: cleanup.jwk, password: PW } }),
       call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } }),
@@ -198,6 +200,11 @@ test('cleanup signing identity is separate from optional biometric key and requi
     assert.equal(repeated.status, 200);
     assert.equal(repeated.body.keyId, enrolled.body.keyId, 're-enrollment cannot silently rotate a key with outstanding purge assignments');
     assert.equal(repeated.body.created, false);
+    const biometricRemoved = await call(base, 'POST', '/devices/signing-key/remove', { token, body: { password: PW } });
+    assert.equal(biometricRemoved.status, 200);
+    const cleanupAfterBiometricRemoval = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    assert.equal(cleanupAfterBiometricRemoval.body.keyId, enrolled.body.keyId, 'disabling biometric does not delete the cleanup identity');
+    assert.equal(cleanupAfterBiometricRemoval.body.created, false);
     const biometricChallenge = await call(base, 'POST', '/stepup/biometric/challenge', { token, body: { action: 'set-backup-email' } });
     assert.equal(biometricChallenge.status, 400, 'cleanup key does not implicitly enable biometric step-up');
   } finally {
