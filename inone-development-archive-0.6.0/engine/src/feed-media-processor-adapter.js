@@ -183,6 +183,7 @@ export function createFeedMediaProcessorAdapter({
       const processorInput = Readable.from(sourceChunks(), { signal });
       const writtenKeys = [];
       const storedKeys = [];
+      let pendingObjectKey = null;
       let sourceSha256;
 
       try {
@@ -257,9 +258,11 @@ export function createFeedMediaProcessorAdapter({
             if (byteLength === 0) throw new Error('Feed processor emitted an empty artifact');
           };
 
+          pendingObjectKey = objectKey;
           await outputStore.putStream(objectKey, Readable.from(boundedArtifact(), { signal }), { signal });
           // Track only after the store confirms an atomic create-only publication.
           writtenKeys.push(objectKey);
+          pendingObjectKey = null;
           throwIfAborted(signal);
           const sha256 = hash.digest('hex');
           await verifyStoredArtifact(outputStore, objectKey, byteLength, sha256);
@@ -300,6 +303,8 @@ export function createFeedMediaProcessorAdapter({
           totalOutputBytes: checkedManifest.totalBytes,
         });
       } catch (error) {
+        if (error.code === 'FEED_OBJECT_PUBLISHED' && pendingObjectKey
+          && !writtenKeys.includes(pendingObjectKey)) writtenKeys.push(pendingObjectKey);
         processorInput.destroy();
         await removeWrittenObjects(outputStore, writtenKeys, signal.aborted ? signal.reason : error);
       } finally {
