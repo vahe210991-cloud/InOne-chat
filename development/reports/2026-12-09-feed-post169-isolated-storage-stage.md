@@ -175,7 +175,7 @@ Validation remains NOT RUN: no tests, builds or Actions were started. No PASS is
 
 ### Explicitly not implemented
 
-- No database schema, SQL adapter, migration, durable queue/outbox, heartbeat scheduler, production lease renewal wiring, automatic lease-loss-to-Docker cancellation wiring or READY transaction.
+- No database schema, SQL adapter, migration, durable queue/outbox, production lease orchestration, automatic lease-loss-to-Docker wiring or READY transaction. A reusable heartbeat watcher now exists, but the application-level caller must connect it.
 - No worker container receives the finalizer or database capability.
 - No decoders, dependencies, shared server/startup, chat, mobile or common storage changes.
 - The adapter's lease assertions are guardrails only. The final database READY compare-and-set is the authoritative fence and is not yet wired.
