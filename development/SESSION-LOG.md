@@ -824,3 +824,15 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-12-09 — Independent InOne project audit
+
+- Audited current main baseline `114e047b400ccbf7b57dfea14cf1fbdd3d068428` across product, backend, Flutter, MLS/security, organization data lifecycle, CI/supply chain, production operations and project governance.
+- Published read-only independent assessment: `development/reports/2026-12-09-independent-project-audit.md` on branch `audit/independent-project-audit-2026-12-09`, report commit `8a7ebb1cf49517d291eb5cee604331c938aec050`.
+- Main push checks observed on current SHA: 5/5 successful. PR #210 final head had 12/12 applicable workflows successful. PR #232/#233 exact-head gates passed before merge.
+- Critical findings: revoked-device purge delivery/ACK still depends on ordinary auth and is blocked for revoked devices; PR #232 only enrolls the separate cleanup key and does not yet implement challenge-response/native eraser. Native MLS remains disabled by default and physical Android/iOS/two-device acceptance remains pending. Organization migration has fail-closed crash-recovery limitations requiring process-kill tests.
+- Product gaps: Feed/posts not connected; Profile is partial/read-only; Calls remains architecture-only. Calls needs a WBS addendum; Feed scope remains unresolved.
+- Production operations remain unproven: no production deployment manifest, restore drill, monitoring/on-call or owner-supplied RPO/RTO/hosting values were established.
+- Audit is source/CI/document review only. No local tests, production access, dynamic penetration test or physical-device tests were run. No product source, schema, workflow, configuration, WBS or main branch was modified.
+- Branch: `audit/independent-project-audit-2026-12-09`; base SHA `114e047b400ccbf7b57dfea14cf1fbdd3d068428`. Draft PR to be opened for review; do not merge without owner approval.
