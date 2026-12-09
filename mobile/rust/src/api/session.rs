@@ -1371,9 +1371,9 @@ impl MlsSession {
         let mut private_key = Zeroizing::new(vec![0u8; 32]);
         let mut valid = false;
         for _ in 0..16 {
-            getrandom::fill(&mut private_key)
+            getrandom::fill(&mut private_key[..])
                 .map_err(|error| format!("generate cleanup signing identity: {error}"))?;
-            if SigningKey::from_slice(&private_key).is_ok() {
+            if SigningKey::from_slice(&private_key[..]).is_ok() {
                 valid = true;
                 break;
             }
@@ -1381,7 +1381,7 @@ impl MlsSession {
         if !valid {
             return Err("could not generate a valid P-256 cleanup signing identity".to_string());
         }
-        self.control_keys.save_cleanup_signing_identity(&self.identity_scope, &private_key)?;
+        self.control_keys.save_cleanup_signing_identity(&self.identity_scope, &private_key[..])?;
         Ok(private_key)
     }
 
