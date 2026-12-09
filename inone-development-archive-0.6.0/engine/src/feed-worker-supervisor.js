@@ -9,6 +9,7 @@ const JOB_ID = /^[a-f0-9]{32}$/u;
 const CGROUP_CONTROLLERS = '/sys/fs/cgroup/cgroup.controllers';
 const MAX_PROTOCOL_BYTES = 64 * 1024;
 const MAX_STDERR_BYTES = 16 * 1024;
+const WORKER_FILE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u;
 
 function positiveInteger(value, label) {
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -242,14 +243,25 @@ export function createFeedWorkerSupervisor(options) {
         catch { throw new Error('Feed worker returned invalid JSON protocol'); }
         if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
           || manifest.version !== 1 || !Array.isArray(manifest.artifacts)
-          || manifest.artifacts.length > 32) {
+          || manifest.artifacts.length === 0 || manifest.artifacts.length > 32) {
           throw new Error('Feed worker returned an invalid protocol manifest');
         }
         containerId = (await readFile(cidFile, 'utf8')).trim();
         if (!/^[a-f0-9]{12,64}$/u.test(containerId)) {
           throw new Error('Feed worker container ID file is invalid');
         }
-        await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/.`, scratchDir]);
+        const candidateNames = new Set();
+        for (const artifact of manifest.artifacts) {
+          const name = artifact?.fileName;
+          if (typeof name !== 'string' || !WORKER_FILE_NAME.test(name)
+            || name === '.' || name === '..' || candidateNames.has(name)) {
+            throw new Error('Feed worker manifest contains an unsafe or duplicate candidate filename');
+          }
+          candidateNames.add(name);
+        }
+        for (const name of candidateNames) {
+          await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir]);
+        }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId]);
         return Object.freeze({
           manifest,
