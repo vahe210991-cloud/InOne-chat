@@ -268,3 +268,35 @@ Read-only GitHub comparisons against `main` at `7d34b99fcc026a828b838e211d039c57
 | Chat/groups/contact flow | #175 | Closed, unmerged; 299 commits at close | Migration versions 0036/0037 collide with #171. Do not reopen or integrate without a coordinated migration plan. |
 
 The #169-related branch inventory also includes the Stage 5 supply-chain branches, OpenMLS 0.9.2 hardening/prototype branches, the OpenMLS 0.10 prototype, the signer compatibility prototype, the native MLS/FRB/G2 branches and the MLS production-acceptance branch. They were inventoried only; no branch was rewritten, rebased, merged or deleted.
+
+## 2026-12-09 — PR #207 isolation audit and Feed worker architecture
+
+### PR #207 protection boundary
+
+- Re-fetched PR #207 metadata and its complete changed-file list. It is still open, Draft and unmerged; current head at audit time: 37b457c3abfa10507778041849b89edf8d5c1220. It changes 116 files.
+- The 116 paths include shared backend server/store/schema/package files, organization purge ledger/migrations and tests, Flutter mobile application/data/session/UI, Rust secure-store code, OpenMLS client/provider/vendor code, lockfiles and CI workflows.
+- Re-fetched PR #174 changed-file list. There is no path intersection between the current 15 Feed PR files and the 116 PR #207 files.
+- This path-level disjointness does not authorize shared integration. Feed will not touch any PR #207 changed path or its functional work: organization purge/leave, account/session/device ownership, organization storage migration, SQLCipher/OpenMLS provider, native Flutter organization picker/leave, shared server/store/schema/package/config/startup, or their tests/workflows.
+- No cherry-pick, rebase, merge, retarget or edit was made to PR #207 or its branch. Before every future Feed commit, fetch its live changed-file list and compare it again.
+
+### Isolated media-worker ADR
+
+Created development/architecture/FEED-MEDIA-WORKER-ADR.md on the Feed branch only. It defines:
+- API vs worker vs durable outbox responsibilities;
+- at-least-once delivery with finite leases and fencing generations;
+- QUARANTINED → PROCESSING → READY state transitions and terminal/retry paths;
+- crash-safe artifact publication, idempotent cleanup and orphan collection;
+- separate encrypted quarantine/final Feed namespaces;
+- isolated non-root worker, no public ingress, bounded temp storage and resource budgets;
+- candidate Sharp and FFmpeg/ffprobe adapters without adding dependencies;
+- deletion-vs-processing race handling and stale-worker fencing;
+- security telemetry and adversarial acceptance gates.
+
+This is architecture documentation only. No worker executable, queue, SQL, route, package dependency, deployment manifest, media decoder, Flutter source or shared backend file was changed. The queue/outbox choice remains open until shared persistence work is reconciled; a PostgreSQL transactional outbox is a candidate, not an implementation decision.
+
+### Validation
+
+- No tests/builds/workflows were manually run or rerun.
+- Existing #169 gate remains unresolved.
+- PR #174 remains Draft/open/unmerged. No merge or WBS change.
+
