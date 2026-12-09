@@ -7,7 +7,7 @@ test('Feed worker runner is single-flight and stops polling after shutdown', asy
   let maxActive = 0;
   let calls = 0;
   const orchestrator = {
-    async runOne({ signal }) {
+    async runOne() {
       active += 1;
       maxActive = Math.max(maxActive, active);
       calls += 1;
@@ -34,19 +34,16 @@ test('Feed worker runner is single-flight and stops polling after shutdown', asy
   assert.throws(() => runner.start(), /already stopped/u);
 });
 
-test('Feed worker runner waits for active job cancellation before stop resolves', async () => {
+test('Feed worker runner stop waits for the active job to drain', async () => {
   let finishJob;
-  let stopped = false;
-  const started = new Promise((resolve) => { finishJob = resolve; });
+  let signalAtStart;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
   const orchestrator = {
     async runOne({ signal }) {
-      await new Promise((resolve) => {
-        signal.addEventListener('abort', () => {
-          finishJob();
-          resolve();
-        }, { once: true });
-      });
-      return false;
+      signalAtStart = signal;
+      markStarted();
+      await new Promise((resolve) => { finishJob = resolve; });
     },
   };
   const runner = createFeedWorkerRunner({
@@ -55,8 +52,13 @@ test('Feed worker runner waits for active job cancellation before stop resolves'
     pollIntervalMs: 50,
   });
   const running = runner.start();
-  const stopping = runner.stop().then(() => { stopped = true; });
   await started;
+  let stopped = false;
+  const stopping = runner.stop().then(() => { stopped = true; });
+  await Promise.resolve();
+  assert.equal(signalAtStart.aborted, true);
+  assert.equal(stopped, false);
+  finishJob();
   await stopping;
   await running;
   assert.equal(stopped, true);
