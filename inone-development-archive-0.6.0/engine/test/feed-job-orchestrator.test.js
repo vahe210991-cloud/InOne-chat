@@ -89,6 +89,7 @@ test('Feed orchestrator never finalizes READY after heartbeat abort', async () =
   const h = harness({ abort: true });
   await assert.rejects(h.orchestrator.runOne({ ownerId: lease.ownerId }), /lease lost/);
   assert.equal(h.events.includes('ready'), false);
+  assert.equal(h.events.some((event) => Array.isArray(event) && event[0] === 'failed'), false);
   assert.equal(h.events.includes('watch-stop'), true);
   assert.equal(h.events.includes('release'), true);
 });
