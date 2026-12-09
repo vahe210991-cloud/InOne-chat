@@ -111,7 +111,9 @@ class InOneSession extends ChangeNotifier {
   bool get isConfigured => baseUrl.trim().isNotEmpty;
   bool get hasNativeMlsSession => _mlsBridge != null;
   String? _mlsError;
+  String? _cleanupKeyEnrollmentError;
   String? get mlsError => _mlsError;
+  String? get cleanupKeyEnrollmentError => _cleanupKeyEnrollmentError;
 
   Future<void> initialize() {
     if (_loggingOut) {
@@ -342,7 +344,7 @@ class InOneSession extends ChangeNotifier {
         try {
           await _enrollCleanupSigningKey(password);
         } catch (error) {
-          _mlsError = 'Revoked-device cleanup key enrollment is pending: $error';
+          _cleanupKeyEnrollmentError = 'Revoked-device cleanup key enrollment is pending: $error';
           notifyListeners();
         }
       }
