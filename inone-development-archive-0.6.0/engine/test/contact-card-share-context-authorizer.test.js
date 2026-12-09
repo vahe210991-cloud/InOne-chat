@@ -51,6 +51,10 @@ test('business shares require canonical membership and approved organization sta
   assert.equal(await outsider.authorize({
     actorUserId: 'user-1', context: 'business', organizationId: 'org-1',
   }), null);
+  const unknownRole = fixture({ role: 'auditor' });
+  assert.equal(await unknownRole.authorize({
+    actorUserId: 'user-1', context: 'business', organizationId: 'org-1',
+  }), null);
 });
 
 test('organization shares require approved status, owner/admin role and a published public profile', async () => {

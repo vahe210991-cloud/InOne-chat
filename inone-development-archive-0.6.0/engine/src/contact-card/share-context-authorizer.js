@@ -51,7 +51,7 @@ export function createCanonicalShareContextAuthorizer({
       store.orgRoleOf(organizationId, actorUserId),
       store.orgStatus(organizationId),
     ]);
-    if (typeof role !== 'string' || role.length === 0 || status !== 'approved') {
+    if (!['owner', 'admin', 'member'].includes(role) || status !== 'approved') {
       return null;
     }
 
