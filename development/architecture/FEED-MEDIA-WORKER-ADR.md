@@ -272,3 +272,8 @@ A worker attempt is identified by the opaque job ID, worker instance ID and fenc
 - Added test source for duplicate claims, expiry/reclaim, monotonic fencing tokens, failed renewal, current-token renewal/release and stale READY finalization.
 - The durable database adapter, heartbeat orchestration, automatic lease-loss-to-Docker cancellation wiring and production READY transaction are NOT implemented. The contract is not production-durable until a real database adapter proves its transactional semantics.
 - Tests/builds/GitHub Actions remain NOT RUN. No PASS is claimed. No decoder may be enabled until durable fencing and real Docker/cgroup acceptance gates pass.
+
+
+### Lease heartbeat and cancellation propagation
+
+The lease coordinator also exposes a heartbeat watcher. It renews the exact owner/token tuple on a bounded interval and aborts its returned AbortSignal on renewal failure or caller cancellation. The orchestration layer must pass that signal through the Feed adapter to the supervised processor bridge and Docker supervisor, and must stop the watcher in a finally block. A final atomic READY compare-and-set remains mandatory even if the heartbeat has not reported a loss.
