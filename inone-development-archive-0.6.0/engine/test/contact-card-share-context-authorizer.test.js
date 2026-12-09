@@ -80,7 +80,7 @@ test('unknown accounts, malformed selectors and unsupported contexts fail closed
   const noAccount = fixture({ account: false });
   assert.equal(await noAccount.authorize({ actorUserId: 'user-1', context: 'personal' }), null);
   const f = fixture();
-  assert.equal(await f.authorize({ actorUserId: 'user-1', context: 'business', organizationId: 'org\\n1' }), null);
+  assert.equal(await f.authorize({ actorUserId: 'user-1', context: 'business', organizationId: 'org-' + String.fromCharCode(10) + '1' }), null);
   assert.equal(await f.authorize({ actorUserId: 'user-1', context: 'unknown', organizationId: 'org-1' }), null);
 });
 
@@ -99,6 +99,6 @@ test('valid ordinary identifiers are accepted while control characters are rejec
   assert.deepEqual(await f.authorize({ actorUserId: 'user-123', context: 'personal' }), {
     subjectType: 'user', subjectId: 'user-123', organizationId: null,
   });
-  assert.equal(await f.authorize({ actorUserId: 'user\\n123', context: 'personal' }), null);
-  assert.equal(await f.authorize({ actorUserId: 'user-123', context: 'business', organizationId: 'org\\u0000x' }), null);
+  assert.equal(await f.authorize({ actorUserId: 'user-' + String.fromCharCode(10) + '123', context: 'personal' }), null);
+  assert.equal(await f.authorize({ actorUserId: 'user-123', context: 'business', organizationId: 'org-' + String.fromCharCode(0) + 'x' }), null);
 });
