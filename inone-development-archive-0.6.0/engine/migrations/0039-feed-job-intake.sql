@@ -8,9 +8,18 @@ ALTER TABLE feed_media
   CHECK (
     (source_byte_length IS NULL AND source_sha256 IS NULL)
     OR (
-      source_byte_length > 0
+      source_byte_length IS NOT NULL
+      AND source_sha256 IS NOT NULL
+      AND source_byte_length > 0
       AND source_byte_length <= 9007199254740991
-      AND source_sha256 ~ '^[a-f0-9]{64}$'
+      AND source_sha256 ~ '^[a-f0-9]{64}
+    )
+  );
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_dispatch
+  ON feed_media_jobs (created_at, job_id)
+  WHERE state = 'queued';
+
     )
   );
 
