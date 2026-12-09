@@ -34,7 +34,7 @@ import '../core/session/recovery_deep_link.dart';
 import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
-const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: false);
+const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: true);
 // Native MLS remains opt-in until the owner accepts the runtime, persistence,
 // recovery, and security gates on an exact tested commit.
 const _nativeMlsEnabled = bool.fromEnvironment(
