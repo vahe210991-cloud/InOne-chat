@@ -648,6 +648,7 @@ export function createMemoryStore({ pinPepper }) {
       let identity = null;
       for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) { identity = value; break; }
       if (!identity) return null;
+      if (!devices.get(identity.deviceKey)?.revoked) return null;
       const operation = orgPurgeOperations.get(operationId);
       const ack = operation?.deviceAcks.get(identity.deviceKey);
       if (!operation || !ack) return null;
