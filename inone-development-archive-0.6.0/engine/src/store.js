@@ -914,7 +914,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         );
         if (!rows[0]) return null;
         await client.query(
-          "UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $3 WHERE operation_id = $1 AND device_key = $2 AND state = 'pending'",
+          "UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $3, cleanup_fetched_at = COALESCE(cleanup_fetched_at, $3) WHERE operation_id = $1 AND device_key = $2 AND state = 'pending'",
           [operationId, deviceKey, at],
         );
         const row = rows[0];
@@ -933,7 +933,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         if (!deviceRows[0]?.revoked) return null;
         await client.query('DELETE FROM org_purge_cleanup_challenges WHERE expires_at < $1', [issuedAt - 24 * 60 * 60_000]);
         const { rows } = await client.query(
-          'SELECT o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
+          'SELECT o.state, a.state AS ack_state, a.cleanup_fetched_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
           [operationId, deviceKey],
         );
         if (!rows[0]) return null;
@@ -941,7 +941,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const allowed = purpose === 'fetch'
           ? row.state === 'awaiting_device_purge' && row.ack_state === 'pending'
           : purpose === 'ack'
-            ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending') || (row.state === 'completed' && row.ack_state === 'completed')
+            ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending' && row.cleanup_fetched_at !== null) || (row.state === 'completed' && row.ack_state === 'completed')
             : false;
         if (!allowed) return null;
         await client.query(
