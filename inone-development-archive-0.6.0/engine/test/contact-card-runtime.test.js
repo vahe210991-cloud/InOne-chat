@@ -64,6 +64,7 @@ test('runtime refuses to derive a trusted key from missing or invalid client ide
   const f = fixture();
   const runtime = createContactCardRuntime({
     ...f,
+    enabled: true,
     publicUrl: 'https://cards.inone.example',
     pinPepper: PEPPER,
     now: () => 1_000,
