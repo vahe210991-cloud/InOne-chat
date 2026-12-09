@@ -909,7 +909,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async getPendingOrgPurgeForDevice({ operationId, deviceKey, at }) {
       return inTransaction(async (client) => {
         const { rows } = await client.query(
-          "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' FOR UPDATE OF o, a",
+          "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id JOIN devices d ON d.device_key = a.device_key WHERE o.operation_id = $1 AND a.device_key = $2 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' AND d.revoked = TRUE FOR UPDATE OF o, a, d",
           [operationId, deviceKey],
         );
         if (!rows[0]) return null;
@@ -959,8 +959,12 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const row = rows[0];
       return row ? { keyId: row.key_id, deviceKey: row.device_key, operationId: row.operation_id, purpose: row.purpose, nonce: row.nonce, issuedAt: Number(row.issued_at), expiresAt: Number(row.expires_at) } : null;
     },
-    async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+    async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at, requireRevoked = false }) {
       return inTransaction(async (client) => {
+        if (requireRevoked) {
+          const { rows: deviceRows } = await client.query('SELECT revoked FROM devices WHERE device_key = $1 FOR SHARE', [deviceKey]);
+          if (!deviceRows[0]?.revoked) return { ok: false, reason: 'not_found' };
+        }
         const { rows } = await client.query(
           "SELECT o.target_user_id, o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a",
           [operationId, deviceKey],
