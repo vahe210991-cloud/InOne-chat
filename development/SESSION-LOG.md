@@ -824,3 +824,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-12-09 — Feed scope approval and PostgreSQL lease stage
+
+- Owner explicitly confirmed Feed is included in Beta 1.0. Recorded in PR #244 and tracked in issue #243.
+- Prepared WBS v1.1 Addendum 1 in PR #245. It maps Feed deliverables into existing Beta 1.0 categories without changing top-level weights, baseline percentages or Beta 2.0 scope.
+- Re-audited current Feed branches. PR #241's branch is one commit behind current main; PR #242 remains stacked on #241. No merge performed.
+- Implemented a PostgreSQL lease/fencing adapter and migration 0038 in PR #246, stacked on #242. Added test source for concurrent claims, lease expiry/reclaim, stale-token rejection, media/job mismatch and atomic READY finalization.
+- Updated the canonical Feed plan and added development/reports/2026-12-09-feed-postgres-lease-stage.md.
+- Tests, PostgreSQL migration execution and GitHub Actions were NOT RUN. No PASS is claimed. PR #246 remains Draft/unmerged; production orchestration, heartbeat-to-Docker wiring, queue/job creation and server route wiring remain open.
+- Exact PR #246 head: 38b4f8089ff8713844c01b0a87cc7697c8fee8ac. No product PR merged.
