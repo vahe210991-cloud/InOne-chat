@@ -906,6 +906,56 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       await pool.query("UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $2 WHERE device_key = $1 AND state = 'pending' AND operation_id IN (SELECT operation_id FROM org_purge_operations WHERE state = 'awaiting_device_purge')", [deviceKey, at]);
       return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
     },
+    async getPendingOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' FOR UPDATE OF o, a",
+          [operationId, deviceKey],
+        );
+        if (!rows[0]) return null;
+        await client.query(
+          "UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $3 WHERE operation_id = $1 AND device_key = $2 AND state = 'pending'",
+          [operationId, deviceKey, at],
+        );
+        const row = rows[0];
+        return { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) };
+      });
+    },
+    async issueOrgPurgeCleanupChallenge({ keyId, operationId, purpose, challengeHash, nonce, issuedAt, expiresAt }) {
+      return inTransaction(async (client) => {
+        const { rows: keyRows } = await client.query(
+          'SELECT device_key FROM device_cleanup_signing_keys WHERE key_id = $1 FOR SHARE',
+          [keyId],
+        );
+        if (!keyRows[0]) return null;
+        const deviceKey = keyRows[0].device_key;
+        const { rows } = await client.query(
+          'SELECT o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
+          [operationId, deviceKey],
+        );
+        if (!rows[0]) return null;
+        const row = rows[0];
+        const allowed = purpose === 'fetch'
+          ? row.state === 'awaiting_device_purge' && row.ack_state === 'pending'
+          : purpose === 'ack'
+            ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending') || (row.state === 'completed' && row.ack_state === 'completed')
+            : false;
+        if (!allowed) return null;
+        await client.query(
+          'INSERT INTO org_purge_cleanup_challenges (challenge_hash, key_id, device_key, operation_id, purpose, nonce, issued_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          [challengeHash, keyId, deviceKey, operationId, purpose, nonce, issuedAt, expiresAt],
+        );
+        return { keyId, deviceKey, operationId, purpose, nonce, issuedAt, expiresAt };
+      });
+    },
+    async consumeOrgPurgeCleanupChallenge({ challengeHash, at }) {
+      const { rows } = await pool.query(
+        'UPDATE org_purge_cleanup_challenges SET consumed_at = $2 WHERE challenge_hash = $1 AND consumed_at IS NULL AND expires_at >= $2 RETURNING key_id, device_key, operation_id, purpose, nonce, issued_at, expires_at',
+        [challengeHash, at],
+      );
+      const row = rows[0];
+      return row ? { keyId: row.key_id, deviceKey: row.device_key, operationId: row.operation_id, purpose: row.purpose, nonce: row.nonce, issuedAt: Number(row.issued_at), expiresAt: Number(row.expires_at) } : null;
+    },
     async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
       return inTransaction(async (client) => {
         const { rows } = await client.query(
