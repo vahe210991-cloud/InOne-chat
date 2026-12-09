@@ -135,19 +135,7 @@ export function createFeedMediaProcessorAdapter({
         && (!externalSignal || typeof externalSignal.addEventListener !== 'function')) {
         throw new TypeError('Feed processing signal must be an AbortSignal');
       }
-      const controller = new AbortController();
-      const abortFromCaller = () => controller.abort(
-        externalSignal.reason instanceof Error
-          ? externalSignal.reason
-          : new Error('Feed processing was aborted by its caller'),
-      );
-      if (externalSignal?.aborted) abortFromCaller();
-      else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
-      const deadline = setTimeout(() => {
-        controller.abort(new Error('Feed media processing exceeded maxJobRuntimeMs'));
-      }, checkedLimits.limits.maxJobRuntimeMs);
-      deadline.unref?.();
-      const { signal } = controller;
+
       if (typeof quarantineObjectId !== 'string' || !OBJECT_ID.test(quarantineObjectId)) {
         throw new TypeError('Feed processing accepts only a server quarantine object ID');
       }
@@ -161,6 +149,19 @@ export function createFeedMediaProcessorAdapter({
         throw new Error('Feed quarantine object is unavailable');
       }
 
+      const controller = new AbortController();
+      const abortFromCaller = () => controller.abort(
+        externalSignal.reason instanceof Error
+          ? externalSignal.reason
+          : new Error('Feed processing was aborted by its caller'),
+      );
+      if (externalSignal?.aborted) abortFromCaller();
+      else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+      const deadline = setTimeout(() => {
+        controller.abort(new Error('Feed media processing exceeded maxJobRuntimeMs'));
+      }, checkedLimits.limits.maxJobRuntimeMs);
+      deadline.unref?.();
+      const { signal } = controller;
       const sourceHash = createHash('sha256');
       let sourceByteLength = 0;
       let sourceConsumed = false;
@@ -300,7 +301,7 @@ export function createFeedMediaProcessorAdapter({
         });
       } catch (error) {
         processorInput.destroy();
-        await removeWrittenObjects(outputStore, writtenKeys, error);
+        await removeWrittenObjects(outputStore, writtenKeys, signal.aborted ? signal.reason : error);
       } finally {
         clearTimeout(deadline);
         externalSignal?.removeEventListener('abort', abortFromCaller);
