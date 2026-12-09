@@ -1839,6 +1839,9 @@ if (req.method === 'POST' && p === '/org-purges/cleanup/challenge') {
   }
   const rate = await storage.rateHit(`org-purge-cleanup-challenge|${keyId}`, now(), 60_000, 10);
   if (!rate.allowed) return send(res, 429, { error: 'too many cleanup challenge requests', retryAt: rate.retryAt });
+  const peer = req.socket?.remoteAddress ?? 'unknown';
+  const peerRate = await storage.rateHit(`org-purge-cleanup-challenge-ip|${peer}`, now(), 60_000, 30);
+  if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup challenge requests', retryAt: peerRate.retryAt });
   const issuedAt = now();
   const expiresAt = issuedAt + CLEANUP_CHALLENGE_TTL_MS;
   const challengeId = randomBytes(32).toString('base64url');
@@ -1858,6 +1861,9 @@ if (req.method === 'POST' && p === '/org-purges/cleanup/fetch') {
   if (!challenge || challenge.purpose !== 'fetch') return send(res, 404, { error: 'cleanup challenge not found' });
   const rate = await storage.rateHit(`org-purge-cleanup-proof|${challenge.keyId}`, now(), 60_000, 20);
   if (!rate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: rate.retryAt });
+  const peer = req.socket?.remoteAddress ?? 'unknown';
+  const peerRate = await storage.rateHit(`org-purge-cleanup-proof-ip|${peer}`, now(), 60_000, 60);
+  if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: peerRate.retryAt });
   const identity = await storage.cleanupSigningKeyGetById(challenge.keyId);
   if (!identity || identity.deviceKey !== challenge.deviceKey) return send(res, 404, { error: 'cleanup challenge not found' });
   const message = cleanupChallengeMessage(challenge);
