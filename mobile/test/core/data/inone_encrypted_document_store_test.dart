@@ -212,6 +212,60 @@ void main() {
     expect(storedKeys.keys.where((key) => key.startsWith('inone.organization_document_key.v1.')), isEmpty);
   });
 
+  test('app-private fallback retains purge owner when secure index is unavailable', () async {
+    final file = await store.save(
+      ownerUserId: '@fallback-owner:inone.test',
+      requestId: 'request-fallback',
+      documentId: 'document-fallback',
+      filename: 'fallback.pdf',
+      bytes: utf8.encode('fallback private document'),
+    );
+    var secureIndexUnavailable = true;
+    final interruptedStore = InOneEncryptedDocumentStore(
+      rootDirectory: () async => root,
+      readKey: (keyName) async {
+        if (secureIndexUnavailable &&
+            keyName == 'inone.organization_document_purge_pending.v1') {
+          throw StateError('platform secure storage unavailable');
+        }
+        return storedKeys[keyName];
+      },
+      writeKey: (keyName, value) async => storedKeys[keyName] = value,
+      deleteKey: (keyName) async { storedKeys.remove(keyName); },
+    );
+
+    await expectLater(
+      interruptedStore.purgeAccountWithRetry('@fallback-owner:inone.test'),
+      throwsA(isA<StateError>()),
+    );
+    final fallbackIndex = File(
+      '${root.path}${Platform.pathSeparator}InOne'
+      '${Platform.pathSeparator}pending-account-document-purges.v1',
+    );
+    expect(await fallbackIndex.exists(), isTrue);
+    expect(
+      (jsonDecode(await fallbackIndex.readAsString()) as List).cast<String>(),
+      contains('@fallback-owner:inone.test'),
+    );
+    expect(await file.exists(), isTrue, reason: 'no destructive work starts before a durable marker is recorded');
+
+    secureIndexUnavailable = false;
+    final recoveredStore = InOneEncryptedDocumentStore(
+      rootDirectory: () async => root,
+      readKey: (keyName) async => storedKeys[keyName],
+      writeKey: (keyName, value) async => storedKeys[keyName] = value,
+      deleteKey: (keyName) async { storedKeys.remove(keyName); },
+    );
+    await recoveredStore.retryPendingAccountPurges();
+
+    expect(await file.exists(), isFalse);
+    expect(await fallbackIndex.exists(), isFalse);
+    expect(
+      storedKeys.keys.where((key) => key.startsWith('inone.organization_document_key.v1.')),
+      isEmpty,
+    );
+  });
+
   test('pending purge index serializes concurrent account updates without losing owners', () async {
     var failKeyDeletion = true;
     final concurrentStore = InOneEncryptedDocumentStore(
