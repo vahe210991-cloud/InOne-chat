@@ -87,13 +87,16 @@ export function createFeedPostgresLeaseStore({ pool }) {
             RETURNING fencing_token`,
           [jobId, ownerId, leaseDurationMs],
         );
-        await client.query(
+        if (claimed.length !== 1) throw new Error('Feed lease claim lost its locked job row');
+        const mediaUpdate = await client.query(
           `UPDATE feed_media
-              SET processing_status = 'processing'
+              SET processing_status = 'processing',
+                  updated_at = clock_timestamp()
             WHERE media_id = $1
               AND processing_status IN ('quarantined', 'processing')`,
           [rows[0].media_id],
         );
+        if (mediaUpdate.rowCount !== 1) throw new Error('Feed lease claim lost its locked media row');
         return { fencingToken: Number(claimed[0].fencing_token) };
       });
     },
@@ -148,7 +151,8 @@ export function createFeedPostgresLeaseStore({ pool }) {
           WHERE job_id = $1
             AND lease_owner = $2
             AND fencing_token = $3
-            AND state = 'processing'`,
+            AND state = 'processing'
+            AND lease_expires_at > clock_timestamp()`,
         [jobId, ownerId, fencingToken],
       );
       return rowCount === 1;
@@ -173,14 +177,14 @@ export function createFeedPostgresLeaseStore({ pool }) {
              FROM feed_media_jobs job
              JOIN feed_media media ON media.media_id = job.media_id
             WHERE job.job_id = $1
-              AND job.media_id = $5
+              AND job.media_id = $4
               AND job.lease_owner = $2
               AND job.fencing_token = $3
               AND job.state = 'processing'
               AND job.lease_expires_at > clock_timestamp()
               AND media.processing_status = 'processing'
             FOR UPDATE OF job, media`,
-          [jobId, ownerId, fencingToken, null, mediaId],
+          [jobId, ownerId, fencingToken, mediaId],
         );
         if (!rows[0]) return false;
 
@@ -208,7 +212,8 @@ export function createFeedPostgresLeaseStore({ pool }) {
               AND state = 'processing'`,
           [jobId, mediaId, ownerId, fencingToken],
         );
-        return jobUpdate.rowCount === 1;
+        if (jobUpdate.rowCount !== 1) throw new Error('Feed READY transaction lost its locked job row');
+        return true;
       });
     },
   });
