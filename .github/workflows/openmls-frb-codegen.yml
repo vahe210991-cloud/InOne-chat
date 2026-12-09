@@ -200,7 +200,7 @@ jobs:
 
       - name: Upload generated FRB outputs for iOS validation
         id: upload-generated
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inone-mls-frb-generated
           path: ${{ runner.temp }}/inone-mls-frb-generated
@@ -268,7 +268,7 @@ jobs:
             sh -c 'set -eu; adb devices; adb wait-for-device; adb uninstall com.inone.app >/dev/null 2>&1 || true; cd "$GITHUB_WORKSPACE/mobile"; flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554'
 
       - name: Upload Android preview APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inone-mls-android-apk
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
@@ -422,7 +422,7 @@ jobs:
         run: flutter build ios --no-codesign --verbose
 
       - name: Upload unsigned iOS simulator build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inone-mls-ios-simulator-build
           path: mobile/build/ios/iphonesimulator/Runner.app
