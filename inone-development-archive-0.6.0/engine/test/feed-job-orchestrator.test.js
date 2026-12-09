@@ -101,3 +101,61 @@ test('Feed orchestrator marks processing failures and always stops heartbeat', a
     ['failed', lease.fencingToken], 'watch-stop', 'release',
   ]);
 });
+
+
+test('Feed orchestrator propagates host shutdown and releases without marking the job failed', async () => {
+  const events = [];
+  const shutdown = new AbortController();
+  const jobStore = {
+    async claimNextJob() {
+      events.push('claim');
+      return { lease, mediaId: 'b'.repeat(32), quarantineObjectId: 'c'.repeat(32) };
+    },
+    async markFailed() { events.push('failed'); },
+  };
+  const leaseCoordinator = {
+    async watch(value, options) {
+      assert.equal(options.signal, shutdown.signal);
+      const controller = new AbortController();
+      options.signal.addEventListener('abort', () => controller.abort(options.signal.reason), { once: true });
+      return {
+        signal: controller.signal,
+        async stop() { events.push('stop'); },
+      };
+    },
+    async assertCurrent() { events.push('assert-current'); },
+    async release() { events.push('release'); },
+  };
+  const processorAdapter = {
+    async process(_objectId, { signal }) {
+      events.push('process');
+      await new Promise((resolve, reject) => {
+        if (signal.aborted) return reject(signal.reason);
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        shutdown.abort(new Error('host shutdown'));
+      });
+    },
+  };
+  const finalizer = { async finalizeReady() { events.push('ready'); } };
+  const orchestrator = createFeedJobOrchestrator({
+    jobStore, leaseCoordinator, processorAdapter, finalizer,
+  });
+  await assert.rejects(
+    orchestrator.runOne({ ownerId: lease.ownerId, signal: shutdown.signal }),
+    /host shutdown/,
+  );
+  assert.deepEqual(events, ['claim', 'process', 'stop', 'release']);
+  assert.equal(events.includes('failed'), false);
+  assert.equal(events.includes('ready'), false);
+});
+
+test('Feed orchestrator does not claim new work after shutdown has begun', async () => {
+  const shutdown = new AbortController();
+  shutdown.abort(new Error('shutdown already requested'));
+  const h = harness();
+  await assert.rejects(
+    h.orchestrator.runOne({ ownerId: lease.ownerId, signal: shutdown.signal }),
+    /shutdown already requested/,
+  );
+  assert.deepEqual(h.events, []);
+});
