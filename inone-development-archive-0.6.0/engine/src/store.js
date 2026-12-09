@@ -3018,8 +3018,11 @@ async mlsPendingRemovalsFor(userId) {
       return rows[0] ? { keyId: rows[0].key_id, publicJwk: JSON.parse(rows[0].public_jwk), createdAt: Number(rows[0].created_at) } : null;
     },
     async cleanupSigningKeyGetById(keyId) {
-      const { rows } = await pool.query('SELECT device_key, public_jwk, created_at FROM device_cleanup_signing_keys WHERE key_id = $1', [keyId]);
-      return rows[0] ? { deviceKey: rows[0].device_key, publicJwk: JSON.parse(rows[0].public_jwk), createdAt: Number(rows[0].created_at) } : null;
+      const { rows } = await pool.query(
+        'SELECT k.device_key, k.public_jwk, k.created_at, d.revoked FROM device_cleanup_signing_keys k JOIN devices d ON d.device_key = k.device_key WHERE k.key_id = $1',
+        [keyId],
+      );
+      return rows[0] ? { deviceKey: rows[0].device_key, publicJwk: JSON.parse(rows[0].public_jwk), createdAt: Number(rows[0].created_at), revoked: rows[0].revoked } : null;
     },
     async cleanupSigningKeySet(deviceKey, keyId, jwk, createdAt) {
       await pool.query('INSERT INTO device_cleanup_signing_keys (device_key, key_id, public_jwk, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (device_key) DO NOTHING', [deviceKey, keyId, JSON.stringify(jwk), createdAt]);
