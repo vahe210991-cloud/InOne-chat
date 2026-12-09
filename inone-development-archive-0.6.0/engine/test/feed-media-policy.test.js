@@ -149,6 +149,9 @@ test('artifact manifest is allowlisted, unique, bounded and complete', () => {
     ...artifacts[0], byteLength: 20_000,
   }], policy).error, 'artifact_output_limit_exceeded');
   assert.equal(validateFeedArtifactManifest([{
+    ...artifacts[0], contentType: 'text/html',
+  }], policy).ok, false);
+  assert.equal(validateFeedArtifactManifest([{
     ...artifacts[0], sha256: 'not-a-checksum',
   }], policy).ok, false);
 });
