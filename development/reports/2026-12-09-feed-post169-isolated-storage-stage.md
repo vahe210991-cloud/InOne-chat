@@ -157,3 +157,32 @@ Validation remains NOT RUN: no tests, builds or Actions were started. No PASS is
 - Added a processor cleanup callback so the bridge's per-attempt scratch directory is removed after output processing, including adapter failure paths.
 - Added focused test source for worker candidate validation and cleanup. Tests, builds and GitHub Actions were NOT RUN. No PASS is claimed.
 - Durable lease/fencing, queue integration, READY publication, real Docker daemon validation and decoder integration remain explicitly out of scope. No decoder was added.
+
+
+## Follow-up stage: durable lease/fencing contract (2026-12-09)
+
+**Branch:** `work/feed-lease-fencing-2026-12-09`  
+**Base:** PR #241 head `11045771815280bbf46fa4a5d8a11d0858599d13`
+
+### Implemented
+
+- Added `engine/src/feed-lease-fence.js` with a durable-store contract for atomic claim, renew, current-token check and release.
+- Fencing tokens must be positive, monotonically increasing per job, and allocated by the durable store. Expiry checks must use the database clock.
+- Added a separate server-only finalizer contract. READY is permitted only through one atomic database operation that verifies the current unexpired fencing token, PROCESSING state and media/job relationship while persisting the manifest.
+- Added optional lease assertions to the Feed media processor adapter before artifact publication, after stored-artifact read-back and before returning the private manifest. Lease loss enters the existing cleanup path.
+- Added test source covering duplicate claims, expiry and reclaim, stale-token rejection, failed renewal, release ownership and stale READY finalization. Added an adapter test for removing private output after fencing loss.
+- Updated the Feed worker ADR with the persistence contract, worker/server capability boundary and remaining acceptance gates.
+
+### Explicitly not implemented
+
+- No database schema, SQL adapter, migration, durable queue/outbox, heartbeat scheduler, production lease renewal wiring, automatic lease-loss-to-Docker cancellation wiring or READY transaction.
+- No worker container receives the finalizer or database capability.
+- No decoders, dependencies, shared server/startup, chat, mobile or common storage changes.
+- The adapter's lease assertions are guardrails only. The final database READY compare-and-set is the authoritative fence and is not yet wired.
+
+### Validation
+
+- Test source added/updated; tests **NOT RUN**.
+- Builds and GitHub Actions **NOT RUN**.
+- Durable multi-process/database behavior and Docker cancellation **NOT RUN**.
+- No PASS or production-readiness claim.
