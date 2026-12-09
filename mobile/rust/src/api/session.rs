@@ -2429,6 +2429,7 @@ mod tests {
         storage_ids: Mutex<HashMap<String, String>>,
         database_keys: Mutex<HashMap<String, [u8; 32]>>,
         organization_keys: Mutex<HashMap<String, bool>>,
+        cleanup_keys: Mutex<HashMap<String, Vec<u8>>>,
     }
 
     impl ControlKeyStore for TestControlKeyStore {
@@ -2483,6 +2484,19 @@ mod tests {
                 .lock()
                 .unwrap()
                 .contains_key(storage_id))
+        }
+
+        fn load_cleanup_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(self.cleanup_keys.lock().unwrap().get(identity).cloned())
+        }
+
+        fn save_cleanup_signing_identity(&self, identity: &str, private_key: &[u8]) -> Result<(), String> {
+            let mut keys = self.cleanup_keys.lock().unwrap();
+            match keys.get(identity) {
+                Some(existing) if existing.as_slice() != private_key => Err("test cleanup key is immutable".to_string()),
+                Some(_) => Ok(()),
+                None => { keys.insert(identity.to_string(), private_key.to_vec()); Ok(()) }
+            }
         }
     }
 
