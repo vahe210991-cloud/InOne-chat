@@ -20,7 +20,9 @@ The previous Contact Card integration branch diverged from current `main`: GitHu
 
 ## Verification status
 
-The focused tests are committed but have not yet been executed by GitHub Actions on this clean branch. Do not claim this slice as CI-verified until the workflow reports success.
+The canonical authorization tests passed on exact SHA `9e7e48e5932e814bfb757980a89f49d050008d3f`: 10 passed, 0 failed. The first run exposed and helped correct an identifier-validation regex defect.
+
+The Contact Card schema has now been ported onto the current main migration chain as migrations `0038`-`0040`, after existing `0036-organization-purge-ledger` and `0037-device-cleanup-signing-keys`. The schema baseline, migration registry and PostgreSQL migration tests were updated together. The expanded workflow now runs canonical tests, migration integrity, and new/legacy PostgreSQL migration acceptance. Results for the migration slice are pending.
 
 ## Remaining integration work
 
