@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:inone_mobile/core/mls/mls_session_bridge.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
 
@@ -8,6 +10,7 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   int purgeCalls = 0;
   int closeCalls = 0;
   bool failPurge = true;
+  bool failRefresh = false;
 
   @override
   Future<void> open({
@@ -31,7 +34,10 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   Future<String> accessTokenSnapshot() async => 'access-token';
 
   @override
-  Future<String> refreshSession() async => 'access-token';
+  Future<String> refreshSession() async {
+    if (failRefresh) throw StateError('401 unauthorized');
+    return 'access-token';
+  }
 
   @override
   Future<void> logout() async {}
@@ -149,6 +155,51 @@ void main() {
     expect(bridge.purgeCalls, 0);
     expect(bridge.closeCalls, 1);
     expect(savedUserId, 'user-marker-failure');
+    expect(session.isAuthenticated, isFalse);
+    session.dispose();
+  });
+
+  test('revoked refresh with incomplete purge rechecks marker before another login', () async {
+    const deviceId = 'device-refresh-revoked';
+    String? savedUserId = 'user-refresh-revoked';
+    String? pending;
+    final bridge = _FakeMlsSessionBridge()
+      ..failRefresh = true
+      ..failPurge = true;
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      httpClient: MockClient((_) async => http.Response('{}', 401)),
+      nativeMlsBridge: bridge,
+      readDeviceId: () async => deviceId,
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => savedUserId,
+      writeMlsUserId: (value) async { savedUserId = value; },
+      deleteMlsUserId: () async { savedUserId = null; },
+      readPendingNativePurge: () async => pending,
+      writePendingNativePurge: (value) async { pending = value; },
+      deletePendingNativePurge: () async { pending = null; },
+    );
+
+    await session.initialize();
+    expect(bridge.resumeCalls, 1);
+
+    await expectLater(
+      session.request('GET', '/profile'),
+      throwsA(isA<StateError>()),
+    );
+    expect(pending, contains('user-refresh-revoked'));
+    expect(session.deviceId, isNull);
+    expect(savedUserId, 'user-refresh-revoked');
+    expect(bridge.purgeCalls, 1);
+
+    await expectLater(
+      session.login(email: 'revoked@example.test', password: 'not-used'),
+      throwsA(isA<StateError>()),
+      reason: 'an incomplete revocation purge must be retried before another login',
+    );
+    expect(bridge.purgeCalls, 2);
+    expect(bridge.resumeCalls, 1);
+    expect(pending, isNotNull);
     expect(session.isAuthenticated, isFalse);
     session.dispose();
   });
