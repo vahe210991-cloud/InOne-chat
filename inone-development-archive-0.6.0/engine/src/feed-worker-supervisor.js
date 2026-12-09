@@ -1,6 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { createReadStream } from 'node:fs';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -170,7 +169,7 @@ export function createFeedWorkerSupervisor(options) {
       timer.unref?.();
 
       try {
-        const controllers = await readFile(CGROUP_CONTROLLERS, 'utf8');
+        const controllers = await readFile(options.cgroupControllersPath ?? CGROUP_CONTROLLERS, 'utf8');
         for (const required of ['cpu', 'memory', 'pids']) {
           if (!controllers.split(/\s+/u).includes(required)) {
             throw new Error(`Feed worker requires cgroup v2 ${required} controller`);
@@ -233,6 +232,7 @@ export function createFeedWorkerSupervisor(options) {
           manifest,
           scratchDir,
           elapsedMs: Date.now() - startedAt,
+          cleanup: async () => rm(scratchDir, { recursive: true, force: true }),
         });
       } catch (error) {
         abort(error);
@@ -255,8 +255,7 @@ export function createFeedWorkerSupervisor(options) {
         signal?.removeEventListener('abort', externalAbort);
         if (input && typeof input.destroy === 'function') input.destroy();
         if (scratchDir) {
-          // The caller must copy/validate candidates before removing the returned directory.
-          // Failed attempts are always removed here.
+          // A successful caller owns the scratch directory until it validates/copies outputs.
           if (controller.signal.aborted) {
             await rm(scratchDir, { recursive: true, force: true });
           }
