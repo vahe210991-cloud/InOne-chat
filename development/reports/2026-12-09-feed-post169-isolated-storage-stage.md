@@ -146,3 +146,14 @@ Implemented on the dedicated Feed branch:
 - Implementation gate: approve Linux/cgroup baseline, child UID/container strategy, IPC frame format and scratch-volume policy before coding the supervisor.
 
 Validation remains NOT RUN: no tests, builds or Actions were started. No PASS is claimed.
+
+
+## Follow-up stage: Linux/Docker worker supervisor integration (2026-12-09)
+
+- Owner approved Linux + Docker + cgroup v2 as the first worker execution boundary.
+- Added a per-attempt Docker supervisor with digest-pinned image enforcement, non-root identity, disabled networking, read-only root filesystem, dropped capabilities, no-new-privileges, bounded cgroup CPU/memory/PID settings, file descriptor limits, bounded tmpfs, wall-clock cancellation and bounded stdout/stderr.
+- Added a Feed processor bridge that translates the worker's versioned manifest into the existing processor adapter contract. It rejects unsafe filenames, duplicate variants, unsupported MIME types, invalid lengths/hashes and non-regular/symlink candidates. Only manifest-listed candidate files are copied out of the container.
+- The existing Feed adapter remains the sole owner of quarantine verification, media policy, encrypted create-only output publication, output read-back verification and artifact manifest construction. The worker receives no DB, queue, key-provider or object-store credentials.
+- Added a processor cleanup callback so the bridge's per-attempt scratch directory is removed after output processing, including adapter failure paths.
+- Added focused test source for worker candidate validation and cleanup. Tests, builds and GitHub Actions were NOT RUN. No PASS is claimed.
+- Durable lease/fencing, queue integration, READY publication, real Docker daemon validation and decoder integration remain explicitly out of scope. No decoder was added.
