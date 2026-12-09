@@ -9,7 +9,7 @@ ALTER TABLE feed_media
     (source_byte_length IS NULL AND source_sha256 IS NULL)
     OR (
       source_byte_length > 0
-      AND source_byte_length <= 9223372036854775807
+      AND source_byte_length <= 9007199254740991
       AND source_sha256 ~ '^[a-f0-9]{64}$'
     )
   );
