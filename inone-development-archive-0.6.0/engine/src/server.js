@@ -373,6 +373,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       return false;
     }
   };
+  const CLEANUP_CHALLENGE_TTL_MS = 60_000;
+  const cleanupChallengeMessage = ({ purpose, keyId, deviceKey, operationId, nonce, issuedAt, expiresAt }) =>
+    JSON.stringify(['inone-org-purge-cleanup-v1', publicUrl, purpose, keyId, deviceKey, operationId, nonce, issuedAt, expiresAt]);
+  const verifyCleanupSignature = (jwk, message, signatureB64) => {
+    if (typeof signatureB64 !== 'string' || signatureB64.length < 80 || signatureB64.length > 256 || !/^[A-Za-z0-9_-]+$/.test(signatureB64)) return false;
+    try {
+      return createVerify('SHA256').update(message).verify(
+        { key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'der' },
+        Buffer.from(signatureB64, 'base64url'),
+      );
+    } catch {
+      return false;
+    }
+  };
   // Грант погашается один раз и только для своего действия и своего устройства.
   const consumeBioGrant = async (userId, action, grant, deviceId) => {
     if (typeof grant !== 'string' || grant === '') return false;
@@ -1813,6 +1827,73 @@ if (req.method === 'GET' && p === '/org-purges/pending') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const pending = await storage.listPendingOrgPurgesForDevice(key(d.userId, d.deviceId), now());
   return send(res, 200, { operations: pending });
+}
+// Cleanup-only proof-of-possession channel. It deliberately bypasses ordinary auth,
+// but can access only one immutable purge assignment and never grants a session capability.
+if (req.method === 'POST' && p === '/org-purges/cleanup/challenge') {
+  const { keyId, operationId, purpose } = body;
+  if (typeof keyId !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(keyId) ||
+      typeof operationId !== 'string' || operationId.length < 8 || operationId.length > 128 ||
+      !['fetch', 'ack'].includes(purpose)) {
+    return send(res, 400, { error: 'invalid cleanup challenge request' });
+  }
+  const rate = await storage.rateHit(`org-purge-cleanup-challenge|${keyId}`, now(), 60_000, 10);
+  if (!rate.allowed) return send(res, 429, { error: 'too many cleanup challenge requests', retryAt: rate.retryAt });
+  const peer = clientIp(req);
+  const peerRate = await storage.rateHit(`org-purge-cleanup-challenge-ip|${peer}`, now(), 60_000, 30);
+  if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup challenge requests', retryAt: peerRate.retryAt });
+  const issuedAt = now();
+  const expiresAt = issuedAt + CLEANUP_CHALLENGE_TTL_MS;
+  const challengeId = randomBytes(32).toString('base64url');
+  const nonce = randomBytes(32).toString('base64url');
+  const challenge = await storage.issueOrgPurgeCleanupChallenge({
+    keyId, operationId, purpose, challengeHash: sha(challengeId), nonce, issuedAt, expiresAt,
+  });
+  if (!challenge) return send(res, 404, { error: 'cleanup assignment not found' });
+  const message = cleanupChallengeMessage(challenge);
+  return send(res, 200, { challengeId, keyId, operationId, purpose, audience: publicUrl, nonce, issuedAt, expiresAt, message });
+}
+if (req.method === 'POST' && p === '/org-purges/cleanup/fetch') {
+  const challengeId = body.challengeId;
+  if (typeof challengeId !== 'string' || !/^[A-Za-z0-9_-]{40,64}$/.test(challengeId)) return send(res, 404, { error: 'cleanup challenge not found' });
+  // Consume before signature verification: even an invalid signature burns this nonce.
+  const challenge = await storage.consumeOrgPurgeCleanupChallenge({ challengeHash: sha(challengeId), at: now() });
+  if (!challenge || challenge.purpose !== 'fetch') return send(res, 404, { error: 'cleanup challenge not found' });
+  const rate = await storage.rateHit(`org-purge-cleanup-proof|${challenge.keyId}`, now(), 60_000, 20);
+  if (!rate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: rate.retryAt });
+  const peer = clientIp(req);
+  const peerRate = await storage.rateHit(`org-purge-cleanup-proof-ip|${peer}`, now(), 60_000, 60);
+  if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: peerRate.retryAt });
+  const identity = await storage.cleanupSigningKeyGetById(challenge.keyId);
+  if (!identity || identity.deviceKey !== challenge.deviceKey || identity.revoked !== true) return send(res, 404, { error: 'cleanup challenge not found' });
+  const message = cleanupChallengeMessage(challenge);
+  if (!verifyCleanupSignature(identity.publicJwk, message, body.signature)) return send(res, 403, { error: 'cleanup proof rejected' });
+  const operation = await storage.getPendingOrgPurgeForDevice({
+    operationId: challenge.operationId, deviceKey: challenge.deviceKey, at: now(),
+  });
+  if (!operation) return send(res, 404, { error: 'cleanup assignment not found' });
+  return send(res, 200, { operation });
+}
+if (req.method === 'POST' && p === '/org-purges/cleanup/ack') {
+  const challengeId = body.challengeId;
+  if (typeof challengeId !== 'string' || !/^[A-Za-z0-9_-]{40,64}$/.test(challengeId)) return send(res, 404, { error: 'cleanup challenge not found' });
+  // A fresh ACK challenge may be issued after a lost response; the store returns an idempotent duplicate.
+  const challenge = await storage.consumeOrgPurgeCleanupChallenge({ challengeHash: sha(challengeId), at: now() });
+  if (!challenge || challenge.purpose !== 'ack') return send(res, 404, { error: 'cleanup challenge not found' });
+  const rate = await storage.rateHit(`org-purge-cleanup-proof|${challenge.keyId}`, now(), 60_000, 20);
+  if (!rate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: rate.retryAt });
+  const peer = clientIp(req);
+  const peerRate = await storage.rateHit(`org-purge-cleanup-proof-ip|${peer}`, now(), 60_000, 60);
+  if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: peerRate.retryAt });
+  const identity = await storage.cleanupSigningKeyGetById(challenge.keyId);
+  if (!identity || identity.deviceKey !== challenge.deviceKey || identity.revoked !== true) return send(res, 404, { error: 'cleanup challenge not found' });
+  const message = cleanupChallengeMessage(challenge);
+  if (!verifyCleanupSignature(identity.publicJwk, message, body.signature)) return send(res, 403, { error: 'cleanup proof rejected' });
+  const ack = await storage.acknowledgeOrgPurgeForDevice({
+    operationId: challenge.operationId, deviceKey: challenge.deviceKey, at: now(), requireRevoked: true,
+  });
+  if (!ack.ok) return send(res, 404, { error: 'cleanup assignment not found' });
+  return send(res, 200, { operationId: challenge.operationId, acknowledged: true, duplicate: !!ack.duplicate, operationCompleted: !!ack.completed });
 }
 const mlsStorageScopeRoute = p.match(/^\/mls\/groups\/([^/]+)\/storage-scope$/);
 if (req.method === 'GET' && mlsStorageScopeRoute) {
