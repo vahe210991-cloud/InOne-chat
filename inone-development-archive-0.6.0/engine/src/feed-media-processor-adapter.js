@@ -185,15 +185,19 @@ export function createFeedMediaProcessorAdapter({
       const storedKeys = [];
       let pendingObjectKey = null;
       let sourceSha256;
+      let processorResult;
+      let processorCleanup;
 
       try {
-        const result = await processor.process({
+        processorResult = await processor.process({
           source: processorInput,
           kind: record.kind,
           limits: { ...checkedLimits.limits },
           signal,
         });
+        if (typeof processorResult?.cleanup === 'function') processorCleanup = processorResult.cleanup;
         throwIfAborted(signal);
+        const result = processorResult;
         if (!sourceConsumed || sourceByteLength === 0
           || sourceByteLength !== record.byteLength) {
           throw new Error('Feed processor did not consume the complete quarantine stream');
@@ -311,6 +315,7 @@ export function createFeedMediaProcessorAdapter({
         clearTimeout(deadline);
         externalSignal?.removeEventListener('abort', abortFromCaller);
         if (!processorInput.destroyed) processorInput.destroy();
+        if (processorCleanup) await processorCleanup();
       }
     },
   };
