@@ -760,3 +760,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Next gate: select an Alpine-compatible, maintained media processing toolchain and define evidence-based configurable limits before implementing upload processing. No media library or numeric limits have been guessed.
 - Static review found and fixed a temporary KEK buffer zeroization gap; no cryptographic acceptance is claimed. All tests remain NOT RUN pending the #169 dependency gate.
 
+## 2026-12-09 — Feed work isolation from PR #207
+
+- PR #207 is a protected, independent workstream. Its current reviewed diff changes 116 files across shared backend persistence/server/package, organization purge/storage migration, Flutter organization picker/leave and related session/data code, Rust secure-store, OpenMLS and CI.
+- Current PR #174 Feed paths have no filename intersection with PR #207. Shared integration surfaces are still considered protected; no Feed edits are allowed to PR #207 paths or its functional scope.
+- Feed worker architecture is documented in development/architecture/FEED-MEDIA-WORKER-ADR.md. This is design-only: no durable queue/outbox, worker process, media decoder, route, schema, package, deployment or mobile code has been implemented.
+- No PR #207 changes, merges, rebases or cherry-picks were made. Tests remain NOT RUN; #169 gate remains unresolved.
+
