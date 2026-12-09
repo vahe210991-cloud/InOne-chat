@@ -186,3 +186,10 @@ Validation remains NOT RUN: no tests, builds or Actions were started. No PASS is
 - Builds and GitHub Actions **NOT RUN**.
 - Durable multi-process/database behavior and Docker cancellation **NOT RUN**.
 - No PASS or production-readiness claim.
+
+
+### Heartbeat follow-up
+
+- Added a lease heartbeat watcher that renews the same fencing token and aborts its AbortSignal when renewal is rejected or the caller cancels.
+- The orchestration contract passes this signal through the existing adapter/worker bridge so the Docker supervisor can enter its cancellation path. The watcher must be stopped in a finally block.
+- Added test source for heartbeat-triggered abort. Automatic production orchestration and Docker daemon confirmation remain unimplemented; tests remain NOT RUN.
