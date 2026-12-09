@@ -1,16 +1,17 @@
 import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../network/api_client.dart';
+import '../session/inone_session.dart';
 
 /// Bridges the feature package to the app's one authenticated HTTP client.
 ///
 /// Public token resolution deliberately omits Authorization. Every other
-/// Contact Card operation uses the current in-memory session token supplied by
-/// ApiClient. HTTP 4xx/5xx responses remain values for the package repository.
+/// Contact Card operation uses the canonical session refresh flow. HTTP 4xx/5xx
+/// responses remain values for the package repository.
 class AppContactCardTransport implements ContactCardTransport {
-  AppContactCardTransport(this._apiClient);
+  AppContactCardTransport(this._session);
 
-  final ApiClient _apiClient;
+  final InOneSession _session;
 
   static const _resolvePath = '/contact-cards/resolve';
 
@@ -48,7 +49,7 @@ class AppContactCardTransport implements ContactCardTransport {
       throw ArgumentError.value(request.headers.keys, 'headers', 'Authorization is owned by ApiClient');
     }
     final authenticated = !(method == 'POST' && request.path == _resolvePath);
-    final response = await _apiClient.requestRaw(
+    final response = await _session.requestRaw(
       method,
       request.path,
       query: request.query,
