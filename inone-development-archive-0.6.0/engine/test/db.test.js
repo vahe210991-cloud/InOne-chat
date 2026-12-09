@@ -141,3 +141,47 @@ dbTest('DB6: код восстановления в базе хранится т
     await db.close();
   }
 });
+
+dbTest('DB7: dedicated cleanup signing key persists in PostgreSQL and enrollment is idempotent under concurrency', async () => {
+  const db = await testDatabase();
+  try {
+    const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+    await store.addAccount(ALICE, 'x');
+    const dk = await store.addDevice(ALICE, 'A_PHONE');
+    const firstKeyId = 'K'.repeat(32);
+    const secondKeyId = 'S'.repeat(32);
+    const firstJwk = { kty: 'EC', crv: 'P-256', x: 'first-x', y: 'first-y' };
+    const secondJwk = { kty: 'EC', crv: 'P-256', x: 'second-x', y: 'second-y' };
+
+    const [first, raced] = await Promise.all([
+      store.cleanupSigningKeySet(dk, firstKeyId, firstJwk, 10),
+      store.cleanupSigningKeySet(dk, secondKeyId, secondJwk, 20),
+    ]);
+    const persisted = await store.cleanupSigningKeyGet(dk);
+    assert.ok(persisted, 'cleanup identity is persisted');
+    assert.ok([firstKeyId, secondKeyId].includes(persisted.keyId), 'exactly one concurrent enrollment wins');
+    assert.equal(first.keyId, persisted.keyId);
+    assert.equal(raced.keyId, persisted.keyId, 'losing concurrent enrollment returns the existing identity');
+    assert.deepEqual(persisted.publicJwk, persisted.keyId === firstKeyId ? firstJwk : secondJwk);
+    assert.equal(persisted.deviceKey, undefined, 'PostgreSQL lookup exposes only the stored key metadata');
+
+    const byId = await store.cleanupSigningKeyGetById(persisted.keyId);
+    assert.deepEqual(byId, {
+      deviceKey: dk,
+      publicJwk: persisted.publicJwk,
+      createdAt: persisted.createdAt,
+    });
+    assert.equal(await store.cleanupSigningKeyGetById('X'.repeat(32)).then((value) => value === null), true);
+
+    const repeated = await store.cleanupSigningKeySet(
+      dk,
+      'R'.repeat(32),
+      { kty: 'EC', crv: 'P-256', x: 'replacement-x', y: 'replacement-y' },
+      30,
+    );
+    assert.equal(repeated.keyId, persisted.keyId, 're-enrollment cannot rotate the cleanup identity');
+    assert.deepEqual(await store.cleanupSigningKeyGet(dk), persisted);
+  } finally {
+    await db.close();
+  }
+});
