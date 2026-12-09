@@ -11,6 +11,12 @@ const OBJECT_ID = /^[a-f0-9]{32}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAX_CHUNK_BYTES = 1024 * 1024;
 
+function throwIfAborted(signal) {
+  if (signal?.aborted) {
+    throw signal.reason instanceof Error ? signal.reason : new Error('Feed processing was aborted');
+  }
+}
+
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -83,7 +89,7 @@ async function removeWrittenObjects(store, keys, originalError) {
  * Creates an isolated streaming processor adapter.
  *
  * Required processor contract:
- * process({ source, kind, limits }) resolves to
+ * process({ source, kind, limits, signal }) resolves to
  * { detectedContentType, metadata, artifacts }, where artifacts is an async
  * iterable of { variant, contentType, width, height, durationMs, stream }.
  * The processor must consume source to EOF before resolving. It must not
@@ -124,13 +130,33 @@ export function createFeedMediaProcessorAdapter({
   }
 
   return {
-    async process(quarantineObjectId) {
+    async process(quarantineObjectId, { signal: externalSignal } = {}) {
+      if (externalSignal !== undefined
+        && (!externalSignal || typeof externalSignal.addEventListener !== 'function')) {
+        throw new TypeError('Feed processing signal must be an AbortSignal');
+      }
+      const controller = new AbortController();
+      const abortFromCaller = () => controller.abort(
+        externalSignal.reason instanceof Error
+          ? externalSignal.reason
+          : new Error('Feed processing was aborted by its caller'),
+      );
+      if (externalSignal?.aborted) abortFromCaller();
+      else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+      const deadline = setTimeout(() => {
+        controller.abort(new Error('Feed media processing exceeded maxJobRuntimeMs'));
+      }, checkedLimits.limits.maxJobRuntimeMs);
+      deadline.unref?.();
+      const { signal } = controller;
       if (typeof quarantineObjectId !== 'string' || !OBJECT_ID.test(quarantineObjectId)) {
         throw new TypeError('Feed processing accepts only a server quarantine object ID');
       }
 
+      throwIfAborted(signal);
       const record = validateQuarantineRecord(await getQuarantineRecord(quarantineObjectId));
-      const input = await quarantineStore.getStream(quarantineObjectId);
+      throwIfAborted(signal);
+      const input = await quarantineStore.getStream(quarantineObjectId, { signal });
+      throwIfAborted(signal);
       if (!input || typeof input[Symbol.asyncIterator] !== 'function') {
         throw new Error('Feed quarantine object is unavailable');
       }
@@ -140,6 +166,7 @@ export function createFeedMediaProcessorAdapter({
       let sourceConsumed = false;
       const sourceChunks = async function* () {
         for await (const value of input) {
+          throwIfAborted(signal);
           const chunk = asByteChunk(value);
           sourceByteLength += chunk.byteLength;
           if (!Number.isSafeInteger(sourceByteLength)
@@ -152,7 +179,7 @@ export function createFeedMediaProcessorAdapter({
         }
         sourceConsumed = true;
       };
-      const processorInput = Readable.from(sourceChunks());
+      const processorInput = Readable.from(sourceChunks(), { signal });
       const writtenKeys = [];
       const storedKeys = [];
       let sourceSha256;
@@ -161,8 +188,10 @@ export function createFeedMediaProcessorAdapter({
         const result = await processor.process({
           source: processorInput,
           kind: record.kind,
-          limits: { ...limits },
+          limits: { ...checkedLimits.limits },
+          signal,
         });
+        throwIfAborted(signal);
         if (!sourceConsumed || sourceByteLength === 0
           || sourceByteLength !== record.byteLength) {
           throw new Error('Feed processor did not consume the complete quarantine stream');
@@ -190,6 +219,7 @@ export function createFeedMediaProcessorAdapter({
         let totalOutputBytes = 0;
         const seenVariants = new Set();
         for await (const artifact of result.artifacts) {
+          throwIfAborted(signal);
           if (!isRecord(artifact)
             || typeof artifact.variant !== 'string'
             || typeof artifact.contentType !== 'string'
@@ -213,6 +243,7 @@ export function createFeedMediaProcessorAdapter({
           let byteLength = 0;
           const boundedArtifact = async function* () {
             for await (const value of artifact.stream) {
+              throwIfAborted(signal);
               const chunk = asByteChunk(value);
               byteLength += chunk.byteLength;
               totalOutputBytes += chunk.byteLength;
@@ -227,9 +258,11 @@ export function createFeedMediaProcessorAdapter({
             if (byteLength === 0) throw new Error('Feed processor emitted an empty artifact');
           };
 
-          await outputStore.putStream(objectKey, Readable.from(boundedArtifact()));
+          await outputStore.putStream(objectKey, Readable.from(boundedArtifact(), { signal }), { signal });
+          throwIfAborted(signal);
           const sha256 = hash.digest('hex');
           await verifyStoredArtifact(outputStore, objectKey, byteLength, sha256);
+          throwIfAborted(signal);
           const entry = {
             variant: artifact.variant,
             contentType: artifact.contentType,
@@ -269,6 +302,8 @@ export function createFeedMediaProcessorAdapter({
         processorInput.destroy();
         await removeWrittenObjects(outputStore, writtenKeys, error);
       } finally {
+        clearTimeout(deadline);
+        externalSignal?.removeEventListener('abort', abortFromCaller);
         if (!processorInput.destroyed) processorInput.destroy();
       }
     },
