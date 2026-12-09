@@ -59,7 +59,12 @@ export function createFeedFsObjectStore(directory) {
     } catch (error) {
       await handle.close().catch(() => {});
       await rm(temporary, { force: true }).catch(() => {});
-      if (published) await syncDirectory().catch(() => {});
+      if (published) {
+        await syncDirectory().catch(() => {});
+        const publicationError = new Error('Feed object was published but post-publication confirmation failed', { cause: error });
+        publicationError.code = 'FEED_OBJECT_PUBLISHED';
+        throw publicationError;
+      }
       if (error.code === 'EEXIST') {
         const collision = new Error('Feed object already exists; refusing to overwrite it');
         collision.code = 'FEED_OBJECT_EXISTS';
