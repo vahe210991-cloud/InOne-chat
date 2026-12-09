@@ -99,7 +99,7 @@ async function dockerControl(spawn, dockerPath, args) {
 
 function dockerArgs(config, scratchDir, cidFile, jobId, kind) {
   return [
-    'run', '--rm',
+    'run',
     '--cidfile', cidFile,
     '--name', `inone-feed-${jobId}`,
     '--network=none',
@@ -112,8 +112,8 @@ function dockerArgs(config, scratchDir, cidFile, jobId, kind) {
     '--cpus', String(config.cpus),
     '--ulimit', `nofile=${config.nofile}:${config.nofile}`,
     '--user', `${config.uid}:${config.gid}`,
-    '--tmpfs', `/tmp:rw,noexec,nosuid,nodev,size=${config.scratchBytes}`,
-    '--mount', `type=bind,src=${scratchDir},dst=/work,rw`,
+    '--tmpfs', `/tmp:rw,noexec,nosuid,nodev,size=${Math.min(config.scratchBytes, 64 * 1024 * 1024)}`,
+    '--tmpfs', `/work:rw,noexec,nosuid,nodev,size=${config.scratchBytes},uid=${config.uid},gid=${config.gid}`,
     '--workdir', '/work',
     '--env', `INONE_FEED_JOB_ID=${jobId}`,
     '--env', `INONE_FEED_KIND=${kind}`,
@@ -245,6 +245,12 @@ export function createFeedWorkerSupervisor(options) {
           || manifest.artifacts.length > 32) {
           throw new Error('Feed worker returned an invalid protocol manifest');
         }
+        containerId = (await readFile(cidFile, 'utf8')).trim();
+        if (!/^[a-f0-9]{12,64}$/u.test(containerId)) {
+          throw new Error('Feed worker container ID file is invalid');
+        }
+        await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/.`, scratchDir]);
+        await dockerControl(spawn, options.dockerPath, ['rm', containerId]);
         return Object.freeze({
           manifest,
           scratchDir,
@@ -259,6 +265,9 @@ export function createFeedWorkerSupervisor(options) {
         if (/^[a-f0-9]{12,64}$/u.test(containerId ?? '')) {
           try {
             await dockerControl(spawn, options.dockerPath, ['kill', containerId]);
+          } catch {}
+          try {
+            await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerId]);
           } catch {}
         }
         if (child && child.exitCode === null) {
