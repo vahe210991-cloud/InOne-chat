@@ -46,6 +46,7 @@ export function createFeedUploadIntake({
       if (typeof objectKey !== 'string' || !ID.test(objectKey)) throw new TypeError('Invalid Feed object ID');
       let received = 0;
       let header = Buffer.alloc(0);
+      let detectedKind = null;
       const digest = createHash('sha256');
       const verifier = new Transform({
         transform(chunk, _encoding, callback) {
@@ -57,7 +58,16 @@ export function createFeedUploadIntake({
             return;
           }
           digest.update(chunk);
-          if (header.length < 16) header = Buffer.concat([header, chunk]).subarray(0, 16);
+          if (header.length < 16) {
+            header = Buffer.concat([header, chunk]).subarray(0, 16);
+            detectedKind = detectMediaKind(header);
+          }
+          if (detectedKind === 'image' && received > IMAGE_LIMIT_BYTES) {
+            const error = new Error('Feed image exceeds the image size limit');
+            error.code = 'FEED_UPLOAD_SIZE';
+            callback(error);
+            return;
+          }
           callback(null, chunk);
         },
         flush(callback) {
