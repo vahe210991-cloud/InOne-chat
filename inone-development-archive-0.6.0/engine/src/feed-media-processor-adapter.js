@@ -188,6 +188,7 @@ export function createFeedMediaProcessorAdapter({
       let processorResult;
       let processorCleanup;
       let cleanupFailure;
+      let processingFailure;
 
       try {
         processorResult = await processor.process({
@@ -311,7 +312,12 @@ export function createFeedMediaProcessorAdapter({
         if (error.code === 'FEED_OBJECT_PUBLISHED' && pendingObjectKey
           && !writtenKeys.includes(pendingObjectKey)) writtenKeys.push(pendingObjectKey);
         processorInput.destroy();
-        await removeWrittenObjects(outputStore, writtenKeys, signal.aborted ? signal.reason : error);
+        try {
+          await removeWrittenObjects(outputStore, writtenKeys, signal.aborted ? signal.reason : error);
+        } catch (failure) {
+          processingFailure = failure;
+          throw failure;
+        }
       } finally {
         clearTimeout(deadline);
         externalSignal?.removeEventListener('abort', abortFromCaller);
@@ -321,7 +327,10 @@ export function createFeedMediaProcessorAdapter({
           catch (error) { cleanupFailure = error; }
         }
         if (cleanupFailure) {
-          throw new AggregateError([cleanupFailure], 'Feed processor scratch cleanup failed');
+          throw new AggregateError(
+            processingFailure ? [processingFailure, cleanupFailure] : [cleanupFailure],
+            'Feed processor failed and supervised scratch cleanup was unsuccessful',
+          );
         }
       }
     },
