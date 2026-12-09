@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS feed_media (
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   ready_at TIMESTAMPTZ,
-  CHECK ((processing_status = 'ready') = (ready_at IS NOT NULL))
+  CHECK (processing_status <> 'ready' OR ready_at IS NOT NULL)
 );
 
 CREATE TABLE IF NOT EXISTS feed_media_jobs (
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS feed_media_jobs (
   media_id TEXT NOT NULL UNIQUE REFERENCES feed_media (media_id) ON DELETE CASCADE,
   state TEXT NOT NULL DEFAULT 'queued'
     CHECK (state IN ('queued', 'processing', 'ready', 'failed', 'cancelled')),
-  fencing_token BIGINT NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
+  fencing_token BIGINT NOT NULL DEFAULT 0 CHECK (fencing_token >= 0 AND fencing_token <= 9007199254740991),
   lease_owner TEXT,
   lease_expires_at TIMESTAMPTZ,
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
