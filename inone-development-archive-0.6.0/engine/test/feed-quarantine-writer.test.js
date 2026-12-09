@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 
 import { createMemoryObjectStore } from '../src/object-store.js';
+import { createEncryptedFeedObjectStore } from '../src/feed-encrypted-object-store.js';
 import { createFeedQuarantineWriter } from '../src/feed-quarantine-writer.js';
 
 const OBJECT_KEY = 'a'.repeat(32);
@@ -118,4 +119,21 @@ test('quarantine writer reports storage cleanup failure together with upload fai
       && error.errors.some((item) => /storage write failed/u.test(item.message))
       && error.errors.some((item) => /storage cleanup failed/u.test(item.message)),
   );
+});
+
+test('quarantine writer can persist only encrypted bytes through the Feed store adapter', async () => {
+  const rawStore = createMemoryObjectStore();
+  const encryptedStore = createEncryptedFeedObjectStore(rawStore, {
+    activeKeyId: 'k1',
+    getKey() { return Buffer.alloc(32, 0x11); },
+  });
+  const input = Buffer.from('quarantine must be encrypted at rest');
+  const writer = writerFor(encryptedStore);
+  const result = await writer.upload(Readable.from([input]));
+
+  const stored = await rawStore.get(result.objectKey);
+  assert.ok(stored);
+  assert.notDeepEqual(stored, input);
+  assert.equal(stored.subarray(0, 8).toString('ascii'), 'INONEF01');
+  assert.deepEqual(await encryptedStore.get(result.objectKey), input);
 });
