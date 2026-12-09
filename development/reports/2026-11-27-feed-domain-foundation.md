@@ -300,3 +300,11 @@ This is architecture documentation only. No worker executable, queue, SQL, route
 - Existing #169 gate remains unresolved.
 - PR #174 remains Draft/open/unmerged. No merge or WBS change.
 
+### Final branch/status recheck — 2026-12-09
+
+- The Feed working branch now compares to its recorded base at 100 commits ahead, 0 behind, with 16 changed paths. All 16 paths are Feed modules/docs/tests; intersection with the freshly fetched 116 PR #207 changed paths remains empty.
+- PR #207 remains open, Draft and unmerged at head 37b457c3abfa10507778041849b89edf8d5c1220.
+- PR #174 is now reported CLOSED and NOT MERGED. Its metadata still points at the earlier head c2d43f91052f21d193a496a046f695c9d1011fb6; the working branch has advanced beyond it to 5cd48e300db493ad0a24edd69252d34e97700fbc after the architecture/docs commits. Do not reopen or create a replacement PR without owner instruction. No merge was performed by this work.
+- PR #169 is now CLOSED and MERGED at 65f65f9c6cc5250b252b325e0677271a55c9a107. The six GitHub workflows observed as successful are associated with the older PR #174 SHA c2d43f91052f21d193a496a046f695c9d1011fb6, not the current branch head. They are not current exact-head acceptance evidence.
+- No tests or builds were manually run on the current branch head. The latest work after c2d43f9 is documentation-only. No test PASS is claimed for 5cd48e3.
+
