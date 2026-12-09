@@ -115,7 +115,16 @@ export function createFeedUploadIntake({
         });
         return Object.freeze({ ...queued, kind, byteLength: received });
       } catch (error) {
-        await objectStore.remove(objectKey).catch(() => {});
+        let referenced = false;
+        if (typeof jobStore.isQuarantineObjectReferenced === 'function') {
+          try {
+            referenced = await jobStore.isQuarantineObjectReferenced(objectKey);
+          } catch {
+            // An ambiguous database outcome must never delete bytes a committed job may reference.
+            referenced = true;
+          }
+        }
+        if (!referenced) await objectStore.remove(objectKey).catch(() => {});
         throw error;
       }
     },
