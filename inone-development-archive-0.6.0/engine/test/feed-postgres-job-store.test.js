@@ -128,3 +128,27 @@ test('Feed failure is fenced and moves media out of the processing state', { ski
     await db.close();
   }
 });
+
+
+test('Feed enqueue revalidates and locks the active owner device in the database transaction', { skip: !URL }, async () => {
+  const db = await database();
+  try {
+    await db.pool.query("UPDATE devices SET revoked = TRUE WHERE device_key = '@feed-jobs|device-1'");
+    const store = createFeedPostgresJobStore({
+      pool: db.pool,
+      randomId: (() => {
+        const ids = ['5'.repeat(32), '6'.repeat(32)];
+        return () => ids.shift();
+      })(),
+    });
+    await assert.rejects(store.enqueue({
+      ownerId: '@feed-jobs',
+      ownerDeviceKey: '@feed-jobs|device-1',
+      receipt: RECEIPT,
+    }), { code: 'FEED_UPLOAD_DEVICE_REVOKED' });
+    assert.equal((await db.pool.query('SELECT 1 FROM feed_media')).rowCount, 0);
+    assert.equal((await db.pool.query('SELECT 1 FROM feed_media_jobs')).rowCount, 0);
+  } finally {
+    await db.close();
+  }
+});
