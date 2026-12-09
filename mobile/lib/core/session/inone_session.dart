@@ -1271,8 +1271,16 @@ class InOneSession extends ChangeNotifier {
         (pendingPurge == null || pendingPurge.isEmpty || pendingMarkerReadFailed)) {
       final deviceId = deviceIdForPurge;
       if (deviceId == null || deviceId.isEmpty) {
+        _savedMlsUserId = savedUserId;
         _deviceId = null;
-        throw StateError('Native MLS cleanup requires the persisted device identity');
+        try {
+          if (bridge != null) await bridge.close();
+        } catch (_) {}
+        _mlsBridge = null;
+        _clearSession();
+        throw StateError(
+          'Native MLS cleanup requires the persisted device identity; refusing to discard the saved identity',
+        );
       }
       final marker = jsonEncode({
         'userId': savedUserId,
