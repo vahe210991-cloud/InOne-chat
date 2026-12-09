@@ -23,10 +23,11 @@ function publicMethods(methods) {
  * Contacts persistence is intentionally not fabricated here: add-to-contacts
  * remains unavailable until it can use the canonical contacts service.
  */
-export function createContactCardRuntime({ pool, storage, publicUrl, pinPepper, now = () => Date.now() }) {
+export function createContactCardRuntime({ enabled = false, pool, storage, publicUrl, pinPepper, now = () => Date.now() }) {
   if (!pool || !storage || typeof storage.rateHit !== 'function') {
     throw new TypeError('Contact Card runtime requires the canonical PostgreSQL pool and store');
   }
+  if (enabled !== true) throw new TypeError('Contact Card runtime must be explicitly enabled');
   if (typeof pinPepper !== 'string' || pinPepper.length < 32) {
     throw new TypeError('Contact Card runtime requires the server secret for IP pseudonymization');
   }
@@ -157,7 +158,7 @@ export function createContactCardRuntime({ pool, storage, publicUrl, pinPepper, 
         .update('contact-card-resolve|' + clientIp)
         .digest('hex');
     },
-    isFeatureEnabled: async () => true,
+    isFeatureEnabled: async () => enabled === true,
   });
 
   return Object.freeze({ handler });

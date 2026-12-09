@@ -29,14 +29,18 @@ test('runtime requires canonical persistence and rate-limit dependencies', () =>
   }), /canonical PostgreSQL pool and store/);
   const f = fixture();
   assert.throws(() => createContactCardRuntime({
-    ...f, publicUrl: 'https://cards.inone.example', pinPepper: 'short',
+    ...f, enabled: true, publicUrl: 'https://cards.inone.example', pinPepper: 'short',
   }), /IP pseudonymization/);
+  assert.throws(() => createContactCardRuntime({
+    ...f, enabled: false, publicUrl: 'https://cards.inone.example', pinPepper: PEPPER,
+  }), /explicitly enabled/);
 });
 
 test('runtime hashes trusted client identity and rate-limits before invalid-token lookup', async () => {
   const f = fixture();
   const runtime = createContactCardRuntime({
     ...f,
+    enabled: true,
     publicUrl: 'https://cards.inone.example',
     pinPepper: PEPPER,
     now: () => 1_000,
