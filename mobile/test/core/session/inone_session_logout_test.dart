@@ -168,7 +168,15 @@ void main() {
       ..failPurge = true;
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
-      httpClient: MockClient((_) async => http.Response('{}', 401)),
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/profile') {
+          return http.Response(jsonEncode({'userId': 'user-refresh-revoked'}), 200);
+        }
+        if (request.url.path == '/protected') {
+          return http.Response('{"error":"token_expired"}', 401);
+        }
+        return http.Response('{}', 404);
+      }),
       nativeMlsBridge: bridge,
       readDeviceId: () async => deviceId,
       writeDeviceId: (_) async {},
@@ -184,7 +192,7 @@ void main() {
     expect(bridge.resumeCalls, 1);
 
     await expectLater(
-      session.request('GET', '/profile'),
+      session.request('GET', '/protected'),
       throwsA(isA<StateError>()),
     );
     expect(pending, contains('user-refresh-revoked'));
