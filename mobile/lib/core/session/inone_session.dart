@@ -134,6 +134,17 @@ class InOneSession extends ChangeNotifier {
     if (_deviceId != null) return;
     var id = await _readDeviceId();
     if (id == null || id.isEmpty) {
+      // Never mint a replacement device identity while an MLS identity or purge
+      // marker still refers to the original device. Doing so could resume or
+      // orphan native state under an unrelated device identifier.
+      final savedUserId = await _readMlsUserId();
+      final pendingPurge = await _readPendingNativePurge();
+      if ((savedUserId != null && savedUserId.isNotEmpty) ||
+          (pendingPurge != null && pendingPurge.isNotEmpty)) {
+        throw StateError(
+          'Persisted MLS device identity is missing; refusing to regenerate it before cleanup',
+        );
+      }
       final bytes = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
       id = base64UrlEncode(bytes).replaceAll('=', '');
       await _writeDeviceId(id);
@@ -776,7 +787,23 @@ class InOneSession extends ChangeNotifier {
   Future<void> _invalidateNativeSession(MlsSessionBridge bridge) async {
     final userId = _savedMlsUserId ?? _userId;
     final deviceId = _deviceId;
-    var purgeCompleted = userId == null || deviceId == null;
+    var purgeCompleted = userId == null;
+
+    // A saved MLS identity without its original device locator is not a completed
+    // purge. Keep the identity intact, close the rejected runtime, and fail closed.
+    // initialize() must not generate a replacement device ID while this identity exists.
+    if (userId != null && (deviceId == null || deviceId.isEmpty)) {
+      try {
+        await bridge.close();
+      } catch (_) {}
+      _mlsBridge = null;
+      _savedMlsUserId = userId;
+      _deviceId = null;
+      _clearSession();
+      throw StateError(
+        'Native MLS cleanup requires the persisted device identity; refusing to discard the saved identity',
+      );
+    }
 
     // Persist the exact account/device cleanup target before invoking destructive native
     // operations. A failed purge is retried before any future session can be restored.
