@@ -34,6 +34,7 @@ import '../core/session/recovery_deep_link.dart';
 import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
+const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: false);
 // Native MLS remains opt-in until the owner accepts the runtime, persistence,
 // recovery, and security gates on an exact tested commit.
 const _nativeMlsEnabled = bool.fromEnvironment(
@@ -3101,12 +3102,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
     switch (_screen) {
       case 'contactCardSettings':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
         return InOneContactCardSettingsScreen(
           repository: _contactCardSettingsRepository,
           strings: _contactCardStrings,
           onClose: () => setState(() => _screen = 'profile'),
         );
       case 'organizationContactCardSettings':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
         final organization = _selectedOrganization;
         if (organization == null) {
           return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
@@ -3345,7 +3348,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               icon: Icons.business_outlined,
               onTap: _openOrganization,
             ),
-            if (_selectedOrganization != null)
+            if (_contactCardEnabled && _selectedOrganization != null)
               InOneProfileMenuItem(
                 label: 'Карточка организации',
                 icon: Icons.contact_page_outlined,
@@ -3383,7 +3386,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onEditAvatar: null,
           onTab: _selectTab,
           onAdd: null,
-          onOpenContactCardSettings: () => setState(() => _screen = 'contactCardSettings'),
+          onOpenContactCardSettings: _contactCardEnabled
+              ? () => setState(() => _screen = 'contactCardSettings')
+              : null,
         );
       default:
         return InOneLoginScreen(
