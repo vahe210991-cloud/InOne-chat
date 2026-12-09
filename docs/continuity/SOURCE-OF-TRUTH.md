@@ -238,3 +238,15 @@ The product split does not automatically imply separate or shared identity servi
 - Image pins: canonical/archived engine Dockerfiles, Compose and CI service image digests are recorded in the audit report. Production deployment manifest is not present.
 - Superseded historical PR: #157 (stacked Stage 5 branch); do not use for acceptance. Stage 4 PR #154 remains separate Draft/unmerged.
 - Status: Stage 5 NOT ACCEPTED until exact-head Actions and advisory/SBOM review complete.
+
+
+## Feed durable lease/fencing artifacts — 2026-12-09
+
+- Owner Beta 1.0 scope decision: development/decisions/FEED-BETA-1.0-SCOPE-DECISION-2026-12-09.md (PR #244).
+- WBS mapping: development/decisions/FEED-BETA-1.0-WBS-ADDENDUM-1.md (PR #245; preserves WBS v1.1 weights/baseline).
+- Canonical plan: development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md, FEED-LEASE-001.
+- PostgreSQL lease adapter: inone-development-archive-0.6.0/engine/src/feed-postgres-lease-store.js.
+- Migration: inone-development-archive-0.6.0/engine/migrations/0038-feed-media-lease-fencing.sql.
+- PostgreSQL regression source: inone-development-archive-0.6.0/engine/test/feed-postgres-lease-store.test.js; included in npm run test:db.
+- Stage report: development/reports/2026-12-09-feed-postgres-lease-stage.md.
+- PR chain: #241 worker integration → #242 lease/fencing contract → #246 PostgreSQL adapter. All remain Draft/unmerged; tests/Actions NOT RUN.
