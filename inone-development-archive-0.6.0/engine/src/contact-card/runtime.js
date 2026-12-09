@@ -154,7 +154,7 @@ export function createContactCardRuntime({ pool, storage, publicUrl, pinPepper, 
         throw new Error('trusted client IP is unavailable');
       }
       return createHmac('sha256', pinPepper)
-        .update(\`contact-card-resolve|\${clientIp}\`)
+        .update('contact-card-resolve|' + clientIp)
         .digest('hex');
     },
     isFeatureEnabled: async () => true,
