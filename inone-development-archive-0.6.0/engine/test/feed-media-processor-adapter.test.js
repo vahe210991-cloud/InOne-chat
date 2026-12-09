@@ -304,3 +304,31 @@ test('processor adapter passes its cancellation signal to output storage', async
   assert.ok(receivedSignal instanceof AbortSignal);
   assert.equal(receivedSignal.aborted, false);
 });
+
+
+test('processor adapter never deletes a pre-existing object after an artifact ID collision', async () => {
+  const backing = createMemoryObjectStore();
+  const objectId = 'b'.repeat(32);
+  const original = Buffer.from('object belonging to an earlier operation');
+  await backing.put(objectId, original);
+  const outputStore = {
+    async putStream(key, source) {
+      if (await backing.get(key)) {
+        const error = new Error('Feed object already exists; refusing to overwrite it');
+        error.code = 'FEED_OBJECT_EXISTS';
+        throw error;
+      }
+      return backing.putStream(key, source);
+    },
+    getStream: backing.getStream,
+    remove: backing.remove,
+  };
+  const state = setup({ outputStore });
+  await seed(state.quarantineStore);
+
+  await assert.rejects(
+    () => state.adapter.process(QUARANTINE_ID),
+    (error) => error.code === 'FEED_OBJECT_EXISTS',
+  );
+  assert.deepEqual(await backing.get(objectId), original);
+});
