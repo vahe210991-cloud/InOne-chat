@@ -22,9 +22,9 @@ async function assertOrgRequestDocumentMetadata(pool) {
 
 async function assertCleanupChallengeSchema(pool) {
   const { rows } = await pool.query(
-    "SELECT to_regclass('org_purge_cleanup_challenges') IS NOT NULL AS challenge_table, EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_purge_device_acks' AND column_name = 'cleanup_fetched_at') AS fetch_gate",
+    "SELECT to_regclass('org_purge_cleanup_challenges') IS NOT NULL AS challenge_table, EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_purge_device_acks' AND column_name = 'cleanup_fetched_at') AS fetch_gate, (SELECT is_nullable = 'YES' FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_purge_cleanup_challenges' AND column_name = 'operation_id') AS list_challenge_without_operation",
   );
-  assert.deepEqual(rows[0], { challenge_table: true, fetch_gate: true });
+  assert.deepEqual(rows[0], { challenge_table: true, fetch_gate: true, list_challenge_without_operation: true });
 }
 
 async function isolatedPool() {
