@@ -42,6 +42,9 @@ export function createFeedFsObjectStore(directory) {
       else await pipeline(source, sink, { signal });
       await handle.sync();
       await handle.close();
+      if (signal?.aborted) {
+        throw signal.reason instanceof Error ? signal.reason : new Error('Feed object write was aborted');
+      }
 
       // link() creates the final name atomically and fails with EEXIST without
       // replacing an existing object. Temp and target live on the same filesystem.
