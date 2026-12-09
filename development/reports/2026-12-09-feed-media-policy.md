@@ -48,3 +48,12 @@ No PR #207 path or functional area was changed. No rebase, cherry-pick, merge, r
 ## Next safe stage
 
 Continue with isolated Feed-only tests and static review of this policy module. Before every subsequent Feed commit, re-fetch PR #207's complete changed-file list and compare all intended paths. Do not wire this module into shared server/persistence/configuration or add media dependencies until the PR #207 shared integration boundary is reconciled. Do not claim Feed media is production-ready or publishable.
+
+## Static-review hardening addendum
+
+- A follow-up static review found that artifact manifests checked the content-type string shape but did not restrict the value to safe raster-image/video output types.
+- The policy now allowlists JPEG, PNG, WebP, AVIF, MP4 and WebM artifact content types; active content such as `text/html` is rejected.
+- Added a regression case for a `text/html` artifact.
+- Source hardening commit: `e393371659490c60c6b95ad40a2754ba0956232e`.
+- Test hardening commit: `c9ae4549fc4d3e8fe65ec555db7fcce91a5b5c64`.
+- These tests remain NOT RUN. No production integration or CI acceptance is claimed.
