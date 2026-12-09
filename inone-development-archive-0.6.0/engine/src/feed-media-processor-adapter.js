@@ -140,11 +140,11 @@ export function createFeedMediaProcessorAdapter({
         throw new TypeError('Feed processing accepts only a server quarantine object ID');
       }
 
-      throwIfAborted(signal);
+      throwIfAborted(externalSignal);
       const record = validateQuarantineRecord(await getQuarantineRecord(quarantineObjectId));
-      throwIfAborted(signal);
-      const input = await quarantineStore.getStream(quarantineObjectId, { signal });
-      throwIfAborted(signal);
+      throwIfAborted(externalSignal);
+      const input = await quarantineStore.getStream(quarantineObjectId, { signal: externalSignal });
+      throwIfAborted(externalSignal);
       if (!input || typeof input[Symbol.asyncIterator] !== 'function') {
         throw new Error('Feed quarantine object is unavailable');
       }
