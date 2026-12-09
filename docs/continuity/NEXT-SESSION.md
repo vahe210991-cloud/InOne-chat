@@ -663,3 +663,11 @@ Latest documented checkpoint: code SHA `4824dfc3b3f4e3aab5d39b16c1adf934a108d660
 - Do not choose or implement the queue/outbox or worker deployment yet: both require shared persistence/deployment reconciliation. PostgreSQL outbox, Sharp and FFmpeg remain candidates only.
 - Do not run tests/builds or manually dispatch/rerun Actions until #169 is merged and the complete exact-SHA validation batch is authorized. Do not merge any PR without explicit owner approval.
 
+## Feed continuation status refresh — 2026-12-09
+
+- PR #169 has merged at 65f65f9c6cc5250b252b325e0677271a55c9a107. The old test gate is now cleared, but do not infer current-head acceptance from older CI.
+- PR #174 is closed unmerged. Its working branch advanced independently to the latest Feed documentation commit; do not reopen or replace the PR without owner instruction.
+- The six successful workflows belong to stale SHA c2d43f91052f21d193a496a046f695c9d1011fb6. Current branch head has no exact-SHA test evidence; tests have not been run on it.
+- PR #207 remains protected, open and unmerged. Re-fetch its full changed-file list before each new write and avoid all its changed paths and functional scope.
+- Continue with Feed-only modules/docs until shared server, persistence, queue, deployment and package integration can be reconciled without touching #207.
+
