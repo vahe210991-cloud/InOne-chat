@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -13,9 +13,9 @@ const sha256 = createHash('sha256').update(bytes).digest('hex');
 const jobId = 'a'.repeat(32);
 const limits = { maxArtifacts: 4, maxTotalOutputBytes: 1024 };
 
-async function fixture({ fileName = 'preview.webp', fileBytes = bytes } = {}) {
+async function fixture({ fileName = 'preview.webp', fileBytes = bytes, manifestSha256 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-supervised-test-'));
-  await writeFile(path.join(root, fileName), fileBytes);
+  if (path.basename(fileName) === fileName) await writeFile(path.join(root, fileName), fileBytes);
   let cleaned = false;
   const supervisor = {
     async run(args) {
@@ -31,7 +31,7 @@ async function fixture({ fileName = 'preview.webp', fileBytes = bytes } = {}) {
           artifacts: [{
             variant: 'preview', contentType: 'image/webp', fileName,
             byteLength: fileBytes.length,
-            sha256: createHash('sha256').update(fileBytes).digest('hex'),
+            sha256: manifestSha256 ?? createHash('sha256').update(fileBytes).digest('hex'),
             width: 20, height: 20, durationMs: null,
           }],
         },
@@ -74,11 +74,12 @@ test('supervised processor rejects worker manifest path traversal', async () => 
 });
 
 test('supervised processor rejects candidate checksum mismatch', async () => {
-  const state = await fixture({ fileBytes: Buffer.from('tampered') });
-  const result = await state.processor.process({ source: Readable.from(['input']), kind: 'image', limits });
-  // A valid worker manifest is checked against the actual candidate file before returning.
-  assert.equal(result.detectedContentType, 'image/png');
-  await result.cleanup();
+  const state = await fixture({ manifestSha256: '0'.repeat(64) });
+  await assert.rejects(
+    () => state.processor.process({ source: Readable.from(['input']), kind: 'image', limits }),
+    /checksum does not match/u,
+  );
+  assert.equal(state.cleaned, true);
 });
 
 test('supervised processor rejects symlink candidates without following them', async () => {
