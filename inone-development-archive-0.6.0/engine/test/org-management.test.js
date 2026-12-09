@@ -1078,7 +1078,7 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     assert.equal(duplicateAck.json.duplicate, true);
     assert.equal(duplicateAck.json.operationCompleted, false, 'duplicate ACK remains idempotent while sibling devices are pending');
 
-    const secondAck = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey: secondDeviceKey, at: Date.now() + 1 });
+    const secondAck = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey: secondDeviceKey, at: Date.now() + 60_002 });
     assert.deepEqual(secondAck, { ok: true, duplicate: false, completed: true });
     const finalAckChallenge = await issue('ack');
     assert.equal(finalAckChallenge.status, 200);
