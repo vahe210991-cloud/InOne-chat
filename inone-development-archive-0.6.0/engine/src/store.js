@@ -970,7 +970,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
               [rows[0].target_user_id],
             );
           }
-          return { ok: true, duplicate: true };
+          return { ok: true, duplicate: true, completed: rows[0].state === 'completed' };
         }
         if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
         await client.query("UPDATE org_purge_device_acks SET state = 'completed', completed_at = $3 WHERE operation_id = $1 AND device_key = $2", [operationId, deviceKey, at]);
