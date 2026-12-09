@@ -60,21 +60,32 @@ export function createFeedFsObjectStore(directory) {
         await stored.close();
       }
     } catch (error) {
-      await handle.close().catch(() => {});
-      await rm(temporary, { force: true }).catch(() => {});
+      const cleanupErrors = [];
+      await handle.close().catch((cleanupError) => cleanupErrors.push(cleanupError));
+      await rm(temporary, { force: true }).catch((cleanupError) => cleanupErrors.push(cleanupError));
+
+      let primaryError = error;
       if (published) {
-        await syncDirectory().catch(() => {});
-        const publicationError = new Error('Feed object was published but post-publication confirmation failed', { cause: error });
-        publicationError.code = 'FEED_OBJECT_PUBLISHED';
-        throw publicationError;
+        await syncDirectory().catch((cleanupError) => cleanupErrors.push(cleanupError));
+        primaryError = new Error(
+          'Feed object was published but post-publication confirmation failed',
+          { cause: error },
+        );
+        primaryError.code = 'FEED_OBJECT_PUBLISHED';
+      } else if (error.code === 'EEXIST') {
+        primaryError = new Error('Feed object already exists; refusing to overwrite it', { cause: error });
+        primaryError.code = 'FEED_OBJECT_EXISTS';
       }
-      if (error.code === 'EEXIST') {
-        const collision = new Error('Feed object already exists; refusing to overwrite it');
-        collision.code = 'FEED_OBJECT_EXISTS';
-        collision.cause = error;
-        throw collision;
+
+      if (cleanupErrors.length) {
+        const aggregate = new AggregateError(
+          [primaryError, ...cleanupErrors],
+          'Feed object write failed and temporary-file cleanup was incomplete',
+        );
+        aggregate.code = primaryError.code;
+        throw aggregate;
       }
-      throw error;
+      throw primaryError;
     }
   };
 
