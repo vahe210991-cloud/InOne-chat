@@ -43,3 +43,8 @@ The repository is the shared source of truth so that every agent can retrieve th
 - Each concurrent agent uses a unique task branch/worktree. Check the latest branch/file SHA before editing; never have agents write to the same branch concurrently. Resolve SHA conflicts by re-fetching and reviewing, never by overwriting.
 - Keep all required/current files in GitHub. Local copies are temporary; publish complete coherent changes and verify remote SHA before hand-back.
 - Direct commits to `main` remain limited to narrowly scoped documentation/rule corrections explicitly authorized by the owner. This owner authorization covers the 2026-11-11 workflow-rule clarification only; it does not authorize direct product-code changes, PR merges, force updates, or branch deletion.
+
+
+## Owner decision: enabled-by-default feature integration (2026-12-09)
+
+Every in-scope InOne feature must be wired end-to-end and enabled in development/CI by default. Do not silently hide incomplete functionality behind default-off flags. Any intentional opt-out must be explicit, documented, and have an owner-approved reason and re-enable/acceptance condition. Security/privacy/legal/release-gated capabilities must still be fully wired and exercised in CI while their production gate remains in place. Read and follow development/FEATURE-INTEGRATION-DEFAULTS.md for the complete rule and Contact Card settings.
