@@ -642,6 +642,7 @@ export function createMemoryStore({ pinPepper }) {
       if (!operation || operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') return null;
       ack.attempts += 1;
       ack.lastDeliveredAt = at;
+      ack.cleanupFetchedAt ??= at;
       return { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt };
     },
     issueOrgPurgeCleanupChallenge({ keyId, operationId, purpose, challengeHash, nonce, issuedAt, expiresAt }) {
@@ -656,7 +657,7 @@ export function createMemoryStore({ pinPepper }) {
       const allowed = purpose === 'fetch'
         ? operation.state === 'awaiting_device_purge' && ack.state === 'pending'
         : purpose === 'ack'
-          ? (operation.state === 'awaiting_device_purge' && ack.state === 'pending') || (operation.state === 'completed' && ack.state === 'completed')
+          ? (operation.state === 'awaiting_device_purge' && ack.state === 'pending' && ack.cleanupFetchedAt !== undefined) || (operation.state === 'completed' && ack.state === 'completed')
           : false;
       if (!allowed) return null;
       const challenge = { keyId, deviceKey: identity.deviceKey, operationId, purpose, nonce, issuedAt, expiresAt, consumedAt: null };
