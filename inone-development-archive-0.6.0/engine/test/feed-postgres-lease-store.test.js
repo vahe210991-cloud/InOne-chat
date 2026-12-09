@@ -116,6 +116,25 @@ test('READY finalization atomically commits manifest and clears the lease', { sk
   }
 });
 
+test('expired worker cannot finalize READY', { skip: !URL }, async () => {
+  const db = await feedDatabase();
+  try {
+    const { jobId, mediaId } = await seededJob(db.pool);
+    const store = createFeedPostgresLeaseStore({ pool: db.pool });
+    const lease = await store.acquireLease({ jobId, ownerId: OWNER_A, leaseDurationMs: LEASE_MS });
+    await db.pool.query(
+      "UPDATE feed_media_jobs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE job_id = $1",
+      [jobId],
+    );
+    const manifest = [{ variant: 'thumbnail', objectId: 'e'.repeat(32), byteLength: 1, sha256: 'f'.repeat(64) }];
+    assert.equal(await store.finalizeReadyIfCurrent({ jobId, ownerId: OWNER_A, fencingToken: lease.fencingToken, mediaId, artifactManifest: manifest }), false);
+    const media = (await db.pool.query('SELECT processing_status FROM feed_media WHERE media_id = $1', [mediaId])).rows[0];
+    assert.equal(media.processing_status, 'processing');
+  } finally {
+    await db.close();
+  }
+});
+
 test('stale worker cannot finalize a different media row', { skip: !URL }, async () => {
   const db = await feedDatabase();
   try {
