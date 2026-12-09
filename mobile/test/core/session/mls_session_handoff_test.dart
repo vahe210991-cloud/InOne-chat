@@ -126,6 +126,7 @@ void main() {
 
     expect(enrollmentCalls, 1);
     expect(session.cleanupKeyEnrollmentError, isNull);
+    expect(await session.cleanupSigningKeyIdForCurrentDevice(), 'a' * 43);
     expect(
       jsonDecode(secureValues['inone.org_purge_cleanup_key.v1']!) as Map<String, dynamic>,
       {
