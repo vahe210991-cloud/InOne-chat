@@ -153,7 +153,7 @@ Unknown formats, malformed/truncated/polyglot files, unsupported codecs, decompr
 - Transient infrastructure errors: retry with bounded exponential backoff and jitter, while preserving QUARANTINED/PROCESSING state under a new fencing generation.
 - Invalid/unsupported media: durable REJECTED with a safe public reason code; internal diagnostics must not include plaintext bytes, credentials or full local paths.
 - Worker timeout/OOM/signal: lease expires; a new worker may retry within budget. The killed worker cannot finalize after losing its fencing generation.
-- Partial final object writes: atomic object-store publication means incomplete temp files are never visible as final keys; failed temp files are removed.
+- Partial final object writes: Feed filesystem storage writes encrypted bytes to a unique private temp file, fsyncs it, then publishes with an atomic same-filesystem hard link. The final key is create-only: a collision fails closed and cannot replace an existing object. Incomplete temp files are never visible under final keys; failed temp files are removed. Deployment filesystems must support hard links within the Feed store volume; unsupported filesystems fail closed.
 - READY commit failure after artifact write: artifacts remain private and are removed by retry or orphan collector.
 - Delete during processing: revoke the lease generation and transition to DELETING; the old worker cannot commit READY.
 - Quarantine expiry: delete source and associated temp artifacts, retain only minimal tombstone/metrics as policy allows.
@@ -182,8 +182,9 @@ Metrics should include queue age/depth, lease expiries, processing duration by k
 
 ## 11. Current implementation status
 
-- Existing isolated Feed modules: domain rules, key provider, encrypted streaming object-store wrapper and feed-runtime.js.
-- No production Feed routes, persistence, outbox, durable queue, worker process, image/video processor, quarantine/final namespace split, key configuration wiring or cleanup worker.
+- Existing isolated Feed modules: domain rules, key provider, encrypted streaming object-store wrapper, Feed-only atomic create-only filesystem object store and feed-runtime.js.
+- Quarantine and final-output roots use separate keys and directories; Feed object IDs are published atomically without overwriting existing objects.
+- No production Feed routes, persistence, outbox, durable queue, worker process, image/video processor, key configuration wiring or cleanup worker.
 - No package dependency or shared server/store/schema/config/startup change is authorized in this stage.
 - No test or CI PASS is claimed.
-- PR #207 remains untouched and must remain an independent integration/review boundary.
+- PR #207, #232 and #233 are merged; Feed remains isolated from shared startup and publication paths until separately reviewed and approved.
