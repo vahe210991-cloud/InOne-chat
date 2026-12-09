@@ -84,8 +84,8 @@ export function createFeedPostgresJobStore({
               AND (job.lease_expires_at IS NULL OR job.lease_expires_at <= clock_timestamp())
               AND media.processing_status IN ('quarantined', 'processing')
             ORDER BY job.created_at, job.job_id
-            FOR UPDATE OF job, media SKIP LOCKED
-            LIMIT 1`,
+            LIMIT 1
+            FOR UPDATE OF job, media SKIP LOCKED`,
         );
         if (!rows[0]) return null;
         const claimed = await client.query(
