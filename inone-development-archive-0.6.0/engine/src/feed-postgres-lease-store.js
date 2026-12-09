@@ -209,7 +209,8 @@ export function createFeedPostgresLeaseStore({ pool }) {
               AND media_id = $2
               AND lease_owner = $3
               AND fencing_token = $4
-              AND state = 'processing'`,
+              AND state = 'processing'
+              AND lease_expires_at > clock_timestamp()`,
           [jobId, mediaId, ownerId, fencingToken],
         );
         if (jobUpdate.rowCount !== 1) throw new Error('Feed READY transaction lost its locked job row');
