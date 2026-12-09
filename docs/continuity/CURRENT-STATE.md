@@ -1,3 +1,14 @@
+## Current main status — 2026-12-09 (supersedes older snapshots below)
+
+- `main` is at `550b750d93631046684af7a84f14694b105009d9`, the owner-authorized squash merge of PR #238. `INONE_MLS_NATIVE_ENABLED` defaults to `true`; explicit override `--dart-define=INONE_MLS_NATIVE_ENABLED=false` remains available.
+- Exact-main push CI on that SHA completed **7/7 workflows PASS**: Backend Docker Compose, Email/PostgreSQL, Dev Container Compose, P0 source suite, Flutter mobile, Flutter iOS and OpenMLS Flutter Rust Bridge generation.
+- Android Flutter analyze/tests, preview APK, native ABI verification and Android Emulator Keystore/SQLCipher lifecycle smoke passed. iOS Flutter validation and unsigned Simulator/device builds passed. P0 Node/PostgreSQL/OpenMLS/Rust bridge/regression/concurrency/security/SBOM jobs passed.
+- These results are automated CI/build/emulator evidence only. Physical Android/iOS devices, real two-device MLS exchange, hardware-backed key acceptance, remote secure erasure, live provider delivery and production-operations drills remain NOT ACCEPTED. Beta 1.0 remains NOT READY.
+- PR #249 is the documentation reconciliation for this state. PR #250 is the separate revoked-device cleanup challenge implementation; its exact-head checks must pass before review/merge. Neither PR is merged. No product merge is authorized by the earlier PR #238 permission.
+- The historical Stage 4 percentages and statements below describe earlier checkpoints and must not be treated as current measurements or current Native MLS default state.
+
+---
+
 # Current state addendum — InOne Calls architecture archive (2026-12-01)
 
 - Published architecture archive in main at commit 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447, based on main 1f3dc57443967222b7c15b0a3a9e3eb38254c699.

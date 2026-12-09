@@ -1,7 +1,7 @@
 # Revoked-device organization purge delivery and recovery design
 
 Date: 2026-12-09
-Status: design proposal only; no protocol or authorization changes implemented.
+Status: partially implemented on main: dedicated cleanup-key enrollment/schema exists; revoked-device challenge/fetch/ACK protocol remains design-only.
 Base: integration branch head `2bb753795d4c3193591db0fd67e9438d03793b0b`.
 
 ## Executive finding
@@ -80,3 +80,10 @@ At device enrollment, register a per-device asymmetric signing public key. Gener
 Keep organization leave/removal UI disabled and the purge-ready gate false until the cleanup-only authentication protocol and physical Android/iOS acceptance are complete. Existing green CI for PR #229 proves only the code paths covered by those workflows; it does not close this protocol gap.
 
 No implementation or production behavior is changed by this design note.
+
+
+## Implementation status reconciliation — 2026-12-09
+
+Current `main` includes migration `0037-device-cleanup-signing-keys.sql`, the dedicated `/devices/cleanup-signing-key` enrollment endpoint, and separate storage methods. The enrollment endpoint requires ordinary authenticated access plus fresh step-up and stores only the public P-256 JWK. This is not the cleanup delivery protocol described below.
+
+The pending-fetch and ACK routes still use `authed(req)`, so revoked devices remain unable to retrieve/acknowledge assigned purge operations. No single-use challenge ledger or cleanup-only proof-of-possession route has been implemented. The remaining protocol, adversarial tests, native signing/eraser integration and release gate below remain applicable. Treat the previous no-implementation statement as historical and superseded by this addendum.
