@@ -759,6 +759,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 - Owner approved Feed for Beta 1.0. Scope decision is recorded in PR #244; versioned WBS mapping is proposed in PR #245. WBS v1.1 weights and baseline percentages remain unchanged.
 - Feed worker isolation and lease/fencing contract are in Draft PRs #241 and #242. PostgreSQL lease adapter, migration 0038, atomic READY finalization and focused PostgreSQL test source are in Draft PR #246 (stacked on #242/#241).
-- Canonical plan task FEED-LEASE-001 is IN PROGRESS / NOT ACCEPTED. Exact PR #246 head: 38b4f8089ff8713844c01b0a87cc7697c8fee8ac.
+- Canonical plan task FEED-LEASE-001 is IN PROGRESS / NOT ACCEPTED. Implementation commit before continuity-only updates: e88d9b7c289de4e6e28e9f724bae786e4db5cbb7. Re-fetch PR #246 for its live head.
 - Tests, migration execution and Actions: NOT RUN. No decoder/worker activation, production server wiring, durable queue, heartbeat orchestration or Docker cancellation proof exists yet. Do not claim Feed release readiness.
 - Reports: development/reports/2026-12-09-feed-postgres-lease-stage.md. Tracking: issue #243; PRs #241, #242, #244, #245, #246.
