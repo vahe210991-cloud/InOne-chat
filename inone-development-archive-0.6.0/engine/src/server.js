@@ -1066,8 +1066,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error });
         const deviceKey = key(d.userId, d.deviceId);
         const existing = await storage.cleanupSigningKeyGet(deviceKey);
-        const saved = existing ?? await storage.cleanupSigningKeySet(deviceKey, newAuthToken(), { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, now());
-        return send(res, 200, { ok: true, keyId: saved.keyId, created: !existing });
+        const candidateKeyId = newAuthToken();
+        const saved = existing ?? await storage.cleanupSigningKeySet(deviceKey, candidateKeyId, { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, now());
+        return send(res, 200, { ok: true, keyId: saved.keyId, created: !existing && saved.keyId === candidateKeyId });
       }
 
       if (req.method === 'POST' && p === '/devices/signing-key/remove') {
