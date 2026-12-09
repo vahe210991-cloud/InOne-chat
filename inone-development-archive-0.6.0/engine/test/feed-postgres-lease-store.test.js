@@ -11,7 +11,7 @@ const LEASE_MS = 5_000;
 const FEED_LEASE_MIGRATION = readFileSync(new URL('../migrations/0038-feed-media-lease-fencing.sql', import.meta.url), 'utf8');
 
 async function feedDatabase() {
-  const db = await feedDatabase();
+  const db = await testDatabase();
   await db.pool.query(FEED_LEASE_MIGRATION);
   return db;
 }
