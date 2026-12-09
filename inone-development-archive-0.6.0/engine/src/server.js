@@ -1890,7 +1890,7 @@ if (req.method === 'POST' && p === '/org-purges/cleanup/ack') {
   const message = cleanupChallengeMessage(challenge);
   if (!verifyCleanupSignature(identity.publicJwk, message, body.signature)) return send(res, 403, { error: 'cleanup proof rejected' });
   const ack = await storage.acknowledgeOrgPurgeForDevice({
-    operationId: challenge.operationId, deviceKey: challenge.deviceKey, at: now(),
+    operationId: challenge.operationId, deviceKey: challenge.deviceKey, at: now(), requireRevoked: true,
   });
   if (!ack.ok) return send(res, 404, { error: 'cleanup assignment not found' });
   return send(res, 200, { operationId: challenge.operationId, acknowledged: true, duplicate: !!ack.duplicate, operationCompleted: !!ack.completed });
