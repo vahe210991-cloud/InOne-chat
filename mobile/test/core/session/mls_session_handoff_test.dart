@@ -539,13 +539,14 @@ void main() {
 
   test('restores the native session after app restart without Flutter tokens', () async {
     var deletedUserId = false;
+    String? pendingNativePurge;
     final bridge = _FakeMlsSessionBridge()..accessToken = 'restored-access';
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       nativeMlsBridge: bridge,
-      readPendingNativePurge: () async => null,
-      writePendingNativePurge: (_) async {},
-      deletePendingNativePurge: () async {},
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => '@alice:inone.test',
