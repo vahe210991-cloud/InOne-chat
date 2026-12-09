@@ -65,3 +65,15 @@ A server cannot independently inspect a remote device's storage. A signed ACK pr
 ## Exit criteria for the backend slice
 
 The backend slice is ready for review only when the migration, PostgreSQL and memory-store implementations, route tests, and exact-SHA CI all agree on the invariants above. Native client support remains a separate required dependency before the product feature can be enabled.
+
+
+## Revalidation addendum — 2026-12-09, main SHA `550b750d93631046684af7a84f14694b105009d9`
+
+The earlier audit correctly identified the missing revoked-device challenge/fetch/ACK path, but its enrollment prerequisite is now partially implemented on current `main` and the original report must not be read as saying the key-enrollment work is still absent:
+
+- Migration `0037-device-cleanup-signing-keys.sql` creates `device_cleanup_signing_keys`; `SCHEMA_VERSION` and migration markers include 0037.
+- `POST /devices/cleanup-signing-key` enrolls a dedicated P-256 public key under ordinary authentication plus fresh step-up. Private JWK material is rejected. The key is separate from the optional biometric key and is retained after revocation.
+- Store methods `cleanupSigningKeyGet`, `cleanupSigningKeyGetById`, and `cleanupSigningKeySet` exist. `biometric.test.js` covers step-up, private-key rejection, separation from biometric key, concurrent idempotent enrollment, and retention after biometric removal.
+- The critical gap remains: `GET /org-purges/pending` and `POST /org-purges/:operationId/ack` still call ordinary `authed(req)`, which rejects revoked devices. No dedicated single-use cleanup challenge persistence or challenge/fetch/ACK proof-of-possession routes were found in the current server source.
+
+Therefore Stage 1 status is **PARTIALLY IMPLEMENTED / NOT ACCEPTED**. Do not repeat the key enrollment migration or endpoint. Next implementation should add a purpose-bound, nonce-backed, expiring, single-use challenge ledger and narrow revoked-device cleanup fetch/ACK routes, plus PostgreSQL/memory-store adversarial tests. Preserve ordinary auth semantics and the immutable per-device purge snapshot. No secure-erasure claim is permitted from an ACK alone.
