@@ -1,3 +1,6 @@
+-- Record successful signed fetch before allowing the separate ACK challenge.
+ALTER TABLE org_purge_device_acks ADD COLUMN IF NOT EXISTS cleanup_fetched_at BIGINT;
+
 -- Single-use, purpose-bound proof-of-possession challenges for revoked-device cleanup only.
 CREATE TABLE IF NOT EXISTS org_purge_cleanup_challenges (
   challenge_hash TEXT PRIMARY KEY CHECK (length(challenge_hash) = 64 AND challenge_hash !~ '[^a-f0-9]'),
