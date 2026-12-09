@@ -14,16 +14,32 @@ void main() {
       MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
   final binaryMessenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final secureValues = <String, String>{};
   setUp(() {
+    secureValues.clear();
     binaryMessenger.setMockMethodCallHandler(secureStorageChannel, (call) async {
-    switch (call.method) {
-      case 'containsKey':
-        return false;
-      case 'readAll':
-        return <String, String>{};
-      default:
-        return null;
-    }
+      final args = call.arguments is Map
+          ? Map<String, dynamic>.from(call.arguments as Map)
+          : <String, dynamic>{};
+      final key = args['key'] as String?;
+      switch (call.method) {
+        case 'containsKey':
+          return key != null && secureValues.containsKey(key);
+        case 'readAll':
+          return Map<String, String>.from(secureValues);
+        case 'read':
+          return key == null ? null : secureValues[key];
+        case 'write':
+          if (key != null && args['value'] is String) {
+            secureValues[key] = args['value'] as String;
+          }
+          return null;
+        case 'delete':
+          if (key != null) secureValues.remove(key);
+          return null;
+        default:
+          return null;
+      }
     });
   });
   tearDown(() =>
