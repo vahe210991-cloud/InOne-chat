@@ -186,7 +186,16 @@ export function createFeedWorkerSupervisor(options) {
         scratchDir = await mkdtemp(path.join(config.scratchRoot, 'inone-feed-'));
         await chmod(scratchDir, 0o770);
         cidFile = path.join(scratchDir, `container-${randomBytes(8).toString('hex')}.cid`);
-        input = await openInput({ signal: controller.signal });
+        const openingInput = Promise.resolve().then(() => openInput({ signal: controller.signal }));
+        openingInput.then((lateInput) => {
+          if (controller.signal.aborted) lateInput?.destroy?.();
+        }).catch(() => {});
+        input = await Promise.race([
+          openingInput,
+          new Promise((_, reject) => {
+            controller.signal.addEventListener('abort', () => reject(abortReason), { once: true });
+          }),
+        ]);
         if (!input || typeof input.pipe !== 'function') {
           throw new TypeError('Feed worker openInput must return a readable stream');
         }
