@@ -71,7 +71,6 @@ export function createFeedQuarantineWriter(objectStore, {
 
       const hash = createHash('sha256');
       let byteLength = 0;
-      let completed = false;
       const boundedSource = async function* () {
         for await (const input of source) {
           const chunk = asByteChunk(input, limits.maxChunkBytes);
@@ -93,7 +92,6 @@ export function createFeedQuarantineWriter(objectStore, {
         if (expectedSha256 !== undefined && sha256 !== expectedSha256) {
           throw new Error('Feed upload checksum does not match');
         }
-        completed = true;
         return Object.freeze({ objectKey, byteLength, sha256 });
       } catch (error) {
         let cleanupError;
@@ -109,8 +107,6 @@ export function createFeedQuarantineWriter(objectStore, {
           );
         }
         throw error;
-      } finally {
-        if (!completed) hash.destroy?.();
       }
     },
   };
