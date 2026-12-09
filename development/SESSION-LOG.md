@@ -841,3 +841,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Updated `development/reports/2026-11-27-feed-domain-foundation.md` with the runtime findings and media-processing decision gate. No guessed media library, format, codec or numeric limit was introduced.
 - Tests remain NOT RUN and no Actions were manually dispatched/rerun, honoring the #169 gate. No shared server/store/schema/config/main files, MLS/chat files or Flutter UI were changed. No PR merged; WBS weights and progress unchanged.
 
+## 2026-12-09 — Feed worker architecture under PR #207 isolation
+
+- Re-fetched PR #207 and all changed paths. PR #207 remains Draft/open/unmerged at head 37b457c3abfa10507778041849b89edf8d5c1220 and changes 116 files, spanning shared engine server/store/schema/package, organization purge/migration, Flutter app/data/session/UI, Rust secure-store, OpenMLS and workflows.
+- Compared PR #207's 116 changed paths with PR #174's current Feed paths: no path intersection. This does not imply shared dependency safety. No PR #207 file or functional area was edited; no rebase/cherry-pick/merge/retarget was performed.
+- Created development/architecture/FEED-MEDIA-WORKER-ADR.md, defining isolated Feed worker responsibilities, durable outbox semantics, leases/fencing, state machine, crash consistency, encrypted quarantine/final storage, resource isolation, retry/cleanup, observability and acceptance gates.
+- Queue and worker implementation intentionally remain blocked from shared server/store/schema/package/config/startup changes until PR #207 and other shared work are reconciled. No dependency, route, SQL, worker process, deployment manifest or Flutter integration was added.
+- No tests/builds/Actions were manually run or rerun. #169 gate remains unresolved. PR #174 remains Draft; no merge, no WBS/progress change.
+
