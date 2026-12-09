@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { createFsObjectStore } from './object-store.js';
+import { createFeedFsObjectStore } from './feed-object-store.js';
 import { createEncryptedFeedObjectStore } from './feed-encrypted-object-store.js';
 import { createFeedEncryptionKeyProvider } from './feed-key-provider.js';
 
@@ -56,7 +56,7 @@ export async function createFeedObjectStore({
     }
     await chmod(root, 0o700);
 
-    const privateStore = createFsObjectStore(root);
+    const privateStore = createFeedFsObjectStore(root);
     const objectStore = createEncryptedFeedObjectStore(
       privateStore,
       keyProvider,
