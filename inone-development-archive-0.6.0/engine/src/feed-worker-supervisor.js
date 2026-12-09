@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -23,7 +23,8 @@ function validateConfig(config) {
   if (typeof config.image !== 'string' || !IMAGE_DIGEST.test(config.image)) {
     throw new TypeError('Feed worker image must be pinned by sha256 digest');
   }
-  if (typeof config.scratchRoot !== 'string' || !path.isAbsolute(config.scratchRoot)) {
+  if (typeof config.scratchRoot !== 'string' || !path.isAbsolute(config.scratchRoot)
+    || config.scratchRoot.includes(',')) {
     throw new TypeError('Feed worker scratchRoot must be an absolute path');
   }
   const uid = positiveInteger(config.uid, 'uid');
@@ -175,7 +176,15 @@ export function createFeedWorkerSupervisor(options) {
             throw new Error(`Feed worker requires cgroup v2 ${required} controller`);
           }
         }
+        const scratchRootInfo = await lstat(config.scratchRoot);
+        if (!scratchRootInfo.isDirectory() || scratchRootInfo.isSymbolicLink()
+          || scratchRootInfo.gid !== config.gid
+          || (scratchRootInfo.mode & 0o2000) === 0
+          || (scratchRootInfo.mode & 0o007) !== 0) {
+          throw new Error('Feed worker scratchRoot must be a private setgid directory owned by the configured worker group');
+        }
         scratchDir = await mkdtemp(path.join(config.scratchRoot, 'inone-feed-'));
+        await chmod(scratchDir, 0o770);
         cidFile = path.join(scratchDir, `container-${randomBytes(8).toString('hex')}.cid`);
         input = await openInput({ signal: controller.signal });
         if (!input || typeof input.pipe !== 'function') {
