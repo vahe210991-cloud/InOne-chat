@@ -835,3 +835,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Updated the canonical Feed plan and added development/reports/2026-12-09-feed-postgres-lease-stage.md.
 - Tests, PostgreSQL migration execution and GitHub Actions were NOT RUN. No PASS is claimed. PR #246 remains Draft/unmerged; production orchestration, heartbeat-to-Docker wiring, queue/job creation and server route wiring remain open.
 - Exact PR #246 head: 38b4f8089ff8713844c01b0a87cc7697c8fee8ac. No product PR merged.
+
+ 
+## 2026-12-09 — Feed authenticated upload intake
+
+- Continued Feed Beta 1.0 implementation on `work/feed-authenticated-upload-intake-2026-12-09`, stacked on the durable orchestration PR #247.
+- Added streaming `POST /feed/media` to the canonical backend. Upload requires an authenticated active device, is denied during account recovery window, enforces per-account rate limits, checks Content-Length, validates basic image/video signatures, computes SHA-256 incrementally and rechecks device state before durable enqueue.
+- Quarantine object write and PostgreSQL job enqueue are compensating-cleaned if enqueue/device validation fails. Quarantine keys are not exposed through generic `/objects/:id` reads.
+- Wired `createFeedPostgresJobStore({ pool })` into canonical `main.js` startup. Worker polling/activation remains disabled.
+- Added unit and PostgreSQL-backed API regression test source; updated canonical Feed plan and this log.
+- Full decoder validation, media normalization, READY integration, authorized delivery, post APIs and Flutter remain open. No new public visibility or privacy rules were added.
+- Tests, migrations, builds and GitHub Actions: NOT RUN. No PASS claimed. Draft PR #248 only; no merge.

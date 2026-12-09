@@ -44,6 +44,15 @@ export function createFeedPostgresJobStore({
   if (typeof randomId !== 'function') throw new TypeError('Feed ID generator must be a function');
 
   return Object.freeze({
+    async isQuarantineObjectReferenced(objectKey) {
+      validateId(objectKey, 'quarantine object ID');
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM feed_media WHERE quarantine_object_key = $1 LIMIT 1',
+        [objectKey],
+      );
+      return rowCount > 0;
+    },
+
     async enqueue({ ownerId, ownerDeviceKey, receipt, mediaId = randomId(), jobId = randomId() }) {
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128
         || typeof ownerDeviceKey !== 'string' || ownerDeviceKey.length < 1 || ownerDeviceKey.length > 256) {
@@ -52,7 +61,19 @@ export function createFeedPostgresJobStore({
       validateReceipt(receipt);
       validateId(mediaId, 'media ID');
       validateId(jobId, 'job ID');
+      if (!ownerDeviceKey.startsWith(`${ownerId}|`) || ownerDeviceKey.length <= ownerId.length + 1) {
+        throw new TypeError('Invalid Feed owner device key');
+      }
       return transaction(pool, async (client) => {
+        const activeDevice = await client.query(
+          'SELECT 1 FROM devices WHERE device_key = $1 AND user_id = $2 AND revoked = FALSE FOR SHARE',
+          [ownerDeviceKey, ownerId],
+        );
+        if (activeDevice.rowCount !== 1) {
+          const error = new Error('Feed upload device is no longer active');
+          error.code = 'FEED_UPLOAD_DEVICE_REVOKED';
+          throw error;
+        }
         await client.query(
           `INSERT INTO feed_media
             (media_id, owner_id, owner_device_key, kind, quarantine_object_key,

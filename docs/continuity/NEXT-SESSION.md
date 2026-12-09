@@ -683,3 +683,15 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 8. Keep all PRs Draft/unmerged until exact-SHA checks and review are complete. No PR merge without explicit owner approval.
 
 Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level weights remain unchanged.
+
+ 
+## Next Feed Beta 1.0 actions — updated 2026-12-09
+
+1. Re-fetch exact heads and ancestry for PRs #241, #242, #244, #245, #246, #247 and #248; preserve the stacked dependency chain and do not merge without owner approval.
+2. Run focused intake, orchestration and PostgreSQL lease/job tests on the exact final head when execution is authorized. Validate migrations 0038/0039 on fresh and upgraded schemas.
+3. Complete source review of authenticated `POST /feed/media`, rate limiting, streaming limits, signature detection, object cleanup and owner-device revocation races.
+4. Build the worker runner lifecycle with heartbeat-to-Docker cancellation, process-tree termination confirmation and private artifact cleanup. Keep activation blocked until Docker/cgroup acceptance evidence exists.
+5. Add actual decoder validation/normalization and integrate fenced READY as the only publication transition.
+6. Define and implement the post creation lifecycle using only owner-approved privacy/access semantics. No public/other-user media retrieval route without a separate owner decision specifying its exact access rule.
+7. Add authorized own-media/status retrieval as needed without expanding access, then post API, stable feed reads/pagination and Flutter integration in dependency order.
+8. Keep all PRs Draft/unmerged until exact-SHA checks and independent review pass. No tests or Actions run without explicit owner authorization.

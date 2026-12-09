@@ -383,7 +383,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 
 - **Приоритет:** P1 conditional on Beta 1.0 scope approval.
 - **Подсистема:** feed/posts.
-- **Фактическое поведение:** отсутствуют post/feed endpoints, domain tables, Flutter screens и typed repository operations.
+- **Фактическое поведение:** owner/device-bound `POST /feed/media` quarantine intake now exists; post/feed read/create/edit/delete endpoints, post domain lifecycle, Flutter screens and typed repository operations remain absent.
 - **Ожидаемое:** сквозной lifecycle публикации и ленты, если включён в Beta 1.0.
 - **Расположение:** backend `engine/src/server.js`; schema `engine/src/schema.sql`; mobile `mobile/lib/core/data/inone_repositories.dart`; production screen tree `mobile/lib/ui_dart_source/screens/main/`.
 - **Доказательство:** полный tree inventory, route review и schema table inventory на указанном SHA; `mobile/app` блокирует Feed tab.
@@ -609,7 +609,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Тесты:** BOLA/IDOR matrix for post/comment/reaction/media; cross-account/device; negative cases for the exact approved access rules. Block/private cases only if separately approved.
 - **Acceptance:** все direct API negative cases deny access; no UI-only authorization.
 - **Релиз:** Beta 1.0 if feed approved; otherwise before Beta 2.0 feed.
-- **Статус:** NOT STARTED.
+- **Статус:** IN PROGRESS / PARTIAL. Owner/device-bound upload authorization exists; post/comment/read authorization remains undefined and blocked by the existing privacy decision.
 
 ### FEED-CORE-001 — Minimal post lifecycle
 
@@ -657,7 +657,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Тесты:** MIME/magic mismatch, size/dimensions, wrong owner, access change caused by existing owner/device/room membership revocation, orphan cleanup, path traversal.
 - **Acceptance:** only validated objects are associated; access policy is checked at retrieval; cleanup is observable/idempotent.
 - **Релиз:** before any feed media release.
-- **Статус:** NOT STARTED.
+- **Статус:** IN PROGRESS / PARTIAL. Streaming quarantine intake exists; media association, worker validation/normalization, authorized retrieval and cleanup remain open.
 
 ### FEED-INTERACTION-001 — Comments and reactions
 
@@ -850,3 +850,23 @@ For a closed task preserve ID, original description, acceptance criteria, PR lin
 - **Remaining:** job creation/outbox, worker orchestration, heartbeat-to-adapter/supervisor wiring, atomic route-level READY integration, Feed upload/post APIs, authorization, media delivery, Flutter integration and full Beta 1.0 acceptance.
 
 The source adapter is not production-wired and does not activate any worker or decoder. The PR remains Draft and unmerged.
+
+
+## 25. Feed authenticated media intake — 2026-12-09
+
+### FEED-MEDIA-001 / FEED-SEC-001 — owner/device-bound upload intake (partial)
+
+- **Branch:** `work/feed-authenticated-upload-intake-2026-12-09`.
+- **Stacked PR:** Draft PR #248, based on PR #247; PR #247 is stacked on PR #246.
+- **Implemented source:**
+  - `engine/src/feed-upload-intake.js`: streaming byte counter, SHA-256, image/video signature gate, size bounds, quarantine cleanup on failure.
+  - `engine/src/server.js`: authenticated `POST /feed/media`, recovery-window denial, account upload rate limit, active-device revalidation, no body buffering.
+  - `engine/src/main.js`: PostgreSQL durable job store injected into canonical server startup when a DB pool is present.
+  - `engine/src/rate-limit.js`: per-account upload limits (12/hour, 40/day).
+  - `engine/test/feed-upload-intake.test.js` and `engine/test/feed-upload-api.test.js`: source coverage for valid/invalid signatures, checksum/length, revoked device cleanup, DB enqueue failure, unauthenticated requests, durable job creation and quarantine non-exposure.
+- **Security boundary:** upload is owner/device-bound. The enqueue transaction locks and revalidates the active device row with `FOR SHARE`; quarantine objects have no public or generic object download route. This stage adds no post read API, no public media visibility, no new privacy semantics and no changes to existing room/chat file access.
+- **Cleanup boundary:** confirmed unreferenced objects are removed; if a database commit outcome or reference check is ambiguous, bytes are preserved to avoid deleting an object that a committed job may reference.
+- **Media gate:** only basic file-signature recognition is performed here. Full decoder validation, dimensions/duration, normalization, worker processing, READY finalization integration and authorized delivery remain outstanding.
+- **Operational boundary:** jobs are persisted durably, but worker polling/startup is not enabled by this PR. No decoder or Docker worker is activated.
+- **Tests/builds/migrations/GitHub Actions:** NOT RUN. No PASS or acceptance claim.
+- **Status:** IN PROGRESS / NOT ACCEPTED.
