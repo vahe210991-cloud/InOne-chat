@@ -122,7 +122,7 @@ export function createFeedLeaseCoordinator({ store }) {
         throw new TypeError('Feed lease watcher signal must be an AbortSignal');
       }
 
-      await this.assertCurrent(lease);
+      if (await store.isLeaseCurrent({ ...lease }) !== true) throw new FeedLeaseLostError();
       const controller = new AbortController();
       const abortFromCaller = () => controller.abort(
         externalSignal.reason instanceof Error
@@ -138,7 +138,8 @@ export function createFeedLeaseCoordinator({ store }) {
         if (stopped || renewing || controller.signal.aborted) return;
         renewing = true;
         try {
-          await this.renew(lease, { leaseDurationMs });
+          const renewed = await store.renewLease({ ...lease, leaseDurationMs });
+          if (renewed !== true) throw new FeedLeaseLostError();
         } catch (error) {
           controller.abort(error);
         } finally {
