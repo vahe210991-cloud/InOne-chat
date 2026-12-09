@@ -1909,7 +1909,9 @@ mlsPendingRemovalsFor(userId) {
       return value ? structuredClone(value) : null;
     },
     cleanupSigningKeyGetById(keyId) {
-      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) return { deviceKey: value.deviceKey, publicJwk: structuredClone(value.publicJwk), createdAt: value.createdAt };
+      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) {
+        return { deviceKey: value.deviceKey, publicJwk: structuredClone(value.publicJwk), createdAt: value.createdAt, revoked: !!devices.get(value.deviceKey)?.revoked };
+      }
       return null;
     },
     cleanupSigningKeySet(deviceKey, keyId, publicJwk, createdAt) {
