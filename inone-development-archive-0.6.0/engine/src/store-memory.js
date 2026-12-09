@@ -639,7 +639,7 @@ export function createMemoryStore({ pinPepper }) {
     getPendingOrgPurgeForDevice({ operationId, deviceKey, at }) {
       const operation = orgPurgeOperations.get(operationId);
       const ack = operation?.deviceAcks.get(deviceKey);
-      if (!operation || operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') return null;
+      if (!devices.get(deviceKey)?.revoked || !operation || operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') return null;
       ack.attempts += 1;
       ack.lastDeliveredAt = at;
       ack.cleanupFetchedAt ??= at;
@@ -670,7 +670,8 @@ export function createMemoryStore({ pinPepper }) {
       challenge.consumedAt = at;
       return { keyId: challenge.keyId, deviceKey: challenge.deviceKey, operationId: challenge.operationId, purpose: challenge.purpose, nonce: challenge.nonce, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt };
     },
-    acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+    acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at, requireRevoked = false }) {
+      if (requireRevoked && !devices.get(deviceKey)?.revoked) return { ok: false, reason: 'not_found' };
       const operation = orgPurgeOperations.get(operationId);
       const ack = operation?.deviceAcks.get(deviceKey);
       if (!operation || !ack) return { ok: false, reason: 'not_found' };
