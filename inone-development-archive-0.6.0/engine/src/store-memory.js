@@ -540,7 +540,7 @@ export function createMemoryStore({ pinPepper }) {
       if (roomIds.some((roomId) => rooms.get(roomId)?.owner === target)) return { ok: false, reason: 'owns_rooms' };
       const deviceAcks = new Map();
       for (const [deviceKey, device] of devices) {
-        if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
+        if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, cleanupFetchedAt: null, completedAt: null });
       }
       orgPurgeOperations.set(operationId, { operationId, orgId, targetUserId: target, actorUserId: actor, action, state: 'awaiting_mls', roomIds, createdAt: at, updatedAt: at, completedAt: null, deviceAcks });
       return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceAcks.size };
@@ -657,7 +657,7 @@ export function createMemoryStore({ pinPepper }) {
       const allowed = purpose === 'fetch'
         ? operation.state === 'awaiting_device_purge' && ack.state === 'pending'
         : purpose === 'ack'
-          ? (operation.state === 'awaiting_device_purge' && ack.state === 'pending' && ack.cleanupFetchedAt !== undefined) || (operation.state === 'completed' && ack.state === 'completed')
+          ? (operation.state === 'awaiting_device_purge' && ack.state === 'pending' && ack.cleanupFetchedAt !== null && ack.cleanupFetchedAt !== undefined) || (operation.state === 'completed' && ack.state === 'completed')
           : false;
       if (!allowed) return null;
       const challenge = { keyId, deviceKey: identity.deviceKey, operationId, purpose, nonce, issuedAt, expiresAt, consumedAt: null };
