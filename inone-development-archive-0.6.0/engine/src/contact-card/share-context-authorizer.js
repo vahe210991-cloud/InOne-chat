@@ -8,7 +8,7 @@ function validId(value) {
   return typeof value === 'string' &&
     value.length > 0 &&
     value.length <= 128 &&
-    !/[\\u0000-\\u001f\\u007f]/.test(value);
+    !/[\x00-\x1f\x7f]/.test(value);
 }
 
 /**
