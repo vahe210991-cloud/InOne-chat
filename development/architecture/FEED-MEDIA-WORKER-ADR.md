@@ -6,24 +6,13 @@
 
 ## 1. Change-isolation boundary
 
-The organization picker/leave work in PR #207 currently changes 116 files, including backend server.js, store.js, store-memory.js, schema.sql, package.json, organization migrations/tests, Flutter application/data/session/UI files, Rust secure-store code, OpenMLS provider/client code and workflows.
+PRs #207, #232 and #233 are now merged. Their merge commits were independently verified against GitHub, and current main includes the resulting organization, device-cleanup and CI changes.
 
-The current Feed PR #174 changed-file list has no path intersection with PR #207's changed-file list. This does not mean shared runtime dependencies are safe to modify. Until PR #207 is integrated and reconciled, Feed work MUST NOT edit or depend on assumptions about any of the following:
+The Feed work remains intentionally isolated even though those integration boundaries are now merged. This ADR authorizes Feed-owned modules and architecture only. It does not authorize edits to shared server startup, common persistence, schema/migrations, package manifests/lockfiles, global object storage, chat/MLS files, organization data-erasure flows or mobile clients.
 
-- engine/src/server.js
-- engine/src/store.js
-- engine/src/store-memory.js
-- engine/src/schema.sql
-- engine/package.json or lockfiles
-- engine/migrations/**
-- engine/mobile-mls/**
-- inone-engine-poc-0.6.0/mobile-mls/**
-- mobile/**
-- organization purge, organization storage migration, OpenMLS/SQLCipher provider, account/session ownership, and related test/workflow files changed by PR #207.
+The Feed-only storage implementation is in `feed-object-store.js`; it does not modify the shared `object-store.js`. The Feed runtime factory remains unwired into production startup and API routes.
 
-Do not cherry-pick, rebase, merge, retarget or otherwise alter PR #207 or its branch. Do not modify any file in its complete changed-file set. Before each Feed commit, fetch PR #207's current changed-file list again and compare paths.
-
-The Feed-only primitives already on PR #174 (feed-rules.js, feed-key-provider.js, feed-encrypted-object-store.js, feed-runtime.js) remain isolated modules. This ADR does not authorize wiring them into shared startup or server routes.
+Do not reopen, rewrite, rebase or otherwise alter the merged PRs #207, #232 or #233. Any future shared integration must be proposed as a separate, narrowly scoped change against the current main and reviewed for its own path/dependency impact.
 
 ## 2. Decision summary
 
@@ -177,7 +166,7 @@ Metrics should include queue age/depth, lease expiries, processing duration by k
 6. Prove at-least-once delivery, stale lease fencing, crash recovery at every write/commit boundary, idempotent cleanup and orphan collection.
 7. Verify encrypted quarantine and final objects on disk; test wrong-key, tamper, truncation, rotation and revoked-session delivery.
 8. Run tests only after the existing #169 dependency gate is resolved and never run/re-run shared workflows manually before authorization.
-9. Perform Android/iOS integration only after the owner-approved Feed Dart source is identified; do not modify PR #207 mobile files.
+9. Keep Android/iOS integration out of this backend storage/worker stage; any future client work requires its own owner-approved scope.
 10. Keep Feed media unpublished until all security, operational and exact-SHA acceptance gates pass.
 
 ## 11. Current implementation status
@@ -188,3 +177,52 @@ Metrics should include queue age/depth, lease expiries, processing duration by k
 - No package dependency or shared server/store/schema/config/startup change is authorized in this stage.
 - No test or CI PASS is claimed.
 - PR #207, #232 and #233 are merged; Feed remains isolated from shared startup and publication paths until separately reviewed and approved.
+
+
+## 12. Worker-supervisor execution contract (architecture decision proposal)
+
+The adapter's AbortSignal is cooperative and is not a hard deadline. Before any native media decoder is introduced, processing must move behind a supervisor-controlled child process. The supervisor, not the decoder, owns the wall-clock deadline, process lifecycle, object-store credentials and final publication.
+
+### 12.1 Process boundary
+
+- One processing attempt runs in a fresh child process. No decoder runs in the public API server or in the long-lived queue/lease supervisor.
+- The supervisor launches a fixed, absolute worker entrypoint with `spawn(process.execPath, [workerEntrypoint], { shell: false, ... })`. No user-controlled executable, module path, argument, environment variable or working directory is accepted.
+- The worker process runs under a distinct unprivileged OS identity where supported, with a per-job scratch directory and a read-only application filesystem.
+- The worker receives only the media kind, bounded policy values, an input byte stream on stdin and a scratch-directory handle/path. It does not receive database credentials, queue credentials, encryption keys, session tokens or object-store credentials.
+- The supervisor decrypts quarantine input and streams plaintext to worker stdin. The child writes candidate renditions only into its private per-job scratch directory. The supervisor validates and streams accepted artifacts into the encrypted Feed output store.
+- The worker has no public ingress and no network access. If a future codec requires a network resource, that requirement must be separately threat-modelled and approved; remote URLs and playlist references remain rejected.
+
+### 12.2 Bounded result protocol
+
+- stdout is reserved exclusively for a versioned, length-bounded result protocol. stderr is diagnostic-only, redacted and byte-capped. Neither channel may contain media bytes, credentials, raw object IDs or local secret paths.
+- The result manifest is bounded by configured artifact count and metadata size. Variant names and MIME types are checked against server policy; the worker cannot choose final object IDs.
+- Artifact names are server-defined fixed names, never paths supplied by clients. Before reading a candidate file, the supervisor uses lstat/open-with-no-follow semantics, confirms it is a regular file beneath the job scratch root, checks its size and streams its SHA-256.
+- The supervisor, not the child, assigns final object IDs, writes encrypted output, performs read-back verification and constructs the final manifest.
+- Child exit code zero alone is insufficient. The supervisor also requires a complete valid protocol frame, EOF, all expected artifacts, successful read-back verification and an unchanged job fencing generation before any READY transition.
+
+### 12.3 Hard timeout and cancellation
+
+- The supervisor deadline starts before job-specific metadata lookup and quarantine stream opening. It covers the complete attempt, including input transfer, child execution, artifact validation, encrypted output writes and final read-back.
+- On timeout, caller cancellation, lease loss or shutdown, the supervisor aborts input/output streams, closes child stdin, sends SIGTERM to the child process group, waits a short fixed grace period, then sends SIGKILL to the process group and waits for process exit.
+- The worker must not be allowed to detach descendants. On Linux, the child runs in a dedicated process group and under a per-job cgroup/container boundary. The cgroup is the authoritative control for CPU, memory, PID and process-tree cleanup; process-group signalling is an additional fast termination mechanism.
+- A worker that does not exit after SIGKILL is an infrastructure fault. The supervisor must not report the job as cleaned up or reuse its scratch namespace until the process/cgroup is confirmed dead.
+- The same cancellation path is used for caller cancellation and stale lease/fencing loss. A child cannot commit state or publish a READY manifest directly.
+
+### 12.4 Resource and credential isolation
+
+- Apply hard CPU, memory, PID, file-descriptor, scratch-disk and wall-clock ceilings at the OS/container boundary. Node heap flags are supplementary, not a substitute for cgroup/container limits.
+- The parent supervisor owns queue/database and Feed key-provider credentials. The child environment is an explicit allowlist and excludes all secrets; the child runs under a different UID or a separate per-job container.
+- The job scratch directory is private, quota-limited, removed after the process is confirmed dead, and swept for orphans on supervisor startup. Scratch/volume encryption and retention are deployment requirements.
+- Worker image, Node runtime, decoder binaries and libraries must be pinned by digest/version and scanned. No decoder dependency is added in this architecture-only stage.
+
+### 12.5 State and failure handling
+
+- The supervisor renews a finite job lease while processing. Lease loss immediately cancels and kills the child. Finalization is permitted only when the original fencing generation is still current.
+- The child has no direct queue or database access. It cannot mark media READY, retry jobs, or change media state.
+- A failed or timed-out attempt removes every output object it successfully published and deletes its scratch directory after process death. Cleanup errors are surfaced as a separate failure and leave the media private.
+- A retry starts a fresh process, scratch directory and attempt identity. No child process or decoder state is reused between attempts.
+- The durable queue/outbox, lease persistence and READY transaction remain separate work and are not implemented by this proposal.
+
+### 12.6 Implementation gate
+
+This section is an architecture contract, not a claim that a supervisor exists. Before implementation, approve the worker deployment boundary, Linux/cgroup version, child UID strategy, IPC framing and scratch-volume policy. Then implement the supervisor and adversarial lifecycle tests without adding real Sharp/FFmpeg decoders. Decoder integration is a later separately reviewed step.
