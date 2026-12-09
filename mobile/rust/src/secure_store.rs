@@ -707,6 +707,23 @@ mod organization_scope_tests {
     }
 
     #[test]
+    fn cleanup_signing_identity_uses_a_distinct_opaque_account_device_alias() {
+        let identity = "@alice:inone.test/device-secret-123";
+        let alias = super::cleanup_signing_identity_scope(identity).unwrap();
+        assert!(alias.starts_with("org-purge-cleanup-identity-v1-"));
+        assert!(!alias.contains("alice"));
+        assert!(!alias.contains("device-secret-123"));
+        assert_eq!(alias, super::cleanup_signing_identity_scope(identity).unwrap());
+        assert_ne!(alias, super::device_signing_identity_scope(identity).unwrap());
+        assert_ne!(
+            alias,
+            super::cleanup_signing_identity_scope("@alice:inone.test/device-secret-124").unwrap()
+        );
+        assert!(super::cleanup_signing_identity_scope("").is_err());
+        assert!(super::cleanup_signing_identity_scope("bad\\nidentity").is_err());
+    }
+
+    #[test]
     fn control_storage_keyring_alias_does_not_expose_account_or_device_ids() {
         let identity = "@alice:inone.test/device-secret-123";
         let alias = super::control_storage_id_scope(identity);
