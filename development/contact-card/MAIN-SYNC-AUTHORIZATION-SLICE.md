@@ -6,36 +6,41 @@ Base: `main` at `114e047b400ccbf7b57dfea14cf1fbdd3d068428`
 
 ## Why a clean branch was created
 
-The previous Contact Card integration branch diverged from current `main`: GitHub comparison reported 112 commits ahead and 895 behind. The old branch was not a safe base for continued integration. A clean branch was created from the exact current main head. No changes were made to main.
+The previous Contact Card integration branch diverged from current `main`: GitHub comparison reported 112 commits ahead and 895 behind. It was not a safe base for continued integration. A clean branch was created from the exact current main head. No changes were made to main.
 
-## Implemented in this slice
+## Implemented
 
-- Ported the canonical organization manager authorizer and its focused tests.
-- Added a canonical share-context authorizer.
-- Personal shares are bound to the authenticated account and reject organization selectors.
-- Business shares require an existing account, canonical membership and approved organization status. The subject remains the authenticated user.
-- Organization shares require canonical owner/admin membership, approved status and a currently public organization Contact Card projection.
-- Caller-supplied role and status claims are ignored.
-- Added a dedicated GitHub Actions workflow for exact-SHA Node.js authorization tests.
+- Canonical organization-manager authorizer using current engine store methods.
+- Canonical share-context authorization for personal, business and organization cards. Caller-provided role/status claims are ignored.
+- Contact Card profile/share services, PostgreSQL stores, token utilities and HTTP adapter.
+- OpenAPI contract and 71 focused backend tests.
+- Contact Card migrations ported to `0038`-`0040`, after current main's `0036-organization-purge-ledger` and `0037-device-cleanup-signing-keys`.
+- Baseline schema, migration registry and PostgreSQL new/legacy migration acceptance tests updated.
+- Runtime composition module joining canonical store methods, profile/share services, trusted-IP pseudonymization and rate limiting. It does not invent a contacts table; add-to-contacts returns `CONTACTS_UNAVAILABLE` until a canonical contacts service exists.
+- Dedicated exact-SHA GitHub Actions validation for backend, migration integrity and PostgreSQL.
 
-## Verification status
+## Verification already passed
 
-The canonical authorization tests passed on exact SHA `9e7e48e5932e814bfb757980a89f49d050008d3f`: 10 passed, 0 failed. The first run exposed and helped correct an identifier-validation regex defect.
+On exact SHA `368e46821624c97d8c519a60fd94d5f4be0fe640`:
+- Contact Card backend and OpenAPI tests: 71 passed, 0 failed.
+- Migration registry/schema integrity: 3 passed, 0 failed.
+- PostgreSQL new and legacy migration tests: 3 passed, 0 failed.
+- `npm ci`: 0 vulnerabilities reported.
 
-The Contact Card schema has now been ported onto the current main migration chain as migrations `0038`-`0040`, after existing `0036-organization-purge-ledger` and `0037-device-cleanup-signing-keys`. The schema baseline, migration registry and PostgreSQL migration tests were updated together. The expanded workflow now runs canonical tests, migration integrity, and new/legacy PostgreSQL migration acceptance. Results for the migration slice are pending.
+The runtime composition module and its focused tests were added afterward. Their exact-SHA CI run is pending.
 
-## Remaining integration work
+## Integration blockers
 
-- Port Contact Card backend modules, migrations and tests onto the current schema/migration chain, resolving version collisions rather than copying old migration numbers blindly.
-- Wire the HTTP adapter into the current canonical server composition and use trusted request-derived rate-limit identity.
-- Verify the current store/schema can support share/profile persistence without parallel contacts or organization data stores.
-- Integrate mobile navigation and the package against current main APIs.
-- Keep Contact Card disabled until the complete backend/mobile acceptance suite passes.
+- The canonical request loop is in `engine/src/server.js`, a path included in protected PR #210. It has not been edited. The runtime factory is not yet wired into the live HTTP server.
+- Canonical `store.js` and `store-memory.js` are also protected paths. No parallel contacts store is being created.
+- The app root navigation file is protected by PR #210. Contact Card mobile screens/package have not yet been ported to this clean branch.
+- Until canonical server and mobile integration are complete, Contact Card remains disabled and no public route is active.
 
 ## Safety boundaries
 
-- No Contact Card token or profile secret is stored in logs.
-- Share-token storage remains hash-only.
-- Contact-card viewing, adding a contact, saving an OS phone contact and permission to message remain separate operations.
+- Raw share tokens are returned once and never persisted; only token hashes are stored.
+- Public resolve rate-limits before token lookup and returns indistinguishable unavailable responses.
+- Organization roles, membership and approval are read from canonical storage, never caller claims.
+- Viewing a card, adding an InOne contact, saving an OS phone contact and permission to message remain separate operations.
 - Existing unknown-sender first-message delivery and its accept/block UI must remain unchanged.
 - No merge to main was performed.

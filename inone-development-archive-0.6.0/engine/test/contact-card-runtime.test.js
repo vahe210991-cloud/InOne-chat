@@ -52,7 +52,7 @@ test('runtime hashes trusted client identity and rate-limits before invalid-toke
   assert.equal(response.status, 404);
   assert.equal(response.body.error, 'CONTACT_CARD_UNAVAILABLE');
   assert.equal(f.rateKeys.length, 1);
-  assert.match(f.rateKeys[0], /^contact-card-resolve\\|[a-f0-9]{64}$/);
+  assert.match(f.rateKeys[0], /^contact-card-resolve\|[a-f0-9]{64}$/);
   assert.ok(!f.rateKeys[0].includes('203.0.113.10'), 'raw IP is not stored in the rate-limit key');
 });
 
