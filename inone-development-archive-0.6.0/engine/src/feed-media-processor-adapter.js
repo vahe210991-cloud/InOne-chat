@@ -134,7 +134,14 @@ export function createFeedMediaProcessorAdapter({
   }
 
   return {
-    async process(quarantineObjectId, { signal: externalSignal } = {}) {
+    async process(quarantineObjectId, {
+      signal: externalSignal,
+      assertLeaseCurrent: leaseGuard,
+    } = {}) {
+      if (leaseGuard !== undefined && typeof leaseGuard !== 'function') {
+        throw new TypeError('Feed processing lease guard must be a function');
+      }
+      const checkLease = leaseGuard ?? assertLeaseCurrent;
       if (externalSignal !== undefined
         && (!externalSignal || typeof externalSignal.addEventListener !== 'function')) {
         throw new TypeError('Feed processing signal must be an AbortSignal');
@@ -271,7 +278,7 @@ export function createFeedMediaProcessorAdapter({
 
           // Lease checks narrow the publication window; the READY transaction
           // must still perform an atomic fencing-token compare-and-set.
-          await assertLeaseCurrent?.();
+          await checkLease?.();
           throwIfAborted(signal);
           pendingObjectKey = objectKey;
           await outputStore.putStream(objectKey, Readable.from(boundedArtifact(), { signal }), { signal });
@@ -281,7 +288,7 @@ export function createFeedMediaProcessorAdapter({
           throwIfAborted(signal);
           const sha256 = hash.digest('hex');
           await verifyStoredArtifact(outputStore, objectKey, byteLength, sha256);
-          await assertLeaseCurrent?.();
+          await checkLease?.();
           throwIfAborted(signal);
           const entry = {
             variant: artifact.variant,
@@ -306,7 +313,7 @@ export function createFeedMediaProcessorAdapter({
           throw new Error(`Feed artifact manifest rejected: ${checkedManifest.error}`);
         }
 
-        await assertLeaseCurrent?.();
+        await checkLease?.();
         throwIfAborted(signal);
         return Object.freeze({
           source: Object.freeze({
