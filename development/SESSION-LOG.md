@@ -846,3 +846,17 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Added unit and PostgreSQL-backed API regression test source; updated canonical Feed plan and this log.
 - Full decoder validation, media normalization, READY integration, authorized delivery, post APIs and Flutter remain open. No new public visibility or privacy rules were added.
 - Tests, migrations, builds and GitHub Actions: NOT RUN. No PASS claimed. Draft PR #248 only; no merge.
+
+
+## 2026-12-09 — Feed worker shutdown and heartbeat drain
+
+- Continued from Draft PR #248 on branch `work/feed-worker-shutdown-lifecycle-2026-12-09`.
+- Added optional host shutdown AbortSignal to the durable Feed job orchestrator; shutdown is rejected before claim and otherwise propagated through the lease watcher into the processor/Docker cancellation chain.
+- Orchestrator awaits heartbeat stop before releasing the matching lease. The lease watcher now awaits any renewal already in flight, removing the renewal-vs-release race.
+- Added regression test source for shutdown-before-claim, cancellation during processing, suppression of READY/permanent failure on shutdown, and heartbeat drain.
+- No worker polling/startup, decoder or production activation was added. Docker daemon-loss and actual process/container termination still require isolated Linux runtime evidence.
+- Tests/builds/migrations/GitHub Actions: NOT RUN. No PASS claimed. Draft PR only; no merge.
+- Report: `development/reports/2026-12-09-feed-worker-shutdown-lifecycle.md`.
+
+
+- Follow-up within the same lifecycle stage: added an explicit opt-in single-flight `feed-worker-runner.js` with bounded polling, no overlapping claims and stop/drain behavior; added focused test source and registered it in `package.json`. It is not wired into server startup.

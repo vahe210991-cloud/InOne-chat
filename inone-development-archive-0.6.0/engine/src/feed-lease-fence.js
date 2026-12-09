@@ -1,4 +1,4 @@
-/**
+/** 
  * Feed lease/fencing contracts.
  *
  * Persistence adapters MUST implement each compare-and-set operation in a
@@ -134,27 +134,34 @@ export function createFeedLeaseCoordinator({ store }) {
 
       let renewing = false;
       let stopped = false;
-      const timer = setInterval(async () => {
+      let renewalPromise = null;
+      const timer = setInterval(() => {
         if (stopped || renewing || controller.signal.aborted) return;
         renewing = true;
-        try {
-          const renewed = await store.renewLease({ ...lease, leaseDurationMs });
-          if (renewed !== true) throw new FeedLeaseLostError();
-        } catch (error) {
-          controller.abort(error);
-        } finally {
-          renewing = false;
-        }
+        renewalPromise = (async () => {
+          try {
+            const renewed = await store.renewLease({ ...lease, leaseDurationMs });
+            if (renewed !== true) throw new FeedLeaseLostError();
+          } catch (error) {
+            controller.abort(error);
+          } finally {
+            renewing = false;
+            renewalPromise = null;
+          }
+        })();
       }, renewEveryMs);
       timer.unref?.();
 
       return Object.freeze({
         signal: controller.signal,
-        stop() {
-          if (stopped) return;
-          stopped = true;
-          clearInterval(timer);
-          externalSignal?.removeEventListener('abort', abortFromCaller);
+        async stop() {
+          if (!stopped) {
+            stopped = true;
+            clearInterval(timer);
+            externalSignal?.removeEventListener('abort', abortFromCaller);
+          }
+          // A pending renewal must settle before the caller releases this token.
+          await renewalPromise;
         },
       });
     },

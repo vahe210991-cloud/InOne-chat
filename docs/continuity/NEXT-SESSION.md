@@ -695,3 +695,18 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 6. Define and implement the post creation lifecycle using only owner-approved privacy/access semantics. No public/other-user media retrieval route without a separate owner decision specifying its exact access rule.
 7. Add authorized own-media/status retrieval as needed without expanding access, then post API, stable feed reads/pagination and Flutter integration in dependency order.
 8. Keep all PRs Draft/unmerged until exact-SHA checks and independent review pass. No tests or Actions run without explicit owner authorization.
+
+
+ 
+## Next Feed Beta 1.0 actions — worker shutdown lifecycle update (2026-12-09)
+
+1. Review the new shutdown propagation and heartbeat-drain changes on the exact live PR head.
+2. Run focused lease/orchestrator tests and PostgreSQL integration tests only after explicit owner authorization.
+3. Add a bounded polling/drain controller with single-flight semantics, no overlapping claims, graceful stop and observable drain timeout; keep it unwired/disabled.
+4. On an isolated Linux + Docker + cgroup v2 runner, verify container removal, process-tree termination, daemon-loss behavior, tmpfs/inode limits, scratch cleanup and stale-token rejection after cancellation.
+5. Only after runtime acceptance, consider worker startup wiring. Do not enable decoder/worker by default.
+6. Keep READY as the only publication transition and preserve the existing privacy boundary. No public/other-user media access without a separate owner decision.
+7. Keep PRs Draft/unmerged. No tests or Actions without explicit owner authorization.
+
+
+- Draft PR #251 now includes an opt-in bounded single-flight polling runner. Review runner stop/drain semantics and execute its focused test source only after explicit authorization. It remains unwired; Docker/cgroup runtime acceptance is still required before activation.

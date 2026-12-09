@@ -771,3 +771,16 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Quarantine objects remain unavailable through generic object reads; no public media route or new privacy semantics were introduced.
 - Worker polling, decoder activation, media normalization, READY-to-delivery integration, post lifecycle and Flutter integration remain unimplemented.
 - Focused test source added, but tests/builds/migrations/Actions NOT RUN. PR #248 remains Draft/unmerged. No acceptance or production-readiness claim.
+
+
+## Feed Beta 1.0 — worker shutdown and heartbeat lifecycle (2026-12-09)
+
+- Active Draft branch: `work/feed-worker-shutdown-lifecycle-2026-12-09`, stacked on PR #248 → #247 → #246 → #242 → #241.
+- Host shutdown AbortSignal now reaches the durable lease watcher and processor path; no new job is claimed after shutdown begins.
+- Heartbeat watcher drains an in-flight renewal before orchestration releases the matching lease. Shutdown cancellation suppresses READY and does not convert the job into a permanent processing failure.
+- No worker polling/startup or decoder activation. Docker/cgroup runtime termination and daemon-loss behavior remain unverified.
+- Tests/builds/migrations/Actions NOT RUN. No acceptance or production-readiness claim.
+- Report: `development/reports/2026-12-09-feed-worker-shutdown-lifecycle.md`.
+
+
+- Follow-up: Draft PR #251 also adds an opt-in bounded single-flight runner with graceful stop/drain. It is deliberately not wired into server startup; no worker activation or decoder is enabled.

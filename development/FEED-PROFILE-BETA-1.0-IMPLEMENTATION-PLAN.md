@@ -870,3 +870,16 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Operational boundary:** jobs are persisted durably, but worker polling/startup is not enabled by this PR. No decoder or Docker worker is activated.
 - **Tests/builds/migrations/GitHub Actions:** NOT RUN. No PASS or acceptance claim.
 - **Status:** IN PROGRESS / NOT ACCEPTED.
+
+
+## 26. Feed worker shutdown and heartbeat lifecycle — 2026-12-09
+
+### FEED-WORKER-LIFECYCLE-001 — cancellation propagation and lease drain
+
+- **Branch:** `work/feed-worker-shutdown-lifecycle-2026-12-09`, stacked on PR #248.
+- **Implemented source:** `feed-job-orchestrator.js` propagates host shutdown to the lease watcher and processor; `feed-lease-fence.js` awaits an in-flight renewal when stopping the watcher.
+- **Safety behavior:** no claim after shutdown begins; cancellation does not finalize READY or mark the job permanently failed; lease release follows heartbeat drain.
+- **Test source:** shutdown-before-claim, shutdown during processing, READY/failure suppression and heartbeat-drain regression cases.
+- **Not implemented:** bounded polling controller, worker startup activation, decoder or real Docker runtime proof.
+- **Validation:** tests/builds/migrations/GitHub Actions NOT RUN. No PASS or acceptance claim.
+- **Next gate:** independent exact-head review, authorized focused tests, then isolated Linux/Docker/cgroup termination and daemon-loss acceptance before worker activation.
