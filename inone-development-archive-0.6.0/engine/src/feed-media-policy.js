@@ -57,6 +57,15 @@ const VIDEO_TYPES = new Set([
   'video/webm',
 ]);
 
+const OUTPUT_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'video/mp4',
+  'video/webm',
+]);
+
 const OPAQUE_ID = /^[0-9a-f]{32}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
 const VARIANT = /^[a-z][a-z0-9_-]{0,31}$/u;
@@ -245,7 +254,7 @@ export function validateFeedArtifactManifest(
       || !allowed.has(artifact.variant)
       || seen.has(artifact.variant)
       || typeof artifact.contentType !== 'string'
-      || artifact.contentType.length > 100
+      || !OUTPUT_TYPES.has(artifact.contentType)
       || !isPositiveSafeInteger(artifact.byteLength)
       || !SHA256.test(artifact.sha256)
       || (artifact.width !== null && !isPositiveSafeInteger(artifact.width))
