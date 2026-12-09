@@ -1,3 +1,15 @@
+# Current next-session priorities — 2026-12-09
+
+1. Confirm PR #249 documentation reconciliation exact-head checks; do not merge without a fresh explicit owner approval.
+2. Continue PR #250 revoked-device cleanup challenge validation. Verify exact-head Backend Node, PostgreSQL integration, migration, Compose, Dev Container, P0 and acceptance-gate workflows. Resolve failures before any review/merge.
+3. After backend challenge API acceptance, implement native Android/iOS cleanup-key generation/signing, durable encrypted tombstone persistence, scoped eraser, restart recovery and signed ACK only after local verification.
+4. Add two-device and multi-device adversarial tests, including lost responses, process death, revocation races, missing keys, and incomplete erasure. Keep ordinary auth fail-closed for revoked devices.
+5. Preserve release boundaries: ACK is a device-reported result, not cryptographic proof of remote erasure. Physical Android/iOS acceptance and production operations remain independent gates. Beta 1.0 is NOT READY.
+
+**Current baseline:** `main` SHA `550b750d93631046684af7a84f14694b105009d9`; PR #238 was owner-authorized and merged. Native MLS defaults true on `main`, with explicit `--dart-define=INONE_MLS_NATIVE_ENABLED=false` override. Exact-main CI was 7/7 PASS on that SHA. The historical handoff below is retained for audit and is superseded by this current priority list.
+
+---
+
 # Next-session addendum — InOne Calls architecture (2026-12-01)
 
 Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
