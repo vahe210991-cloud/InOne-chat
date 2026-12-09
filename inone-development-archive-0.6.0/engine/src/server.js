@@ -1831,10 +1831,11 @@ if (req.method === 'GET' && p === '/org-purges/pending') {
 // Cleanup-only proof-of-possession channel. It deliberately bypasses ordinary auth,
 // but can access only one immutable purge assignment and never grants a session capability.
 if (req.method === 'POST' && p === '/org-purges/cleanup/challenge') {
-  const { keyId, operationId, purpose } = body;
+  const { keyId, purpose } = body;
+  const operationId = body.operationId ?? '';
   if (typeof keyId !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(keyId) ||
-      typeof operationId !== 'string' || operationId.length < 8 || operationId.length > 128 ||
-      !['fetch', 'ack'].includes(purpose)) {
+      !['list', 'fetch', 'ack'].includes(purpose) ||
+      (purpose === 'list' ? operationId !== '' : (typeof operationId !== 'string' || operationId.length < 8 || operationId.length > 128))) {
     return send(res, 400, { error: 'invalid cleanup challenge request' });
   }
   const rate = await storage.rateHit(`org-purge-cleanup-challenge|${keyId}`, now(), 60_000, 10);
@@ -1852,6 +1853,23 @@ if (req.method === 'POST' && p === '/org-purges/cleanup/challenge') {
   if (!challenge) return send(res, 404, { error: 'cleanup assignment not found' });
   const message = cleanupChallengeMessage(challenge);
   return send(res, 200, { challengeId, keyId, operationId, purpose, audience: publicUrl, nonce, issuedAt, expiresAt, message });
+}
+if (req.method === 'POST' && p === '/org-purges/cleanup/list') {
+  const challengeId = body.challengeId;
+  if (typeof challengeId !== 'string' || !/^[A-Za-z0-9_-]{40,64}$/.test(challengeId)) return send(res, 404, { error: 'cleanup challenge not found' });
+  const challenge = await storage.consumeOrgPurgeCleanupChallenge({ challengeHash: sha(challengeId), at: now() });
+  if (!challenge || challenge.purpose !== 'list' || challenge.operationId !== '') return send(res, 404, { error: 'cleanup challenge not found' });
+  const rate = await storage.rateHit(`org-purge-cleanup-proof|${challenge.keyId}`, now(), 60_000, 20);
+  if (!rate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: rate.retryAt });
+  const peer = clientIp(req);
+  const peerRate = await storage.rateHit(`org-purge-cleanup-proof-ip|${peer}`, now(), 60_000, 60);
+  if (!peerRate.allowed) return send(res, 429, { error: 'too many cleanup proof attempts', retryAt: peerRate.retryAt });
+  const identity = await storage.cleanupSigningKeyGetById(challenge.keyId);
+  if (!identity || identity.deviceKey !== challenge.deviceKey || identity.revoked !== true) return send(res, 404, { error: 'cleanup challenge not found' });
+  const message = cleanupChallengeMessage(challenge);
+  if (!verifyCleanupSignature(identity.publicJwk, message, body.signature)) return send(res, 403, { error: 'cleanup proof rejected' });
+  const operations = await storage.listPendingOrgPurgeCleanupAssignments(challenge.deviceKey);
+  return send(res, 200, { operations });
 }
 if (req.method === 'POST' && p === '/org-purges/cleanup/fetch') {
   const challengeId = body.challengeId;
