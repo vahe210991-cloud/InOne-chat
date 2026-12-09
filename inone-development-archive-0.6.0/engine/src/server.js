@@ -195,9 +195,6 @@ const TEST_UI_FILES = {
 export function createServer({ pinPepper, mailer: externalMailer, store, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
-  const contactCardRuntime = contactCardEnabled === true
-    ? createContactCardRuntime({ enabled: true, pool: contactCardPool, storage, publicUrl, pinPepper, now: () => Date.now() + offset })
-    : null;
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
   const smsSender = sms ?? createMemorySms();
   // Лимиты запросов (D5): регистрация с адреса, восстановление с адреса, SMS на один номер. Окна хранятся в базе.
@@ -244,6 +241,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
     nowMs: () => now(),
   });
   const now = () => Date.now() + offset;
+  const contactCardRuntime = contactCardEnabled === true
+    ? createContactCardRuntime({ enabled: true, pool: contactCardPool, storage, publicUrl, pinPepper, now: () => Date.now() + offset })
+    : null;
 
   const outbox = [];               // письма (в продакшене — почтовый сервис)
   const wireLog = [];              // что пришло на сервер, с замазанными секретами
