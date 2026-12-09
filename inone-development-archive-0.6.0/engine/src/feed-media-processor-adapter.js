@@ -187,6 +187,7 @@ export function createFeedMediaProcessorAdapter({
       let sourceSha256;
       let processorResult;
       let processorCleanup;
+      let cleanupFailure;
 
       try {
         processorResult = await processor.process({
@@ -315,7 +316,13 @@ export function createFeedMediaProcessorAdapter({
         clearTimeout(deadline);
         externalSignal?.removeEventListener('abort', abortFromCaller);
         if (!processorInput.destroyed) processorInput.destroy();
-        if (processorCleanup) await processorCleanup();
+        if (processorCleanup) {
+          try { await processorCleanup(); }
+          catch (error) { cleanupFailure = error; }
+        }
+        if (cleanupFailure) {
+          throw new AggregateError([cleanupFailure], 'Feed processor scratch cleanup failed');
+        }
       }
     },
   };
