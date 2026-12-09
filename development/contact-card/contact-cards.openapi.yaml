@@ -1,0 +1,598 @@
+openapi: 3.1.0
+info:
+  title: InOne Contact Card API
+  version: 1.1.0
+  description: |
+    Contract for personal, business and organization contact cards.
+    Identifiers are opaque strings and must not be parsed as UUIDs.
+    Owner-disallowed fields are omitted, never returned as null or masked.
+    Every response is non-cacheable. The raw share token is returned only once;
+    the backend stores only its cryptographic hash.
+security:
+  - BearerAuth: []
+tags:
+  - name: ContactCards
+  - name: Shares
+  - name: Contacts
+paths:
+  /contact-cards/me:
+    get:
+      tags: [ContactCards]
+      operationId: getMyContactCard
+      parameters:
+        - name: context
+          in: query
+          schema: { $ref: '#/components/schemas/Context', default: personal }
+        - name: organizationId
+          in: query
+          schema: { $ref: '#/components/schemas/OpaqueId' }
+      responses:
+        '200':
+          description: The caller's card with viewer.isOwner true
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContactCard' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '409': { $ref: '#/components/responses/NotConfigured' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /contact-cards/shares:
+    post:
+      tags: [Shares]
+      operationId: createContactCardShare
+      description: |
+        Raw token is returned only in this 201 response. A replay of an
+        Idempotency-Key whose original token response was lost returns 409
+        SHARE_TOKEN_ALREADY_ISSUED with details.shareId. The client revokes that
+        orphan and issues a new share with a fresh key, once only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateShareRequest' }
+      responses:
+        '201':
+          description: Share created; raw token is shown once
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateShareResponse' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [Shares]
+      operationId: listContactCardShares
+      description: Active shares only. Tokens are never included.
+      parameters:
+        - { name: context, in: query, schema: { $ref: '#/components/schemas/Context', default: personal } }
+        - { name: organizationId, in: query, schema: { $ref: '#/components/schemas/OpaqueId' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 512 } }
+      responses:
+        '200':
+          description: Active shares page, without token material
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SharesPage' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /contact-cards/shares/{shareId}:
+    delete:
+      tags: [Shares]
+      operationId: revokeContactCardShare
+      parameters:
+        - { name: shareId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '204':
+          description: Revoked or already revoked
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /contact-cards/resolve:
+    post:
+      tags: [ContactCards]
+      operationId: resolveContactCardShare
+      summary: Resolve a received or scanned share token
+      description: |
+        Public endpoint. Authentication is explicitly disabled for this operation.
+        The token is accepted only in the JSON body, never in a URL or query.
+        Invalid, expired, revoked, missing and unavailable shares return the same 404.
+        The trusted client IP/device context is derived by the server, never accepted
+        from request headers supplied by the caller.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveRequest' }
+      responses:
+        '200':
+          description: Resolved card and share metadata
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ResolveResponse' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/UnavailableRateLimit' }
+  /contact-cards/subjects/{subjectType}/{subjectId}:
+    get:
+      tags: [ContactCards]
+      operationId: getSubjectContactCard
+      description: |
+        Access requires ownership, an existing contact relationship, shared
+        organization membership, or a published organization card. Unauthorized
+        subjects are indistinguishable from missing subjects.
+      parameters:
+        - { name: subjectType, in: path, required: true, schema: { $ref: '#/components/schemas/SubjectType' } }
+        - { name: subjectId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+        - { name: context, in: query, schema: { type: string, enum: [personal, business], default: personal } }
+        - { name: organizationId, in: query, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '200':
+          description: Subject card with viewer permissions
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContactCard' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /contacts/{subjectType}/{subjectId}:
+    put:
+      tags: [Contacts]
+      operationId: addSubjectToContacts
+      description: |
+        Adds a real InOne subject to the caller's contacts. This does not grant
+        permission to message. Existing behavior remains: the first message from
+        an unknown sender is delivered and Accept/Block controls are shown.
+        A vCard import has no InOne subject and must never call this operation.
+      parameters:
+        - { name: subjectType, in: path, required: true, schema: { $ref: '#/components/schemas/SubjectType' } }
+        - { name: subjectId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddToContactsRequest' }
+      responses:
+        '200':
+          description: Subject is now in contacts
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AddToContactsResponse' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /contact-cards/me/settings:
+    get:
+      tags: [ContactCards]
+      operationId: getMyContactCardSettings
+      responses:
+        '200':
+          description: Owner settings; all publication permissions are explicit and default false
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserCardSettings' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [ContactCards]
+      operationId: updateMyContactCardSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserCardSettingsPatch' }
+      responses:
+        '200':
+          description: Updated owner settings
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserCardSettings' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /contact-cards/me/methods:
+    get:
+      tags: [ContactCards]
+      operationId: listMyContactMethods
+      responses:
+        '200':
+          description: Owner's methods, including private entries; no other owner's data
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ContactMethodSettings' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [ContactCards]
+      operationId: createMyContactMethod
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactMethodInput' }
+      responses:
+        '201':
+          description: Contact method created, private unless explicitly published
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContactMethodSettings' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /contact-cards/me/methods/{methodId}:
+    put:
+      tags: [ContactCards]
+      operationId: updateMyContactMethod
+      parameters:
+        - { name: methodId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactMethodInput' }
+      responses:
+        '200':
+          description: Contact method updated
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContactMethodSettings' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [ContactCards]
+      operationId: deleteMyContactMethod
+      parameters:
+        - { name: methodId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '204':
+          description: Contact method deleted
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+  /contact-cards/organizations/{organizationId}/settings:
+    get:
+      tags: [ContactCards]
+      operationId: getMyOrganizationContactCardSettings
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '200':
+          description: Organization owner/admin settings
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/OrganizationCardSettings' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [ContactCards]
+      operationId: updateMyOrganizationContactCardSettings
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationCardSettingsPatch' }
+      responses:
+        '200':
+          description: Organization card settings and publication state
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/OrganizationCardSettings' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/NotConfigured' }
+  /contact-cards/organizations/{organizationId}/methods:
+    get:
+      tags: [ContactCards]
+      operationId: listMyOrganizationContactMethods
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '200':
+          description: Organization owner/admin methods, including private entries
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/ContactMethodSettings' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [ContactCards]
+      operationId: createOrganizationContactMethod
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactMethodInput' }
+      responses:
+        '201':
+          description: Organization contact method created, private by default
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContactMethodSettings' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+  /contact-cards/organizations/{organizationId}/methods/{methodId}:
+    put:
+      tags: [ContactCards]
+      operationId: updateOrganizationContactMethod
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+        - { name: methodId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactMethodInput' }
+      responses:
+        '200':
+          description: Organization contact method updated
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContactMethodSettings' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [ContactCards]
+      operationId: deleteOrganizationContactMethod
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+        - { name: methodId, in: path, required: true, schema: { $ref: '#/components/schemas/OpaqueId' } }
+      responses:
+        '204':
+          description: Organization contact method deleted
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+
+components:
+  securitySchemes:
+    BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  headers:
+    NoStore:
+      description: Prevents sensitive card and share data from being cached.
+      schema: { type: string, const: no-store }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, minLength: 16, maxLength: 64 }
+  schemas:
+    OpaqueId: { type: string, minLength: 1, maxLength: 128, description: Opaque project-native ID; not necessarily a UUID }
+    Context: { type: string, enum: [personal, business, organization] }
+    SubjectType: { type: string, enum: [user, organization] }
+    Channel: { type: string, enum: [qr, nfc, link, bluetooth] }
+    Kind: { type: string, enum: [personal, business, organization] }
+    MethodType: { type: string, enum: [phone, email, website, telegram, address] }
+    SubjectRef:
+      type: object
+      required: [type, id]
+      properties:
+        type: { $ref: '#/components/schemas/SubjectType' }
+        id: { $ref: '#/components/schemas/OpaqueId' }
+    UserCardSettings:
+      type: object
+      required: [publicId, subjectRef, shareDisplayName, shareInoneId, shareHeadline, shareOrganizationName, shareDescription, updatedAt]
+      properties:
+        publicId: { type: string, minLength: 22, maxLength: 22, description: Owner's optional public InOne ID; never the internal account ID }
+        subjectRef: { $ref: '#/components/schemas/OpaqueId' }
+        shareDisplayName: { type: boolean, default: false }
+        shareInoneId: { type: boolean, default: false }
+        headline: { type: [string, 'null'], maxLength: 120 }
+        shareHeadline: { type: boolean, default: false }
+        organizationName: { type: [string, 'null'], maxLength: 120 }
+        shareOrganizationName: { type: boolean, default: false }
+        description: { type: [string, 'null'], maxLength: 280 }
+        shareDescription: { type: boolean, default: false }
+        updatedAt: { type: string, format: date-time }
+    UserCardSettingsPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        shareDisplayName: { type: boolean }
+        shareInoneId: { type: boolean }
+        headline: { type: [string, 'null'], maxLength: 120 }
+        shareHeadline: { type: boolean }
+        organizationName: { type: [string, 'null'], maxLength: 120 }
+        shareOrganizationName: { type: boolean }
+        description: { type: [string, 'null'], maxLength: 280 }
+        shareDescription: { type: boolean }
+    OrganizationCardSettings:
+      type: object
+      required: [publicId, subjectRef, isPublished, updatedAt]
+      properties:
+        publicId: { type: string, minLength: 22, maxLength: 22 }
+        subjectRef: { $ref: '#/components/schemas/OpaqueId' }
+        headline: { type: [string, 'null'], maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 280 }
+        isPublished: { type: boolean, default: false }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: string, format: date-time }
+    OrganizationCardSettingsPatch:
+      type: object
+      required: [publish]
+      additionalProperties: false
+      properties:
+        headline: { type: [string, 'null'], maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 280 }
+        publish: { type: boolean }
+    ContactMethodInput:
+      type: object
+      required: [type, value]
+      additionalProperties: false
+      properties:
+        type: { $ref: '#/components/schemas/MethodType' }
+        label: { type: string, enum: [work, general, personal] }
+        value: { type: string, minLength: 1, maxLength: 200 }
+        isPublished: { type: boolean, default: false }
+        sortOrder: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+    ContactMethodSettings:
+      type: object
+      required: [id, type, value, isPublished, sortOrder, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/OpaqueId' }
+        type: { $ref: '#/components/schemas/MethodType' }
+        label: { type: string, enum: [work, general, personal] }
+        value: { type: string, maxLength: 200 }
+        isPublished: { type: boolean }
+        sortOrder: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    ContactMethod:
+      type: object
+      required: [type, value]
+      properties:
+        type: { $ref: '#/components/schemas/MethodType' }
+        value: { type: string, minLength: 1, maxLength: 200 }
+        label: { type: string, enum: [work, general, personal] }
+    Viewer:
+      type: object
+      required: [isOwner, inContacts, canAddToContacts, canOpenProfile]
+      properties:
+        isOwner: { type: boolean }
+        inContacts: { type: boolean }
+        contactId: { $ref: '#/components/schemas/OpaqueId' }
+        canAddToContacts: { type: boolean }
+        canOpenProfile: { type: boolean }
+    ContactCard:
+      type: object
+      required: [kind, subject, displayName, contacts, viewer, updatedAt]
+      properties:
+        kind: { $ref: '#/components/schemas/Kind' }
+        subject: { $ref: '#/components/schemas/SubjectRef' }
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        avatarUrl: { type: string, format: uri, pattern: '^https://' }
+        username: { type: string, maxLength: 64 }
+        inoneId: { type: string, maxLength: 64 }
+        headline: { type: string, maxLength: 120 }
+        organizationName: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 280 }
+        contacts: { type: array, maxItems: 12, items: { $ref: '#/components/schemas/ContactMethod' } }
+        viewer: { $ref: '#/components/schemas/Viewer' }
+        updatedAt: { type: string, format: date-time }
+    Share:
+      type: object
+      required: [id, context, channel, createdAt, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/OpaqueId' }
+        context: { $ref: '#/components/schemas/Context' }
+        organizationId: { $ref: '#/components/schemas/OpaqueId' }
+        channel: { $ref: '#/components/schemas/Channel' }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    CreateShareRequest:
+      type: object
+      required: [context, channel]
+      properties:
+        context: { $ref: '#/components/schemas/Context' }
+        organizationId: { $ref: '#/components/schemas/OpaqueId' }
+        channel: { $ref: '#/components/schemas/Channel' }
+        ttlSeconds: { type: integer, minimum: 60, maximum: 31536000 }
+    CreateShareResponse:
+      type: object
+      required: [share, token, url]
+      properties:
+        share: { $ref: '#/components/schemas/Share' }
+        token: { type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$' }
+        url: { type: string, format: uri }
+    ResolveRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 22, maxLength: 256, pattern: '^[A-Za-z0-9_-]+$' }
+    ResolveResponse:
+      type: object
+      required: [card, share]
+      properties:
+        card: { $ref: '#/components/schemas/ContactCard' }
+        share:
+          type: object
+          required: [channel, context, expiresAt]
+          properties:
+            channel: { $ref: '#/components/schemas/Channel' }
+            context: { $ref: '#/components/schemas/Context' }
+            expiresAt: { type: string, format: date-time }
+    SharesPage:
+      type: object
+      required: [data, pagination]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Share' } }
+        pagination:
+          type: object
+          required: [hasMore]
+          properties:
+            nextCursor: { type: string, maxLength: 512 }
+            hasMore: { type: boolean }
+    AddToContactsRequest:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, enum: [qr, nfc, link, bluetooth, search] }
+    AddToContactsResponse:
+      type: object
+      required: [contactId, inContacts, alreadyExisted]
+      properties:
+        contactId: { $ref: '#/components/schemas/OpaqueId' }
+        inContacts: { type: boolean, const: true }
+        alreadyExisted: { type: boolean }
+    ErrorResponse:
+      type: object
+      required: [statusCode, error, message]
+      properties:
+        statusCode: { type: integer }
+        error: { type: string }
+        message: { type: string }
+        requestId: { type: string }
+        details: { type: object, additionalProperties: true }
+  responses:
+    BadRequest:
+      description: Validation failed
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Unauthorized:
+      description: Authentication required
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Forbidden:
+      description: Forbidden or feature disabled
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Unavailable:
+      description: Invalid, expired, revoked, missing and not-allowed shares are indistinguishable
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    NotConfigured:
+      description: Owner's card has insufficient permitted data
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Conflict:
+      description: Share token already shown or idempotency conflict
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Unprocessable:
+      description: Share limit reached, idempotency key reused, or cannot add self
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    RateLimited:
+      description: Rate limited; clients must not retry automatically
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    UnavailableRateLimit:
+      description: Rate-limit infrastructure unavailable; fail closed
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
