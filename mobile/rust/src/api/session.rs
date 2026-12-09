@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use p256::ecdsa::{signature::{Signer, Verifier}, Signature, SigningKey, VerifyingKey};
 use p256::EncodedPoint;
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::{FromEncodedPoint, ToEncodedPoint};
 use zeroize::{Zeroize, Zeroizing};
 
 use serde::Serialize;
