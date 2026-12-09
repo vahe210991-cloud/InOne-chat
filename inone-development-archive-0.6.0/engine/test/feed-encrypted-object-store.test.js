@@ -152,3 +152,25 @@ test('Feed encrypted object store bounds stream fragments and rejects non-canoni
     /1 MiB byte-stream limit/u,
   );
 });
+
+
+test('Feed encrypted stream forwards cancellation options to the private object store', async () => {
+  const backing = createMemoryObjectStore();
+  let receivedOptions;
+  const innerStore = {
+    async putStream(key, source, options) {
+      receivedOptions = options;
+      return backing.putStream(key, source);
+    },
+    getStream: backing.getStream,
+    remove: backing.remove,
+  };
+  const encrypted = createEncryptedFeedObjectStore(innerStore, provider());
+  const controller = new AbortController();
+  await encrypted.putStream(
+    OBJECT_A,
+    Readable.from([Buffer.from('cancellable-feed-payload')]),
+    { signal: controller.signal },
+  );
+  assert.equal(receivedOptions.signal, controller.signal);
+});
