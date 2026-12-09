@@ -133,3 +133,16 @@ Implemented on the dedicated Feed branch:
 - Builds and GitHub Actions were NOT RUN.
 - No filesystem compatibility, concurrency runtime or production PASS is claimed.
 - PR #230 remains Draft and unmerged. Its changed paths remain Feed-specific; no shared chat object-store, server startup, queue, schema, routes, dependencies, decoders or mobile files were changed.
+
+
+## Follow-up stage: worker-supervisor architecture proposal (2026-12-09)
+
+- Updated the Feed worker ADR to reflect the now-merged PRs #207, #232 and #233 and the current integration boundary.
+- Defined a supervisor-owned child-process contract: fixed executable/entrypoint, shell disabled, explicit environment allowlist, no worker access to queue/database/encryption credentials, streamed input over stdin, and bounded result manifest over stdout.
+- Defined supervisor validation of scratch artifacts, including fixed server-side filenames, regular-file/no-symlink checks, size/hash verification and supervisor-owned final encrypted publication.
+- Defined a hard deadline covering metadata lookup, stream open, input transfer, processing, output writes and read-back. Timeout, caller cancellation or lease loss requires process-group termination with SIGTERM followed by SIGKILL, plus cgroup/container confirmation that the full process tree is dead.
+- Defined OS/container resource ceilings for CPU, memory, PIDs, file descriptors, scratch disk and wall-clock time. Node heap flags alone are explicitly insufficient.
+- No supervisor executable, child worker, queue, DB persistence, decoder, dependency, API route or deployment configuration was implemented. This stage is architecture-only.
+- Implementation gate: approve Linux/cgroup baseline, child UID/container strategy, IPC frame format and scratch-volume policy before coding the supervisor.
+
+Validation remains NOT RUN: no tests, builds or Actions were started. No PASS is claimed.
