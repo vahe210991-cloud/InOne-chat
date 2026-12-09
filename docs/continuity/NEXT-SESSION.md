@@ -655,3 +655,11 @@ Latest documented checkpoint: code SHA `4824dfc3b3f4e3aab5d39b16c1adf934a108d660
 
 9. Candidate stack research: Sharp documents Node-API v9 support and prebuilt Linux musl x64/ARM64 binaries for musl >=1.2.5; FFmpeg/ffprobe should remain isolated in the media worker with a strict patch/CVE update policy. Treat this as a candidate only: verify exact worker base image/digest, native architecture, dependency versions and resource isolation before adding packages. References are recorded in the Feed report.
 
+## Feed next stage — strict PR #207 isolation (2026-12-09)
+
+- Before every Feed write, re-fetch PR #207 metadata and the full changed-file list; compare against the intended Feed paths. Do not modify any PR #207 path or its functional work.
+- PR #207 currently spans shared engine server/store/schema/package, migrations, organization purge, Flutter app/data/session/UI, Rust secure-store, OpenMLS and workflows. Treat all of these as protected until owner-approved integration is complete.
+- Read development/architecture/FEED-MEDIA-WORKER-ADR.md. Continue only with isolated Feed-only modules/docs that do not touch shared server/store/schema/package/config/startup, migrations, mobile, MLS/OpenMLS, organization purge/storage or their tests/workflows.
+- Do not choose or implement the queue/outbox or worker deployment yet: both require shared persistence/deployment reconciliation. PostgreSQL outbox, Sharp and FFmpeg remain candidates only.
+- Do not run tests/builds or manually dispatch/rerun Actions until #169 is merged and the complete exact-SHA validation batch is authorized. Do not merge any PR without explicit owner approval.
+
