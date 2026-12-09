@@ -32,3 +32,10 @@
 ## Next gate
 
 Add a bounded worker polling/drain controller only after the cancellation and lease-drain source is independently reviewed. Then validate real Docker/cgroup termination and daemon-loss behavior on an isolated Linux runner before enabling any worker startup path.
+
+
+## Bounded runner addition
+
+- Added `feed-worker-runner.js`: opt-in single-flight polling, bounded 50 ms–60 s poll interval, no overlapping claims, error backoff and graceful stop that aborts the active orchestrator call and awaits drain.
+- Added runner lifecycle test source and registered it in the backend `test` script.
+- Runner is not imported by server startup and cannot activate itself. No production worker is enabled.
