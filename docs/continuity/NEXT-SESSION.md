@@ -669,3 +669,17 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## Next Feed Beta 1.0 actions — 2026-12-09
+
+1. Re-fetch current main and PRs #241, #242, #244, #245 and #246. PR #246 is stacked on #242, which is stacked on #241; rebase/port only after checking exact ancestry and overlapping files.
+2. Execute the focused PostgreSQL test and migration suite on the exact final PR #246 SHA when test execution is authorized. Review failures and transaction/locking semantics; do not claim PASS before actual execution.
+3. Complete independent review of migration 0038 and the PostgreSQL lease store.
+4. Implement durable Feed job creation/dispatch and server-side orchestration. Keep queue/database/finalizer capabilities outside the Docker worker.
+5. Connect lease heartbeat AbortSignal through processor adapter and Docker supervisor; stop heartbeat in finally, confirm process-tree termination and private artifact cleanup.
+6. Wire atomic READY finalization as the only path to public/authorized media visibility. Then proceed to Feed upload/post API, authorization, media delivery, cursor and Flutter integration in canonical dependency order.
+7. Preserve privacy variant В and existing chat/MLS/file behavior. No decoder/worker activation until durable fencing and Docker acceptance gates pass.
+8. Keep all PRs Draft/unmerged until exact-SHA checks and review are complete. No PR merge without explicit owner approval.
+
+Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level weights remain unchanged.
