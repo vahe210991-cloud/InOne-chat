@@ -103,6 +103,10 @@ class InOneSession extends ChangeNotifier {
     httpClient: _httpClient,
   );
 
+  /// Authenticated HTTP client shared with feature-specific transports.
+  /// Callers still cannot read or mutate the access token itself.
+  ApiClient get contactCardApiClient => _client;
+
   String get locale => _locale;
   String? get deviceId => _deviceId;
   String? get userId => _userId;
