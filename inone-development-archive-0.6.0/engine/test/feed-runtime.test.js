@@ -114,6 +114,10 @@ test('Feed runtime creates pairwise isolated encrypted quarantine and output sto
   const outputBytes = Buffer.from('validated processed Feed rendition');
   await runtime.quarantineStore.put(quarantineId, quarantineBytes);
   await runtime.outputStore.put(outputId, outputBytes);
+  await assert.rejects(
+    () => runtime.outputStore.put(outputId, Buffer.from('must not replace the prior artifact')),
+    (error) => error.code === 'FEED_OBJECT_EXISTS',
+  );
 
   const rawQuarantine = await readFile(path.join(quarantineDirectory, quarantineId));
   const rawOutput = await readFile(path.join(outputDirectory, outputId));
