@@ -980,13 +980,14 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     });
     assert.equal(enrollment.status, 200);
     assert.match(enrollment.json.keyId, /^[A-Za-z0-9_-]{32,128}$/);
+    const secondDeviceKey = await s.store.addDevice(CAROL, 'CAROL_TABLET');
 
     const operationId = randomBytes(18).toString('base64url');
     const created = await s.store.createOrgPurgeOperation({
       orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 20,
     });
     assert.equal(created.ok, true);
-    assert.equal(created.deviceCount, 1);
+    assert.equal(created.deviceCount, 2);
     const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 21 });
     assert.equal(advanced.state, 'awaiting_device_purge');
 
@@ -1066,7 +1067,7 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     });
     assert.equal(acknowledged.status, 200);
     assert.equal(acknowledged.json.acknowledged, true);
-    assert.equal(acknowledged.json.operationCompleted, true);
+    assert.equal(acknowledged.json.operationCompleted, false, 'operation waits for the other snapshotted device');
 
     const duplicateAckChallenge = await issue('ack');
     assert.equal(duplicateAckChallenge.status, 200, 'fresh ACK challenge supports retry after a lost response');
@@ -1075,7 +1076,18 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     });
     assert.equal(duplicateAck.status, 200);
     assert.equal(duplicateAck.json.duplicate, true);
-    assert.equal(duplicateAck.json.operationCompleted, true);
+    assert.equal(duplicateAck.json.operationCompleted, false, 'duplicate ACK remains idempotent while sibling devices are pending');
+
+    const secondAck = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey: secondDeviceKey, at: Date.now() + 1 });
+    assert.deepEqual(secondAck, { ok: true, duplicate: false, completed: true });
+    const finalAckChallenge = await issue('ack');
+    assert.equal(finalAckChallenge.status, 200);
+    const finalDuplicateAck = await call(s.base, 'POST', '/org-purges/cleanup/ack', null, {
+      challengeId: finalAckChallenge.json.challengeId, signature: signChallenge(finalAckChallenge.json),
+    });
+    assert.equal(finalDuplicateAck.status, 200);
+    assert.equal(finalDuplicateAck.json.duplicate, true);
+    assert.equal(finalDuplicateAck.json.operationCompleted, true);
   } finally {
     await s.stop();
   }
