@@ -1,0 +1,83 @@
+# Feed Beta 1.0 — post-#169 isolated media storage stage
+
+**Date:** 2026-12-09  
+**Work branch:** `work/feed-media-profile-beta1-2026-11-29`  
+**Branch base:** `1f3dc57443967222b7c15b0a3a9e3eb38254c699`  
+**Current main observed during audit:** `0ae4201afabd1adb44b55a18db0dd0eec515b5a4`  
+**Validation:** source review only; tests/builds/Actions NOT RUN.
+
+## Integration status
+
+- PR #169 is merged and remains an immutable dependency.
+- Historical PR #174 (Feed domain foundation) and PR #170 (profile audit) are closed without merge. Their branches are references, not integration bases.
+- PR #208 is open Draft and carries the post-#169 handoff.
+- The dedicated Feed work branch was created from the pinned handoff baseline and contains no non-Feed commits before this stage. It is six commits behind current main. It was deliberately not rebased, merged or fast-forwarded: the intervening main changes include shared lock/package paths also present in PR #207's changed-file set. No such shared path is changed here.
+- PR #207 was rechecked before this commit: open Draft, head `37b457c3abfa10507778041849b89edf8d5c1220`, 116 changed paths. None of the paths changed by this stage overlap those 116 paths.
+
+## Current-main audit
+
+### Feed
+
+The current main source still has no connected Feed publication path: no Feed/post HTTP routes, Feed persistence tables, Feed typed repository operations or production Feed screens were found. Existing general file routes are not a substitute for Feed media.
+
+### Personal and organization profiles
+
+- Personal profile remains an authenticated own-account summary with locale update. The DTO includes account/security fields and must not be reused as a guest/public profile DTO.
+- User search remains relationship-gated and returns a restricted identity projection; it is not a guest profile endpoint.
+- The native personal profile screen is connected, but avatar editing is not wired.
+- Organization membership, roles, settings and admin operations exist. Organization guest profile, public identity fields and logo/cover media binding are absent.
+- Generic avatar file reservation remains owner/device-bound and does not establish a profile media lifecycle or public image authorization.
+- Owner-approved privacy variant В remains unchanged. No public profile, block, follow, or visibility semantics were added.
+- Organization removal / MLS epoch consistency remains a separate security workstream. No organization, MLS or PR #207 code is changed here.
+
+### Feed product/security boundary
+
+The SHA-pinned Feed proposal records owner-approved variant A: separate server-side Feed media processing, TLS in transit, encrypted Feed storage at rest, authenticated access and fresh authorization at delivery. General Feed publication visibility does not make account profiles public. Chat/MLS files remain excluded.
+
+## Selectively carried forward
+
+Only Feed-specific source, tests and architecture documents were selected from the closed historical Feed branch. Shared server, store, schema, config, package, migration, workflow, mobile and continuity/session files were not copied.
+
+- Feed domain/cursor rules and tests.
+- Feed encryption key provider and tests.
+- Chunked AES-256-GCM Feed object-store wrapper and tests.
+- Existing single-store runtime and tests.
+- Feed media policy and tests.
+- Feed quarantine writer and tests.
+- Streaming processor adapter and tests.
+- Feed API contract proposal and media-worker ADR.
+
+## New isolated-storage work
+
+- Added `createFeedObjectStores()`, a Feed-only runtime factory that creates separate quarantine and final-output roots.
+- Requires distinct keyring inputs and active key IDs for quarantine and final output.
+- Rejects overlapping quarantine, output and chat directories before creating either Feed store.
+- Disposes both key providers on normal shutdown; if second-store setup fails, disposes the first provider.
+- Quarantine writer now streams the stored object back and verifies byte count/SHA-256 before returning its receipt.
+- Processor adapter now requires output read-stream support and streams every stored artifact back to verify byte count/SHA-256 before including it in the returned manifest.
+- Added regression test source for separate encryption keys, directory separation, failed second-store initialization, corrupt quarantine read-back and corrupt processed-output read-back.
+
+The factory is not wired into shared server startup. The stores are encrypted Feed-only adapters, but production credentials, deployment, worker identity and runtime isolation remain deployment tasks.
+
+## Not implemented / not claimed
+
+- No durable queue/outbox, worker process, decoder, Sharp/FFmpeg integration, production routes, SQL tables/migrations, state persistence or media delivery.
+- No production key configuration or shared startup wiring.
+- No profile/organization API, schema, Flutter or media changes.
+- No new dependency.
+- No PR was merged.
+
+## Validation
+
+The handoff requires explicit owner authorization before tests, builds or CI. That authorization has not been given in this workstream. Therefore:
+
+- Automated tests: **NOT RUN**.
+- GitHub Actions: **NOT STARTED**.
+- Runtime/security acceptance: **NOT RUN**.
+- No PASS/green status is claimed.
+
+## Next
+
+1. Harden the processor boundary with an enforceable worker-side deadline/cancellation contract and stored-object collision-safe writes.
+2. Define the worker supervisor/process isolation and resource limits without adding a queue or shared infrastructure.
+3. Keep queue/outbox, persistence, routes and production wiring blocked until shared PR #207 integration is reconciled and the owner authorizes the next scope.

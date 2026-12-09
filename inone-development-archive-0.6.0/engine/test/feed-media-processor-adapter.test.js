@@ -1,0 +1,266 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { createHash } from 'node:crypto';
+
+import { createMemoryObjectStore } from '../src/object-store.js';
+import { createFeedMediaProcessorAdapter } from '../src/feed-media-processor-adapter.js';
+
+const QUARANTINE_ID = 'a'.repeat(32);
+const INPUT = Buffer.from('private-feed-source-media');
+const OUTPUT = Buffer.from('processed-preview-bytes');
+const limits = Object.freeze({
+  maxInputBytes: 1024,
+  maxTotalOutputBytes: 128,
+  maxArtifacts: 4,
+  maxImagePixels: 1_000_000,
+  maxImageFrames: 10,
+  maxVideoDurationMs: 30_000,
+  maxVideoPixels: 1_000_000,
+  maxVideoFrameRate: 60,
+  maxJobRuntimeMs: 10_000,
+});
+
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const record = () => ({
+  kind: 'image',
+  byteLength: INPUT.length,
+  sha256: digest(INPUT),
+});
+
+function artifact(overrides = {}) {
+  return {
+    variant: 'preview',
+    contentType: 'image/webp',
+    width: 64,
+    height: 64,
+    durationMs: null,
+    stream: Readable.from([
+      OUTPUT.subarray(0, 7),
+      OUTPUT.subarray(7),
+    ]),
+    ...overrides,
+  };
+}
+
+function processorFor({
+  artifacts = [artifact()],
+  detectedContentType = 'image/png',
+  metadata = { width: 320, height: 240, frameCount: 1 },
+  consume = true,
+} = {}) {
+  return {
+    async process({ source }) {
+      if (consume) {
+        for await (const _chunk of source) {
+          // The processor contract is streaming; no complete-file buffer is made.
+        }
+      }
+      return {
+        detectedContentType,
+        metadata,
+        artifacts: (async function* () {
+          for (const item of artifacts) yield item;
+        }()),
+      };
+    },
+  };
+}
+
+function setup(options = {}) {
+  const quarantineStore = createMemoryObjectStore();
+  const outputStore = createMemoryObjectStore();
+  const nextIds = ['b'.repeat(32), 'c'.repeat(32), 'd'.repeat(32)];
+  let lookupCalls = 0;
+  const adapter = createFeedMediaProcessorAdapter({
+    quarantineStore,
+    outputStore,
+    processor: processorFor(),
+    getQuarantineRecord: async (id) => {
+      lookupCalls += 1;
+      assert.equal(id, QUARANTINE_ID);
+      return record();
+    },
+    limits,
+    allowedVariants: ['preview', 'thumbnail'],
+    requiredVariants: ['preview'],
+    randomId: () => nextIds.shift(),
+    ...options,
+  });
+  return {
+    adapter,
+    quarantineStore,
+    outputStore,
+    get lookupCalls() { return lookupCalls; },
+  };
+}
+
+async function seed(store, bytes = INPUT) {
+  await store.putStream(QUARANTINE_ID, Readable.from([
+    bytes.subarray(0, 5),
+    bytes.subarray(5),
+  ]));
+}
+
+test('processor adapter streams quarantine input and returns a verified stored manifest', async () => {
+  const state = setup();
+  await seed(state.quarantineStore);
+  const result = await state.adapter.process(QUARANTINE_ID);
+
+  assert.deepEqual(result.source, {
+    objectId: QUARANTINE_ID,
+    byteLength: INPUT.length,
+    sha256: digest(INPUT),
+    detectedContentType: 'image/png',
+  });
+  assert.deepEqual(result.artifacts, [{
+    variant: 'preview',
+    contentType: 'image/webp',
+    byteLength: OUTPUT.length,
+    sha256: digest(OUTPUT),
+    width: 64,
+    height: 64,
+    durationMs: null,
+    objectId: 'b'.repeat(32),
+  }]);
+  assert.equal(result.totalOutputBytes, OUTPUT.length);
+  assert.deepEqual(await state.outputStore.get('b'.repeat(32)), OUTPUT);
+  assert.deepEqual(await state.quarantineStore.get(QUARANTINE_ID), INPUT);
+});
+
+test('processor adapter accepts only an opaque server quarantine identifier', async () => {
+  const state = setup();
+  await assert.rejects(
+    () => state.adapter.process({ objectId: QUARANTINE_ID }),
+    /server quarantine object ID/u,
+  );
+  assert.equal(state.lookupCalls, 0);
+  await assert.rejects(() => state.adapter.process('../private-file'), /server quarantine object ID/u);
+});
+
+test('processor adapter rejects a source checksum mismatch before writing artifacts', async () => {
+  const state = setup({
+    getQuarantineRecord: async () => ({ ...record(), sha256: '0'.repeat(64) }),
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /checksum verification failed/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+  assert.deepEqual(await state.quarantineStore.get(QUARANTINE_ID), INPUT);
+});
+
+test('processor adapter rejects a processor that does not consume the complete source', async () => {
+  const state = setup({ processor: processorFor({ consume: false }) });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /complete quarantine stream/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});
+
+test('processor adapter validates detected source MIME and cleans partial outputs', async () => {
+  const state = setup({
+    processor: processorFor({ detectedContentType: 'image/svg+xml' }),
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /unsupported_media_type/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});
+
+test('processor adapter rejects output MIME outside policy and removes written objects', async () => {
+  const state = setup({
+    processor: processorFor({ artifacts: [artifact({ contentType: 'image/svg+xml' })] }),
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /invalid_artifact_manifest/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});
+
+test('processor adapter enforces aggregate output bytes and removes partial objects', async () => {
+  const state = setup({
+    limits: { ...limits, maxTotalOutputBytes: 8 },
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /output exceeds the configured byte limit/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});
+
+test('processor adapter enforces required variants and cleans every completed artifact', async () => {
+  const state = setup({
+    processor: processorFor({
+      artifacts: [artifact(), artifact({
+        variant: 'thumbnail',
+        stream: Readable.from([Buffer.from('thumb')]),
+      })],
+    }),
+    allowedVariants: ['preview', 'thumbnail', 'missing'],
+    requiredVariants: ['preview', 'missing'],
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /required_artifact_missing/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+  assert.equal(await state.outputStore.get('c'.repeat(32)), null);
+});
+
+test('processor adapter removes partial output when a processor stream fails', async () => {
+  const broken = async function* () {
+    yield Buffer.from('partial');
+    throw new Error('processor stream interrupted');
+  };
+  const state = setup({
+    processor: processorFor({ artifacts: [artifact({ stream: broken() })] }),
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /processor stream interrupted/u);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});
+
+test('processor adapter reports artifact cleanup failures without hiding processing errors', async () => {
+  const outputStore = {
+    async putStream(_key, source) {
+      for await (const _chunk of source) {
+        // Simulate a completed private write.
+      }
+    },
+    async getStream() {
+      return Readable.from([OUTPUT]);
+    },
+    async remove() {
+      throw new Error('artifact cleanup failed');
+    },
+  };
+  const state = setup({
+    outputStore,
+    processor: processorFor({ artifacts: [artifact({ contentType: 'image/svg+xml' })] }),
+  });
+  await seed(state.quarantineStore);
+  await assert.rejects(
+    () => state.adapter.process(QUARANTINE_ID),
+    (error) => error instanceof AggregateError
+      && error.errors.some((item) => /invalid_artifact_manifest/u.test(item.message))
+      && error.errors.some((item) => /artifact cleanup failed/u.test(item.message)),
+  );
+});
+
+
+test('processor adapter verifies each artifact by streaming it back from encrypted output storage', async () => {
+  let stored = null;
+  const corruptingOutputStore = {
+    async putStream(_key, source) {
+      const chunks = [];
+      for await (const chunk of source) chunks.push(Buffer.from(chunk));
+      stored = Buffer.concat(chunks);
+      stored[0] ^= 0x01;
+    },
+    async getStream() {
+      return stored ? Readable.from([stored]) : null;
+    },
+    async remove() {
+      stored = null;
+    },
+  };
+  const state = setup({ outputStore: corruptingOutputStore });
+  await seed(state.quarantineStore);
+  await assert.rejects(
+    () => state.adapter.process(QUARANTINE_ID),
+    /stored artifact checksum verification failed/u,
+  );
+  assert.equal(stored, null);
+});
