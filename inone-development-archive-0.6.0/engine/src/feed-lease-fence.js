@@ -109,6 +109,54 @@ export function createFeedLeaseCoordinator({ store }) {
       validateLease(lease);
       return store.releaseLease({ ...lease });
     },
+
+    async watch(lease, { leaseDurationMs, renewEveryMs, signal: externalSignal } = {}) {
+      validateLease(lease);
+      validateLeaseDuration(leaseDurationMs);
+      if (!Number.isSafeInteger(renewEveryMs)
+        || renewEveryMs < 50 || renewEveryMs >= leaseDurationMs / 2) {
+        throw new RangeError('Feed lease heartbeat must be at least 50 ms and less than half the lease duration');
+      }
+      if (externalSignal !== undefined
+        && (!externalSignal || typeof externalSignal.addEventListener !== 'function')) {
+        throw new TypeError('Feed lease watcher signal must be an AbortSignal');
+      }
+
+      await this.assertCurrent(lease);
+      const controller = new AbortController();
+      const abortFromCaller = () => controller.abort(
+        externalSignal.reason instanceof Error
+          ? externalSignal.reason
+          : new Error('Feed lease watcher was aborted by its caller'),
+      );
+      if (externalSignal?.aborted) abortFromCaller();
+      else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+
+      let renewing = false;
+      let stopped = false;
+      const timer = setInterval(async () => {
+        if (stopped || renewing || controller.signal.aborted) return;
+        renewing = true;
+        try {
+          await this.renew(lease, { leaseDurationMs });
+        } catch (error) {
+          controller.abort(error);
+        } finally {
+          renewing = false;
+        }
+      }, renewEveryMs);
+      timer.unref?.();
+
+      return Object.freeze({
+        signal: controller.signal,
+        stop() {
+          if (stopped) return;
+          stopped = true;
+          clearInterval(timer);
+          externalSignal?.removeEventListener('abort', abortFromCaller);
+        },
+      });
+    },
   });
 }
 
