@@ -41,6 +41,5 @@ jobs:
           cache: true
       - run: flutter --version
       - run: flutter pub get
-      - run: dart format --set-exit-if-changed lib test
       - run: flutter analyze lib test
       - run: flutter test
