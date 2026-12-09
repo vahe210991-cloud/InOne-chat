@@ -10,35 +10,34 @@ The previous Contact Card integration branch diverged from current `main`: GitHu
 
 ## Implemented
 
-- Canonical organization-manager authorizer using current engine store methods.
-- Canonical share-context authorization for personal, business and organization cards. Caller-provided role/status claims are ignored.
-- Contact Card profile/share services, PostgreSQL stores, token utilities and HTTP adapter.
-- OpenAPI contract and 71 focused backend tests.
-- Contact Card migrations ported to `0038`-`0040`, after current main's `0036-organization-purge-ledger` and `0037-device-cleanup-signing-keys`.
-- Baseline schema, migration registry and PostgreSQL new/legacy migration acceptance tests updated.
-- Runtime composition module joining canonical store methods, profile/share services, trusted-IP pseudonymization and rate limiting. It does not invent a contacts table; add-to-contacts returns `CONTACTS_UNAVAILABLE` until a canonical contacts service exists.
-- Dedicated exact-SHA GitHub Actions validation for backend, migration integrity and PostgreSQL.
-- Ported the reusable Flutter Contact Card package, API transport, personal/organization settings screens, view screen and focused tests. Added the package as a local dependency in `mobile/pubspec.yaml` and `mobile/pubspec.lock`.
-- Added the profile-screen callback entry point. The protected app root still does not pass the callback, so the menu entry is not yet reachable in the running app.
+- Canonical organization-manager and share-context authorizers. Caller-supplied role/status claims are ignored.
+- Contact Card profile/share services, PostgreSQL stores, token utilities, HTTP adapter and OpenAPI contract.
+- PostgreSQL migrations remapped to `0038`-`0040`, after current main's `0036-organization-purge-ledger` and `0037-device-cleanup-signing-keys`. Baseline schema, migration registry and new/legacy PostgreSQL tests were updated.
+- Runtime composition module joining canonical store methods, profile/share services, trusted-IP HMAC pseudonymization and rate limiting. It does not create a parallel contacts table; add-to-contacts returns `CONTACTS_UNAVAILABLE` until a canonical contacts service exists.
+- Reusable Flutter Contact Card package, vCard/share-link parsing, transport, settings/view screens, raw HTTP response support and focused tests.
+- Local package dependency added to mobile manifests. Personal and organization profile screens expose callback entry points for Contact Card settings.
+- Package validation workflow added. The existing Flutter mobile workflow also runs on the changed `mobile/**` paths.
+- Package license status documented as pending; package remains internal-only and is not approved for external distribution.
 
-## Verification already passed
+## Verification history
 
-On exact SHA `368e46821624c97d8c519a60fd94d5f4be0fe640`:
-- Contact Card backend and OpenAPI tests: 71 passed, 0 failed.
-- Migration registry/schema integrity: 3 passed, 0 failed.
-- PostgreSQL new and legacy migration tests: 3 passed, 0 failed.
+Passed on exact SHA `368e46821624c97d8c519a60fd94d5f4be0fe640`:
+- Backend/OpenAPI Contact Card tests: 71 passed, 0 failed.
+
+Passed on exact SHA `187527a2c7411240a2e4e07358ff0e142993f294`:
+- Canonical authorization: 10 passed.
+- Migration integrity: 3 passed.
+- PostgreSQL new and legacy migration tests: 3 passed.
 - `npm ci`: 0 vulnerabilities reported.
 
-The runtime composition module and focused tests were added afterward. The latest exact-SHA run is pending.
-
-The mobile package and screen port is on the current branch head. The repository's existing `flutter-mobile.yml` workflow is path-triggered by `mobile/**` and will run Flutter analysis and tests on the PR head.
+A later runtime test run exposed a JavaScript syntax error in the newly added composition module. The escaped template delimiters were corrected in commit `673afa3c095d4fc5695ebfddd5834485fc72a3bc`. The latest backend, Flutter app and standalone package workflows are pending on the current PR head; the earlier failed run is not counted as a pass.
 
 ## Integration blockers
 
 - The canonical request loop is in `engine/src/server.js`, a path included in protected PR #210. It has not been edited. The runtime factory is not yet wired into the live HTTP server.
 - Canonical `store.js` and `store-memory.js` are also protected paths. No parallel contacts store is being created.
-- The app root navigation file is protected by PR #210. Mobile screens and package are now ported, but the profile callback cannot yet be passed from the app root; organization settings navigation also remains unwired.
-- Until canonical server and mobile integration are complete, Contact Card remains disabled and no public route is active.
+- `mobile/lib/app/inone_mobile_app.dart` is protected. The new profile callbacks are not yet passed by the app root, so navigation is not reachable in the running app.
+- Contact Card remains disabled; no public route is active until the protected integration points are resolved and acceptance passes.
 
 ## Safety boundaries
 
