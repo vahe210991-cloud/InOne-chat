@@ -1,6 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { chmod, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
