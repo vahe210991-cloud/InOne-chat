@@ -719,7 +719,7 @@ test('durable purge ledger waits for MLS gate, delivers only to assigned device,
     const acknowledged = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 15 });
     assert.deepEqual(acknowledged, { ok: true, duplicate: false, completed: true });
     const repeated = await s.store.acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at: 16 });
-    assert.deepEqual(repeated, { ok: true, duplicate: true });
+    assert.deepEqual(repeated, { ok: true, duplicate: true, completed: true });
     assert.equal(await s.store.orgRoleOf(ORG, CAROL), null, 'membership is finalized only after MLS and device purge gates');
   } finally {
     await s.stop();
