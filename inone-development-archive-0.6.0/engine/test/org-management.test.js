@@ -1008,6 +1008,18 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     const signChallenge = (challenge) => createSign('SHA256').update(challenge.message)
       .sign({ key: privateKey, dsaEncoding: 'der' }).toString('base64url');
 
+    const [otherDevice] = await s.store.devicesOfUser(DAVE);
+    const otherKeyPair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const otherEnrollment = await call(s.base, 'POST', '/devices/cleanup-signing-key', s.dave.token, {
+      publicKey: otherKeyPair.publicKey.export({ format: 'jwk' }), password: PW,
+    });
+    assert.equal(otherEnrollment.status, 200);
+    await s.store.revokeDevice(`${DAVE}|${otherDevice.deviceId}`);
+    const crossDevice = await call(s.base, 'POST', '/org-purges/cleanup/challenge', null, {
+      keyId: otherEnrollment.json.keyId, operationId, purpose: 'fetch',
+    });
+    assert.equal(crossDevice.status, 404, 'another revoked device cannot request this device assignment');
+
     const wrongOperation = await issue('fetch', randomBytes(18).toString('base64url'));
     assert.equal(wrongOperation.status, 404, 'key cannot request another operation');
 
