@@ -190,6 +190,7 @@ test('processor adapter enforces required variants and cleans every completed ar
         stream: Readable.from([Buffer.from('thumb')]),
       })],
     }),
+    allowedVariants: ['preview', 'thumbnail', 'missing'],
     requiredVariants: ['preview', 'missing'],
   });
   await seed(state.quarantineStore);
