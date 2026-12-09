@@ -44,6 +44,15 @@ export function createFeedPostgresJobStore({
   if (typeof randomId !== 'function') throw new TypeError('Feed ID generator must be a function');
 
   return Object.freeze({
+    async isQuarantineObjectReferenced(objectKey) {
+      validateId(objectKey, 'quarantine object ID');
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM feed_media WHERE quarantine_object_key = $1 LIMIT 1',
+        [objectKey],
+      );
+      return rowCount > 0;
+    },
+
     async enqueue({ ownerId, ownerDeviceKey, receipt, mediaId = randomId(), jobId = randomId() }) {
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128
         || typeof ownerDeviceKey !== 'string' || ownerDeviceKey.length < 1 || ownerDeviceKey.length > 256) {
