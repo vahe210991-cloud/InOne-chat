@@ -707,3 +707,6 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 5. Only after runtime acceptance, consider worker startup wiring. Do not enable decoder/worker by default.
 6. Keep READY as the only publication transition and preserve the existing privacy boundary. No public/other-user media access without a separate owner decision.
 7. Keep PRs Draft/unmerged. No tests or Actions without explicit owner authorization.
+
+
+- Draft PR #251 now includes an opt-in bounded single-flight polling runner. Review runner stop/drain semantics and execute its focused test source only after explicit authorization. It remains unwired; Docker/cgroup runtime acceptance is still required before activation.
