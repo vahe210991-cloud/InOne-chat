@@ -981,7 +981,6 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     assert.equal(enrollment.status, 200);
     assert.match(enrollment.json.keyId, /^[A-Za-z0-9_-]{32,128}$/);
 
-    await s.store.revokeDevice(deviceKey);
     const operationId = randomBytes(18).toString('base64url');
     const created = await s.store.createOrgPurgeOperation({
       orgId: ORG, actor: ANNA, target: CAROL, action: 'member_remove', operationId, at: 20,
@@ -990,6 +989,12 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     assert.equal(created.deviceCount, 1);
     const advanced = await s.store.advanceOrgPurgeAfterMls({ operationId, actor: ANNA, at: 21 });
     assert.equal(advanced.state, 'awaiting_device_purge');
+
+    const activeDeviceAttempt = await call(s.base, 'POST', '/org-purges/cleanup/challenge', null, {
+      keyId: enrollment.json.keyId, operationId, purpose: 'fetch',
+    });
+    assert.equal(activeDeviceAttempt.status, 404, 'cleanup-only authentication is unavailable to non-revoked devices');
+    await s.store.revokeDevice(deviceKey);
 
     const ordinaryPending = await call(s.base, 'GET', '/org-purges/pending', s.carol.token);
     assert.equal(ordinaryPending.status, 401, 'revoked device cannot use ordinary authenticated purge polling');
