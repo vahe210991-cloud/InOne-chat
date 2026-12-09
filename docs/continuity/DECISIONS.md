@@ -2,12 +2,18 @@
 
 **Срез:** 2026-11-08 (UTC+3). Новые решения добавлять с датой и ссылкой на обсуждение/PR.
 
-## Новое решение владельца — 2026-12-09
+## Решение владельца — 2026-12-09 (актуальное)
 
-- Владелец разрешил включить `INONE_MLS_NATIVE_ENABLED=true` в отдельной ветке для GitHub Actions/build-проверки без физической установки на устройства.
-- Это разрешение относится только к проверочной ветке и не означает приемку Native MLS, готовность Beta 1.0 или разрешение на merge в `main`.
-- `main` сохраняет прежнее безопасное значение до отдельного решения после Android/iOS physical-device, two-device, recovery и security acceptance.
+- Владелец разрешил включить `INONE_MLS_NATIVE_ENABLED=true` для CI/build-проверки, затем отдельно и явно разрешил слияние PR #238 в `main`.
+- PR #238 squash-merged в `main`; merge SHA `550b750d93631046684af7a84f14694b105009d9`. Следовательно, compile-time default на `main` теперь `true`; явный override `--dart-define=INONE_MLS_NATIVE_ENABLED=false` сохраняется.
+- На точном merge SHA все 7/7 push workflows завершились PASS 2026-12-09. Это автоматическая проверка исходников, Flutter/Android/iOS builds, Android Emulator smoke и CI security/regression suites.
+- CI PASS не означает физическую Android/iOS приёмку, реальный двухустройственный MLS обмен, production readiness или завершённую проверку recovery/revocation/secure erasure. Эти критерии остаются отдельными обязательными воротами.
 - Если native runtime не инициализируется или защищённое хранилище недоступно, сохраняется fail-closed поведение. Plaintext fallback запрещён.
+
+## Историческое решение — 2026-12-09 (первоначальная граница проверки, superseded)
+
+- Первоначально владелец разрешил только отдельную проверочную ветку и не разрешал merge в `main`.
+- Последующее явное разрешение владельца на merge PR #238 superseded это ограничение. Историческая запись сохранена для аудита.
 
 ## 1. Продукт и Beta 1.0
 
@@ -60,7 +66,7 @@
 - SQLCipher DB key — в Android Keystore / iOS Keychain; не передавать его в Dart.
 - Incoming event ACK разрешён только после durable local message transaction; deduplicate по eventId.
 - При отсутствии native plugin, ошибке storage/key mismatch/recovery — send/decrypt должны оставаться отключёнными.
-- `INONE_MLS_NATIVE_ENABLED` должен оставаться false до реализации Android/iOS handlers, Rust library packaging, secure key store и device tests.
+- `INONE_MLS_NATIVE_ENABLED` по owner-authorized PR #238 включён по умолчанию на `main`. Это не отменяет fail-closed требований и не заменяет физические Android/iOS, two-device, recovery, revocation и security acceptance.
 
 ## 5. Правила изменения решений
 
