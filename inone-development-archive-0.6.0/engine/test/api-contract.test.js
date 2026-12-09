@@ -64,12 +64,12 @@ test('every operation declared by the v0.8 approval manifest has a backend handl
   assert.match(server, /action === 'claim'/u);
 });
 
-test('production Flutter entry uses native Dart UI and keeps MLS disabled by default', () => {
+test('production Flutter entry uses native Dart UI and enables owner-authorized native MLS validation by default', () => {
   assert.ok(mobileHost.includes('Firebase.initializeApp()'));
   assert.ok(mobileHost.includes('Platform.isAndroid || Platform.isIOS'));
   assert.ok(mobileHost.includes('runApp(InOneMobileApp(enablePush: supportsPush))'));
   assert.ok(nativeApp.includes('const _nativeMlsEnabled = bool.fromEnvironment'));
-  assert.ok(nativeApp.includes('defaultValue: false'));
+  assert.ok(nativeApp.includes('defaultValue: true'));
   assert.equal(mobilePubspec.includes('webview_flutter:'), false);
   assert.equal(mobileHost.includes('WebView'), false);
 });

@@ -2,6 +2,13 @@
 
 **Срез:** 2026-11-08 (UTC+3). Новые решения добавлять с датой и ссылкой на обсуждение/PR.
 
+## Новое решение владельца — 2026-12-09
+
+- Владелец разрешил включить `INONE_MLS_NATIVE_ENABLED=true` в отдельной ветке для GitHub Actions/build-проверки без физической установки на устройства.
+- Это разрешение относится только к проверочной ветке и не означает приемку Native MLS, готовность Beta 1.0 или разрешение на merge в `main`.
+- `main` сохраняет прежнее безопасное значение до отдельного решения после Android/iOS physical-device, two-device, recovery и security acceptance.
+- Если native runtime не инициализируется или защищённое хранилище недоступно, сохраняется fail-closed поведение. Plaintext fallback запрещён.
+
 ## 1. Продукт и Beta 1.0
 
 - Beta 1.0: Chats, Organizations, Profile, auth/recovery и серверные API для них.

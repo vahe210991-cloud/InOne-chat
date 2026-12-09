@@ -35,11 +35,11 @@ import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
 const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: true);
-// Native MLS remains opt-in until the owner accepts the runtime, persistence,
-// recovery, and security gates on an exact tested commit.
+// Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
+// still required before treating this build as release-ready.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 const _contactCardStrings = ContactCardSettingsStrings(

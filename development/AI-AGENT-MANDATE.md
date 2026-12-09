@@ -23,7 +23,7 @@ This file is referenced by the repository-root `AGENTS.md`. It records the curre
 
 ## 2. Beta 1.0 Stage 4 invariants
 
-- `INONE_MLS_NATIVE_ENABLED` remains false until the required native runtime, persistence, Android, iOS, recovery and security checks are accepted.
+- `INONE_MLS_NATIVE_ENABLED` remains false on `main` until the required native runtime, persistence, Android, iOS, recovery and security checks are accepted. The owner explicitly authorized a separate validation branch to enable it for CI/build investigation; that branch is not release acceptance and must not be merged until the physical-device and security gates are accepted.
 - SQLCipher is mandatory; do not introduce plaintext database fallback.
 - Refresh tokens and SQLCipher keys remain in Rust/protected storage; never expose them to Dart or logs.
 - Incoming messages are ACKed only after durable local persistence.

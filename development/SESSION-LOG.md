@@ -824,3 +824,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-12-09 — owner-authorized Native MLS enablement for CI validation
+
+- Owner explicitly requested enabling `INONE_MLS_NATIVE_ENABLED` and validating by commit because physical device installation is not currently available.
+- Created isolated branch `test/enable-native-mls-2026-12-09` from `main`; changed the Flutter compile-time default to `true`. Explicit override `--dart-define=INONE_MLS_NATIVE_ENABLED=false` remains available.
+- Updated mobile README, AI agent mandate and owner decisions to distinguish this validation branch from release acceptance. `main` remains unchanged.
+- Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
+- Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
+- Merge to `main` is not authorized by this test request.
