@@ -332,3 +332,25 @@ test('processor adapter never deletes a pre-existing object after an artifact ID
   );
   assert.deepEqual(await backing.get(objectId), original);
 });
+
+
+test('processor adapter always invokes supervised scratch cleanup after policy rejection', async () => {
+  let cleaned = false;
+  const processor = {
+    async process({ source }) {
+      for await (const _chunk of source) {
+        // Consume the complete source before returning worker metadata.
+      }
+      return {
+        detectedContentType: 'image/png',
+        metadata: { width: 0, height: 20, frameCount: 1 },
+        artifacts: (async function* () {})(),
+        async cleanup() { cleaned = true; },
+      };
+    },
+  };
+  const state = setup({ processor });
+  await seed(state.quarantineStore);
+  await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /invalid_media_dimensions/u);
+  assert.equal(cleaned, true);
+});
