@@ -1868,6 +1868,18 @@ mlsPendingRemovalsFor(userId) {
     signingKeyDelete(deviceKey) {
       return signingKeys.delete(deviceKey);
     },
+    cleanupSigningKeyGet(deviceKey) {
+      const value = cleanupSigningKeys.get(deviceKey);
+      return value ? structuredClone(value) : null;
+    },
+    cleanupSigningKeyGetById(keyId) {
+      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) return { deviceKey: value.deviceKey, publicJwk: structuredClone(value.publicJwk), createdAt: value.createdAt };
+      return null;
+    },
+    cleanupSigningKeySet(deviceKey, keyId, publicJwk, createdAt) {
+      if (!cleanupSigningKeys.has(deviceKey)) cleanupSigningKeys.set(deviceKey, { deviceKey, keyId, publicJwk: structuredClone(publicJwk), createdAt });
+      return structuredClone(cleanupSigningKeys.get(deviceKey));
+    },
 
     // ---- код отмены восстановления ----
     recoveryCancelSet(userId, codeHash, expiresAt) {
