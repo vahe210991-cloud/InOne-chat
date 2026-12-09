@@ -762,3 +762,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Canonical plan task FEED-LEASE-001 is IN PROGRESS / NOT ACCEPTED. Implementation commit before continuity-only updates: e88d9b7c289de4e6e28e9f724bae786e4db5cbb7. Re-fetch PR #246 for its live head.
 - Tests, migration execution and Actions: NOT RUN. No decoder/worker activation, production server wiring, durable queue, heartbeat orchestration or Docker cancellation proof exists yet. Do not claim Feed release readiness.
 - Reports: development/reports/2026-12-09-feed-postgres-lease-stage.md. Tracking: issue #243; PRs #241, #242, #244, #245, #246.
+
+ 
+## Feed Beta 1.0 — authenticated upload intake (2026-12-09)
+
+- Draft PR #248: authenticated owner/device-bound streaming `POST /feed/media`, stacked on PR #247 → #246 → #242 → #241.
+- Canonical backend startup injects the PostgreSQL durable job store when a pool is configured. Upload enforces recovery-window restrictions, per-account rate limits, declared length, basic media signatures, incremental SHA-256 and active-device revalidation before enqueue.
+- Quarantine objects remain unavailable through generic object reads; no public media route or new privacy semantics were introduced.
+- Worker polling, decoder activation, media normalization, READY-to-delivery integration, post lifecycle and Flutter integration remain unimplemented.
+- Focused test source added, but tests/builds/migrations/Actions NOT RUN. PR #248 remains Draft/unmerged. No acceptance or production-readiness claim.
