@@ -65,7 +65,7 @@ The factory is not wired into shared server startup. The stores are encrypted Fe
 - No production key configuration or shared startup wiring.
 - No profile/organization API, schema, Flutter or media changes.
 - No new dependency.
-- No PR was merged.
+- PR #230 remains open Draft and unmerged. PRs #207, #232 and #233 have since merged.
 
 ## Validation
 
