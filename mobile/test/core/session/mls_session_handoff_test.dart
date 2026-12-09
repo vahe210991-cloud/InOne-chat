@@ -716,6 +716,7 @@ void main() {
       return http.Response('{}', 404);
     });
     String? savedUserId;
+    String? pendingNativePurge;
     var deleteIdentityCalls = 0;
     final bridge = _FakeMlsSessionBridge()
       ..refreshError = StateError('HTTP 401 unauthorized: refresh token revoked');
@@ -723,9 +724,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
-      readPendingNativePurge: () async => null,
-      writePendingNativePurge: (_) async {},
-      deletePendingNativePurge: () async {},
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => savedUserId,
