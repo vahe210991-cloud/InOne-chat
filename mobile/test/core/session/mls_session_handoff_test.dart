@@ -91,6 +91,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -158,6 +161,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -181,6 +187,9 @@ void main() {
     var writeCalls = 0;
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async {
         readCalls++;
         return readGate.future;
@@ -221,6 +230,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -264,6 +276,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -295,6 +310,7 @@ void main() {
       return http.Response('{}', 404);
     });
     var deletedUserId = false;
+    String? pendingNativePurge;
     final bridge = _FakeMlsSessionBridge()
       ..openStarted = Completer<void>()
       ..openGate = Completer<void>();
@@ -302,6 +318,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -352,6 +371,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -391,6 +413,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -457,6 +482,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -480,10 +508,14 @@ void main() {
 
   test('logout purges saved native data even when session resume fails', () async {
     var deletedUserId = false;
+    String? pendingNativePurge;
     final bridge = _FakeMlsSessionBridge()..failResume = true;
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => '@alice:inone.test',
@@ -507,10 +539,14 @@ void main() {
 
   test('restores the native session after app restart without Flutter tokens', () async {
     var deletedUserId = false;
+    String? pendingNativePurge;
     final bridge = _FakeMlsSessionBridge()..accessToken = 'restored-access';
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => '@alice:inone.test',
@@ -561,9 +597,13 @@ void main() {
       }
     });
 
+    String? pendingNativePurge;
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -630,6 +670,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -673,6 +716,7 @@ void main() {
       return http.Response('{}', 404);
     });
     String? savedUserId;
+    String? pendingNativePurge;
     var deleteIdentityCalls = 0;
     final bridge = _FakeMlsSessionBridge()
       ..refreshError = StateError('HTTP 401 unauthorized: refresh token revoked');
@@ -680,6 +724,9 @@ void main() {
       baseUrl: 'https://api.inone.test',
       httpClient: httpClient,
       nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => pendingNativePurge,
+      writePendingNativePurge: (value) async { pendingNativePurge = value; },
+      deletePendingNativePurge: () async { pendingNativePurge = null; },
       readDeviceId: () async => 'device-1',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => savedUserId,

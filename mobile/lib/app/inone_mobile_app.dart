@@ -57,6 +57,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _documentOwnerId;
   bool _wasAuthenticated = false;
   bool _manualLogoutInProgress = false;
+  String? _volatileDocumentPurgeOwner;
   bool _documentViewerHandOffActive = false;
   Future<void>? _revocationCleanupInFlight;
   InOnePushLifecycle? _pushLifecycle;
@@ -112,7 +113,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     );
     _documentStore = InOneEncryptedDocumentStore();
     _session.addListener(_handleSessionStateChanged);
-    unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
     unawaited(_purgeLegacyDocumentCache());
     if (widget.enablePush) {
       _pushLifecycle = InOnePushLifecycle.firebase(
@@ -135,10 +135,21 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _initialize() async {
     try {
+      var documentCleanupReady = true;
       try {
-        await _session.initialize();
+        await _retryDocumentCleanupBeforeLogin();
       } catch (_) {
-        // The first authenticated operation will surface a safe UI error.
+        documentCleanupReady = false;
+        if (mounted) {
+          _notice('Локальная очистка документов не завершена. Вход будет доступен после успешного повтора очистки.');
+        }
+      }
+      if (documentCleanupReady) {
+        try {
+          await _session.initialize();
+        } catch (_) {
+          // Session restoration errors are handled by the first authenticated action.
+        }
       }
       if (!mounted) return;
       setState(() => _initializing = false);
@@ -148,6 +159,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _initializationComplete.complete();
       }
     }
+  }
+
+  Future<void> _retryDocumentCleanupBeforeLogin() async {
+    await _documentStore.retryPendingAccountPurges();
+    final volatileOwner = _volatileDocumentPurgeOwner;
+    if (volatileOwner != null) {
+      await _documentStore.purgeAccountWithRetry(volatileOwner);
+      _volatileDocumentPurgeOwner = null;
+    }
+    await _clearDocumentPreviewCache();
   }
 
   @override
@@ -268,17 +289,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _handleUnauthorizedSessionOnce(String? requestedOwnerUserId) async {
     final ownerUserId = requestedOwnerUserId ?? _documentOwnerId ?? _profile?.userId ?? _session.userId;
-    if (ownerUserId != null) {
-      try {
-        await _documentStore.purgeAccount(ownerUserId);
-      } catch (_) {
-        // Continue cleanup; ciphertext deletion is attempted by purgeAccount even if key deletion fails.
-      }
-    }
+    Object? cleanupFailure;
     try {
+      if (ownerUserId != null) {
+        await _documentStore.purgeAccountWithRetry(ownerUserId);
+      }
       await _clearDocumentPreviewCache();
-    } catch (_) {
-      // Startup retries private preview cleanup.
+    } catch (error) {
+      cleanupFailure = error;
+      _volatileDocumentPurgeOwner = ownerUserId;
     }
     try {
       await _session.logout();
@@ -298,7 +317,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _adminDocuments = const [];
         _screen = 'login';
       });
-      _notice('Сессия отозвана. Локальные документы и ключи очищены. Войдите снова.');
+      if (cleanupFailure == null) {
+        _volatileDocumentPurgeOwner = null;
+        _notice('Сессия отозвана. Локальные документы и ключи очищены. Войдите снова.');
+      } else {
+        _notice('Сессия отозвана, но локальная очистка документов не завершена. Вход заблокирован до успешного повтора очистки.');
+      }
     }
   }
 
@@ -403,6 +427,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<InOneFailure?> _login(String email, String password) async {
     try {
+      try {
+        await _retryDocumentCleanupBeforeLogin();
+      } catch (_) {
+        return const InOneFailure(
+          InOneScreenState.error,
+          message: 'Не удалось завершить локальную очистку документов. Вход заблокирован до успешного повтора очистки.',
+        );
+      }
       final response = await _session.login(email: email, password: password);
       if (_session.isAuthenticated) return null;
 
@@ -916,6 +948,23 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<InOneFailure?> _logout() async {
     final ownerUserId = _documentOwnerId ?? _profile?.userId ?? _session.userId;
+
+    // Establish and complete the durable document purge before clearing the
+    // authenticated identity. If journaling or deletion fails, keep the session
+    // available so the owner ID remains recoverable and logout can be retried.
+    try {
+      if (ownerUserId != null) {
+        await _documentStore.purgeAccountWithRetry(ownerUserId);
+        if (_volatileDocumentPurgeOwner == ownerUserId) {
+          _volatileDocumentPurgeOwner = null;
+        }
+      }
+      await _clearDocumentPreviewCache();
+    } catch (error) {
+      if (ownerUserId != null) _volatileDocumentPurgeOwner = ownerUserId;
+      return _toFailure(error);
+    }
+
     InOneFailure? failure;
     _manualLogoutInProgress = true;
     try {
@@ -931,18 +980,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       }
     } finally {
       _manualLogoutInProgress = false;
-    }
-    try {
-      await _clearDocumentPreviewCache();
-    } catch (error) {
-      failure ??= _toFailure(error);
-    }
-    if (ownerUserId != null) {
-      try {
-        await _documentStore.purgeAccount(ownerUserId);
-      } catch (error) {
-        failure ??= _toFailure(error);
-      }
     }
     return failure;
   }

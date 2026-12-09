@@ -27,6 +27,9 @@ class InOneSession extends ChangeNotifier {
     Future<void> Function(String)? writeLocale,
     Future<String?> Function()? readLocaleSyncPending,
     Future<void> Function(bool)? writeLocaleSyncPending,
+    Future<String?> Function()? readPendingNativePurge,
+    Future<void> Function(String)? writePendingNativePurge,
+    Future<void> Function()? deletePendingNativePurge,
   })  : _httpClient = httpClient,
         _nativeMlsBridge = nativeMlsBridge,
         _readDeviceId = readDeviceId ?? (() => _storage.read(key: _deviceIdKey)),
@@ -43,12 +46,19 @@ class InOneSession extends ChangeNotifier {
         _readLocaleSyncPending = readLocaleSyncPending ??
             (() => _storage.read(key: _localePendingKey)),
         _writeLocaleSyncPending = writeLocaleSyncPending ??
-            ((value) => _storage.write(key: _localePendingKey, value: value ? 'true' : 'false'));
+            ((value) => _storage.write(key: _localePendingKey, value: value ? 'true' : 'false')),
+        _readPendingNativePurge = readPendingNativePurge ??
+            (() => _storage.read(key: _pendingNativePurgeKey)),
+        _writePendingNativePurge = writePendingNativePurge ??
+            ((value) => _storage.write(key: _pendingNativePurgeKey, value: value)),
+        _deletePendingNativePurge = deletePendingNativePurge ??
+            (() => _storage.delete(key: _pendingNativePurgeKey));
 
   static const _deviceIdKey = 'inone.device_id';
   static const _mlsUserIdKey = 'inone.mls_user_id';
   static const _localeKey = 'inone.app_locale';
   static const _localePendingKey = 'inone.app_locale_pending';
+  static const _pendingNativePurgeKey = 'inone.native_purge_pending.v1';
   static const _storage = FlutterSecureStorage();
   static final _secureRandom = Random.secure();
 
@@ -64,6 +74,9 @@ class InOneSession extends ChangeNotifier {
   final Future<void> Function(String) _writeLocale;
   final Future<String?> Function() _readLocaleSyncPending;
   final Future<void> Function(bool) _writeLocaleSyncPending;
+  final Future<String?> Function() _readPendingNativePurge;
+  final Future<void> Function(String) _writePendingNativePurge;
+  final Future<void> Function() _deletePendingNativePurge;
 
   String? _accessToken;
   String? _refreshToken;
@@ -121,6 +134,17 @@ class InOneSession extends ChangeNotifier {
     if (_deviceId != null) return;
     var id = await _readDeviceId();
     if (id == null || id.isEmpty) {
+      // Never mint a replacement device identity while an MLS identity or purge
+      // marker still refers to the original device. Doing so could resume or
+      // orphan native state under an unrelated device identifier.
+      final savedUserId = await _readMlsUserId();
+      final pendingPurge = await _readPendingNativePurge();
+      if ((savedUserId != null && savedUserId.isNotEmpty) ||
+          (pendingPurge != null && pendingPurge.isNotEmpty)) {
+        throw StateError(
+          'Persisted MLS device identity is missing; refusing to regenerate it before cleanup',
+        );
+      }
       final bytes = List<int>.generate(32, (_) => _secureRandom.nextInt(256));
       id = base64UrlEncode(bytes).replaceAll('=', '');
       await _writeDeviceId(id);
@@ -130,6 +154,40 @@ class InOneSession extends ChangeNotifier {
     _localeSyncPending = (await _readLocaleSyncPending()) == 'true';
     if (savedLocale != null && const ['hy', 'ru', 'en'].contains(savedLocale)) {
       _locale = savedLocale;
+    }
+
+    try {
+      final pendingPurge = await _readPendingNativePurge();
+      if (pendingPurge != null && pendingPurge.isNotEmpty) {
+        final bridge = _nativeMlsBridge;
+        if (bridge == null) {
+          throw StateError('Native organization cleanup is pending but the native MLS runtime is unavailable');
+        }
+        final decoded = jsonDecode(pendingPurge);
+        if (decoded is! Map<String, dynamic> ||
+            decoded['userId'] is! String ||
+            decoded['deviceId'] is! String ||
+            (decoded['userId'] as String).isEmpty ||
+            decoded['deviceId'] != id) {
+          throw StateError('Pending native cleanup identity is invalid or belongs to another device');
+        }
+        // A revoked identity is never resumed. Complete its durable local purge first;
+        // if cleanup fails, keep the marker and block login/session restoration.
+        await bridge.purgeLocalSession(
+          userId: decoded['userId'] as String,
+          deviceId: id,
+        );
+        await _deleteMlsUserId();
+        await _deletePendingNativePurge();
+        _savedMlsUserId = null;
+        notifyListeners();
+        return;
+      }
+    } catch (_) {
+      // initialize() must retry this cleanup on the next call instead of treating
+      // the already-read device ID as a completed initialization.
+      _deviceId = null;
+      rethrow;
     }
 
     final savedUserId = await _readMlsUserId();
@@ -159,6 +217,31 @@ class InOneSession extends ChangeNotifier {
           _mlsError = null;
         } catch (error) {
           _mlsError = 'Saved MLS session could not be restored: $error';
+          final revoked = RegExp(
+            r'(?:\b401\b|unauthori[sz]ed|refresh.?token.*revok|session.*revok)',
+            caseSensitive: false,
+          ).hasMatch(error.toString());
+          if (revoked) {
+            try {
+              final marker = jsonEncode({
+                'userId': savedUserId,
+                'deviceId': id,
+              });
+              await _writePendingNativePurge(marker);
+              if (await _readPendingNativePurge() != marker) {
+                throw StateError('Pending revoked-device cleanup marker could not be verified');
+              }
+              await bridge.purgeLocalSession(userId: savedUserId, deviceId: id);
+              await _deleteMlsUserId();
+              await _deletePendingNativePurge();
+              _savedMlsUserId = null;
+              _mlsError = 'Revoked native session was locally purged';
+            } catch (purgeError) {
+              _mlsError = 'Revoked-device local cleanup remains pending: $purgeError';
+              // Force later initialize/login calls to retry the secure marker before use.
+              _deviceId = null;
+            }
+          }
           try {
             await bridge.close();
           } catch (_) {
@@ -708,29 +791,84 @@ class InOneSession extends ChangeNotifier {
   Future<void> _invalidateNativeSession(MlsSessionBridge bridge) async {
     final userId = _savedMlsUserId ?? _userId;
     final deviceId = _deviceId;
+    var purgeCompleted = userId == null;
+
+    // A saved MLS identity without its original device locator is not a completed
+    // purge. Keep the identity intact, close the rejected runtime, and fail closed.
+    // initialize() must not generate a replacement device ID while this identity exists.
+    if (userId != null && (deviceId == null || deviceId.isEmpty)) {
+      try {
+        await bridge.close();
+      } catch (_) {}
+      _mlsBridge = null;
+      _savedMlsUserId = userId;
+      _deviceId = null;
+      _clearSession();
+      throw StateError(
+        'Native MLS cleanup requires the persisted device identity; refusing to discard the saved identity',
+      );
+    }
+
+    // Persist the exact account/device cleanup target before invoking destructive native
+    // operations. A failed purge is retried before any future session can be restored.
+    if (userId != null && deviceId != null) {
+      try {
+        final marker = jsonEncode({
+          'userId': userId,
+          'deviceId': deviceId,
+        });
+        await _writePendingNativePurge(marker);
+        if (await _readPendingNativePurge() != marker) {
+          throw StateError('Pending revoked-device cleanup marker could not be verified');
+        }
+      } catch (_) {
+        // If secure storage is temporarily unavailable, do not keep using the rejected
+        // native session. Retain the saved identity so a rejected restore can retry purge.
+        try {
+          await bridge.close();
+        } catch (_) {}
+        _mlsBridge = null;
+        _savedMlsUserId = userId;
+        _clearSession();
+        _deviceId = null;
+        rethrow;
+      }
+    }
+
     try {
       await bridge.logout();
     } catch (_) {
-      // Rust logout performs local SQLCipher/key cleanup even if remote logout fails.
-    } finally {
+      // Continue with the explicit local purge even if remote logout failed.
+    }
+    try {
       if (userId != null && deviceId != null) {
-        try {
-          await bridge.purgeLocalSession(userId: userId, deviceId: deviceId);
-        } catch (_) {
-          // The persisted identity is still removed below so the app cannot resume it.
-        }
+        await bridge.purgeLocalSession(userId: userId, deviceId: deviceId);
+        purgeCompleted = true;
       }
+    } catch (error) {
+      _mlsError = 'Revoked-device local cleanup is pending and will be retried: $error';
+    } finally {
       try {
         await bridge.close();
       } catch (_) {
         // Preserve the original unauthorized refresh failure.
       }
       _mlsBridge = null;
-      _savedMlsUserId = null;
-      try {
-        await _deleteMlsUserId();
-      } catch (_) {
-        // Do not restore an identity that the server has rejected.
+      if (purgeCompleted) {
+        _savedMlsUserId = null;
+        try {
+          await _deleteMlsUserId();
+          await _deletePendingNativePurge();
+        } catch (_) {
+          // A completed purge is safe, but an undeleted marker must be retried before
+          // initialize() can short-circuit on the in-memory device ID.
+          _deviceId = null;
+        }
+      } else {
+        // Keep the rejected identity only as a local cleanup locator. Force
+        // initialize() to re-read the durable marker before any later login.
+        _savedMlsUserId = userId;
+        _deviceId = null;
       }
       _clearSession();
     }
@@ -1088,15 +1226,97 @@ class InOneSession extends ChangeNotifier {
       }
     }
 
-    final bridge = _mlsBridge;
-    final savedUserId = _savedMlsUserId;
+    String? pendingPurge;
+    var pendingMarkerReadFailed = false;
     try {
+      pendingPurge = await _readPendingNativePurge();
+    } catch (_) {
+      pendingMarkerReadFailed = true;
+    }
+    var hasPendingPurge = pendingMarkerReadFailed ||
+        (pendingPurge != null && pendingPurge.isNotEmpty);
+    var deviceIdForPurge = _deviceId;
+    if (hasPendingPurge && (deviceIdForPurge == null || deviceIdForPurge.isEmpty)) {
+      try {
+        deviceIdForPurge = await _readDeviceId();
+        _deviceId = deviceIdForPurge;
+      } catch (_) {
+        // Keep the marker and fail closed below if the device identity is unavailable.
+      }
+    }
+    String? pendingUserId;
+    var pendingIdentityInvalid = false;
+    if (pendingPurge != null && pendingPurge.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(pendingPurge);
+        if (decoded is Map<String, dynamic> &&
+            decoded['userId'] is String &&
+            decoded['deviceId'] == deviceIdForPurge) {
+          pendingUserId = decoded['userId'] as String;
+        } else {
+          pendingIdentityInvalid = true;
+        }
+      } catch (_) {
+        // Keep the marker and fail closed below if no saved identity is available.
+      }
+    }
+
+    final bridge = _mlsBridge;
+    final savedUserId = _savedMlsUserId ?? pendingUserId;
+    var pendingPurgeCompleted = !hasPendingPurge && savedUserId == null;
+
+    // A normal logout is destructive too. Persist and verify its exact retry
+    // identity before deleting the native database or protected keys.
+    if (savedUserId != null &&
+        (pendingPurge == null || pendingPurge.isEmpty || pendingMarkerReadFailed)) {
+      final deviceId = deviceIdForPurge;
+      if (deviceId == null || deviceId.isEmpty) {
+        _savedMlsUserId = savedUserId;
+        _deviceId = null;
+        try {
+          if (bridge != null) await bridge.close();
+        } catch (_) {}
+        _mlsBridge = null;
+        _clearSession();
+        throw StateError(
+          'Native MLS cleanup requires the persisted device identity; refusing to discard the saved identity',
+        );
+      }
+      final marker = jsonEncode({
+        'userId': savedUserId,
+        'deviceId': deviceId,
+      });
+      try {
+        await _writePendingNativePurge(marker);
+        if (await _readPendingNativePurge() != marker) {
+          throw StateError('Pending native cleanup marker could not be verified');
+        }
+        pendingPurge = marker;
+        hasPendingPurge = true;
+        pendingMarkerReadFailed = false;
+      } catch (_) {
+        // Do not destroy native state without a durable retry locator. Retain
+        // the saved identity, close the rejected runtime, and clear credentials.
+        _savedMlsUserId = savedUserId;
+        _deviceId = null;
+        try {
+          if (bridge != null) await bridge.close();
+        } catch (_) {}
+        _mlsBridge = null;
+        _clearSession();
+        rethrow;
+      }
+    }
+    try {
+      if (hasPendingPurge && (savedUserId == null || pendingIdentityInvalid)) {
+        throw StateError('Pending revoked-device cleanup has no valid account/device identity');
+      }
       if (bridge != null) {
         try {
           await bridge.logout();
         } finally {
           if (savedUserId != null) {
-            final deviceId = _deviceId;
+            final deviceId = deviceIdForPurge;
             if (deviceId == null) {
               throw StateError(
                 'Native MLS cleanup requires the persisted device identity',
@@ -1106,11 +1326,12 @@ class InOneSession extends ChangeNotifier {
               userId: savedUserId,
               deviceId: deviceId,
             );
+            pendingPurgeCompleted = true;
           }
         }
       } else if (savedUserId != null) {
         final native = _nativeMlsBridge;
-        final deviceId = _deviceId;
+        final deviceId = deviceIdForPurge;
         if (native == null || deviceId == null) {
           throw StateError(
             'Native MLS cleanup unavailable; saved identity will not be resumed',
@@ -1120,6 +1341,7 @@ class InOneSession extends ChangeNotifier {
           userId: savedUserId,
           deviceId: deviceId,
         );
+        pendingPurgeCompleted = true;
       } else if (isAuthenticated) {
         await _client.post('/logout');
       }
@@ -1130,13 +1352,28 @@ class InOneSession extends ChangeNotifier {
       } finally {
         try {
           if (savedUserId != null) {
-            // Never auto-resume a session after an explicit logout attempt,
-            // even if native storage cleanup reports an error. The encrypted
-            // database/key may remain for a later explicit recovery, but the
-            // persisted identity must not silently authenticate on next launch.
-            _savedMlsUserId = null;
-            await _deleteMlsUserId();
+            if (pendingPurgeCompleted) {
+              _savedMlsUserId = null;
+              await _deleteMlsUserId();
+            } else {
+              // Keep the revoked identity as a retry locator. The durable marker
+              // blocks restoration until native database/key deletion succeeds.
+              _savedMlsUserId = savedUserId;
+              _deviceId = null;
+            }
           }
+          if (hasPendingPurge) {
+            if (pendingPurgeCompleted) {
+              await _deletePendingNativePurge();
+            } else {
+              // initialize() must re-read the marker instead of short-circuiting
+              // because a device ID was already loaded earlier in this process.
+              _deviceId = null;
+            }
+          }
+        } catch (_) {
+          if (hasPendingPurge) _deviceId = null;
+          rethrow;
         } finally {
           try {
             await _writeLocaleSyncPending(false);

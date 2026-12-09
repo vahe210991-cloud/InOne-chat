@@ -17,6 +17,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-locale-test',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -67,6 +70,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-login-locale',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -120,6 +126,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-authenticated-locale',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,
@@ -158,6 +167,9 @@ void main() {
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
       httpClient: client,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
       readDeviceId: () async => 'device-recovery-locale',
       writeDeviceId: (_) async {},
       readMlsUserId: () async => null,

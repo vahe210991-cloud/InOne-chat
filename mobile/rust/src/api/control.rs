@@ -1628,6 +1628,76 @@ impl ControlStore {
         Ok(Some(storage_id))
     }
 
+    /// Atomically snapshots this identity's complete organization catalog and marks every
+    /// entry purging before any file or key deletion. The encrypted catalog remains intact
+    /// until cleanup can be retried successfully.
+    #[frb(ignore)]
+    pub fn catalogued_organization_storages_for_revoked_cleanup(
+        &self,
+    ) -> Result<Vec<(String, String)>, String> {
+        let mut database = self
+            .database
+            .lock()
+            .map_err(|error| format!("account control database lock: {error}"))?;
+        let transaction = database
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("begin revoked-device organization cleanup: {error}"))?;
+        let mut statement = transaction
+            .prepare("SELECT org_id, storage_id FROM organization_database_catalog ORDER BY org_id")
+            .map_err(|error| format!("prepare revoked-device organization catalog: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|error| format!("read revoked-device organization catalog: {error}"))?;
+        let mut targets = Vec::new();
+        for row in rows {
+            let (org_id, storage_id) = row
+                .map_err(|error| format!("decode revoked-device organization catalog: {error}"))?;
+            if org_id.trim().is_empty()
+                || org_id.len() > 256
+                || org_id.chars().any(char::is_control)
+                || storage_id.len() != 64
+                || !storage_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err(
+                    "revoked-device organization catalog contains an invalid binding".to_string(),
+                );
+            }
+            targets.push((org_id, storage_id));
+        }
+        drop(statement);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        let checkpoint = serde_json::to_string(&json!({
+            "reason": "superseded_by_revoked_device_local_cleanup"
+        }))
+        .map_err(|error| format!("serialize revoked-device purge checkpoint: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE organization_migration_journal
+                 SET state = 'superseded_by_purge', checkpoint = ?1, updated_at = ?2
+                 WHERE state IN ('planned', 'copying', 'verifying', 'cutover_pending_source_purge')",
+                params![checkpoint, now],
+            )
+            .map_err(|error| format!("stop organization migrations before revoked-device cleanup: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE organization_database_catalog SET state = 'purging', updated_at = ?1",
+                [now],
+            )
+            .map_err(|error| {
+                format!("persist revoked-device organization purge barrier: {error}")
+            })?;
+        transaction.commit().map_err(|error| {
+            format!("commit revoked-device organization purge barrier: {error}")
+        })?;
+        Ok(targets)
+    }
+
     /// Removes the catalog row only after the caller verifies database, sidecars and key deletion.
     #[frb(ignore)]
     pub fn complete_organization_storage_purge(
@@ -1861,6 +1931,12 @@ pub(crate) trait ControlKeyStore: Send + Sync {
     fn load_control_storage_id(&self, identity: &str) -> Result<Option<String>, String>;
     fn save_control_storage_id(&self, identity: &str, storage_id: &str) -> Result<(), String>;
     fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String>;
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String>;
+    fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String>;
 }
 
 impl ControlKeyStore for PlatformKeyStore {
@@ -1875,6 +1951,19 @@ impl ControlKeyStore for PlatformKeyStore {
     fn control_database_key(&self, storage_id: &str, create: bool) -> Result<[u8; 32], String> {
         PlatformKeyStore::control_database_key(self, storage_id, create)
     }
+
+    fn delete_organization_database_key(
+        &self,
+        storage_id: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
+        PlatformKeyStore::delete_organization_database_key(self, storage_id, database_path)
+    }
+
+    fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String> {
+        let alias = format!("org-db-v1-{storage_id}");
+        mls_client::KeyStore::has_database_key(self, &alias)
+    }
 }
 
 /// Opens only the independent control database. The legacy MLS content database is never opened.
@@ -1886,6 +1975,36 @@ pub fn open_control_store(
 ) -> Result<ControlStore, String> {
     let keys = PlatformKeyStore::new()?;
     open_control_store_with_key_store(user_id, device_id, database_directory, &keys)
+}
+
+/// Opens an existing control catalog for destructive recovery without creating a new
+/// catalog when this identity has never provisioned organization storage.
+pub(crate) fn open_existing_control_store_with_key_store(
+    user_id: String,
+    device_id: String,
+    database_directory: String,
+    keys: &dyn ControlKeyStore,
+) -> Result<Option<ControlStore>, String> {
+    let identity = validated_control_identity(&user_id, &device_id)?;
+    let reservation = reserve_control_identity(&identity)?;
+    let directory = normalized_control_directory(&database_directory)?;
+    let Some(storage_id) = keys.load_control_storage_id(&identity)? else {
+        return Ok(None);
+    };
+    let path = control_database_path(&directory, &storage_id);
+    if !path.is_file() {
+        return Err(
+            "account control database is missing; refusing to recreate purge state".to_string(),
+        );
+    }
+    let key = keys.control_database_key(&storage_id, false)?;
+    let database = open_control_database(&path, key, false)?;
+    Ok(Some(ControlStore {
+        database: Mutex::new(database),
+        _identity_reservation: reservation,
+        storage_id,
+        database_path: path.to_string_lossy().into_owned(),
+    }))
 }
 
 pub(crate) fn open_control_store_with_key_store(
@@ -1939,6 +2058,43 @@ pub(crate) fn open_control_store_with_key_store(
 mod tests {
     use super::*;
 
+    #[derive(Default)]
+    struct EmptyControlKeyStore;
+
+    impl ControlKeyStore for EmptyControlKeyStore {
+        fn load_control_storage_id(&self, _identity: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+
+        fn save_control_storage_id(
+            &self,
+            _identity: &str,
+            _storage_id: &str,
+        ) -> Result<(), String> {
+            Err("unexpected control storage ID write".to_string())
+        }
+
+        fn control_database_key(
+            &self,
+            _storage_id: &str,
+            _create: bool,
+        ) -> Result<[u8; 32], String> {
+            Err("unexpected control database key access".to_string())
+        }
+
+        fn delete_organization_database_key(
+            &self,
+            _storage_id: &str,
+            _database_path: &str,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn has_organization_database_key(&self, _storage_id: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+
     fn test_store() -> (PathBuf, String, ControlStore) {
         let root = std::env::temp_dir().join(format!(
             "inone-control-store-{}-{}",
@@ -1972,6 +2128,34 @@ mod tests {
             "createdAt": 1_798_000_000_000_i64
         }])
         .to_string()
+    }
+
+    #[test]
+    fn revoked_cleanup_does_not_create_a_control_store_for_an_uninitialized_identity() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-control-empty-revocation-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = open_existing_control_store_with_key_store(
+            "@empty:inone.test".to_string(),
+            "empty-device".to_string(),
+            root.to_string_lossy().into_owned(),
+            &EmptyControlKeyStore,
+        )
+        .unwrap();
+        assert!(store.is_none());
+        let control_directory = root.join("control");
+        assert!(control_directory.is_dir());
+        assert!(std::fs::read_dir(&control_directory)
+            .unwrap()
+            .next()
+            .is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2058,6 +2242,46 @@ mod tests {
         assert!(store
             .ready_organization_storage_id("org-private-b".to_string())
             .is_err());
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn revoked_device_cleanup_marks_and_enumerates_every_catalogued_organization() {
+        let (root, _identity, store) = test_store();
+        let storage_b = store
+            .reserve_organization_storage("org-b".to_string())
+            .unwrap();
+        let storage_a = store
+            .reserve_organization_storage("org-a".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-a".to_string(), storage_a.clone())
+            .unwrap();
+
+        let targets = store
+            .catalogued_organization_storages_for_revoked_cleanup()
+            .unwrap();
+        assert_eq!(
+            targets,
+            vec![
+                ("org-a".to_string(), storage_a),
+                ("org-b".to_string(), storage_b),
+            ]
+        );
+        let connection = store.database.lock().unwrap();
+        let purging: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM organization_database_catalog WHERE state = 'purging'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            purging, 2,
+            "every catalogued store is durably fenced before deletion"
+        );
+        drop(connection);
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -3239,6 +3463,62 @@ mod tests {
             .is_organization_denied("org-no-storage".to_string())
             .unwrap());
 
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn revoked_device_cleanup_snapshots_and_marks_every_catalogued_store_for_retry() {
+        let (root, _identity, store) = test_store();
+        let storage_b = store
+            .reserve_organization_storage("org-revoked-b".to_string())
+            .unwrap();
+        let storage_a = store
+            .reserve_organization_storage("org-revoked-a".to_string())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-revoked-a".to_string(), storage_a.clone())
+            .unwrap();
+        store
+            .mark_organization_storage_ready("org-revoked-b".to_string(), storage_b.clone())
+            .unwrap();
+
+        let expected = vec![
+            ("org-revoked-a".to_string(), storage_a),
+            ("org-revoked-b".to_string(), storage_b),
+        ];
+        assert_eq!(
+            store
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap(),
+            expected
+        );
+
+        let database = store.database.lock().unwrap();
+        let mut statement = database
+            .prepare("SELECT org_id, state FROM organization_database_catalog ORDER BY org_id")
+            .unwrap();
+        let states: Vec<(String, String)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            states,
+            vec![
+                ("org-revoked-a".to_string(), "purging".to_string()),
+                ("org-revoked-b".to_string(), "purging".to_string()),
+            ]
+        );
+        drop(statement);
+        drop(database);
+
+        // A retry returns the same opaque targets and does not require catalog reconstruction.
+        assert_eq!(
+            store
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap(),
+            expected
+        );
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }

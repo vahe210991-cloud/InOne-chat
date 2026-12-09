@@ -18,7 +18,10 @@ use mls_client::{
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::control::{open_control_store_with_key_store, ControlKeyStore};
+use super::control::{
+    open_control_store_with_key_store, open_existing_control_store_with_key_store, ControlKeyStore,
+    ControlStore,
+};
 use crate::secure_store::PlatformKeyStore;
 
 /// Rust-owned persistent OpenMLS session. The refresh token and SQLCipher
@@ -2117,6 +2120,38 @@ fn database_artifacts_exist(database_path: &str) -> bool {
         .any(|suffix| Path::new(&format!("{database_path}{suffix}")).exists())
 }
 
+fn purge_catalogued_organization_storages(
+    control: &ControlStore,
+    keys: &dyn ControlKeyStore,
+) -> Result<usize, String> {
+    let targets = control.catalogued_organization_storages_for_revoked_cleanup()?;
+    let mut removed = 0usize;
+    for (org_id, storage_id) in targets {
+        let database_path =
+            control.organization_purge_database_path(org_id.clone(), storage_id.clone())?;
+        remove_database_files(&database_path)?;
+        if database_artifacts_exist(&database_path) {
+            return Err(
+                "organization SQLCipher database or sidecars remain after revoked-device cleanup"
+                    .to_string(),
+            );
+        }
+        keys.delete_organization_database_key(&storage_id, &database_path)?;
+        if keys.has_organization_database_key(&storage_id)? {
+            return Err(
+                "organization SQLCipher protected key remains after revoked-device cleanup"
+                    .to_string(),
+            );
+        }
+        // Remove the durable purge barrier only after database artifacts and the
+        // protected database key have both been verified absent. If this catalog
+        // update fails, retain the purging entry so the next startup retries.
+        control.complete_organization_storage_purge(org_id, storage_id)?;
+        removed += 1;
+    }
+    Ok(removed)
+}
+
 fn cleanup_local_session_with_key_store(
     database_path: &str,
     identity_scope: &str,
@@ -2342,11 +2377,43 @@ pub fn purge_local_session(
         let _reservation = reserve_identity(&identity)?;
         let database_path = database_path_for_identity(&database_directory, &identity);
         let platform_keys = PlatformKeyStore::new();
+
+        // Organization databases are enumerated only through this identity's encrypted
+        // control catalog. Never glob the shared organizations directory.
+        let organization_result = match &platform_keys {
+            Ok(keys) => match open_existing_control_store_with_key_store(
+                user_id,
+                device_id,
+                database_directory,
+                keys,
+            ) {
+                Ok(Some(control)) => {
+                    purge_catalogued_organization_storages(&control, keys).map(|_| ())
+                }
+                Ok(None) => Ok(()),
+                Err(error) => Err(format!(
+                    "open revoked-device organization control catalog: {error}"
+                )),
+            },
+            Err(error) => Err(format!(
+                "initialize protected key store for organization cleanup: {error}"
+            )),
+        };
+
+        // Always attempt removal of the account/device database, even if organization
+        // catalog access or one organization deletion failed. Any error is returned so
+        // the caller can retain the identity and retry on the next launch.
         let keys: Result<&dyn KeyStore, String> = match &platform_keys {
             Ok(keys) => Ok(keys),
             Err(error) => Err(error.clone()),
         };
-        cleanup_local_session_with_key_store(&database_path, &identity, keys)
+        let session_result = cleanup_local_session_with_key_store(&database_path, &identity, keys);
+        match (organization_result, session_result) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(org_error), Ok(())) => Err(org_error),
+            (Ok(()), Err(session_error)) => Err(session_error),
+            (Err(org_error), Err(session_error)) => Err(format!("{org_error}; {session_error}")),
+        }
     })
 }
 
@@ -2361,6 +2428,7 @@ mod tests {
     struct TestControlKeyStore {
         storage_ids: Mutex<HashMap<String, String>>,
         database_keys: Mutex<HashMap<String, [u8; 32]>>,
+        organization_keys: Mutex<HashMap<String, bool>>,
     }
 
     impl ControlKeyStore for TestControlKeyStore {
@@ -2396,6 +2464,105 @@ mod tests {
             keys.insert(storage_id.to_string(), key);
             Ok(key)
         }
+
+        fn delete_organization_database_key(
+            &self,
+            storage_id: &str,
+            database_path: &str,
+        ) -> Result<(), String> {
+            if database_artifacts_exist(database_path) {
+                return Err("test organization database artifacts remain".to_string());
+            }
+            self.organization_keys.lock().unwrap().remove(storage_id);
+            Ok(())
+        }
+
+        fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String> {
+            Ok(self
+                .organization_keys
+                .lock()
+                .unwrap()
+                .contains_key(storage_id))
+        }
+    }
+
+    #[test]
+    fn revoked_device_cleanup_deletes_only_the_current_identity_organization_stores() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-revoked-org-isolation-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let keys = TestControlKeyStore::default();
+        let first = open_control_store_with_key_store(
+            "@first:inone.test".to_string(),
+            "device-first".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let second = open_control_store_with_key_store(
+            "@second:inone.test".to_string(),
+            "device-second".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let first_storage = first
+            .reserve_organization_storage("org-first".to_string())
+            .unwrap();
+        let second_storage = second
+            .reserve_organization_storage("org-second".to_string())
+            .unwrap();
+        first
+            .mark_organization_storage_ready("org-first".to_string(), first_storage.clone())
+            .unwrap();
+        second
+            .mark_organization_storage_ready("org-second".to_string(), second_storage.clone())
+            .unwrap();
+
+        let organization_directory = root.join("organizations");
+        std::fs::create_dir_all(&organization_directory).unwrap();
+        let first_path = organization_directory.join(format!("org-{first_storage}.sqlcipher"));
+        let second_path = organization_directory.join(format!("org-{second_storage}.sqlcipher"));
+        for path in [&first_path, &second_path] {
+            std::fs::write(path, b"encrypted organization database fixture").unwrap();
+            for suffix in ["-wal", "-shm", "-journal"] {
+                std::fs::write(format!("{}{suffix}", path.display()), b"sidecar").unwrap();
+            }
+        }
+        keys.organization_keys.lock().unwrap().extend([
+            (first_storage.clone(), true),
+            (second_storage.clone(), true),
+        ]);
+
+        assert_eq!(
+            purge_catalogued_organization_storages(&first, &keys).unwrap(),
+            1
+        );
+        assert!(first
+            .catalogued_organization_storages_for_revoked_cleanup()
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            second
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(!database_artifacts_exist(&first_path.to_string_lossy()));
+        assert!(!keys.has_organization_database_key(&first_storage).unwrap());
+        assert!(database_artifacts_exist(&second_path.to_string_lossy()));
+        assert!(keys.has_organization_database_key(&second_storage).unwrap());
+
+        drop(first);
+        drop(second);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -3866,5 +4033,86 @@ mod tests {
             recovered_history.contains(plaintext),
             "decrypted inbox history and processed-event marker must survive another restart"
         );
+    }
+    #[test]
+    fn revoked_device_cleanup_removes_only_its_catalogued_organization_stores_and_keys() {
+        let root = std::env::temp_dir().join(format!(
+            "inone-revoked-org-purge-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let keys = TestControlKeyStore::default();
+        let control_a = open_control_store_with_key_store(
+            "@account-a:inone.test".to_string(),
+            "device-a".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let control_b = open_control_store_with_key_store(
+            "@account-b:inone.test".to_string(),
+            "device-b".to_string(),
+            root.to_string_lossy().into_owned(),
+            &keys,
+        )
+        .unwrap();
+        let storage_a = control_a
+            .reserve_organization_storage("org-a".to_string())
+            .unwrap();
+        let storage_b = control_b
+            .reserve_organization_storage("org-b".to_string())
+            .unwrap();
+        control_a
+            .mark_organization_storage_ready("org-a".to_string(), storage_a.clone())
+            .unwrap();
+        control_b
+            .mark_organization_storage_ready("org-b".to_string(), storage_b.clone())
+            .unwrap();
+        let organization_dir = root.join("organizations");
+        std::fs::create_dir_all(&organization_dir).unwrap();
+        let path_a = organization_dir.join(format!("org-{storage_a}.sqlcipher"));
+        let path_b = organization_dir.join(format!("org-{storage_b}.sqlcipher"));
+        for path in [&path_a, &path_b] {
+            std::fs::write(path, b"encrypted-fixture").unwrap();
+            for suffix in ["-wal", "-shm", "-journal"] {
+                std::fs::write(format!("{}{suffix}", path.display()), b"sidecar").unwrap();
+            }
+        }
+        keys.organization_keys
+            .lock()
+            .unwrap()
+            .insert(storage_a.clone(), true);
+        keys.organization_keys
+            .lock()
+            .unwrap()
+            .insert(storage_b.clone(), true);
+
+        assert_eq!(
+            purge_catalogued_organization_storages(&control_a, &keys).unwrap(),
+            1
+        );
+        assert!(control_a
+            .catalogued_organization_storages_for_revoked_cleanup()
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            control_b
+                .catalogued_organization_storages_for_revoked_cleanup()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(!database_artifacts_exist(&path_a.to_string_lossy()));
+        assert!(!keys.has_organization_database_key(&storage_a).unwrap());
+        assert!(database_artifacts_exist(&path_b.to_string_lossy()));
+        assert!(keys.has_organization_database_key(&storage_b).unwrap());
+
+        drop(control_a);
+        drop(control_b);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
