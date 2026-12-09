@@ -3,7 +3,6 @@
 **Date:** 2026-12-09 (UTC+4)  
 **Branch:** `work/feed-job-orchestration-2026-12-09`  
 **Base:** PR #246 head `2d4dfcf5a5bffc5e9111ac96576a7e91001b6a6b`  
-**Implementation HEAD:** `a8ac9d9496fb55b1eae1d1a22296b09e2660d6b4`  
 **Status:** IMPLEMENTED SOURCE / NOT RUNTIME-VERIFIED / NOT PRODUCTION-WIRED
 
 ## Delivered
