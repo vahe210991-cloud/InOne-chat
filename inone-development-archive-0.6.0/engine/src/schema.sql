@@ -680,6 +680,7 @@ CREATE TABLE IF NOT EXISTS org_purge_device_acks (
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'completed')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   last_delivered_at BIGINT,
+  cleanup_fetched_at BIGINT,
   completed_at BIGINT,
   PRIMARY KEY (operation_id, device_key)
 );
