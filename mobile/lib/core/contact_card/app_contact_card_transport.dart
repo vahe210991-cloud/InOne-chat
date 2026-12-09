@@ -1,6 +1,5 @@
 import 'package:inone_contact_card/inone_contact_card.dart';
 
-import '../network/api_client.dart';
 import '../session/inone_session.dart';
 
 /// Bridges the feature package to the app's one authenticated HTTP client.
