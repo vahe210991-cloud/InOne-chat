@@ -21,6 +21,9 @@ async function database() {
   await db.pool.query(
     "INSERT INTO accounts (user_id, password_hash) VALUES ('@feed-jobs', 'test-hash')",
   );
+  await db.pool.query(
+    "INSERT INTO devices (device_key, user_id, device_id, label, created_at) VALUES ('@feed-jobs|device-1', '@feed-jobs', 'device-1', 'test', 1)",
+  );
   return db;
 }
 
