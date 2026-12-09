@@ -238,8 +238,6 @@ export function createFeedMediaProcessorAdapter({
             || writtenKeys.includes(objectKey)) {
             throw new TypeError('Feed artifact ID generator returned an invalid or duplicate ID');
           }
-          writtenKeys.push(objectKey);
-
           const hash = createHash('sha256');
           let byteLength = 0;
           const boundedArtifact = async function* () {
@@ -260,6 +258,8 @@ export function createFeedMediaProcessorAdapter({
           };
 
           await outputStore.putStream(objectKey, Readable.from(boundedArtifact(), { signal }), { signal });
+          // Track only after the store confirms an atomic create-only publication.
+          writtenKeys.push(objectKey);
           throwIfAborted(signal);
           const sha256 = hash.digest('hex');
           await verifyStoredArtifact(outputStore, objectKey, byteLength, sha256);
