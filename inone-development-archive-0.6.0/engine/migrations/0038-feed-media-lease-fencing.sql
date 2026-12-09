@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS feed_media (
   media_id TEXT PRIMARY KEY CHECK (media_id ~ '^[a-f0-9]{32}$'),
   owner_id TEXT NOT NULL REFERENCES accounts (user_id),
-  owner_device_key TEXT NOT NULL REFERENCES devices (device_key),
+  owner_device_key TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('image', 'video')),
   processing_status TEXT NOT NULL DEFAULT 'quarantined'
     CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
