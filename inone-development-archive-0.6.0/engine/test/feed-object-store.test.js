@@ -56,3 +56,18 @@ test('Feed filesystem store rejects malformed IDs before touching storage', asyn
     assert.equal(await store.get(OBJECT_ID), null);
   });
 });
+
+
+test('Feed filesystem store never publishes an incomplete stream', async () => {
+  await withStore(async (store) => {
+    const broken = async function* () {
+      yield Buffer.from('partial encrypted payload');
+      throw new Error('source interrupted');
+    };
+    await assert.rejects(
+      () => store.putStream(OBJECT_ID, Readable.from(broken())),
+      /source interrupted/u,
+    );
+    assert.equal(await store.get(OBJECT_ID), null);
+  });
+});
