@@ -539,7 +539,6 @@ void main() {
 
   test('restores the native session after app restart without Flutter tokens', () async {
     var deletedUserId = false;
-    String? pendingNativePurge;
     final bridge = _FakeMlsSessionBridge()..accessToken = 'restored-access';
     final session = InOneSession(
       baseUrl: 'https://api.inone.test',
