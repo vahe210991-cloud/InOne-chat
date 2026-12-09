@@ -857,3 +857,6 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - No worker polling/startup, decoder or production activation was added. Docker daemon-loss and actual process/container termination still require isolated Linux runtime evidence.
 - Tests/builds/migrations/GitHub Actions: NOT RUN. No PASS claimed. Draft PR only; no merge.
 - Report: `development/reports/2026-12-09-feed-worker-shutdown-lifecycle.md`.
+
+
+- Follow-up within the same lifecycle stage: added an explicit opt-in single-flight `feed-worker-runner.js` with bounded polling, no overlapping claims and stop/drain behavior; added focused test source and registered it in `package.json`. It is not wired into server startup.
