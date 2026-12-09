@@ -740,40 +740,31 @@ class InOneSession extends ChangeNotifier {
     }
     final gate = _handoffGate;
     if (gate != null) await gate.future;
-    try {
-      return await _client.requestRaw(
-        method,
-        path,
-        query: query,
-        body: body,
-        headers: headers,
-        authenticated: authenticated,
-      );
-    } on ApiException catch (error) {
-      if (_loggingOut) {
-        throw const ApiException(
-          code: 'session_logging_out',
-          statusCode: 409,
-          retryable: false,
-        );
-      }
-      if (!authenticated || error.statusCode != 401) rethrow;
-      final native = _mlsBridge;
-      if (native != null) {
-        final token = await _refreshNativeOrInvalidate(native);
-        _accessToken = token;
-        notifyListeners();
-        return _client.requestRaw(
+
+    Future<ApiHttpResponse> send() => _client.requestRaw(
           method,
           path,
           query: query,
           body: body,
           headers: headers,
-          authenticated: true,
+          authenticated: authenticated,
         );
-      }
-      if (_refreshToken == null) rethrow;
-      await _refreshOnce();
+
+    final response = await send();
+    if (!authenticated || response.statusCode != 401) return response;
+    if (_loggingOut) {
+      throw const ApiException(
+        code: 'session_logging_out',
+        statusCode: 409,
+        retryable: false,
+      );
+    }
+
+    final native = _mlsBridge;
+    if (native != null) {
+      final token = await _refreshNativeOrInvalidate(native);
+      _accessToken = token;
+      notifyListeners();
       return _client.requestRaw(
         method,
         path,
@@ -783,6 +774,16 @@ class InOneSession extends ChangeNotifier {
         authenticated: true,
       );
     }
+    if (_refreshToken == null) return response;
+    await _refreshOnce();
+    return _client.requestRaw(
+      method,
+      path,
+      query: query,
+      body: body,
+      headers: headers,
+      authenticated: true,
+    );
   }
 
   Future<Map<String, dynamic>> request(
