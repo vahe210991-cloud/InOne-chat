@@ -386,22 +386,45 @@ class InOneEncryptedDocumentStore {
 
   Future<void> _markAccountPurgePending(String ownerUserId) =>
       _serializePendingIndex(() async {
-        // The app-private fallback is written first. If platform secure storage
-        // becomes unavailable, a process restart still knows which owner to purge.
-        final fallbackOwners = await _readFallbackPendingOwners();
-        if (!fallbackOwners.contains(ownerUserId)) {
-          fallbackOwners.add(ownerUserId);
-          await _writeFallbackPendingOwners(fallbackOwners);
+        // Prefer the app-private fallback before destructive work, but do not
+        // make a healthy platform secure store depend on filesystem availability.
+        Object? fallbackFailure;
+        var fallbackOwners = <String>[];
+        try {
+          fallbackOwners = await _readFallbackPendingOwners();
+          if (!fallbackOwners.contains(ownerUserId)) {
+            fallbackOwners.add(ownerUserId);
+            await _writeFallbackPendingOwners(fallbackOwners);
+          }
+        } catch (error) {
+          fallbackFailure = error;
         }
-        final secureEncoded = await _readKey(_pendingAccountPurgeIndexKey);
-        final secureOwners = secureEncoded == null || secureEncoded.isEmpty
-            ? <String>[]
-            : _decodePendingOwners(secureEncoded);
-        final allOwners = <String>{...fallbackOwners, ...secureOwners}.toList();
-        await _writeFallbackPendingOwners(allOwners);
-        if (!secureOwners.contains(ownerUserId)) {
-          secureOwners.add(ownerUserId);
-          await _writePendingAccountPurges(secureOwners);
+
+        try {
+          final secureEncoded = await _readKey(_pendingAccountPurgeIndexKey);
+          final secureOwners = secureEncoded == null || secureEncoded.isEmpty
+              ? <String>[]
+              : _decodePendingOwners(secureEncoded);
+          final allOwners = <String>{
+            ...fallbackOwners,
+            ...secureOwners,
+            ownerUserId,
+          }.toList();
+          if (fallbackFailure == null) {
+            await _writeFallbackPendingOwners(allOwners);
+          }
+          if (!secureOwners.contains(ownerUserId)) {
+            secureOwners.add(ownerUserId);
+            await _writePendingAccountPurges(secureOwners);
+          }
+        } catch (secureError) {
+          if (fallbackFailure != null) {
+            throw StateError(
+              'Unable to persist account document purge marker in either store: '
+              '$fallbackFailure; $secureError',
+            );
+          }
+          rethrow;
         }
       });
 
