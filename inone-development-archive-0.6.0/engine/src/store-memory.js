@@ -678,7 +678,7 @@ export function createMemoryStore({ pinPepper }) {
             inbox.set(key, (inbox.get(key) ?? []).filter((entry) => entry.stream !== 'to_device'));
           }
         }
-        return { ok: true, duplicate: true };
+        return { ok: true, duplicate: true, completed: operation.state === 'completed' };
       }
       if (operation.state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
       ack.state = 'completed';
