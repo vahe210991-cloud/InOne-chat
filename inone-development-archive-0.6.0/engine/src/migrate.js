@@ -50,6 +50,7 @@ const MARKERS = {
   '0034-expired-security-state-indexes': "to_regclass('rate_limits_window_start_idx') IS NOT NULL AND to_regclass('login_throttle_expiry_idx') IS NOT NULL",
   '0035-push-registration-generations': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'push_deliveries' AND column_name = 'registration_generation') AND to_regclass('push_deliveries_registration_generation_idx') IS NOT NULL",
   '0036-organization-purge-ledger': "to_regclass('org_purge_operations') IS NOT NULL AND to_regclass('org_purge_device_acks') IS NOT NULL AND to_regclass('org_purge_one_active_per_target') IS NOT NULL",
+  '0037-device-cleanup-signing-keys': "to_regclass('device_cleanup_signing_keys') IS NOT NULL",
 };
 
 export function listMigrations() {
