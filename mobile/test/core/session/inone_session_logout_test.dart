@@ -153,6 +153,37 @@ void main() {
     session.dispose();
   });
 
+  test('missing persisted device identity blocks MLS restore and is not regenerated', () async {
+    var generatedDeviceId = false;
+    String? savedUserId = 'user-with-missing-device';
+    final bridge = _FakeMlsSessionBridge();
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      nativeMlsBridge: bridge,
+      readDeviceId: () async => null,
+      writeDeviceId: (_) async { generatedDeviceId = true; },
+      readMlsUserId: () async => savedUserId,
+      writeMlsUserId: (value) async { savedUserId = value; },
+      deleteMlsUserId: () async { savedUserId = null; },
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
+    );
+
+    await expectLater(
+      session.initialize(),
+      throwsA(isA<StateError>()),
+      reason: 'a missing device locator must not be replaced while an MLS identity remains',
+    );
+
+    expect(generatedDeviceId, isFalse);
+    expect(savedUserId, 'user-with-missing-device');
+    expect(bridge.resumeCalls, 0);
+    expect(bridge.purgeCalls, 0);
+    expect(session.isAuthenticated, isFalse);
+    session.dispose();
+  });
+
   test('normal logout persists retry marker when native purge fails', () async {
     String? savedDeviceId = 'device-1';
     String? savedUserId = 'user-1';
