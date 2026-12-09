@@ -61,6 +61,7 @@ export function createMemoryStore({ pinPepper }) {
   const recoveryCancels = new Map(); // userId -> { codeHash, expiresAt } (код отмены восстановления)
   const signingKeys = new Map();     // deviceKey -> открытый ключ устройства (этап 2б)
   const cleanupSigningKeys = new Map(); // deviceKey -> dedicated cleanup identity, retained after revocation
+  const cleanupChallenges = new Map(); // challenge hash -> single-use, operation/device-bound cleanup challenge
   const deviceKeys = new Map();    // ключ устройства -> публичные ключи устройства
   const oneTimeKeys = new Map();   // ключ устройства -> Map(имя -> значение)
   const inbox = new Map();         // ключ устройства -> события очереди доставки
@@ -634,6 +635,37 @@ export function createMemoryStore({ pinPepper }) {
         result.push({ operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt });
       }
       return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
+    },
+    getPendingOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      const operation = orgPurgeOperations.get(operationId);
+      const ack = operation?.deviceAcks.get(deviceKey);
+      if (!operation || operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') return null;
+      ack.attempts += 1;
+      ack.lastDeliveredAt = at;
+      return { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt };
+    },
+    issueOrgPurgeCleanupChallenge({ keyId, operationId, purpose, challengeHash, nonce, issuedAt, expiresAt }) {
+      let identity = null;
+      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) { identity = value; break; }
+      if (!identity) return null;
+      const operation = orgPurgeOperations.get(operationId);
+      const ack = operation?.deviceAcks.get(identity.deviceKey);
+      if (!operation || !ack) return null;
+      const allowed = purpose === 'fetch'
+        ? operation.state === 'awaiting_device_purge' && ack.state === 'pending'
+        : purpose === 'ack'
+          ? (operation.state === 'awaiting_device_purge' && ack.state === 'pending') || (operation.state === 'completed' && ack.state === 'completed')
+          : false;
+      if (!allowed) return null;
+      const challenge = { keyId, deviceKey: identity.deviceKey, operationId, purpose, nonce, issuedAt, expiresAt, consumedAt: null };
+      cleanupChallenges.set(challengeHash, challenge);
+      return { keyId, deviceKey: identity.deviceKey, operationId, purpose, nonce, issuedAt, expiresAt };
+    },
+    consumeOrgPurgeCleanupChallenge({ challengeHash, at }) {
+      const challenge = cleanupChallenges.get(challengeHash);
+      if (!challenge || challenge.consumedAt !== null || challenge.expiresAt < at) return null;
+      challenge.consumedAt = at;
+      return { keyId: challenge.keyId, deviceKey: challenge.deviceKey, operationId: challenge.operationId, purpose: challenge.purpose, nonce: challenge.nonce, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt };
     },
     acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
       const operation = orgPurgeOperations.get(operationId);
