@@ -753,3 +753,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+
+## Feed Beta 1.0 — owner scope approval and durable lease stage (2026-12-09)
+
+- Owner approved Feed for Beta 1.0. Scope decision is recorded in PR #244; versioned WBS mapping is proposed in PR #245. WBS v1.1 weights and baseline percentages remain unchanged.
+- Feed worker isolation and lease/fencing contract are in Draft PRs #241 and #242. PostgreSQL lease adapter, migration 0038, atomic READY finalization and focused PostgreSQL test source are in Draft PR #246 (stacked on #242/#241).
+- Canonical plan task FEED-LEASE-001 is IN PROGRESS / NOT ACCEPTED. Exact PR #246 head: 38b4f8089ff8713844c01b0a87cc7697c8fee8ac.
+- Tests, migration execution and Actions: NOT RUN. No decoder/worker activation, production server wiring, durable queue, heartbeat orchestration or Docker cancellation proof exists yet. Do not claim Feed release readiness.
+- Reports: development/reports/2026-12-09-feed-postgres-lease-stage.md. Tracking: issue #243; PRs #241, #242, #244, #245, #246.
