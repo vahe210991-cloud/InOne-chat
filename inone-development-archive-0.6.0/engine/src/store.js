@@ -932,21 +932,24 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const { rows: deviceRows } = await client.query('SELECT revoked FROM devices WHERE device_key = $1 FOR SHARE', [deviceKey]);
         if (!deviceRows[0]?.revoked) return null;
         await client.query('DELETE FROM org_purge_cleanup_challenges WHERE expires_at < $1', [issuedAt - 24 * 60 * 60_000]);
-        const { rows } = await client.query(
-          'SELECT o.state, a.state AS ack_state, a.cleanup_fetched_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
-          [operationId, deviceKey],
-        );
-        if (!rows[0]) return null;
-        const row = rows[0];
-        const allowed = purpose === 'fetch'
-          ? row.state === 'awaiting_device_purge' && row.ack_state === 'pending'
-          : purpose === 'ack'
-            ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending' && row.cleanup_fetched_at !== null) || (row.state === 'awaiting_device_purge' && row.ack_state === 'completed') || (row.state === 'completed' && row.ack_state === 'completed')
-            : false;
+        let allowed = purpose === 'list' && operationId === '';
+        if (purpose !== 'list') {
+          const { rows } = await client.query(
+            'SELECT o.state, a.state AS ack_state, a.cleanup_fetched_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
+            [operationId, deviceKey],
+          );
+          if (!rows[0]) return null;
+          const row = rows[0];
+          allowed = purpose === 'fetch'
+            ? row.state === 'awaiting_device_purge' && row.ack_state === 'pending'
+            : purpose === 'ack'
+              ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending' && row.cleanup_fetched_at !== null) || (row.state === 'awaiting_device_purge' && row.ack_state === 'completed') || (row.state === 'completed' && row.ack_state === 'completed')
+              : false;
+        }
         if (!allowed) return null;
         await client.query(
           'INSERT INTO org_purge_cleanup_challenges (challenge_hash, key_id, device_key, operation_id, purpose, nonce, issued_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-          [challengeHash, keyId, deviceKey, operationId, purpose, nonce, issuedAt, expiresAt],
+          [challengeHash, keyId, deviceKey, operationId || null, purpose, nonce, issuedAt, expiresAt],
         );
         return { keyId, deviceKey, operationId, purpose, nonce, issuedAt, expiresAt };
       });
@@ -957,7 +960,14 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         [challengeHash, at],
       );
       const row = rows[0];
-      return row ? { keyId: row.key_id, deviceKey: row.device_key, operationId: row.operation_id, purpose: row.purpose, nonce: row.nonce, issuedAt: Number(row.issued_at), expiresAt: Number(row.expires_at) } : null;
+      return row ? { keyId: row.key_id, deviceKey: row.device_key, operationId: row.operation_id ?? '', purpose: row.purpose, nonce: row.nonce, issuedAt: Number(row.issued_at), expiresAt: Number(row.expires_at) } : null;
+    },
+    async listPendingOrgPurgeCleanupAssignments(deviceKey) {
+      const { rows } = await pool.query(
+        "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id JOIN devices d ON d.device_key = a.device_key WHERE a.device_key = $1 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' AND d.revoked = TRUE ORDER BY o.created_at, o.operation_id",
+        [deviceKey],
+      );
+      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
     },
     async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at, requireRevoked = false }) {
       return inTransaction(async (client) => {
