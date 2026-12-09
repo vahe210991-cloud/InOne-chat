@@ -70,7 +70,7 @@ export function createContactCardRuntime({ pool, storage, publicUrl, pinPepper, 
     },
     consumeResolveRateLimit: async ({ trustedClientKey }) => {
       const timestamp = now();
-      const hit = await storage.rateHit(\`contact-card-resolve|\${trustedClientKey}\`, timestamp, 60_000, 30);
+      const hit = await storage.rateHit('contact-card-resolve|' + trustedClientKey, timestamp, 60_000, 30);
       return {
         allowed: hit.allowed === true,
         retryAfterSeconds: hit.allowed === true
