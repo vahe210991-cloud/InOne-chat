@@ -93,3 +93,12 @@ test('canonical dependencies are mandatory', () => {
     store: { hasAccount() {}, orgRoleOf() {}, orgStatus() {} },
   }), /getPublicOrganizationProfile must be a function/);
 });
+
+test('valid ordinary identifiers are accepted while control characters are rejected', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.authorize({ actorUserId: 'user-123', context: 'personal' }), {
+    subjectType: 'user', subjectId: 'user-123', organizationId: null,
+  });
+  assert.equal(await f.authorize({ actorUserId: 'user\\n123', context: 'personal' }), null);
+  assert.equal(await f.authorize({ actorUserId: 'user-123', context: 'business', organizationId: 'org\\u0000x' }), null);
+});
