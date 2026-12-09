@@ -16,10 +16,10 @@ on:
 permissions:
   contents: read
 
-# Keep runs for distinct SHAs alive: each job set is a complete, reproducible
-# acceptance run for exactly one PR head, and all independent gates run in parallel.
+# Supersede older runs for the same PR; the newest run still validates its exact head SHA.
+# Distinct PRs and push refs use separate concurrency groups.
 concurrency:
-  group: p0-validate-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: p0-validate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -390,7 +390,7 @@ jobs:
           INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
         run: |
           set -o pipefail
-          cargo test --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/openmls-client-test.log"
+          cargo test --locked --no-fail-fast -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/openmls-client-test.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -10,7 +10,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: inone-acceptance-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: inone-acceptance-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -63,7 +63,7 @@ jobs:
               expected.add("OpenMLS 0.9.2 SQLCipher compatibility prototype");
             }
             if (workflowChanged("mls-native-validation.yml") ||
-                starts(pocMls) || starts(engineMls) || starts(mobileRust)) {
+                starts(engine) || starts(pocMls) || starts(mobileRust)) {
               expected.add("Native MLS client validation");
             }
             if (workflowChanged("flutter-mobile.yml") ||
