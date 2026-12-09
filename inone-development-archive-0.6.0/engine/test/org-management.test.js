@@ -1034,6 +1034,9 @@ test('revoked device uses single-use signed cleanup challenges without regaining
     });
     assert.equal(replayAfterInvalidProof.status, 404, 'invalid signature consumes the challenge before verification');
 
+    const prematureAckChallenge = await issue('ack');
+    assert.equal(prematureAckChallenge.status, 404, 'ACK challenge is unavailable until the device has fetched its assigned cleanup envelope');
+
     const fetchChallenge = await issue('fetch');
     assert.equal(fetchChallenge.status, 200);
     const fetched = await call(s.base, 'POST', '/org-purges/cleanup/fetch', null, {
