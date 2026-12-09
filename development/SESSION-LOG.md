@@ -834,3 +834,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
 - Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
 - Merge to `main` is not authorized by this test request.
+
+
+## 2026-12-09 — DirectConversation V2 Stage 2 native capability audit
+
+- Created isolated task branch `feat/direct-conversation-native-capability-stage2-2026-12-09` from exact live main `550b750d93631046684af7a84f14694b105009d9`.
+- Audited `mobile/rust/src/secure_store.rs`, `mobile/rust/Cargo.toml`, Rust session/control APIs, PR #236 architecture and PR #239 schema foundation.
+- Confirmed the existing MLS device-signing identity is loaded as serialized secret bytes through generic keyring APIs. This does not prove non-exportable native signing and must not be reused for DirectConversation.
+- Recorded the required separate Android Keystore / iOS Keychain-Secure Enclave signing provider, protection-level reporting, Rust-owned signing boundary and Direct-specific challenge binding.
+- No runtime code, API routes, migrations, FRB/Dart DTOs, dependencies or feature flags changed. Native provider implementation and tests: NOT RUN. Backend contract/schema integration: BLOCKED pending approved contract and PR #239 dependency.
+- Report: `development/reports/2026-12-09-direct-conversation-stage2-native-capability-audit.md`. Stage 2: NOT ACCEPTED. No WBS percentage changed.
+- No merge or main mutation.

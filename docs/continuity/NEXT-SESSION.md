@@ -669,3 +669,28 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+# Next execution addendum — DirectConversation V2 Stage 2 (2026-12-09)
+
+Start from live `main`; current verified base for this task is `550b750d93631046684af7a84f14694b105009d9`. Stage 2 audit branch: `feat/direct-conversation-native-capability-stage2-2026-12-09`.
+
+## Immediate order
+
+1. Read `development/reports/2026-12-09-direct-conversation-stage2-native-capability-audit.md`.
+2. Specify native Android Keystore and iOS Keychain/Secure Enclave P-256 key generation, signing, public-key export, deletion, rotation and protection-level reporting.
+3. Implement platform-native signing primitives; do not use generic serialized MLS signing key storage, cleanup signing identity, biometric identity or SQLCipher keys.
+4. Add a Rust-owned DirectConversation signing facade. Prove private key material never crosses FRB/Dart, logs, diagnostics or exports.
+5. Finalize Direct-specific enrollment/challenge contract and PostgreSQL atomic consume/replay behavior. Do not invent route names before the contract is reviewed.
+6. Resolve the Stage 1 schema dependency: PR #239 is open and unmerged, so its schema is not on main. Follow main-first selective integration; do not merge PR #239 without owner authorization.
+7. Add replay, expiry, cross-account/device substitution, stale-generation, key-loss, revocation-race and unauthorized-device tests.
+8. Run Rust, Android and iOS native tests/builds plus backend PostgreSQL tests and inspect all exact-SHA GitHub Actions jobs.
+
+## Current acceptance
+
+- Native key provider implementation: NOT RUN.
+- Native signing and protection-level tests: NOT RUN.
+- Backend capability routes/challenge persistence: BLOCKED pending approved contract and schema dependency.
+- Stage 2: NOT ACCEPTED.
+- No WBS percentages changed; no dedicated approved DirectConversation WBS row exists.
+- No merge, feature activation or production changes.

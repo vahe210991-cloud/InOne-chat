@@ -753,3 +753,14 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+
+# Current state addendum — DirectConversation V2 Stage 2 native capability audit (2026-12-09)
+
+- Task branch: `feat/direct-conversation-native-capability-stage2-2026-12-09`, based on main `550b750d93631046684af7a84f14694b105009d9`.
+- Stage 2 source audit found that the existing MLS signing identity is stored/retrieved as serialized secret bytes via generic keyring APIs. It is not a DirectConversation capability and does not establish a non-exportable hardware-backed signing primitive.
+- DirectConversation requires its own Android Keystore / iOS Keychain-Secure Enclave P-256 key provider, explicit protection-level reporting and Rust-owned signing boundary. Cleanup signing, MLS signing, biometric and SQLCipher identities remain separate.
+- No runtime code or API contracts changed. Platform provider implementation/tests: NOT RUN. Backend challenge persistence/route implementation: BLOCKED pending approved contract and schema integration.
+- PR #239 remains open, Draft and unmerged; its schema is not on main. PR #236 remains open.
+- Report: [DirectConversation Stage 2 native capability audit](../../development/reports/2026-12-09-direct-conversation-stage2-native-capability-audit.md).
+- Stage 2: NOT ACCEPTED. Beta 1.0 WBS v1.1 unchanged; no DirectConversation-specific approved WBS row exists.
