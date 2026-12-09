@@ -929,6 +929,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         );
         if (!keyRows[0]) return null;
         const deviceKey = keyRows[0].device_key;
+        const { rows: deviceRows } = await client.query('SELECT revoked FROM devices WHERE device_key = $1 FOR SHARE', [deviceKey]);
+        if (!deviceRows[0]?.revoked) return null;
         await client.query('DELETE FROM org_purge_cleanup_challenges WHERE expires_at < $1', [issuedAt - 24 * 60 * 60_000]);
         const { rows } = await client.query(
           'SELECT o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
