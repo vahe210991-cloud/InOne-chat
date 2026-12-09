@@ -941,7 +941,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         const allowed = purpose === 'fetch'
           ? row.state === 'awaiting_device_purge' && row.ack_state === 'pending'
           : purpose === 'ack'
-            ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending' && row.cleanup_fetched_at !== null) || (row.state === 'completed' && row.ack_state === 'completed')
+            ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending' && row.cleanup_fetched_at !== null) || (row.state === 'awaiting_device_purge' && row.ack_state === 'completed') || (row.state === 'completed' && row.ack_state === 'completed')
             : false;
         if (!allowed) return null;
         await client.query(
