@@ -25,13 +25,21 @@ export function createFeedJobOrchestrator({
   }
 
   return Object.freeze({
-    async runOne({ ownerId }) {
+    async runOne({ ownerId, signal } = {}) {
+      if (signal !== undefined
+        && (!signal || typeof signal.addEventListener !== 'function')) {
+        throw new TypeError('Feed worker shutdown signal must be an AbortSignal');
+      }
+      if (signal?.aborted) throw signal.reason ?? new Error('Feed worker is shutting down');
+
       const claimed = await jobStore.claimNextJob({ ownerId, leaseDurationMs });
       if (!claimed) return false;
       const { lease, mediaId, quarantineObjectId } = claimed;
       let watcher;
       try {
-        watcher = await leaseCoordinator.watch(lease, { leaseDurationMs, renewEveryMs });
+        watcher = await leaseCoordinator.watch(lease, {
+          leaseDurationMs, renewEveryMs, signal,
+        });
         const result = await processorAdapter.process(quarantineObjectId, {
           signal: watcher.signal,
           assertLeaseCurrent: () => leaseCoordinator.assertCurrent(lease),
@@ -51,13 +59,14 @@ export function createFeedJobOrchestrator({
         await finalizer.finalizeReady({ lease, mediaId, artifactManifest });
         return true;
       } catch (error) {
-        if (!watcher?.signal.aborted
+        if (!watcher?.signal.aborted && !signal?.aborted
           && !(error instanceof FeedLeaseLostError) && error?.code !== 'FEED_LEASE_LOST') {
           await jobStore.markFailed(lease).catch(() => false);
         }
         throw error;
       } finally {
-        watcher?.stop();
+        // Stop and drain an in-flight heartbeat before releasing the lease.
+        await watcher?.stop();
         await leaseCoordinator.release(lease).catch(() => false);
       }
     },
