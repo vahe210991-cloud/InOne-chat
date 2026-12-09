@@ -82,6 +82,61 @@ void main() {
     expect(attachment.size, 1024);
   });
 
+  test('password login enrolls a separate native cleanup key with step-up proof', () async {
+    var enrollmentCalls = 0;
+    final httpClient = MockClient((request) async {
+      if (request.url.path == '/login') {
+        return http.Response(
+          jsonEncode({'token': 'access-1', 'refreshToken': 'refresh-1'}),
+          200,
+        );
+      }
+      if (request.url.path == '/devices/cleanup-signing-key') {
+        enrollmentCalls++;
+        expect(request.headers['authorization'], 'Bearer access-1');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['password'], 'correct-password');
+        final publicKey = body['publicKey'] as Map<String, dynamic>;
+        expect(publicKey['kty'], 'EC');
+        expect(publicKey['crv'], 'P-256');
+        expect(publicKey.containsKey('d'), isFalse);
+        return http.Response(jsonEncode({'keyId': 'a' * 43, 'created': true}), 200);
+      }
+      if (request.url.path == '/profile') {
+        return http.Response(jsonEncode({'userId': '@alice:inone.test'}), 200);
+      }
+      return http.Response('{}', 404);
+    });
+    final bridge = _FakeMlsSessionBridge();
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      httpClient: httpClient,
+      nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
+      readDeviceId: () async => 'device-cleanup-1',
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => null,
+      writeMlsUserId: (_) async {},
+      deleteMlsUserId: () async {},
+    );
+
+    await session.login(email: 'alice@example.test', password: 'correct-password');
+
+    expect(enrollmentCalls, 1);
+    expect(session.cleanupKeyEnrollmentError, isNull);
+    expect(
+      jsonDecode(secureValues['inone.org_purge_cleanup_key.v1']!) as Map<String, dynamic>,
+      {
+        'userId': '@alice:inone.test',
+        'deviceId': 'device-cleanup-1',
+        'keyId': 'a' * 43,
+      },
+    );
+    session.dispose();
+  });
+
   test('durable text enqueue and pending outbox use the native SQLCipher bridge', () async {
     final httpClient = MockClient((request) async {
       if (request.url.path == '/login') {
