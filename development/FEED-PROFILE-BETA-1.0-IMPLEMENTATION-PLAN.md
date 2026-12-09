@@ -864,7 +864,8 @@ The source adapter is not production-wired and does not activate any worker or d
   - `engine/src/main.js`: PostgreSQL durable job store injected into canonical server startup when a DB pool is present.
   - `engine/src/rate-limit.js`: per-account upload limits (12/hour, 40/day).
   - `engine/test/feed-upload-intake.test.js` and `engine/test/feed-upload-api.test.js`: source coverage for valid/invalid signatures, checksum/length, revoked device cleanup, DB enqueue failure, unauthenticated requests, durable job creation and quarantine non-exposure.
-- **Security boundary:** upload is owner/device-bound. Quarantine objects have no public or generic object download route. This stage adds no post read API, no public media visibility, no new privacy semantics and no changes to existing room/chat file access.
+- **Security boundary:** upload is owner/device-bound. The enqueue transaction locks and revalidates the active device row with `FOR SHARE`; quarantine objects have no public or generic object download route. This stage adds no post read API, no public media visibility, no new privacy semantics and no changes to existing room/chat file access.
+- **Cleanup boundary:** confirmed unreferenced objects are removed; if a database commit outcome or reference check is ambiguous, bytes are preserved to avoid deleting an object that a committed job may reference.
 - **Media gate:** only basic file-signature recognition is performed here. Full decoder validation, dimensions/duration, normalization, worker processing, READY finalization integration and authorized delivery remain outstanding.
 - **Operational boundary:** jobs are persisted durably, but worker polling/startup is not enabled by this PR. No decoder or Docker worker is activated.
 - **Tests/builds/migrations/GitHub Actions:** NOT RUN. No PASS or acceptance claim.
