@@ -223,10 +223,14 @@ class InOneSession extends ChangeNotifier {
           ).hasMatch(error.toString());
           if (revoked) {
             try {
-              await _writePendingNativePurge(jsonEncode({
+              final marker = jsonEncode({
                 'userId': savedUserId,
                 'deviceId': id,
-              }));
+              });
+              await _writePendingNativePurge(marker);
+              if (await _readPendingNativePurge() != marker) {
+                throw StateError('Pending revoked-device cleanup marker could not be verified');
+              }
               await bridge.purgeLocalSession(userId: savedUserId, deviceId: id);
               await _deleteMlsUserId();
               await _deletePendingNativePurge();
@@ -809,10 +813,14 @@ class InOneSession extends ChangeNotifier {
     // operations. A failed purge is retried before any future session can be restored.
     if (userId != null && deviceId != null) {
       try {
-        await _writePendingNativePurge(jsonEncode({
+        final marker = jsonEncode({
           'userId': userId,
           'deviceId': deviceId,
-        }));
+        });
+        await _writePendingNativePurge(marker);
+        if (await _readPendingNativePurge() != marker) {
+          throw StateError('Pending revoked-device cleanup marker could not be verified');
+        }
       } catch (_) {
         // If secure storage is temporarily unavailable, do not keep using the rejected
         // native session. Retain the saved identity so a rejected restore can retry purge.
@@ -852,12 +860,15 @@ class InOneSession extends ChangeNotifier {
           await _deleteMlsUserId();
           await _deletePendingNativePurge();
         } catch (_) {
-          // A completed purge is safe; a stale identity will be rejected and cleaned again.
+          // A completed purge is safe, but an undeleted marker must be retried before
+          // initialize() can short-circuit on the in-memory device ID.
+          _deviceId = null;
         }
       } else {
-        // Keep the rejected identity only as a local cleanup locator. The pending marker
-        // prevents it from being resumed or used for authentication on the next launch.
+        // Keep the rejected identity only as a local cleanup locator. Force
+        // initialize() to re-read the durable marker before any later login.
         _savedMlsUserId = userId;
+        _deviceId = null;
       }
       _clearSession();
     }
