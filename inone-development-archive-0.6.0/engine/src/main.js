@@ -80,7 +80,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     phoneAllowedCountries: config.phoneAllowedCountries,
     logger,
     contactCardPool: pool,
-    contactCardEnabled: process.env.INONE_CONTACT_CARD_ENABLED !== 'false',
+    contactCardEnabled: process.env.INONE_CONTACT_CARD_ENABLED === 'true',
   });
   app.server.requestTimeout = config.requestTimeoutMs;
   app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
