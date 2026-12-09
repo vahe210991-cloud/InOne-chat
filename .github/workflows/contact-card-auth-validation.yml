@@ -1,0 +1,43 @@
+name: Contact Card canonical authorization
+
+on:
+  push:
+    branches:
+      - integration/contact-card-main-sync-2026-12-09
+    paths:
+      - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
+      - '.github/workflows/contact-card-auth-validation.yml'
+  pull_request:
+    paths:
+      - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
+      - '.github/workflows/contact-card-auth-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contact-card-auth-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  canonical-authorization:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: inone-development-archive-0.6.0/engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Test canonical organization and share-context authorization
+        run: node --test test/contact-card-organization-authorizer.test.js test/contact-card-share-context-authorizer.test.js
