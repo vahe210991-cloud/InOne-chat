@@ -30,11 +30,11 @@ import '../core/session/recovery_deep_link.dart';
 import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
-// Native MLS remains opt-in until the owner accepts the runtime, persistence,
-// recovery, and security gates on an exact tested commit.
+// Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
+// still required before treating this build as release-ready.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 class InOneMobileApp extends StatefulWidget {
