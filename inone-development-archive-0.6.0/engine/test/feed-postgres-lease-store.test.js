@@ -39,7 +39,7 @@ async function seededJob(pool, suffix = 'a') {
 }
 
 test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !URL }, async () => {
-  const db = await testDatabase();
+  const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
     const store = createFeedPostgresLeaseStore({ pool: db.pool });
@@ -59,7 +59,7 @@ test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !URL }, 
 });
 
 test('expired lease can be reclaimed only with a larger fencing token', { skip: !URL }, async () => {
-  const db = await testDatabase();
+  const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
     const store = createFeedPostgresLeaseStore({ pool: db.pool });
@@ -79,7 +79,7 @@ test('expired lease can be reclaimed only with a larger fencing token', { skip: 
 });
 
 test('expired lease cannot be renewed even before another worker reclaims it', { skip: !URL }, async () => {
-  const db = await testDatabase();
+  const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
     const store = createFeedPostgresLeaseStore({ pool: db.pool });
@@ -96,7 +96,7 @@ test('expired lease cannot be renewed even before another worker reclaims it', {
 });
 
 test('READY finalization atomically commits manifest and clears the lease', { skip: !URL }, async () => {
-  const db = await testDatabase();
+  const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
     const store = createFeedPostgresLeaseStore({ pool: db.pool });
@@ -117,10 +117,10 @@ test('READY finalization atomically commits manifest and clears the lease', { sk
 });
 
 test('stale worker cannot finalize a different media row', { skip: !URL }, async () => {
-  const db = await testDatabase();
+  const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
-    const other = await seededJob(db.pool, 'z');
+    const other = await seededJob(db.pool, 'c');
     const store = createFeedPostgresLeaseStore({ pool: db.pool });
     const lease = await store.acquireLease({ jobId, ownerId: OWNER_A, leaseDurationMs: LEASE_MS });
     const manifest = [{ variant: 'thumbnail', objectId: 'e'.repeat(32), byteLength: 1, sha256: 'f'.repeat(64) }];
