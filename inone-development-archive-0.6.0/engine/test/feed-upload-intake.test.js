@@ -7,11 +7,15 @@ import { createFeedUploadIntake } from '../src/feed-upload-intake.js';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 const owner = { ownerId: '@feed-owner', ownerDeviceId: 'device-1' };
 
-function harness({ enqueueError = null, active = true } = {}) {
+function harness({ enqueueError = null, active = true, referenced = false, referenceCheckError = false } = {}) {
   const objectStore = createMemoryObjectStore();
   const jobs = [];
   let id = 0;
   const jobStore = {
+    async isQuarantineObjectReferenced() {
+      if (referenceCheckError) throw new Error('database outcome unknown');
+      return referenced;
+    },
     async enqueue(input) {
       if (enqueueError) throw enqueueError;
       jobs.push(input);
@@ -93,4 +97,18 @@ test('Feed intake rejects a declared-size mismatch before enqueue', async () => 
     isOwnerDeviceActive: h.isOwnerDeviceActive,
   }), { code: 'FEED_UPLOAD_LENGTH' });
   assert.equal(h.jobs.length, 0);
+});
+
+test('Feed intake preserves bytes when the database cannot resolve an ambiguous enqueue outcome', async () => {
+  const h = harness({
+    enqueueError: new Error('connection lost during commit'),
+    referenceCheckError: true,
+  });
+  await assert.rejects(h.intake.upload({
+    ...owner,
+    request: Readable.from([JPEG]),
+    contentLength: JPEG.length,
+    isOwnerDeviceActive: h.isOwnerDeviceActive,
+  }), /connection lost during commit/);
+  assert.equal((await h.objectStore.get('0'.repeat(31) + '1')).equals(JPEG), true);
 });
