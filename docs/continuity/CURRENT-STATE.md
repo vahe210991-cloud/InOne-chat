@@ -767,3 +767,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Feed worker architecture is documented in development/architecture/FEED-MEDIA-WORKER-ADR.md. This is design-only: no durable queue/outbox, worker process, media decoder, route, schema, package, deployment or mobile code has been implemented.
 - No PR #207 changes, merges, rebases or cherry-picks were made. Tests remain NOT RUN; #169 gate remains unresolved.
 
+## 2026-12-09 — Feed branch and dependency status
+
+- PR #169 is now merged at 65f65f9c6cc5250b252b325e0677271a55c9a107. This clears the historical dependency gate, but does not itself authorize a test run or imply acceptance of the current Feed branch.
+- PR #174 is reported CLOSED / NOT MERGED. The isolated Feed working branch advanced beyond the closed PR's recorded head to 8d60bb5093456076a6c2e589c8b84993d9cf0f39. Do not reopen or create a replacement PR without owner instruction.
+- Six workflows succeeded on the older PR #174 SHA c2d43f91052f21d193a496a046f695c9d1011fb6; they are not evidence for the current branch head. No tests were manually run on the current branch head.
+- PR #207 remains Draft/open/unmerged at 37b457c3abfa10507778041849b89edf8d5c1220. The current 16-path Feed diff has no filename intersection with its 116-path diff. Preserve the strict functional/file isolation recorded in the Feed worker ADR.
+
