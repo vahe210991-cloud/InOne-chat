@@ -13,6 +13,7 @@ export const DEFAULT_RATE_LIMITS = {
   emailCodePerEmail: [{ windowMs: HOUR_MS, limit: 3 }, { windowMs: DAY_MS, limit: 10 }],
   emailCodePerAddress: [{ windowMs: HOUR_MS, limit: 10 }],
   searchPerAccount: [{ windowMs: HOUR_MS, limit: 30 }],
+  feedUploadsPerAccount: [{ windowMs: HOUR_MS, limit: 12 }, { windowMs: DAY_MS, limit: 40 }],
   searchPerAddress: [{ windowMs: HOUR_MS, limit: 60 }],
   authNoncePerAddress: [{ windowMs: HOUR_MS, limit: 60 }],
   providerAuthPerAddress: [{ windowMs: HOUR_MS, limit: 30 }],
