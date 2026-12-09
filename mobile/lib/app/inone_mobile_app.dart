@@ -97,7 +97,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
   late final ContactCardProfileSettingsRepository _contactCardSettingsRepository =
-      AppContactCardProfileSettingsRepository(AppContactCardTransport(_session.contactCardApiClient));
+      AppContactCardProfileSettingsRepository(AppContactCardTransport(_session));
   late final InOneRepositories _repositories;
   late final InOneOrganizationPurgeCoordinator _organizationPurgeCoordinator;
   late final InOneEncryptedDocumentStore _documentStore;
