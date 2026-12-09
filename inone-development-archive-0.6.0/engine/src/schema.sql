@@ -295,6 +295,14 @@ CREATE TABLE device_signing_keys (
   created_at BIGINT NOT NULL DEFAULT 0
 );
 
+-- Separate from biometric signing keys; retained after revocation for assigned cleanup operations.
+CREATE TABLE device_cleanup_signing_keys (
+  device_key TEXT PRIMARY KEY,
+  key_id TEXT NOT NULL UNIQUE CHECK (length(key_id) BETWEEN 32 AND 128 AND key_id !~ '[^A-Za-z0-9_-]'),
+  public_jwk TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+
 -- Ключевые пакеты MLS (см. migrations/0007-mls-key-packages.sql).
 CREATE TABLE mls_key_packages (
   id BIGSERIAL PRIMARY KEY,

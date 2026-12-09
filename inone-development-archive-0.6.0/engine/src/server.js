@@ -1050,6 +1050,27 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         return send(res, 200, { ok: true });
       }
 
+      // Dedicated cleanup key: independent from optional biometric key and retained after revocation.
+      if (req.method === 'POST' && p === '/devices/cleanup-signing-key') {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized' });
+        const jwk = body.publicKey;
+        const validKey = !!jwk && jwk.kty === 'EC' && jwk.crv === 'P-256' && typeof jwk.x === 'string' && typeof jwk.y === 'string' && jwk.d === undefined;
+        if (!validKey) return send(res, 400, { error: 'publicKey must be an EC P-256 public key (JWK)' });
+        try {
+          createPublicKey({ key: jwk, format: 'jwk' });
+        } catch {
+          return send(res, 400, { error: 'publicKey is not a valid key' });
+        }
+        const confirmed = await verifyStepUp(d.userId, 'enroll-cleanup-key', body, d.deviceId);
+        if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error });
+        const deviceKey = key(d.userId, d.deviceId);
+        const existing = await storage.cleanupSigningKeyGet(deviceKey);
+        const candidateKeyId = newAuthToken();
+        const saved = existing ?? await storage.cleanupSigningKeySet(deviceKey, candidateKeyId, { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, now());
+        return send(res, 200, { ok: true, keyId: saved.keyId, created: !existing && saved.keyId === candidateKeyId });
+      }
+
       if (req.method === 'POST' && p === '/devices/signing-key/remove') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });

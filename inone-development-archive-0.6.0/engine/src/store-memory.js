@@ -60,6 +60,7 @@ export function createMemoryStore({ pinPepper }) {
   const deviceWaits = new Map();   // userId|deviceId -> { activateAt, cancelHash, ... } (отложенный вход)
   const recoveryCancels = new Map(); // userId -> { codeHash, expiresAt } (код отмены восстановления)
   const signingKeys = new Map();     // deviceKey -> открытый ключ устройства (этап 2б)
+  const cleanupSigningKeys = new Map(); // deviceKey -> dedicated cleanup identity, retained after revocation
   const deviceKeys = new Map();    // ключ устройства -> публичные ключи устройства
   const oneTimeKeys = new Map();   // ключ устройства -> Map(имя -> значение)
   const inbox = new Map();         // ключ устройства -> события очереди доставки
@@ -1867,6 +1868,18 @@ mlsPendingRemovalsFor(userId) {
     },
     signingKeyDelete(deviceKey) {
       return signingKeys.delete(deviceKey);
+    },
+    cleanupSigningKeyGet(deviceKey) {
+      const value = cleanupSigningKeys.get(deviceKey);
+      return value ? structuredClone(value) : null;
+    },
+    cleanupSigningKeyGetById(keyId) {
+      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) return { deviceKey: value.deviceKey, publicJwk: structuredClone(value.publicJwk), createdAt: value.createdAt };
+      return null;
+    },
+    cleanupSigningKeySet(deviceKey, keyId, publicJwk, createdAt) {
+      if (!cleanupSigningKeys.has(deviceKey)) cleanupSigningKeys.set(deviceKey, { deviceKey, keyId, publicJwk: structuredClone(publicJwk), createdAt });
+      return structuredClone(cleanupSigningKeys.get(deviceKey));
     },
 
     // ---- код отмены восстановления ----

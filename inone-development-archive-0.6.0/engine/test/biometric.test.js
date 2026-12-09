@@ -173,3 +173,41 @@ test('G7: отключить биометрию может только подт
     await stop();
   }
 });
+
+
+test('cleanup signing identity is separate from optional biometric key and requires fresh step-up', async () => {
+  const { srv, base, stop } = await start();
+  try {
+    await registerByEmail(base, srv, 'cleanup@example.test', 'Cleanup');
+    const token = (await loginRaw(base, 'cleanup@example.test', 'CLEANUP_PHONE')).body.token;
+    const cleanup = deviceKey();
+    const missingStepUp = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: cleanup.jwk } });
+    assert.equal(missingStepUp.status, 403, 'cleanup key enrollment requires fresh step-up');
+    const invalid = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: { ...cleanup.jwk, d: 'private-material' }, password: PW } });
+    assert.equal(invalid.status, 400, 'private JWK material is never accepted');
+    const biometric = await call(base, 'POST', '/devices/signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    assert.equal(biometric.status, 200, 'biometric key can coexist with the cleanup identity');
+    const competing = await Promise.all([
+      call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: cleanup.jwk, password: PW } }),
+      call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } }),
+    ]);
+    assert.deepEqual(competing.map((response) => response.status), [200, 200]);
+    assert.equal(competing[0].body.keyId, competing[1].body.keyId, 'concurrent enrollment converges on one immutable identity');
+    assert.equal(competing.filter((response) => response.body.created).length, 1, 'only the request that persisted the key reports created=true');
+    const enrolled = competing.find((response) => response.body.created) ?? competing[0];
+    assert.match(enrolled.body.keyId, /^[A-Za-z0-9_-]{32,128}$/);
+    const repeated = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    assert.equal(repeated.status, 200);
+    assert.equal(repeated.body.keyId, enrolled.body.keyId, 're-enrollment cannot silently rotate a key with outstanding purge assignments');
+    assert.equal(repeated.body.created, false);
+    const biometricRemoved = await call(base, 'POST', '/devices/signing-key/remove', { token, body: { password: PW } });
+    assert.equal(biometricRemoved.status, 200);
+    const cleanupAfterBiometricRemoval = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    assert.equal(cleanupAfterBiometricRemoval.body.keyId, enrolled.body.keyId, 'disabling biometric does not delete the cleanup identity');
+    assert.equal(cleanupAfterBiometricRemoval.body.created, false);
+    const biometricChallenge = await call(base, 'POST', '/stepup/biometric/challenge', { token, body: { action: 'set-backup-email' } });
+    assert.equal(biometricChallenge.status, 400, 'cleanup key does not implicitly enable biometric step-up');
+  } finally {
+    await stop();
+  }
+});
