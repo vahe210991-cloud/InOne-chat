@@ -824,7 +824,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
           headers: req.headers,
           body,
           session: await authed(req),
-          clientIp: clientIp(req),
+          requestMeta: { clientIp: clientIp(req) },
         });
         if (cardResponse.handled) {
           res.writeHead(cardResponse.status, {
