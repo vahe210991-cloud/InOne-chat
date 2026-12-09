@@ -301,15 +301,68 @@ class InOneEncryptedDocumentStore {
     }
   }
 
-  Future<List<String>> _readPendingAccountPurges() async {
-    final encoded = await _readKey(_pendingAccountPurgeIndexKey);
-    if (encoded == null || encoded.isEmpty) return <String>[];
+  Future<File> _fallbackPendingIndexFile() async {
+    final root = await _rootDirectory();
+    final directory = Directory(
+      '${root.path}${Platform.pathSeparator}InOne',
+    );
+    await directory.create(recursive: true);
+    return File(
+      '${directory.path}${Platform.pathSeparator}pending-account-document-purges.v1',
+    );
+  }
+
+  List<String> _decodePendingOwners(String encoded) {
     final decoded = jsonDecode(encoded);
     if (decoded is! List || decoded.any((value) =>
         value is! String || value.trim().isEmpty || value.length > 256)) {
       throw StateError('Pending account document purge index is invalid');
     }
     return decoded.cast<String>().toSet().toList(growable: true);
+  }
+
+  Future<List<String>> _readFallbackPendingOwners() async {
+    final file = await _fallbackPendingIndexFile();
+    if (!await file.exists()) return <String>[];
+    final encoded = await file.readAsString();
+    if (encoded.isEmpty) return <String>[];
+    return _decodePendingOwners(encoded);
+  }
+
+  Future<void> _writeFallbackPendingOwners(List<String> owners) async {
+    final file = await _fallbackPendingIndexFile();
+    if (owners.isEmpty) {
+      if (await file.exists()) await file.delete();
+      if (await file.exists()) {
+        throw StateError('Fallback account document purge index could not be cleared');
+      }
+      return;
+    }
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(jsonEncode(owners), flush: true);
+    await temporary.rename(file.path);
+    if (!await file.exists() ||
+        _decodePendingOwners(await file.readAsString()).toSet().difference(owners.toSet()).isNotEmpty) {
+      throw StateError('Fallback account document purge index could not be verified');
+    }
+  }
+
+  Future<List<String>> _readPendingAccountPurges() async {
+    Object? secureReadFailure;
+    List<String> secureOwners = <String>[];
+    try {
+      final encoded = await _readKey(_pendingAccountPurgeIndexKey);
+      if (encoded != null && encoded.isNotEmpty) {
+        secureOwners = _decodePendingOwners(encoded);
+      }
+    } catch (error) {
+      secureReadFailure = error;
+    }
+    final fallbackOwners = await _readFallbackPendingOwners();
+    if (secureReadFailure != null && fallbackOwners.isEmpty) {
+      throw StateError('Secure and fallback purge state could not be reconciled: $secureReadFailure');
+    }
+    return <String>{...secureOwners, ...fallbackOwners}.toList(growable: true);
   }
 
   Future<void> _writePendingAccountPurges(List<String> owners) async {
@@ -329,10 +382,20 @@ class InOneEncryptedDocumentStore {
 
   Future<void> _markAccountPurgePending(String ownerUserId) =>
       _serializePendingIndex(() async {
-        final owners = await _readPendingAccountPurges();
-        if (!owners.contains(ownerUserId)) {
-          owners.add(ownerUserId);
-          await _writePendingAccountPurges(owners);
+        // The app-private fallback is written first. If platform secure storage
+        // becomes unavailable, a process restart still knows which owner to purge.
+        final fallbackOwners = await _readFallbackPendingOwners();
+        if (!fallbackOwners.contains(ownerUserId)) {
+          fallbackOwners.add(ownerUserId);
+          await _writeFallbackPendingOwners(fallbackOwners);
+        }
+        final secureEncoded = await _readKey(_pendingAccountPurgeIndexKey);
+        final secureOwners = secureEncoded == null || secureEncoded.isEmpty
+            ? <String>[]
+            : _decodePendingOwners(secureEncoded);
+        if (!secureOwners.contains(ownerUserId)) {
+          secureOwners.add(ownerUserId);
+          await _writePendingAccountPurges(secureOwners);
         }
       });
 
@@ -341,6 +404,10 @@ class InOneEncryptedDocumentStore {
         final owners = await _readPendingAccountPurges();
         owners.remove(ownerUserId);
         await _writePendingAccountPurges(owners);
+        await _writeFallbackPendingOwners(
+          (await _readFallbackPendingOwners())
+            ..remove(ownerUserId),
+        );
       });
 
   /// Persists a secure retry locator before deleting either the account key or files.
