@@ -102,7 +102,7 @@ if (mode === 'pids') {
     '  i=$((i + 1))',
     'done',
     'printf "%s\\n" "$i" > /work/pids.started',
-  ].join('; ');
+  ].join(String.fromCharCode(10));
   const shell = spawn('/bin/sh', ['-c', script], { stdio: ['ignore', 'ignore', 'pipe'] });
   let shellStderr = '';
   shell.stderr.setEncoding('utf8');
