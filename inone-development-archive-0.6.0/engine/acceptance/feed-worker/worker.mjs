@@ -103,7 +103,7 @@ await writeFile('/work/result.bin', Buffer.from('inone-feed-acceptance-only'));
 await write(process.stdout, `${JSON.stringify({
   version: 1,
   artifacts: [{ fileName: 'evidence.json' }, { fileName: 'result.bin' }],
-})}\\n`);
+})}\n`);
 
 const acknowledgementDeadline = Date.now() + 60_000;
 while (true) {
