@@ -135,7 +135,10 @@ if (mode === 'pids') {
   while (Date.now() < childCleanupDeadline) {
     remainingChildren = 0;
     for (const pid of childPids) {
-      try { await stat('/proc/' + pid); remainingChildren += 1; } catch {}
+      try { await stat('/proc/' + pid); remainingChildren += 1; }
+      catch (error) {
+        if (error?.code !== 'ENOENT') throw error;
+      }
     }
     if (remainingChildren === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 50));
