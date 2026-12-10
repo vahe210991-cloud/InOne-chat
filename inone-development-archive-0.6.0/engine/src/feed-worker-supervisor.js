@@ -185,7 +185,7 @@ async function stopDockerCliProcessGroup(child, graceMs) {
       catch { continue; }
       const closeParen = stat.lastIndexOf(')');
       if (closeParen < 0) continue;
-      const fields = stat.slice(closeParen + 2).trim().split(/\\s+/u);
+      const fields = stat.slice(closeParen + 2).trim().split(/\s+/u);
       const state = fields[0];
       const processGroup = Number(fields[2]);
       if (processGroup === pid && state !== 'Z' && state !== 'X') {
