@@ -172,3 +172,16 @@ This owner instruction is mandatory for every future ChatGPT session and contrib
 7. All active agents must use the same current GitHub instructions and plans. Coordinate overlapping paths and use separate task branches; never overwrite another agent's work.
 
 This rule is mandatory and cannot be waived by an individual agent. If evidence is incomplete or contradictory, the task stays open.
+
+## 13. Mandatory pull-request lifecycle and supersession cleanup
+
+**Owner instruction — effective 2026-12-10.** This applies to every human developer, AI agent, automation, reviewer, and future session. The authoritative procedure is `development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md`; read it before creating or updating any PR.
+
+1. The author of a continuation/replacement PR is responsible for identifying and closing predecessor PRs that the new PR fully supersedes. Do not leave obsolete predecessor PRs open by default.
+2. Before closure, compare complete patches, changed paths, ancestry, base/head SHAs, comments, reviews and CI against live `main` and the successor. Account for every meaningful predecessor change.
+3. Preserve unique code, tests, migrations, assets, docs, reports, owner instructions and binaries in the successor or a verified retained GitHub ref. Record exact paths, SHAs/checksums and links. Never claim preservation without checking it.
+4. Add a closeout comment linking the successor and explaining what was carried forward, what was already in main, what was intentionally omitted, and any retained artifacts. Close only when all predecessor scope is dispositioned.
+5. If any predecessor work remains outstanding, keep it open or create a separately tracked follow-up. Do not close unrelated PRs or another contributor's PR without authority and documented evidence.
+6. Verify the final GitHub state and record predecessor/successor PR numbers, exact SHAs, comment links, state and timestamp in the session report.
+7. PR closure is not merge, acceptance, or branch deletion. Never merge, delete branches/tags, force-push, or rewrite history as part of lifecycle cleanup.
+8. If safe closure is not permitted or possible, leave the PR open, document the exact blocker and notify the owner. Do not report successful cleanup.
