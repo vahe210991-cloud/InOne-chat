@@ -844,3 +844,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 
 - Docker CLI process-group membership enumeration is now fail-closed: only ENOENT is treated as a process exit race; other /proc read or parse errors make the snapshot unknown and block cleanup confirmation. Fresh acceptance run required.
+
+
+- Daemon-loss post-recovery PID verification now checks each original `/proc/<pid>` directory directly and accepts only ENOENT as absence. Non-ENOENT errors fail closed. Run #48504087703 does not validate this corrected assertion; new exact-head run required.

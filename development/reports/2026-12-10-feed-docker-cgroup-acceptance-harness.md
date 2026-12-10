@@ -127,3 +127,10 @@ The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreS
 - Exact-head review found `stopDockerCliProcessGroup()` skipped every per-process `/proc/<pid>/stat` read error. A non-ENOENT error could therefore hide a live Docker CLI descendant and allow an incomplete process-group snapshot.
 - Corrective change: only ENOENT (a process that exited during enumeration) is skipped. Other read failures or malformed stat records return an unknown snapshot, which the shutdown confirmation treats as failure. This preserves fail-closed cleanup semantics.
 - Require a fresh full acceptance run and review of process-group evidence before merge.
+
+
+## Follow-up audit finding — daemon-loss PID absence proof
+
+- Review of the daemon-loss recovery gate found it previously treated any failure reading `/proc/<pid>/cgroup` as proof that the original host PID had exited. A live PID with an inaccessible cgroup file could therefore be omitted.
+- Corrective change: after daemon recovery, directly `stat('/proc/<pid>')` for every captured PID. Only ENOENT proves process absence; all other errors fail closed. This is stronger than checking whether a process remains in the original cgroup.
+- Run #48504087703 passed the earlier daemon-loss implementation but is not accepted as final PID-absence proof. A new exact-head full workflow run is required.

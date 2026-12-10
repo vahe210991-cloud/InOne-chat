@@ -200,9 +200,11 @@ while (Date.now() < pidsGoneDeadline) {
   remainingPids = [];
   for (const pid of originalPids) {
     try {
-      const procCgroup = await readFile('/proc/' + pid + '/cgroup', 'utf8');
-      if (procCgroup.includes(before.cgroupPath)) remainingPids.push(pid);
-    } catch {}
+      await stat('/proc/' + pid);
+      remainingPids.push(pid);
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
   }
   if (remainingPids.length === 0) break;
   await sleep(100);

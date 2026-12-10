@@ -923,3 +923,6 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 
 
 - Additional audit: Docker CLI process-group enumeration previously skipped all per-PID stat read errors. Changed it to skip only ENOENT and return an unknown snapshot for other errors or malformed records, forcing cleanup confirmation to fail closed.
+
+
+- Follow-up audit found daemon-loss recovery used /proc/<pid>/cgroup read failure as a proxy for process exit. Replaced this with direct /proc/<pid> stat; only ENOENT proves absence, other errors fail closed. Previous daemon-loss PID evidence is not accepted until a new exact-head run passes.
