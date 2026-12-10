@@ -52,6 +52,7 @@ const metadata = {
   kernel: dockerPath ? execFileSync('uname', ['-a'], { encoding: 'utf8' }).trim() : 'unknown',
   dockerVersion: docker(['version', '--format', '{{.Server.Version}}']),
   dockerCgroupVersion: info.CgroupVersion,
+  dockerCgroupDriver: info.CgroupDriver,
   controllers,
   image,
   imageId: docker(['image', 'inspect', image, '--format', '{{.Id}}']),
@@ -98,7 +99,40 @@ const captureDockerDiagnostic = (args) => {
   }
 };
 
-const supervisor = createFeedWorkerSupervisor({
+const captureHostCgroup = async (inspectResult) => {
+  if (!inspectResult.ok) return { available: false, reason: 'docker-inspect-failed' };
+  try {
+    const container = JSON.parse(inspectResult.stdout)[0];
+    let cgroupDir = null;
+    if (Number.isSafeInteger(container.State?.Pid) && container.State.Pid > 0) {
+      const procCgroup = await readFile('/proc/' + container.State.Pid + '/cgroup', 'utf8');
+      const unified = procCgroup.split(String.fromCharCode(10)).find((line) => line.startsWith('0::'));
+      if (unified) cgroupDir = path.join('/sys/fs/cgroup', unified.slice(3));
+    }
+    if (!cgroupDir && container.Id && info.CgroupDriver === 'systemd') {
+      cgroupDir = path.join('/sys/fs/cgroup/system.slice', 'docker-' + container.Id + '.scope');
+    } else if (!cgroupDir && container.Id && info.CgroupDriver === 'cgroupfs') {
+      cgroupDir = path.join('/sys/fs/cgroup/docker', container.Id);
+    }
+    if (!cgroupDir) return { available: false, reason: 'cgroup-path-unresolved', containerState: container.State };
+    try {
+      const directory = await stat(cgroupDir);
+      if (!directory.isDirectory()) return { available: false, path: cgroupDir, reason: 'not-a-directory' };
+    } catch (error) {
+      return { available: false, path: cgroupDir, reason: error.code ?? error.message };
+    }
+    const files = {};
+    for (const name of ['memory.events', 'pids.events', 'memory.current', 'memory.max', 'pids.current', 'pids.max', 'cgroup.procs']) {
+      try { files[name] = await readFile(path.join(cgroupDir, name), 'utf8'); }
+      catch (error) { files[name] = 'unavailable:' + (error.code ?? error.message); }
+    }
+    return { available: true, path: cgroupDir, files };
+  } catch (error) {
+    return { available: false, reason: error.message };
+  }
+};
+
+const supervisorOptions = {
   image,
   dockerPath,
   scratchRoot,
@@ -113,8 +147,10 @@ const supervisor = createFeedWorkerSupervisor({
   killGraceMs: 500,
   onFailureDiagnostics: async (context) => {
     const target = context.containerId || context.containerName;
+    const inspect = captureDockerDiagnostic(['inspect', target]);
     const diagnostics = {
       capturedAt: new Date().toISOString(),
+      jobId: context.jobId,
       primaryError: context.error,
       container: {
         id: context.containerId ?? null,
@@ -126,18 +162,28 @@ const supervisor = createFeedWorkerSupervisor({
       workerStdout: context.workerStdout,
       workerStderr: context.workerStderr,
       processGroup: await processGroupSnapshot(context.dockerCli?.pid ?? 0),
+      hostCgroup: await captureHostCgroup(inspect),
       commands: {
-        inspect: captureDockerDiagnostic(['inspect', target]),
+        inspect,
         logs: captureDockerDiagnostic(['logs', target]),
         workListing: captureDockerDiagnostic(['exec', target, 'ls', '-la', '/work']),
-        workerIdentity: captureDockerDiagnostic(['exec', '--user', `${uid}:${gid}`, target, 'id']),
+        workerIdentity: captureDockerDiagnostic(['exec', '--user', uid + ':' + gid, target, 'id']),
         evidenceStat: captureDockerDiagnostic(['exec', target, 'stat', '/work/evidence.json']),
         resultStat: captureDockerDiagnostic(['exec', target, 'stat', '/work/result.bin']),
+        memoryEvents: captureDockerDiagnostic(['exec', target, 'cat', '/sys/fs/cgroup/memory.events']),
+        pidsEvents: captureDockerDiagnostic(['exec', target, 'cat', '/sys/fs/cgroup/pids.events']),
+        memoryCurrent: captureDockerDiagnostic(['exec', target, 'cat', '/sys/fs/cgroup/memory.current']),
+        pidsCurrent: captureDockerDiagnostic(['exec', target, 'cat', '/sys/fs/cgroup/pids.current']),
       },
     };
-    await writeFile(path.join(evidenceRoot, 'failure-diagnostics.json'), JSON.stringify(diagnostics, null, 2));
+    await writeFile(
+      path.join(evidenceRoot, 'failure-diagnostics-' + context.jobId + '.json'),
+      JSON.stringify(diagnostics, null, 2),
+    );
   },
-});
+};
+const supervisor = createFeedWorkerSupervisor(supervisorOptions);
+const timeoutSupervisor = createFeedWorkerSupervisor({ ...supervisorOptions, timeoutMs: 8_000 });
 const jobId = () => randomBytes(16).toString('hex');
 const inputFor = (mode) => Readable.from([Buffer.from(JSON.stringify({ mode }))]);
 const nameFor = (id) => `inone-feed-${id}`;
@@ -196,20 +242,24 @@ const assertRejectedAndClean = async (mode, evidenceName = mode) => {
   const name = nameFor(id);
   const before = await snapshotRoot();
   let rejection;
+  let successfulResult;
   try {
-    await supervisor.run({ jobId: id, kind: 'image', openInput: () => inputFor(mode) });
+    successfulResult = await supervisor.run({ jobId: id, kind: 'image', openInput: () => inputFor(mode) });
   } catch (error) { rejection = error; }
-  if (!rejection) throw new Error(`Expected mode ${mode} to reject`);
+  if (successfulResult) await successfulResult.cleanup();
+  if (!rejection) throw new Error('Expected mode ' + mode + ' to reject');
   const containerNotFound = await assertAbsent(name);
   const after = await snapshotRoot();
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     throw new Error(`Scratch root changed after failed mode ${mode}: ${JSON.stringify({ before, after })}`);
   }
-  await writeFile(path.join(evidenceRoot, `${evidenceName}.json`), JSON.stringify({
-    mode, rejected: true, error: rejection.message,
+  await writeFile(path.join(evidenceRoot, evidenceName + '.json'), JSON.stringify({
+    mode, jobId: id, rejected: true, error: rejection.message,
     aggregateErrors: rejection.errors?.map((item) => item.message) ?? [],
+    diagnosticsFile: 'failure-diagnostics-' + id + '.json',
     containerAbsent: true, containerNotFound, scratchRootUnchanged: true,
   }, null, 2));
+  return { id, rejection };
 };
 
 const normalId = jobId();
@@ -234,11 +284,97 @@ try {
 }
 if ((await snapshotRoot()).length !== 0) throw new Error('Scratch root is not empty after successful cleanup');
 
-for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow']) {
-  await assertRejectedAndClean(mode);
+const failedModes = {};
+for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow', 'oom', 'pids']) {
+  failedModes[mode] = await assertRejectedAndClean(mode);
+}
+const oomDiagnostics = JSON.parse(await readFile(
+  path.join(evidenceRoot, 'failure-diagnostics-' + failedModes.oom.id + '.json'), 'utf8',
+));
+const oomContainer = JSON.parse(oomDiagnostics.commands.inspect.stdout)[0];
+const memoryEvents = oomDiagnostics.hostCgroup.files?.['memory.events'] ?? '';
+const oomKillCount = Number(memoryEvents.split(String.fromCharCode(10))
+  .map((line) => line.trim().split(' ').filter(Boolean))
+  .find((parts) => parts[0] === 'oom_kill')?.[1] ?? 0);
+if (oomContainer.State?.OOMKilled !== true || oomKillCount < 1) {
+  throw new Error('OOM scenario did not prove Docker OOMKilled and cgroup memory.events oom_kill');
+}
+const pidsDiagnostics = JSON.parse(await readFile(
+  path.join(evidenceRoot, 'failure-diagnostics-' + failedModes.pids.id + '.json'), 'utf8',
+));
+const pidsEvidence = JSON.parse(pidsDiagnostics.workerStderr);
+const pidsMaxEvent = Number(pidsEvidence.pidsEvents.split(String.fromCharCode(10))
+  .map((line) => line.trim().split(' ').filter(Boolean))
+  .find((parts) => parts[0] === 'max')?.[1] ?? 0);
+if (!(pidsEvidence.startedChildren > 0 && pidsEvidence.startedChildren < 256)
+  || pidsEvidence.pidsMax !== '64' || pidsMaxEvent < 1) {
+  throw new Error('PID exhaustion scenario did not prove pids.max enforcement and pids.events');
 }
 
 // Exercise cancellation with a worker and a child process that deliberately ignore TERM.
+const timeoutId = jobId();
+const timeoutName = nameFor(timeoutId);
+const timeoutScratchBefore = await snapshotRoot();
+const timeoutPromise = timeoutSupervisor.run({
+  jobId: timeoutId,
+  kind: 'image',
+  openInput: () => inputFor('hang'),
+});
+const timeoutRunning = await waitForContainer(timeoutName);
+const timeoutHostPid = timeoutRunning.State.Pid;
+const timeoutCgroupEntry = (await readFile('/proc/' + timeoutHostPid + '/cgroup', 'utf8'))
+  .split(String.fromCharCode(10)).find((line) => line.startsWith('0::'));
+if (!timeoutCgroupEntry) throw new Error('Timeout worker host PID has no unified cgroup');
+const timeoutCgroupPath = timeoutCgroupEntry.slice(3);
+const timeoutCgroupDir = path.join('/sys/fs/cgroup', timeoutCgroupPath);
+const timeoutCgroupProcs = (await readFile(path.join(timeoutCgroupDir, 'cgroup.procs'), 'utf8'))
+  .trim().split(' ').filter(Boolean).map(Number);
+const timeoutWorkerEvidence = JSON.parse(docker(['exec', timeoutName, 'cat', '/work/evidence.json']));
+await writeFile(path.join(evidenceRoot, 'timeout-before.json'), JSON.stringify({
+  inspect: timeoutRunning,
+  hostPid: timeoutHostPid,
+  cgroupPath: timeoutCgroupPath,
+  cgroupProcs: timeoutCgroupProcs,
+  worker: timeoutWorkerEvidence,
+}, null, 2));
+let timeoutError;
+try { await timeoutPromise; } catch (error) { timeoutError = error; }
+if (!timeoutError) throw new Error('Hard-timeout scenario unexpectedly resolved successfully');
+const timeoutMessages = [timeoutError.message, ...(timeoutError.errors ?? []).map((item) => item.message)];
+if (!timeoutMessages.some((message) => message.includes('hard deadline exceeded'))) {
+  throw new Error('Hard-timeout scenario rejected for the wrong reason: ' + timeoutMessages.join('; '));
+}
+const timeoutContainerNotFound = await assertAbsent(timeoutName);
+const timeoutScratchAfter = await snapshotRoot();
+if (JSON.stringify(timeoutScratchBefore) !== JSON.stringify(timeoutScratchAfter)) {
+  throw new Error('Scratch root changed after hard timeout');
+}
+const timeoutCgroupDeadline = Date.now() + 10_000;
+while (Date.now() < timeoutCgroupDeadline) {
+  try { await stat(timeoutCgroupDir); await new Promise((resolve) => setTimeout(resolve, 100)); }
+  catch { break; }
+}
+let timeoutCgroupStillExists = true;
+try { await stat(timeoutCgroupDir); } catch { timeoutCgroupStillExists = false; }
+const timeoutRemainingPids = [];
+for (const pid of timeoutCgroupProcs) {
+  try { await stat('/proc/' + pid); timeoutRemainingPids.push(pid); } catch {}
+}
+if (timeoutCgroupStillExists || timeoutRemainingPids.length) {
+  throw new Error('Hard-timeout cleanup incomplete: cgroupStillExists=' + timeoutCgroupStillExists
+    + ', remainingPids=' + timeoutRemainingPids.join(','));
+}
+await writeFile(path.join(evidenceRoot, 'timeout-after.json'), JSON.stringify({
+  rejected: true,
+  error: timeoutError.message,
+  containerAbsent: true,
+  containerNotFound: timeoutContainerNotFound,
+  scratchRootUnchanged: true,
+  cgroupAbsent: true,
+  originalCgroupPidsGone: true,
+  checkedPids: timeoutCgroupProcs,
+}, null, 2));
+
 const cancelId = jobId();
 const cancelName = nameFor(cancelId);
 const cancelScratchBefore = await snapshotRoot();
@@ -306,8 +442,11 @@ await writeFile(path.join(evidenceRoot, 'cancel-after.json'), JSON.stringify({
 await writeFile(path.join(evidenceRoot, 'RESULT.json'), JSON.stringify({
   status: 'HARNESS_COMPLETED_REVIEW_REQUIRED',
   completedAt: new Date().toISOString(),
-  scenarios: ['normal', 'malformed', 'stdout-overflow', 'stderr-overflow', 'external-cancel-process-tree'],
-  excludedManualGates: ['timeout', 'oom', 'pids-exhaustion', 'docker-daemon-loss', 'postgres-stale-fence'],
+  scenarios: [
+    'normal', 'malformed', 'stdout-overflow', 'stderr-overflow',
+    'hard-timeout', 'oom', 'pids-exhaustion', 'external-cancel-process-tree',
+  ],
+  excludedManualGates: ['docker-daemon-loss', 'cleanup-while-daemon-unavailable', 'postgres-stale-fence'],
   note: 'A completed harness is not production acceptance. Review raw evidence and execute excluded gates separately.',
 }, null, 2));
 process.stdout.write(`Acceptance harness completed. Evidence: ${evidenceRoot}\n`);

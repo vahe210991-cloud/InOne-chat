@@ -52,6 +52,7 @@ if (mode === 'hang') {
 if (mode === 'oom') {
   const allocation = Buffer.alloc(256 * 1024 * 1024, 0x5a);
   await writeFile('/work/evidence.json', JSON.stringify({ mode, touchedBytes: allocation.length }));
+  await write(process.stderr, JSON.stringify({ mode, touchedBytes: allocation.length }));
 }
 if (mode === 'pids') {
   const children = [];
