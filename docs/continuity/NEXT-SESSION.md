@@ -747,3 +747,12 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 3. Audit the exact PR #255 diff against base #254 head. Confirm only Feed Worker acceptance/supervisor changes are present and no unrelated protocol, auth, PostgreSQL or in-memory protections were lost.
 4. Reconfirm PR #255 is Draft/unmerged and no production worker/decoder configuration was enabled.
 5. Keep all production activation and merge decisions with the project owner.
+
+
+## Next: repeat full acceptance after lease test lifecycle fix
+
+1. Run the new head after adding the Feed test path filter. Confirm the two lease heartbeat tests pass with test-only keepalive and that production `unref()` behavior remains unchanged.
+2. Review new `before-artifact-copy-*.json` evidence from normal/OOM/PID. Require inspect success, `/work` file list, identity, artifact stats and cgroup files before copy.
+3. Require the complete PostgreSQL stale-fence and cleanup gates, Docker daemon loss/recovery, both cgroup PIDs removed, and scratch cleanup.
+4. Conduct final independent audit of the exact PR #255 diff against PR #254 base.
+5. Keep PR #255 Draft/unmerged; worker/decoder disabled.

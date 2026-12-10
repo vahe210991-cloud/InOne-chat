@@ -94,3 +94,13 @@ The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreS
 - A second race in test evidence was fixed: hang worker waits for child spawn and harness waits until both host PIDs appear in `cgroup.procs` before timeout/cancel/daemon-loss. Run #42 proves both PIDs disappear.
 - Follow-up commit `fed242394bf7c91bf5174b488cccce08885d6b46` adds best-effort diagnostics immediately before artifact copy: inspect, logs, /work listing, worker identity, artifact stats and cgroup values. This change is **not yet executed**; it requires a fresh workflow run and evidence review.
 - PR #255 remains Draft and unmerged. Production worker/decoder remain disabled. Final independent audit remains open until the pre-copy diagnostics change is exercised and the full PR diff is reviewed.
+
+
+## Run #43 — 48498785941 (2026-12-10): pre-copy diagnostics verified; focused test step exposed timer-test issue
+
+- Head: `fed242394bf7c91bf5174b488cccce08885d6b46`; workflow conclusion: **FAIL** at step 8, after Docker driver success.
+- The new `onBeforeArtifactCopy` callback was exercised and produced three independent files for normal, OOM and PID scenarios. Each file records `stage=immediately-before-artifact-copy`, successful Docker inspect, `/work` listing, worker identity, evidence/result stats, and cgroup controller values. In all three, both `evidence.json` and `result.bin` existed before the copy began.
+- The workflow then ran 18 focused unit tests: 16 passed, 2 were cancelled by Node's test runner because the Feed lease heartbeat uses an intentionally `unref()`'d interval and the test had no referenced event-loop handle while waiting for renewal.
+- This is a test-lifecycle issue, not a production lease failure. The production timer remains unref'd intentionally. The two affected tests now hold a test-only keepalive interval and await `watch.stop()`.
+- Added the Feed test-file path to the acceptance workflow trigger so changes to these relevant tests rerun the acceptance job.
+- PostgreSQL and daemon-loss steps were skipped in run #43 because the focused unit step failed first. Run #43 is not counted as a full acceptance pass.

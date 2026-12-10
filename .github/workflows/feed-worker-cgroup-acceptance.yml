@@ -8,6 +8,7 @@ on:
       - '.github/workflows/feed-worker-cgroup-acceptance.yml'
       - 'inone-development-archive-0.6.0/engine/acceptance/feed-worker/**'
       - 'inone-development-archive-0.6.0/engine/src/feed-worker-supervisor.js'
+      - 'inone-development-archive-0.6.0/engine/test/feed-*.test.js'
 
 permissions:
   contents: read

@@ -824,3 +824,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - PostgreSQL fencing and cleanup both PASS; `cleanup_confirmed=true`.
 - New pre-copy diagnostics callback added at head `fed242394bf7c91bf5174b488cccce08885d6b46`; awaits re-execution. Do not mark final acceptance until this run and final independent audit complete.
 - Production worker/decoder remain disabled.
+
+
+## Feed Worker acceptance — run #43 diagnostic follow-up
+
+- Run #43 (#48498785941) Docker driver succeeded; the new pre-copy diagnostics were independently inspected. Normal/OOM/PID each produced `before-artifact-copy-*.json` with inspect, logs, /work listing, worker identity, evidence/result stats and cgroup values. Both artifacts existed before transfer.
+- Full workflow failed at step 8: 16 focused unit tests passed, two heartbeat tests were cancelled because their only awaited trigger was an intentionally unref'd timer. The tests now use a test-only keepalive interval and await heartbeat stop; production timer behavior is unchanged.
+- PostgreSQL and daemon-loss steps were skipped in run #43. Next triggered run must pass all gates before acceptance can be closed.

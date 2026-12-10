@@ -901,3 +901,12 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Orchestrator regression 6/6 PASS. PostgreSQL A token 1 cannot mutate after B token 2; B alone publishes READY. PostgreSQL cleanup confirmed true.
 - Initial tmpfs artifact-copy root cause fixed with manifest/copy/ack handshake. Child-process snapshot race fixed with spawn event + cgroup process-count wait.
 - Follow-up commit `fed242394bf7c91bf5174b488cccce08885d6b46` adds pre-copy diagnostics and is awaiting its own run. PR #255 remains Draft/unmerged; worker/decoder disabled.
+
+
+## 2026-12-10 — Feed acceptance run #43 and lease-test correction
+
+- Run #48498785941: Docker driver passed and the new pre-copy diagnostics were reviewed. Three artifacts (normal/OOM/PID) prove inspect, /work listing, worker identity, file stats and cgroup values were captured immediately before copy; both required files existed in all three.
+- Workflow failed at focused Node tests: 16 passed, 2 cancelled by the test runner because the production heartbeat interval is deliberately unref'd and the tests had no other referenced event-loop handle.
+- Corrected only the tests: keep a test-only interval alive while awaiting the heartbeat and await `watch.stop()`. Production lease timer semantics are unchanged.
+- Added the Feed test-file glob to the workflow path filter so this test correction triggers acceptance.
+- PostgreSQL and daemon-loss gates were skipped after the test failure; run #43 is not a full pass.
