@@ -773,3 +773,10 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 
 
 - Re-run daemon-loss/recovery after replacing cgroup-file read checks with direct `stat('/proc/<pid>')`; only ENOENT counts as gone.
+
+
+## After Feed Worker acceptance — owner-authorized stack merge
+
+1. Merge PR #255 only into its existing base branch work/feed-docker-termination-evidence-2026-12-10 (PR #254 head). Preserve PR #254 as Draft/unmerged.
+2. Verify the merge commit and PR metadata. Do not merge #254 or any other PR.
+3. Keep production Feed worker and decoder disabled. Production activation requires a separate owner decision and a distinct production-readiness review.

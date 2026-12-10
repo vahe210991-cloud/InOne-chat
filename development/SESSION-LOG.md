@@ -926,3 +926,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 
 
 - Follow-up audit found daemon-loss recovery used /proc/<pid>/cgroup read failure as a proxy for process exit. Replaced this with direct /proc/<pid> stat; only ENOENT proves absence, other errors fail closed. Previous daemon-loss PID evidence is not accepted until a new exact-head run passes.
+
+
+## 2026-12-10 — Feed Worker exact-head acceptance and independent audit complete
+
+- Corrected PID evidence false-positive paths: imported stat in the test worker; timeout/cancel cgroup and PID absence now accept only ENOENT; Docker CLI process-group enumeration fails closed on unexpected /proc errors; daemon-loss verifies original PIDs by direct /proc existence.
+- Final exact head: 2d8a1b09efc2bf4673a545251fa71403c179d11b.
+- Actions run #48504495378 (#53) SUCCESS, all 14 steps. Raw artifact SHA-256 a209b88412ff1ae289f88fe3b60b8053a01d9a4d3b9e69342986f1a00bec49f3.
+- Reviewed all configured scenarios: normal live artifact copy/ack; malformed protocol; stdout/stderr limits; hard timeout; OOM + memory.events; PID exhaustion + pids.events and 56 children reaped; external cancellation; orchestrator READY guard 18/18; PostgreSQL stale lease A1/B2; PostgreSQL cleanup; Docker daemon stop/recovery with unconfirmed cleanup while down and container/cgroup/PIDs/scratch absent after recovery.
+- Pre-copy evidence for normal/OOM/PID confirms inspect, logs, /work listing, worker identity, artifact stats and cgroup values before transfer. All security checks true.
+- All configured isolated acceptance and available cleanup gates PASS. This is not production readiness. Worker/decoder remain disabled; no production data/secrets/configuration used; no test image pushed.
+- Owner authorized merge of PR #255 into its existing stacked base branch #254. PR #254 remains Draft and will not be merged.

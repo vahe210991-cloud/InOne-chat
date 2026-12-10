@@ -3,7 +3,55 @@
 **Date:** 2026-12-10 (UTC+4)  
 **Branch:** `work/feed-docker-cgroup-acceptance-2026-12-10`  
 **Base:** Draft PR #254 head `3fbec0feee875e489dac38b06f4ed4b1686ccb70`  
-**Status:** HARNESS PREPARED / NOT EXECUTED / RUNTIME NOT ACCEPTED
+**Current status:** isolated acceptance complete; exact-head run #53 PASS; independent evidence review complete. This does not authorize production activation.
+
+
+
+## Current authoritative status — exact-head run #53 (2026-12-10)
+
+**Acceptance head:** 2d8a1b09efc2bf4673a545251fa71403c179d11b  
+**GitHub Actions:** [run #48504495378](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/48504495378) — **SUCCESS**  
+**Artifact:** [feed-worker-acceptance-48504495378](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/48504495378/artifacts/16381761668)  
+**Artifact ZIP SHA-256:** a209b88412ff1ae289f88fe3b60b8053a01d9a4d3b9e69342986f1a00bec49f3
+
+All 14 workflow steps completed successfully on the exact head. Raw artifact reviewed.
+
+### Scenario results
+
+| Scenario / gate | Result and evidence |
+|---|---|
+| Normal worker protocol | PASS; manifest received, both artifacts copied while container was running, explicit copy acknowledgement, worker exit and Docker CLI process-group drain confirmed. |
+| Pre-copy evidence | PASS; three independent pre-copy JSON records for normal/OOM/PID; inspect, logs, /work listing, worker UID/GID, both artifact stats and cgroup values captured before transfer. Every diagnostic check true. |
+| Malformed manifest | PASS; rejected, named container explicitly absent, scratch root unchanged. |
+| stdout overflow | PASS; bounded protocol rejected, container absent, scratch unchanged. |
+| stderr overflow | PASS; bounded diagnostics rejected, container absent, scratch unchanged. |
+| Hard timeout | PASS; hard deadline error preserved; container and cgroup absent; both captured host PIDs absent by /proc existence check; scratch unchanged. |
+| OOM | PASS; child received SIGKILL; memory.max=134217728; memory.events oom_kill=1; artifacts copied before container exit. |
+| PID exhaustion | PASS; pids.max=64, pids.current=64, pids.events max=1; 56 children started, shell hit Cannot fork, all child PIDs reaped and independently checked with stat(/proc/PID); remainingChildren=0. |
+| External cancellation | PASS; cancellation reason preserved; container/cgroup absent; both captured host PIDs absent by /proc existence; scratch unchanged. |
+| Orchestrator READY guard | PASS; 18/18 focused tests, including no READY finalization when Docker cleanup is unconfirmed. |
+| PostgreSQL stale lease fencing | PASS; lease A token 1 cannot finalize/renew/release after lease B token 2; state remains processing and manifest empty after stale A; B alone finalizes READY; stale A cannot mutate READY; schema dropped. |
+| PostgreSQL cleanup | PASS; daemon available, disposable container absent by inspect, socket directory absent, cleanup_confirmed=true. |
+| Docker daemon loss/recovery | PASS on ephemeral runner; supervisor rejects while daemon unavailable and reports cleanup unconfirmed; Docker CLI process group drained; after daemon recovery container/cgroup/original PIDs absent and scratch directory absent; scratch root unchanged. |
+
+### Container security evidence
+
+Docker inspect confirms network=none, read-only root filesystem, CapDrop=ALL, no-new-privileges:true, UID/GID 65532, memory 128 MiB, CPU quota 1, PID limit 64, FD limit 128, and bounded /tmp and /work tmpfs. The PostgreSQL test container also used network=none and a temporary Unix socket only.
+
+### Audit corrections validated by run #53
+
+- Imported stat in the test worker and changed child PID reaping to accept only ENOENT as proof of absence.
+- Changed timeout and cancellation cgroup/PID postchecks to fail closed on every error other than ENOENT.
+- Changed Docker CLI process-group enumeration to treat only ENOENT as an exit race; other /proc errors or malformed records make the snapshot unknown and prevent cleanup confirmation.
+- Changed daemon-loss recovery to verify each captured PID by direct stat(/proc/PID), not by reading its cgroup membership.
+- The original /work/evidence.json copy failure remains resolved by the live-container copy/acknowledgement handshake. The latest run proves both artifact files existed immediately before copy.
+
+### Acceptance conclusion
+
+All configured isolated acceptance scenarios and available cleanup gates are PASS on the exact head. No configured manual gates remain. The artifact itself labels the result HARNESS_COMPLETED_REVIEW_REQUIRED because evidence review is required and this is not production readiness; that review is now complete for run #53.
+
+No production worker or decoder was started. No production secrets, user media or production database were used. No Docker image was pushed to a registry. No production configuration was changed. PR #255 is approved by the owner for merge into its existing stacked base branch (PR #254); PR #254 itself remains Draft and is not being merged.
+
 
 ## Scope
 

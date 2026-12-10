@@ -847,3 +847,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 
 - Daemon-loss post-recovery PID verification now checks each original `/proc/<pid>` directory directly and accepts only ENOENT as absence. Non-ENOENT errors fail closed. Run #48504087703 does not validate this corrected assertion; new exact-head run required.
+
+
+## Feed Worker acceptance — exact-head audit complete (2026-12-10)
+
+- PR #255 acceptance head 2d8a1b09efc2bf4673a545251fa71403c179d11b; Actions #48504495378 SUCCESS (14/14 steps).
+- Artifact #16381761668 SHA-256 a209b88412ff1ae289f88fe3b60b8053a01d9a4d3b9e69342986f1a00bec49f3 reviewed.
+- All configured isolated gates PASS: normal/live artifact copy; malformed protocol; stdout/stderr bounds; timeout; OOM + memory.events; PID exhaustion + pids.events; external cancellation; 18/18 orchestrator tests; PostgreSQL stale lease fencing and cleanup; Docker daemon loss/recovery and cleanup after recovery.
+- PID/cgroup absence checks accept only ENOENT. Docker CLI process-group enumeration fails closed on non-ENOENT /proc errors. Daemon-loss verifies direct /proc PID absence. Exact-head run validates all corrections.
+- Container security: network none, read-only rootfs, cap-drop ALL, no-new-privileges, UID/GID 65532, memory 128 MiB, CPU=1, PID=64, FD=128, bounded tmpfs. PostgreSQL isolated by network none + temporary Unix socket.
+- Owner authorized PR #255 merge into existing PR #254 base branch. PR #254 remains Draft/unmerged. No production worker/decoder activation.
