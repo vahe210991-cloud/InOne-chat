@@ -147,7 +147,10 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
       try { stderr = boundedAppend(stderr, chunk, 4096, 'Docker control diagnostics'); }
       catch (error) { terminate(error); }
     });
-    child.once('error', (error) => finish(error));
+    child.once('error', (error) => {
+      if (child.pid && child.exitCode === null && child.signalCode === null) terminate(error);
+      else finish(error);
+    });
     child.once('close', (code, exitSignal) => {
       if (terminationReason) {
         finish(terminationReason);
@@ -166,37 +169,47 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
 }
 
 async function stopDockerCliProcessGroup(child, graceMs) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return true;
-  return new Promise((resolve) => {
-    let settled = false;
-    let killTimer;
-    let confirmationTimer;
-    const finish = (confirmed) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(killTimer);
-      clearTimeout(confirmationTimer);
-      child.removeListener('close', onClose);
-      resolve(confirmed);
-    };
-    const onClose = () => finish(true);
-    child.once('close', onClose);
-    try { process.kill(-child.pid, 'SIGTERM'); }
-    catch {
-      try { child.kill('SIGTERM'); }
-      catch {}
+  if (!child) return true;
+  const pid = child.pid;
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return child.closed === true || child.exitCode !== null || child.signalCode !== null;
+  }
+
+  const groupExists = () => {
+    try {
+      process.kill(-pid, 0);
+      return true;
+    } catch (error) {
+      if (error?.code === 'ESRCH') return false;
+      return true;
     }
-    killTimer = setTimeout(() => {
-      try { process.kill(-child.pid, 'SIGKILL'); }
-      catch {
-        try { child.kill('SIGKILL'); }
-        catch {}
+  };
+  const childClosed = () => child.closed === true
+    || child.exitCode !== null || child.signalCode !== null;
+  const signalGroup = (name) => {
+    try { process.kill(-pid, name); }
+    catch (error) {
+      if (error?.code !== 'ESRCH' && !childClosed()) {
+        try { child.kill(name); } catch {}
       }
-      confirmationTimer = setTimeout(() => finish(false), graceMs);
-      confirmationTimer.unref?.();
-    }, graceMs);
-    killTimer.unref?.();
-  });
+    }
+  };
+  const waitForExit = async (waitMs) => {
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      if (childClosed() && !groupExists()) return true;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(1, deadline - Date.now()))));
+    }
+    return childClosed() && !groupExists();
+  };
+
+  // The group can outlive its leader. Never infer group termination from the
+  // Docker CLI child's exitCode alone.
+  if (childClosed() && !groupExists()) return true;
+  signalGroup('SIGTERM');
+  if (await waitForExit(graceMs)) return true;
+  signalGroup('SIGKILL');
+  return waitForExit(graceMs);
 }
 
 function dockerArgs(config, scratchDir, cidFile, jobId, kind) {
