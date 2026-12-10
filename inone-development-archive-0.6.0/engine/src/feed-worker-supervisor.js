@@ -316,15 +316,19 @@ async function stopDockerCliProcessGroup(child, graceMs) {
     catch { return null; }
     const members = [];
     for (const entry of entries) {
-      if (!/^\d+$/u.test(entry)) continue;
+      if (!/^\\d+$/u.test(entry)) continue;
       let stat;
       try { stat = await readFile(`/proc/${entry}/stat`, 'utf8'); }
-      catch { continue; }
+      catch (error) {
+        if (error?.code === 'ENOENT') continue;
+        return null;
+      }
       const closeParen = stat.lastIndexOf(')');
-      if (closeParen < 0) continue;
-      const fields = stat.slice(closeParen + 2).trim().split(/\s+/u);
+      if (closeParen < 0) return null;
+      const fields = stat.slice(closeParen + 2).trim().split(/\\s+/u);
       const state = fields[0];
       const processGroup = Number(fields[2]);
+      if (!state || !Number.isSafeInteger(processGroup)) return null;
       if (processGroup === pid && state !== 'Z' && state !== 'X') {
         members.push(Number(entry));
       }

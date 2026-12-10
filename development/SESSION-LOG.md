@@ -920,3 +920,6 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 
 
 - Follow-up audit found broad catches in timeout/cancellation cgroup and PID postchecks could turn arbitrary stat errors into false absence. Changed all these checks to accept only ENOENT as proof of absence; other errors fail closed.
+
+
+- Additional audit: Docker CLI process-group enumeration previously skipped all per-PID stat read errors. Changed it to skip only ENOENT and return an unknown snapshot for other errors or malformed records, forcing cleanup confirmation to fail closed.

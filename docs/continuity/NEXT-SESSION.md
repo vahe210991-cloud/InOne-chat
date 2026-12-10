@@ -767,3 +767,6 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 
 
 - Exact-head rerun must verify timeout and cancellation postchecks treat only ENOENT as absence for cgroup directories and captured host PIDs; any other stat error must fail the gate.
+
+
+- Also verify Docker CLI process-group enumeration fails closed on non-ENOENT /proc errors; successful cleanup evidence must show complete process-group drain.

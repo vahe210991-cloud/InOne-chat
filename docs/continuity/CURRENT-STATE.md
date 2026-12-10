@@ -841,3 +841,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 
 - Follow-up audit tightened timeout/cancellation cgroup and host-PID absence checks: only ENOENT counts as absent; all other stat errors fail closed. Re-run exact-head acceptance required.
+
+
+- Docker CLI process-group membership enumeration is now fail-closed: only ENOENT is treated as a process exit race; other /proc read or parse errors make the snapshot unknown and block cleanup confirmation. Fresh acceptance run required.

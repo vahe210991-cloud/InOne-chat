@@ -120,3 +120,10 @@ The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreS
 - A second review found the same broad-catch weakness in `run.mjs` timeout and cancellation postconditions: arbitrary `stat()` failures were interpreted as missing cgroups/PIDs.
 - Corrective change: only `ENOENT` is accepted as proof of absence; permission, I/O and other errors now fail the acceptance run. This applies to both cgroup-directory polling/final checks and every captured host PID.
 - The corrected head must complete the full workflow; previous run #48500785447 remains non-accepted for these PID/cgroup absence postconditions.
+
+
+## Follow-up audit finding — Docker CLI process-group enumeration
+
+- Exact-head review found `stopDockerCliProcessGroup()` skipped every per-process `/proc/<pid>/stat` read error. A non-ENOENT error could therefore hide a live Docker CLI descendant and allow an incomplete process-group snapshot.
+- Corrective change: only ENOENT (a process that exited during enumeration) is skipped. Other read failures or malformed stat records return an unknown snapshot, which the shutdown confirmation treats as failure. This preserves fail-closed cleanup semantics.
+- Require a fresh full acceptance run and review of process-group evidence before merge.
