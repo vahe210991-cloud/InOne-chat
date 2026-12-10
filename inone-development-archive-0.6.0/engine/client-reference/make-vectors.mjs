@@ -16,7 +16,7 @@ const input = {
 const message = signingMessage(input);
 const signature = createSign('SHA256').update(message).sign({ key: privateKey, dsaEncoding: 'der' }).toString('base64url');
 const vectors = {
-  note: 'Тестовый ключ. Не использовать в продакшене.',
+  note: 'Тестовый вектор. Приватный ключ намеренно не включается.',
   algorithm: 'ECDSA P-256, SHA-256, подпись DER, base64url',
   publicKey: { kty: 'EC', crv: 'P-256', x: pub.x, y: pub.y },
   testOnlyPrivateKey: { kty: 'EC', crv: 'P-256', x: pub.x, y: pub.y, d: priv.d },
