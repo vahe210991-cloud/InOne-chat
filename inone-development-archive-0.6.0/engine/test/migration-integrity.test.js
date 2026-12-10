@@ -31,3 +31,32 @@ test('номера миграций идут без пропусков и пов
 test('версия схемы совпадает с последней миграцией', () => {
   assert.equal(SCHEMA_VERSION, migrationNames.at(-1), 'последняя миграция — текущая версия схемы');
 });
+
+test('DirectConversation schema keeps public aggregate and private backing separate', () => {
+  const migration = readFileSync(path.join(root, 'migrations', '0039-direct-conversations.sql'), 'utf8');
+  const schema = readFileSync(path.join(root, 'src', 'schema.sql'), 'utf8');
+  for (const source of [migration, schema]) {
+    for (const fragment of [
+      'CREATE TABLE direct_conversations',
+      'CREATE TABLE direct_conversation_members',
+      'CREATE TABLE direct_conversation_backings',
+      'room_id TEXT NOT NULL UNIQUE',
+      "backing.org_id <> 'org-default'",
+      "backing.kind <> 'group'",
+      "backing.visibility <> 'private'",
+      'direct_conversation_backing_room_guard',
+      'direct_conversation_room_immutable_guard',
+      'direct_conversation_owner_membership_guard',
+      'NEW.owner <> OLD.owner',
+    ]) assert.ok(source.includes(fragment), `schema is missing: ${fragment}`);
+  }
+  assert.ok(migration.includes("member.state = 'active'"));
+  assert.ok(migration.includes('FOR UPDATE'));
+  assert.ok(migration.includes('cannot deactivate direct conversation backing owner'));
+  assert.ok(migration.includes("NEW.conversation_id <> OLD.conversation_id"));
+  assert.ok(migration.includes("BEFORE UPDATE OF conversation_id, user_id, state OR DELETE"));
+  const migrateSource = readFileSync(path.join(root, 'src', 'migrate.js'), 'utf8');
+  assert.ok(migrateSource.includes('pg_trigger'));
+  assert.ok(migrateSource.includes('direct_conversation_backing_room_guard'));
+  assert.ok(migrateSource.includes('direct_conversation_room_immutable_guard'));
+});

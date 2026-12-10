@@ -52,5 +52,5 @@ A task is not lifecycle-complete until this record is published in GitHub. PR cl
 
 ## 6. Safety invariants
 
-This policy does not authorize merging, branch deletion, force-push, history rewriting, release-gate changes, or product-scope changes. Existing exact-SHA CI, independent review, security, and explicit owner merge-approval requirements remain unchanged.
+This policy does not authorize merging, branch deletion, force-push, history rewriting, release-gate changes, or product-scope changes. Exact-SHA CI, security checks, and explicit owner merge approval remain mandatory. Independent review is recommended but may be explicitly waived by the project owner for a named PR or scope; when waived, a documented audit by the implementing executor is acceptable and the owner waiver must be recorded in the PR. A waiver never substitutes for required tests, security checks, or owner merge approval.
 
