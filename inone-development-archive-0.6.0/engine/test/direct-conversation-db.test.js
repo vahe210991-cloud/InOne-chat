@@ -61,6 +61,21 @@ test('DirectConversation backing bind serializes with owner membership deactivat
       "SELECT member.state, backing.room_id FROM direct_conversation_members member JOIN direct_conversation_backings backing USING (conversation_id) WHERE member.conversation_id = 'dc_0123456789abcdef' AND member.user_id = '@dc-owner'",
     );
     assert.deepEqual(rows, [{ state: 'active', room_id: '!dc-backing' }]);
+
+    await db.pool.query(
+      "INSERT INTO direct_conversations (conversation_id, created_at, updated_at) VALUES ('dc_fedcba9876543210', 3, 3)",
+    );
+    await assert.rejects(
+      db.pool.query(
+        "UPDATE direct_conversation_members SET conversation_id = 'dc_fedcba9876543210' WHERE conversation_id = 'dc_0123456789abcdef' AND user_id = '@dc-owner'",
+      ),
+      (error) => error.code === '23514',
+      'the backing owner membership cannot be moved to another conversation',
+    );
+    const { rows: membershipRows } = await db.pool.query(
+      "SELECT conversation_id, state FROM direct_conversation_members WHERE user_id = '@dc-owner'",
+    );
+    assert.deepEqual(membershipRows, [{ conversation_id: 'dc_0123456789abcdef', state: 'active' }]);
   } finally {
     if (binderOpen) await binder.query('ROLLBACK').catch(() => {});
     if (revokerOpen) await revoker.query('ROLLBACK').catch(() => {});
