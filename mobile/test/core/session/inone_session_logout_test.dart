@@ -33,6 +33,10 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   }
 
   @override
+  Future<String> cleanupSigningPublicKeyJson() async => '{"kty":"EC","crv":"P-256","x":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY","y":"T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"}';
+
+  @override
+  Future<String> signCleanupChallenge(String message) async => 'signature';
   Future<String> accessTokenSnapshot() async => 'access-token';
 
   @override

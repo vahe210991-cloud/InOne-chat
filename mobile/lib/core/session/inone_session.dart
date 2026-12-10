@@ -59,6 +59,7 @@ class InOneSession extends ChangeNotifier {
   static const _localeKey = 'inone.app_locale';
   static const _localePendingKey = 'inone.app_locale_pending';
   static const _pendingNativePurgeKey = 'inone.native_purge_pending.v1';
+  static const _cleanupKeyRegistrationKey = 'inone.org_purge_cleanup_key.v1';
   static const _storage = FlutterSecureStorage();
   static final _secureRandom = Random.secure();
 
@@ -110,7 +111,9 @@ class InOneSession extends ChangeNotifier {
   bool get isConfigured => baseUrl.trim().isNotEmpty;
   bool get hasNativeMlsSession => _mlsBridge != null;
   String? _mlsError;
+  String? _cleanupKeyEnrollmentError;
   String? get mlsError => _mlsError;
+  String? get cleanupKeyEnrollmentError => _cleanupKeyEnrollmentError;
 
   Future<void> initialize() {
     if (_loggingOut) {
@@ -334,9 +337,87 @@ class InOneSession extends ChangeNotifier {
         // the refresh token. Never continue with Dart-side token rotation.
         rethrow;
       }
+      // Password login is the step-up proof for enrolling the dedicated
+      // revoked-device cleanup key. Enrollment failure must not undo login.
+      if (password.isNotEmpty) {
+        try {
+          await _enrollCleanupSigningKey(password);
+        } catch (error) {
+          _cleanupKeyEnrollmentError =
+              'Revoked-device cleanup key enrollment is pending: $error';
+          notifyListeners();
+        }
+      }
     }
     await _syncLocaleAfterAuthentication();
     return safeResult;
+  }
+
+  /// Returns a cleanup key ID only when its local account/device binding matches.
+  Future<String?> cleanupSigningKeyIdForCurrentDevice() async {
+    final expectedUserId = _savedMlsUserId ?? _userId;
+    final expectedDeviceId = _deviceId;
+    if (expectedUserId == null || expectedDeviceId == null) return null;
+
+    final raw = await _storage.read(key: _cleanupKeyRegistrationKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic> ||
+          decoded['userId'] != expectedUserId ||
+          decoded['deviceId'] != expectedDeviceId) {
+        return null;
+      }
+      final keyId = decoded['keyId'];
+      if (keyId is! String ||
+          !RegExp(r'^[A-Za-z0-9_-]{32,128}$').hasMatch(keyId)) {
+        return null;
+      }
+      return keyId;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _enrollCleanupSigningKey(String password) async {
+    final bridge = _mlsBridge;
+    final userId = _userId;
+    final deviceId = _deviceId;
+    if (bridge == null || userId == null || deviceId == null || password.isEmpty) {
+      return;
+    }
+
+    final publicKeyJson = await bridge.cleanupSigningPublicKeyJson();
+    final decoded = jsonDecode(publicKeyJson);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['kty'] != 'EC' ||
+        decoded['crv'] != 'P-256' ||
+        decoded['x'] is! String ||
+        decoded['y'] is! String ||
+        decoded.containsKey('d')) {
+      throw StateError('Native cleanup signing key is not a public P-256 JWK');
+    }
+
+    final result = await _client.post(
+      '/devices/cleanup-signing-key',
+      body: {'publicKey': decoded, 'password': password},
+    );
+    final keyId = result['keyId'];
+    if (keyId is! String ||
+        !RegExp(r'^[A-Za-z0-9_-]{32,128}$').hasMatch(keyId)) {
+      throw StateError('Server returned an invalid cleanup key identifier');
+    }
+
+    final registration = jsonEncode({
+      'userId': userId,
+      'deviceId': deviceId,
+      'keyId': keyId,
+    });
+    await _storage.write(key: _cleanupKeyRegistrationKey, value: registration);
+    if (await _storage.read(key: _cleanupKeyRegistrationKey) != registration) {
+      throw StateError('Cleanup key registration marker could not be verified');
+    }
+    _cleanupKeyEnrollmentError = null;
   }
 
   Future<void> setLocale(String locale) async {

@@ -14,16 +14,32 @@ void main() {
       MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
   final binaryMessenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final secureValues = <String, String>{};
   setUp(() {
+    secureValues.clear();
     binaryMessenger.setMockMethodCallHandler(secureStorageChannel, (call) async {
-    switch (call.method) {
-      case 'containsKey':
-        return false;
-      case 'readAll':
-        return <String, String>{};
-      default:
-        return null;
-    }
+      final args = call.arguments is Map
+          ? Map<String, dynamic>.from(call.arguments as Map)
+          : <String, dynamic>{};
+      final key = args['key'] as String?;
+      switch (call.method) {
+        case 'containsKey':
+          return key != null && secureValues.containsKey(key);
+        case 'readAll':
+          return Map<String, String>.from(secureValues);
+        case 'read':
+          return key == null ? null : secureValues[key];
+        case 'write':
+          if (key != null && args['value'] is String) {
+            secureValues[key] = args['value'] as String;
+          }
+          return null;
+        case 'delete':
+          if (key != null) secureValues.remove(key);
+          return null;
+        default:
+          return null;
+      }
     });
   });
   tearDown(() =>
@@ -64,6 +80,62 @@ void main() {
     expect(attachment.fileId, 'file-1');
     expect(attachment.uploaded, isTrue);
     expect(attachment.size, 1024);
+  });
+
+  test('password login enrolls a separate native cleanup key with step-up proof', () async {
+    var enrollmentCalls = 0;
+    final httpClient = MockClient((request) async {
+      if (request.url.path == '/login') {
+        return http.Response(
+          jsonEncode({'token': 'access-1', 'refreshToken': 'refresh-1'}),
+          200,
+        );
+      }
+      if (request.url.path == '/devices/cleanup-signing-key') {
+        enrollmentCalls++;
+        expect(request.headers['authorization'], 'Bearer access-1');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['password'], 'correct-password');
+        final publicKey = body['publicKey'] as Map<String, dynamic>;
+        expect(publicKey['kty'], 'EC');
+        expect(publicKey['crv'], 'P-256');
+        expect(publicKey.containsKey('d'), isFalse);
+        return http.Response(jsonEncode({'keyId': 'a' * 43, 'created': true}), 200);
+      }
+      if (request.url.path == '/profile') {
+        return http.Response(jsonEncode({'userId': '@alice:inone.test'}), 200);
+      }
+      return http.Response('{}', 404);
+    });
+    final bridge = _FakeMlsSessionBridge();
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      httpClient: httpClient,
+      nativeMlsBridge: bridge,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
+      readDeviceId: () async => 'device-cleanup-1',
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => null,
+      writeMlsUserId: (_) async {},
+      deleteMlsUserId: () async {},
+    );
+
+    await session.login(email: 'alice@example.test', password: 'correct-password');
+
+    expect(enrollmentCalls, 1);
+    expect(session.cleanupKeyEnrollmentError, isNull);
+    expect(await session.cleanupSigningKeyIdForCurrentDevice(), 'a' * 43);
+    expect(
+      jsonDecode(secureValues['inone.org_purge_cleanup_key.v1']!) as Map<String, dynamic>,
+      {
+        'userId': '@alice:inone.test',
+        'deviceId': 'device-cleanup-1',
+        'keyId': 'a' * 43,
+      },
+    );
+    session.dispose();
   });
 
   test('durable text enqueue and pending outbox use the native SQLCipher bridge', () async {
@@ -960,6 +1032,10 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   Future<int> removeRevokedDevices() async => 0;
 
   @override
+  Future<String> cleanupSigningPublicKeyJson() async => '{"kty":"EC","crv":"P-256","x":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY","y":"T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"}';
+
+  @override
+  Future<String> signCleanupChallenge(String message) async => 'signature';
   Future<String> accessTokenSnapshot() async => accessToken;
 
   @override

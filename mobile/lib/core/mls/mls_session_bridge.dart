@@ -147,6 +147,10 @@ abstract interface class MlsSessionBridge {
   });
 
   Future<String> accessTokenSnapshot();
+  /// Returns the public P-256 cleanup key; its private scalar remains in platform storage.
+  Future<String> cleanupSigningPublicKeyJson();
+  /// Signs the exact backend-issued cleanup challenge message without exposing private key material.
+  Future<String> signCleanupChallenge(String message);
   Future<String> refreshSession();
 
   Future<void> ensureKeyPackages(int target);
