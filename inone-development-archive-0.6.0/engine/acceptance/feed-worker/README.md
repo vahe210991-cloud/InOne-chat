@@ -18,6 +18,7 @@ This is a **manual, destructive-to-the-test-container** acceptance harness. It i
 Choose an approved Node image and resolve its digest out of band. Do not use a mutable tag as the build input.
 
 ```sh
+cd acceptance/feed-worker
 export FEED_ACCEPTANCE_BASE_IMAGE='node:<approved-version>-bookworm-slim@sha256:<64-hex-digest>'
 export FEED_ACCEPTANCE_IMAGE_TAG='registry.example.invalid/inone/feed-acceptance:2026-12-10'
 case "$FEED_ACCEPTANCE_BASE_IMAGE" in *@sha256:*) ;; *) echo 'base image must be digest-pinned' >&2; exit 2;; esac
