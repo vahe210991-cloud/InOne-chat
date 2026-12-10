@@ -54,10 +54,36 @@ if (mode === 'oom') {
 }
 if (mode === 'pids') {
   const children = [];
+  let spawnFailure = null;
   for (let i = 0; i < 256; i += 1) {
-    children.push(spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' }));
+    try {
+      const child = await new Promise((resolve, reject) => {
+        const candidate = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
+        candidate.once('spawn', () => resolve(candidate));
+        candidate.once('error', reject);
+      });
+      children.push(child);
+    } catch (error) {
+      spawnFailure = error;
+      break;
+    }
   }
-  await writeFile('/work/evidence.json', JSON.stringify({ mode, attemptedChildren: children.length }));
+  const evidence = {
+    mode,
+    startedChildren: children.length,
+    spawnFailure: spawnFailure?.code ?? spawnFailure?.message ?? null,
+    pidsMax: await read('pids.max'),
+    pidsCurrent: await read('pids.current'),
+    pidsEvents: await read('pids.events'),
+  };
+  await writeFile('/work/evidence.json', JSON.stringify(evidence));
+  process.stderr.write(JSON.stringify(evidence));
+  for (const child of children) child.kill('SIGKILL');
+  await Promise.all(children.map((child) => new Promise((resolve) => {
+    if (child.closed) resolve();
+    else child.once('close', resolve);
+  })));
+  process.exit(70);
 }
 if (mode !== 'normal' && mode !== 'oom' && mode !== 'pids') {
   throw new Error('Unsupported acceptance mode');
