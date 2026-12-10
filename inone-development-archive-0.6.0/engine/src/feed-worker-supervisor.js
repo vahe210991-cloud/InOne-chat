@@ -409,12 +409,25 @@ export function createFeedWorkerSupervisor(options) {
       let abortReason;
       let workerStdout = '';
       let workerStderr = '';
+      let abortKillTimer;
       const controller = new AbortController();
       const abort = (reason) => {
         if (!controller.signal.aborted) {
           abortReason = reason instanceof Error ? reason : new Error('Feed worker job aborted');
           controller.abort(abortReason);
-          child?.kill('SIGTERM');
+          if (Number.isSafeInteger(child?.pid) && child.pid > 0) {
+            try { process.kill(-child.pid, 'SIGTERM'); }
+            catch { try { child.kill('SIGTERM'); } catch {} }
+            // Kill the entire detached Docker CLI group, not only its leader.
+            // This also closes inherited stdio held by a surviving group member.
+            abortKillTimer = setTimeout(() => {
+              try { process.kill(-child.pid, 'SIGKILL'); }
+              catch { try { child.kill('SIGKILL'); } catch {} }
+            }, config.killGraceMs);
+            abortKillTimer.unref?.();
+          } else {
+            child?.kill('SIGTERM');
+          }
         }
       };
       const externalAbort = () => abort(signal.reason);
@@ -680,6 +693,7 @@ export function createFeedWorkerSupervisor(options) {
         throw abortReason ?? error;
       } finally {
         clearTimeout(timer);
+        clearTimeout(abortKillTimer);
         signal?.removeEventListener('abort', externalAbort);
         if (input && typeof input.destroy === 'function') input.destroy();
         if (scratchDir) {
