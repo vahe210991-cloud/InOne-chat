@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 
-const IMAGE_DIGEST = /^.+@sha256:[a-f0-9]{64}$/u;
+const IMAGE_DIGEST = /^(?:.+@sha256:|sha256:)[a-f0-9]{64}$/u;
 const JOB_ID = /^[a-f0-9]{32}$/u;
 const CGROUP_CONTROLLERS = '/sys/fs/cgroup/cgroup.controllers';
 const MAX_PROTOCOL_BYTES = 64 * 1024;
