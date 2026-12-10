@@ -118,3 +118,222 @@ jobs:
           path: preflight/
           if-no-files-found: error
           retention-days: 7
+
+  build-selective-integration:
+    if: github.event.action == 'synchronize'
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout workflow branch without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/ci/contact-card-preflight-2026-12-10
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve exact source PR head
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/237")"
+          SOURCE_REF="$(jq -r '.head.ref' <<<"$PR_JSON")"
+          SOURCE_SHA="$(jq -r '.head.sha' <<<"$PR_JSON")"
+          SOURCE_REPO="$(jq -r '.head.repo.full_name' <<<"$PR_JSON")"
+          [[ "$SOURCE_REPO" == "$GH_REPO" ]]
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          git fetch --no-tags origin "+refs/heads/${SOURCE_REF}:refs/remotes/origin/contact-card-source"
+          [[ "$(git rev-parse refs/remotes/origin/contact-card-source)" == "$SOURCE_SHA" ]]
+          echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "main_sha=$(git rev-parse refs/remotes/origin/main)" >> "$GITHUB_OUTPUT"
+
+      - name: Build reviewed selective port on exact live main
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+          MAIN_SHA: ${{ steps.source.outputs.main_sha }}
+          CANDIDATE_BRANCH: integration/contact-card-main-first-2026-12-10
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "$CANDIDATE_BRANCH" >/dev/null 2>&1; then
+            echo "Candidate branch already exists; refusing to overwrite it." >&2
+            exit 1
+          fi
+          MERGE_BASE="$(git merge-base "$MAIN_SHA" "$SOURCE_SHA")"
+          git switch --create "$CANDIDATE_BRANCH" "$MAIN_SHA"
+
+          ENGINE="inone-development-archive-0.6.0/engine"
+          git diff --binary "$MERGE_BASE" "$SOURCE_SHA" -- . \
+            ':(exclude)AGENTS.md' \
+            ":(exclude)${ENGINE}/src/migrate.js" \
+            ":(exclude)${ENGINE}/src/schema.sql" \
+            ":(exclude)${ENGINE}/migrations/**" > /tmp/contact-card-selective.patch
+          git apply --3way --index /tmp/contact-card-selective.patch
+
+          git show "$MAIN_SHA:AGENTS.md" > /tmp/agents-main.md
+          git show "$MERGE_BASE:AGENTS.md" > /tmp/agents-base.md
+          git show "$SOURCE_SHA:AGENTS.md" > /tmp/agents-source.md
+          git merge-file -p /tmp/agents-main.md /tmp/agents-base.md /tmp/agents-source.md > AGENTS.md
+          git add AGENTS.md
+
+          python3 - "$MAIN_SHA" "$SOURCE_SHA" "$MERGE_BASE" "$ENGINE" <<'PY'
+          import pathlib, subprocess, sys
+          main_sha, source_sha, merge_base, engine = sys.argv[1:]
+          root = pathlib.Path.cwd()
+          migration_dir = root / engine / "migrations"
+          schema_path = root / engine / "src" / "schema.sql"
+          migrate_path = root / engine / "src" / "migrate.js"
+
+          def show(rev, path):
+              return subprocess.check_output(["git", "show", f"{rev}:{path}"])
+
+          # Keep the accepted main migrations and add Contact Card only after 0039.
+          migration_map = {
+              "0038-contact-card-shares.sql": "0040-contact-card-shares.sql",
+              "0039-contact-card-owner-publication.sql": "0041-contact-card-owner-publication.sql",
+              "0040-contact-card-subject-references.sql": "0042-contact-card-subject-references.sql",
+          }
+          for old_name, new_name in migration_map.items():
+              old_path = f"{engine}/migrations/{old_name}"
+              target = migration_dir / new_name
+              if target.exists():
+                  raise SystemExit(f"migration target already exists: {target}")
+              target.write_bytes(show(source_sha, old_path))
+
+          for required in ("0038-org-purge-cleanup-challenges.sql", "0039-direct-conversations.sql"):
+              if not (migration_dir / required).is_file():
+                  raise SystemExit(f"accepted main migration missing: {required}")
+
+          # Contact Card schema is an append-only suffix relative to the common ancestor.
+          schema_rel = f"{engine}/src/schema.sql"
+          base_schema = show(merge_base, schema_rel)
+          source_schema = show(source_sha, schema_rel)
+          if not source_schema.startswith(base_schema):
+              raise SystemExit("Contact Card schema is not a pure append to the merge-base schema; manual review required")
+          suffix = source_schema[len(base_schema):]
+          if b"contact_card_user_profiles" not in suffix or b"contact_card_shares" not in suffix:
+              raise SystemExit("Contact Card schema suffix is incomplete")
+          main_schema = schema_path.read_bytes()
+          schema_path.write_bytes(main_schema + (b"" if main_schema.endswith(b"\n") else b"\n") + suffix)
+
+          # Preserve the live main migration registry and append Contact Card markers.
+          migrate = migrate_path.read_text()
+          if "SCHEMA_VERSION = '0039-direct-conversations';" not in migrate:
+              raise SystemExit("main SCHEMA_VERSION changed; manual migration reconciliation required")
+          if "'0039-direct-conversations':" not in migrate:
+              raise SystemExit("DirectConversation marker missing from main migrate.js")
+          if "0040-contact-card-shares" in migrate:
+              raise SystemExit("Contact Card markers already exist in main migrate.js")
+          marker_end = migrate.index("\n};", migrate.index("const MARKERS = {"))
+          markers = '''
+            '0040-contact-card-shares': "to_regclass('contact_card_shares') IS NOT NULL",
+            '0041-contact-card-owner-publication': "to_regclass('contact_card_user_profiles') IS NOT NULL AND to_regclass('contact_card_organization_profiles') IS NOT NULL",
+            '0042-contact-card-subject-references': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_user_profiles' AND column_name = 'subject_ref') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_organization_profiles' AND column_name = 'subject_ref')",
+          '''
+          migrate = migrate[:marker_end] + "\n" + markers + migrate[marker_end:]
+          migrate = migrate.replace(
+              "SCHEMA_VERSION = '0039-direct-conversations';",
+              "SCHEMA_VERSION = '0042-contact-card-subject-references';",
+              1,
+          )
+          migrate_path.write_text(migrate)
+
+          # Update migration references and workflow path filters after renumbering.
+          replacements = {
+              "0038-contact-card-shares": "0040-contact-card-shares",
+              "0039-contact-card-owner-publication": "0041-contact-card-owner-publication",
+              "0040-contact-card-subject-references": "0042-contact-card-subject-references",
+              "0041-org-purge-cleanup-challenges": "0038-org-purge-cleanup-challenges",
+              "'inone-development-archive-0.6.0/engine/migrations/0038-contact-card-*.sql'":
+                  "'inone-development-archive-0.6.0/engine/migrations/004[0-2]-contact-card-*.sql'",
+              "integration/contact-card-main-sync-2026-12-09":
+                  "integration/contact-card-main-first-2026-12-10",
+          }
+          for path in root.rglob("*"):
+              if not path.is_file() or ".git" in path.parts:
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+              updated = text
+              for old, new in replacements.items():
+                  updated = updated.replace(old, new)
+              if updated != text:
+                  path.write_text(updated, encoding="utf-8")
+
+          # The renamed cleanup migration is intentionally not copied from the source PR.
+          if (migration_dir / "0041-org-purge-cleanup-challenges.sql").exists():
+              raise SystemExit("obsolete cleanup migration was unexpectedly copied")
+          PY
+
+          git diff --check
+          node --check "$ENGINE"/src/contact-card/*.js
+          test "$(grep -c "SCHEMA_VERSION = '0042-contact-card-subject-references';" "$ENGINE/src/migrate.js")" -eq 1
+          grep -q "'0038-org-purge-cleanup-challenges':" "$ENGINE/src/migrate.js"
+          grep -q "'0039-direct-conversations':" "$ENGINE/src/migrate.js"
+          test -f "$ENGINE/migrations/0040-contact-card-shares.sql"
+          test -f "$ENGINE/migrations/0041-contact-card-owner-publication.sql"
+          test -f "$ENGINE/migrations/0042-contact-card-subject-references.sql"
+          ! test -e "$ENGINE/migrations/0041-org-purge-cleanup-challenges.sql"
+          git add -A
+          git diff --cached --check
+
+          REPORT="development/reports/2026-12-10-contact-card-selective-port.md"
+          mkdir -p "$(dirname "$REPORT")"
+          {
+            echo "# Contact Card selective integration port — 2026-12-10"
+            echo
+            echo "- Base main SHA: $MAIN_SHA"
+            echo "- Source PR #237 SHA: $SOURCE_SHA"
+            echo "- Merge base: $MERGE_BASE"
+            echo "- Candidate branch: $CANDIDATE_BRANCH"
+            echo "- Strategy: selective patch from source PR, preserving main-owned DirectConversation and cleanup migrations."
+            echo
+            echo "## Migration mapping"
+            echo
+            echo "- main 0038 cleanup retained unchanged."
+            echo "- main 0039 DirectConversation retained unchanged."
+            echo "- Contact Card 0038 shares -> 0040."
+            echo "- Contact Card 0039 owner publication -> 0041."
+            echo "- Contact Card 0040 subject references -> 0042."
+            echo "- SCHEMA_VERSION -> 0042-contact-card-subject-references."
+            echo
+            echo "## Changed paths"
+            echo
+            git diff --cached --name-status
+            echo
+            echo "## Validation before publication"
+            echo
+            echo "- Git patch application: PASS"
+            echo "- AGENTS three-way merge: PASS"
+            echo "- schema append-only assertion: PASS"
+            echo "- migration registry and sequence assertions: PASS"
+            echo "- JavaScript syntax checks: PASS"
+            echo "- git diff --check: PASS"
+            echo "- Runtime/backend/Flutter CI: pending on the candidate PR exact SHA."
+          } > "$REPORT"
+          git add "$REPORT"
+          git diff --cached --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat(contact-card): selectively port onto current main"
+          echo "candidate_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish candidate branch (new ref only, no force push)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: integration/contact-card-main-first-2026-12-10
+        shell: bash
+        run: |
+          set -euo pipefail
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+            push origin "HEAD:refs/heads/$CANDIDATE_BRANCH"
