@@ -7,7 +7,7 @@ This is a **manual, destructive-to-the-test-container** acceptance harness. It i
 - Run only on a disposable, isolated Linux host with Docker and cgroup v2.
 - Do not use production credentials, media, databases, buckets, or Docker contexts.
 - The harness creates and removes containers named `inone-feed-<32-hex-job-id>`.
-- The image must be supplied as an immutable `repository@sha256:<64-hex>` reference.
+- The image must be supplied as an immutable `repository@sha256:<64-hex>` reference or a local content-addressed Docker image ID `sha256:<64-hex>`.
 - The base image used to build this harness must also be supplied by digest.
 - The harness uses `--network=none`; do not add mounts, secrets, or network access.
 - Never run the daemon-loss procedure on a shared or production Docker host.
@@ -20,7 +20,7 @@ Choose an approved Node.js 22+ image and resolve its digest out of band. Do not 
 ```sh
 cd acceptance/feed-worker
 export FEED_ACCEPTANCE_BASE_IMAGE='node:<approved-version>-bookworm-slim@sha256:<64-hex-digest>'
-export FEED_ACCEPTANCE_IMAGE_TAG='registry.example.invalid/inone/feed-acceptance:2026-12-10'
+export FEED_ACCEPTANCE_IMAGE_TAG='inone-feed-acceptance:local'
 case "$FEED_ACCEPTANCE_BASE_IMAGE" in *@sha256:*) ;; *) echo 'base image must be digest-pinned' >&2; exit 2;; esac
 
 docker build \
@@ -32,7 +32,7 @@ docker image inspect "$FEED_ACCEPTANCE_IMAGE_TAG" \
   --format '{{range .RepoDigests}}{{println .}}{{end}}'
 ```
 
-Copy the exact pushed `repository@sha256:...` result into `FEED_ACCEPTANCE_IMAGE`. Do not put credentials in command-line arguments or the repository.
+The local image ID is immutable and is passed directly to Docker by the driver. A registry-published digest reference is also accepted. Do not put credentials in command-line arguments or the repository.
 
 ## Host prerequisites
 
