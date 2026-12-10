@@ -838,3 +838,6 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Raw evidence from run #48500785447 exposed a test defect: `worker.mjs` called `stat('/proc/<pid>')` without importing `stat`, while its catch-all handler treated ReferenceError as process absence.
 - Corrected the import and changed unexpected lookup errors to fail closed. PID-reaping evidence from run #48500785447 is not accepted; require a fresh run on the corrected exact head.
 - PR #255 remains Draft/unmerged pending rerun and final audit.
+
+
+- Follow-up audit tightened timeout/cancellation cgroup and host-PID absence checks: only ENOENT counts as absent; all other stat errors fail closed. Re-run exact-head acceptance required.

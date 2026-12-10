@@ -764,3 +764,6 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 2. Inspect `pids.json` and verify each child PID lookup uses `stat`; only ENOENT counts as absent, all other errors fail closed; `remainingChildren=0`.
 3. Re-review the full artifact, daemon-loss recovery, PostgreSQL fencing, orchestrator READY gate and cleanup evidence for that exact head.
 4. Only after the exact-head audit is clean, merge PR #255 into its existing stacked base PR #254 branch, preserving PR #254 itself as Draft/unmerged. Do not merge PR #254 or any other PR.
+
+
+- Exact-head rerun must verify timeout and cancellation postchecks treat only ENOENT as absence for cgroup directories and captured host PIDs; any other stat error must fail the gate.

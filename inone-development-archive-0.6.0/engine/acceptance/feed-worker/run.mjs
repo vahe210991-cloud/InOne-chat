@@ -518,13 +518,15 @@ if (JSON.stringify(timeoutScratchBefore) !== JSON.stringify(timeoutScratchAfter)
 const timeoutCgroupDeadline = Date.now() + 10_000;
 while (Date.now() < timeoutCgroupDeadline) {
   try { await stat(timeoutCgroupDir); await new Promise((resolve) => setTimeout(resolve, 100)); }
-  catch { break; }
+  catch (error) { if (error?.code === 'ENOENT') break; throw error; }
 }
 let timeoutCgroupStillExists = true;
-try { await stat(timeoutCgroupDir); } catch { timeoutCgroupStillExists = false; }
+try { await stat(timeoutCgroupDir); }
+catch (error) { if (error?.code === 'ENOENT') timeoutCgroupStillExists = false; else throw error; }
 const timeoutRemainingPids = [];
 for (const pid of timeoutCgroupProcs) {
-  try { await stat('/proc/' + pid); timeoutRemainingPids.push(pid); } catch {}
+  try { await stat('/proc/' + pid); timeoutRemainingPids.push(pid); }
+  catch (error) { if (error?.code !== 'ENOENT') throw error; }
 }
 if (timeoutCgroupStillExists || timeoutRemainingPids.length) {
   throw new Error('Hard-timeout cleanup incomplete: cgroupStillExists=' + timeoutCgroupStillExists
@@ -586,13 +588,15 @@ if (JSON.stringify(cancelScratchBefore) !== JSON.stringify(cancelScratchAfter)) 
 const cgroupGoneDeadline = Date.now() + 10_000;
 while (Date.now() < cgroupGoneDeadline) {
   try { await stat(cgroupDir); await new Promise((resolve) => setTimeout(resolve, 100)); }
-  catch { break; }
+  catch (error) { if (error?.code === 'ENOENT') break; throw error; }
 }
 let cgroupStillExists = true;
-try { await stat(cgroupDir); } catch { cgroupStillExists = false; }
+try { await stat(cgroupDir); }
+catch (error) { if (error?.code === 'ENOENT') cgroupStillExists = false; else throw error; }
 const remainingPids = [];
 for (const pid of cgroupProcs) {
-  try { await stat(`/proc/${pid}`); remainingPids.push(pid); } catch {}
+  try { await stat(`/proc/${pid}`); remainingPids.push(pid); }
+  catch (error) { if (error?.code !== 'ENOENT') throw error; }
 }
 if (cgroupStillExists || remainingPids.length) {
   throw new Error(`Cancellation cleanup incomplete: cgroupStillExists=${cgroupStillExists}, remainingPids=${remainingPids.join(',')}`);

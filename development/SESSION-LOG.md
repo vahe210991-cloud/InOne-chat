@@ -917,3 +917,6 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Audited raw artifact from run #48500785447 and found `worker.mjs` called `stat('/proc/' + pid)` without importing `stat`. The catch-all per-PID lookup treated the resulting ReferenceError as a missing PID.
 - Corrected the import and made unexpected lookup errors fail closed. PID-reaping evidence from run #48500785447 is not accepted; require a fresh run on the corrected exact head.
 - Must rerun the full isolated acceptance workflow on the corrected exact head. Do not merge PR #255 until PID exhaustion evidence proves zero remaining children with actual /proc lookups.
+
+
+- Follow-up audit found broad catches in timeout/cancellation cgroup and PID postchecks could turn arbitrary stat errors into false absence. Changed all these checks to accept only ENOENT as proof of absence; other errors fail closed.

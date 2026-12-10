@@ -113,3 +113,10 @@ The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreS
 - Corrective change: explicitly import `stat`; the loop now distinguishes an actual `ENOENT` from any other error and fails closed on unexpected lookup errors. Re-run PID exhaustion and all configured acceptance gates before merge.
 - Run #48500785447 remains a successful workflow execution, but its PID reaping postcondition is **NOT ACCEPTED** due this audit finding. Do not treat its PID evidence as final until the corrected head passes.
 - PR #255 remains Draft and unmerged pending corrected evidence and a fresh exact-head audit.
+
+
+## Follow-up audit finding — fail-closed host PID/cgroup verification
+
+- A second review found the same broad-catch weakness in `run.mjs` timeout and cancellation postconditions: arbitrary `stat()` failures were interpreted as missing cgroups/PIDs.
+- Corrective change: only `ENOENT` is accepted as proof of absence; permission, I/O and other errors now fail the acceptance run. This applies to both cgroup-directory polling/final checks and every captured host PID.
+- The corrected head must complete the full workflow; previous run #48500785447 remains non-accepted for these PID/cgroup absence postconditions.
