@@ -188,8 +188,8 @@ async function stopDockerCliProcessGroup(child, graceMs) {
     || child.exitCode !== null || child.signalCode !== null;
   const signalGroup = (name) => {
     try { process.kill(-pid, name); }
-    catch (error) {
-      if (error?.code !== 'ESRCH' && !childClosed()) {
+    catch {
+      if (!childClosed()) {
         try { child.kill(name); } catch {}
       }
     }
