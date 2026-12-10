@@ -12,22 +12,23 @@ const input = await new Promise((resolve, reject) => {
 });
 
 const mode = input?.mode ?? 'normal';
+const write = (stream, chunk) => new Promise((resolve) => stream.write(chunk, resolve));
 const read = async (name) => {
   try { return (await readFile('/sys/fs/cgroup/' + name, 'utf8')).trim(); }
   catch (error) { return 'unavailable:' + error.code; }
 };
 
 if (mode === 'malformed') {
-  process.stdout.write('{"version":');
+  await write(process.stdout, '{"version":');
   process.exit(0);
 }
 if (mode === 'stdout-overflow') {
-  process.stdout.write('x'.repeat(70 * 1024));
+  await write(process.stdout, 'x'.repeat(70 * 1024));
   process.exit(0);
 }
 if (mode === 'stderr-overflow') {
-  process.stderr.write('x'.repeat(20 * 1024));
-  process.stdout.write(JSON.stringify({ version: 1, artifacts: [{ fileName: 'evidence.json' }] }));
+  await write(process.stderr, 'x'.repeat(20 * 1024));
+  await write(process.stdout, JSON.stringify({ version: 1, artifacts: [{ fileName: 'evidence.json' }] }));
   process.exit(0);
 }
 if (mode === 'hang') {
@@ -77,7 +78,7 @@ if (mode === 'pids') {
     pidsEvents: await read('pids.events'),
   };
   await writeFile('/work/evidence.json', JSON.stringify(evidence));
-  process.stderr.write(JSON.stringify(evidence));
+  await write(process.stderr, JSON.stringify(evidence));
   for (const child of children) child.kill('SIGKILL');
   await Promise.all(children.map((child) => new Promise((resolve) => {
     if (child.closed) resolve();
