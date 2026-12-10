@@ -719,3 +719,13 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 3. Verify OOM, pids exhaustion, timeout, external abort, malformed protocol and oversized output paths.
 4. Run stale fencing token/PostgreSQL READY rejection scenarios in the isolated environment.
 5. Tests/builds/migrations/Actions remain NOT RUN until explicit owner authorization. Do not activate worker/decoder before runtime evidence is reviewed and accepted.
+
+
+## Next Feed Beta 1.0 actions — isolated Docker / cgroup v2 harness
+
+1. Review the harness and exact supervisor changes on the Draft acceptance branch.
+2. On a disposable Linux cgroup v2 + Docker host, build/push the test-only image using a digest-pinned base, then supply its immutable image digest to the driver.
+3. Run the driver only after confirming the host is isolated and evidence storage is empty. Preserve all raw artifacts; inspect every failed or unresolved cleanup state.
+4. Complete separate manual timeout, OOM/memory.events, pids.events and Docker daemon outage/recovery scenarios. Never stop a shared/production daemon.
+5. Use a disposable PostgreSQL database to prove a stale lease cannot publish READY after reassignment; capture transaction and row evidence.
+6. No runtime acceptance until all evidence is reviewed. Keep worker/decoder disabled and PR Draft/unmerged. Tests/builds/migrations/Actions were not run in the preparation stage.
