@@ -321,7 +321,7 @@ await runResourceScenario('pids', 'pids', (evidence) => {
     .find((parts) => parts[0] === 'max')?.[1] ?? 0);
   if (!(evidence.startedChildren > 0 && evidence.startedChildren < 256)
     || evidence.pidsMax !== '64' || pidsMaxEvent < 1
-    || Number(evidence.pidsCurrentAtLimit) > 64
+    || !(Number(evidence.pidsCurrentAtLimit) > 1 && Number(evidence.pidsCurrentAtLimit) <= 64)
     || evidence.remainingChildren !== 0) {
     throw new Error('PID exhaustion scenario did not prove pids.max enforcement, pids.events and child cleanup');
   }

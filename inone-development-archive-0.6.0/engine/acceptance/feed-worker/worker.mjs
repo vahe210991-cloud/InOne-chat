@@ -93,15 +93,20 @@ if (mode === 'oom') {
 }
 if (mode === 'pids') {
   const script = [
+    "pids=''",
+    "trap 'kill -KILL $pids 2>/dev/null; wait 2>/dev/null' EXIT",
     'i=0',
     'while [ "$i" -lt 256 ]; do',
     '  /bin/sleep 60 &',
     '  pid=$!',
     '  if [ -z "$pid" ]; then break; fi',
+    '  pids="$pids $pid"',
     '  printf "%s\\n" "$pid" >> /work/pids.children',
     '  i=$((i + 1))',
     'done',
     'printf "%s\\n" "$i" > /work/pids.started',
+    'IFS= read -r current < /sys/fs/cgroup/pids.current',
+    'printf "%s\\n" "$current" > /work/pids.current-at-limit',
   ].join(String.fromCharCode(10));
   const shell = spawn('/bin/sh', ['-c', script], { stdio: ['ignore', 'ignore', 'pipe'] });
   let shellStderr = '';
@@ -112,10 +117,10 @@ if (mode === 'pids') {
     shell.once('close', (code, signal) => resolve({ code, signal }));
   });
   let childPidText = '';
+  let currentAtLimit = 'unavailable';
   try { childPidText = await readFile('/work/pids.children', 'utf8'); } catch {}
+  try { currentAtLimit = (await readFile('/work/pids.current-at-limit', 'utf8')).trim(); } catch {}
   const childPids = childPidText.split(String.fromCharCode(10)).map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0);
-  const pidsCurrentAtLimit = await read('pids.current');
-  const pidsEvents = await read('pids.events');
   for (const pid of childPids) {
     try { process.kill(pid, 'SIGKILL'); } catch {}
   }
@@ -136,8 +141,8 @@ if (mode === 'pids') {
     shellSignal: shellResult.signal,
     shellStderr,
     pidsMax: await read('pids.max'),
-    pidsCurrentAtLimit,
-    pidsEvents,
+    pidsCurrentAtLimit: currentAtLimit,
+    pidsEvents: await read('pids.events'),
     remainingChildren,
   };
   if (remainingChildren !== 0) throw new Error('PID exhaustion child processes could not be cleaned up');
