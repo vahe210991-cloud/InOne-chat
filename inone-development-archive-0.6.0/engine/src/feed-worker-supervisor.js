@@ -171,9 +171,7 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
 async function stopDockerCliProcessGroup(child, graceMs) {
   if (!child) return true;
   const pid = child.pid;
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return child.closed === true || child.exitCode !== null || child.signalCode !== null;
-  }
+  if (!Number.isSafeInteger(pid) || pid <= 0) return true;
 
   const groupExists = () => {
     try {
