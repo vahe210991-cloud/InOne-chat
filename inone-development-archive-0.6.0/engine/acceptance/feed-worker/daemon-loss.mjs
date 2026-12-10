@@ -94,8 +94,16 @@ try {
   if (!cgroupLine) throw new Error('Test container host PID has no unified cgroup');
   const cgroupPath = cgroupLine.slice(3);
   const cgroupDir = path.join('/sys/fs/cgroup', cgroupPath);
-  const pidsBefore = (await readFile(path.join(cgroupDir, 'cgroup.procs'), 'utf8'))
-    .trim().split(/\s+/u).filter(Boolean).map(Number);
+  const workerEvidence = JSON.parse(docker(['exec', name, 'cat', '/work/evidence.json']));
+  const pidsDeadline = Date.now() + 5_000;
+  let pidsBefore = [];
+  while (Date.now() < pidsDeadline) {
+    pidsBefore = (await readFile(path.join(cgroupDir, 'cgroup.procs'), 'utf8'))
+      .trim().split(/\s+/u).filter(Boolean).map(Number);
+    if (pidsBefore.length >= 2) break;
+    await sleep(25);
+  }
+  if (pidsBefore.length < 2) throw new Error('Daemon-loss cgroup snapshot did not include worker and child processes');
   const before = {
     containerId: observed.Id,
     containerName: name,
@@ -103,6 +111,7 @@ try {
     hostPid: observed.State.Pid,
     cgroupPath,
     cgroupPids: pidsBefore,
+    worker: workerEvidence,
     networkMode: observed.HostConfig?.NetworkMode,
     readonlyRootfs: observed.HostConfig?.ReadonlyRootfs,
     capDrop: observed.HostConfig?.CapDrop,

@@ -54,6 +54,10 @@ if (mode === 'hang') {
   const child = spawn(process.execPath, ['-e', "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], {
     detached: false, stdio: 'ignore',
   });
+  await new Promise((resolve, reject) => {
+    child.once('spawn', resolve);
+    child.once('error', reject);
+  });
   const evidence = {
     mode,
     pid: process.pid,

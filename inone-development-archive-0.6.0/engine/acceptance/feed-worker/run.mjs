@@ -220,6 +220,17 @@ const waitForContainer = async (name) => {
   }
   throw new Error(`Container did not enter running state: ${name} ${JSON.stringify(lastState)}`);
 };
+const waitForCgroupProcesses = async (cgroupDir, minimum, label) => {
+  const deadline = Date.now() + 5_000;
+  let pids = [];
+  while (Date.now() < deadline) {
+    pids = (await readFile(path.join(cgroupDir, 'cgroup.procs'), 'utf8'))
+      .trim().split(/\s+/u).filter(Boolean).map(Number);
+    if (pids.length >= minimum) return pids;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(label + ' cgroup process snapshot did not include worker and child: ' + pids.join(','));
+};
 const assertAbsent = async (name) => {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline && !absent(name)) {
@@ -351,9 +362,8 @@ const timeoutCgroupEntry = (await readFile('/proc/' + timeoutHostPid + '/cgroup'
 if (!timeoutCgroupEntry) throw new Error('Timeout worker host PID has no unified cgroup');
 const timeoutCgroupPath = timeoutCgroupEntry.slice(3);
 const timeoutCgroupDir = path.join('/sys/fs/cgroup', timeoutCgroupPath);
-const timeoutCgroupProcs = (await readFile(path.join(timeoutCgroupDir, 'cgroup.procs'), 'utf8'))
-  .trim().split(String.fromCharCode(10)).filter(Boolean).map(Number);
 const timeoutWorkerEvidence = JSON.parse(docker(['exec', timeoutName, 'cat', '/work/evidence.json']));
+const timeoutCgroupProcs = await waitForCgroupProcesses(timeoutCgroupDir, 2, 'Hard-timeout');
 await writeFile(path.join(evidenceRoot, 'timeout-before.json'), JSON.stringify({
   inspect: timeoutRunning,
   hostPid: timeoutHostPid,
@@ -416,11 +426,10 @@ const cgroupEntry = (await readFile(`/proc/${hostPid}/cgroup`, 'utf8')).split('\
 if (!cgroupEntry) throw new Error('Container host PID is not attached to a unified cgroup');
 const cgroupPath = cgroupEntry.slice(3);
 const cgroupDir = path.join('/sys/fs/cgroup', cgroupPath);
-const cgroupProcs = (await readFile(path.join(cgroupDir, 'cgroup.procs'), 'utf8'))
-  .trim().split(/\s+/u).filter(Boolean).map(Number);
 const inspectBefore = running;
 const workerEvidencePath = path.join(evidenceRoot, 'cancel-worker.json');
 const workerEvidence = JSON.parse(docker(['exec', cancelName, 'cat', '/work/evidence.json']));
+const cgroupProcs = await waitForCgroupProcesses(cgroupDir, 2, 'External-cancel');
 await writeFile(workerEvidencePath, JSON.stringify(workerEvidence, null, 2));
 await writeFile(path.join(evidenceRoot, 'cancel-before.json'), JSON.stringify({
   inspect: inspectBefore,
