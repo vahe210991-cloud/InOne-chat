@@ -1,3 +1,13 @@
+## 2026-12-10 — Historical PR audit #50/#51/#47/#42/#10
+
+- Published [historical PR audit and disposition](reports/2026-12-10-historical-pr-audit-50-51-47-42-10.md) (commit `c92d69093e856f38b9dc1e73dc253714e8a55506`).
+- #50 Architecture v0.1 and #51 Identity Stage 0 remain open/draft: their unique owner-approved architecture and Identity readiness/contract packages are not superseded. #51's latest contract workflow failed and its required runtime compatibility/Codespaces checks remain outstanding.
+- #47 is retired as an obsolete stacked audit snapshot; its unique Claude handoff, system audit/gap plan and engine-tree drift script/tests remain on exact branch `docs/beta1-system-audit-ui-gap-plan-2026-11-12` at `235347012fd95844cac3d6f98f081143498d8880`. Newer audit/continuity counterparts are already in main.
+- #42 is retired as an incomplete temporary workflow-only PR. Its PostgreSQL test did not run because a root-level inline Node command could not resolve package `pg`; current organization-purge PostgreSQL workflow runs the org-links regression in the correct engine package context.
+- #10 is retired as superseded historical archived-engine CI. Historical run #42395014895 passed Node 369/369, PostgreSQL 43/43 and Rust MLS client/bridge checks/tests, but failed rustfmt. Current exact-SHA, published-P0, native MLS, Compose and email/PostgreSQL workflows supersede its validation scope.
+- #47, #42 and #10 were closed without merge, with evidence-based closeout comments. Their exact head branches were confirmed present and retained; no branch/tag/commit/artifact was deleted.
+- #236, #239 and #252 were not touched. No product code, migrations, deployments or release gates changed. Tests not run (documentation/lifecycle-only audit).
+ 
 ## 2026-12-10 — Mandatory PR lifecycle/supersession policy published
 
 - Owner instructed that agents/developers must close old PRs they supersede when opening a continuation PR.
