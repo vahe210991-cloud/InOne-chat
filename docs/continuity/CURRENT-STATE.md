@@ -763,3 +763,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+## DirectConversation V2 audit — 2026-12-10
+
+- Architecture proposal: Draft PR [#236](https://github.com/vahe210991-cloud/InOne-chat/pull/236), docs-only. Audit report: [2026-12-10 DirectConversation V2 audit](../../development/reports/2026-12-10-direct-conversation-v2-audit.md).
+- Backend schema foundation: Draft PR [#239](https://github.com/vahe210991-cloud/InOne-chat/pull/239), exact head `0751a155c5f87b77f6c860178f457065e8685374`.
+- Found and repaired the owner-membership race by changing the backing guard lock from `FOR KEY SHARE` to `FOR UPDATE`; added a PostgreSQL concurrency regression. PostgreSQL suite passed 243/243 including the new test.
+- Node suite, Docker Compose runtime, Email/PostgreSQL, Dev Container Compose, RustSec, SBOM, Rust format/bridge and P0 room-list jobs have reported success. Native MLS client tests, source verification and the exact-SHA aggregate gate were still running at last check.
+- DirectConversation remains schema foundation only: no routes, native capability, Rust/FRB/Dart binding, separate Direct store, MLS lifecycle, generic-route exclusion or Calls activation. Keep backing rows uncreated and feature disabled.
+- Both PRs remain Draft and unmerged pending terminal exact-SHA checks and independent schema/security + architecture review.
