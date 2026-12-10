@@ -1417,7 +1417,7 @@ impl MlsSession {
     }
 
     /// Returns the durable Welcome receipt outcome and ACK state for diagnostics.
-    // Rust-only helper; no production Dart bridge contract currently consumes this DTO.
+    /// Kept Rust-internal until the Dart bridge exposes a typed receipt contract.
     #[frb(ignore)]
     pub fn welcome_receipt_status_json(&self, welcome_id: i64) -> Result<String, String> {
         self.restore_catalogued_organization_clients()?;
@@ -1549,7 +1549,7 @@ impl MlsSession {
         })
     }
 
-    // The Dart adapter consumes sync_json() to preserve the stable JSON DTO boundary.
+    /// Internal typed helper; the stable Dart boundary is `sync_json`.
     #[frb(ignore)]
     pub fn sync(&self) -> Result<Vec<IncomingMessage>, String> {
         self.restore_catalogued_organization_clients()?;
@@ -1574,8 +1574,7 @@ impl MlsSession {
         serde_json::to_string(&items).map_err(|error| error.to_string())
     }
 
-    /// Returns pending decrypted messages without consuming them.
-    // The Dart adapter consumes pending_incoming_json() to preserve the stable JSON DTO boundary.
+    /// Internal typed helper; the stable Dart boundary is `pending_incoming_json`.
     #[frb(ignore)]
     pub fn pending_incoming(&self) -> Result<Vec<IncomingMessage>, String> {
         self.restore_catalogued_organization_clients()?;
