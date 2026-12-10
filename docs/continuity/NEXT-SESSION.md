@@ -1,3 +1,16 @@
+# Next session — Contact Card main-first integration (2026-12-10)
+
+1. Re-fetch live main and PR #237 refs; do not rely on checkpoint SHAs if refs moved.
+2. Obtain an authorized complete clone/Codespace/runner. Do not create a paid sandbox without explicit approval.
+3. Read the latest Contact Card audit report on branch `docs/contact-card-main-sync-audit-2026-12-10`.
+4. Inventory every PR #237 patch and classify it against current main and all relevant merged/open PRs.
+5. Port only missing behavior to a unique branch from exact live main. Preserve main's 0038 cleanup and 0039 DirectConversation migration/schema/marker; place Contact Card migrations sequentially after 0039.
+6. Review schema.sql, migrate.js, migration SQL, API/OpenAPI, runtime startup, authorization, Flutter session transport, package and tests as a coherent set.
+7. Run all applicable CI/tests on one exact final SHA; inspect all jobs/logs. Keep Draft and do not merge without owner approval.
+8. Follow PR lifecycle/supersession policy before opening a continuation or closing any predecessor.
+
+Current blockers: no authorized complete working copy/test runner in the prior session; PR #237 head had no Actions runs/statuses. No source code was changed in the audit stage.
+
 # Next-session addendum — PR lifecycle policy (2026-12-10)
 
 Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.
