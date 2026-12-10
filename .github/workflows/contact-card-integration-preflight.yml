@@ -54,10 +54,10 @@ jobs:
           {
             echo "# Contact Card source preflight"
             echo
-            echo "- Live main SHA: `$MAIN_SHA`"
-            echo "- PR #237 head ref: `$SOURCE_REF`"
-            echo "- PR #237 head SHA: `$SOURCE_SHA`"
-            echo "- Merge base: `$MERGE_BASE`"
+            echo "- Live main SHA: $MAIN_SHA"
+            echo "- PR #237 head ref: $SOURCE_REF"
+            echo "- PR #237 head SHA: $SOURCE_SHA"
+            echo "- Merge base: $MERGE_BASE"
             echo "- Commits ahead: $AHEAD"
             echo "- Commits behind: $BEHIND"
             echo
