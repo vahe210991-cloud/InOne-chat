@@ -19,6 +19,8 @@ dependencies:
   flutter_rust_bridge: ^2.13.0
   flutter_rust_bridge_hooks: ^2.13.0
   freezed_annotation: ^3.1.0
+  inone_contact_card:
+    path: ../packages/inone_contact_card
 dev_dependencies:
   flutter_test:
     sdk: flutter

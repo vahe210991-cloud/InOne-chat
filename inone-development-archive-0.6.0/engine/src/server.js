@@ -39,6 +39,7 @@ import { normalizeEmail, isEmail, validateNickname } from './identity-rules.js';
 import { requestEmailCode, checkEmailCode, useEmailToken } from './email-code-rules.js';
 import { createProviderVerifier, fetchProviderKeys } from './provider-auth.js';
 import { renderEmailTemplate } from './email-templates.js';
+import { createContactCardRuntime } from './contact-card/runtime.js';
 
 export const RECOVERY_DELAY_MS = 48 * 60 * 60 * 1000;
 // POST, разрешённые в окне восстановления: чтение чужих ключей и отмена (право отмены проверяет маршрут, D8).
@@ -105,7 +106,7 @@ function normalizeDocumentMetadata(filename, mimeType, bytes) {
 const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
 const SAFE_REQUEST_LOG_ROOTS = new Set([
   'account', 'admin', 'appearance', 'assets', 'auth', 'backup', 'biometric',
-  'config', 'devices', 'email', 'flags', 'groups', 'healthz', 'invites',
+  'config', 'contact-cards', 'contacts', 'devices', 'email', 'flags', 'groups', 'healthz', 'invites',
   'keys', 'login', 'logout', 'mls', 'objects', 'operator', 'org-requests',
   'orgs', 'phone', 'profile', 'push', 'readyz', 'recovery', 'register',
   'rooms', 'search', 'sendToDevice', 'stickers', 'sync', 'token', 'users',
@@ -191,7 +192,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '' } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -240,6 +241,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
     nowMs: () => now(),
   });
   const now = () => Date.now() + offset;
+  const contactCardRuntime = contactCardEnabled === true
+    ? createContactCardRuntime({ enabled: true, pool: contactCardPool, storage, publicUrl, pinPepper, now: () => Date.now() + offset })
+    : null;
 
   const outbox = [];               // письма (в продакшене — почтовый сервис)
   const wireLog = [];              // что пришло на сервер, с замазанными секретами
@@ -823,6 +827,28 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       // Окно восстановления: устройства только читают. Исключения: чтение чужих ключей и отмена (её право проверяет маршрут, D8).
       if (req.method !== 'GET' && !WINDOW_POST_OK.has(p) && (await inRecoveryWindow(req))) {
         return send(res, 403, { error: 'device is restricted during the recovery window' });
+      }
+
+      // Contact Card has its own adapter because public token resolution is unauthenticated.
+      // All other routes receive the session resolved by the canonical bearer-token layer.
+      if (contactCardRuntime && (p === '/contact-cards' || p.startsWith('/contact-cards/') || p === '/contacts' || p.startsWith('/contacts/'))) {
+        const cardResponse = await contactCardRuntime.handler({
+          method: req.method,
+          url: req.url,
+          headers: req.headers,
+          body,
+          session: await authed(req),
+          requestMeta: { clientIp: clientIp(req) },
+        });
+        if (cardResponse.handled) {
+          res.writeHead(cardResponse.status, {
+            ...cardResponse.headers,
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          });
+          return res.end(cardResponse.body === null ? undefined : JSON.stringify(cardResponse.body));
+        }
       }
 
       // Organization purge is a room-scoped access barrier. It does not revoke the whole

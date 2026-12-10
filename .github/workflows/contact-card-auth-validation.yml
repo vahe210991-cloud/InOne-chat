@@ -1,0 +1,88 @@
+name: Contact Card canonical authorization
+
+on:
+  push:
+    branches:
+      - integration/contact-card-main-sync-2026-12-09
+    paths:
+      - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/src/server.js'
+      - 'inone-development-archive-0.6.0/engine/src/main.js'
+      - 'inone-development-archive-0.6.0/engine/src/config.js'
+      - 'inone-development-archive-0.6.0/engine/test/config.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/main.test.js'
+      - 'inone-development-archive-0.6.0/engine/docker-compose.yml'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
+      - 'inone-development-archive-0.6.0/engine/migrations/0038-contact-card-*.sql'
+      - 'inone-development-archive-0.6.0/engine/src/migrate.js'
+      - 'inone-development-archive-0.6.0/engine/src/schema.sql'
+      - 'inone-development-archive-0.6.0/engine/test/migrate.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/migration-integrity.test.js'
+      - '.github/workflows/contact-card-auth-validation.yml'
+  pull_request:
+    paths:
+      - 'inone-development-archive-0.6.0/engine/src/contact-card/**'
+      - 'inone-development-archive-0.6.0/engine/src/server.js'
+      - 'inone-development-archive-0.6.0/engine/src/main.js'
+      - 'inone-development-archive-0.6.0/engine/src/config.js'
+      - 'inone-development-archive-0.6.0/engine/test/config.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/main.test.js'
+      - 'inone-development-archive-0.6.0/engine/docker-compose.yml'
+      - 'inone-development-archive-0.6.0/engine/test/contact-card-*.test.js'
+      - 'inone-development-archive-0.6.0/engine/migrations/0038-contact-card-*.sql'
+      - 'inone-development-archive-0.6.0/engine/src/migrate.js'
+      - 'inone-development-archive-0.6.0/engine/src/schema.sql'
+      - 'inone-development-archive-0.6.0/engine/test/migrate.test.js'
+      - 'inone-development-archive-0.6.0/engine/test/migration-integrity.test.js'
+      - '.github/workflows/contact-card-auth-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contact-card-auth-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  canonical-authorization-and-schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: inone_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d inone_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/inone_test
+    defaults:
+      run:
+        working-directory: inone-development-archive-0.6.0/engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - run: npm ci
+      - name: Test canonical authorization and Contact Card services
+        run: node --test test/contact-card-*.test.js
+      - name: Test migration registry and schema integrity
+        run: node --test test/migration-integrity.test.js
+      - name: Test new and legacy PostgreSQL migrations
+        run: node --test test/migrate.test.js
