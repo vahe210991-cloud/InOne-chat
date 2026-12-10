@@ -99,3 +99,7 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 
 - [InOne Calls architecture index](architecture/calls/README.md) — approved release boundaries, codec/adaptive quality baseline, E2EE, APNs/FCM wake-up, conference recording, threat model, role workstreams, draft contracts and Beta 1.0/2.0/3.0 roadmap.
 - [Calls architecture archive report](reports/2026-12-01-calls-architecture-archive.md) — source baseline, scope, publication and verification status.
+
+## Visual project branch tree
+
+[PROJECT-BRANCH-TREE.md](PROJECT-BRANCH-TREE.md) is the repository's visual PR branch map. It records GitHub base/head relationships and labels every captured PR as merged, open, or closed without merge. Refresh it after substantial PR lifecycle changes.
