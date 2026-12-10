@@ -225,8 +225,7 @@ class _InOneContactCardSettingsScreenState extends State<InOneContactCardSetting
                       SwitchListTile(
                         value: _shareInoneId,
                         onChanged: (value) => setState(() => _shareInoneId = value),
-                        title: Text(strings.publicId),
-                        subtitle: Text(strings.shareInoneId),
+                        title: Text(strings.shareInoneId),
                       ),
                       _textField(strings.headline, _headline),
                       SwitchListTile(value: _shareHeadline, onChanged: (v) => setState(() => _shareHeadline = v), title: Text(strings.shareHeadline)),

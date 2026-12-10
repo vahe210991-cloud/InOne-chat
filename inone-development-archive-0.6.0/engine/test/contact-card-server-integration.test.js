@@ -33,5 +33,9 @@ test('canonical HTTP server routes public Contact Card resolve through trusted s
   assert.equal(response.status, 404);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
-  assert.deepEqual(await response.json(), { error: 'CONTACT_CARD_UNAVAILABLE' });
+  assert.deepEqual(await response.json(), {
+    statusCode: 404,
+    error: 'CONTACT_CARD_UNAVAILABLE',
+    message: 'Contact card unavailable',
+  });
 });
