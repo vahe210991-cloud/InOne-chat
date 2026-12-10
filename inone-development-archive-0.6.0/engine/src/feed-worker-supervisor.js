@@ -1,7 +1,9 @@
 import { spawn as nodeSpawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const IMAGE_DIGEST = /^(?:.+@sha256:|sha256:)[a-f0-9]{64}$/u;
@@ -166,6 +168,90 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
       deadline.unref?.();
     }
   });
+}
+
+async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, destination, {
+  signal, timeoutMs, killGraceMs, maxBytes,
+}) {
+  const child = spawn(dockerPath, ['exec', containerId, 'cat', `/work/${fileName}`], {
+    shell: false,
+    detached: true,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
+  });
+  let bytes = 0;
+  let stderr = '';
+  let terminationReason = null;
+  let deadline;
+  let killTimer;
+  const terminate = (reason) => {
+    if (terminationReason) return;
+    terminationReason = reason instanceof Error ? reason : new Error('Feed worker artifact transfer was terminated');
+    try { process.kill(-child.pid, 'SIGTERM'); }
+    catch { try { child.kill('SIGTERM'); } catch {} }
+    killTimer = setTimeout(() => {
+      try { process.kill(-child.pid, 'SIGKILL'); }
+      catch { try { child.kill('SIGKILL'); } catch {} }
+    }, killGraceMs);
+    killTimer.unref?.();
+  };
+  const onAbort = () => terminate(signal.reason instanceof Error
+    ? signal.reason : new Error('Feed worker artifact transfer was aborted'));
+  const closePromise = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code, exitSignal) => {
+      if (code === 0) resolve();
+      else reject(new Error(
+        `Feed worker artifact transfer failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`,
+      ));
+    });
+  });
+  child.stderr.on('data', (chunk) => {
+    try { stderr = boundedAppend(stderr, chunk, 4096, 'artifact transfer diagnostics'); }
+    catch (error) { terminate(error); }
+  });
+  const limiter = new Transform({
+    transform(chunk, encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > maxBytes) callback(new Error(`Feed worker artifact ${fileName} exceeded the transfer byte limit`));
+      else callback(null, chunk);
+    },
+  });
+  const transferPromise = pipeline(
+    child.stdout,
+    limiter,
+    createWriteStream(destination, { flags: 'wx', mode: 0o600 }),
+  );
+  signal?.addEventListener('abort', onAbort, { once: true });
+  if (signal?.aborted) onAbort();
+  else {
+    deadline = setTimeout(() => terminate(new Error('Feed worker artifact transfer deadline exceeded')), timeoutMs);
+    deadline.unref?.();
+  }
+  try {
+    await Promise.all([transferPromise, closePromise]);
+    if (terminationReason) throw terminationReason;
+    if (!await stopDockerCliProcessGroup(child, killGraceMs)) {
+      throw new Error('Docker CLI artifact-transfer process group termination could not be confirmed');
+    }
+    return bytes;
+  } catch (error) {
+    terminate(terminationReason ?? error);
+    const stopped = await stopDockerCliProcessGroup(child, killGraceMs);
+    await rm(destination, { force: true });
+    if (!stopped) {
+      throw new AggregateError(
+        [terminationReason ?? error],
+        'Feed worker artifact transfer failed and Docker CLI process cleanup could not be confirmed',
+      );
+    }
+    throw terminationReason ?? error;
+  } finally {
+    clearTimeout(deadline);
+    clearTimeout(killTimer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 async function stopDockerCliProcessGroup(child, graceMs) {
@@ -436,12 +522,26 @@ export function createFeedWorkerSupervisor(options) {
         }
         // /work is tmpfs. Copy candidates before the worker exits, because Docker
         // drops tmpfs contents when the container stops.
+        let copiedBytes = 0;
         for (const name of candidateNames) {
-          await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir], {
-            signal: controller.signal,
-            timeoutMs: config.timeoutMs,
-            killGraceMs: config.killGraceMs,
-          });
+          const remainingBytes = config.scratchBytes - copiedBytes;
+          if (remainingBytes <= 0) {
+            throw new Error('Feed worker artifacts exceed the configured aggregate scratch byte limit');
+          }
+          const copied = await copyDockerArtifact(
+            spawn,
+            options.dockerPath,
+            containerId,
+            name,
+            path.join(scratchDir, name),
+            {
+              signal: controller.signal,
+              timeoutMs: config.timeoutMs,
+              killGraceMs: config.killGraceMs,
+              maxBytes: remainingBytes,
+            },
+          );
+          copiedBytes += copied;
         }
         await dockerControl(spawn, options.dockerPath, [
           'exec', containerId, 'node', '-e',
