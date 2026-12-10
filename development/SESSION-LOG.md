@@ -879,3 +879,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Automated scenarios authored: normal artifact flow, malformed protocol, oversized stdout/stderr and external cancellation with child-process/cgroup disappearance checks. Manual gates documented for timeout, OOM, pids exhaustion, daemon loss/recovery and PostgreSQL stale READY fencing.
 - No Docker daemon contacted; no image built/pulled; harness NOT RUN. Tests/builds/migrations/GitHub Actions NOT RUN. No production wiring or activation; no merge.
 - Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
+
+
+## 2026-12-10 — Feed Docker acceptance runtime findings
+
+- Added a branch-scoped GitHub Actions workflow on ephemeral Ubuntu 24.04 with Docker Engine 28.0.4 and cgroup v2. Workflow uses a digest-pinned Node.js base image, local immutable image ID, read-only repository permissions and evidence artifact upload.
+- Run #48452644066: host/cgroup prerequisites and image build succeeded; driver stopped on a local image-ID validation mismatch. Fixed driver and supervisor image reference validation.
+- Run #48452748125: reached normal artifact flow and exposed a real defect: supervisor copied files from `/work` only after container exit, but `/work` is tmpfs. Artifact copy failed. Also exposed process-group drain confirmation gap.
+- Corrected protocol lifecycle: newline-delimited manifest is parsed while container remains live; supervisor copies artifacts before sending a `docker exec` acknowledgement; worker exits only after acknowledgement. Process-group drain now inspects live `/proc` membership, sends TERM/KILL to remaining members, and requires child close + no live group members.
+- Latest attempt #48453377850 at head `dfc07c412853b4336b288b848e0b774fb3ff591f` was PENDING at report update. No PASS claimed.
+- Timeout, OOM/memory.events, pids.events, Docker daemon loss/recovery and PostgreSQL stale READY fencing remain outstanding. Worker/decoder disabled; no merge.
+- Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
