@@ -170,6 +170,7 @@ dbTest('DB7: dedicated cleanup signing key persists in PostgreSQL and enrollment
       deviceKey: dk,
       publicJwk: persisted.publicJwk,
       createdAt: persisted.createdAt,
+      revoked: false,
     });
     assert.equal(await store.cleanupSigningKeyGetById('X'.repeat(32)).then((value) => value === null), true);
 

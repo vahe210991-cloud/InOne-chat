@@ -43,3 +43,7 @@ The repository is the shared source of truth so that every agent can retrieve th
 - Each concurrent agent uses a unique task branch/worktree. Check the latest branch/file SHA before editing; never have agents write to the same branch concurrently. Resolve SHA conflicts by re-fetching and reviewing, never by overwriting.
 - Keep all required/current files in GitHub. Local copies are temporary; publish complete coherent changes and verify remote SHA before hand-back.
 - Direct commits to `main` remain limited to narrowly scoped documentation/rule corrections explicitly authorized by the owner. This owner authorization covers the 2026-11-11 workflow-rule clarification only; it does not authorize direct product-code changes, PR merges, force updates, or branch deletion.
+
+## Mandatory pull-request lifecycle and supersession rule (owner instruction 2026-12-10)
+
+Every agent, developer and automation must follow [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation/replacement PR, its author must inspect related open PRs, preserve or explicitly disposition every predecessor change and unique artifact, comment with evidence and close only predecessors that are fully superseded. Do not leave replaced PRs open by default. Do not close partially outstanding or unrelated PRs. PR closure never authorizes merge or branch deletion. Verify and report final GitHub states. Read the full policy before creating or updating PRs.

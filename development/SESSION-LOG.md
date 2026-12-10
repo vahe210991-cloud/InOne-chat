@@ -1,3 +1,56 @@
+## 2026-12-10 — PR #63 security successor and visual branch tree
+
+- Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.
+- The remaining security remediation is carried by #257: remove embedded P-256 private scalar from all three biometric fixtures, update all three generators to keep private material in memory only, and extend root `.gitignore`.
+- #257 exact head `4cd1b22b98469e03dafe6d35318ec2b9d09cbe62`; exact-head CI: Native MLS, exact-SHA gate and published-P0 checks were in progress; Compose, Dev Container and Email/PostgreSQL jobs passed. Branch compare showed 8 ahead / 5 behind current main `74b6abe3696505ce280818aeedf2ff7779fa5a38`; GitHub reported mergeable. #63 remains open pending final CI review and main-sync decision.
+- A duplicate successor #258 was closed without merge; its exact head `e56d17b6781b51e5613ca6a56a2c93521b4d5b84` branch is retained. #257 is the single successor candidate. No branch/tag/commit was deleted; no merge or history rewrite.
+- Published [PR #63 security remediation audit](reports/2026-12-10-pr63-security-remediation-audit.md).
+- Published [visual project branch tree](PROJECT-BRANCH-TREE.md), covering 224 PRs (#10–#258) with base/head relationships and explicit states. Snapshot summary: 81 open, 75 merged, 68 closed without merge. PR #1–#9 are not present in the GitHub API result and are explicitly excluded. Linked from development README.
+- #50/#51 were not changed; prompt for a separate agent to refresh them and continue their work is handed to the owner.
+- #236, #239 and #252 were not touched. No product source, migration, deployment or release gate changed. No merge to main.
+
+## 2026-12-10 — G2 historical audit #85 disposition
+
+- Closed #85 without merge as a superseded 2026-11-18 G2 source snapshot. Current main now contains Engine B attachment crypto, Rust FFI attachment send/download methods, and device-bound authenticated object downloads with live room/org membership checks.
+- Preserved the full historical audit/checklist on branch feat/beta1-g2-mls-audit-2026-11-18, exact head 7133d9b3304d037ac1038a1ce0db5aa25b62c4e0.
+- This does not mark G2 accepted. Physical Android/iOS Keystore/Keychain runtime, two-device exchange, restart/revocation recovery and owner release acceptance remain separate gates in later main reports.
+- Updated historical CI/security PR audit report. No branch deletion, product code change, merge or release gate change.
+
+## 2026-12-10 — G1 historical CI closeout #81/#84
+
+- PR #81's 2026-11-18 G1 blocker audit was superseded by merged PR #82. Closed #81 without merge; retained exact branch audit/beta1-g1-native-ui-2026-11-18 at d658659deb8b28daaf7b29900fc5b4e73e7cf6c6.
+- Selectively migrated PR #84's unique historical exact-head CI closeout report into main at development/reports/2026-11-18-g1-native-ui-merge-closeout.md, commit 12e08bf063bcb15ab84dab26932d1358e78ac4bd. It records PR #82's Flutter mobile/iOS/Native MLS PASS runs and explicitly lists remaining physical-device/two-device acceptance gaps.
+- Closed #84 without merge. Its branch docs/g1-native-ui-closeout-2026-11-18 at a87c2617e9dfa40fe6c1cea0536d442c0987a027 remains present. Other stale continuity edits were not copied wholesale.
+- Updated the historical CI audit report with these dispositions. No branch deletion, merge, product runtime change or Beta 1.0 acceptance claim.
+
+## 2026-12-10 — Historical CI/security PR audit #63/#66/#136/#209
+
+- Published [historical CI/security PR audit](reports/2026-12-10-historical-ci-audit-63-66-136-209.md), commit bc871f6bf63915cafb0f869da8b801aaa9ec9007.
+- #66 closed without merge: current main's published-P0 workflow already uses read-only permissions, no bot commit/push, and cargo fmt -- --check; exact-head run #43901143707 passed. Branch retained.
+- #209 closed without merge: current main has an evolved organization-purge P0 workflow with broader coverage. Its historical run #46366682993 and exact-SHA gate #46366683069 passed; recovered-P0 run #46366683036 failed at RustSec: all five lockfiles were found, but every cargo-audit invocation returned exit code 1. JSON evidence remains in artifact #15352063609 through 2026-12-14; exact advisories have not been decoded. Two unique reports remain on its retained branch. PR #226 was not modified.
+- #63 remains open pending successor. Found test-only private EC scalar fields in three duplicated biometric signature fixtures on current main; this is not a production credential, but the fixture should not publish private material. PR #257 was opened from current main with the three fixtures/generators corrected and .gitignore protections; latest head 4cd1b22b98469e03dafe6d35318ec2b9d09cbe62, 8 ahead / 0 behind. Latest-head CI is pending; #63 will close only after full verification. Original #63 branch remains intact.
+- #136 closed without merge on owner direction after rechecking exact-head runs: Flutter iOS #45328452932, exact-SHA gate #45328452841 and recovered-P0 validation #45328452810 all passed. The unique diagnostic IPA workflow was not migrated to main; branch feature/ios-unsigned-build-2026-11-22 at bd160635fe98fa9435aecff0b3b49224758a08e1 remains retained. The unsigned artifact is not installable on a physical iPhone without Apple signing.
+- No merges, deployments, branch deletions, product runtime changes or release-gate changes. #236, #239 and #252 untouched.
+
+## 2026-12-10 — Historical PR audit #50/#51/#47/#42/#10
+
+- Published [historical PR audit and disposition](reports/2026-12-10-historical-pr-audit-50-51-47-42-10.md) (commit `c92d69093e856f38b9dc1e73dc253714e8a55506`).
+- #50 Architecture v0.1 and #51 Identity Stage 0 remain open/draft: their unique owner-approved architecture and Identity readiness/contract packages are not superseded. #51's latest contract workflow failed and its required runtime compatibility/Codespaces checks remain outstanding.
+- #47 is retired as an obsolete stacked audit snapshot; its unique Claude handoff, system audit/gap plan and engine-tree drift script/tests remain on exact branch `docs/beta1-system-audit-ui-gap-plan-2026-11-12` at `235347012fd95844cac3d6f98f081143498d8880`. Newer audit/continuity counterparts are already in main.
+- #42 is retired as an incomplete temporary workflow-only PR. Its PostgreSQL test did not run because a root-level inline Node command could not resolve package `pg`; current organization-purge PostgreSQL workflow runs the org-links regression in the correct engine package context.
+- #10 is retired as superseded historical archived-engine CI. Historical run #42395014895 passed Node 369/369, PostgreSQL 43/43 and Rust MLS client/bridge checks/tests, but failed rustfmt. Current exact-SHA, published-P0, native MLS, Compose and email/PostgreSQL workflows supersede its validation scope.
+- #47, #42 and #10 were closed without merge, with evidence-based closeout comments. Their exact head branches were confirmed present and retained; no branch/tag/commit/artifact was deleted.
+- #236, #239 and #252 were not touched. No product code, migrations, deployments or release gates changed. Tests not run (documentation/lifecycle-only audit).
+ 
+## 2026-12-10 — Mandatory PR lifecycle/supersession policy published
+
+- Owner instructed that agents/developers must close old PRs they supersede when opening a continuation PR.
+- Published authoritative procedure at `development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md` (commit `e36c9bfb67f703b62f6596351178f7b2f97c37f6`).
+- Updated root `AGENTS.md` (commit `e587ca4018bcfa77e816b8916410dbc87e9505f9`), `development/AI-AGENT-MANDATE.md` (commit `09b438f916c6b02730c91cb3e684eef3b0669b01`), and `development/WORKING-RULES.md` (commit `55c3ab6fb3affe2ddd177efcbfd90236b176688f`).
+- Added policy to development README and published [dated report](reports/2026-12-10-pr-lifecycle-policy.md).
+- Rule requires full diff/ancestry review, disposition of every predecessor change, preservation of unique artifacts, successor-linked closeout comments, closure only for fully superseded PRs, final-state verification, and explicit reporting. Partial/unrelated PRs stay open. No branch deletion or merge is authorized.
+- Documentation-only change. No product source, workflows, release gates, branches or PR states changed. Tests/builds: NOT RUN (not applicable to documentation-only policy edits).
+
 ## 2026-12-01 — InOne Calls architecture archive published
 
 - Owner approved release order: Beta 1.0 personal 1:1 voice/video; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.
@@ -824,3 +877,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - WBS v1.1 mapping: QA/CI/E2E (10%) and DevOps/release readiness (5%). No WBS weight or cumulative percentage change; Beta 1.0 baseline remains 42% implementation / 31% verification.
 - Actions were queued on the earlier implementation head; after each commit the exact SHA changes and earlier runs do not count. Final-head checks are pending. RustSec findings, SBOM contents and runtime hardening remain unverified. Stage 5 status: NOT ACCEPTED.
 - No merge, deploy, main mutation, secret/settings mutation, issue closure or dependency auto-upgrade. See `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+
+## 2026-12-09 — owner-authorized Native MLS enablement for CI validation
+
+- Owner explicitly requested enabling `INONE_MLS_NATIVE_ENABLED` and validating by commit because physical device installation is not currently available.
+- Created isolated branch `test/enable-native-mls-2026-12-09` from `main`; changed the Flutter compile-time default to `true`. Explicit override `--dart-define=INONE_MLS_NATIVE_ENABLED=false` remains available.
+- Updated mobile README, AI agent mandate and owner decisions to distinguish this validation branch from release acceptance. `main` remains unchanged.
+- Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
+- Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
+- Merge to `main` is not authorized by this test request.

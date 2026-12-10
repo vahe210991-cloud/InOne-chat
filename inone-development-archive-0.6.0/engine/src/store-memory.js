@@ -61,6 +61,7 @@ export function createMemoryStore({ pinPepper }) {
   const recoveryCancels = new Map(); // userId -> { codeHash, expiresAt } (код отмены восстановления)
   const signingKeys = new Map();     // deviceKey -> открытый ключ устройства (этап 2б)
   const cleanupSigningKeys = new Map(); // deviceKey -> dedicated cleanup identity, retained after revocation
+  const cleanupChallenges = new Map(); // challenge hash -> single-use, operation/device-bound cleanup challenge
   const deviceKeys = new Map();    // ключ устройства -> публичные ключи устройства
   const oneTimeKeys = new Map();   // ключ устройства -> Map(имя -> значение)
   const inbox = new Map();         // ключ устройства -> события очереди доставки
@@ -539,7 +540,7 @@ export function createMemoryStore({ pinPepper }) {
       if (roomIds.some((roomId) => rooms.get(roomId)?.owner === target)) return { ok: false, reason: 'owns_rooms' };
       const deviceAcks = new Map();
       for (const [deviceKey, device] of devices) {
-        if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, completedAt: null });
+        if (device.userId === target) deviceAcks.set(deviceKey, { deviceId: device.deviceId, state: 'pending', attempts: 0, lastDeliveredAt: null, cleanupFetchedAt: null, completedAt: null });
       }
       orgPurgeOperations.set(operationId, { operationId, orgId, targetUserId: target, actorUserId: actor, action, state: 'awaiting_mls', roomIds, createdAt: at, updatedAt: at, completedAt: null, deviceAcks });
       return { ok: true, duplicate: false, operationId, state: 'awaiting_mls', roomIds, deviceCount: deviceAcks.size };
@@ -635,7 +636,53 @@ export function createMemoryStore({ pinPepper }) {
       }
       return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
     },
-    acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+    listPendingOrgPurgeCleanupAssignments(deviceKey) {
+      if (!devices.get(deviceKey)?.revoked) return [];
+      const result = [];
+      for (const operation of orgPurgeOperations.values()) {
+        const ack = operation.deviceAcks.get(deviceKey);
+        if (operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') continue;
+        result.push({ operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt });
+      }
+      return result.sort((a, b) => a.createdAt - b.createdAt || a.operationId.localeCompare(b.operationId));
+    },
+    getPendingOrgPurgeForDevice({ operationId, deviceKey, at }) {
+      const operation = orgPurgeOperations.get(operationId);
+      const ack = operation?.deviceAcks.get(deviceKey);
+      if (!devices.get(deviceKey)?.revoked || !operation || operation.state !== 'awaiting_device_purge' || !ack || ack.state !== 'pending') return null;
+      ack.attempts += 1;
+      ack.lastDeliveredAt = at;
+      ack.cleanupFetchedAt ??= at;
+      return { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt };
+    },
+    issueOrgPurgeCleanupChallenge({ keyId, operationId, purpose, challengeHash, nonce, issuedAt, expiresAt }) {
+      let identity = null;
+      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) { identity = value; break; }
+      if (!identity) return null;
+      if (!devices.get(identity.deviceKey)?.revoked) return null;
+      for (const [hash, item] of cleanupChallenges) if (item.expiresAt < issuedAt - 24 * 60 * 60_000) cleanupChallenges.delete(hash);
+      const operation = operationId === '' ? null : orgPurgeOperations.get(operationId);
+      const ack = operation?.deviceAcks.get(identity.deviceKey);
+      const allowed = purpose === 'list' && operationId === ''
+        ? true
+        : purpose === 'fetch'
+          ? !!operation && operation.state === 'awaiting_device_purge' && ack?.state === 'pending'
+          : purpose === 'ack'
+            ? !!operation && ((operation.state === 'awaiting_device_purge' && ack?.state === 'pending' && ack.cleanupFetchedAt !== null && ack.cleanupFetchedAt !== undefined) || (operation.state === 'awaiting_device_purge' && ack?.state === 'completed') || (operation.state === 'completed' && ack?.state === 'completed'))
+            : false;
+      if (!allowed) return null;
+      const challenge = { keyId, deviceKey: identity.deviceKey, operationId: operationId || '', purpose, nonce, issuedAt, expiresAt, consumedAt: null };
+      cleanupChallenges.set(challengeHash, challenge);
+      return { keyId, deviceKey: identity.deviceKey, operationId, purpose, nonce, issuedAt, expiresAt };
+    },
+    consumeOrgPurgeCleanupChallenge({ challengeHash, at }) {
+      const challenge = cleanupChallenges.get(challengeHash);
+      if (!challenge || challenge.consumedAt !== null || challenge.expiresAt < at) return null;
+      challenge.consumedAt = at;
+      return { keyId: challenge.keyId, deviceKey: challenge.deviceKey, operationId: challenge.operationId, purpose: challenge.purpose, nonce: challenge.nonce, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt };
+    },
+    acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at, requireRevoked = false }) {
+      if (requireRevoked && !devices.get(deviceKey)?.revoked) return { ok: false, reason: 'not_found' };
       const operation = orgPurgeOperations.get(operationId);
       const ack = operation?.deviceAcks.get(deviceKey);
       if (!operation || !ack) return { ok: false, reason: 'not_found' };
@@ -646,7 +693,7 @@ export function createMemoryStore({ pinPepper }) {
             inbox.set(key, (inbox.get(key) ?? []).filter((entry) => entry.stream !== 'to_device'));
           }
         }
-        return { ok: true, duplicate: true };
+        return { ok: true, duplicate: true, completed: operation.state === 'completed' };
       }
       if (operation.state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
       ack.state = 'completed';
@@ -1874,7 +1921,9 @@ mlsPendingRemovalsFor(userId) {
       return value ? structuredClone(value) : null;
     },
     cleanupSigningKeyGetById(keyId) {
-      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) return { deviceKey: value.deviceKey, publicJwk: structuredClone(value.publicJwk), createdAt: value.createdAt };
+      for (const value of cleanupSigningKeys.values()) if (value.keyId === keyId) {
+        return { deviceKey: value.deviceKey, publicJwk: structuredClone(value.publicJwk), createdAt: value.createdAt, revoked: !!devices.get(value.deviceKey)?.revoked };
+      }
       return null;
     },
     cleanupSigningKeySet(deviceKey, keyId, publicJwk, createdAt) {

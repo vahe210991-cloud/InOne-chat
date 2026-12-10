@@ -23,7 +23,7 @@ This file is referenced by the repository-root `AGENTS.md`. It records the curre
 
 ## 2. Beta 1.0 Stage 4 invariants
 
-- `INONE_MLS_NATIVE_ENABLED` remains false until the required native runtime, persistence, Android, iOS, recovery and security checks are accepted.
+- `INONE_MLS_NATIVE_ENABLED` remains false on `main` until the required native runtime, persistence, Android, iOS, recovery and security checks are accepted. The owner explicitly authorized a separate validation branch to enable it for CI/build investigation; that branch is not release acceptance and must not be merged until the physical-device and security gates are accepted.
 - SQLCipher is mandatory; do not introduce plaintext database fallback.
 - Refresh tokens and SQLCipher keys remain in Rust/protected storage; never expose them to Dart or logs.
 - Incoming messages are ACKed only after durable local persistence.
@@ -48,3 +48,7 @@ This file is referenced by the repository-root `AGENTS.md`. It records the curre
 ## 4. Current execution ownership
 
 Until the owner explicitly changes this instruction, all investigation, implementation, testing, code review, reporting and repository archival are performed by ChatGPT alone. An external agent is not part of the current plan.
+
+## 5. Mandatory pull-request lifecycle ownership (owner instruction — 2026-12-10)
+
+Every agent/developer who opens a continuation, replacement, repair, or follow-up PR owns cleanup of the predecessor PRs it supersedes. Read and follow `development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md` before opening/updating a PR. Inspect complete diffs and ancestry against live main and the continuation PR; account for every predecessor change; preserve unique files/artifacts or document exact retained refs and checksums; add a factual closeout comment linking the successor; close only fully superseded predecessors; then verify and report their GitHub states. Do not leave replaced PRs open merely because a new PR exists. Keep partially outstanding or unrelated PRs open and track their remaining work. Never merge or delete branches as part of this cleanup. If safe closure is unavailable, document the blocker and notify the owner.
