@@ -177,10 +177,19 @@ jobs:
             ":(exclude)${ENGINE}/migrations/**" > /tmp/contact-card-selective.patch
           git apply --3way --index /tmp/contact-card-selective.patch
 
-          git show "$MAIN_SHA:AGENTS.md" > /tmp/agents-main.md
-          git show "$MERGE_BASE:AGENTS.md" > /tmp/agents-base.md
-          git show "$SOURCE_SHA:AGENTS.md" > /tmp/agents-source.md
-          git merge-file -p /tmp/agents-main.md /tmp/agents-base.md /tmp/agents-source.md > AGENTS.md
+          python3 - "$MAIN_SHA" "$SOURCE_SHA" "$MERGE_BASE" <<'PY'
+          import pathlib, subprocess, sys
+          main_sha, source_sha, merge_base = sys.argv[1:]
+          path = pathlib.Path("AGENTS.md")
+          def show(rev):
+              return subprocess.check_output(["git", "show", f"{rev}:AGENTS.md"])
+          base = show(merge_base)
+          main = show(main_sha)
+          source = show(source_sha)
+          if not main.startswith(base) or not source.startswith(base):
+              raise SystemExit("AGENTS.md is not append-only on both sides; manual merge required")
+          path.write_bytes(main + source[len(base):])
+          PY
           git add AGENTS.md
 
           python3 - "$MAIN_SHA" "$SOURCE_SHA" "$MERGE_BASE" "$ENGINE" <<'PY'
@@ -447,7 +456,7 @@ jobs:
             echo "## Validation before publication"
             echo
             echo "- Git patch application: PASS"
-            echo "- AGENTS three-way merge: PASS"
+            echo "- AGENTS append-only merge: PASS"
             echo "- schema append-only assertion: PASS"
             echo "- migration registry and sequence assertions: PASS"
             echo "- JavaScript syntax checks: PASS"
