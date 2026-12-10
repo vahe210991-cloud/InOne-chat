@@ -792,3 +792,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Explicit "No such container" is treated as evidence the named container is absent. Scratch cleanup failures are surfaced.
 - Docker runtime acceptance, cgroup limits, daemon-loss behavior and process-tree termination NOT VERIFIED. Tests/builds/migrations/Actions NOT RUN.
 - Worker startup and decoder remain disabled. Report: `development/reports/2026-12-10-feed-docker-termination-confirmation.md`.
+
+
+## Feed Beta 1.0 — isolated Docker / cgroup v2 acceptance harness (2026-12-10)
+
+- Active Draft branch: `work/feed-docker-cgroup-acceptance-2026-12-10`, stacked on PR #254.
+- Exact-head review corrected process-group handling: CLI leader exit is no longer accepted as proof the process group has drained; TERM/KILL is followed by process-group absence confirmation.
+- Added manual test image definition (digest-pinned base required), worker protocol modes, Linux host driver and runbook under `inone-development-archive-0.6.0/engine/acceptance/feed-worker/`.
+- Driver scope: normal artifact path, malformed/oversized protocol, external cancellation, container absence, cgroup disappearance and host PID disappearance. Manual gates: timeout, OOM, pids exhaustion, Docker daemon loss/recovery and PostgreSQL stale READY fencing.
+- Harness NOT RUN. No Docker daemon contacted, no image built/pulled, no tests/builds/migrations/Actions. No worker/decoder activation. Runtime acceptance NOT VERIFIED.
+- Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
