@@ -1,3 +1,14 @@
+## 2026-12-10 — PR #63 security successor and visual branch tree
+
+- Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.
+- The remaining security remediation is carried by #257: remove embedded P-256 private scalar from all three biometric fixtures, update all three generators to keep private material in memory only, and extend root `.gitignore`.
+- #257 exact head `4cd1b22b98469e03dafe6d35318ec2b9d09cbe62`; exact-head CI: Native MLS, exact-SHA gate and published-P0 checks were in progress; Compose, Dev Container and Email/PostgreSQL jobs passed. Branch compare showed 8 ahead / 5 behind current main `74b6abe3696505ce280818aeedf2ff7779fa5a38`; GitHub reported mergeable. #63 remains open pending final CI review and main-sync decision.
+- A duplicate successor #258 was closed without merge; its exact head `e56d17b6781b51e5613ca6a56a2c93521b4d5b84` branch is retained. #257 is the single successor candidate. No branch/tag/commit was deleted; no merge or history rewrite.
+- Published [PR #63 security remediation audit](reports/2026-12-10-pr63-security-remediation-audit.md).
+- Published [visual project branch tree](PROJECT-BRANCH-TREE.md), covering 224 PRs (#10–#258) with base/head relationships and explicit states. Snapshot summary: 81 open, 75 merged, 68 closed without merge. PR #1–#9 are not present in the GitHub API result and are explicitly excluded. Linked from development README.
+- #50/#51 were not changed; prompt for a separate agent to refresh them and continue their work is handed to the owner.
+- #236, #239 and #252 were not touched. No product source, migration, deployment or release gate changed. No merge to main.
+
 ## 2026-12-10 — G2 historical audit #85 disposition
 
 - Closed #85 without merge as a superseded 2026-11-18 G2 source snapshot. Current main now contains Engine B attachment crypto, Rust FFI attachment send/download methods, and device-bound authenticated object downloads with live room/org membership checks.
