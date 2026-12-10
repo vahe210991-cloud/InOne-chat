@@ -73,6 +73,20 @@ fn device_signing_identity_scope(identity: &str) -> Result<String, String> {
     Ok(format!("mls-device-identity-v1-{encoded}"))
 }
 
+/// Separate opaque namespace for the revoked-device cleanup signing identity.
+#[rustfmt::skip]
+fn cleanup_signing_identity_scope(identity: &str) -> Result<String, String> {
+    if identity.is_empty() || identity.len() > 512 || identity.chars().any(char::is_control) {
+        return Err("invalid account/device cleanup identity scope".to_string());
+    }
+    let mut digest = Sha256::new();
+    digest.update(b"InOne.org-purge-cleanup-signing-identity.v1\\0");
+    digest.update((identity.len() as u64).to_be_bytes());
+    digest.update(identity.as_bytes());
+    let encoded = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    Ok(format!("org-purge-cleanup-identity-v1-{encoded}"))
+}
+
 /// Opaque, stable Keychain/Keystore namespace for account/device session tokens.
 fn account_session_scope(identity: &str) -> Result<String, String> {
     if identity.is_empty() || identity.len() > 512 || identity.chars().any(char::is_control) {
@@ -189,6 +203,13 @@ impl PlatformKeyStore {
             .map_err(|error| format!("create control database key entry: {error}"))
     }
 
+    #[rustfmt::skip]
+    fn cleanup_signing_identity_entry(identity: &str) -> Result<Entry, String> {
+        let scope = cleanup_signing_identity_scope(identity)?;
+        Entry::new("com.inone.org-purge.cleanup-signing-identity.v1", &scope)
+            .map_err(|error| format!("create protected cleanup signing identity entry: {error}"))
+    }
+
     fn device_signing_identity_entry(identity: &str) -> Result<Entry, String> {
         let scope = device_signing_identity_scope(identity)?;
         Entry::new("com.inone.mls.device-signing-identity.v1", &scope)
@@ -248,6 +269,66 @@ impl PlatformKeyStore {
             Err(error) => Err(format!(
                 "read protected MLS device identity before save: {error}"
             )),
+        }
+    }
+
+    /// Loads the dedicated P-256 private scalar from protected platform storage.
+    #[rustfmt::skip]
+    fn load_cleanup_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("cleanup identity key store lock: {error}"))?;
+        let entry = Self::cleanup_signing_identity_entry(identity)?;
+        match entry.get_secret() {
+            Ok(mut secret) => {
+                if secret.len() != 32 {
+                    secret.zeroize();
+                    return Err("protected cleanup signing identity has an invalid size".to_string());
+                }
+                Ok(Some(std::mem::take(&mut secret)))
+            }
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(format!("read protected cleanup signing identity: {error}")),
+        }
+    }
+
+    /// Stores a cleanup private scalar once. Existing identity material is immutable.
+    #[rustfmt::skip]
+    fn save_cleanup_signing_identity(&self, identity: &str, private_key: &[u8]) -> Result<(), String> {
+        if private_key.len() != 32 {
+            return Err("cleanup signing private key must be exactly 32 bytes".to_string());
+        }
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("cleanup identity key store lock: {error}"))?;
+        let entry = Self::cleanup_signing_identity_entry(identity)?;
+        match entry.get_secret() {
+            Ok(mut existing) => {
+                let matches = existing.as_slice() == private_key;
+                existing.zeroize();
+                if matches {
+                    Ok(())
+                } else {
+                    Err("protected cleanup signing identity already exists with different key material".to_string())
+                }
+            }
+            Err(KeyringError::NoEntry) => entry
+                .set_secret(private_key)
+                .map_err(|error| format!("persist protected cleanup signing identity: {error}")),
+            Err(error) => Err(format!("read protected cleanup signing identity before save: {error}")),
+        }
+    }
+
+    /// Deletes only the dedicated cleanup signing identity for this account/device.
+    #[rustfmt::skip]
+    fn delete_cleanup_signing_identity(&self, identity: &str) -> Result<(), String> {
+        let _guard = KEY_STORE_LOCK
+            .lock()
+            .map_err(|error| format!("cleanup identity key store lock: {error}"))?;
+        let entry = Self::cleanup_signing_identity_entry(identity)?;
+        match entry.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(format!("delete protected cleanup signing identity: {error}")),
         }
     }
 
@@ -628,6 +709,24 @@ mod organization_scope_tests {
         );
         assert!(super::device_signing_identity_scope("").is_err());
         assert!(super::device_signing_identity_scope("bad\nidentity").is_err());
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn cleanup_signing_identity_uses_a_distinct_opaque_account_device_alias() {
+        let identity = "@alice:inone.test/device-secret-123";
+        let alias = super::cleanup_signing_identity_scope(identity).unwrap();
+        assert!(alias.starts_with("org-purge-cleanup-identity-v1-"));
+        assert!(!alias.contains("alice"));
+        assert!(!alias.contains("device-secret-123"));
+        assert_eq!(alias, super::cleanup_signing_identity_scope(identity).unwrap());
+        assert_ne!(alias, super::device_signing_identity_scope(identity).unwrap());
+        assert_ne!(
+            alias,
+            super::cleanup_signing_identity_scope("@alice:inone.test/device-secret-124").unwrap()
+        );
+        assert!(super::cleanup_signing_identity_scope("").is_err());
+        assert!(super::cleanup_signing_identity_scope("bad\nidentity").is_err());
     }
 
     #[test]
