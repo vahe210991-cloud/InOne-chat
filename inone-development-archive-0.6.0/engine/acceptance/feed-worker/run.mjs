@@ -260,8 +260,8 @@ const cgroupProcs = (await readFile(path.join(cgroupDir, 'cgroup.procs'), 'utf8'
   .trim().split(/\s+/u).filter(Boolean).map(Number);
 const inspectBefore = running;
 const workerEvidencePath = path.join(evidenceRoot, 'cancel-worker.json');
-docker(['cp', `${cancelName}:/work/evidence.json`, workerEvidencePath]);
-const workerEvidence = JSON.parse(await readFile(workerEvidencePath, 'utf8'));
+const workerEvidence = JSON.parse(docker(['exec', cancelName, 'cat', '/work/evidence.json']));
+await writeFile(workerEvidencePath, JSON.stringify(workerEvidence, null, 2));
 await writeFile(path.join(evidenceRoot, 'cancel-before.json'), JSON.stringify({
   inspect: inspectBefore,
   hostPid,
