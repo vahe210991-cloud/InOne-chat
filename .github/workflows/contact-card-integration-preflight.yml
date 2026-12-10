@@ -309,13 +309,34 @@ jobs:
                   "subject: { type: 'organization', id: profile.subject_ref },",
               "inoneId: profile.publicId,":
                   "inoneId: profile.public_id,",
-              "updatedAt: new Date(profile.updatedAt).toISOString(),":
-                  "updatedAt: new Date(Number(profile.updated_at)).toISOString(),",
           }
           for old, new in runtime_replacements.items():
               if runtime.count(old) != 1:
                   raise SystemExit(f"expected one organization projection field: {old}")
               runtime = runtime.replace(old, new, 1)
+          old_projection = """        kind: 'organization',
+                  subject: { type: 'organization', id: profile.subject_ref },
+                  displayName: organization.name,
+                  inoneId: profile.public_id,
+                  headline: profile.headline,
+                  description: profile.description,
+                  contacts: publicMethods(methods),
+                  viewer: { isOwner: true, inContacts: false, canAddToContacts: false, canOpenProfile: true },
+                  updatedAt: new Date(profile.updatedAt).toISOString(),
+          """
+          new_projection = """        kind: 'organization',
+                  subject: { type: 'organization', id: profile.subject_ref },
+                  displayName: organization.name,
+                  inoneId: profile.public_id,
+                  headline: profile.headline,
+                  description: profile.description,
+                  contacts: publicMethods(methods),
+                  viewer: { isOwner: true, inContacts: false, canAddToContacts: false, canOpenProfile: true },
+                  updatedAt: new Date(Number(profile.updated_at)).toISOString(),
+          """
+          if runtime.count(old_projection) != 1:
+              raise SystemExit("expected one complete organization card projection")
+          runtime = runtime.replace(old_projection, new_projection, 1)
           runtime_path.write_text(runtime)
 
           runtime_test_path = root / engine / "test" / "contact-card-runtime.test.js"
