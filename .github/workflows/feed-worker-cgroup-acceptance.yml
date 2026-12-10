@@ -98,7 +98,7 @@ jobs:
           FEED_ACCEPTANCE_EVIDENCE_DIR: ${{ runner.temp }}/feed-worker-acceptance-${{ github.run_id }}
         run: |
           set -euo pipefail
-          node --test test/feed-job-orchestrator.test.js | tee "$FEED_ACCEPTANCE_EVIDENCE_DIR/orchestrator-cleanup-ready-gate.tap"
+          node --test test/feed-job-orchestrator.test.js test/feed-supervised-media-processor.test.js test/feed-lease-fence.test.js | tee "$FEED_ACCEPTANCE_EVIDENCE_DIR/orchestrator-cleanup-ready-gate.tap"
 
       - name: Prepare isolated PostgreSQL lease-fencing database
         shell: bash

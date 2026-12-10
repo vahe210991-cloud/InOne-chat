@@ -585,6 +585,22 @@ export function createFeedWorkerSupervisor(options) {
           }
           candidateNames.add(name);
         }
+        // Capture the live container and /work state immediately before artifact
+        // transfer. Diagnostics are best-effort and must never replace the copy error.
+        try {
+          await options.onBeforeArtifactCopy?.({
+            jobId,
+            containerId,
+            containerName: `inone-feed-${jobId}`,
+            manifest,
+            artifactNames: [...candidateNames],
+            scratchDir,
+            workerStdout,
+            workerStderr,
+          });
+        } catch {
+          // Preserve the primary worker/copy outcome if optional diagnostics fail.
+        }
         // /work is tmpfs. Copy candidates before the worker exits, because Docker
         // drops tmpfs contents when the container stops.
         let copiedBytes = 0;

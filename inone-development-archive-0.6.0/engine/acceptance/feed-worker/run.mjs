@@ -145,6 +145,37 @@ const supervisorOptions = {
   cpus: 1,
   timeoutMs: 30_000,
   killGraceMs: 500,
+  onBeforeArtifactCopy: async (context) => {
+    const inspect = captureDockerDiagnostic(['inspect', context.containerId]);
+    const diagnostics = {
+      capturedAt: new Date().toISOString(),
+      stage: 'immediately-before-artifact-copy',
+      jobId: context.jobId,
+      containerId: context.containerId,
+      containerName: context.containerName,
+      manifest: context.manifest,
+      artifactNames: context.artifactNames,
+      workerStdout: context.workerStdout,
+      workerStderr: context.workerStderr,
+      hostCgroup: await captureHostCgroup(inspect),
+      commands: {
+        inspect,
+        logs: captureDockerDiagnostic(['logs', context.containerId]),
+        workListing: captureDockerDiagnostic(['exec', context.containerId, 'ls', '-la', '/work']),
+        workerIdentity: captureDockerDiagnostic(['exec', context.containerId, 'id']),
+        evidenceStat: captureDockerDiagnostic(['exec', context.containerId, 'stat', '/work/evidence.json']),
+        resultStat: captureDockerDiagnostic(['exec', context.containerId, 'stat', '/work/result.bin']),
+        memoryEvents: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/sys/fs/cgroup/memory.events']),
+        pidsEvents: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/sys/fs/cgroup/pids.events']),
+        memoryCurrent: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/sys/fs/cgroup/memory.current']),
+        pidsCurrent: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/sys/fs/cgroup/pids.current']),
+      },
+    };
+    await writeFile(
+      path.join(evidenceRoot, 'before-artifact-copy-' + context.jobId + '.json'),
+      JSON.stringify(diagnostics, null, 2),
+    );
+  },
   onFailureDiagnostics: async (context) => {
     const target = context.containerId || context.containerName;
     const inspect = captureDockerDiagnostic(['inspect', target]);

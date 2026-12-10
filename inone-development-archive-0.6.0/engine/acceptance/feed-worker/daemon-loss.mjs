@@ -245,6 +245,7 @@ summary.excludedManualGates = (summary.excludedManualGates ?? [])
   .filter((gate) => gate !== 'docker-daemon-loss' && gate !== 'cleanup-while-daemon-unavailable');
 summary.daemonLossRecoveryStatus = 'PASS';
 summary.cleanupWhileDaemonUnavailableStatus = 'PASS';
+summary.note = 'All configured isolated acceptance scenarios completed. Review the raw evidence; this is not production acceptance.';
 await writeFile(summaryPath, JSON.stringify(summary, null, 2));
 try {
   const journal = execFileSync('/usr/bin/journalctl', ['-u', 'docker.service', '-n', '200', '--no-pager'], {
