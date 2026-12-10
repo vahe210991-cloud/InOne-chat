@@ -53,6 +53,8 @@ test('DirectConversation schema keeps public aggregate and private backing separ
   assert.ok(migration.includes("member.state = 'active'"));
   assert.ok(migration.includes('FOR UPDATE'));
   assert.ok(migration.includes('cannot deactivate direct conversation backing owner'));
+  assert.ok(migration.includes("NEW.conversation_id <> OLD.conversation_id"));
+  assert.ok(migration.includes("BEFORE UPDATE OF conversation_id, user_id, state OR DELETE"));
   const migrateSource = readFileSync(path.join(root, 'src', 'migrate.js'), 'utf8');
   assert.ok(migrateSource.includes('pg_trigger'));
   assert.ok(migrateSource.includes('direct_conversation_backing_room_guard'));
