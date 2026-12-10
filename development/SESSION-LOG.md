@@ -1,3 +1,17 @@
+## 2026-12-01 — InOne Calls Gate 0 static source audit
+
+- Re-fetched live main at `f3a14d6c0871dbd050b321bc7215c560ba64cab6`; created isolated branch `audit/calls-gate0-source-audit-2026-12-01` directly from that exact SHA.
+- Read repository instructions, mandate, WBS v1.1 and main-first policy. Canonical backend is Engine B at `inone-development-archive-0.6.0/engine`.
+- Static source review confirmed no Calls API, WebSocket signaling, WebRTC dependency, PushKit VoIP lifecycle or coturn deployment in the inspected production source.
+- Existing FCM/FID pipeline is for message notifications; existing iOS APNs path is Firebase Messaging, not PushKit VoIP. It remains unchanged.
+- Existing MLS Ed25519 signer and biometric P-256 public-key registration are not general call identity keys. Dedicated call identity is a P0 prerequisite.
+- Recommended flutter_webrtc 1.7.0 as a compatibility-spike candidate only; no dependency was added.
+- Published detailed audit at `development/architecture/calls/CALLS-GATE0-SOURCE-AUDIT.md` and dated report at `development/reports/2026-12-01-calls-gate0-source-audit.md`.
+- No product source, dependencies, migrations, workflows, secrets, infrastructure or deployment changed. No tests/builds/physical-device/codec/crypto checks were run. Gate 0 remains NOT COMPLETE.
+- WBS v1.1 unchanged at 42% implementation / 31% verification. Calls WBS addendum requires owner approval before implementation.
+- External agents not assigned; mandate still names ChatGPT as sole executor.
+- Audit commit: `cf9d174bfee309b23d1226ecb1790e348be64692`; continuity reference follow-up commit: recorded in the final branch head.
+
 ## 2026-12-01 — InOne Calls architecture archive published
 
 - Owner approved release order: Beta 1.0 personal 1:1 voice/video; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.
