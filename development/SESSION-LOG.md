@@ -890,3 +890,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Latest attempt #48453377850 at head `dfc07c412853b4336b288b848e0b774fb3ff591f` was PENDING at report update. No PASS claimed.
 - Timeout, OOM/memory.events, pids.events, Docker daemon loss/recovery and PostgreSQL stale READY fencing remain outstanding. Worker/decoder disabled; no merge.
 - Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
+
+
+## 2026-12-10 — Feed acceptance run #42 reviewed
+
+- Run #48497950677 at head `cd33b1b897b0b973da13fc0dfaa6a5db51687ea3` completed SUCCESS; artifact SHA-256 `14530b3b967e79f9765652bbc3a2f505fcb7e15b022342b3c340447355042821`.
+- All configured Docker/cgroup, orchestrator READY guard, PostgreSQL stale-fence, PostgreSQL cleanup, and Docker daemon-loss/recovery gates passed.
+- Hard timeout and external cancellation each captured both host PIDs before termination and proved both gone afterward; container/cgroup absent and scratch root unchanged.
+- Actual Docker daemon stop/recovery: supervisor returned cleanup-unconfirmed AggregateError while unavailable; after restart, container absent, cgroup absent, both PIDs gone, scratch directory absent and scratch root unchanged.
+- Orchestrator regression 6/6 PASS. PostgreSQL A token 1 cannot mutate after B token 2; B alone publishes READY. PostgreSQL cleanup confirmed true.
+- Initial tmpfs artifact-copy root cause fixed with manifest/copy/ack handshake. Child-process snapshot race fixed with spawn event + cgroup process-count wait.
+- Follow-up commit `fed242394bf7c91bf5174b488cccce08885d6b46` adds pre-copy diagnostics and is awaiting its own run. PR #255 remains Draft/unmerged; worker/decoder disabled.

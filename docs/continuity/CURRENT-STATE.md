@@ -813,3 +813,14 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Run #48453377850 at head `dfc07c412853b4336b288b848e0b774fb3ff591f` was PENDING at last check. Runtime acceptance is NOT VERIFIED.
 - Manual timeout, OOM, PID exhaustion, Docker daemon loss/recovery and PostgreSQL stale-fence gates remain unexecuted. Worker/decoder disabled; no merge.
 - Detailed evidence: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
+
+
+## Feed Worker acceptance — latest verified run #42
+
+- PR #255 latest verified head: `cd33b1b897b0b973da13fc0dfaa6a5db51687ea3`; PR remains Draft/unmerged.
+- Actions #48497950677 completed SUCCESS; artifact SHA-256 `14530b3b967e79f9765652bbc3a2f505fcb7e15b022342b3c340447355042821`.
+- All 10 configured scenarios pass: normal, malformed protocol, stdout/stderr overflow, hard timeout, OOM, PID exhaustion, external cancellation, PostgreSQL stale lease fencing, and Docker daemon loss/recovery. Orchestrator READY guard is 6/6 PASS.
+- Timeout and cancellation evidence captured two host PIDs each and proved both gone. Daemon-loss evidence captured two host PIDs, proved cleanup unconfirmed while daemon unavailable, then after recovery proved container/cgroup/PIDs/scratch cleanup.
+- PostgreSQL fencing and cleanup both PASS; `cleanup_confirmed=true`.
+- New pre-copy diagnostics callback added at head `fed242394bf7c91bf5174b488cccce08885d6b46`; awaits re-execution. Do not mark final acceptance until this run and final independent audit complete.
+- Production worker/decoder remain disabled.

@@ -738,3 +738,12 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 3. If run fails, isolate the failing scenario and patch the harness/supervisor before another run. Avoid repeated pushes while an acceptance run is queued because they cancel redundant runs.
 4. Complete separate timeout, OOM/memory.events, pids.events, Docker daemon outage/recovery, scratch cleanup under daemon loss and PostgreSQL stale-lease READY rejection.
 5. Keep PR #255 Draft/unmerged. Worker and decoder remain disabled.
+
+
+## Next: verify pre-copy diagnostics and final technical audit
+
+1. Run the latest head `fed242394bf7c91bf5174b488cccce08885d6b46`. Confirm normal, OOM and PID scenarios each produce `before-artifact-copy-*.json` with inspect, logs, /work listing, worker identity, evidence/result stats, and cgroup memory/PID values before transfer.
+2. Review all failure diagnostics to ensure the original error remains primary and secondary diagnostic failures cannot mask it.
+3. Audit the exact PR #255 diff against base #254 head. Confirm only Feed Worker acceptance/supervisor changes are present and no unrelated protocol, auth, PostgreSQL or in-memory protections were lost.
+4. Reconfirm PR #255 is Draft/unmerged and no production worker/decoder configuration was enabled.
+5. Keep all production activation and merge decisions with the project owner.

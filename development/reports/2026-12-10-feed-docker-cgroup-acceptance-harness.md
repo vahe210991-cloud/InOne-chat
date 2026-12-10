@@ -75,3 +75,22 @@ The harness is prepared but not accepted. Execution must occur on a disposable L
 - No scenario from this attempt is counted as passed until the run completes and its evidence is reviewed.
 
 The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreSQL stale-fence gates remain unexecuted. Worker and decoder remain disabled.
+
+
+## Run #42 — 48497950677 (2026-12-10): all configured acceptance gates passed
+
+- Head: `cd33b1b897b0b973da13fc0dfaa6a5db51687ea3`; GitHub Actions: **SUCCESS**, all 14 functional workflow steps completed.
+- Artifact: [feed-worker-acceptance-48497950677](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/48497950677/artifacts/16379495404), SHA-256 `14530b3b967e79f9765652bbc3a2f505fcb7e15b022342b3c340447355042821`.
+- `RESULT.json` contains 10 scenarios, `excludedManualGates=[]`, `postgresStaleLeaseStatus=PASS`, `daemonLossRecoveryStatus=PASS`, and `cleanupWhileDaemonUnavailableStatus=PASS`.
+- Hard timeout snapshot captured both host cgroup PIDs `3747,3766`; post-state confirmed both gone, container absent, cgroup absent and scratch root unchanged.
+- External cancellation snapshot captured both host cgroup PIDs `4171,4189`; post-state confirmed both gone, container absent, cgroup absent and scratch root unchanged.
+- Daemon-loss snapshot captured host PIDs `5003,5060`. Docker service/socket were stopped on the ephemeral runner; supervisor rejected with an AggregateError containing `Cannot connect to the Docker daemon` and `Docker container removal could not be confirmed`. After daemon recovery, container was explicitly not found, cgroup was absent, both original PIDs were gone, scratch directory was absent and scratch root unchanged.
+- Orchestrator TAP: 6/6 PASS, including the case proving `finalizeReady` is never called when Docker cleanup is unconfirmed.
+- PostgreSQL stale fencing: A token 1, B token 2; A finalize/renew/release all false after reassignment; B alone finalizes READY; stale A cannot mutate READY; temporary schema dropped.
+- PostgreSQL cleanup evidence: daemon available, container absent, socket directory absent, `cleanup_confirmed=true`.
+- OOM: child SIGKILL, `memory.max=134217728`, `oom_kill=1`. PID exhaustion: `pids.max=64`, `pids.current=64`, `pids.events max=1`, 56 children reaped.
+- Docker inspect confirms network none, read-only rootfs, cap-drop ALL, no-new-privileges, UID/GID 65532, memory 128 MiB, CPU 1, PID 64, FD 128, bounded tmpfs.
+- Original `/work/evidence.json` failure root cause: supervisor copied tmpfs artifacts after container exit. Fixed by parsing manifest while live, copying before exit, and requiring an explicit in-container acknowledgement. Repeat run proves artifact transfer works.
+- A second race in test evidence was fixed: hang worker waits for child spawn and harness waits until both host PIDs appear in `cgroup.procs` before timeout/cancel/daemon-loss. Run #42 proves both PIDs disappear.
+- Follow-up commit `fed242394bf7c91bf5174b488cccce08885d6b46` adds best-effort diagnostics immediately before artifact copy: inspect, logs, /work listing, worker identity, artifact stats and cgroup values. This change is **not yet executed**; it requires a fresh workflow run and evidence review.
+- PR #255 remains Draft and unmerged. Production worker/decoder remain disabled. Final independent audit remains open until the pre-copy diagnostics change is exercised and the full PR diff is reviewed.
