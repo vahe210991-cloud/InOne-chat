@@ -283,6 +283,8 @@ export function createFeedWorkerSupervisor(options) {
       let containerId;
       let input;
       let abortReason;
+      let workerStdout = '';
+      let workerStderr = '';
       const controller = new AbortController();
       const abort = (reason) => {
         if (!controller.signal.aborted) {
@@ -361,6 +363,7 @@ export function createFeedWorkerSupervisor(options) {
           child.stdout.on('data', (chunk) => {
             try {
               stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
+              workerStdout = stdout;
               if (!manifestSettled) {
                 const delimiter = stdout.indexOf('\n');
                 if (delimiter >= 0) {
@@ -381,7 +384,10 @@ export function createFeedWorkerSupervisor(options) {
             }
           });
           child.stderr.on('data', (chunk) => {
-            try { stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics'); }
+            try {
+              stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics');
+              workerStderr = stderr;
+            }
             catch (error) {
               child.kill('SIGKILL');
               settleManifest(error);
@@ -461,6 +467,33 @@ export function createFeedWorkerSupervisor(options) {
           cleanup: async () => rm(scratchDir, { recursive: true, force: true }),
         });
       } catch (error) {
+        // Capture the live container before abort/cleanup can destroy the state
+        // needed to explain an artifact-copy or worker-lifecycle failure.
+        // Diagnostics are best-effort and must never replace the primary error.
+        try {
+          await options.onFailureDiagnostics?.({
+            jobId,
+            error: {
+              name: error?.name ?? 'Error',
+              message: error?.message ?? String(error),
+              errors: error?.errors?.map((item) => item?.message ?? String(item)) ?? [],
+            },
+            containerId,
+            containerName: `inone-feed-${jobId}`,
+            cidFile,
+            scratchDir,
+            workerStdout,
+            workerStderr,
+            dockerCli: child ? {
+              pid: child.pid ?? null,
+              exitCode: child.exitCode ?? null,
+              signalCode: child.signalCode ?? null,
+              closed: child.closed === true,
+            } : null,
+          });
+        } catch {
+          // Keep the original failure authoritative if evidence collection fails.
+        }
         abort(error);
         const cleanupErrors = [];
         const cliStopped = await stopDockerCliProcessGroup(child, config.killGraceMs);

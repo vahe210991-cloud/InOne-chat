@@ -59,6 +59,45 @@ const metadata = {
 };
 await writeFile(path.join(evidenceRoot, 'host.json'), JSON.stringify(metadata, null, 2));
 
+const processGroupSnapshot = async (leaderPid) => {
+  if (!Number.isSafeInteger(leaderPid) || leaderPid <= 0) return [];
+  const entries = await readdir('/proc');
+  const members = [];
+  for (const entry of entries) {
+    if (!/^\\d+$/u.test(entry)) continue;
+    try {
+      const raw = await readFile(`/proc/${entry}/stat`, 'utf8');
+      const closeParen = raw.lastIndexOf(')');
+      if (closeParen < 0) continue;
+      const fields = raw.slice(closeParen + 2).trim().split(/\\s+/u);
+      if (Number(fields[2]) === leaderPid) members.push({ pid: Number(entry), state: fields[0] });
+    } catch {}
+  }
+  return members;
+};
+const captureDockerDiagnostic = (args) => {
+  try {
+    return {
+      ok: true,
+      stdout: execFileSync(dockerPath, args, {
+        encoding: 'utf8',
+        timeout: 5000,
+        maxBuffer: 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      code: error?.status ?? null,
+      signal: error?.signal ?? null,
+      message: error?.message ?? String(error),
+      stdout: String(error?.stdout ?? ''),
+      stderr: String(error?.stderr ?? ''),
+    };
+  }
+};
+
 const supervisor = createFeedWorkerSupervisor({
   image,
   dockerPath,
@@ -72,6 +111,32 @@ const supervisor = createFeedWorkerSupervisor({
   cpus: 1,
   timeoutMs: 30_000,
   killGraceMs: 500,
+  onFailureDiagnostics: async (context) => {
+    const target = context.containerId || context.containerName;
+    const diagnostics = {
+      capturedAt: new Date().toISOString(),
+      primaryError: context.error,
+      container: {
+        id: context.containerId ?? null,
+        name: context.containerName,
+        cidFile: context.cidFile ?? null,
+        scratchDir: context.scratchDir ?? null,
+      },
+      dockerCli: context.dockerCli,
+      workerStdout: context.workerStdout,
+      workerStderr: context.workerStderr,
+      processGroup: await processGroupSnapshot(context.dockerCli?.pid ?? 0),
+      commands: {
+        inspect: captureDockerDiagnostic(['inspect', target]),
+        logs: captureDockerDiagnostic(['logs', target]),
+        workListing: captureDockerDiagnostic(['exec', target, 'ls', '-la', '/work']),
+        workerIdentity: captureDockerDiagnostic(['exec', '--user', `${uid}:${gid}`, target, 'id']),
+        evidenceStat: captureDockerDiagnostic(['exec', target, 'stat', '/work/evidence.json']),
+        resultStat: captureDockerDiagnostic(['exec', target, 'stat', '/work/result.bin']),
+      },
+    };
+    await writeFile(path.join(evidenceRoot, 'failure-diagnostics.json'), JSON.stringify(diagnostics, null, 2));
+  },
 });
 const jobId = () => randomBytes(16).toString('hex');
 const inputFor = (mode) => Readable.from([Buffer.from(JSON.stringify({ mode }))]);
