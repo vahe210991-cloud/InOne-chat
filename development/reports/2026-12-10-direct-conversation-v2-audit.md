@@ -81,7 +81,7 @@ Unresolved architecture gates are explicit: device-bound native capability desig
 
 Target code SHA: `0751a155c5f87b77f6c860178f457065e8685374`.
 
-| Workflow / job | Run | Status at report creation |
+| Workflow / job | Run | Final status at audit refresh |
 |---|---:|---|
 | Backend Node suite | #48477981000 | PASS |
 | PostgreSQL integration suite, including new Direct race regression | #48477981000 | PASS, 243/243 |
