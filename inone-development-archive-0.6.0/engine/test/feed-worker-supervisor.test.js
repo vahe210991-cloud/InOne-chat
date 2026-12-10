@@ -126,7 +126,7 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
   assert.equal(run.args.includes('--network=host'), false);
 
   const copies = state.calls.filter((call) => call.args[0] === 'cp');
-  assert.deepEqual(copies.map((call) => call.args[2].split('/').pop()), ['scratch']);
+  assert.equal(copies[0].args[1], `${containerId}:/work/preview.webp`);
   assert.equal(copies.length, 1);
   const copied = path.join(result.scratchDir, 'preview.webp');
   assert.deepEqual(await readFile(copied), bytes);
