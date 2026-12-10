@@ -108,6 +108,14 @@ class RustMlsSessionBridge implements MlsSessionBridge {
       _requireSession().accessTokenSnapshot();
 
   @override
+  Future<String> cleanupSigningPublicKeyJson() =>
+      _requireSession().cleanupSigningPublicKeyJson();
+
+  @override
+  Future<String> signCleanupChallenge(String message) =>
+      _requireSession().signCleanupChallenge(message: message);
+
+  @override
   Future<String> refreshSession() =>
       _requireSession().refreshSession();
 
