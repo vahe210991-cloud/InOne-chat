@@ -245,6 +245,61 @@ jobs:
           )
           migrate_path.write_text(migrate)
 
+          # Preserve opaque subject references in profile update responses.
+          profile_store_path = root / engine / "src" / "contact-card" / "profile-store.js"
+          profile_store = profile_store_path.read_text()
+          user_returning = "RETURNING user_id, public_id, share_display_name, share_inone_id, headline, share_headline,"
+          user_returning_fixed = "RETURNING user_id, public_id, subject_ref, share_display_name, share_inone_id, headline, share_headline,"
+          if profile_store.count(user_returning) != 1:
+              raise SystemExit("expected one user profile update RETURNING clause")
+          profile_store = profile_store.replace(user_returning, user_returning_fixed, 1)
+          org_returning = "RETURNING org_id,public_id,headline,description,is_published,published_by_user_id,published_at,updated_at"
+          org_returning_fixed = "RETURNING org_id,public_id,subject_ref,headline,description,is_published,published_by_user_id,published_at,updated_at"
+          if profile_store.count(org_returning) != 1:
+              raise SystemExit("expected one organization profile update RETURNING clause")
+          profile_store = profile_store.replace(org_returning, org_returning_fixed, 1)
+          profile_store_path.write_text(profile_store)
+
+          # Regression tests ensure PATCH responses retain the opaque subject reference.
+          profile_test_path = root / engine / "test" / "contact-card-profile-store.test.js"
+          profile_tests = profile_test_path.read_text()
+          profile_tests += """
+
+          test('user profile updates return the opaque subject reference', async () => {
+            let call;
+            const updated = { ...row, share_display_name: true };
+            const store = createContactCardProfileStore({ pool: { async query(sql, values) {
+              call = { sql, values };
+              return { rows: [updated] };
+            } } });
+            const result = await store.updateUserProfile({
+              userId: 'internal-id', patch: { shareDisplayName: true }, now: 11,
+            });
+            assert.match(call.sql, /RETURNING user_id, public_id, subject_ref,/);
+            assert.equal(result.subjectRef, 'subject-ref-opaque');
+          });
+
+          test('organization profile updates return the opaque subject reference', async () => {
+            let call;
+            const updated = {
+              org_id: 'org-1', public_id: 'A'.repeat(22), subject_ref: 'org-subject-ref',
+              headline: 'Construction', description: null, is_published: true,
+              published_by_user_id: 'admin-1', published_at: '20', updated_at: '20',
+            };
+            const store = createContactCardProfileStore({ pool: { async query(sql, values) {
+              call = { sql, values };
+              return { rows: [updated] };
+            } } });
+            const result = await store.updateOrganizationProfile({
+              organizationId: 'org-1', patch: { headline: 'Construction' },
+              actorUserId: 'admin-1', publish: true, now: 20,
+            });
+            assert.match(call.sql, /RETURNING org_id,public_id,subject_ref,/);
+            assert.equal(result.subject_ref, 'org-subject-ref');
+          });
+          """
+          profile_test_path.write_text(profile_tests)
+
           # Update migration references and workflow path filters after renumbering.
           replacements = {
               "0038-contact-card-shares": "0040-contact-card-shares",
