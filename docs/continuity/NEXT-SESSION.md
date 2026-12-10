@@ -1,3 +1,11 @@
+# Next-session addendum — PR lifecycle policy (2026-12-10)
+
+Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.
+
+Publication record: [2026-12-10 report](../../development/reports/2026-12-10-pr-lifecycle-policy.md).
+
+---
+
 # Next-session addendum — InOne Calls architecture (2026-12-01)
 
 Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
