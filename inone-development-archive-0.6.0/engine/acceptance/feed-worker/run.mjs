@@ -16,7 +16,7 @@ const scratchRoot = required('FEED_ACCEPTANCE_SCRATCH_ROOT');
 const evidenceRoot = required('FEED_ACCEPTANCE_EVIDENCE_DIR');
 const uid = Number(required('FEED_ACCEPTANCE_UID'));
 const gid = Number(required('FEED_ACCEPTANCE_GID'));
-if (!/^.+@sha256:[a-f0-9]{64}$/u.test(image)) throw new Error('FEED_ACCEPTANCE_IMAGE must be an immutable digest reference');
+if (!/^(?:.+@sha256:|sha256:)[a-f0-9]{64}$/u.test(image)) throw new Error('FEED_ACCEPTANCE_IMAGE must be an immutable digest reference or local image ID');
 if (!path.isAbsolute(dockerPath) || !path.isAbsolute(scratchRoot) || !path.isAbsolute(evidenceRoot)) {
   throw new Error('Docker, scratch and evidence paths must be absolute');
 }
