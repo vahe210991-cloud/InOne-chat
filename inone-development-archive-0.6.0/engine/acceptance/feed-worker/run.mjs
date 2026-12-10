@@ -122,7 +122,7 @@ const captureHostCgroup = async (inspectResult) => {
       return { available: false, path: cgroupDir, reason: error.code ?? error.message };
     }
     const files = {};
-    for (const name of ['memory.events', 'pids.events', 'memory.current', 'memory.max', 'pids.current', 'pids.max', 'cgroup.procs']) {
+    for (const name of ['memory.events', 'pids.events', 'memory.current', 'memory.max', 'cpu.max', 'pids.current', 'pids.max', 'cgroup.procs']) {
       try { files[name] = await readFile(path.join(cgroupDir, name), 'utf8'); }
       catch (error) { files[name] = 'unavailable:' + (error.code ?? error.message); }
     }
@@ -164,6 +164,7 @@ const supervisorOptions = {
         workListing: captureDockerDiagnostic(['exec', context.containerId, 'ls', '-la', '/work']),
         workerIdentity: captureDockerDiagnostic(['exec', context.containerId, 'id']),
         evidenceStat: captureDockerDiagnostic(['exec', context.containerId, 'stat', '/work/evidence.json']),
+        workerEvidence: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/work/evidence.json']),
         resultStat: captureDockerDiagnostic(['exec', context.containerId, 'stat', '/work/result.bin']),
         memoryEvents: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/sys/fs/cgroup/memory.events']),
         pidsEvents: captureDockerDiagnostic(['exec', context.containerId, 'cat', '/sys/fs/cgroup/pids.events']),
@@ -215,6 +216,56 @@ const supervisorOptions = {
 };
 const supervisor = createFeedWorkerSupervisor(supervisorOptions);
 const timeoutSupervisor = createFeedWorkerSupervisor({ ...supervisorOptions, timeoutMs: 8_000 });
+const assertPreCopyDiagnostics = async (id, expectedMode) => {
+  const file = path.join(evidenceRoot, 'before-artifact-copy-' + id + '.json');
+  const diagnostic = JSON.parse(await readFile(file, 'utf8'));
+  const commands = diagnostic.commands ?? {};
+  const requiredCommands = [
+    'inspect', 'logs', 'workListing', 'workerIdentity', 'evidenceStat',
+    'workerEvidence', 'resultStat', 'memoryEvents', 'pidsEvents',
+    'memoryCurrent', 'pidsCurrent',
+  ];
+  for (const name of requiredCommands) {
+    if (commands[name]?.ok !== true) {
+      throw new Error('Pre-copy diagnostic command failed: ' + name + ' for ' + id);
+    }
+  }
+  const inspected = JSON.parse(commands.inspect.stdout)[0];
+  const workerEvidence = JSON.parse(commands.workerEvidence.stdout);
+  const hostFiles = diagnostic.hostCgroup?.files ?? {};
+  const listing = commands.workListing.stdout;
+  const workerIdentity = commands.workerIdentity.stdout;
+  const evidenceSize = Number(commands.evidenceStat.stdout.match(/Size:\\s+(\\d+)/u)?.[1] ?? 0);
+  const resultSize = Number(commands.resultStat.stdout.match(/Size:\\s+(\\d+)/u)?.[1] ?? 0);
+  const ulimit = inspected.HostConfig?.Ulimits?.find((item) => item.Name === 'nofile');
+  const checks = {
+    stage: diagnostic.stage === 'immediately-before-artifact-copy',
+    containerRunning: inspected.State?.Running === true,
+    networkNone: inspected.HostConfig?.NetworkMode === 'none',
+    readonlyRootfs: inspected.HostConfig?.ReadonlyRootfs === true,
+    capDropAll: inspected.HostConfig?.CapDrop?.includes('ALL') === true,
+    noNewPrivileges: inspected.HostConfig?.SecurityOpt?.some((item) => /no-new-privileges(?::|=)true/u.test(item)) === true,
+    workerIdentity: workerIdentity.includes('uid=65532 gid=65532'),
+    workerMode: workerEvidence.mode === expectedMode,
+    workFiles: listing.includes('evidence.json') && listing.includes('result.bin'),
+    evidenceFileSize: evidenceSize > 0,
+    resultFileSize: resultSize > 0,
+    memoryMax: hostFiles['memory.max']?.trim() === '134217728',
+    cpuMax: hostFiles['cpu.max']?.trim() === '100000 100000',
+    pidsMax: hostFiles['pids.max']?.trim() === '64',
+    memoryLimit: inspected.HostConfig?.Memory === 134217728,
+    cpuLimit: inspected.HostConfig?.NanoCpus === 1000000000,
+    pidLimit: inspected.HostConfig?.PidsLimit === 64,
+    fdLimit: ulimit?.Soft === 128 && ulimit?.Hard === 128,
+    tmpfs: Boolean(inspected.HostConfig?.Tmpfs?.['/tmp'] && inspected.HostConfig?.Tmpfs?.['/work']),
+  };
+  const failed = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+  if (failed.length) {
+    throw new Error('Pre-copy diagnostics failed checks for ' + id + ': ' + failed.join(', '));
+  }
+  return { file: path.basename(file), checks, evidenceSize, resultSize, workerEvidence };
+};
+
 const jobId = () => randomBytes(16).toString('hex');
 const inputFor = (mode) => Readable.from([Buffer.from(JSON.stringify({ mode }))]);
 const nameFor = (id) => `inone-feed-${id}`;
@@ -272,6 +323,12 @@ const assertAbsent = async (name) => {
   return evidence;
 };
 const snapshotRoot = async () => (await readdir(scratchRoot)).sort();
+const assertScratchRootEmpty = async (label) => {
+  const remaining = await snapshotRoot();
+  if (remaining.length !== 0) {
+    throw new Error('Scratch root is not empty after ' + label + ': ' + remaining.join(','));
+  }
+};
 if ((await snapshotRoot()).length !== 0) {
   throw new Error('Scratch root must be empty before the acceptance run');
 }
@@ -308,9 +365,12 @@ const normalId = jobId();
 const normal = await supervisor.run({
   jobId: normalId, kind: 'image', openInput: () => inputFor('normal'),
 });
+let normalError = null;
+let normalDiagnostics;
 try {
   const evidence = JSON.parse(await readFile(path.join(normal.scratchDir, 'evidence.json'), 'utf8'));
   const artifact = await readFile(path.join(normal.scratchDir, 'result.bin'));
+  normalDiagnostics = await assertPreCopyDiagnostics(normalId, 'normal');
   if (!evidence.memoryMax || !evidence.cpuMax || !evidence.pidsMax
     || artifact.toString() !== 'inone-feed-acceptance-only') {
     throw new Error('Normal worker did not return expected resource evidence and artifact');
@@ -320,11 +380,23 @@ try {
     cgroup: evidence,
     artifactBytes: artifact.length,
     elapsedMs: normal.elapsedMs,
+    preCopyDiagnostics: normalDiagnostics,
   }, null, 2));
-} finally {
-  await normal.cleanup();
+} catch (error) {
+  normalError = error;
 }
-if ((await snapshotRoot()).length !== 0) throw new Error('Scratch root is not empty after successful cleanup');
+let normalCleanupError = null;
+try {
+  await normal.cleanup();
+  await assertScratchRootEmpty('normal successful cleanup');
+} catch (error) {
+  normalCleanupError = error;
+}
+if (normalError && normalCleanupError) {
+  throw new AggregateError([normalError, normalCleanupError], 'Normal scenario and scratch cleanup both failed');
+}
+if (normalError) throw normalError;
+if (normalCleanupError) throw normalCleanupError;
 
 for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow']) {
   await assertRejectedAndClean(mode);
@@ -332,20 +404,35 @@ for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow']) {
 const runResourceScenario = async (mode, evidenceName, validate) => {
   const id = jobId();
   const result = await supervisor.run({ jobId: id, kind: 'image', openInput: () => inputFor(mode) });
+  let primaryError = null;
   try {
     const evidence = JSON.parse(await readFile(path.join(result.scratchDir, 'evidence.json'), 'utf8'));
     const artifact = await readFile(path.join(result.scratchDir, 'result.bin'));
+    const preCopyDiagnostics = await assertPreCopyDiagnostics(id, mode);
     if (artifact.toString() !== 'inone-feed-acceptance-only') {
       throw new Error(mode + ' scenario did not return its expected artifact');
     }
     const checks = validate(evidence);
     await writeFile(path.join(evidenceRoot, evidenceName + '.json'), JSON.stringify({
       mode, jobId: id, evidence, artifactBytes: artifact.length, checks,
+      preCopyDiagnostics,
       containerCompleted: true, artifactCopiedBeforeContainerExit: true,
     }, null, 2));
-  } finally {
-    await result.cleanup();
+  } catch (error) {
+    primaryError = error;
   }
+  let cleanupError = null;
+  try {
+    await result.cleanup();
+    await assertScratchRootEmpty(mode + ' successful cleanup');
+  } catch (error) {
+    cleanupError = error;
+  }
+  if (primaryError && cleanupError) {
+    throw new AggregateError([primaryError, cleanupError], mode + ' scenario and scratch cleanup both failed');
+  }
+  if (primaryError) throw primaryError;
+  if (cleanupError) throw cleanupError;
 };
 await runResourceScenario('oom', 'oom', (evidence) => {
   const oomKillCount = Number(evidence.memoryEvents.split(String.fromCharCode(10))
