@@ -321,6 +321,17 @@ export function createFeedWorkerSupervisor(options) {
           env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
         });
 
+        let settleManifest;
+        let manifestSettled = false;
+        let protocolLine = null;
+        const manifestPromise = new Promise((resolve, reject) => {
+          settleManifest = (error, value) => {
+            if (manifestSettled) return;
+            manifestSettled = true;
+            if (error) reject(error);
+            else resolve(value);
+          };
+        });
         const outputPromise = new Promise((resolve, reject) => {
           let stdout = '';
           let stderr = '';
@@ -332,26 +343,52 @@ export function createFeedWorkerSupervisor(options) {
             else resolve(value);
           };
           child.stdout.on('data', (chunk) => {
-            try { stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol'); }
-            catch (error) { child.kill('SIGKILL'); finish(error); }
+            try {
+              stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
+              if (!manifestSettled) {
+                const delimiter = stdout.indexOf('\\n');
+                if (delimiter >= 0) {
+                  protocolLine = stdout.slice(0, delimiter);
+                  if (stdout.slice(delimiter + 1).trim()) {
+                    throw new Error('Feed worker emitted data after its protocol manifest');
+                  }
+                  let parsed;
+                  try { parsed = JSON.parse(protocolLine); }
+                  catch { throw new Error('Feed worker returned invalid JSON protocol'); }
+                  settleManifest(null, parsed);
+                }
+              }
+            } catch (error) {
+              child.kill('SIGKILL');
+              settleManifest(error);
+              finish(error);
+            }
           });
           child.stderr.on('data', (chunk) => {
             try { stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics'); }
-            catch (error) { child.kill('SIGKILL'); finish(error); }
+            catch (error) {
+              child.kill('SIGKILL');
+              settleManifest(error);
+              finish(error);
+            }
           });
-          child.once('error', finish);
+          child.once('error', (error) => {
+            settleManifest(error);
+            finish(error);
+          });
           child.once('close', (code, exitSignal) => {
-            if (code !== 0) finish(new Error(`Feed worker exited (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
-            else finish(null, stdout);
+            if (!manifestSettled) {
+              settleManifest(new Error('Feed worker exited without a complete protocol manifest'));
+            }
+            if (code !== 0) {
+              finish(new Error(`Feed worker exited (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
+            } else finish(null, stdout);
           });
         });
 
         const inputPromise = pipeline(input, child.stdin, { signal: controller.signal });
-        const [protocol] = await Promise.all([outputPromise, inputPromise]);
+        const [manifest] = await Promise.all([manifestPromise, inputPromise]);
         if (controller.signal.aborted) throw abortReason;
-        let manifest;
-        try { manifest = JSON.parse(protocol); }
-        catch { throw new Error('Feed worker returned invalid JSON protocol'); }
         if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
           || manifest.version !== 1 || !Array.isArray(manifest.artifacts)
           || manifest.artifacts.length === 0 || manifest.artifacts.length > 32) {
@@ -370,12 +407,26 @@ export function createFeedWorkerSupervisor(options) {
           }
           candidateNames.add(name);
         }
+        // /work is tmpfs. Copy candidates before the worker exits, because Docker
+        // drops tmpfs contents when the container stops.
         for (const name of candidateNames) {
           await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir], {
             signal: controller.signal,
             timeoutMs: config.timeoutMs,
             killGraceMs: config.killGraceMs,
           });
+        }
+        await dockerControl(spawn, options.dockerPath, [
+          'exec', containerId, 'node', '-e',
+          "require('node:fs').writeFileSync('/work/.inone-feed-copy-complete', 'ok')",
+        ], {
+          signal: controller.signal,
+          timeoutMs: config.timeoutMs,
+          killGraceMs: config.killGraceMs,
+        });
+        const protocol = await outputPromise;
+        if (protocol !== `${protocolLine}\\n`) {
+          throw new Error('Feed worker emitted an unexpected protocol payload');
         }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
           signal: controller.signal,
