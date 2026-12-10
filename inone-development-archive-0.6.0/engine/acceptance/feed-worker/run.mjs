@@ -328,7 +328,7 @@ if (!timeoutCgroupEntry) throw new Error('Timeout worker host PID has no unified
 const timeoutCgroupPath = timeoutCgroupEntry.slice(3);
 const timeoutCgroupDir = path.join('/sys/fs/cgroup', timeoutCgroupPath);
 const timeoutCgroupProcs = (await readFile(path.join(timeoutCgroupDir, 'cgroup.procs'), 'utf8'))
-  .trim().split(' ').filter(Boolean).map(Number);
+  .trim().split(String.fromCharCode(10)).filter(Boolean).map(Number);
 const timeoutWorkerEvidence = JSON.parse(docker(['exec', timeoutName, 'cat', '/work/evidence.json']));
 await writeFile(path.join(evidenceRoot, 'timeout-before.json'), JSON.stringify({
   inspect: timeoutRunning,
