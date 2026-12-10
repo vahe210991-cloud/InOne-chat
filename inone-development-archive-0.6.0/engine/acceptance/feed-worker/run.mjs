@@ -77,13 +77,23 @@ const jobId = () => randomBytes(16).toString('hex');
 const inputFor = (mode) => Readable.from([Buffer.from(JSON.stringify({ mode }))]);
 const nameFor = (id) => `inone-feed-${id}`;
 const containerInspect = (name) => JSON.parse(docker(['inspect', name]))[0];
+const isContainerNotFound = (error) => /no such (?:object|container)/iu.test(
+  String(error?.stderr ?? error?.message ?? ''),
+);
 const absent = (name) => {
-  try { docker(['inspect', name]); return false; } catch { return true; }
+  try { docker(['inspect', name]); return false; }
+  catch (error) {
+    if (isContainerNotFound(error)) return true;
+    throw error;
+  }
 };
 const waitForContainer = async (name) => {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
-    try { return containerInspect(name); } catch {}
+    try { return containerInspect(name); }
+    catch (error) {
+      if (!isContainerNotFound(error)) throw error;
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(`Container did not become inspectable: ${name}`);
