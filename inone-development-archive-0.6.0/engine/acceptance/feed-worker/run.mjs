@@ -80,13 +80,14 @@ const containerInspect = (name) => JSON.parse(docker(['inspect', name]))[0];
 const isContainerNotFound = (error) => /no such (?:object|container)/iu.test(
   String(error?.stderr ?? error?.message ?? ''),
 );
-const absent = (name) => {
-  try { docker(['inspect', name]); return false; }
+const missingContainerEvidence = (name) => {
+  try { docker(['inspect', name]); return null; }
   catch (error) {
-    if (isContainerNotFound(error)) return true;
+    if (isContainerNotFound(error)) return String(error?.stderr ?? error?.message ?? '');
     throw error;
   }
 };
+const absent = (name) => missingContainerEvidence(name) !== null;
 const waitForContainer = async (name) => {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
@@ -103,7 +104,9 @@ const assertAbsent = async (name) => {
   while (Date.now() < deadline && !absent(name)) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (!absent(name)) throw new Error(`Container remains after supervisor rejection: ${name}`);
+  const evidence = missingContainerEvidence(name);
+  if (evidence === null) throw new Error(`Container remains after supervisor rejection: ${name}`);
+  return evidence;
 };
 const snapshotRoot = async () => (await readdir(scratchRoot)).sort();
 if ((await snapshotRoot()).length !== 0) {
@@ -122,7 +125,7 @@ const assertRejectedAndClean = async (mode, evidenceName = mode) => {
     await supervisor.run({ jobId: id, kind: 'image', openInput: () => inputFor(mode) });
   } catch (error) { rejection = error; }
   if (!rejection) throw new Error(`Expected mode ${mode} to reject`);
-  await assertAbsent(name);
+  const containerNotFound = await assertAbsent(name);
   const after = await snapshotRoot();
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     throw new Error(`Scratch root changed after failed mode ${mode}: ${JSON.stringify({ before, after })}`);
@@ -130,7 +133,7 @@ const assertRejectedAndClean = async (mode, evidenceName = mode) => {
   await writeFile(path.join(evidenceRoot, `${evidenceName}.json`), JSON.stringify({
     mode, rejected: true, error: rejection.message,
     aggregateErrors: rejection.errors?.map((item) => item.message) ?? [],
-    containerAbsent: true, scratchRootUnchanged: true,
+    containerAbsent: true, containerNotFound, scratchRootUnchanged: true,
   }, null, 2));
 };
 
@@ -163,6 +166,7 @@ for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow']) {
 // Exercise cancellation with a worker and a child process that deliberately ignore TERM.
 const cancelId = jobId();
 const cancelName = nameFor(cancelId);
+const cancelScratchBefore = await snapshotRoot();
 const cancelController = new AbortController();
 const cancelPromise = supervisor.run({
   jobId: cancelId,
@@ -194,7 +198,11 @@ cancelController.abort(new Error('acceptance external cancellation'));
 let cancelError;
 try { await cancelPromise; } catch (error) { cancelError = error; }
 if (!cancelError) throw new Error('Cancellation scenario unexpectedly resolved successfully');
-await assertAbsent(cancelName);
+const cancelContainerNotFound = await assertAbsent(cancelName);
+const cancelScratchAfter = await snapshotRoot();
+if (JSON.stringify(cancelScratchBefore) !== JSON.stringify(cancelScratchAfter)) {
+  throw new Error('Scratch root changed after external cancellation');
+}
 const cgroupGoneDeadline = Date.now() + 10_000;
 while (Date.now() < cgroupGoneDeadline) {
   try { await stat(cgroupDir); await new Promise((resolve) => setTimeout(resolve, 100)); }
@@ -213,6 +221,8 @@ await writeFile(path.join(evidenceRoot, 'cancel-after.json'), JSON.stringify({
   rejected: true,
   error: cancelError.message,
   containerAbsent: true,
+  containerNotFound: cancelContainerNotFound,
+  scratchRootUnchanged: true,
   cgroupAbsent: true,
   originalCgroupPidsGone: true,
   checkedPids: cgroupProcs,
