@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 
 const input = await new Promise((resolve, reject) => {
   let value = '';
@@ -28,7 +28,6 @@ if (mode === 'stdout-overflow') {
 }
 if (mode === 'stderr-overflow') {
   await write(process.stderr, 'x'.repeat(20 * 1024));
-  await write(process.stdout, JSON.stringify({ version: 1, artifacts: [{ fileName: 'evidence.json' }] }));
   process.exit(0);
 }
 if (mode === 'hang') {
@@ -101,7 +100,21 @@ const evidence = {
 };
 await writeFile('/work/evidence.json', JSON.stringify(evidence));
 await writeFile('/work/result.bin', Buffer.from('inone-feed-acceptance-only'));
-process.stdout.write(JSON.stringify({
+await write(process.stdout, `${JSON.stringify({
   version: 1,
   artifacts: [{ fileName: 'evidence.json' }, { fileName: 'result.bin' }],
-}));
+})}\\n`);
+
+const acknowledgementDeadline = Date.now() + 60_000;
+while (true) {
+  try {
+    await access('/work/.inone-feed-copy-complete');
+    break;
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+    if (Date.now() >= acknowledgementDeadline) {
+      throw new Error('Host did not acknowledge copied Feed worker artifacts');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
