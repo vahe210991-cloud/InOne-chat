@@ -729,3 +729,12 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 4. Complete separate manual timeout, OOM/memory.events, pids.events and Docker daemon outage/recovery scenarios. Never stop a shared/production daemon.
 5. Use a disposable PostgreSQL database to prove a stale lease cannot publish READY after reassignment; capture transaction and row evidence.
 6. No runtime acceptance until all evidence is reviewed. Keep worker/decoder disabled and PR Draft/unmerged. Tests/builds/migrations/Actions were not run in the preparation stage.
+
+
+## Immediate Feed Docker acceptance follow-up
+
+1. Check latest branch-scoped acceptance workflow run #48453377850 (head `dfc07c412853b4336b288b848e0b774fb3ff591f`). Review the raw artifact and exact failure if any.
+2. Do not claim a pass unless normal artifact copy, malformed protocol, stdout/stderr bounds, external cancellation, container absence, cgroup removal and host PID disappearance all have evidence.
+3. If run fails, isolate the failing scenario and patch the harness/supervisor before another run. Avoid repeated pushes while an acceptance run is queued because they cancel redundant runs.
+4. Complete separate timeout, OOM/memory.events, pids.events, Docker daemon outage/recovery, scratch cleanup under daemon loss and PostgreSQL stale-lease READY rejection.
+5. Keep PR #255 Draft/unmerged. Worker and decoder remain disabled.
