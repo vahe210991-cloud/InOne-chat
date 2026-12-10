@@ -5,9 +5,20 @@ import path from 'node:path';
 import { createFeedPostgresLeaseStore } from '../../src/feed-postgres-lease-store.js';
 
 const { Pool } = pg;
-const databaseUrl = process.env.DATABASE_URL;
 const evidenceDir = process.env.FEED_ACCEPTANCE_EVIDENCE_DIR;
-if (!databaseUrl || !evidenceDir) throw new Error('PostgreSQL acceptance requires DATABASE_URL and FEED_ACCEPTANCE_EVIDENCE_DIR');
+const connection = process.env.DATABASE_URL
+  ? { connectionString: process.env.DATABASE_URL }
+  : {
+    host: process.env.PGHOST,
+    port: Number(process.env.PGPORT ?? 5432),
+    user: process.env.PGUSER,
+    password: process.env.PGPASSWORD,
+    database: process.env.PGDATABASE,
+  };
+if (!connection.host && !connection.connectionString) {
+  throw new Error('PostgreSQL acceptance requires a local socket connection or DATABASE_URL');
+}
+if (!evidenceDir) throw new Error('PostgreSQL acceptance requires FEED_ACCEPTANCE_EVIDENCE_DIR');
 
 const schema = 'feed_acceptance_' + randomBytes(6).toString('hex');
 const evidence = {
@@ -16,7 +27,7 @@ const evidence = {
   postgresImageId: process.env.FEED_ACCEPTANCE_PG_IMAGE_ID ?? null,
   scenario: 'stale-lease-cannot-publish-ready-after-reassignment',
 };
-const admin = new Pool({ connectionString: databaseUrl, max: 1 });
+const admin = new Pool({ ...connection, max: 1 });
 let pool;
 let schemaCreated = false;
 let primaryError = null;
@@ -25,7 +36,7 @@ try {
   await admin.query('CREATE SCHEMA ' + schema);
   schemaCreated = true;
   pool = new Pool({
-    connectionString: databaseUrl,
+    ...connection,
     max: 8,
     options: '-c search_path=' + schema,
   });

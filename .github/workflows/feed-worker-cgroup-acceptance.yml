@@ -98,42 +98,43 @@ jobs:
           set -euo pipefail
           PG_IMAGE="postgres:17.7-alpine"
           PG_NAME="inone-feed-pg-${GITHUB_RUN_ID}"
-          PG_NETWORK="inone-feed-pg-net-${GITHUB_RUN_ID}"
+          PG_SOCKET_DIR="/var/lib/inone-feed-pg-socket-${GITHUB_RUN_ID}"
           PG_PASSWORD="$(openssl rand -hex 24)"
           echo "FEED_ACCEPTANCE_PG_CONTAINER=$PG_NAME" >> "$GITHUB_ENV"
-          echo "FEED_ACCEPTANCE_PG_NETWORK=$PG_NETWORK" >> "$GITHUB_ENV"
+          echo "FEED_ACCEPTANCE_PG_SOCKET_DIR=$PG_SOCKET_DIR" >> "$GITHUB_ENV"
+          echo "PGHOST=$PG_SOCKET_DIR" >> "$GITHUB_ENV"
+          echo "PGPORT=5432" >> "$GITHUB_ENV"
+          echo "PGUSER=feed_acceptance" >> "$GITHUB_ENV"
+          echo "PGPASSWORD=$PG_PASSWORD" >> "$GITHUB_ENV"
+          echo "PGDATABASE=feed_acceptance" >> "$GITHUB_ENV"
           docker pull "$PG_IMAGE"
           PG_IMAGE_ID="$(docker image inspect "$PG_IMAGE" --format '{{.Id}}')"
           echo "FEED_ACCEPTANCE_PG_IMAGE_ID=$PG_IMAGE_ID" >> "$GITHUB_ENV"
-          docker network create --internal "$PG_NETWORK"
+          sudo install -d -o 70 -g 70 -m 3777 "$PG_SOCKET_DIR"
           docker run --detach \
             --name "$PG_NAME" \
-            --network "$PG_NETWORK" \
+            --network none \
             --read-only \
+            --mount "type=bind,src=$PG_SOCKET_DIR,dst=/var/run/postgresql" \
             --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,nodev,size=256m,uid=70,gid=70,mode=0700 \
-            --tmpfs /var/run/postgresql:rw,noexec,nosuid,nodev,size=16m,uid=70,gid=70,mode=3777 \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777 \
             --shm-size=64m \
             --memory=512m \
             --cpus=1 \
             --pids-limit=128 \
-            --publish 127.0.0.1::5432 \
             --env POSTGRES_USER=feed_acceptance \
             --env "POSTGRES_PASSWORD=$PG_PASSWORD" \
             --env POSTGRES_DB=feed_acceptance \
-            "$PG_IMAGE_ID"
+            "$PG_IMAGE_ID" -c "listen_addresses="
           ready=0
           for attempt in $(seq 1 60); do
-            if docker exec "$PG_NAME" pg_isready -U feed_acceptance -d feed_acceptance >/dev/null 2>&1; then
+            if docker exec "$PG_NAME" pg_isready -h /var/run/postgresql -U feed_acceptance -d feed_acceptance >/dev/null 2>&1; then
               ready=1
               break
             fi
             sleep 1
           done
           test "$ready" = "1"
-          PG_PORT_LINE="$(docker port "$PG_NAME" 5432/tcp | head -n 1)"
-          PG_PORT="${PG_PORT_LINE##*:}"
-          echo "DATABASE_URL=postgres://feed_acceptance:${PG_PASSWORD}@127.0.0.1:${PG_PORT}/feed_acceptance" >> "$GITHUB_ENV"
           mkdir -p "$FEED_ACCEPTANCE_EVIDENCE_DIR"
           {
             echo "container_name=$PG_NAME"
@@ -160,15 +161,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cleanup_failed=0
           if ! docker info >/dev/null 2>&1; then
             echo "Docker daemon unavailable during disposable PostgreSQL cleanup" >&2
+            cleanup_failed=1
+          elif [[ -n "${FEED_ACCEPTANCE_PG_CONTAINER:-}" ]] && docker inspect "$FEED_ACCEPTANCE_PG_CONTAINER" >/dev/null 2>&1; then
+            docker rm -f "$FEED_ACCEPTANCE_PG_CONTAINER" || cleanup_failed=1
+          fi
+          if [[ -n "${FEED_ACCEPTANCE_PG_SOCKET_DIR:-}" ]]; then
+            sudo rm -rf "$FEED_ACCEPTANCE_PG_SOCKET_DIR" || cleanup_failed=1
+          fi
+          if [[ "$cleanup_failed" = "1" ]]; then
+            echo "Disposable PostgreSQL cleanup was not fully confirmed" >&2
             exit 1
-          fi
-          if [[ -n "${FEED_ACCEPTANCE_PG_CONTAINER:-}" ]] && docker inspect "$FEED_ACCEPTANCE_PG_CONTAINER" >/dev/null 2>&1; then
-            docker rm -f "$FEED_ACCEPTANCE_PG_CONTAINER"
-          fi
-          if [[ -n "${FEED_ACCEPTANCE_PG_NETWORK:-}" ]] && docker network inspect "$FEED_ACCEPTANCE_PG_NETWORK" >/dev/null 2>&1; then
-            docker network rm "$FEED_ACCEPTANCE_PG_NETWORK"
           fi
 
       - name: Make evidence readable for artifact upload
