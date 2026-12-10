@@ -292,12 +292,13 @@ const oomDiagnostics = JSON.parse(await readFile(
   path.join(evidenceRoot, 'failure-diagnostics-' + failedModes.oom.id + '.json'), 'utf8',
 ));
 const oomContainer = JSON.parse(oomDiagnostics.commands.inspect.stdout)[0];
-const memoryEvents = oomDiagnostics.hostCgroup.files?.['memory.events'] ?? '';
-const oomKillCount = Number(memoryEvents.split(String.fromCharCode(10))
+const oomEvidence = JSON.parse(oomDiagnostics.workerStderr);
+const oomKillCount = Number(oomEvidence.memoryEvents.split(String.fromCharCode(10))
   .map((line) => line.trim().split(' ').filter(Boolean))
   .find((parts) => parts[0] === 'oom_kill')?.[1] ?? 0);
-if (oomContainer.State?.OOMKilled !== true || oomKillCount < 1) {
-  throw new Error('OOM scenario did not prove Docker OOMKilled and cgroup memory.events oom_kill');
+if (oomContainer.State?.ExitCode !== 70 || oomEvidence.childSignal !== 'SIGKILL'
+  || oomKillCount < 1 || oomEvidence.memoryMax !== '134217728') {
+  throw new Error('OOM scenario did not prove child SIGKILL and cgroup memory.events oom_kill');
 }
 const pidsDiagnostics = JSON.parse(await readFile(
   path.join(evidenceRoot, 'failure-diagnostics-' + failedModes.pids.id + '.json'), 'utf8',

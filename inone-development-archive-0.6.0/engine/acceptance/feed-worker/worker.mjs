@@ -50,9 +50,25 @@ if (mode === 'hang') {
   await new Promise(() => {});
 }
 if (mode === 'oom') {
-  const allocation = Buffer.alloc(256 * 1024 * 1024, 0x5a);
-  await writeFile('/work/evidence.json', JSON.stringify({ mode, touchedBytes: allocation.length }));
-  await write(process.stderr, JSON.stringify({ mode, touchedBytes: allocation.length }));
+  const child = spawn(process.execPath, [
+    '-e',
+    "Buffer.alloc(256 * 1024 * 1024, 0x5a);setInterval(()=>{},1000)",
+  ], { stdio: 'ignore' });
+  const childResult = await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code, signal) => resolve({ code, signal }));
+  });
+  const evidence = {
+    mode,
+    childPid: child.pid,
+    childExitCode: childResult.code,
+    childSignal: childResult.signal,
+    memoryMax: await read('memory.max'),
+    memoryEvents: await read('memory.events'),
+  };
+  await writeFile('/work/evidence.json', JSON.stringify(evidence));
+  await write(process.stderr, JSON.stringify(evidence));
+  process.exit(70);
 }
 if (mode === 'pids') {
   const children = [];
@@ -60,7 +76,7 @@ if (mode === 'pids') {
   for (let i = 0; i < 256; i += 1) {
     try {
       const child = await new Promise((resolve, reject) => {
-        const candidate = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
+        const candidate = spawn('/bin/sleep', ['60'], { stdio: 'ignore' });
         candidate.once('spawn', () => resolve(candidate));
         candidate.once('error', reject);
       });
