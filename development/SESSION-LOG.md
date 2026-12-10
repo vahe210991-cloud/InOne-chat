@@ -1,3 +1,10 @@
+## 2026-12-10 — G1 historical CI closeout #81/#84
+
+- PR #81's 2026-11-18 G1 blocker audit was superseded by merged PR #82. Closed #81 without merge; retained exact branch audit/beta1-g1-native-ui-2026-11-18 at d658659deb8b28daaf7b29900fc5b4e73e7cf6c6.
+- Selectively migrated PR #84's unique historical exact-head CI closeout report into main at development/reports/2026-11-18-g1-native-ui-merge-closeout.md, commit 12e08bf063bcb15ab84dab26932d1358e78ac4bd. It records PR #82's Flutter mobile/iOS/Native MLS PASS runs and explicitly lists remaining physical-device/two-device acceptance gaps.
+- Closed #84 without merge. Its branch docs/g1-native-ui-closeout-2026-11-18 at a87c2617e9dfa40fe6c1cea0536d442c0987a027 remains present. Other stale continuity edits were not copied wholesale.
+- Updated the historical CI audit report with these dispositions. No branch deletion, merge, product runtime change or Beta 1.0 acceptance claim.
+
 ## 2026-12-10 — Historical CI/security PR audit #63/#66/#136/#209
 
 - Published [historical CI/security PR audit](reports/2026-12-10-historical-ci-audit-63-66-136-209.md), commit bc871f6bf63915cafb0f869da8b801aaa9ec9007.
