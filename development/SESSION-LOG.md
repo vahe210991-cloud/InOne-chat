@@ -1,3 +1,12 @@
+## 2026-12-10 — Mandatory PR lifecycle/supersession policy published
+
+- Owner instructed that agents/developers must close old PRs they supersede when opening a continuation PR.
+- Published authoritative procedure at `development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md` (commit `e36c9bfb67f703b62f6596351178f7b2f97c37f6`).
+- Updated root `AGENTS.md` (commit `e587ca4018bcfa77e816b8916410dbc87e9505f9`), `development/AI-AGENT-MANDATE.md` (commit `09b438f916c6b02730c91cb3e684eef3b0669b01`), and `development/WORKING-RULES.md` (commit `55c3ab6fb3affe2ddd177efcbfd90236b176688f`).
+- Added policy to development README and published [dated report](reports/2026-12-10-pr-lifecycle-policy.md).
+- Rule requires full diff/ancestry review, disposition of every predecessor change, preservation of unique artifacts, successor-linked closeout comments, closure only for fully superseded PRs, final-state verification, and explicit reporting. Partial/unrelated PRs stay open. No branch deletion or merge is authorized.
+- Documentation-only change. No product source, workflows, release gates, branches or PR states changed. Tests/builds: NOT RUN (not applicable to documentation-only policy edits).
+
 ## 2026-12-01 — InOne Calls architecture archive published
 
 - Owner approved release order: Beta 1.0 personal 1:1 voice/video; Beta 2.0 InOne Conference; Beta 3.0 conference tariffs.
