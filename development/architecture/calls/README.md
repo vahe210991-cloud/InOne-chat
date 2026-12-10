@@ -1,10 +1,10 @@
 # InOne Calls — архитектурный архив
 
-**Версия:** 1.0-draft  
-**Дата:** 2026-12-01  
+**Версия:** 1.1-draft  
+**Дата:** 2026-12-10  
 **Статус:** архитектурная спецификация на основе решений владельца; до реализации требуется техническая верификация  
 **Репозиторий:** vahe210991-cloud/InOne-chat  
-**Проверенный исходный main:** 1f3dc57443967222b7c15b0a3a9e3eb38254c699
+**Проверенный исходный main:** 334068b5f4078f1a41f887ce343e337593679f22
 
 ## Назначение
 
@@ -21,6 +21,20 @@
 7. [Дорожная карта Beta 1.0 / 2.0 / 3.0](CALLS-ROADMAP.md)
 8. [Ролевые workstreams и ответственность](CALLS-AGENT-WORKSTREAMS.md)
 9. [Черновые API и signaling-контракты](CALLS-API-CONTRACTS-DRAFT.md)
+
+## DirectConversation V2
+
+Эта архитектура дополняет, но не заменяет Calls ADR и продуктовые границы выше.
+
+1. [DirectConversation V2](DIRECT-CONVERSATION-V2.md) — агрегат, хранилище и границы изоляции.
+2. [Native Binding Transport](DIRECT-CONVERSATION-NATIVE-BINDING.md) — приватное разрешение backing binding внутри Rust.
+3. [MLS lifecycle routing](DIRECT-CONVERSATION-MLS-LIFECYCLE.md) — Welcome, Commit, inbox/outbox, ACK, sync и восстановление.
+4. [Threat model](DIRECT-CONVERSATION-THREATS.md) — угрозы и меры защиты.
+5. [Negative test matrix](DIRECT-CONVERSATION-NEGATIVE-TESTS.md) — проверяемые отрицательные сценарии.
+6. [Implementation plan](DIRECT-CONVERSATION-IMPLEMENTATION-PLAN.md) — будущие независимые этапы.
+7. [Compatibility report](../../reports/2026-12-09-calls-architecture-v2-compatibility.md) — сверка с PR #210 и #232.
+
+Документы DirectConversation описывают целевую архитектуру, а не существующие функции. Реализация, изменение схемы и включение Calls требуют отдельных проверок и разрешений.
 
 ## Утверждённые продуктовые границы
 
