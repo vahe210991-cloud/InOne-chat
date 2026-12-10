@@ -182,8 +182,7 @@ async function stopDockerCliProcessGroup(child, graceMs) {
       return true;
     }
   };
-  const childClosed = () => child.closed === true
-    || child.exitCode !== null || child.signalCode !== null;
+  const childClosed = () => child.closed === true;
   const signalGroup = (name) => {
     try { process.kill(-pid, name); }
     catch {
