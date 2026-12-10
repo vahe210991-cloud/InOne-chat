@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { chmod, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -173,39 +173,55 @@ async function stopDockerCliProcessGroup(child, graceMs) {
   const pid = child.pid;
   if (!Number.isSafeInteger(pid) || pid <= 0) return true;
 
-  const groupExists = () => {
-    try {
-      process.kill(-pid, 0);
-      return true;
-    } catch (error) {
-      if (error?.code === 'ESRCH') return false;
-      return true;
+  const processGroupMembers = async () => {
+    let entries;
+    try { entries = await readdir('/proc'); }
+    catch { return null; }
+    const members = [];
+    for (const entry of entries) {
+      if (!/^\\d+$/u.test(entry)) continue;
+      let stat;
+      try { stat = await readFile(`/proc/${entry}/stat`, 'utf8'); }
+      catch { continue; }
+      const closeParen = stat.lastIndexOf(')');
+      if (closeParen < 0) continue;
+      const fields = stat.slice(closeParen + 2).trim().split(/\\s+/u);
+      const state = fields[0];
+      const processGroup = Number(fields[2]);
+      if (processGroup === pid && state !== 'Z' && state !== 'X') {
+        members.push(Number(entry));
+      }
     }
+    return members;
   };
   const childClosed = () => child.closed === true;
-  const signalGroup = (name) => {
-    try { process.kill(-pid, name); }
-    catch {
-      if (!childClosed()) {
-        try { child.kill(name); } catch {}
+  const signalGroup = async (name) => {
+    try { process.kill(-pid, name); } catch {}
+    const members = await processGroupMembers();
+    if (members) {
+      for (const memberPid of members) {
+        try { process.kill(memberPid, name); } catch {}
       }
     }
   };
   const waitForExit = async (waitMs) => {
     const deadline = Date.now() + waitMs;
     while (Date.now() < deadline) {
-      if (childClosed() && !groupExists()) return true;
+      const members = await processGroupMembers();
+      if (childClosed() && members?.length === 0) return true;
       await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(1, deadline - Date.now()))));
     }
-    return childClosed() && !groupExists();
+    const members = await processGroupMembers();
+    return childClosed() && members?.length === 0;
   };
 
-  // The group can outlive its leader. Never infer group termination from the
-  // Docker CLI child's exitCode alone.
-  if (childClosed() && !groupExists()) return true;
-  signalGroup('SIGTERM');
+  // A process group can outlive its leader. Confirm live group membership via
+  // /proc and require the ChildProcess close event, not only exitCode.
+  const initialMembers = await processGroupMembers();
+  if (childClosed() && initialMembers?.length === 0) return true;
+  await signalGroup('SIGTERM');
   if (await waitForExit(graceMs)) return true;
-  signalGroup('SIGKILL');
+  await signalGroup('SIGKILL');
   return waitForExit(graceMs);
 }
 
