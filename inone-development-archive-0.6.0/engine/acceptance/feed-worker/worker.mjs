@@ -103,10 +103,10 @@ if (mode === 'pids') {
     '  pids="$pids $pid"',
     '  printf "%s\\n" "$pid" >> /work/pids.children',
     '  i=$((i + 1))',
+    '  IFS= read -r current < /sys/fs/cgroup/pids.current',
+    '  printf "%s\\n" "$current" > /work/pids.current-at-limit',
     'done',
     'printf "%s\\n" "$i" > /work/pids.started',
-    'IFS= read -r current < /sys/fs/cgroup/pids.current',
-    'printf "%s\\n" "$current" > /work/pids.current-at-limit',
   ].join(String.fromCharCode(10));
   const shell = spawn('/bin/sh', ['-c', script], { stdio: ['ignore', 'ignore', 'pipe'] });
   let shellStderr = '';
