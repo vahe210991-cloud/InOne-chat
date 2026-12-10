@@ -772,3 +772,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - All six applicable GitHub Actions workflows PASS on exact PR #239 code SHA `0751a155c5f87b77f6c860178f457065e8685374`: Email/PostgreSQL, Backend Docker Compose, recovered P0 source (10/10 jobs), Native MLS (5/5 jobs), Dev Container Compose and Exact-SHA acceptance gate. PostgreSQL 243/243 including DirectConversation race regression; OpenMLS main suite 64/64 plus successful additional targets. Both PRs still have zero submitted reviews; independent review remains required before merge.
 - DirectConversation remains schema foundation only: no routes, native capability, Rust/FRB/Dart binding, separate Direct store, MLS lifecycle, generic-route exclusion or Calls activation. Keep backing rows uncreated and feature disabled.
 - Both PRs remain Draft and unmerged pending terminal exact-SHA checks and independent schema/security + architecture review.
+
+
+### DirectConversation follow-up audit — 2026-12-10
+- Follow-up self-audit found and repaired an owner-membership move gap in PR #239: the membership trigger now fires on conversation_id changes and rejects moving the backing owner out of the mapped aggregate.
+- Regression added for cross-conversation membership move; canonical schema and migration 0039 are synchronized.
+- Current code head: `408c05383fabbc88858199d8381313eccb98c287`. Six applicable Actions workflows were triggered on this exact SHA and were still running at this update. Earlier PASS results on `0751a155c5f87b77f6c860178f457065e8685374` do not apply to the new head.
+- PR #239 remains Draft / unmerged pending exact-SHA checks and mandatory independent review. This executor's self-audit is not independent review.
