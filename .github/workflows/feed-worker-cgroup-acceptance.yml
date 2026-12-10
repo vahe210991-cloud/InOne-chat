@@ -136,6 +136,7 @@ jobs:
           done
           test "$ready" = "1"
           mkdir -p "$FEED_ACCEPTANCE_EVIDENCE_DIR"
+          sudo chown -R "$(id -u):$(id -g)" "$FEED_ACCEPTANCE_EVIDENCE_DIR"
           {
             echo "container_name=$PG_NAME"
             echo "container_image_id=$PG_IMAGE_ID"

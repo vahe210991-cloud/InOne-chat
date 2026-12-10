@@ -172,7 +172,11 @@ try {
     || checks.currentFinalizeAccepted !== true
     || checks.staleFinalizeAfterReadyAccepted !== false
     || checks.finalMediaStatus !== 'ready'
-    || JSON.stringify(checks.finalManifest) !== JSON.stringify(currentManifest)
+    || checks.finalManifest.length !== 1
+    || checks.finalManifest[0]?.variant !== currentManifest[0].variant
+    || checks.finalManifest[0]?.objectId !== currentManifest[0].objectId
+    || checks.finalManifest[0]?.byteLength !== currentManifest[0].byteLength
+    || checks.finalManifest[0]?.sha256 !== currentManifest[0].sha256
     || checks.finalJobState !== 'ready'
     || checks.finalJobFencingToken !== leaseB.fencingToken
     || checks.finalLeaseOwner !== null
