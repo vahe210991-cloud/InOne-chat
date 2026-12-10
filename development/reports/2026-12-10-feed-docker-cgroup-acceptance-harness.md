@@ -41,3 +41,37 @@ The harness is prepared but not accepted. Execution must occur on a disposable L
 ## Result
 
 **Source/harness preparation only. Runtime acceptance: NOT RUN. Production readiness: NOT CLAIMED. Worker and decoder remain disabled.**
+
+
+## GitHub Actions execution attempts
+
+### Run #1 — 48452644066
+
+- Runner: ephemeral Ubuntu 24.04, Docker Engine 28.0.4, cgroup v2, systemd driver; cpu/memory/pids controllers present.
+- Node.js 22.23.5 setup succeeded.
+- Digest-pinned Node base image pull and dedicated test image build succeeded.
+- Driver stopped before creating its evidence directory because it still accepted only `repository@sha256:...`, while the workflow intentionally supplied the local immutable Docker image ID `sha256:...`.
+- Result: harness configuration failure; no worker container scenario was executed.
+
+### Run #2 — 48452748125
+
+- Image ID validation correction succeeded; the dedicated image built again.
+- Driver entered the supervisor normal-artifact path.
+- Runtime exposed a real lifecycle defect: the supervisor waited for the worker container to exit before calling `docker cp`, but `/work` is a tmpfs mount whose contents are not available for copying after container stop.
+- Cleanup also reported that Docker CLI process-group drain was not confirmed.
+- Result: acceptance FAILED; this is not a pass and no production-readiness claim is made.
+
+### Corrections after run #2
+
+- Supervisor now parses a newline-delimited manifest while the worker remains alive.
+- It copies all declared artifacts from the live container, then sends a `docker exec` acknowledgement. The test worker waits for that acknowledgement before exiting, preserving tmpfs contents until copy completion.
+- Docker CLI process-group confirmation now scans live `/proc` process-group membership, signals remaining members with TERM/KILL, and requires the child `close` event plus no live group members.
+- The acceptance driver distinguishes missing-container evidence from Docker daemon errors and records scratch-root cleanup.
+
+### Run #3 — 48453377850
+
+- Head commit: `dfc07c412853b4336b288b848e0b774fb3ff591f`.
+- Status at report update: **PENDING**; no job result available yet.
+- No scenario from this attempt is counted as passed until the run completes and its evidence is reviewed.
+
+The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreSQL stale-fence gates remain unexecuted. Worker and decoder remain disabled.
