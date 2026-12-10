@@ -63,7 +63,7 @@ BEGIN
      WHERE member.conversation_id = NEW.conversation_id
        AND member.user_id = backing.owner
        AND member.state = 'active'
-     FOR KEY SHARE
+     FOR UPDATE
   ) THEN
     RAISE EXCEPTION 'direct conversation owner must be an active member'
       USING ERRCODE = '23514';
