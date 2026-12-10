@@ -147,6 +147,8 @@ abstract interface class MlsSessionBridge {
   });
 
   Future<String> accessTokenSnapshot();
+  Future<String> cleanupSigningPublicKeyJson();
+  Future<String> signCleanupChallenge(String message);
   Future<String> refreshSession();
 
   Future<void> ensureKeyPackages(int target);
