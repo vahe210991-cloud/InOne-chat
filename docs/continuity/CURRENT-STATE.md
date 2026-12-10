@@ -802,3 +802,14 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Driver scope: normal artifact path, malformed/oversized protocol, external cancellation, container absence, cgroup disappearance and host PID disappearance. Manual gates: timeout, OOM, pids exhaustion, Docker daemon loss/recovery and PostgreSQL stale READY fencing.
 - Harness NOT RUN. No Docker daemon contacted, no image built/pulled, no tests/builds/migrations/Actions. No worker/decoder activation. Runtime acceptance NOT VERIFIED.
 - Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
+
+
+## Feed Docker / cgroup v2 runtime acceptance — 2026-12-10 update
+
+- Draft PR #255 adds the isolated harness and a branch-scoped Ubuntu 24.04 Docker/cgroup v2 workflow.
+- Run #48452644066: prerequisites and pinned test-image build passed; driver rejected the local immutable image ID due to stale validation regex.
+- Run #48452748125: normal artifact copy failed because `/work` tmpfs disappeared when the container exited before `docker cp`. Cleanup also could not confirm Docker CLI process-group drain.
+- Corrected supervisor to parse manifest while container is live, copy artifacts before a worker acknowledgement/exit handshake, and verify process-group drain using live `/proc` membership plus ChildProcess close.
+- Run #48453377850 at head `dfc07c412853b4336b288b848e0b774fb3ff591f` was PENDING at last check. Runtime acceptance is NOT VERIFIED.
+- Manual timeout, OOM, PID exhaustion, Docker daemon loss/recovery and PostgreSQL stale-fence gates remain unexecuted. Worker/decoder disabled; no merge.
+- Detailed evidence: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
