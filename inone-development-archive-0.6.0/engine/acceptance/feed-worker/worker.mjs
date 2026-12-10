@@ -92,35 +92,56 @@ if (mode === 'oom') {
   process.exit(0);
 }
 if (mode === 'pids') {
-  const children = [];
-  let spawnFailure = null;
-  for (let i = 0; i < 256; i += 1) {
-    try {
-      const child = await new Promise((resolve, reject) => {
-        const candidate = spawn('/bin/sleep', ['60'], { stdio: 'ignore' });
-        candidate.once('spawn', () => resolve(candidate));
-        candidate.once('error', reject);
-      });
-      children.push(child);
-    } catch (error) {
-      spawnFailure = error;
-      break;
+  const script = [
+    'i=0',
+    'while [ "$i" -lt 256 ]; do',
+    '  /bin/sleep 60 &',
+    '  pid=$!',
+    '  if [ -z "$pid" ]; then break; fi',
+    '  printf "%s\\n" "$pid" >> /work/pids.children',
+    '  i=$((i + 1))',
+    'done',
+    'printf "%s\\n" "$i" > /work/pids.started',
+  ].join('; ');
+  const shell = spawn('/bin/sh', ['-c', script], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let shellStderr = '';
+  shell.stderr.setEncoding('utf8');
+  shell.stderr.on('data', (chunk) => { shellStderr += chunk; });
+  const shellResult = await new Promise((resolve, reject) => {
+    shell.once('error', reject);
+    shell.once('close', (code, signal) => resolve({ code, signal }));
+  });
+  let childPidText = '';
+  try { childPidText = await readFile('/work/pids.children', 'utf8'); } catch {}
+  const childPids = childPidText.split(String.fromCharCode(10)).map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0);
+  const pidsCurrentAtLimit = await read('pids.current');
+  const pidsEvents = await read('pids.events');
+  for (const pid of childPids) {
+    try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
+  const childCleanupDeadline = Date.now() + 5_000;
+  let remainingChildren = childPids.length;
+  while (Date.now() < childCleanupDeadline) {
+    remainingChildren = 0;
+    for (const pid of childPids) {
+      try { await stat('/proc/' + pid); remainingChildren += 1; } catch {}
     }
+    if (remainingChildren === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
   const evidence = {
     mode,
-    startedChildren: children.length,
-    spawnFailure: spawnFailure?.code ?? spawnFailure?.message ?? null,
+    startedChildren: childPids.length,
+    shellExitCode: shellResult.code,
+    shellSignal: shellResult.signal,
+    shellStderr,
     pidsMax: await read('pids.max'),
-    pidsCurrent: await read('pids.current'),
-    pidsEvents: await read('pids.events'),
+    pidsCurrentAtLimit,
+    pidsEvents,
+    remainingChildren,
   };
+  if (remainingChildren !== 0) throw new Error('PID exhaustion child processes could not be cleaned up');
   await writeFile('/work/evidence.json', JSON.stringify(evidence));
-  for (const child of children) child.kill('SIGKILL');
-  await Promise.all(children.map((child) => new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) resolve();
-    else child.once('close', resolve);
-  })));
   await writeFile('/work/result.bin', Buffer.from('inone-feed-acceptance-only'));
   await emitManifest();
   await waitForCopyAck();
