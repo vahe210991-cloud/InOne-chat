@@ -89,6 +89,7 @@ jobs:
             FEED_ACCEPTANCE_GID="$FEED_ACCEPTANCE_GID" \
             FEED_ACCEPTANCE_EVIDENCE_DIR="$FEED_ACCEPTANCE_EVIDENCE_DIR" \
             "$node_bin" acceptance/feed-worker/run.mjs
+          sudo chown -R "$(id -u):$(id -g)" "$FEED_ACCEPTANCE_EVIDENCE_DIR"
 
       - name: Verify orchestrator suppresses READY after unconfirmed Docker cleanup
         shell: bash
@@ -222,7 +223,8 @@ jobs:
             cleanup_failed=1
           fi
 
-          mkdir -p "$FEED_ACCEPTANCE_EVIDENCE_DIR"
+          sudo mkdir -p "$FEED_ACCEPTANCE_EVIDENCE_DIR"
+          sudo chown -R "$(id -u):$(id -g)" "$FEED_ACCEPTANCE_EVIDENCE_DIR"
           cleanup_confirmed=false
           if [[ "$cleanup_failed" = "0" && "$daemon_available" = true \
             && "$container_absent" = true && "$socket_dir_absent" = true ]]; then
