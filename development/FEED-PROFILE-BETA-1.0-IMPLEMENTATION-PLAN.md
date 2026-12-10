@@ -895,3 +895,21 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Not implemented:** worker image, decoder, startup activation, Docker daemon integration or cgroup runtime test.
 - **Validation:** tests/builds/migrations/GitHub Actions/Docker runtime NOT RUN. No PASS or acceptance claim.
 - **Next gate:** isolated Linux + Docker + cgroup v2 acceptance with captured evidence before any worker activation.
+
+
+
+## 28. Feed isolated Docker / cgroup v2 acceptance harness — 2026-12-10
+
+### FEED-WORKER-DOCKER-003 — isolated runtime acceptance
+
+- **Branch:** work/feed-docker-cgroup-acceptance-2026-12-10, stacked on Draft PR #254.
+- **Acceptance head:** 2d8a1b09efc2bf4673a545251fa71403c179d11b.
+- **GitHub Actions:** [run #48504495378](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/48504495378), SUCCESS; all 14 steps passed.
+- **Evidence artifact:** [feed-worker-acceptance-48504495378](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/48504495378/artifacts/16381761668), SHA-256 a209b88412ff1ae289f88fe3b60b8053a01d9a4d3b9e69342986f1a00bec49f3.
+- **Passed scenarios:** normal live artifact copy/ack; malformed protocol; stdout/stderr bounds; hard timeout; OOM + memory.events; PID exhaustion + pids.events and reaping of 56 children; external cancellation; orchestrator READY guard (18/18); PostgreSQL stale lease A1/B2 fencing; PostgreSQL cleanup; Docker daemon loss/recovery with cleanup after daemon restoration.
+- **Diagnostics:** normal/OOM/PID pre-copy captures include Docker inspect/logs, /work listing, worker UID/GID, artifact stats and cgroup values. Both artifacts existed before transfer.
+- **Fail-closed audit corrections:** only ENOENT proves PID/cgroup absence; non-ENOENT /proc failures do not count as cleanup. Docker CLI process-group enumeration is fail-closed. Daemon-loss recovery verifies original PIDs by direct /proc existence.
+- **Security:** worker container uses network none, read-only rootfs, cap-drop ALL, no-new-privileges, UID/GID 65532, memory 128 MiB, CPU 1, PID 64, FD 128 and bounded tmpfs. PostgreSQL uses network none and temporary Unix socket. No production secrets/data/configuration or registry publication.
+- **Result:** all configured isolated acceptance gates PASS and raw evidence independently reviewed. This is not production readiness. Worker and decoder remain disabled.
+- **Merge scope:** owner authorized PR #255 to merge into its existing stacked base PR #254 branch. PR #254 itself remains Draft/unmerged.
+- **Detailed report:** development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md.
