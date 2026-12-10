@@ -176,15 +176,15 @@ async function dockerCliProcessGroupSnapshot(groupId) {
   try { entries = await readdir('/proc'); } catch { return null; }
   const members = [];
   for (const entry of entries) {
-    if (!/^\\d+$/u.test(entry)) continue;
+    if (!Number.isInteger(Number(entry))) continue;
     try {
       const raw = await readFile(`/proc/${entry}/stat`, 'utf8');
       const closeParen = raw.lastIndexOf(')');
       if (closeParen < 0) continue;
-      const fields = raw.slice(closeParen + 2).trim().split(/\\s+/u);
+      const fields = raw.slice(closeParen + 2).trim().split(' ').filter(Boolean);
       if (Number(fields[2]) !== groupId) continue;
       let command = '';
-      try { command = (await readFile(`/proc/${entry}/cmdline`)).toString('utf8').replaceAll('\\0', ' ').trim(); } catch {}
+      try { command = (await readFile(`/proc/${entry}/cmdline`)).toString('utf8').split(String.fromCharCode(0)).join(' ').trim(); } catch {}
       members.push({ pid: Number(entry), state: fields[0], ppid: Number(fields[1]), pgid: Number(fields[2]), command });
     } catch {}
   }
