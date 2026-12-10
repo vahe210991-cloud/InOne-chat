@@ -31,7 +31,7 @@ const docker = (args, options = {}) => execFileSync(dockerPath, args, {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options,
 }).trim();
 const controllersPath = '/sys/fs/cgroup/cgroup.controllers';
-const controllers = (await readFile(controllersPath, 'utf8')).trim().split(/\\s+/u);
+const controllers = (await readFile(controllersPath, 'utf8')).trim().split(/\s+/u);
 for (const controller of ['cpu', 'memory', 'pids']) {
   if (!controllers.includes(controller)) throw new Error(`Host cgroup v2 controller ${controller} is unavailable`);
 }
@@ -166,12 +166,12 @@ const cancelPromise = supervisor.run({
 const running = await waitForContainer(cancelName);
 const hostPid = running.State.Pid;
 if (!Number.isSafeInteger(hostPid) || hostPid <= 0) throw new Error('Docker did not expose a valid container host PID');
-const cgroupEntry = (await readFile(`/proc/${hostPid}/cgroup`, 'utf8')).split('\\n').find((line) => line.startsWith('0::'));
+const cgroupEntry = (await readFile(`/proc/${hostPid}/cgroup`, 'utf8')).split('\n').find((line) => line.startsWith('0::'));
 if (!cgroupEntry) throw new Error('Container host PID is not attached to a unified cgroup');
 const cgroupPath = cgroupEntry.slice(3);
 const cgroupDir = path.join('/sys/fs/cgroup', cgroupPath);
 const cgroupProcs = (await readFile(path.join(cgroupDir, 'cgroup.procs'), 'utf8'))
-  .trim().split(/\\s+/u).filter(Boolean).map(Number);
+  .trim().split(/\s+/u).filter(Boolean).map(Number);
 const inspectBefore = running;
 const workerEvidencePath = path.join(evidenceRoot, 'cancel-worker.json');
 docker(['cp', `${cancelName}:/work/evidence.json`, workerEvidencePath]);
@@ -218,4 +218,4 @@ await writeFile(path.join(evidenceRoot, 'RESULT.json'), JSON.stringify({
   excludedManualGates: ['timeout', 'oom', 'pids-exhaustion', 'docker-daemon-loss', 'postgres-stale-fence'],
   note: 'A completed harness is not production acceptance. Review raw evidence and execute excluded gates separately.',
 }, null, 2));
-process.stdout.write(`Acceptance harness completed. Evidence: ${evidenceRoot}\\n`);
+process.stdout.write(`Acceptance harness completed. Evidence: ${evidenceRoot}\n`);
