@@ -38,17 +38,38 @@ The client must hide the organization immediately, close room/session handles, c
 
 ACK is device-bound through the authenticated session. A duplicate ACK is idempotent. The operation becomes `completed` only after every device snapshotted at initiation has ACKed. Offline devices remain pending and receive the operation when they next authenticate and poll. Generic inbox expiry cannot delete the ledger record.
 
+## Revoked-device cleanup-only channel
+
+A revoked device cannot use its ordinary bearer token. Its dedicated P-256 cleanup public key is enrolled while the device is still authenticated through:
+
+`POST /devices/cleanup-signing-key`
+
+Enrollment is step-up protected and separate from the optional biometric signing key. The private key must remain in platform-protected storage on the device.
+
+For devices that were offline when the purge began, operation IDs cannot be assumed to have arrived through push. The cleanup-only protocol therefore supports signed discovery:
+
+1. Request `POST /org-purges/cleanup/challenge` with `{keyId, purpose: "list"}` and no operation ID.
+2. Sign the exact server-provided `message` using the dedicated cleanup key.
+3. Submit `POST /org-purges/cleanup/list` with `{challengeId, signature}`. The response contains only pending assignments snapshotted for that revoked device.
+4. For each returned operation, request a fresh challenge with `purpose: "fetch"` and its operation ID, sign the message, then call `POST /org-purges/cleanup/fetch`.
+5. Only after native local cleanup verifies organization database files, sidecars, protected keys and associated local state are gone may the device request a fresh `purpose: "ack"` challenge and call `POST /org-purges/cleanup/ack`.
+
+Every challenge is short-lived, stored by hash, single-use, and bound to the key ID, device, purpose, operation, audience, nonce and expiry. Challenge issuance and proof verification are rate-limited. Fetch and ACK are available only to the revoked device whose immutable assignment is being processed. ACK requires a prior successful signed fetch. This channel never restores ordinary API access or creates a session.
+
+The list purpose is essential for offline recovery: a revoked device can discover assigned work without a bearer token, push notification, or pre-known operation ID. It returns an empty list when no assignments are pending.
+
 ## Current implementation boundary and critical gaps
 
 Implemented in this branch:
 - PostgreSQL migration for durable operation and per-device ACK tables.
 - PostgreSQL and in-memory store operations for operation creation, idempotency, active-operation conflict handling, MLS metadata verification, per-device delivery, and ACK aggregation.
 - HTTP routes for initiating leave/removal, resuming initiator work, device-specific pending operations, MLS-completion verification, and device-specific ACK.
+- A cleanup-only revoked-device channel with step-up enrollment of a separate P-256 key, signed offline assignment discovery, per-operation fetch and ACK challenges, expiry/replay protection, proof rate limits, and revoked-device/assignment binding. PostgreSQL migration 0038 and in-memory parity are included.
 - Existing direct membership deletion routes no longer directly delete membership; they start the workflow and return 202.\n- While an operation is active, server-side room-scoped access, normal MLS reads/messages, room history/assets, file lifecycle routes, and signed object upload/download are denied for the target. The normal room list hides rooms in that organization. A narrowly constrained MLS Commit that removes the target from a snapshotted room remains available during `awaiting_mls`.
 
 Not yet implemented:
 - The Flutter repository now exposes typed operation creation, initiated/pending polling, MLS-completion and device-ACK methods. It does not yet coordinate the actual native calls or persist/recover a room-by-room MLS workflow.
-- A mobile coordinator that stages/submits a real OpenMLS Commit in every affected room and resumes the workflow across app restarts.
+- Native cleanup-key generation/enrollment, protected private-key persistence, signed challenge/list/fetch/ACK integration, and revoked-device local organization erasure before ACK. The backend channel is implemented, but this client path is not yet wired.
 - Validation and continued audit of the initial organization-scoped authorization barrier. The allowed MLS epoch/Commit reads are membership metadata and encrypted MLS Commits only; room events remain blocked. The barrier is now wired into current room/history/assets/MLS/file/object routes, but tests have not been run and newly introduced endpoints must be covered before release. Ensure the MLS exception remains limited to self-removal Commits for snapshotted rooms.
 - Organization-isolated SQLCipher databases and per-organization platform-protected keys. The current active MLS database is account/device scoped.
 - Organization-scoped document/attachment/preview/cache/index/notification/in-memory cleanup on Android and iOS.

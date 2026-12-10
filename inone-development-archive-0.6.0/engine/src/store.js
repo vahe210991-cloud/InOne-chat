@@ -906,8 +906,75 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       await pool.query("UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $2 WHERE device_key = $1 AND state = 'pending' AND operation_id IN (SELECT operation_id FROM org_purge_operations WHERE state = 'awaiting_device_purge')", [deviceKey, at]);
       return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
     },
-    async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at }) {
+    async getPendingOrgPurgeForDevice({ operationId, deviceKey, at }) {
       return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id JOIN devices d ON d.device_key = a.device_key WHERE o.operation_id = $1 AND a.device_key = $2 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' AND d.revoked = TRUE FOR UPDATE OF o, a, d",
+          [operationId, deviceKey],
+        );
+        if (!rows[0]) return null;
+        await client.query(
+          "UPDATE org_purge_device_acks SET attempts = attempts + 1, last_delivered_at = $3, cleanup_fetched_at = COALESCE(cleanup_fetched_at, $3) WHERE operation_id = $1 AND device_key = $2 AND state = 'pending'",
+          [operationId, deviceKey, at],
+        );
+        const row = rows[0];
+        return { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) };
+      });
+    },
+    async issueOrgPurgeCleanupChallenge({ keyId, operationId, purpose, challengeHash, nonce, issuedAt, expiresAt }) {
+      return inTransaction(async (client) => {
+        const { rows: keyRows } = await client.query(
+          'SELECT device_key FROM device_cleanup_signing_keys WHERE key_id = $1 FOR SHARE',
+          [keyId],
+        );
+        if (!keyRows[0]) return null;
+        const deviceKey = keyRows[0].device_key;
+        const { rows: deviceRows } = await client.query('SELECT revoked FROM devices WHERE device_key = $1 FOR SHARE', [deviceKey]);
+        if (!deviceRows[0]?.revoked) return null;
+        await client.query('DELETE FROM org_purge_cleanup_challenges WHERE expires_at < $1', [issuedAt - 24 * 60 * 60_000]);
+        let allowed = purpose === 'list' && operationId === '';
+        if (purpose !== 'list') {
+          const { rows } = await client.query(
+            'SELECT o.state, a.state AS ack_state, a.cleanup_fetched_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a',
+            [operationId, deviceKey],
+          );
+          if (!rows[0]) return null;
+          const row = rows[0];
+          allowed = purpose === 'fetch'
+            ? row.state === 'awaiting_device_purge' && row.ack_state === 'pending'
+            : purpose === 'ack'
+              ? (row.state === 'awaiting_device_purge' && row.ack_state === 'pending' && row.cleanup_fetched_at !== null) || (row.state === 'awaiting_device_purge' && row.ack_state === 'completed') || (row.state === 'completed' && row.ack_state === 'completed')
+              : false;
+        }
+        if (!allowed) return null;
+        await client.query(
+          'INSERT INTO org_purge_cleanup_challenges (challenge_hash, key_id, device_key, operation_id, purpose, nonce, issued_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          [challengeHash, keyId, deviceKey, operationId || null, purpose, nonce, issuedAt, expiresAt],
+        );
+        return { keyId, deviceKey, operationId, purpose, nonce, issuedAt, expiresAt };
+      });
+    },
+    async consumeOrgPurgeCleanupChallenge({ challengeHash, at }) {
+      const { rows } = await pool.query(
+        'UPDATE org_purge_cleanup_challenges SET consumed_at = $2 WHERE challenge_hash = $1 AND consumed_at IS NULL AND expires_at >= $2 RETURNING key_id, device_key, operation_id, purpose, nonce, issued_at, expires_at',
+        [challengeHash, at],
+      );
+      const row = rows[0];
+      return row ? { keyId: row.key_id, deviceKey: row.device_key, operationId: row.operation_id ?? '', purpose: row.purpose, nonce: row.nonce, issuedAt: Number(row.issued_at), expiresAt: Number(row.expires_at) } : null;
+    },
+    async listPendingOrgPurgeCleanupAssignments(deviceKey) {
+      const { rows } = await pool.query(
+        "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id JOIN devices d ON d.device_key = a.device_key WHERE a.device_key = $1 AND a.state = 'pending' AND o.state = 'awaiting_device_purge' AND d.revoked = TRUE ORDER BY o.created_at, o.operation_id",
+        [deviceKey],
+      );
+      return rows.map((row) => ({ operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) }));
+    },
+    async acknowledgeOrgPurgeForDevice({ operationId, deviceKey, at, requireRevoked = false }) {
+      return inTransaction(async (client) => {
+        if (requireRevoked) {
+          const { rows: deviceRows } = await client.query('SELECT revoked FROM devices WHERE device_key = $1 FOR SHARE', [deviceKey]);
+          if (!deviceRows[0]?.revoked) return { ok: false, reason: 'not_found' };
+        }
         const { rows } = await client.query(
           "SELECT o.target_user_id, o.state, a.state AS ack_state FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.operation_id = $1 AND a.device_key = $2 FOR UPDATE OF o, a",
           [operationId, deviceKey],
@@ -920,7 +987,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
               [rows[0].target_user_id],
             );
           }
-          return { ok: true, duplicate: true };
+          return { ok: true, duplicate: true, completed: rows[0].state === 'completed' };
         }
         if (rows[0].state !== 'awaiting_device_purge') return { ok: false, reason: 'not_ready' };
         await client.query("UPDATE org_purge_device_acks SET state = 'completed', completed_at = $3 WHERE operation_id = $1 AND device_key = $2", [operationId, deviceKey, at]);
@@ -2965,8 +3032,11 @@ async mlsPendingRemovalsFor(userId) {
       return rows[0] ? { keyId: rows[0].key_id, publicJwk: JSON.parse(rows[0].public_jwk), createdAt: Number(rows[0].created_at) } : null;
     },
     async cleanupSigningKeyGetById(keyId) {
-      const { rows } = await pool.query('SELECT device_key, public_jwk, created_at FROM device_cleanup_signing_keys WHERE key_id = $1', [keyId]);
-      return rows[0] ? { deviceKey: rows[0].device_key, publicJwk: JSON.parse(rows[0].public_jwk), createdAt: Number(rows[0].created_at) } : null;
+      const { rows } = await pool.query(
+        'SELECT k.device_key, k.public_jwk, k.created_at, d.revoked FROM device_cleanup_signing_keys k JOIN devices d ON d.device_key = k.device_key WHERE k.key_id = $1',
+        [keyId],
+      );
+      return rows[0] ? { deviceKey: rows[0].device_key, publicJwk: JSON.parse(rows[0].public_jwk), createdAt: Number(rows[0].created_at), revoked: rows[0].revoked } : null;
     },
     async cleanupSigningKeySet(deviceKey, keyId, jwk, createdAt) {
       await pool.query('INSERT INTO device_cleanup_signing_keys (device_key, key_id, public_jwk, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (device_key) DO NOTHING', [deviceKey, keyId, JSON.stringify(jwk), createdAt]);

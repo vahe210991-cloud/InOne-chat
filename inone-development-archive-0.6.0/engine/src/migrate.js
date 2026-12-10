@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_FILE = path.join(here, 'schema.sql');
 export const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 /** Последняя миграция, уже включённая в schema.sql. Обновляется вместе с каждой новой миграцией. */
-export const SCHEMA_VERSION = '0037-device-cleanup-signing-keys';
+export const SCHEMA_VERSION = '0038-org-purge-cleanup-challenges';
 const LOCK_KEY = 727001;
 
 /** Признак того, что миграция уже применена в базе, созданной до появления таблицы миграций. */
@@ -51,6 +51,7 @@ const MARKERS = {
   '0035-push-registration-generations': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'push_deliveries' AND column_name = 'registration_generation') AND to_regclass('push_deliveries_registration_generation_idx') IS NOT NULL",
   '0036-organization-purge-ledger': "to_regclass('org_purge_operations') IS NOT NULL AND to_regclass('org_purge_device_acks') IS NOT NULL AND to_regclass('org_purge_one_active_per_target') IS NOT NULL",
   '0037-device-cleanup-signing-keys': "to_regclass('device_cleanup_signing_keys') IS NOT NULL",
+  '0038-org-purge-cleanup-challenges': "to_regclass('org_purge_cleanup_challenges') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_purge_device_acks' AND column_name = 'cleanup_fetched_at')",
 };
 
 export function listMigrations() {
