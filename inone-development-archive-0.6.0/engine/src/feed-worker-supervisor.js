@@ -402,6 +402,11 @@ export function createFeedWorkerSupervisor(options) {
           });
         });
 
+        // The worker can exit while artifact-copy/acknowledgement is still in
+        // progress. Attach a rejection observer immediately so a concurrent
+        // Docker-control failure cannot turn this secondary rejection into an
+        // unhandled rejection that masks the original failure.
+        outputPromise.catch(() => {});
         const inputPromise = pipeline(input, child.stdin, { signal: controller.signal });
         const [manifest] = await Promise.all([manifestPromise, inputPromise]);
         if (controller.signal.aborted) throw abortReason;
