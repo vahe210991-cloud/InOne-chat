@@ -139,8 +139,8 @@ jobs:
           {
             echo "container_name=$PG_NAME"
             echo "container_image_id=$PG_IMAGE_ID"
-            echo "network_internal=true"
-            echo "host_port=$PG_PORT"
+            echo "network=none"
+            echo "host_socket_dir=$PG_SOCKET_DIR"
             docker inspect --format 'container_id={{.Id}} state={{.State.Status}} memory={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}' "$PG_NAME"
           } > "$FEED_ACCEPTANCE_EVIDENCE_DIR/postgres-container.txt"
 
