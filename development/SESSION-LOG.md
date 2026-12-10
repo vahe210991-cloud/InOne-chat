@@ -1,3 +1,10 @@
+## 2026-12-10 — G2 historical audit #85 disposition
+
+- Closed #85 without merge as a superseded 2026-11-18 G2 source snapshot. Current main now contains Engine B attachment crypto, Rust FFI attachment send/download methods, and device-bound authenticated object downloads with live room/org membership checks.
+- Preserved the full historical audit/checklist on branch feat/beta1-g2-mls-audit-2026-11-18, exact head 7133d9b3304d037ac1038a1ce0db5aa25b62c4e0.
+- This does not mark G2 accepted. Physical Android/iOS Keystore/Keychain runtime, two-device exchange, restart/revocation recovery and owner release acceptance remain separate gates in later main reports.
+- Updated historical CI/security PR audit report. No branch deletion, product code change, merge or release gate change.
+
 ## 2026-12-10 — G1 historical CI closeout #81/#84
 
 - PR #81's 2026-11-18 G1 blocker audit was superseded by merged PR #82. Closed #81 without merge; retained exact branch audit/beta1-g1-native-ui-2026-11-18 at d658659deb8b28daaf7b29900fc5b4e73e7cf6c6.
