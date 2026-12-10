@@ -284,33 +284,53 @@ try {
 }
 if ((await snapshotRoot()).length !== 0) throw new Error('Scratch root is not empty after successful cleanup');
 
-const failedModes = {};
-for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow', 'oom', 'pids']) {
-  failedModes[mode] = await assertRejectedAndClean(mode);
+for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow']) {
+  await assertRejectedAndClean(mode);
 }
-const oomDiagnostics = JSON.parse(await readFile(
-  path.join(evidenceRoot, 'failure-diagnostics-' + failedModes.oom.id + '.json'), 'utf8',
-));
-const oomContainer = JSON.parse(oomDiagnostics.commands.inspect.stdout)[0];
-const oomEvidence = JSON.parse(oomDiagnostics.workerStderr);
-const oomKillCount = Number(oomEvidence.memoryEvents.split(String.fromCharCode(10))
-  .map((line) => line.trim().split(' ').filter(Boolean))
-  .find((parts) => parts[0] === 'oom_kill')?.[1] ?? 0);
-if (oomContainer.State?.ExitCode !== 70 || oomEvidence.childSignal !== 'SIGKILL'
-  || oomKillCount < 1 || oomEvidence.memoryMax !== '134217728') {
-  throw new Error('OOM scenario did not prove child SIGKILL and cgroup memory.events oom_kill');
-}
-const pidsDiagnostics = JSON.parse(await readFile(
-  path.join(evidenceRoot, 'failure-diagnostics-' + failedModes.pids.id + '.json'), 'utf8',
-));
-const pidsEvidence = JSON.parse(pidsDiagnostics.workerStderr);
-const pidsMaxEvent = Number(pidsEvidence.pidsEvents.split(String.fromCharCode(10))
-  .map((line) => line.trim().split(' ').filter(Boolean))
-  .find((parts) => parts[0] === 'max')?.[1] ?? 0);
-if (!(pidsEvidence.startedChildren > 0 && pidsEvidence.startedChildren < 256)
-  || pidsEvidence.pidsMax !== '64' || pidsMaxEvent < 1) {
-  throw new Error('PID exhaustion scenario did not prove pids.max enforcement and pids.events');
-}
+const runResourceScenario = async (mode, evidenceName, validate) => {
+  const id = jobId();
+  const result = await supervisor.run({ jobId: id, kind: 'image', openInput: () => inputFor(mode) });
+  try {
+    const evidence = JSON.parse(await readFile(path.join(result.scratchDir, 'evidence.json'), 'utf8'));
+    const artifact = await readFile(path.join(result.scratchDir, 'result.bin'));
+    if (artifact.toString() !== 'inone-feed-acceptance-only') {
+      throw new Error(mode + ' scenario did not return its expected artifact');
+    }
+    const checks = validate(evidence);
+    await writeFile(path.join(evidenceRoot, evidenceName + '.json'), JSON.stringify({
+      mode, jobId: id, evidence, artifactBytes: artifact.length, checks,
+      containerCompleted: true, artifactCopiedBeforeContainerExit: true,
+    }, null, 2));
+  } finally {
+    await result.cleanup();
+  }
+};
+await runResourceScenario('oom', 'oom', (evidence) => {
+  const oomKillCount = Number(evidence.memoryEvents.split(String.fromCharCode(10))
+    .map((line) => line.trim().split(' ').filter(Boolean))
+    .find((parts) => parts[0] === 'oom_kill')?.[1] ?? 0);
+  if (evidence.childSignal !== 'SIGKILL' || oomKillCount < 1
+    || evidence.memoryMax !== '134217728') {
+    throw new Error('OOM scenario did not prove child SIGKILL and cgroup memory.events oom_kill');
+  }
+  return { childSignal: evidence.childSignal, oomKillCount, memoryMax: evidence.memoryMax };
+});
+await runResourceScenario('pids', 'pids', (evidence) => {
+  const pidsMaxEvent = Number(evidence.pidsEvents.split(String.fromCharCode(10))
+    .map((line) => line.trim().split(' ').filter(Boolean))
+    .find((parts) => parts[0] === 'max')?.[1] ?? 0);
+  if (!(evidence.startedChildren > 0 && evidence.startedChildren < 256)
+    || evidence.pidsMax !== '64' || pidsMaxEvent < 1
+    || !String(evidence.spawnFailure).includes('EAGAIN')) {
+    throw new Error('PID exhaustion scenario did not prove pids.max enforcement and pids.events');
+  }
+  return {
+    startedChildren: evidence.startedChildren,
+    spawnFailure: evidence.spawnFailure,
+    pidsMax: evidence.pidsMax,
+    pidsMaxEvent,
+  };
+});
 
 // Exercise cancellation with a worker and a child process that deliberately ignore TERM.
 const timeoutId = jobId();

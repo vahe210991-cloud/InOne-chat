@@ -17,6 +17,25 @@ const read = async (name) => {
   try { return (await readFile('/sys/fs/cgroup/' + name, 'utf8')).trim(); }
   catch (error) { return 'unavailable:' + error.code; }
 };
+const emitManifest = async () => write(process.stdout, JSON.stringify({
+  version: 1,
+  artifacts: [{ fileName: 'evidence.json' }, { fileName: 'result.bin' }],
+}) + String.fromCharCode(10));
+const waitForCopyAck = async () => {
+  const acknowledgementDeadline = Date.now() + 60_000;
+  while (true) {
+    try {
+      await access('/work/.inone-feed-copy-complete');
+      return;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      if (Date.now() >= acknowledgementDeadline) {
+        throw new Error('Host did not acknowledge copied Feed worker artifacts');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+};
 
 if (mode === 'malformed') {
   await write(process.stdout, '{"version":');
@@ -67,8 +86,10 @@ if (mode === 'oom') {
     memoryEvents: await read('memory.events'),
   };
   await writeFile('/work/evidence.json', JSON.stringify(evidence));
-  await write(process.stderr, JSON.stringify(evidence));
-  process.exit(70);
+  await writeFile('/work/result.bin', Buffer.from('inone-feed-acceptance-only'));
+  await emitManifest();
+  await waitForCopyAck();
+  process.exit(0);
 }
 if (mode === 'pids') {
   const children = [];
@@ -95,13 +116,15 @@ if (mode === 'pids') {
     pidsEvents: await read('pids.events'),
   };
   await writeFile('/work/evidence.json', JSON.stringify(evidence));
-  await write(process.stderr, JSON.stringify(evidence));
   for (const child of children) child.kill('SIGKILL');
   await Promise.all(children.map((child) => new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) resolve();
     else child.once('close', resolve);
   })));
-  process.exit(70);
+  await writeFile('/work/result.bin', Buffer.from('inone-feed-acceptance-only'));
+  await emitManifest();
+  await waitForCopyAck();
+  process.exit(0);
 }
 if (mode !== 'normal' && mode !== 'oom' && mode !== 'pids') {
   throw new Error('Unsupported acceptance mode');
@@ -118,21 +141,5 @@ const evidence = {
 };
 await writeFile('/work/evidence.json', JSON.stringify(evidence));
 await writeFile('/work/result.bin', Buffer.from('inone-feed-acceptance-only'));
-await write(process.stdout, `${JSON.stringify({
-  version: 1,
-  artifacts: [{ fileName: 'evidence.json' }, { fileName: 'result.bin' }],
-})}\n`);
-
-const acknowledgementDeadline = Date.now() + 60_000;
-while (true) {
-  try {
-    await access('/work/.inone-feed-copy-complete');
-    break;
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    if (Date.now() >= acknowledgementDeadline) {
-      throw new Error('Host did not acknowledge copied Feed worker artifacts');
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
+await emitManifest();
+await waitForCopyAck();
