@@ -346,7 +346,7 @@ export function createFeedWorkerSupervisor(options) {
             try {
               stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
               if (!manifestSettled) {
-                const delimiter = stdout.indexOf('\\n');
+                const delimiter = stdout.indexOf('\n');
                 if (delimiter >= 0) {
                   protocolLine = stdout.slice(0, delimiter);
                   if (stdout.slice(delimiter + 1).trim()) {
@@ -425,7 +425,7 @@ export function createFeedWorkerSupervisor(options) {
           killGraceMs: config.killGraceMs,
         });
         const protocol = await outputPromise;
-        if (protocol !== `${protocolLine}\\n`) {
+        if (protocol !== `${protocolLine}\n`) {
           throw new Error('Feed worker emitted an unexpected protocol payload');
         }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
