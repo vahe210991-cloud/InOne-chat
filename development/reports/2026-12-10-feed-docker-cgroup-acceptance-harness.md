@@ -104,3 +104,12 @@ The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreS
 - This is a test-lifecycle issue, not a production lease failure. The production timer remains unref'd intentionally. The two affected tests now hold a test-only keepalive interval and await `watch.stop()`.
 - Added the Feed test-file path to the acceptance workflow trigger so changes to these relevant tests rerun the acceptance job.
 - PostgreSQL and daemon-loss steps were skipped in run #43 because the focused unit step failed first. Run #43 is not counted as a full acceptance pass.
+
+
+## Independent audit finding — PID reaping assertion (2026-12-10)
+
+- During review of run #48500785447, found that `worker.mjs` used `stat('/proc/' + pid)` in the post-reap PID verification loop but did not import `stat` from `node:fs/promises`.
+- Because the loop catches per-PID lookup errors, the resulting `ReferenceError` was interpreted as "PID absent". This made the `remainingChildren=0` assertion insufficient evidence even though the shell also sends SIGKILL and waits for its children.
+- Corrective change: explicitly import `stat`; the loop now distinguishes an actual `ENOENT` from any other error and fails closed on unexpected lookup errors. Re-run PID exhaustion and all configured acceptance gates before merge.
+- Run #48500785447 remains a successful workflow execution, but its PID reaping postcondition is **NOT ACCEPTED** due this audit finding. Do not treat its PID evidence as final until the corrected head passes.
+- PR #255 remains Draft and unmerged pending corrected evidence and a fresh exact-head audit.

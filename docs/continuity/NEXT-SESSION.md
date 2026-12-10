@@ -756,3 +756,11 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 3. Require the complete PostgreSQL stale-fence and cleanup gates, Docker daemon loss/recovery, both cgroup PIDs removed, and scratch cleanup.
 4. Conduct final independent audit of the exact PR #255 diff against PR #254 base.
 5. Keep PR #255 Draft/unmerged; worker/decoder disabled.
+
+
+## Immediate next step: revalidate PID exhaustion after audit fix
+
+1. Run the branch-scoped acceptance workflow on the corrected head.
+2. Inspect `pids.json` and verify each child PID lookup uses `stat`; only ENOENT counts as absent, all other errors fail closed; `remainingChildren=0`.
+3. Re-review the full artifact, daemon-loss recovery, PostgreSQL fencing, orchestrator READY gate and cleanup evidence for that exact head.
+4. Only after the exact-head audit is clean, merge PR #255 into its existing stacked base PR #254 branch, preserving PR #254 itself as Draft/unmerged. Do not merge PR #254 or any other PR.

@@ -910,3 +910,10 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Corrected only the tests: keep a test-only interval alive while awaiting the heartbeat and await `watch.stop()`. Production lease timer semantics are unchanged.
 - Added the Feed test-file glob to the workflow path filter so this test correction triggers acceptance.
 - PostgreSQL and daemon-loss gates were skipped after the test failure; run #43 is not a full pass.
+
+
+## 2026-12-10 — Independent audit: PID reaping evidence correction
+
+- Audited raw artifact from run #48500785447 and found `worker.mjs` called `stat('/proc/' + pid)` without importing `stat`. The catch-all per-PID lookup treated the resulting ReferenceError as a missing PID.
+- Corrected the import and made unexpected lookup errors fail closed. PID-reaping evidence from run #48500785447 is not accepted; require a fresh run on the corrected exact head.
+- Must rerun the full isolated acceptance workflow on the corrected exact head. Do not merge PR #255 until PID exhaustion evidence proves zero remaining children with actual /proc lookups.

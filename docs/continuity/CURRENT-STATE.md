@@ -831,3 +831,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Run #43 (#48498785941) Docker driver succeeded; the new pre-copy diagnostics were independently inspected. Normal/OOM/PID each produced `before-artifact-copy-*.json` with inspect, logs, /work listing, worker identity, evidence/result stats and cgroup values. Both artifacts existed before transfer.
 - Full workflow failed at step 8: 16 focused unit tests passed, two heartbeat tests were cancelled because their only awaited trigger was an intentionally unref'd timer. The tests now use a test-only keepalive interval and await heartbeat stop; production timer behavior is unchanged.
 - PostgreSQL and daemon-loss steps were skipped in run #43. Next triggered run must pass all gates before acceptance can be closed.
+
+
+## Independent audit correction — PID reaping check
+
+- Raw evidence from run #48500785447 exposed a test defect: `worker.mjs` called `stat('/proc/<pid>')` without importing `stat`, while its catch-all handler treated ReferenceError as process absence.
+- Corrected the import and changed unexpected lookup errors to fail closed. PID-reaping evidence from run #48500785447 is not accepted; require a fresh run on the corrected exact head.
+- PR #255 remains Draft/unmerged pending rerun and final audit.
