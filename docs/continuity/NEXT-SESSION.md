@@ -710,3 +710,80 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 
 
 - Draft PR #251 now includes an opt-in bounded single-flight polling runner. Review runner stop/drain semantics and execute its focused test source only after explicit authorization. It remains unwired; Docker/cgroup runtime acceptance is still required before activation.
+
+
+## Next Feed Beta 1.0 actions — Docker termination evidence (2026-12-10)
+
+1. Independently review the Docker supervisor diff on PR #254, especially process-group close handling, cidfile-missing cleanup and the distinction between absent container vs unconfirmed daemon state.
+2. On an isolated Linux cgroup v2 + Docker runner, capture actual resource controller values, container removal evidence, process-tree/cgroup.procs termination, scratch cleanup and daemon-loss behavior.
+3. Verify OOM, pids exhaustion, timeout, external abort, malformed protocol and oversized output paths.
+4. Run stale fencing token/PostgreSQL READY rejection scenarios in the isolated environment.
+5. Tests/builds/migrations/Actions remain NOT RUN until explicit owner authorization. Do not activate worker/decoder before runtime evidence is reviewed and accepted.
+
+
+## Next Feed Beta 1.0 actions — isolated Docker / cgroup v2 harness
+
+1. Review the harness and exact supervisor changes on the Draft acceptance branch.
+2. On a disposable Linux cgroup v2 + Docker host, build/push the test-only image using a digest-pinned base, then supply its immutable image digest to the driver.
+3. Run the driver only after confirming the host is isolated and evidence storage is empty. Preserve all raw artifacts; inspect every failed or unresolved cleanup state.
+4. Complete separate manual timeout, OOM/memory.events, pids.events and Docker daemon outage/recovery scenarios. Never stop a shared/production daemon.
+5. Use a disposable PostgreSQL database to prove a stale lease cannot publish READY after reassignment; capture transaction and row evidence.
+6. No runtime acceptance until all evidence is reviewed. Keep worker/decoder disabled and PR Draft/unmerged. Tests/builds/migrations/Actions were not run in the preparation stage.
+
+
+## Immediate Feed Docker acceptance follow-up
+
+1. Check latest branch-scoped acceptance workflow run #48453377850 (head `dfc07c412853b4336b288b848e0b774fb3ff591f`). Review the raw artifact and exact failure if any.
+2. Do not claim a pass unless normal artifact copy, malformed protocol, stdout/stderr bounds, external cancellation, container absence, cgroup removal and host PID disappearance all have evidence.
+3. If run fails, isolate the failing scenario and patch the harness/supervisor before another run. Avoid repeated pushes while an acceptance run is queued because they cancel redundant runs.
+4. Complete separate timeout, OOM/memory.events, pids.events, Docker daemon outage/recovery, scratch cleanup under daemon loss and PostgreSQL stale-lease READY rejection.
+5. Keep PR #255 Draft/unmerged. Worker and decoder remain disabled.
+
+
+## Next: verify pre-copy diagnostics and final technical audit
+
+1. Run the latest head `fed242394bf7c91bf5174b488cccce08885d6b46`. Confirm normal, OOM and PID scenarios each produce `before-artifact-copy-*.json` with inspect, logs, /work listing, worker identity, evidence/result stats, and cgroup memory/PID values before transfer.
+2. Review all failure diagnostics to ensure the original error remains primary and secondary diagnostic failures cannot mask it.
+3. Audit the exact PR #255 diff against base #254 head. Confirm only Feed Worker acceptance/supervisor changes are present and no unrelated protocol, auth, PostgreSQL or in-memory protections were lost.
+4. Reconfirm PR #255 is Draft/unmerged and no production worker/decoder configuration was enabled.
+5. Keep all production activation and merge decisions with the project owner.
+
+
+## Next: repeat full acceptance after lease test lifecycle fix
+
+1. Run the new head after adding the Feed test path filter. Confirm the two lease heartbeat tests pass with test-only keepalive and that production `unref()` behavior remains unchanged.
+2. Review new `before-artifact-copy-*.json` evidence from normal/OOM/PID. Require inspect success, `/work` file list, identity, artifact stats and cgroup files before copy.
+3. Require the complete PostgreSQL stale-fence and cleanup gates, Docker daemon loss/recovery, both cgroup PIDs removed, and scratch cleanup.
+4. Conduct final independent audit of the exact PR #255 diff against PR #254 base.
+5. Keep PR #255 Draft/unmerged; worker/decoder disabled.
+
+
+## Immediate next step: revalidate PID exhaustion after audit fix
+
+1. Run the branch-scoped acceptance workflow on the corrected head.
+2. Inspect `pids.json` and verify each child PID lookup uses `stat`; only ENOENT counts as absent, all other errors fail closed; `remainingChildren=0`.
+3. Re-review the full artifact, daemon-loss recovery, PostgreSQL fencing, orchestrator READY gate and cleanup evidence for that exact head.
+4. Only after the exact-head audit is clean, merge PR #255 into its existing stacked base PR #254 branch, preserving PR #254 itself as Draft/unmerged. Do not merge PR #254 or any other PR.
+
+
+- Exact-head rerun must verify timeout and cancellation postchecks treat only ENOENT as absence for cgroup directories and captured host PIDs; any other stat error must fail the gate.
+
+
+- Also verify Docker CLI process-group enumeration fails closed on non-ENOENT /proc errors; successful cleanup evidence must show complete process-group drain.
+
+
+- Re-run daemon-loss/recovery after replacing cgroup-file read checks with direct `stat('/proc/<pid>')`; only ENOENT counts as gone.
+
+
+## After Feed Worker acceptance — owner-authorized stack merge
+
+1. Merge PR #255 only into its existing base branch work/feed-docker-termination-evidence-2026-12-10 (PR #254 head). Preserve PR #254 as Draft/unmerged.
+2. Verify the merge commit and PR metadata. Do not merge #254 or any other PR.
+3. Keep production Feed worker and decoder disabled. Production activation requires a separate owner decision and a distinct production-readiness review.
+
+
+## Feed Worker acceptance — merge completed
+
+- PR #255 is merged into PR #254's head branch with merge commit 224b7cf0672b8d91c9250e041832141c8e0ff6f0.
+- PR #254 remains OPEN and Draft. Do not merge it without a separate owner decision.
+- Continue with the remaining work on PR #254 only after reviewing its updated head. Do not activate production Feed worker or decoder; that requires a separate owner decision and production-readiness review.

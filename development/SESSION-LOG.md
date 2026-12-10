@@ -860,3 +860,88 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 
 
 - Follow-up within the same lifecycle stage: added an explicit opt-in single-flight `feed-worker-runner.js` with bounded polling, no overlapping claims and stop/drain behavior; added focused test source and registered it in `package.json`. It is not wired into server startup.
+
+
+## 2026-12-10 — Feed Docker termination confirmation hardening
+
+- Reviewed the existing Docker supervisor and found cleanup failures from `docker kill` / `docker rm -f` were swallowed; the control helper also returned before confirming its CLI child closed.
+- Hardened Docker control escalation to TERM → KILL and wait for child close, with explicit unconfirmed termination on timeout.
+- Failure cleanup now drains the Docker CLI process group, attempts deterministic-name `docker rm -f`, accepts explicit "No such container" as absence evidence, and surfaces daemon/timeout/permission failures in AggregateError. Scratch cleanup failures are also surfaced.
+- No Docker daemon contacted; runtime, cgroup, process-tree, daemon-loss and scratch cleanup acceptance NOT RUN. Tests/builds/migrations/Actions NOT RUN.
+- Worker remains unwired/disabled. Report: `development/reports/2026-12-10-feed-docker-termination-confirmation.md`.
+
+
+## 2026-12-10 — Feed isolated Docker / cgroup v2 acceptance harness
+
+- Started the next stage on `work/feed-docker-cgroup-acceptance-2026-12-10`, based on Draft PR #254.
+- Exact-head review found a process-group accounting gap: the Docker CLI leader could exit while its process group remained alive. Updated supervisor cleanup to check process-group existence through TERM/KILL and require both leader closure and group absence. A spawned-child error now enters termination handling.
+- Added a dedicated test image definition with digest-pinned base input, protocol worker scenarios, manual Linux driver and runbook. The driver checks cgroup v2 + Docker v2, captures cgroup/host PID evidence, and distinguishes container-not-found from Docker daemon errors.
+- Automated scenarios authored: normal artifact flow, malformed protocol, oversized stdout/stderr and external cancellation with child-process/cgroup disappearance checks. Manual gates documented for timeout, OOM, pids exhaustion, daemon loss/recovery and PostgreSQL stale READY fencing.
+- No Docker daemon contacted; no image built/pulled; harness NOT RUN. Tests/builds/migrations/GitHub Actions NOT RUN. No production wiring or activation; no merge.
+- Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
+
+
+## 2026-12-10 — Feed Docker acceptance runtime findings
+
+- Added a branch-scoped GitHub Actions workflow on ephemeral Ubuntu 24.04 with Docker Engine 28.0.4 and cgroup v2. Workflow uses a digest-pinned Node.js base image, local immutable image ID, read-only repository permissions and evidence artifact upload.
+- Run #48452644066: host/cgroup prerequisites and image build succeeded; driver stopped on a local image-ID validation mismatch. Fixed driver and supervisor image reference validation.
+- Run #48452748125: reached normal artifact flow and exposed a real defect: supervisor copied files from `/work` only after container exit, but `/work` is tmpfs. Artifact copy failed. Also exposed process-group drain confirmation gap.
+- Corrected protocol lifecycle: newline-delimited manifest is parsed while container remains live; supervisor copies artifacts before sending a `docker exec` acknowledgement; worker exits only after acknowledgement. Process-group drain now inspects live `/proc` membership, sends TERM/KILL to remaining members, and requires child close + no live group members.
+- Latest attempt #48453377850 at head `dfc07c412853b4336b288b848e0b774fb3ff591f` was PENDING at report update. No PASS claimed.
+- Timeout, OOM/memory.events, pids.events, Docker daemon loss/recovery and PostgreSQL stale READY fencing remain outstanding. Worker/decoder disabled; no merge.
+- Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
+
+
+## 2026-12-10 — Feed acceptance run #42 reviewed
+
+- Run #48497950677 at head `cd33b1b897b0b973da13fc0dfaa6a5db51687ea3` completed SUCCESS; artifact SHA-256 `14530b3b967e79f9765652bbc3a2f505fcb7e15b022342b3c340447355042821`.
+- All configured Docker/cgroup, orchestrator READY guard, PostgreSQL stale-fence, PostgreSQL cleanup, and Docker daemon-loss/recovery gates passed.
+- Hard timeout and external cancellation each captured both host PIDs before termination and proved both gone afterward; container/cgroup absent and scratch root unchanged.
+- Actual Docker daemon stop/recovery: supervisor returned cleanup-unconfirmed AggregateError while unavailable; after restart, container absent, cgroup absent, both PIDs gone, scratch directory absent and scratch root unchanged.
+- Orchestrator regression 6/6 PASS. PostgreSQL A token 1 cannot mutate after B token 2; B alone publishes READY. PostgreSQL cleanup confirmed true.
+- Initial tmpfs artifact-copy root cause fixed with manifest/copy/ack handshake. Child-process snapshot race fixed with spawn event + cgroup process-count wait.
+- Follow-up commit `fed242394bf7c91bf5174b488cccce08885d6b46` adds pre-copy diagnostics and is awaiting its own run. PR #255 remains Draft/unmerged; worker/decoder disabled.
+
+
+## 2026-12-10 — Feed acceptance run #43 and lease-test correction
+
+- Run #48498785941: Docker driver passed and the new pre-copy diagnostics were reviewed. Three artifacts (normal/OOM/PID) prove inspect, /work listing, worker identity, file stats and cgroup values were captured immediately before copy; both required files existed in all three.
+- Workflow failed at focused Node tests: 16 passed, 2 cancelled by the test runner because the production heartbeat interval is deliberately unref'd and the tests had no other referenced event-loop handle.
+- Corrected only the tests: keep a test-only interval alive while awaiting the heartbeat and await `watch.stop()`. Production lease timer semantics are unchanged.
+- Added the Feed test-file glob to the workflow path filter so this test correction triggers acceptance.
+- PostgreSQL and daemon-loss gates were skipped after the test failure; run #43 is not a full pass.
+
+
+## 2026-12-10 — Independent audit: PID reaping evidence correction
+
+- Audited raw artifact from run #48500785447 and found `worker.mjs` called `stat('/proc/' + pid)` without importing `stat`. The catch-all per-PID lookup treated the resulting ReferenceError as a missing PID.
+- Corrected the import and made unexpected lookup errors fail closed. PID-reaping evidence from run #48500785447 is not accepted; require a fresh run on the corrected exact head.
+- Must rerun the full isolated acceptance workflow on the corrected exact head. Do not merge PR #255 until PID exhaustion evidence proves zero remaining children with actual /proc lookups.
+
+
+- Follow-up audit found broad catches in timeout/cancellation cgroup and PID postchecks could turn arbitrary stat errors into false absence. Changed all these checks to accept only ENOENT as proof of absence; other errors fail closed.
+
+
+- Additional audit: Docker CLI process-group enumeration previously skipped all per-PID stat read errors. Changed it to skip only ENOENT and return an unknown snapshot for other errors or malformed records, forcing cleanup confirmation to fail closed.
+
+
+- Follow-up audit found daemon-loss recovery used /proc/<pid>/cgroup read failure as a proxy for process exit. Replaced this with direct /proc/<pid> stat; only ENOENT proves absence, other errors fail closed. Previous daemon-loss PID evidence is not accepted until a new exact-head run passes.
+
+
+## 2026-12-10 — Feed Worker exact-head acceptance and independent audit complete
+
+- Corrected PID evidence false-positive paths: imported stat in the test worker; timeout/cancel cgroup and PID absence now accept only ENOENT; Docker CLI process-group enumeration fails closed on unexpected /proc errors; daemon-loss verifies original PIDs by direct /proc existence.
+- Final exact head: 2d8a1b09efc2bf4673a545251fa71403c179d11b.
+- Actions run #48504495378 (#53) SUCCESS, all 14 steps. Raw artifact SHA-256 a209b88412ff1ae289f88fe3b60b8053a01d9a4d3b9e69342986f1a00bec49f3.
+- Reviewed all configured scenarios: normal live artifact copy/ack; malformed protocol; stdout/stderr limits; hard timeout; OOM + memory.events; PID exhaustion + pids.events and 56 children reaped; external cancellation; orchestrator READY guard 18/18; PostgreSQL stale lease A1/B2; PostgreSQL cleanup; Docker daemon stop/recovery with unconfirmed cleanup while down and container/cgroup/PIDs/scratch absent after recovery.
+- Pre-copy evidence for normal/OOM/PID confirms inspect, logs, /work listing, worker identity, artifact stats and cgroup values before transfer. All security checks true.
+- All configured isolated acceptance and available cleanup gates PASS. This is not production readiness. Worker/decoder remain disabled; no production data/secrets/configuration used; no test image pushed.
+- Owner authorized merge of PR #255 into its existing stacked base branch #254. PR #254 remains Draft and will not be merged.
+
+
+## 2026-12-10 — PR #255 merged into stacked PR #254
+
+- PR #255 successfully merged with merge commit 224b7cf0672b8d91c9250e041832141c8e0ff6f0 into work/feed-docker-termination-evidence-2026-12-10.
+- The exact-head acceptance run #48504495378 passed all 14 workflow steps; raw artifact was reviewed. Acceptance code head: 2d8a1b09efc2bf4673a545251fa71403c179d11b.
+- PR #255 is closed/merged. PR #254 remains open, Draft and unmerged; its head now includes the merge commit.
+- Production Feed worker and decoder remain disabled. No production configuration, secrets, media or database were used.

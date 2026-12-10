@@ -165,17 +165,22 @@ test('lease heartbeat aborts the processing signal immediately after renewal is 
     jobId: JOB_ID, ownerId: OWNER_A, leaseDurationMs: 1_000,
   });
   store.renewLease = async () => false;
-  const watch = await leases.watch(lease, {
-    leaseDurationMs: 1_000,
-    renewEveryMs: 50,
-  });
+  const keepAlive = setInterval(() => {}, 1_000);
+  try {
+    const watch = await leases.watch(lease, {
+      leaseDurationMs: 1_000,
+      renewEveryMs: 50,
+    });
 
-  await new Promise((resolve) => {
-    watch.signal.addEventListener('abort', resolve, { once: true });
-  });
-  assert.equal(watch.signal.aborted, true);
-  assert.ok(watch.signal.reason instanceof FeedLeaseLostError);
-  watch.stop();
+    await new Promise((resolve) => {
+      watch.signal.addEventListener('abort', resolve, { once: true });
+    });
+    assert.equal(watch.signal.aborted, true);
+    assert.ok(watch.signal.reason instanceof FeedLeaseLostError);
+    await watch.stop();
+  } finally {
+    clearInterval(keepAlive);
+  }
 });
 
 
@@ -193,16 +198,21 @@ test('stopping a Feed heartbeat waits for an in-flight renewal before returning'
     await blocked;
     return true;
   };
-  const watch = await leases.watch(lease, {
-    leaseDurationMs: 1_000,
-    renewEveryMs: 50,
-  });
-  await started;
-  let stopped = false;
-  const stopping = watch.stop().then(() => { stopped = true; });
-  await Promise.resolve();
-  assert.equal(stopped, false);
-  finishRenewal();
-  await stopping;
-  assert.equal(stopped, true);
+  const keepAlive = setInterval(() => {}, 1_000);
+  try {
+    const watch = await leases.watch(lease, {
+      leaseDurationMs: 1_000,
+      renewEveryMs: 50,
+    });
+    await started;
+    let stopped = false;
+    const stopping = watch.stop().then(() => { stopped = true; });
+    await Promise.resolve();
+    assert.equal(stopped, false);
+    finishRenewal();
+    await stopping;
+    assert.equal(stopped, true);
+  } finally {
+    clearInterval(keepAlive);
+  }
 });

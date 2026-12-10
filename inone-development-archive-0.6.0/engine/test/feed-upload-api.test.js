@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { createServer } from '../src/server.js';
 import { createMemoryObjectStore } from '../src/object-store.js';
 import { createFeedPostgresJobStore } from '../src/feed-postgres-job-store.js';
@@ -15,8 +14,6 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 
 async function start() {
   const db = await storeForTest(PEPPER);
   if (!db?.pool) return null;
-  await db.pool.query(await readFile(new URL('../migrations/0038-feed-media-lease-fencing.sql', import.meta.url), 'utf8'));
-  await db.pool.query(await readFile(new URL('../migrations/0039-feed-job-intake.sql', import.meta.url), 'utf8'));
   const objectStore = createMemoryObjectStore();
   const srv = createServer({
     pinPepper: PEPPER,

@@ -8,7 +8,7 @@ const lease = Object.freeze({
   fencingToken: 1,
 });
 
-function harness({ abort = false, failProcessing = false } = {}) {
+function harness({ abort = false, failProcessing = false, processingError = null } = {}) {
   const events = [];
   const signalController = new AbortController();
   const jobStore = {
@@ -45,6 +45,7 @@ function harness({ abort = false, failProcessing = false } = {}) {
       assert.equal(options.signal, signalController.signal);
       assert.equal(typeof options.assertLeaseCurrent, 'function');
       events.push('process');
+      if (processingError) throw processingError;
       if (failProcessing) throw new Error('processor failed');
       if (abort) return { artifacts: [] };
       return {
@@ -94,9 +95,26 @@ test('Feed orchestrator never finalizes READY after heartbeat abort', async () =
   assert.equal(h.events.includes('release'), true);
 });
 
+
 test('Feed orchestrator marks processing failures and always stops heartbeat', async () => {
   const h = harness({ failProcessing: true });
   await assert.rejects(h.orchestrator.runOne({ ownerId: lease.ownerId }), /processor failed/);
+  assert.deepEqual(h.events.slice(-3), [
+    ['failed', lease.fencingToken], 'watch-stop', 'release',
+  ]);
+});
+
+test('Feed orchestrator never publishes READY when Docker cleanup is unconfirmed', async () => {
+  const cleanupError = new AggregateError(
+    [new Error('Docker daemon unavailable'), new Error('container removal could not be confirmed')],
+    'Feed worker failed and container/process cleanup could not be fully confirmed',
+  );
+  const h = harness({ processingError: cleanupError });
+  await assert.rejects(
+    h.orchestrator.runOne({ ownerId: lease.ownerId }),
+    (error) => error === cleanupError,
+  );
+  assert.equal(h.events.includes('ready'), false);
   assert.deepEqual(h.events.slice(-3), [
     ['failed', lease.fencingToken], 'watch-stop', 'release',
   ]);

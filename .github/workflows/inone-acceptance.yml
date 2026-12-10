@@ -17,7 +17,7 @@ jobs:
   exact-sha-acceptance:
     name: Exact-SHA required workflow acceptance
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 210
     steps:
       - name: Verify PR head SHA and wait for every applicable validation workflow
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
@@ -95,7 +95,7 @@ jobs:
 
             core.info(`Acceptance SHA: ${expectedSha}`);
             core.info(`Applicable workflows: ${[...expected].join(", ")}`);
-            const deadline = Date.now() + 120 * 60 * 1000;
+            const deadline = Date.now() + 180 * 60 * 1000;
             let lastState = new Map();
 
             async function listRunsWithRetry() {
