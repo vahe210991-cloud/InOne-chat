@@ -128,7 +128,7 @@ BEGIN
     RETURN OLD;
   END IF;
 
-  IF (NEW.user_id <> OLD.user_id OR NEW.state <> 'active') AND EXISTS (
+  IF (NEW.conversation_id <> OLD.conversation_id OR NEW.user_id <> OLD.user_id OR NEW.state <> 'active') AND EXISTS (
     SELECT 1
       FROM direct_conversation_backings backing
       JOIN rooms ON rooms.room_id = backing.room_id
@@ -143,7 +143,7 @@ END;
 $$;
 
 CREATE TRIGGER direct_conversation_owner_membership_guard
-BEFORE UPDATE OF user_id, state OR DELETE
+BEFORE UPDATE OF conversation_id, user_id, state OR DELETE
 ON direct_conversation_members
 FOR EACH ROW
 EXECUTE FUNCTION protect_direct_conversation_backing_owner_membership();
