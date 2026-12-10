@@ -390,18 +390,25 @@ export function createFeedWorkerSupervisor(options) {
         } catch {}
         // Use the deterministic container name even when Docker never completed
         // writing --cidfile. rm -f both stops and removes a still-running container.
-        try {
-          await dockerControl(
-            spawn,
-            options.dockerPath,
-            ['rm', '-f', `inone-feed-${jobId}`],
-            { timeoutMs: 10_000, killGraceMs: config.killGraceMs },
-          );
-        } catch (cleanupError) {
-          cleanupErrors.push(new Error(
-            `Docker container removal could not be confirmed (id=${containerId ?? 'cid-unavailable'}): ${cleanupError.message}`,
-            { cause: cleanupError },
-          ));
+        if (child) {
+          try {
+            await dockerControl(
+              spawn,
+              options.dockerPath,
+              ['rm', '-f', `inone-feed-${jobId}`],
+              { timeoutMs: 10_000, killGraceMs: config.killGraceMs },
+            );
+          } catch (cleanupError) {
+            // Docker's explicit "No such container" response is positive evidence
+            // that no named container remains. Daemon/timeout/permission errors
+            // remain unresolved and must reach the caller.
+            if (!/no such container/iu.test(cleanupError.message)) {
+              cleanupErrors.push(new Error(
+                `Docker container removal could not be confirmed (id=${containerId ?? 'cid-unavailable'}): ${cleanupError.message}`,
+                { cause: cleanupError },
+              ));
+            }
+          }
         }
         if (scratchDir) {
           try { await rm(scratchDir, { recursive: true, force: true }); }
