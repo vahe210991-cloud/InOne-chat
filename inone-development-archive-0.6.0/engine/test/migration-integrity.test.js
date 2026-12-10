@@ -51,7 +51,7 @@ test('DirectConversation schema keeps public aggregate and private backing separ
     ]) assert.ok(source.includes(fragment), `schema is missing: ${fragment}`);
   }
   assert.ok(migration.includes("member.state = 'active'"));
-  assert.ok(migration.includes('FOR KEY SHARE'));
+  assert.ok(migration.includes('FOR UPDATE'));
   assert.ok(migration.includes('cannot deactivate direct conversation backing owner'));
   const migrateSource = readFileSync(path.join(root, 'src', 'migrate.js'), 'utf8');
   assert.ok(migrateSource.includes('pg_trigger'));
