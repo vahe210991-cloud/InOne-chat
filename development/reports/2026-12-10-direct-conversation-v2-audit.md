@@ -117,3 +117,26 @@ Owner authorization to merge has been received, but it does not replace the repo
 6. Keep DirectConversation feature activation and Calls disabled until the later native, MLS lifecycle, generic isolation, cleanup and platform gates pass.
 
 **No PR was merged and no branch was deleted.**
+
+
+## 7. Follow-up source audit — 2026-12-10
+
+A subsequent direct source review of PR #239 found a second owner-membership invariant gap: the membership guard did not fire when only `conversation_id` changed. That allowed the backing-room owner membership to be moved to a different aggregate without removing the original backing mapping.
+
+Repair applied to PR #239:
+- Trigger event expanded to `UPDATE OF conversation_id, user_id, state OR DELETE`.
+- Trigger predicate now rejects a change to `NEW.conversation_id` when the old membership owns a mapped backing.
+- The same SQL change is present in migration 0039 and canonical fresh `schema.sql`.
+- PostgreSQL regression now attempts to move the backing owner membership to another conversation and requires SQLSTATE `23514`.
+- Migration integrity test asserts the new trigger event and predicate.
+
+Exact repaired code head: `408c05383fabbc88858199d8381313eccb98c287`.
+
+Six applicable GitHub Actions workflows were triggered for this exact SHA: Email/PostgreSQL, Backend Docker Compose, recovered P0 source, Native MLS, Dev Container Compose, and Exact-SHA acceptance gate. At the time of this addendum they were still running; no PASS is claimed for this SHA until all runs are terminal. The earlier 6/6 PASS results apply only to `0751a155c5f87b77f6c860178f457065e8685374`.
+
+### Current review result
+
+- PR #239: **NOT ACCEPTED pending exact-SHA checks and mandatory independent review**.
+- PR #236: documentation-only target architecture; no implementation claims. The source audit found no additional blocking contradiction in the reviewed V2 design documents. Compatibility source verification remains explicitly tied to its historical audited SHA and is not represented as a fresh post-rebase source audit.
+- This follow-up remains a self-audit by the sole executor. It is not independent review and cannot satisfy the repository's independent-review gate.
+- No PR merged; DirectConversation and Calls remain disabled.
