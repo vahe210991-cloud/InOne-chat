@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: feed-worker-cgroup-acceptance-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   isolated-docker-cgroup-v2:
