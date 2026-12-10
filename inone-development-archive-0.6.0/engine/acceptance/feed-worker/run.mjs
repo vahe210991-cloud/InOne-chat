@@ -235,8 +235,8 @@ const assertPreCopyDiagnostics = async (id, expectedMode) => {
   const hostFiles = diagnostic.hostCgroup?.files ?? {};
   const listing = commands.workListing.stdout;
   const workerIdentity = commands.workerIdentity.stdout;
-  const evidenceSize = Number(commands.evidenceStat.stdout.match(/Size:\\s+(\\d+)/u)?.[1] ?? 0);
-  const resultSize = Number(commands.resultStat.stdout.match(/Size:\\s+(\\d+)/u)?.[1] ?? 0);
+  const evidenceSize = Number(commands.evidenceStat.stdout.match(/Size:\s+(\d+)/u)?.[1] ?? 0);
+  const resultSize = Number(commands.resultStat.stdout.match(/Size:\s+(\d+)/u)?.[1] ?? 0);
   const ulimit = inspected.HostConfig?.Ulimits?.find((item) => item.Name === 'nofile');
   const checks = {
     stage: diagnostic.stage === 'immediately-before-artifact-copy',
