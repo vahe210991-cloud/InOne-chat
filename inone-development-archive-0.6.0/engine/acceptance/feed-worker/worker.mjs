@@ -107,6 +107,8 @@ if (mode === 'pids') {
     '  printf "%s\\n" "$current" > /work/pids.current-at-limit',
     'done',
     'printf "%s\\n" "$i" > /work/pids.started',
+    'kill -KILL $pids 2>/dev/null || true',
+    'wait 2>/dev/null || true',
   ].join(String.fromCharCode(10));
   const shell = spawn('/bin/sh', ['-c', script], { stdio: ['ignore', 'ignore', 'pipe'] });
   let shellStderr = '';
