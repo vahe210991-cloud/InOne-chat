@@ -275,7 +275,7 @@ jobs:
           PY
 
           git diff --check
-          node --check "$ENGINE"/src/contact-card/*.js
+          for file in "$ENGINE"/src/contact-card/*.js; do node --check "$file"; done
           test "$(grep -c "SCHEMA_VERSION = '0042-contact-card-subject-references';" "$ENGINE/src/migrate.js")" -eq 1
           grep -q "'0038-org-purge-cleanup-challenges':" "$ENGINE/src/migrate.js"
           grep -q "'0039-direct-conversations':" "$ENGINE/src/migrate.js"
