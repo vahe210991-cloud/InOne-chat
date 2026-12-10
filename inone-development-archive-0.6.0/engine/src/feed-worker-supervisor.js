@@ -104,43 +104,98 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
     let settled = false;
     let deadline;
     let killTimer;
+    let confirmationTimer;
+    let terminationReason = null;
+
     const finish = (error) => {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
+      clearTimeout(killTimer);
+      clearTimeout(confirmationTimer);
       signal?.removeEventListener('abort', onAbort);
       if (error) reject(error);
       else resolve();
     };
     const killGroup = (name) => {
       try { process.kill(-child.pid, name); }
-      catch { try { child.kill(name); } catch {} }
+      catch {
+        try { child.kill(name); }
+        catch {}
+      }
     };
     const terminate = (reason) => {
+      if (terminationReason) return;
+      terminationReason = reason instanceof Error ? reason : new Error('Feed worker Docker control was terminated');
       killGroup('SIGTERM');
-      killTimer = setTimeout(() => killGroup('SIGKILL'), killGraceMs);
+      killTimer = setTimeout(() => {
+        killGroup('SIGKILL');
+        confirmationTimer = setTimeout(() => {
+          finish(new AggregateError(
+            [terminationReason],
+            'Docker CLI process termination could not be confirmed after SIGKILL',
+          ));
+        }, killGraceMs);
+        confirmationTimer.unref?.();
+      }, killGraceMs);
       killTimer.unref?.();
-      finish(reason);
     };
     const onAbort = () => terminate(signal.reason instanceof Error
       ? signal.reason : new Error('Feed worker Docker control was aborted'));
-    if (signal?.aborted) {
-      terminate(signal.reason);
-      return;
-    }
-    signal?.addEventListener('abort', onAbort, { once: true });
-    deadline = setTimeout(() => terminate(new Error('Feed worker Docker control deadline exceeded')), timeoutMs);
-    deadline.unref?.();
+
     child.stderr?.on('data', (chunk) => {
       try { stderr = boundedAppend(stderr, chunk, 4096, 'Docker control diagnostics'); }
       catch (error) { terminate(error); }
     });
-    child.once('error', finish);
+    child.once('error', (error) => finish(error));
     child.once('close', (code, exitSignal) => {
-      clearTimeout(killTimer);
-      if (code !== 0) finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
-      else finish();
+      if (terminationReason) {
+        finish(terminationReason);
+      } else if (code !== 0) {
+        finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
+      } else finish();
     });
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+    else {
+      deadline = setTimeout(() => terminate(new Error('Feed worker Docker control deadline exceeded')), timeoutMs);
+      deadline.unref?.();
+    }
+  });
+}
+
+async function stopDockerCliProcessGroup(child, graceMs) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return true;
+  return new Promise((resolve) => {
+    let settled = false;
+    let killTimer;
+    let confirmationTimer;
+    const finish = (confirmed) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(killTimer);
+      clearTimeout(confirmationTimer);
+      child.removeListener('close', onClose);
+      resolve(confirmed);
+    };
+    const onClose = () => finish(true);
+    child.once('close', onClose);
+    try { process.kill(-child.pid, 'SIGTERM'); }
+    catch {
+      try { child.kill('SIGTERM'); }
+      catch {}
+    }
+    killTimer = setTimeout(() => {
+      try { process.kill(-child.pid, 'SIGKILL'); }
+      catch {
+        try { child.kill('SIGKILL'); }
+        catch {}
+      }
+      confirmationTimer = setTimeout(() => finish(false), graceMs);
+      confirmationTimer.unref?.();
+    }, graceMs);
+    killTimer.unref?.();
   });
 }
 
@@ -325,21 +380,41 @@ export function createFeedWorkerSupervisor(options) {
         });
       } catch (error) {
         abort(error);
+        const cleanupErrors = [];
+        const cliStopped = await stopDockerCliProcessGroup(child, config.killGraceMs);
+        if (!cliStopped) {
+          cleanupErrors.push(new Error('Docker CLI process group termination could not be confirmed'));
+        }
         try {
           containerId = (await readFile(cidFile, 'utf8')).trim();
         } catch {}
-        if (/^[a-f0-9]{12,64}$/u.test(containerId ?? '')) {
-          try {
-            await dockerControl(spawn, options.dockerPath, ['kill', containerId]);
-          } catch {}
-          try {
-            await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerId]);
-          } catch {}
+        // Use the deterministic container name even when Docker never completed
+        // writing --cidfile. rm -f both stops and removes a still-running container.
+        try {
+          await dockerControl(
+            spawn,
+            options.dockerPath,
+            ['rm', '-f', `inone-feed-${jobId}`],
+            { timeoutMs: 10_000, killGraceMs: config.killGraceMs },
+          );
+        } catch (cleanupError) {
+          cleanupErrors.push(new Error(
+            `Docker container removal could not be confirmed (id=${containerId ?? 'cid-unavailable'}): ${cleanupError.message}`,
+            { cause: cleanupError },
+          ));
         }
-        if (child && child.exitCode === null) {
-          try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-          await new Promise((resolve) => setTimeout(resolve, config.killGraceMs));
-          try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+        if (scratchDir) {
+          try { await rm(scratchDir, { recursive: true, force: true }); }
+          catch (cleanupError) {
+            cleanupErrors.push(new Error('Feed worker scratch directory cleanup failed', { cause: cleanupError }));
+          }
+          scratchDir = null;
+        }
+        if (cleanupErrors.length) {
+          throw new AggregateError(
+            [abortReason ?? error, ...cleanupErrors],
+            'Feed worker failed and container/process cleanup could not be fully confirmed',
+          );
         }
         throw abortReason ?? error;
       } finally {
