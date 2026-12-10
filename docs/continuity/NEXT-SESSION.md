@@ -684,7 +684,7 @@ Active PRs:
 - [#239 schema foundation](https://github.com/vahe210991-cloud/InOne-chat/pull/239), branch `feat/direct-conversation-backend-foundation-2026-12-09`, code head `0751a155c5f87b77f6c860178f457065e8685374`.
 - [#236 architecture documentation](https://github.com/vahe210991-cloud/InOne-chat/pull/236), branch `docs/calls-architecture-v2-2026-12-09`.
 
-1. Refresh exact-SHA Actions for #239. At last check: Backend Node, PostgreSQL (243/243 including DirectConversation owner-revoke race), Docker Compose, Dev Container Compose, Email/PostgreSQL, RustSec, SBOM, Rust format/bridge and P0 room-list checks were successful; OpenMLS client tests PASS (64/64 main suite plus successful additional targets); Native MLS non-mutating source-verification subjob PASS; Rust bridge, OpenMLS attachment/session, canonical B MLS regression, iOS Keychain and exact-SHA gate were still in progress.
+1. Exact-SHA Actions for #239 are complete: all six applicable workflows PASS on `0751a155c5f87b77f6c860178f457065e8685374`. PostgreSQL 243/243 including DirectConversation owner-revoke race; OpenMLS main suite 64/64; Native MLS all 5 jobs PASS; Exact-SHA gate PASS. Do not reuse these results for a different head SHA.
 2. Do not reuse results from any SHA other than the live #239 head. Inspect all terminal jobs/logs and record PASS / FAIL / NOT RUN exactly.
 3. Obtain independent schema/security review for migration 0039, row-lock ordering, owner membership guard, backing-room lifecycle/deletion, generation consistency and concurrency regression.
 4. Obtain independent architecture/security review for #236: device-bound native capability, dedicated Direct store, removal transport, account deletion/retention, recovery and generic-route exclusion.
