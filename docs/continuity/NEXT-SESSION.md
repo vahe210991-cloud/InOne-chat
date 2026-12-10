@@ -677,3 +677,17 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+## Next actions — DirectConversation V2 audit follow-through (2026-12-10)
+
+Active PRs:
+- [#239 schema foundation](https://github.com/vahe210991-cloud/InOne-chat/pull/239), branch `feat/direct-conversation-backend-foundation-2026-12-09`, code head `0751a155c5f87b77f6c860178f457065e8685374`.
+- [#236 architecture documentation](https://github.com/vahe210991-cloud/InOne-chat/pull/236), branch `docs/calls-architecture-v2-2026-12-09`.
+
+1. Refresh exact-SHA Actions for #239. At last check: Backend Node, PostgreSQL (243/243 including DirectConversation owner-revoke race), Docker Compose, Dev Container Compose, Email/PostgreSQL, RustSec, SBOM, Rust format/bridge and P0 room-list checks were successful; OpenMLS client tests, non-mutating MLS source verification and exact-SHA gate were still in progress.
+2. Do not reuse results from any SHA other than the live #239 head. Inspect all terminal jobs/logs and record PASS / FAIL / NOT RUN exactly.
+3. Obtain independent schema/security review for migration 0039, row-lock ordering, owner membership guard, backing-room lifecycle/deletion, generation consistency and concurrency regression.
+4. Obtain independent architecture/security review for #236: device-bound native capability, dedicated Direct store, removal transport, account deletion/retention, recovery and generic-route exclusion.
+5. Resolve all critical review findings and rerun required checks on the final exact SHA. Keep both PRs Draft and do not merge until independent review and owner approval gates are satisfied.
+6. Do not implement or expose DirectConversation backing rows before native authorization and generic-route exclusion are accepted. Keep Calls/DirectConversation activation disabled.
+7. Read `development/reports/2026-12-10-direct-conversation-v2-audit.md` before continuing.
