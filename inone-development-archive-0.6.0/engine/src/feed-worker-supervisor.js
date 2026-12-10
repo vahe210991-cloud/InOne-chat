@@ -636,6 +636,14 @@ export function createFeedWorkerSupervisor(options) {
         if (protocol !== `${protocolLine}\n`) {
           throw new Error('Feed worker emitted an unexpected protocol payload');
         }
+        if (!await stopDockerCliProcessGroup(child, config.killGraceMs)) {
+          const members = await dockerCliProcessGroupSnapshot(child.pid);
+          throw new Error(
+            'Feed worker Docker run process group termination could not be confirmed '
+            + `(pid=${child.pid}, exitCode=${child.exitCode}, signalCode=${child.signalCode}, `
+            + `closed=${closedDockerCliProcesses.has(child)}, members=${JSON.stringify(members)})`,
+          );
+        }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
           signal: controller.signal,
           timeoutMs: config.timeoutMs,
@@ -645,6 +653,7 @@ export function createFeedWorkerSupervisor(options) {
           manifest,
           scratchDir,
           elapsedMs: Date.now() - startedAt,
+          dockerCliProcessGroupDrained: true,
           cleanup: async () => rm(scratchDir, { recursive: true, force: true }),
         });
       } catch (error) {

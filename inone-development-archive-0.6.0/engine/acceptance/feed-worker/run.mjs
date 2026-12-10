@@ -371,7 +371,8 @@ try {
   const evidence = JSON.parse(await readFile(path.join(normal.scratchDir, 'evidence.json'), 'utf8'));
   const artifact = await readFile(path.join(normal.scratchDir, 'result.bin'));
   normalDiagnostics = await assertPreCopyDiagnostics(normalId, 'normal');
-  if (!evidence.memoryMax || !evidence.cpuMax || !evidence.pidsMax
+  if (normal.dockerCliProcessGroupDrained !== true
+    || !evidence.memoryMax || !evidence.cpuMax || !evidence.pidsMax
     || artifact.toString() !== 'inone-feed-acceptance-only') {
     throw new Error('Normal worker did not return expected resource evidence and artifact');
   }
@@ -380,6 +381,7 @@ try {
     cgroup: evidence,
     artifactBytes: artifact.length,
     elapsedMs: normal.elapsedMs,
+    dockerCliProcessGroupDrained: normal.dockerCliProcessGroupDrained,
     preCopyDiagnostics: normalDiagnostics,
   }, null, 2));
 } catch (error) {
@@ -409,6 +411,9 @@ const runResourceScenario = async (mode, evidenceName, validate) => {
     const evidence = JSON.parse(await readFile(path.join(result.scratchDir, 'evidence.json'), 'utf8'));
     const artifact = await readFile(path.join(result.scratchDir, 'result.bin'));
     const preCopyDiagnostics = await assertPreCopyDiagnostics(id, mode);
+    if (result.dockerCliProcessGroupDrained !== true) {
+      throw new Error(mode + ' scenario did not confirm Docker CLI process-group drain');
+    }
     if (artifact.toString() !== 'inone-feed-acceptance-only') {
       throw new Error(mode + ' scenario did not return its expected artifact');
     }
@@ -416,6 +421,7 @@ const runResourceScenario = async (mode, evidenceName, validate) => {
     await writeFile(path.join(evidenceRoot, evidenceName + '.json'), JSON.stringify({
       mode, jobId: id, evidence, artifactBytes: artifact.length, checks,
       preCopyDiagnostics,
+      dockerCliProcessGroupDrained: result.dockerCliProcessGroupDrained,
       containerCompleted: true, artifactCopiedBeforeContainerExit: true,
     }, null, 2));
   } catch (error) {
