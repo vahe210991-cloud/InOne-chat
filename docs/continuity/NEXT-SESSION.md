@@ -710,3 +710,12 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 
 
 - Draft PR #251 now includes an opt-in bounded single-flight polling runner. Review runner stop/drain semantics and execute its focused test source only after explicit authorization. It remains unwired; Docker/cgroup runtime acceptance is still required before activation.
+
+
+## Next Feed Beta 1.0 actions — Docker termination evidence (2026-12-10)
+
+1. Independently review the Docker supervisor diff on PR #252, especially process-group close handling, cidfile-missing cleanup and the distinction between absent container vs unconfirmed daemon state.
+2. On an isolated Linux cgroup v2 + Docker runner, capture actual resource controller values, container removal evidence, process-tree/cgroup.procs termination, scratch cleanup and daemon-loss behavior.
+3. Verify OOM, pids exhaustion, timeout, external abort, malformed protocol and oversized output paths.
+4. Run stale fencing token/PostgreSQL READY rejection scenarios in the isolated environment.
+5. Tests/builds/migrations/Actions remain NOT RUN until explicit owner authorization. Do not activate worker/decoder before runtime evidence is reviewed and accepted.
