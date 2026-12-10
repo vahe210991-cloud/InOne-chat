@@ -2112,7 +2112,10 @@ mod tests {
             Ok(false)
         }
 
-        fn load_cleanup_signing_identity(&self, _identity: &str) -> Result<Option<Vec<u8>>, String> {
+        fn load_cleanup_signing_identity(
+            &self,
+            _identity: &str,
+        ) -> Result<Option<Vec<u8>>, String> {
             Ok(None)
         }
 
