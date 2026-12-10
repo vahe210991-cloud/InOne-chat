@@ -204,6 +204,28 @@ jobs:
             exit 1
           fi
 
+      - name: Run Docker daemon-loss acceptance gate on ephemeral runner
+        if: success()
+        shell: bash
+        working-directory: inone-development-archive-0.6.0/engine
+        env:
+          FEED_ACCEPTANCE_DOCKER: /usr/bin/docker
+          FEED_ACCEPTANCE_SCRATCH_ROOT: /var/lib/inone-feed-acceptance
+          FEED_ACCEPTANCE_UID: '65532'
+          FEED_ACCEPTANCE_GID: '65532'
+          FEED_ACCEPTANCE_EVIDENCE_DIR: ${{ runner.temp }}/feed-worker-acceptance-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          sudo env \
+            FEED_ACCEPTANCE_IMAGE="$FEED_ACCEPTANCE_IMAGE" \
+            FEED_ACCEPTANCE_DOCKER="$FEED_ACCEPTANCE_DOCKER" \
+            FEED_ACCEPTANCE_SCRATCH_ROOT="$FEED_ACCEPTANCE_SCRATCH_ROOT" \
+            FEED_ACCEPTANCE_UID="$FEED_ACCEPTANCE_UID" \
+            FEED_ACCEPTANCE_GID="$FEED_ACCEPTANCE_GID" \
+            FEED_ACCEPTANCE_EVIDENCE_DIR="$FEED_ACCEPTANCE_EVIDENCE_DIR" \
+            "$(command -v node)" acceptance/feed-worker/daemon-loss.mjs
+          sudo chown -R "$(id -u):$(id -g)" "$FEED_ACCEPTANCE_EVIDENCE_DIR"
+
       - name: Make evidence readable for artifact upload
         if: always()
         shell: bash
