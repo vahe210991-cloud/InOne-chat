@@ -1,3 +1,13 @@
+# Current-state addendum — mandatory PR lifecycle policy (2026-12-10)
+
+- Owner-mandated PR supersession policy is authoritative at [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md).
+- Root `AGENTS.md`, `development/AI-AGENT-MANDATE.md`, and `development/WORKING-RULES.md` now require every continuation-PR author to disposition predecessor changes, preserve unique artifacts, comment with evidence, close fully superseded predecessors, and verify/report final states.
+- Partially outstanding and unrelated PRs must remain open. PR closure does not authorize merge or branch deletion.
+- Publication report: [2026-12-10 PR lifecycle policy](../../development/reports/2026-12-10-pr-lifecycle-policy.md).
+- Documentation-only. No product code or PR state changed. Tests/builds NOT RUN (not applicable).
+
+---
+
 # Current state addendum — InOne Calls architecture archive (2026-12-01)
 
 - Published architecture archive in main at commit 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447, based on main 1f3dc57443967222b7c15b0a3a9e3eb38254c699.
