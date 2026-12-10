@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { testDatabase } from './helpers.js';
 import { createFeedPostgresLeaseStore } from '../src/feed-postgres-lease-store.js';
 
