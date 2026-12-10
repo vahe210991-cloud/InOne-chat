@@ -170,6 +170,27 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
   });
 }
 
+async function dockerCliProcessGroupSnapshot(groupId) {
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) return [];
+  let entries;
+  try { entries = await readdir('/proc'); } catch { return null; }
+  const members = [];
+  for (const entry of entries) {
+    if (!/^\\d+$/u.test(entry)) continue;
+    try {
+      const raw = await readFile(`/proc/${entry}/stat`, 'utf8');
+      const closeParen = raw.lastIndexOf(')');
+      if (closeParen < 0) continue;
+      const fields = raw.slice(closeParen + 2).trim().split(/\\s+/u);
+      if (Number(fields[2]) !== groupId) continue;
+      let command = '';
+      try { command = (await readFile(`/proc/${entry}/cmdline`)).toString('utf8').replaceAll('\\0', ' ').trim(); } catch {}
+      members.push({ pid: Number(entry), state: fields[0], ppid: Number(fields[1]), pgid: Number(fields[2]), command });
+    } catch {}
+  }
+  return members;
+}
+
 async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, destination, {
   signal, timeoutMs, killGraceMs, maxBytes,
 }) {
@@ -233,7 +254,12 @@ async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, dest
     await Promise.all([transferPromise, closePromise]);
     if (terminationReason) throw terminationReason;
     if (!await stopDockerCliProcessGroup(child, killGraceMs)) {
-      throw new Error('Docker CLI artifact-transfer process group termination could not be confirmed');
+      const members = await dockerCliProcessGroupSnapshot(child.pid);
+      throw new Error(
+        `Docker CLI artifact-transfer process group termination could not be confirmed `
+        + `(pid=${child.pid}, exitCode=${child.exitCode}, signalCode=${child.signalCode}, `
+        + `closed=${child.closed === true}, bytes=${bytes}, members=${JSON.stringify(members)})`,
+      );
     }
     return bytes;
   } catch (error) {
@@ -241,8 +267,16 @@ async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, dest
     const stopped = await stopDockerCliProcessGroup(child, killGraceMs);
     await rm(destination, { force: true });
     if (!stopped) {
+      const members = await dockerCliProcessGroupSnapshot(child.pid);
       throw new AggregateError(
-        [terminationReason ?? error],
+        [
+          terminationReason ?? error,
+          new Error(
+            `Docker CLI process group remained after cleanup `
+            + `(pid=${child.pid}, exitCode=${child.exitCode}, signalCode=${child.signalCode}, `
+            + `closed=${child.closed === true}, bytes=${bytes}, members=${JSON.stringify(members)})`,
+          ),
+        ],
         'Feed worker artifact transfer failed and Docker CLI process cleanup could not be confirmed',
       );
     }
