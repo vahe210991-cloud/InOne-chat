@@ -157,11 +157,23 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
     });
     child.once('close', (code, exitSignal) => {
       closedDockerCliProcesses.add(child);
-      if (terminationReason) {
-        finish(terminationReason);
-      } else if (code !== 0) {
-        finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
-      } else finish();
+      const commandError = terminationReason ?? (code !== 0
+        ? new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`)
+        : null);
+      stopDockerCliProcessGroup(child, killGraceMs).then((stopped) => {
+        if (!stopped) {
+          const groupError = new Error('Docker control process group termination could not be confirmed');
+          finish(new AggregateError(
+            commandError ? [commandError, groupError] : [groupError],
+            'Feed worker Docker control process cleanup could not be confirmed',
+          ));
+        } else finish(commandError);
+      }, (error) => {
+        finish(new AggregateError(
+          commandError ? [commandError, error] : [error],
+          'Feed worker Docker control process cleanup failed',
+        ));
+      });
     });
 
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -269,6 +281,7 @@ async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, dest
   } catch (error) {
     terminate(terminationReason ?? error);
     const stopped = await stopDockerCliProcessGroup(child, killGraceMs);
+    if (stopped) await Promise.allSettled([transferPromise, closePromise]);
     await rm(destination, { force: true });
     if (!stopped) {
       const members = await dockerCliProcessGroupSnapshot(child.pid);
