@@ -9,7 +9,7 @@
 
 ## 1. Executive result
 
-- PR #236 is a documentation-only target architecture. Its eight changed files consistently distinguish design from implementation and preserve explicit unresolved decisions. No tests/builds are claimed.
+- PR #236 is a documentation-only target architecture. Its eight architecture/compatibility documents consistently distinguish design from implementation and preserve explicit unresolved decisions. Four additional files carry this audit and continuity updates, so the current PR contains 12 changed paths. No source-code tests/builds are claimed for this docs-only PR.
 - PR #239 is only the stage-1 PostgreSQL aggregate/schema foundation. It does not implement DirectConversation routes, device-bound native capability/challenges, generic-route exclusion, Rust/FRB/Dart binding, a dedicated Direct MLS store, or Calls activation. This limitation is intentional and stated in the PR.
 - The audit found a concurrency defect in the owner-membership invariant: `FOR KEY SHARE` did not conflict with a non-key update of membership state.
 - The defect was corrected on the PR #239 branch: the backing-binding trigger now locks the active owner membership with `FOR UPDATE`. The fresh `schema.sql` contains the exact migration body.
@@ -64,7 +64,7 @@ These are not claims of implementation and must remain gates for later stages:
 
 ## 3. PR #236 architecture audit
 
-PR #236 changes eight documentation files only. The architecture documents consistently describe the V2 system as a target design, not an implemented feature. They correctly require:
+PR #236 currently changes 12 paths: eight architecture/compatibility documents, this dated audit report, and three continuity/session records. The architecture documents consistently describe the V2 system as a target design, not an implemented feature. They correctly require:
 - public `conversation_id` only outside Rust/backend;
 - private backing ID only within backend and native Rust;
 - a dedicated Direct SQLCipher store outside personal/organization registries and generic fan-out;
@@ -89,27 +89,27 @@ Target code SHA: `0751a155c5f87b77f6c860178f457065e8685374`.
 | Dev Container Compose runtime validation | #48477981115 | PASS |
 | Email delivery and PostgreSQL validation | #48477980929 | PASS |
 | Validate recovered InOne P0 source (RustSec, SBOM, Rust format/bridge, OpenMLS, P0 regression) | #48477981000 | PASS |
-| Native MLS client validation (Rust bridge, OpenMLS integration, canonical B MLS regression, iOS Keychain target) | #48477981017 | IN PROGRESS; non-mutating source-verification subjob PASS |
-| Exact-SHA acceptance gate | #48477981116 | IN PROGRESS |
+| Native MLS client validation (Rust bridge, OpenMLS integration, canonical B MLS regression, iOS Keychain target) | #48477981017 | PASS, all 5 jobs successful |
+| Exact-SHA acceptance gate | #48477981116 | PASS |
 
-At the latest refresh, four of six required workflows were terminal and successful; two remained in progress. The OpenMLS client test subjob within run #48477981000 completed successfully, with the main client suite reporting 64 passed and 0 failed, plus successful additional test targets. Within run #48477981017, non-mutating exact-source verification completed successfully; the Rust bridge, OpenMLS attachment/session, canonical B MLS and iOS Keychain jobs were still in progress. Only completed successful jobs are marked PASS. Refresh the two remaining runs before any merge decision.
+All six applicable workflows completed successfully on exact code SHA `0751a155c5f87b77f6c860178f457065e8685374`. Run IDs: #48477980929, #48477980961, #48477981000, #48477981017, #48477981115, #48477981116. The PostgreSQL integration job passed 243/243, including the DirectConversation race regression. The OpenMLS main suite reported 64 passed and 0 failed, with additional OpenMLS, persistent Rust bridge, canonical B MLS, iOS Keychain and non-mutating source-verification jobs all successful.
 
 ## 5. Review and merge decision
 
-**Merge: BLOCKED.**
+**Merge: BLOCKED pending independent review.**
 
 Reasons:
 1. The repository's mandatory completion rules require independent review in addition to exact-SHA checks.
 2. PR #236 explicitly calls for independent review of the architecture and threat model.
 3. The implementation plan for schema stage 1 explicitly requires independent schema/security review and separate migration approval.
 4. No independent review is recorded on PR #239 or #236 at the time of this audit. This report is not independent because the same executor authored/repaired the patch.
-5. The exact-SHA workflow matrix was not yet fully terminal at the latest refresh: four of six workflows had completed successfully and two remained in progress. The source-verification subjob in Native MLS validation had passed; its bridge/OpenMLS/iOS jobs were still running.
+5. All six applicable exact-SHA workflows are now terminal and successful. However, GitHub records no submitted review on either PR, and no independent reviewer approval is present.
 
 Owner authorization to merge has been received, but it does not replace the repository's independent-review gate. Keep both PRs open and Draft until independent review is recorded and all required checks are green on the exact final PR #239 head. Do not enable Calls or DirectConversation.
 
 ## 6. Next actions
 
-1. Refresh all seven workflow/check results for exact SHA `0751a155c5f87b77f6c860178f457065e8685374`.
+1. Exact-SHA workflow verification is complete: six of six workflows PASS on `0751a155c5f87b77f6c860178f457065e8685374`.
 2. Obtain independent schema/security review of migration 0039, its trigger lock order, cascade/deletion behavior, generation semantics, and the PostgreSQL concurrency regression.
 3. Obtain independent architecture/security review of PR #236's native capability, store isolation, removal transport, account deletion and recovery semantics.
 4. Resolve every critical review finding and rerun applicable checks on the final exact SHA.
