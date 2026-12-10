@@ -1,3 +1,8 @@
+
+
+## Mandatory pull-request lifecycle policy
+
+Every contributor must read [PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md) before creating/updating PRs. The author of a continuation PR is responsible for evidence-based closeout of fully superseded predecessors. Publication record: [2026-12-10 report](reports/2026-12-10-pr-lifecycle-policy.md).
 # InOne development workspace
 
 
