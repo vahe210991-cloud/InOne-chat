@@ -64,12 +64,12 @@ const processGroupSnapshot = async (leaderPid) => {
   const entries = await readdir('/proc');
   const members = [];
   for (const entry of entries) {
-    if (!/^\\d+$/u.test(entry)) continue;
+    if (!/^\d+$/u.test(entry)) continue;
     try {
       const raw = await readFile(`/proc/${entry}/stat`, 'utf8');
       const closeParen = raw.lastIndexOf(')');
       if (closeParen < 0) continue;
-      const fields = raw.slice(closeParen + 2).trim().split(/\\s+/u);
+      const fields = raw.slice(closeParen + 2).trim().split(/\s+/u);
       if (Number(fields[2]) === leaderPid) members.push({ pid: Number(entry), state: fields[0] });
     } catch {}
   }
