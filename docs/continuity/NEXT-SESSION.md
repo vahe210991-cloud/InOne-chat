@@ -780,3 +780,10 @@ Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level w
 1. Merge PR #255 only into its existing base branch work/feed-docker-termination-evidence-2026-12-10 (PR #254 head). Preserve PR #254 as Draft/unmerged.
 2. Verify the merge commit and PR metadata. Do not merge #254 or any other PR.
 3. Keep production Feed worker and decoder disabled. Production activation requires a separate owner decision and a distinct production-readiness review.
+
+
+## Feed Worker acceptance — merge completed
+
+- PR #255 is merged into PR #254's head branch with merge commit 224b7cf0672b8d91c9250e041832141c8e0ff6f0.
+- PR #254 remains OPEN and Draft. Do not merge it without a separate owner decision.
+- Continue with the remaining work on PR #254 only after reviewing its updated head. Do not activate production Feed worker or decoder; that requires a separate owner decision and production-readiness review.

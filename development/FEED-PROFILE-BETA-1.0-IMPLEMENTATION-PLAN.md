@@ -911,5 +911,5 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Fail-closed audit corrections:** only ENOENT proves PID/cgroup absence; non-ENOENT /proc failures do not count as cleanup. Docker CLI process-group enumeration is fail-closed. Daemon-loss recovery verifies original PIDs by direct /proc existence.
 - **Security:** worker container uses network none, read-only rootfs, cap-drop ALL, no-new-privileges, UID/GID 65532, memory 128 MiB, CPU 1, PID 64, FD 128 and bounded tmpfs. PostgreSQL uses network none and temporary Unix socket. No production secrets/data/configuration or registry publication.
 - **Result:** all configured isolated acceptance gates PASS and raw evidence independently reviewed. This is not production readiness. Worker and decoder remain disabled.
-- **Merge scope:** owner authorized PR #255 to merge into its existing stacked base PR #254 branch. PR #254 itself remains Draft/unmerged.
+- **Merge result:** PR #255 merged into the head branch of PR #254 with merge commit 224b7cf0672b8d91c9250e041832141c8e0ff6f0. PR #254 remains Draft/unmerged.
 - **Detailed report:** development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md.

@@ -182,3 +182,14 @@ The timeout, OOM/memory.events, pids.events, daemon outage/recovery and PostgreS
 - Review of the daemon-loss recovery gate found it previously treated any failure reading `/proc/<pid>/cgroup` as proof that the original host PID had exited. A live PID with an inaccessible cgroup file could therefore be omitted.
 - Corrective change: after daemon recovery, directly `stat('/proc/<pid>')` for every captured PID. Only ENOENT proves process absence; all other errors fail closed. This is stronger than checking whether a process remains in the original cgroup.
 - Run #48504087703 passed the earlier daemon-loss implementation but is not accepted as final PID-absence proof. A new exact-head full workflow run is required.
+
+
+## Merge result — PR #255 (2026-12-10)
+
+- Owner-authorized PR #255 was marked Ready for review and merged into its existing stacked base branch.
+- PR: https://github.com/vahe210991-cloud/InOne-chat/pull/255
+- Merge commit: 224b7cf0672b8d91c9250e041832141c8e0ff6f0
+- Target branch: work/feed-docker-termination-evidence-2026-12-10 (the head branch of PR #254).
+- PR #255 is CLOSED/MERGED. PR #254 remains OPEN/DRAFT/UNMERGED. No other PR was merged.
+- The acceptance code head remains 2d8a1b09efc2bf4673a545251fa71403c179d11b; the documentation-only commit ae0cd19ec544f6e45e6358411c30380d72e75030 was merged as part of PR #255.
+- No production worker/decoder activation. No production secrets, media, databases or configuration used.

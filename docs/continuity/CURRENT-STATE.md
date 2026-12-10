@@ -857,3 +857,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - PID/cgroup absence checks accept only ENOENT. Docker CLI process-group enumeration fails closed on non-ENOENT /proc errors. Daemon-loss verifies direct /proc PID absence. Exact-head run validates all corrections.
 - Container security: network none, read-only rootfs, cap-drop ALL, no-new-privileges, UID/GID 65532, memory 128 MiB, CPU=1, PID=64, FD=128, bounded tmpfs. PostgreSQL isolated by network none + temporary Unix socket.
 - Owner authorized PR #255 merge into existing PR #254 base branch. PR #254 remains Draft/unmerged. No production worker/decoder activation.
+
+
+## Feed Worker acceptance merge result (2026-12-10)
+
+- PR #255 merged successfully into the head branch of PR #254.
+- Merge commit: 224b7cf0672b8d91c9250e041832141c8e0ff6f0.
+- PR #255: CLOSED/MERGED. PR #254: OPEN/DRAFT/UNMERGED; head includes merge commit 224b7cf.
+- Exact-head acceptance: run #48504495378 SUCCESS, all configured isolated gates passed and evidence reviewed.
+- Production worker/decoder remain disabled. Production readiness is not claimed.

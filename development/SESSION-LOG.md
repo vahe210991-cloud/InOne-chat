@@ -937,3 +937,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Pre-copy evidence for normal/OOM/PID confirms inspect, logs, /work listing, worker identity, artifact stats and cgroup values before transfer. All security checks true.
 - All configured isolated acceptance and available cleanup gates PASS. This is not production readiness. Worker/decoder remain disabled; no production data/secrets/configuration used; no test image pushed.
 - Owner authorized merge of PR #255 into its existing stacked base branch #254. PR #254 remains Draft and will not be merged.
+
+
+## 2026-12-10 — PR #255 merged into stacked PR #254
+
+- PR #255 successfully merged with merge commit 224b7cf0672b8d91c9250e041832141c8e0ff6f0 into work/feed-docker-termination-evidence-2026-12-10.
+- The exact-head acceptance run #48504495378 passed all 14 workflow steps; raw artifact was reviewed. Acceptance code head: 2d8a1b09efc2bf4673a545251fa71403c179d11b.
+- PR #255 is closed/merged. PR #254 remains open, Draft and unmerged; its head now includes the merge commit.
+- Production Feed worker and decoder remain disabled. No production configuration, secrets, media or database were used.
