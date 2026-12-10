@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { chmod, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 const IMAGE_DIGEST = /^.+@sha256:[a-f0-9]{64}$/u;
 const JOB_ID = /^[a-f0-9]{32}$/u;
 const CGROUP_CONTROLLERS = '/sys/fs/cgroup/cgroup.controllers';
+const TMPFS_MAGIC = 0x01021994;
 const MAX_PROTOCOL_BYTES = 64 * 1024;
 const MAX_STDERR_BYTES = 16 * 1024;
 const WORKER_FILE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u;
@@ -221,6 +222,10 @@ export function createFeedWorkerSupervisor(options) {
           if (!controllers.split(/\s+/u).includes(required)) {
             throw new Error(`Feed worker requires cgroup v2 ${required} controller`);
           }
+        }
+        const scratchFilesystem = await statfs(config.scratchRoot);
+        if (scratchFilesystem.type !== TMPFS_MAGIC) {
+          throw new Error('Feed worker scratchRoot must reside on a dedicated, size- and inode-bounded tmpfs mount');
         }
         const scratchRootInfo = await lstat(config.scratchRoot);
         if (!scratchRootInfo.isDirectory() || scratchRootInfo.isSymbolicLink()
