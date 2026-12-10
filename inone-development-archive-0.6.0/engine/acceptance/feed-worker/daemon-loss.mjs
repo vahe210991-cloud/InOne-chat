@@ -139,6 +139,10 @@ try {
   if (!cleanupUnconfirmed) {
     throw new Error('Daemon outage was not reported as unconfirmed cleanup: ' + errorMessages.join(' | '));
   }
+  if (errorMessages.some((message) => message.includes('Docker CLI process group termination could not be confirmed')
+    || message.includes('Docker CLI process cleanup could not be confirmed'))) {
+    throw new Error('Docker CLI process group cleanup was not confirmed during daemon loss: ' + errorMessages.join(' | '));
+  }
   if (stopError) throw new Error('Could not stop Docker daemon/socket: ' + stopError);
   if (stopOutput.includes('Failed')) throw new Error('systemctl reported a Docker stop failure: ' + stopOutput);
 } finally {
@@ -218,6 +222,7 @@ const evidence = {
   dockerStartOutput: daemonStartOutput,
   supervisorRejected: true,
   cleanupUnconfirmed: true,
+  dockerCliProcessGroupDrained: true,
   supervisorErrors: errorMessages,
   containerAfterRecovery: postInspect,
   cgroupPath: before.cgroupPath,

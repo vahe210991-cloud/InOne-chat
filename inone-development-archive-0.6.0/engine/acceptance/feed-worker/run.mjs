@@ -347,6 +347,10 @@ const assertRejectedAndClean = async (mode, evidenceName = mode) => {
   } catch (error) { rejection = error; }
   if (successfulResult) await successfulResult.cleanup();
   if (!rejection) throw new Error('Expected mode ' + mode + ' to reject');
+  if (rejection instanceof AggregateError) {
+    throw new Error('Failure mode ' + mode + ' had unconfirmed secondary cleanup: '
+      + rejection.errors.map((item) => item.message).join(' | '));
+  }
   const containerNotFound = await assertAbsent(name);
   const after = await snapshotRoot();
   if (JSON.stringify(before) !== JSON.stringify(after)) {
@@ -502,6 +506,10 @@ const timeoutMessages = [timeoutError.message, ...(timeoutError.errors ?? []).ma
 if (!timeoutMessages.some((message) => message.includes('hard deadline exceeded'))) {
   throw new Error('Hard-timeout scenario rejected for the wrong reason: ' + timeoutMessages.join('; '));
 }
+if (timeoutError instanceof AggregateError) {
+  throw new Error('Hard timeout had unconfirmed secondary cleanup: '
+    + timeoutMessages.join(' | '));
+}
 const timeoutContainerNotFound = await assertAbsent(timeoutName);
 const timeoutScratchAfter = await snapshotRoot();
 if (JSON.stringify(timeoutScratchBefore) !== JSON.stringify(timeoutScratchAfter)) {
@@ -566,6 +574,10 @@ cancelController.abort(new Error('acceptance external cancellation'));
 let cancelError;
 try { await cancelPromise; } catch (error) { cancelError = error; }
 if (!cancelError) throw new Error('Cancellation scenario unexpectedly resolved successfully');
+if (cancelError instanceof AggregateError) {
+  throw new Error('External cancellation had unconfirmed secondary cleanup: '
+    + [cancelError.message, ...(cancelError.errors ?? []).map((item) => item.message)].join(' | '));
+}
 const cancelContainerNotFound = await assertAbsent(cancelName);
 const cancelScratchAfter = await snapshotRoot();
 if (JSON.stringify(cancelScratchBefore) !== JSON.stringify(cancelScratchAfter)) {
