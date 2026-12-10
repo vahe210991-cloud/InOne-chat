@@ -225,7 +225,18 @@ if (!cgroupAbsent || remainingPids.length || !scratchDirectoryAbsent || !scratch
   await writeFile(path.join(evidenceRoot, 'daemon-loss-after.json'), JSON.stringify(evidence, null, 2));
   throw new Error('Daemon-loss recovery cleanup assertions failed: ' + JSON.stringify(evidence));
 }
-await writeFile(path.join(evidenceRoot, 'daemon-loss-after.json'), JSON.stringify(evidence, null, 2));
+await writeFile(path.join(evidenceRoot, 'daemon-loss-after.json'), JSON.stringify({
+  ...evidence,
+  scope: 'supervisor-only; application READY publication is covered by the orchestrator regression gate',
+}, null, 2));
+const summaryPath = path.join(evidenceRoot, 'RESULT.json');
+const summary = JSON.parse(await readFile(summaryPath, 'utf8'));
+summary.scenarios = [...new Set([...(summary.scenarios ?? []), 'docker-daemon-loss-recovery'])];
+summary.excludedManualGates = (summary.excludedManualGates ?? [])
+  .filter((gate) => gate !== 'docker-daemon-loss' && gate !== 'cleanup-while-daemon-unavailable');
+summary.daemonLossRecoveryStatus = 'PASS';
+summary.cleanupWhileDaemonUnavailableStatus = 'PASS';
+await writeFile(summaryPath, JSON.stringify(summary, null, 2));
 try {
   const journal = execFileSync('/usr/bin/journalctl', ['-u', 'docker.service', '-n', '200', '--no-pager'], {
     encoding: 'utf8', timeout: 10_000,
