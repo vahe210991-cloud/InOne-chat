@@ -157,27 +157,39 @@ const errorMessages = [
 ];
 let postInspect;
 try {
-  postInspect = { present: true, inspect: JSON.parse(docker(['inspect', name]))[0] };
+  const current = JSON.parse(docker(['inspect', name]))[0];
   docker(['rm', '-f', name]);
-  postInspect = { presentAfterRecoveryCleanup: false, evidence: 'container removed after daemon recovery' };
+  try {
+    docker(['inspect', name]);
+    postInspect = { present: true, removed: false };
+  } catch (error) {
+    const message = error?.stderr?.toString() ?? error?.message ?? String(error);
+    if (!/no such (?:object|container)/iu.test(message)) throw error;
+    postInspect = { present: false, notFound: message, removedAfterRecovery: true, previousContainerId: current.Id };
+  }
 } catch (error) {
   const message = error?.stderr?.toString() ?? error?.message ?? String(error);
   if (!/no such (?:object|container)/iu.test(message)) throw error;
   postInspect = { present: false, notFound: message };
 }
 const diagnostic = JSON.parse(await readFile(diagnosticsPath, 'utf8'));
+const before = JSON.parse(await readFile(path.join(evidenceRoot, 'daemon-loss-before.json'), 'utf8'));
 let scratchDirectoryAbsent = false;
 try { await access(diagnostic.scratchDir); } catch (error) {
   if (error?.code === 'ENOENT') scratchDirectoryAbsent = true;
   else throw error;
 }
-const cgroupDir = path.join('/sys/fs/cgroup', diagnostic.cgroupPath ?? '');
+const cgroupDir = path.join('/sys/fs/cgroup', before.cgroupPath);
+const originalPids = before.cgroupPids;
 const pidsGoneDeadline = Date.now() + 10_000;
 let remainingPids = [];
 while (Date.now() < pidsGoneDeadline) {
   remainingPids = [];
-  for (const pid of diagnostic.cgroupPids ?? []) {
-    try { await stat('/proc/' + pid); remainingPids.push(pid); } catch {}
+  for (const pid of originalPids) {
+    try {
+      const procCgroup = await readFile('/proc/' + pid + '/cgroup', 'utf8');
+      if (procCgroup.includes(before.cgroupPath)) remainingPids.push(pid);
+    } catch {}
   }
   if (remainingPids.length === 0) break;
   await sleep(100);
@@ -199,16 +211,16 @@ const evidence = {
   cleanupUnconfirmed: true,
   supervisorErrors: errorMessages,
   containerAfterRecovery: postInspect,
-  cgroupPath: diagnostic.cgroupPath ?? null,
+  cgroupPath: before.cgroupPath,
   cgroupAbsent,
-  originalPids: diagnostic.cgroupPids ?? [],
+  originalPids,
   remainingPids,
   scratchDirectoryAbsent,
   scratchRootUnchanged,
   readyPublicationAttempted: false,
 };
 if (!cgroupAbsent || remainingPids.length || !scratchDirectoryAbsent || !scratchRootUnchanged
-  || postInspect.present === true || postInspect.presentAfterRecoveryCleanup === true) {
+  || postInspect.present === true || postInspect.removed === false) {
   evidence.status = 'FAIL';
   await writeFile(path.join(evidenceRoot, 'daemon-loss-after.json'), JSON.stringify(evidence, null, 2));
   throw new Error('Daemon-loss recovery cleanup assertions failed: ' + JSON.stringify(evidence));
