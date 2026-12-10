@@ -4,9 +4,7 @@ import { readFileSync } from 'node:fs';
 import { testDatabase } from './helpers.js';
 import { createFeedPostgresJobStore } from '../src/feed-postgres-job-store.js';
 
-const URL = process.env.DATABASE_URL;
-const MIGRATION_38 = readFileSync(new URL('../migrations/0038-feed-media-lease-fencing.sql', import.meta.url), 'utf8');
-const MIGRATION_39 = readFileSync(new URL('../migrations/0039-feed-job-intake.sql', import.meta.url), 'utf8');
+const DATABASE_URL = process.env.DATABASE_URL;
 const RECEIPT = Object.freeze({
   objectKey: 'a'.repeat(32),
   kind: 'image',
@@ -16,8 +14,6 @@ const RECEIPT = Object.freeze({
 
 async function database() {
   const db = await testDatabase();
-  await db.pool.query(MIGRATION_38);
-  await db.pool.query(MIGRATION_39);
   await db.pool.query(
     "INSERT INTO accounts (user_id, password_hash) VALUES ('@feed-jobs', 'test-hash')",
   );
@@ -27,7 +23,7 @@ async function database() {
   return db;
 }
 
-test('Feed enqueue atomically persists media, trusted receipt and queued job', { skip: !URL }, async () => {
+test('Feed enqueue atomically persists media, trusted receipt and queued job', { skip: !DATABASE_URL }, async () => {
   const db = await database();
   try {
     const store = createFeedPostgresJobStore({
@@ -64,7 +60,7 @@ test('Feed enqueue atomically persists media, trusted receipt and queued job', {
   }
 });
 
-test('Feed dispatch atomically claims one queued job and returns trusted processing data', { skip: !URL }, async () => {
+test('Feed dispatch atomically claims one queued job and returns trusted processing data', { skip: !DATABASE_URL }, async () => {
   const db = await database();
   try {
     let id = 10;
@@ -98,7 +94,7 @@ test('Feed dispatch atomically claims one queued job and returns trusted process
   }
 });
 
-test('Feed failure is fenced and moves media out of the processing state', { skip: !URL }, async () => {
+test('Feed failure is fenced and moves media out of the processing state', { skip: !DATABASE_URL }, async () => {
   const db = await database();
   try {
     const store = createFeedPostgresJobStore({
@@ -130,7 +126,7 @@ test('Feed failure is fenced and moves media out of the processing state', { ski
 });
 
 
-test('Feed enqueue revalidates and locks the active owner device in the database transaction', { skip: !URL }, async () => {
+test('Feed enqueue revalidates and locks the active owner device in the database transaction', { skip: !DATABASE_URL }, async () => {
   const db = await database();
   try {
     await db.pool.query("UPDATE devices SET revoked = TRUE WHERE device_key = '@feed-jobs|device-1'");
