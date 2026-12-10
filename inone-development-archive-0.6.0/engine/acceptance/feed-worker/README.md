@@ -15,7 +15,7 @@ This is a **manual, destructive-to-the-test-container** acceptance harness. It i
 
 ## Build a dedicated image
 
-Choose an approved Node image and resolve its digest out of band. Do not use a mutable tag as the build input.
+Choose an approved Node.js 22+ image and resolve its digest out of band. Do not use a mutable tag as the build input.
 
 ```sh
 cd acceptance/feed-worker
