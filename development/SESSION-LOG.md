@@ -860,3 +860,12 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 
 
 - Follow-up within the same lifecycle stage: added an explicit opt-in single-flight `feed-worker-runner.js` with bounded polling, no overlapping claims and stop/drain behavior; added focused test source and registered it in `package.json`. It is not wired into server startup.
+
+
+## 2026-12-10 — Feed Docker termination confirmation hardening
+
+- Reviewed the existing Docker supervisor and found cleanup failures from `docker kill` / `docker rm -f` were swallowed; the control helper also returned before confirming its CLI child closed.
+- Hardened Docker control escalation to TERM → KILL and wait for child close, with explicit unconfirmed termination on timeout.
+- Failure cleanup now drains the Docker CLI process group, attempts deterministic-name `docker rm -f`, accepts explicit "No such container" as absence evidence, and surfaces daemon/timeout/permission failures in AggregateError. Scratch cleanup failures are also surfaced.
+- No Docker daemon contacted; runtime, cgroup, process-tree, daemon-loss and scratch cleanup acceptance NOT RUN. Tests/builds/migrations/Actions NOT RUN.
+- Worker remains unwired/disabled. Report: `development/reports/2026-12-10-feed-docker-termination-confirmation.md`.
