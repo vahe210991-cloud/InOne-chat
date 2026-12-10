@@ -300,6 +300,69 @@ jobs:
           """
           profile_test_path.write_text(profile_tests)
 
+          # Organization profile rows are intentionally returned in PostgreSQL snake_case.
+          # Project the correct fields into the owner card instead of reading undefined camelCase keys.
+          runtime_path = root / engine / "src" / "contact-card" / "runtime.js"
+          runtime = runtime_path.read_text()
+          runtime_replacements = {
+              "subject: { type: 'organization', id: profile.subjectRef },":
+                  "subject: { type: 'organization', id: profile.subject_ref },",
+              "inoneId: profile.publicId,":
+                  "inoneId: profile.public_id,",
+              "updatedAt: new Date(profile.updatedAt).toISOString(),":
+                  "updatedAt: new Date(Number(profile.updated_at)).toISOString(),",
+          }
+          for old, new in runtime_replacements.items():
+              if runtime.count(old) != 1:
+                  raise SystemExit(f"expected one organization projection field: {old}")
+              runtime = runtime.replace(old, new, 1)
+          runtime_path.write_text(runtime)
+
+          runtime_test_path = root / engine / "test" / "contact-card-runtime.test.js"
+          runtime_tests = runtime_test_path.read_text()
+          runtime_tests += """
+
+          test('organization owner card projects persisted snake_case profile fields', async () => {
+            const organizationProfile = {
+              org_id: 'org-1', public_id: 'P'.repeat(22), subject_ref: 'org-subject-ref',
+              headline: 'Build well', description: 'Organization card',
+              is_published: false, published_by_user_id: null, published_at: null, updated_at: '1700000000000',
+            };
+            const storage = {
+              async hasAccount() { return true; },
+              async orgRoleOf() { return 'owner'; },
+              async orgStatus() { return 'approved'; },
+              async listUserOrgs() { return [{ orgId: 'org-1', role: 'owner', name: 'InOne Works' }]; },
+              async profileGet() { return null; },
+              async rateHit() { return { allowed: true }; },
+            };
+            const pool = {
+              async query(sql) {
+                if (sql.includes('INSERT INTO contact_card_organization_profiles')) {
+                  return { rows: [organizationProfile] };
+                }
+                if (sql.includes('FROM contact_card_organization_methods')) return { rows: [] };
+                throw new Error('unexpected SQL: ' + sql);
+              },
+            };
+            const runtime = createContactCardRuntime({
+              enabled: true, pool, storage, publicUrl: 'https://cards.inone.example',
+              pinPepper: PEPPER, now: () => 1_700_000_000_000,
+            });
+            const response = await runtime.handler({
+              method: 'GET',
+              url: '/contact-cards/me?context=organization&organizationId=org-1',
+              headers: {}, body: {}, session: { userId: 'owner-1' }, requestMeta: {},
+            });
+            assert.equal(response.status, 200);
+            assert.equal(response.body.subject.id, 'org-subject-ref');
+            assert.equal(response.body.inoneId, 'P'.repeat(22));
+            assert.equal(response.body.updatedAt, new Date(1_700_000_000_000).toISOString());
+            assert.equal(response.body.viewer.isOwner, true);
+          });
+          """
+          runtime_test_path.write_text(runtime_tests)
+
           # Update migration references and workflow path filters after renumbering.
           replacements = {
               "0038-contact-card-shares": "0040-contact-card-shares",
