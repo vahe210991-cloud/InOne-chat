@@ -691,3 +691,11 @@ Active PRs:
 5. Resolve all critical review findings and rerun required checks on the final exact SHA. Keep both PRs Draft and do not merge until independent review and owner approval gates are satisfied.
 6. Do not implement or expose DirectConversation backing rows before native authorization and generic-route exclusion are accepted. Keep Calls/DirectConversation activation disabled.
 7. Read `development/reports/2026-12-10-direct-conversation-v2-audit.md` before continuing.
+
+
+## DirectConversation follow-up — 2026-12-10
+1. Current PR #239 code head is `408c05383fabbc88858199d8381313eccb98c287`; earlier CI PASS evidence on `0751a155c5f87b77f6c860178f457065e8685374` is historical only.
+2. Follow-up self-audit repaired the owner-membership `conversation_id` move gap in migration 0039 and fresh schema; PostgreSQL regression and static integrity assertions were added.
+3. Inspect all six Actions workflows on the exact current head and require terminal success before acceptance.
+4. Obtain independent schema/security review. The sole executor's self-audit cannot satisfy the mandatory independent-review rule.
+5. Keep PR #239 and #236 unmerged and DirectConversation/Calls disabled until all gates are satisfied.
