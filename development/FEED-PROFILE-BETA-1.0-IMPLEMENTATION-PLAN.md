@@ -883,3 +883,15 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Not implemented:** bounded polling controller, worker startup activation, decoder or real Docker runtime proof.
 - **Validation:** tests/builds/migrations/GitHub Actions NOT RUN. No PASS or acceptance claim.
 - **Next gate:** independent exact-head review, authorized focused tests, then isolated Linux/Docker/cgroup termination and daemon-loss acceptance before worker activation.
+
+
+## 27. Feed Docker termination confirmation — 2026-12-10
+
+### FEED-WORKER-DOCKER-002 — fail-closed container cleanup
+
+- **Branch:** `work/feed-docker-termination-evidence-2026-12-10`, stacked on Draft PR #251.
+- **Finding:** previous supervisor swallowed container kill/remove failures and did not wait for Docker CLI child close after signaling it.
+- **Implemented:** TERM/KILL escalation with child-close confirmation; deterministic-name `docker rm -f`; explicit handling for confirmed absence; unconfirmed daemon/timeout/permission failures now surface; scratch cleanup failures surface.
+- **Not implemented:** worker image, decoder, startup activation, Docker daemon integration or cgroup runtime test.
+- **Validation:** tests/builds/migrations/GitHub Actions/Docker runtime NOT RUN. No PASS or acceptance claim.
+- **Next gate:** isolated Linux + Docker + cgroup v2 acceptance with captured evidence before any worker activation.
