@@ -784,3 +784,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 
 
 - Follow-up: Draft PR #251 also adds an opt-in bounded single-flight runner with graceful stop/drain. It is deliberately not wired into server startup; no worker activation or decoder is enabled.
+
+
+## Feed Beta 1.0 — Docker termination confirmation hardening (2026-12-10)
+
+- Draft PR #252 hardens the supervisor failure path: Docker CLI process close is awaited after TERM/KILL escalation; deterministic-name `docker rm -f` is attempted; unconfirmed daemon/timeout/permission cleanup failures are surfaced instead of swallowed.
+- Explicit "No such container" is treated as evidence the named container is absent. Scratch cleanup failures are surfaced.
+- Docker runtime acceptance, cgroup limits, daemon-loss behavior and process-tree termination NOT VERIFIED. Tests/builds/migrations/Actions NOT RUN.
+- Worker startup and decoder remain disabled. Report: `development/reports/2026-12-10-feed-docker-termination-confirmation.md`.
