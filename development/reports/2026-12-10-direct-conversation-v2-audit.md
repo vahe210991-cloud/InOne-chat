@@ -86,13 +86,13 @@ Target code SHA: `0751a155c5f87b77f6c860178f457065e8685374`.
 | Backend Node suite | #48477981000 | PASS |
 | PostgreSQL integration suite, including new Direct race regression | #48477981000 | PASS, 243/243 |
 | Backend Docker Compose runtime acceptance | #48477980961 | PASS |
-| Dev Container Compose runtime validation | #48477981115 | Pending |
-| Email delivery and PostgreSQL validation | #48477980929 | Pending |
-| Native MLS client validation | #48477981017 | Pending |
-| Exact-SHA acceptance gate | #48477981116 | Pending |
-| RustSec, SBOM, Rust format/bridge, P0 regression jobs | #48477981000 | Mixed: completed subjobs are individually recorded; remaining jobs pending |
+| Dev Container Compose runtime validation | #48477981115 | PASS |
+| Email delivery and PostgreSQL validation | #48477980929 | PASS |
+| Validate recovered InOne P0 source (RustSec, SBOM, Rust format/bridge, OpenMLS, P0 regression) | #48477981000 | PASS |
+| Native MLS client validation (non-mutating exact-source verification) | #48477981017 | IN PROGRESS |
+| Exact-SHA acceptance gate | #48477981116 | IN PROGRESS |
 
-Only completed successful jobs are marked PASS. Pending workflows are not accepted. Refresh run states before any merge decision.
+At the latest refresh, four of six required workflows were terminal and successful; two remained in progress. The OpenMLS client test subjob within run #48477981000 completed successfully, with the main client suite reporting 64 passed and 0 failed, plus successful additional test targets. Only completed successful jobs are marked PASS. Refresh the two remaining runs before any merge decision.
 
 ## 5. Review and merge decision
 
@@ -103,7 +103,7 @@ Reasons:
 2. PR #236 explicitly calls for independent review of the architecture and threat model.
 3. The implementation plan for schema stage 1 explicitly requires independent schema/security review and separate migration approval.
 4. No independent review is recorded on PR #239 or #236 at the time of this audit. This report is not independent because the same executor authored/repaired the patch.
-5. The exact-SHA workflow matrix was not yet fully terminal when this report was first written.
+5. The exact-SHA workflow matrix was not yet fully terminal at the latest refresh: four of six workflows had completed successfully and two remained in progress.
 
 Owner authorization to merge has been received, but it does not replace the repository's independent-review gate. Keep both PRs open and Draft until independent review is recorded and all required checks are green on the exact final PR #239 head. Do not enable Calls or DirectConversation.
 
