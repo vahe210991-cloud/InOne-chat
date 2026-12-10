@@ -86,6 +86,23 @@ jobs:
           } | tee preflight/report.md
           git diff --binary "$MAIN_SHA...$SOURCE_SHA" > preflight/contact-card-source.patch
           git diff --name-status "$MAIN_SHA...$SOURCE_SHA" > preflight/changed-paths.txt
+          : > preflight/main-overlap-matrix.tsv
+          : > preflight/main-overlap-paths.txt
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            if git diff --quiet "$MERGE_BASE" "$MAIN_SHA" -- "$path"; then
+              printf 'SOURCE_ONLY\t%s\n' "$path" >> preflight/main-overlap-matrix.tsv
+            else
+              printf 'BOTH_SIDES_CHANGED\t%s\n' "$path" >> preflight/main-overlap-matrix.tsv
+              printf '%s\n' "$path" >> preflight/main-overlap-paths.txt
+            fi
+          done < <(git diff --name-only "$MERGE_BASE" "$SOURCE_SHA")
+          if [[ -s preflight/main-overlap-paths.txt ]]; then
+            mapfile -t OVERLAP_PATHS < preflight/main-overlap-paths.txt
+            git diff --binary "$MERGE_BASE" "$MAIN_SHA" -- "${OVERLAP_PATHS[@]}" > preflight/main-overlap.patch
+          else
+            : > preflight/main-overlap.patch
+          fi
           {
             echo "main_sha=$MAIN_SHA"
             echo "source_sha=$SOURCE_SHA"
