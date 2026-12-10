@@ -1,10 +1,10 @@
 # DirectConversation V2 — implementation stage 1
 
 **Date:** 2026-12-09  
-**Base:** `main` at `3c08114bac5e4d470259ee614a7d7232239cb569`  
+**Base:** `main` at `334068b5f4078f1a41f887ce343e337593679f22`  
 **Branch:** `feat/direct-conversation-backend-foundation-2026-12-09`  
 **Pull request:** [#239](https://github.com/vahe210991-cloud/InOne-chat/pull/239)  
-**Status:** Draft; synchronized with current main; post-sync exact-SHA validation pending; not merged.
+**Status:** Draft; validation queued; not merged.
 
 ## Owner authorization
 
@@ -40,7 +40,7 @@ The owner authorized implementation of the complete DirectConversation V2 archit
 
 ## Validation
 
-An earlier exact-head revision (`60bcecb15f07e986b3839130e2df5c3b938128dc`) completed all six configured GitHub Actions workflows successfully, including PostgreSQL integration, migration/runtime smoke, Backend Node, Rust bridge, OpenMLS, iOS Keychain target build, RustSec and exact-SHA acceptance. The branch was subsequently synchronized with the newer main (`3c08114bac5e4d470259ee614a7d7232239cb569`), producing current head `b54bd4f4011052478db1e046de811facb4a40ce8`. The post-sync exact-SHA acceptance gate is running; its result is not yet claimed. PostgreSQL fresh-schema and legacy-upgrade paths must complete successfully on the current head before this stage is accepted.
+At report creation, The previous branch conflicted with current main because both used migration number 0038. The branch now preserves cleanup-challenge migration 0038 and assigns DirectConversation migration 0039. Fresh exact-head checks are required. Fresh exact-head checks must complete before this stage is accepted. No PASS result is claimed. PostgreSQL fresh-schema and legacy-upgrade paths must complete successfully before this stage is considered validated.
 
 ## Next stage
 
