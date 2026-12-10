@@ -155,14 +155,24 @@ const missingContainerEvidence = (name) => {
 const absent = (name) => missingContainerEvidence(name) !== null;
 const waitForContainer = async (name) => {
   const deadline = Date.now() + 15_000;
+  let lastState = null;
   while (Date.now() < deadline) {
-    try { return containerInspect(name); }
-    catch (error) {
+    try {
+      const inspected = containerInspect(name);
+      lastState = inspected.State ?? null;
+      if (inspected.State?.Running === true
+        && Number.isSafeInteger(inspected.State.Pid) && inspected.State.Pid > 0) {
+        return inspected;
+      }
+      if (['exited', 'dead'].includes(inspected.State?.Status)) {
+        throw new Error(`Container exited before entering running state: ${name} ${JSON.stringify(lastState)}`);
+      }
+    } catch (error) {
       if (!isContainerNotFound(error)) throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error(`Container did not become inspectable: ${name}`);
+  throw new Error(`Container did not enter running state: ${name} ${JSON.stringify(lastState)}`);
 };
 const assertAbsent = async (name) => {
   const deadline = Date.now() + 10_000;

@@ -47,6 +47,7 @@ if (mode === 'hang') {
   };
   await writeFile('/work/evidence.json', JSON.stringify(evidence));
   setInterval(() => {}, 1000);
+  await new Promise(() => {});
 }
 if (mode === 'oom') {
   const allocation = Buffer.alloc(256 * 1024 * 1024, 0x5a);
@@ -80,7 +81,7 @@ if (mode === 'pids') {
   await write(process.stderr, JSON.stringify(evidence));
   for (const child of children) child.kill('SIGKILL');
   await Promise.all(children.map((child) => new Promise((resolve) => {
-    if (child.closed) resolve();
+    if (child.exitCode !== null || child.signalCode !== null) resolve();
     else child.once('close', resolve);
   })));
   process.exit(70);
