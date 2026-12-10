@@ -75,8 +75,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SwitchListTile,'Display name'));
-    await tester.scrollUntilVisible(find.text('Save'), 250);
-    await tester.tap(find.widgetWithText(FilledButton,'Save'));
+    final saveButton = find.widgetWithText(FilledButton,'Save');
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(repository.savedPatch['shareDisplayName'],true);
     expect(repository.savedPatch['shareInoneId'],false);
