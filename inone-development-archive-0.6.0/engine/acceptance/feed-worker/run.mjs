@@ -106,6 +106,13 @@ const assertAbsent = async (name) => {
   if (!absent(name)) throw new Error(`Container remains after supervisor rejection: ${name}`);
 };
 const snapshotRoot = async () => (await readdir(scratchRoot)).sort();
+if ((await snapshotRoot()).length !== 0) {
+  throw new Error('Scratch root must be empty before the acceptance run');
+}
+const evidenceRelative = path.relative(scratchRoot, evidenceRoot);
+if (evidenceRelative === '' || (!evidenceRelative.startsWith('..') && !path.isAbsolute(evidenceRelative))) {
+  throw new Error('Evidence directory must be outside the scratch root');
+}
 const assertRejectedAndClean = async (mode, evidenceName = mode) => {
   const id = jobId();
   const name = nameFor(id);
