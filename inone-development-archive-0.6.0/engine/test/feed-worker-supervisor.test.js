@@ -70,7 +70,7 @@ function fakeDockerSpawn(calls) {
 }
 
 async function fixture(t) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-supervisor-'));
+  const root = await mkdtemp(path.join('/dev/shm', 'inone-feed-supervisor-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const scratchRoot = path.join(root, 'scratch');
   await mkdir(scratchRoot, { mode: 0o2770 });
@@ -158,6 +158,27 @@ test('Docker supervisor rejects unsafe configuration before any process is start
   assert.throws(
     () => createFeedWorkerSupervisor({ ...state.config, cpus: 0 }),
     /cpus must be a finite value/u,
+  );
+  assert.equal(state.calls.length, 0);
+});
+
+
+test('Docker supervisor refuses host scratch outside a bounded tmpfs before spawning Docker', async (t) => {
+  const state = await fixture(t);
+  const diskRoot = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-disk-scratch-'));
+  t.after(() => rm(diskRoot, { recursive: true, force: true }));
+  const scratchRoot = path.join(diskRoot, 'scratch');
+  await mkdir(scratchRoot, { mode: 0o2770 });
+  await chmod(scratchRoot, 0o2770);
+  const supervisor = createFeedWorkerSupervisor({ ...state.config, scratchRoot });
+
+  await assert.rejects(
+    () => supervisor.run({
+      jobId: 'e'.repeat(32),
+      kind: 'image',
+      openInput: async () => Readable.from([Buffer.from('untrusted-source')]),
+    }),
+    /scratchRoot must reside on a dedicated, size- and inode-bounded tmpfs mount/u,
   );
   assert.equal(state.calls.length, 0);
 });
