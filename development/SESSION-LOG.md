@@ -887,3 +887,23 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
 - Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
 - Merge to `main` is not authorized by this test request.
+
+## 2026-12-10 — DirectConversation V2 audit, PR #236 / #239
+
+- Audited architecture PR #236 and schema PR #239 against the current project contracts. Full findings: `development/reports/2026-12-10-direct-conversation-v2-audit.md`.
+- PR #239 initial exact head `3599657c7c5b526bc610dec2b1972083dae56218` had a race in the backing-owner membership guard: `FOR KEY SHARE` did not serialize with a non-key membership-state update.
+- Repaired migration 0039 and fresh schema to use `FOR UPDATE`; added PostgreSQL concurrency regression `engine/test/direct-conversation-db.test.js`; wired it into `npm run test:db`; updated static migration integrity assertion.
+- Repaired PR #239 head: `0751a155c5f87b77f6c860178f457065e8685374`. PostgreSQL integration suite PASS 243/243 including the named new regression; Backend Node suite PASS; Docker Compose runtime PASS; Email/PostgreSQL validation PASS; Dev Container Compose runtime PASS. Validate recovered InOne P0 source workflow PASS; OpenMLS client suite PASS (64/64 main suite plus successful additional targets). Native MLS non-mutating source-verification subjob PASS; persistent Rust bridge, OpenMLS attachment/session, canonical B MLS regression and iOS Keychain jobs remain in progress. Exact-SHA gate remains in progress.
+- Confirmed migration 0038 cleanup challenge file is blob-identical on main and PR #239: `5e52f28a317593db8b3d0ec2c4eb5eace18df30a`.
+- PR #236 architecture documents are consistent as a target design and accurately disclose historical source SHA; unresolved native capability, retention, removal transport and independent security review remain explicit.
+- Both PRs remain OPEN / DRAFT / unmerged. No review submissions are recorded. The repository's independent schema/security review gate remains unsatisfied; this executor's audit is not independent review. Do not merge until independent review is recorded and exact-SHA checks are terminal and green.
+
+
+### Final verification refresh — 2026-12-10
+- Exact PR #239 code head: `0751a155c5f87b77f6c860178f457065e8685374`.
+- All six applicable GitHub Actions workflows completed SUCCESS: #48477980929 Email/PostgreSQL; #48477980961 Backend Docker Compose; #48477981000 recovered P0 source (all 10 jobs success, including Backend Node, PostgreSQL, OpenMLS client, Rust bridge, RustSec, SBOM, P0 regression); #48477981017 Native MLS (all 5 jobs success, including source verification, persistent bridge, OpenMLS integration, canonical B regression and iOS Keychain target); #48477981115 Dev Container Compose; #48477981116 Exact-SHA acceptance gate.
+- PostgreSQL integration suite: 243/243 including DirectConversation owner-revoke race test. OpenMLS main suite: 64/64; additional targets succeeded.
+- PR #239: open, Draft, mergeable, 7 changed paths, 9 commits ahead and 0 behind main; no submitted reviews.
+- PR #236: open, Draft, mergeable, 12 changed paths (8 architecture/compatibility docs, audit report, SESSION-LOG, CURRENT-STATE, NEXT-SESSION), 15 commits ahead and 0 behind main; no submitted reviews. Documentation-only, no source tests applicable.
+- Audit report updated with final CI results and accurate PR #236 file count.
+- Merge remains BLOCKED by mandatory independent review requirement in `development/UNIFIED-TASK-COMPLETION-RULES.md`; this executor cannot represent its own review as independent. Owner merge authorization does not waive this mandatory gate. No PR merged.
