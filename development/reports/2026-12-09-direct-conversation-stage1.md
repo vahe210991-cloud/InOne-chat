@@ -49,3 +49,14 @@ At report creation, The previous branch conflicted with current main because bot
 3. Exclude backing rooms from every generic room list, group route, Welcome enumeration, MLS device-removal operation and diagnostic/export path.
 4. Add memory/PostgreSQL parity and negative tests, including revoke/delete races.
 5. Keep Calls and DirectConversation feature activation disabled until native storage, MLS lifecycle and platform cleanup gates pass.
+
+
+## Final source audit and acceptance — 2026-12-10
+
+**Current implementation head before governance update:** `408c05383fabbc88858199d8381313eccb98c287`.
+
+The executor completed a focused source audit of all seven changed paths. The audit verified migration 0039 and canonical `schema.sql` remain aligned; schema version and migration marker include all three guard triggers; backing-room constraints require private group rows in `org-default`; the owner membership is locked with `FOR UPDATE`; owner deletion/deactivation and cross-conversation movement are rejected; and PostgreSQL plus static regression tests cover the concurrency and move cases. No unresolved blocking finding was identified in this focused audit. This is a self-audit, not an independent review.
+
+All six applicable GitHub Actions workflows completed successfully on exact code head `408c05383fabbc88858199d8381313eccb98c287`: recovered P0 source, Dev Container Compose, Email/PostgreSQL, Native MLS, Backend Docker Compose, and Exact-SHA acceptance gate. The governance update now makes independent review waivable by explicit owner instruction; the owner has explicitly authorized that waiver for this PR and requested merge after a focused audit. The governance update itself will produce a new PR head and requires fresh exact-SHA validation before merge.
+
+**Scope boundary:** this PR is schema/backend foundation only. It does not activate DirectConversation, Calls, signaling, WebRTC, or generic room routes.
