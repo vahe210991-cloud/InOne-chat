@@ -179,7 +179,7 @@ async function stopDockerCliProcessGroup(child, graceMs) {
     catch { return null; }
     const members = [];
     for (const entry of entries) {
-      if (!/^\\d+$/u.test(entry)) continue;
+      if (!/^\d+$/u.test(entry)) continue;
       let stat;
       try { stat = await readFile(`/proc/${entry}/stat`, 'utf8'); }
       catch { continue; }
