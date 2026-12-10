@@ -895,3 +895,18 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Not implemented:** worker image, decoder, startup activation, Docker daemon integration or cgroup runtime test.
 - **Validation:** tests/builds/migrations/GitHub Actions/Docker runtime NOT RUN. No PASS or acceptance claim.
 - **Next gate:** isolated Linux + Docker + cgroup v2 acceptance with captured evidence before any worker activation.
+
+
+
+## 28. Feed isolated Docker / cgroup v2 acceptance harness — 2026-12-10
+
+### FEED-WORKER-DOCKER-003 — reproducible isolated runtime evidence
+
+- **Branch:** `work/feed-docker-cgroup-acceptance-2026-12-10`, stacked on Draft PR #254.
+- **Exact-head review correction:** the Docker CLI process group may outlive its leader. Supervisor cleanup now checks process-group absence after TERM/KILL rather than treating leader exit as proof of group drain. Spawned-child error handling also enters termination when a process may still exist.
+- **Harness:** added a dedicated manual test image definition requiring a digest-pinned base, worker protocol scenarios, a root-only Linux driver and isolated-host runbook under `engine/acceptance/feed-worker/`.
+- **Automated driver scope:** normal artifact path, malformed protocol, oversized stdout/stderr, external abort, container absence, cgroup removal and disappearance of recorded host PIDs.
+- **Manual gates:** hard timeout, OOM/memory.events, pids.events, Docker daemon outage/recovery, scratch cleanup during daemon loss, and PostgreSQL stale-lease READY rejection.
+- **Safety:** no workflow or npm script registration; no startup wiring, worker/decoder activation, production data, Docker daemon contact or image pull/build.
+- **Validation:** harness NOT RUN; tests/builds/migrations/Actions NOT RUN. No runtime PASS or acceptance claim.
+- **Next gate:** owner-authorized execution on a disposable Linux cgroup v2 + Docker host, preserve raw evidence, complete manual/PostgreSQL gates, then independent review before any worker activation.
