@@ -12,6 +12,7 @@ const CGROUP_CONTROLLERS = '/sys/fs/cgroup/cgroup.controllers';
 const MAX_PROTOCOL_BYTES = 64 * 1024;
 const MAX_STDERR_BYTES = 16 * 1024;
 const WORKER_FILE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u;
+const closedDockerCliProcesses = new WeakSet();
 
 function positiveInteger(value, label) {
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -80,6 +81,7 @@ function spawnAndCollect(spawn, executable, args, options, limits = {}) {
     });
     child.once('error', finish);
     child.once('close', (code, signal) => {
+      closedDockerCliProcesses.add(child);
       if (code !== 0) {
         finish(new Error(`Feed worker Docker command failed (code=${code}, signal=${signal ?? 'none'}): ${stderr.slice(0, 1000)}`));
       } else finish(null, { stdout, stderr });
@@ -154,6 +156,7 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
       else finish(error);
     });
     child.once('close', (code, exitSignal) => {
+      closedDockerCliProcesses.add(child);
       if (terminationReason) {
         finish(terminationReason);
       } else if (code !== 0) {
@@ -222,6 +225,7 @@ async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, dest
   const closePromise = new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('close', (code, exitSignal) => {
+      closedDockerCliProcesses.add(child);
       if (code === 0) resolve();
       else reject(new Error(
         `Feed worker artifact transfer failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`,
@@ -258,7 +262,7 @@ async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, dest
       throw new Error(
         `Docker CLI artifact-transfer process group termination could not be confirmed `
         + `(pid=${child.pid}, exitCode=${child.exitCode}, signalCode=${child.signalCode}, `
-        + `closed=${child.closed === true}, bytes=${bytes}, members=${JSON.stringify(members)})`,
+        + `closed=${closedDockerCliProcesses.has(child)}, bytes=${bytes}, members=${JSON.stringify(members)})`,
       );
     }
     return bytes;
@@ -314,7 +318,7 @@ async function stopDockerCliProcessGroup(child, graceMs) {
     }
     return members;
   };
-  const childClosed = () => child.closed === true;
+  const childClosed = () => closedDockerCliProcesses.has(child);
   const signalGroup = async (name) => {
     try { process.kill(-pid, name); } catch {}
     const members = await processGroupMembers();
@@ -519,6 +523,7 @@ export function createFeedWorkerSupervisor(options) {
             finish(error);
           });
           child.once('close', (code, exitSignal) => {
+            closedDockerCliProcesses.add(child);
             if (!manifestSettled) {
               settleManifest(new Error('Feed worker exited without a complete protocol manifest'));
             }
@@ -622,7 +627,7 @@ export function createFeedWorkerSupervisor(options) {
               pid: child.pid ?? null,
               exitCode: child.exitCode ?? null,
               signalCode: child.signalCode ?? null,
-              closed: child.closed === true,
+              closed: closedDockerCliProcesses.has(child),
             } : null,
           });
         } catch {
