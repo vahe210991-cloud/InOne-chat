@@ -49,3 +49,5 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+*.p8
+service-account*.json
