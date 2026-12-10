@@ -4,7 +4,12 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use zeroize::Zeroizing;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use p256::ecdsa::{
+    signature::{Signer, Verifier},
+    Signature, SigningKey, VerifyingKey,
+};
+use zeroize::{Zeroize, Zeroizing};
 
 use serde::Serialize;
 
@@ -1356,6 +1361,62 @@ impl MlsSession {
         }
     }
 
+    #[rustfmt::skip]
+    fn cleanup_signing_private_key(&self) -> Result<Zeroizing<Vec<u8>>, String> {
+        if let Some(mut stored) = self.control_keys.load_cleanup_signing_identity(&self.identity_scope)? {
+            if stored.len() != 32 || SigningKey::from_slice(&stored).is_err() {
+                stored.zeroize();
+                return Err("protected cleanup signing identity is invalid".to_string());
+            }
+            return Ok(Zeroizing::new(stored));
+        }
+        let mut private_key = Zeroizing::new(vec![0u8; 32]);
+        let mut valid = false;
+        for _ in 0..16 {
+            getrandom::fill(&mut private_key[..])
+                .map_err(|error| format!("generate cleanup signing identity: {error}"))?;
+            if SigningKey::from_slice(&private_key[..]).is_ok() {
+                valid = true;
+                break;
+            }
+        }
+        if !valid {
+            return Err("could not generate a valid P-256 cleanup signing identity".to_string());
+        }
+        self.control_keys.save_cleanup_signing_identity(&self.identity_scope, &private_key[..])?;
+        Ok(private_key)
+    }
+
+    /// Returns only the public P-256 JWK. The private scalar remains in Keychain/Keystore.
+    #[rustfmt::skip]
+    pub fn cleanup_signing_public_key_json(&self) -> Result<String, String> {
+        let private_key = self.cleanup_signing_private_key()?;
+        let signing_key = SigningKey::from_slice(&private_key)
+            .map_err(|_| "protected cleanup signing identity is invalid".to_string())?;
+        let point = signing_key.verifying_key().to_sec1_point(false);
+        let x = point.x().ok_or_else(|| "cleanup public key has no X coordinate".to_string())?;
+        let y = point.y().ok_or_else(|| "cleanup public key has no Y coordinate".to_string())?;
+        serde_json::to_string(&serde_json::json!({
+            "kty": "EC",
+            "crv": "P-256",
+            "x": URL_SAFE_NO_PAD.encode(x),
+            "y": URL_SAFE_NO_PAD.encode(y),
+        })).map_err(|error| format!("serialize cleanup public key: {error}"))
+    }
+
+    /// Signs the exact server-provided cleanup challenge message using the protected device key.
+    #[rustfmt::skip]
+    pub fn sign_cleanup_challenge(&self, message: String) -> Result<String, String> {
+        if message.is_empty() || message.len() > 16 * 1024 {
+            return Err("cleanup challenge message has an invalid size".to_string());
+        }
+        let private_key = self.cleanup_signing_private_key()?;
+        let signing_key = SigningKey::from_slice(&private_key)
+            .map_err(|_| "protected cleanup signing identity is invalid".to_string())?;
+        let signature: Signature = signing_key.sign(message.as_bytes());
+        Ok(URL_SAFE_NO_PAD.encode(signature.to_der().as_bytes()))
+    }
+
     /// Current short-lived access token only. Refresh token stays in Rust.
     pub fn access_token_snapshot(&self) -> Result<String, String> {
         self.with_client(|client| client.access_token_snapshot())
@@ -2429,6 +2490,7 @@ mod tests {
         storage_ids: Mutex<HashMap<String, String>>,
         database_keys: Mutex<HashMap<String, [u8; 32]>>,
         organization_keys: Mutex<HashMap<String, bool>>,
+        cleanup_keys: Mutex<HashMap<String, Vec<u8>>>,
     }
 
     impl ControlKeyStore for TestControlKeyStore {
@@ -2483,6 +2545,28 @@ mod tests {
                 .lock()
                 .unwrap()
                 .contains_key(storage_id))
+        }
+
+        fn load_cleanup_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(self.cleanup_keys.lock().unwrap().get(identity).cloned())
+        }
+
+        fn save_cleanup_signing_identity(
+            &self,
+            identity: &str,
+            private_key: &[u8],
+        ) -> Result<(), String> {
+            let mut keys = self.cleanup_keys.lock().unwrap();
+            match keys.get(identity) {
+                Some(existing) if existing.as_slice() != private_key => {
+                    Err("test cleanup key is immutable".to_string())
+                }
+                Some(_) => Ok(()),
+                None => {
+                    keys.insert(identity.to_string(), private_key.to_vec());
+                    Ok(())
+                }
+            }
         }
     }
 
