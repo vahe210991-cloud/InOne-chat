@@ -869,3 +869,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Failure cleanup now drains the Docker CLI process group, attempts deterministic-name `docker rm -f`, accepts explicit "No such container" as absence evidence, and surfaces daemon/timeout/permission failures in AggregateError. Scratch cleanup failures are also surfaced.
 - No Docker daemon contacted; runtime, cgroup, process-tree, daemon-loss and scratch cleanup acceptance NOT RUN. Tests/builds/migrations/Actions NOT RUN.
 - Worker remains unwired/disabled. Report: `development/reports/2026-12-10-feed-docker-termination-confirmation.md`.
+
+
+## 2026-12-10 — Feed isolated Docker / cgroup v2 acceptance harness
+
+- Started the next stage on `work/feed-docker-cgroup-acceptance-2026-12-10`, based on Draft PR #254.
+- Exact-head review found a process-group accounting gap: the Docker CLI leader could exit while its process group remained alive. Updated supervisor cleanup to check process-group existence through TERM/KILL and require both leader closure and group absence. A spawned-child error now enters termination handling.
+- Added a dedicated test image definition with digest-pinned base input, protocol worker scenarios, manual Linux driver and runbook. The driver checks cgroup v2 + Docker v2, captures cgroup/host PID evidence, and distinguishes container-not-found from Docker daemon errors.
+- Automated scenarios authored: normal artifact flow, malformed protocol, oversized stdout/stderr and external cancellation with child-process/cgroup disappearance checks. Manual gates documented for timeout, OOM, pids exhaustion, daemon loss/recovery and PostgreSQL stale READY fencing.
+- No Docker daemon contacted; no image built/pulled; harness NOT RUN. Tests/builds/migrations/GitHub Actions NOT RUN. No production wiring or activation; no merge.
+- Report: `development/reports/2026-12-10-feed-docker-cgroup-acceptance-harness.md`.
