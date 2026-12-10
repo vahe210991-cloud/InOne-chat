@@ -278,7 +278,7 @@ async function copyDockerArtifact(spawn, dockerPath, containerId, fileName, dest
           new Error(
             `Docker CLI process group remained after cleanup `
             + `(pid=${child.pid}, exitCode=${child.exitCode}, signalCode=${child.signalCode}, `
-            + `closed=${child.closed === true}, bytes=${bytes}, members=${JSON.stringify(members)})`,
+            + `closed=${closedDockerCliProcesses.has(child)}, bytes=${bytes}, members=${JSON.stringify(members)})`,
           ),
         ],
         'Feed worker artifact transfer failed and Docker CLI process cleanup could not be confirmed',
