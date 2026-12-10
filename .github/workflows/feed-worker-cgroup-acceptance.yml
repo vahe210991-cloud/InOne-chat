@@ -100,6 +100,7 @@ jobs:
           PG_NAME="inone-feed-pg-${GITHUB_RUN_ID}"
           PG_SOCKET_DIR="/var/lib/inone-feed-pg-socket-${GITHUB_RUN_ID}"
           PG_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$PG_PASSWORD"
           echo "FEED_ACCEPTANCE_PG_CONTAINER=$PG_NAME" >> "$GITHUB_ENV"
           echo "FEED_ACCEPTANCE_PG_SOCKET_DIR=$PG_SOCKET_DIR" >> "$GITHUB_ENV"
           echo "PGHOST=$PG_SOCKET_DIR" >> "$GITHUB_ENV"
@@ -160,18 +161,44 @@ jobs:
       - name: Cleanup isolated PostgreSQL
         if: always()
         shell: bash
+        env:
+          FEED_ACCEPTANCE_EVIDENCE_DIR: ${{ runner.temp }}/feed-worker-acceptance-${{ github.run_id }}
         run: |
           set -euo pipefail
           cleanup_failed=0
-          if ! docker info >/dev/null 2>&1; then
+          daemon_available=false
+          container_absent=unknown
+          socket_dir_absent=unknown
+          if docker info >/dev/null 2>&1; then
+            daemon_available=true
+            if [[ -n "${FEED_ACCEPTANCE_PG_CONTAINER:-}" ]] && docker inspect "$FEED_ACCEPTANCE_PG_CONTAINER" >/dev/null 2>&1; then
+              docker rm -f "$FEED_ACCEPTANCE_PG_CONTAINER" || cleanup_failed=1
+            fi
+            if [[ -n "${FEED_ACCEPTANCE_PG_CONTAINER:-}" ]] && docker inspect "$FEED_ACCEPTANCE_PG_CONTAINER" >/dev/null 2>&1; then
+              container_absent=false
+              cleanup_failed=1
+            else
+              container_absent=true
+            fi
+          else
             echo "Docker daemon unavailable during disposable PostgreSQL cleanup" >&2
             cleanup_failed=1
-          elif [[ -n "${FEED_ACCEPTANCE_PG_CONTAINER:-}" ]] && docker inspect "$FEED_ACCEPTANCE_PG_CONTAINER" >/dev/null 2>&1; then
-            docker rm -f "$FEED_ACCEPTANCE_PG_CONTAINER" || cleanup_failed=1
           fi
           if [[ -n "${FEED_ACCEPTANCE_PG_SOCKET_DIR:-}" ]]; then
             sudo rm -rf "$FEED_ACCEPTANCE_PG_SOCKET_DIR" || cleanup_failed=1
+            if [[ -e "$FEED_ACCEPTANCE_PG_SOCKET_DIR" ]]; then
+              socket_dir_absent=false
+              cleanup_failed=1
+            else
+              socket_dir_absent=true
+            fi
           fi
+          mkdir -p "$FEED_ACCEPTANCE_EVIDENCE_DIR"
+          {
+            echo "docker_daemon_available=$daemon_available"
+            echo "container_absent=$container_absent"
+            echo "socket_directory_absent=$socket_dir_absent"
+          } > "$FEED_ACCEPTANCE_EVIDENCE_DIR/postgres-cleanup.txt"
           if [[ "$cleanup_failed" = "1" ]]; then
             echo "Disposable PostgreSQL cleanup was not fully confirmed" >&2
             exit 1

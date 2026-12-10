@@ -470,7 +470,7 @@ await writeFile(path.join(evidenceRoot, 'RESULT.json'), JSON.stringify({
     'normal', 'malformed', 'stdout-overflow', 'stderr-overflow',
     'hard-timeout', 'oom', 'pids-exhaustion', 'external-cancel-process-tree',
   ],
-  excludedManualGates: ['docker-daemon-loss', 'cleanup-while-daemon-unavailable', 'postgres-stale-fence'],
+  excludedManualGates: ['docker-daemon-loss', 'cleanup-while-daemon-unavailable'],
   note: 'A completed harness is not production acceptance. Review raw evidence and execute excluded gates separately.',
 }, null, 2));
 process.stdout.write(`Acceptance harness completed. Evidence: ${evidenceRoot}\n`);

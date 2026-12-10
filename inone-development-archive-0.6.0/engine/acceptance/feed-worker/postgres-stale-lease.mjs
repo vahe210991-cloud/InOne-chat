@@ -217,5 +217,18 @@ try {
     path.join(evidenceDir, 'postgres-stale-lease.json'),
     JSON.stringify(evidence, null, 2),
   );
+  const summaryPath = path.join(evidenceDir, 'RESULT.json');
+  try {
+    const summary = JSON.parse(await readFile(summaryPath, 'utf8'));
+    summary.scenarios = [...new Set([...(summary.scenarios ?? []), 'postgres-stale-lease-fencing'])];
+    summary.excludedManualGates = (summary.excludedManualGates ?? [])
+      .filter((gate) => gate !== 'postgres-stale-fence');
+    summary.postgresStaleLeaseStatus = evidence.status;
+    await writeFile(summaryPath, JSON.stringify(summary, null, 2));
+  } catch (error) {
+    evidence.summaryUpdateError = error?.message ?? String(error);
+    evidence.status = 'FAIL';
+    primaryError ??= error;
+  }
 }
 if (primaryError) throw primaryError;
