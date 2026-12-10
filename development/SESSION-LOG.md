@@ -1,3 +1,12 @@
+## 2026-12-10 — Historical CI/security PR audit #63/#66/#136/#209
+
+- Published [historical CI/security PR audit](reports/2026-12-10-historical-ci-audit-63-66-136-209.md), commit bc871f6bf63915cafb0f869da8b801aaa9ec9007.
+- #66 closed without merge: current main's published-P0 workflow already uses read-only permissions, no bot commit/push, and cargo fmt -- --check; exact-head run #43901143707 passed. Branch retained.
+- #209 closed without merge: current main has an evolved organization-purge P0 workflow with broader coverage. Its historical run #46366682993 and exact-SHA gate #46366683069 passed; recovered-P0 run #46366683036 failed at RustSec because required Cargo.lock files were absent in that historical snapshot. Two unique reports remain on its retained branch. PR #226 was not modified.
+- #63 remains open pending successor. Found test-only private EC scalar fields in three duplicated biometric signature fixtures on current main; this is not a production credential, but the fixture should not publish private material. PR #257 was opened from current main with the three fixtures/generators corrected and .gitignore protections; latest head 4cd1b22b98469e03dafe6d35318ec2b9d09cbe62, 8 ahead / 0 behind. Latest-head CI is pending; #63 will close only after full verification. Original #63 branch remains intact.
+- #136 remains open Draft: diagnostic unsigned IPA packaging is unique, and exact-head iOS build, IPA package/upload and exact-SHA gate passed. The artifact is not physically installable without Apple signing.
+- No merges, deployments, branch deletions, product runtime changes or release-gate changes. #236, #239 and #252 untouched.
+
 ## 2026-12-10 — Historical PR audit #50/#51/#47/#42/#10
 
 - Published [historical PR audit and disposition](reports/2026-12-10-historical-pr-audit-50-51-47-42-10.md) (commit `c92d69093e856f38b9dc1e73dc253714e8a55506`).
