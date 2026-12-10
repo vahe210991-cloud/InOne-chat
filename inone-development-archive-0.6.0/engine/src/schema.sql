@@ -665,12 +665,28 @@ CREATE TABLE IF NOT EXISTS org_purge_device_acks (
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'completed')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   last_delivered_at BIGINT,
+  cleanup_fetched_at BIGINT,
   completed_at BIGINT,
   PRIMARY KEY (operation_id, device_key)
 );
 CREATE INDEX IF NOT EXISTS org_purge_device_acks_pending
   ON org_purge_device_acks (device_key, operation_id)
   WHERE state = 'pending';
+
+-- Short-lived challenges are stored by hash and consumed exactly once.
+CREATE TABLE org_purge_cleanup_challenges (
+  challenge_hash TEXT PRIMARY KEY CHECK (length(challenge_hash) = 64 AND challenge_hash !~ '[^a-f0-9]'),
+  key_id TEXT NOT NULL REFERENCES device_cleanup_signing_keys (key_id) ON DELETE CASCADE,
+  device_key TEXT NOT NULL,
+  operation_id TEXT REFERENCES org_purge_operations (operation_id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('list', 'fetch', 'ack')),
+  nonce TEXT NOT NULL CHECK (length(nonce) BETWEEN 32 AND 128),
+  issued_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL CHECK (expires_at > issued_at),
+  consumed_at BIGINT
+);
+CREATE INDEX org_purge_cleanup_challenges_expiry ON org_purge_cleanup_challenges (expires_at);
+CREATE INDEX org_purge_cleanup_challenges_assignment ON org_purge_cleanup_challenges (device_key, operation_id, purpose);
 
 -- At most one unfinished removal for an organization/account pair.
 CREATE UNIQUE INDEX IF NOT EXISTS org_purge_one_active_per_target
