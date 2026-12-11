@@ -170,8 +170,8 @@
 | POST `/rooms/:roomId/invites/:inviteId/revoke` | Revoke invite |
 | POST `/invites/join` | Join via invite |
 | GET `/rooms/:roomId/events` | Read room event history (ciphertext for MLS message path) |
-| POST `/rooms/:roomId/events` | Legacy encrypted event write; current handler is restricted/returns conflict for MLS-required path |
-| POST `/rooms/:roomId/events/:eventId/edit` | Edit event where legacy policy allows; current MLS message edit path is not supported |
+| POST `/rooms/:roomId/events` | Legacy encrypted event write; current handler returns HTTP 409 and directs all message sends to the MLS route |
+| POST `/rooms/:roomId/events/:eventId/edit` | Create encrypted replacement event subject to author, capability, time-window and current MLS epoch checks |
 | POST `/rooms/:roomId/events/:eventId/redact` | Redact/delete event where authorized |
 | POST `/rooms/:roomId/appearance` | Update group/room appearance |
 | POST `/rooms/:roomId/assets` | Upload room asset |
