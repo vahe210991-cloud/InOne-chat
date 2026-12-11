@@ -182,7 +182,6 @@ fn purging_one_legacy_room_preserves_another_room_across_restart() {
     assert_eq!(reopened.local_room_ids(), vec![ROOM_B.to_string()]);
 }
 
-
 #[test]
 fn room_purge_removes_attachment_manifests_and_pending_ciphertext_but_preserves_other_room() {
     const USER: &str = "@attachment-purge:inone.test";
@@ -210,12 +209,7 @@ fn room_purge_removes_attachment_manifests_and_pending_ciphertext_but_preserves_
             "INSERT INTO client_attachments
              (file_id, room_id, event_id, manifest, direction, client_message_id, created_at)
              VALUES (?1, ?2, ?3, ?4, 'incoming', NULL, 1)",
-            rusqlite::params![
-                "file-shared-a",
-                ROOM_A,
-                "event-a",
-                vec![1u8, 2, 3, 4]
-            ],
+            rusqlite::params!["file-shared-a", ROOM_A, "event-a", vec![1u8, 2, 3, 4]],
         )
         .unwrap();
     connection
@@ -257,12 +251,7 @@ fn room_purge_removes_attachment_manifests_and_pending_ciphertext_but_preserves_
             "INSERT INTO client_attachments
              (file_id, room_id, event_id, manifest, direction, client_message_id, created_at)
              VALUES (?1, ?2, ?3, ?4, 'incoming', NULL, 3)",
-            rusqlite::params![
-                "file-room-b",
-                ROOM_B,
-                "event-b",
-                vec![21u8, 22, 23]
-            ],
+            rusqlite::params!["file-room-b", ROOM_B, "event-b", vec![21u8, 22, 23]],
         )
         .unwrap();
     drop(connection);
@@ -298,7 +287,16 @@ fn room_purge_removes_attachment_manifests_and_pending_ciphertext_but_preserves_
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(target_manifests, 0, "target attachment manifests must be erased");
-    assert_eq!(target_outbox, 0, "target encrypted retry/staging bytes must be erased");
-    assert_eq!(unrelated_manifests, 1, "unrelated room attachment must survive");
+    assert_eq!(
+        target_manifests, 0,
+        "target attachment manifests must be erased"
+    );
+    assert_eq!(
+        target_outbox, 0,
+        "target encrypted retry/staging bytes must be erased"
+    );
+    assert_eq!(
+        unrelated_manifests, 1,
+        "unrelated room attachment must survive"
+    );
 }
