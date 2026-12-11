@@ -11436,7 +11436,6 @@ mod migration_disk_full_tests {
     }
 }
 
-
 #[cfg(test)]
 mod cleanup_channel_transport_tests {
     use super::request;
@@ -11460,14 +11459,19 @@ mod cleanup_channel_transport_tests {
                 let read = stream.read(&mut chunk).expect("read cleanup request");
                 assert_ne!(read, 0, "client closed before sending the complete request");
                 request_bytes.extend_from_slice(&chunk[..read]);
-                if let Some(header_end) = request_bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                if let Some(header_end) = request_bytes
+                    .windows(4)
+                    .position(|window| window == b"\r\n\r\n")
+                {
                     let headers = std::str::from_utf8(&request_bytes[..header_end])
                         .expect("cleanup request headers are UTF-8");
                     let body_len = headers
                         .lines()
                         .filter_map(|line| line.split_once(':'))
                         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-                        .map(|(_, value)| value.trim().parse::<usize>().expect("valid content length"))
+                        .map(|(_, value)| {
+                            value.trim().parse::<usize>().expect("valid content length")
+                        })
                         .unwrap_or(0);
                     let total = header_end + 4 + body_len;
                     if request_bytes.len() >= total {
@@ -11478,7 +11482,9 @@ mod cleanup_channel_transport_tests {
             let captured = String::from_utf8(request_bytes[..expected_len].to_vec())
                 .expect("cleanup request is UTF-8");
             assert!(
-                !captured.lines().any(|line| line.to_ascii_lowercase().starts_with("authorization:")),
+                !captured
+                    .lines()
+                    .any(|line| line.to_ascii_lowercase().starts_with("authorization:")),
                 "cleanup-only request must not contain an Authorization header"
             );
             let body = r#"{"challengeId":"challenge","purpose":"list"}"#;
