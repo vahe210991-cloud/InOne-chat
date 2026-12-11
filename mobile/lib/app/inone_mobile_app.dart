@@ -153,7 +153,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       }
       if (!mounted) return;
       setState(() => _initializing = false);
-      if (_session.isAuthenticated) await _loadAuthenticatedData();
+      if (_session.isAuthenticated) {
+        await _loadAuthenticatedData();
+      } else if (_session.hasNativeMlsSession) {
+        await _handleUnauthorizedSession();
+      }
     } finally {
       if (!_initializationComplete.isCompleted) {
         _initializationComplete.complete();
