@@ -206,3 +206,21 @@ test('S7: восстановление пароля для аккаунта с �
     await stop();
   }
 });
+
+test('S8: cleanup-key enrollment accepts action-bound email step-up for provider-only accounts', async () => {
+  const { srv, base, stop } = await start();
+  try {
+    const anna = await newGoogleAccount(base);
+    const token = await sessionOf(base, anna);
+    const stepupToken = await emailStepUp(base, srv, 'anna@gmail.test', token, 'enroll-cleanup-key');
+    const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const enrolled = await call(base, 'POST', '/devices/cleanup-signing-key', {
+      token,
+      body: { publicKey: publicKey.export({ format: 'jwk' }), stepupToken },
+    });
+    assert.equal(enrolled.status, 200);
+    assert.match(enrolled.body.keyId, /^[A-Za-z0-9_-]{32,128}$/);
+  } finally {
+    await stop();
+  }
+});
