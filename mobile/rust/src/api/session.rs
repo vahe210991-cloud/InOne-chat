@@ -1424,18 +1424,17 @@ impl MlsSession {
         purpose: &str,
         operation_id: Option<&str>,
     ) -> Result<(String, String), String> {
-        let challenge = client.cleanup_organization_purge_challenge(
-            key_id,
-            purpose,
-            operation_id,
-        )?;
+        let challenge =
+            client.cleanup_organization_purge_challenge(key_id, purpose, operation_id)?;
         let expected_operation = operation_id.unwrap_or("");
         if challenge.get("keyId").and_then(Value::as_str) != Some(key_id)
             || challenge.get("purpose").and_then(Value::as_str) != Some(purpose)
             || challenge.get("operationId").and_then(Value::as_str)
                 != Some(expected_operation)
         {
-            return Err("cleanup challenge identity does not match the requested operation".to_string());
+            return Err(
+                "cleanup challenge identity does not match the requested operation".to_string(),
+            );
         }
         let challenge_id = challenge
             .get("challengeId")
@@ -1446,13 +1445,17 @@ impl MlsSession {
                         byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
                     })
             })
-            .ok_or_else(|| "cleanup challenge has an invalid identifier".to_string())?
+            .ok_or_else(|| {
+                "cleanup challenge has an invalid identifier".to_string()
+            })?
             .to_string();
         let message = challenge
             .get("message")
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty() && value.len() <= 16 * 1024)
-            .ok_or_else(|| "cleanup challenge has an invalid signed message".to_string())?
+            .ok_or_else(|| {
+                "cleanup challenge has an invalid signed message".to_string()
+            })?
             .to_string();
         let signature = self.sign_cleanup_challenge(message)?;
         Ok((challenge_id, signature))
@@ -1868,9 +1871,9 @@ impl MlsSession {
     ) -> Result<Vec<String>, String> {
         if key_id.len() < 32
             || key_id.len() > 128
-            || !key_id.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-            })
+            || !key_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
         {
             return Err("invalid cleanup signing key identifier".to_string());
         }
@@ -1887,8 +1890,7 @@ impl MlsSession {
             let control = self.open_control_store(directory)?;
             let (challenge_id, signature) =
                 self.cleanup_challenge_proof(client, &key_id, "list", None)?;
-            let response =
-                client.cleanup_organization_purge_list(&challenge_id, &signature)?;
+            let response = client.cleanup_organization_purge_list(&challenge_id, &signature)?;
             let operations = response
                 .get("operations")
                 .and_then(Value::as_array)
@@ -1905,7 +1907,9 @@ impl MlsSession {
                                 byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
                             })
                     })
-                    .ok_or_else(|| "cleanup discovery returned an invalid operation ID".to_string())?;
+                    .ok_or_else(|| {
+                        "cleanup discovery returned an invalid operation ID".to_string()
+                    })?;
                 let org_id = operation
                     .get("orgId")
                     .and_then(Value::as_str)
@@ -1914,13 +1918,16 @@ impl MlsSession {
                             && value.len() <= 256
                             && !value.chars().any(char::is_control)
                     })
-                    .ok_or_else(|| "cleanup discovery returned an invalid organization ID".to_string())?;
-                if operation.get("state").and_then(Value::as_str)
-                    != Some("awaiting_device_purge")
+                    .ok_or_else(|| {
+                        "cleanup discovery returned an invalid organization ID".to_string()
+                    })?;
+                if operation.get("state").and_then(Value::as_str) != Some("awaiting_device_purge")
                     || operation.get("roomIds").and_then(Value::as_array).is_none()
                     || !seen.insert(operation_id.to_string())
                 {
-                    return Err("cleanup discovery returned an invalid or duplicate assignment".to_string());
+                    return Err(
+                        "cleanup discovery returned an invalid or duplicate assignment".to_string(),
+                    );
                 }
                 if org_id.is_empty() {
                     return Err("cleanup discovery returned an empty organization ID".to_string());
@@ -1934,18 +1941,15 @@ impl MlsSession {
             )?;
 
             for (operation, operation_id) in operations.iter().zip(operation_ids.iter()) {
-                let (fetch_challenge, fetch_signature) = self.cleanup_challenge_proof(
-                    client,
-                    &key_id,
-                    "fetch",
-                    Some(operation_id),
-                )?;
-                let fetched = client.cleanup_organization_purge_fetch(
-                    &fetch_challenge,
-                    &fetch_signature,
-                )?;
+                let (fetch_challenge, fetch_signature) =
+                    self.cleanup_challenge_proof(client, &key_id, "fetch", Some(operation_id))?;
+                let fetched =
+                    client.cleanup_organization_purge_fetch(&fetch_challenge, &fetch_signature)?;
                 if fetched.get("operation") != Some(operation) {
-                    return Err("fetched cleanup assignment differs from the durable discovery snapshot".to_string());
+                    return Err(
+                        "fetched cleanup assignment differs from the durable discovery snapshot"
+                            .to_string(),
+                    );
                 }
             }
             Ok(operation_ids)
@@ -2126,19 +2130,18 @@ impl MlsSession {
             // response is safe because the server endpoint treats duplicate ACKs idempotently.
             if let Some(key_id) = cleanup_key_id {
                 self.with_client_unchecked(|client| {
-                    let (challenge_id, signature) = self.cleanup_challenge_proof(
-                        client,
-                        key_id,
-                        "ack",
-                        Some(&operation_id),
-                    )?;
+                    let (challenge_id, signature) =
+                        self.cleanup_challenge_proof(client, key_id, "ack", Some(&operation_id))?;
                     let response =
                         client.cleanup_organization_purge_ack(&challenge_id, &signature)?;
                     if response.get("operationId").and_then(Value::as_str)
                         != Some(operation_id.as_str())
                         || response.get("acknowledged").and_then(Value::as_bool) != Some(true)
                     {
-                        return Err("signed cleanup ACK response did not confirm the requested operation".to_string());
+                        return Err(
+                            "signed cleanup ACK response did not confirm the requested operation"
+                                .to_string(),
+                        );
                     }
                     Ok(())
                 })?;
