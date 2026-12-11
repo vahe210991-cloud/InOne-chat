@@ -1,3 +1,15 @@
+# Current-state addendum — functionality catalog audit update (2026-12-11)
+
+- Audit work branch: `audit/inone-functionality-catalog-2026-12-11`.
+- Draft PR: [#268 — functionality catalog and source inventory](https://github.com/vahe210991-cloud/InOne-chat/pull/268), open, unmerged, documentation-only.
+- Master index: [product functionality catalog](../product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md).
+- First-pass API/UI matrix: [10-api-ui-first-pass-coverage-matrix.md](../product-functionality/10-api-ui-first-pass-coverage-matrix.md).
+- Newly confirmed gaps include first-contact Accept/Block (no route/control found), people search UI, provider login wiring, backup-email/phone/PIN/step-up UI, notification center, unread counts, CRM screen routing, and DirectConversation service/API integration.
+- The native MLS flag source and test assert default true; older continuity/API integration docs state false. Treat as documentation/rollout reconciliation, not a code change.
+- Audit remains IN PROGRESS; no runtime/test/build/device acceptance or overall coverage percentage claimed.
+
+---
+
 # Current-state addendum — functionality catalog audit Stage 1 (2026-12-11)
 
 - Audit base: `main` SHA `424a27479b575b9bd266c0a61fb1d151ea2f5f23`.
