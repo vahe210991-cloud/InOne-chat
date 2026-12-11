@@ -10,7 +10,7 @@
 
 Started the repository-wide functionality discovery stage. Published the initial canonical catalog and eight supporting Markdown inventories under `docs/product-functionality/`.
 
-The GitHub recursive tree returned **1,463 paths** with `truncated=false`. The canonical backend handler `inone-development-archive-0.6.0/engine/src/server.js` was fetched and reviewed at **3,738 lines**. The current SQL schema was fetched and first-pass table families were indexed. The current mobile API contract, Flutter app shell, repository layer, integration docs, product decisions and latest lifecycle audit were reviewed.
+The GitHub recursive tree returned **1,463 paths** with `truncated=false`. The canonical backend handler `inone-development-archive-0.6.0/engine/src/server.js` was fetched and reviewed at **3,738 lines**. The current SQL schema was fetched and first-pass table families were indexed. The recursive tree also confirms 36 canonical backend JavaScript modules, 100 backend test files, 38 SQL migration files (0002–0039), 45 Dart files in the current UI source directory (34 screen files plus 11 shared/model/theme/widget files), and a separate legacy HTML manifest with 24 screens. The current mobile API contract, Flutter app shell, repository layer, integration docs, product decisions and latest lifecycle audit were reviewed.
 
 The audit confirmed that the repository contains distinct current production sources, historical/experimental engine material, UI references, planned product architecture and placeholders. These categories are separated in the catalog to prevent double-counting or treating drafts as implementation.
 
@@ -69,6 +69,7 @@ No application code, SQL migration, configuration, workflow, feature flag, relea
 ## 7. Next five tasks
 
 1. Normalize every concrete HTTP method/path from `server.js`, including object-store routes, regex handlers, test-only routes and early guards; reconcile with API contract and route tests.
+2. Reconcile the existing legacy screen/API generator: its current script references removed `mobile/assets/ui-approval` and `mobile/lib/claude_*` paths, while its 24-screen manifest and legacy host are archived under `мусорный ящик/HTML-архив/`. Do not rely on it as a complete inventory.
 2. Inventory all exported/store methods, domain services, feature flags, jobs, events and all 38 SQL migration files numbered 0002–0039 plus the base schema.
 3. Map every current Flutter screen, widget, action, repository call, Rust bridge method and platform-specific flow to the function IDs.
 4. Audit integration/provider code and background workers, including email, FCM/APNs, SMS, object storage, Google/Apple and Propo contract boundaries.
