@@ -88,7 +88,7 @@ The following domains are confirmed as audit areas by current source, schema, co
 
 ## 6. Current discrepancies requiring explicit reconciliation
 
-1. `mobile/API-INTEGRATION.md` and project continuity describe `INONE_MLS_NATIVE_ENABLED` as default false, while the current `mobile/lib/app/inone_mobile_app.dart` source snapshot declares `defaultValue: true`. This is a source/documentation conflict to escalate and verify against the exact intended branch/build configuration. No change is made by this audit.
+1. `mobile/lib/app/inone_mobile_app.dart` declares `INONE_MLS_NATIVE_ENABLED` with `defaultValue: true`, and `engine/test/api-contract.test.js` explicitly asserts this. Older `mobile/API-INTEGRATION.md` and continuity/source-of-truth documents state default false. Current source + test agree with each other; older operational/release documentation is stale or the rollout decision needs owner reconciliation. No change is made by this audit.
 2. Some screen/API documents are historical and contain superseded routes or implementation status. Current server source and the latest contract matrix take precedence after exact reconciliation.
 3. Root calendar Flutter files and calendar screens appear in the repository, while Beta 2.0 WBS classifies Tasks + Calendar outside Beta 1.0. Their provenance, target platform and activation status must be explicitly classified, not assumed to be production scope.
 4. The current repository tree contains the canonical archived engine, the historical POC engine and the 0.7 screen plan. They must not be counted as three active backends.
@@ -103,6 +103,7 @@ The following domains are confirmed as audit areas by current source, schema, co
 - [Planned and unimplemented capabilities](06-planned-and-unimplemented.md)
 - [Coverage gaps and evidence ledger](07-coverage-gaps-evidence.md)
 - [Audit methodology and source map](08-audit-methodology-source-map.md)
+- [Client and native bridge function inventory](09-client-and-native-function-inventory.md)
 
 ## 8. Completion gate
 
