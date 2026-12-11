@@ -11,13 +11,14 @@
 | GAP-003 | Every DB table/migration to feature mapping | `schema.sql`, migrations 0001–0039 | NOT STARTED |
 | GAP-004 | Every Flutter screen/control to typed repository/API mapping | `mobile/lib/app/inone_mobile_app.dart`, UI screens, repositories, contract matrix | IN PROGRESS |
 | GAP-005 | Owner first-contact Accept/Block requirement | Prior product instruction; exact implementation not yet proven | UNVERIFIED |
-| GAP-006 | Native MLS feature-flag default mismatch | Current app source says default true; API integration/continuity says default false | CONFLICT |
+| GAP-006 | Native MLS feature-flag documentation mismatch | Current app source and `api-contract.test.js` both assert default true; older API integration/continuity docs say default false | DOCS STALE / OWNER ROLLOUT RECONCILIATION |
 | GAP-007 | Web platform capability and actual build path | Owner target includes Web; current Flutter source/platform configuration requires audit | NOT STARTED |
 | GAP-008 | Calls API draft vs real implementation | Calls docs are drafts; current server route recheck required | NOT STARTED |
 | GAP-009 | Calendar root UI vs Beta 2.0 WBS boundary | Root Flutter calendar files and WBS/plan | CONFLICT / RECONCILE |
 | GAP-010 | HTML/UI archive vs production Flutter UI | root archive, mobile source, continuity | IN PROGRESS |
 | GAP-011 | Full integration inventory and provider runtime proof | SMTP, FCM, SMS, Google/Apple, Propo, object store | IN PROGRESS |
 | GAP-012 | Notification, attachment and organization purge completeness | 2026-12-11 lifecycle audit | PARTIAL; documented residuals remain |
+| GAP-013 | Existing screen/API audit generator references removed paths and a limited route allowlist | `scripts/audit-screen-api-contracts.mjs` references legacy `mobile/assets` and `mobile/lib/claude_*` paths absent from current tree; corresponding artifacts are archived under `мусорный ящик/HTML-архив/` | STALE TOOLING / REPLACEMENT REQUIRED |
 
 ## Evidence references
 
