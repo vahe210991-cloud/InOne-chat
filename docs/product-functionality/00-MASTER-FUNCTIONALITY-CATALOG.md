@@ -98,6 +98,7 @@ The following domains are confirmed as audit areas by current source, schema, co
 ## 7. Linked audit artifacts
 
 - [API inventory](01-api-functionality.md)
+- [Canonical API route and handler inventory](11-api-route-handler-inventory.md)
 - [Module/function inventory](02-module-functionality.md)
 - [Data and domain model inventory](03-data-domain-inventory.md)
 - [Mobile screens and UI inventory](04-ui-screen-inventory.md)
