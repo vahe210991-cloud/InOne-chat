@@ -1174,6 +1174,20 @@ class InOneSession extends ChangeNotifier {
     return _requireNativeMlsBridge().acknowledgeOrganizationPurges(operationIds);
   }
 
+  Future<List<String>> stageRevokedDeviceOrganizationPurges(String keyId) async {
+    return _requireNativeMlsBridge().stageRevokedDeviceOrganizationPurges(keyId);
+  }
+
+  Future<List<String>> acknowledgeRevokedDeviceOrganizationPurges(
+    List<String> operationIds,
+    String keyId,
+  ) async {
+    return _requireNativeMlsBridge().acknowledgeRevokedDeviceOrganizationPurges(
+      operationIds,
+      keyId,
+    );
+  }
+
   Future<void> revokeMlsDevice(String deviceId) {
     if (deviceId.trim().isEmpty || deviceId.length > 255) {
       throw ArgumentError.value(deviceId, 'deviceId', 'A valid device ID is required');
