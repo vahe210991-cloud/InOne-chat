@@ -444,7 +444,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       if (cleanupFailure == null) {
         _volatileDocumentPurgeOwner = null;
         if (revokedCleanupKeyUnavailable) {
-          _notice('Сессия отозвана. Локальные документы очищены, но удаление данных организации не подтверждено: ключ очистки не зарегистрирован. Операция остаётся pending/unverified.');
+          _notice('Сессия отозвана. Локальные документы очищены, но удаление данных организации не подтверждено: ключ очистки не зарегистрирован. Если для устройства назначена очистка организации, она остаётся pending/unverified.');
         } else {
           _notice('Сессия отозвана. Локальные документы очищены; подтверждение удаления данных организации учитывается отдельно.');
         }
