@@ -38,6 +38,8 @@
 
 - Full recursive Git tree fetched: 1,463 paths, GitHub reported `truncated=false`.
 - Current canonical backend handler fetched and source-reviewed at 3,738 lines.
+- Canonical engine tree counts: 36 backend JavaScript modules, 100 backend test files, 38 migrations numbered 0002–0039.
+- Current Flutter UI source directory: 45 Dart files, including 34 screen files; legacy HTML approval manifest: 24 screens.
 - Current SQL schema fetched; table families inventoried at first pass.
 - Mobile API contract and current UI shell source inspected.
 - No local clone/Codespace was created in this session; full repository execution, local grep, build/test execution and Git-history verification are NOT RUN.
