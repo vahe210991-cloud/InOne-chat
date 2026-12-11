@@ -217,7 +217,11 @@ These are backend capabilities, not all exposed as standalone public endpoints:
 - Generic notification payload construction and delivery lifecycle.
 - Recovery, login security, organization request and device-security notification events.
 
-## 14. Explicitly excluded from the existing API list
+## 14. DirectConversation route status
+
+The current canonical server source has no dedicated `/direct-conversations` route family. The schema contains `direct_conversations`, `direct_conversation_members` and `direct_conversation_backings` (migration 0039), and a PostgreSQL concurrency test exists, but no matching canonical store API was found in the first source pass. Do not count a complete DirectConversation API as implemented until the server/store/client backing path is established. The active mobile chat UI may use room/MLS backing; that mapping remains to be proven.
+
+## 15. Explicitly excluded from the existing API list
 
 - Calls REST/WebSocket routes in `development/architecture/calls/CALLS-API-CONTRACTS-DRAFT.md` are drafts, not existing server routes.
 - Propo integration brief is not evidence of a live external API.
@@ -225,7 +229,7 @@ These are backend capabilities, not all exposed as standalone public endpoints:
 - Feed/post routes were not found in the prior canonical source audit; current full-source recheck remains open.
 - The historical `inone-engine-poc-0.6.0` routes are not counted as current production routes.
 
-## 15. Required normalization pass
+## 16. Required normalization pass
 
 - Enumerate each concrete method/path pair from the complete handler source, including signed object URLs and test-only paths.
 - Distinguish route aliases and overlapping methods.
