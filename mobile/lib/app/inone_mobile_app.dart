@@ -280,7 +280,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     if (_manualLogoutInProgress) return;
     final owner = _documentOwnerId ?? _profile?.userId ?? _session.userId;
     _documentOwnerId = null;
-    if (owner != null) unawaited(_handleUnauthorizedSession(owner));
+    if (owner != null || _session.hasNativeMlsSession) {
+      unawaited(_handleUnauthorizedSession(owner));
+    }
   }
 
   Future<void> _handleUnauthorizedSession([String? requestedOwnerUserId]) {
