@@ -12,6 +12,7 @@ Continue the functionality discovery stage from the latest task branch or rebase
 - Coverage gaps: [07-coverage-gaps-evidence.md](../product-functionality/07-coverage-gaps-evidence.md).
 - Methodology/source map: [08-audit-methodology-source-map.md](../product-functionality/08-audit-methodology-source-map.md).
 - Client/native bridge inventory: [09-client-and-native-function-inventory.md](../product-functionality/09-client-and-native-function-inventory.md).
+- API-to-UI first-pass matrix: [10-api-ui-first-pass-coverage-matrix.md](../product-functionality/10-api-ui-first-pass-coverage-matrix.md).
 - Stage report: [2026-12-11 Stage 1 report](../../development/reports/2026-12-11-functionality-catalog-audit-stage1.md).
 
 ## Immediate next actions
