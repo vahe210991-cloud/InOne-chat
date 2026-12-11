@@ -69,7 +69,7 @@ No application code, SQL migration, configuration, workflow, feature flag, relea
 ## 7. Next five tasks
 
 1. Normalize every concrete HTTP method/path from `server.js`, including object-store routes, regex handlers, test-only routes and early guards; reconcile with API contract and route tests.
-2. Inventory all exported/store methods, domain services, feature flags, jobs, events and all 39 SQL migrations.
+2. Inventory all exported/store methods, domain services, feature flags, jobs, events and all 38 SQL migration files numbered 0002–0039 plus the base schema.
 3. Map every current Flutter screen, widget, action, repository call, Rust bridge method and platform-specific flow to the function IDs.
 4. Audit integration/provider code and background workers, including email, FCM/APNs, SMS, object storage, Google/Apple and Propo contract boundaries.
 5. Run a second completeness pass with a complete repository working copy when available; then publish reconciled function totals, coverage denominator and remaining gaps.
