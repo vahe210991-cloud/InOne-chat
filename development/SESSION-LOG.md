@@ -1,3 +1,13 @@
+## 2026-12-11 — Functionality catalog audit continued
+
+- Expanded the first-pass catalog with a client/native bridge inventory and API-to-UI coverage matrix.
+- Verified 36 canonical backend JS modules, 100 backend test files, 38 SQL migrations (0002–0039), 45 current UI Dart files including 34 screen files, and 24 archived HTML approval screens.
+- Confirmed source-level UI gaps: people search API has no active Flutter screen; first-contact Accept/Block has no current route/control; Google/Apple login is explicitly blocked in the app shell; account backup-email/phone/PIN/step-up APIs have no active UI wiring found; notification center is not reachable; unread counts are disabled; CRM screens are not wired.
+- DirectConversation schema/test exists in migration 0039, but no dedicated server route/store method was found in the canonical source pass. Current app chat creation uses room/MLS flow.
+- Existing `scripts/audit-screen-api-contracts.mjs` references removed UI paths and a limited hard-coded route allowlist; it is not a complete current coverage report.
+- Native MLS flag source and test both assert default true, while older continuity/integration docs say false; flagged for documentation/rollout-policy reconciliation, no code change.
+- Draft PR [#268](https://github.com/vahe210991-cloud/InOne-chat/pull/268) remains open and unmerged; no merge requested. All changes are documentation-only.
+
 ## 2026-12-11 — Functionality catalog audit Stage 1 started
 
 - Started full InOne functionality discovery from live main SHA `424a27479b575b9bd266c0a61fb1d151ea2f5f23` on isolated branch `audit/inone-functionality-catalog-2026-12-11`.
