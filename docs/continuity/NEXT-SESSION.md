@@ -1,3 +1,31 @@
+# Next-session addendum — functionality catalog audit (2026-12-11)
+
+Continue the functionality discovery stage from the latest task branch or rebase a fresh unique branch from live `main` after reconciling the complete diff.
+
+- Master catalog: [docs/product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md](../product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md).
+- API inventory: [01-api-functionality.md](../product-functionality/01-api-functionality.md).
+- Module/function inventory: [02-module-functionality.md](../product-functionality/02-module-functionality.md).
+- Data/domain inventory: [03-data-domain-inventory.md](../product-functionality/03-data-domain-inventory.md).
+- UI/screen inventory: [04-ui-screen-inventory.md](../product-functionality/04-ui-screen-inventory.md).
+- Integrations/events/background: [05-integrations-events-background.md](../product-functionality/05-integrations-events-background.md).
+- Planned/unimplemented: [06-planned-and-unimplemented.md](../product-functionality/06-planned-and-unimplemented.md).
+- Coverage gaps: [07-coverage-gaps-evidence.md](../product-functionality/07-coverage-gaps-evidence.md).
+- Methodology/source map: [08-audit-methodology-source-map.md](../product-functionality/08-audit-methodology-source-map.md).
+- Stage report: [2026-12-11 Stage 1 report](../../development/reports/2026-12-11-functionality-catalog-audit-stage1.md).
+
+## Immediate next actions
+
+1. Normalize all concrete server method/path pairs, dynamic regex routes, object-store handlers and test-only routes; compare with `mobile/API-CONTRACTS-BETA-1.md` and route tests.
+2. Map all `store.js` / `store-memory.js` methods and the full 0001–0039 migration history to function IDs.
+3. Map every Flutter screen/control and app-shell action to typed repositories, backend API, Rust bridge and tests.
+4. Complete integrations, event, worker, push/email/SMS and platform-specific inventory.
+5. Resolve recorded source/documentation conflicts with owner decision where needed; do not change behavior during audit.
+6. Keep Beta 1.0/Beta 2.0 WBS v1.1 unchanged. Do not invent endpoints or mark unimplemented features as delivered.
+
+Audit is NOT COMPLETE. First pass used GitHub source/tree fetches only; full local execution, tests, builds, runtime/device checks remain NOT RUN.
+
+---
+
 # Next-session addendum — PR lifecycle policy (2026-12-10)
 
 Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.
