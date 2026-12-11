@@ -206,3 +206,26 @@ test('S7: восстановление пароля для аккаунта с �
     await stop();
   }
 });
+
+
+test('passwordless Google accounts can enroll a cleanup key with action-bound email step-up', async () => {
+  const { srv, base, stop } = await start();
+  try {
+    const account = await newGoogleAccount(base);
+    const token = await sessionOf(base, account, 'GOOGLE_CLEANUP_DEVICE');
+    const stepupToken = await emailStepUp(base, srv, 'anna@gmail.test', token, 'enroll-cleanup-key');
+    const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const publicKey = pair.publicKey.export({ format: 'jwk' });
+    const enrolled = await call(base, 'POST', '/devices/cleanup-signing-key', {
+      token, body: { publicKey, stepupToken },
+    });
+    assert.equal(enrolled.status, 200, 'Google account enrolls only after email confirmation for this action');
+    assert.match(enrolled.body.keyId, /^[A-Za-z0-9_-]{32,128}$/);
+    const replay = await call(base, 'POST', '/devices/cleanup-signing-key', {
+      token, body: { publicKey, stepupToken },
+    });
+    assert.equal(replay.status, 403, 'step-up token is one-use');
+  } finally {
+    await stop();
+  }
+});
