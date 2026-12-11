@@ -8957,6 +8957,104 @@ impl Client {
         Ok(())
     }
 
+    /// Requests a short-lived proof-of-possession challenge for the revoked-device
+    /// cleanup channel. This deliberately sends no bearer token.
+    pub fn cleanup_organization_purge_challenge(
+        &self,
+        key_id: &str,
+        purpose: &str,
+        operation_id: Option<&str>,
+    ) -> Result<Value, String> {
+        if key_id.len() < 32
+            || key_id.len() > 128
+            || !key_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            || !matches!(purpose, "list" | "fetch" | "ack")
+        {
+            return Err("invalid cleanup challenge parameters".to_string());
+        }
+        let operation_id = operation_id.unwrap_or("");
+        if (purpose == "list" && !operation_id.is_empty())
+            || (purpose != "list"
+                && (operation_id.len() < 8
+                    || operation_id.len() > 128
+                    || !operation_id
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')))
+        {
+            return Err("invalid cleanup challenge operation ID".to_string());
+        }
+        let mut body = json!({ "keyId": key_id, "purpose": purpose });
+        if purpose != "list" {
+            body["operationId"] = json!(operation_id);
+        }
+        request(
+            &self.agent,
+            &self.base,
+            "",
+            "POST",
+            "/org-purges/cleanup/challenge",
+            Some(body),
+        )
+    }
+
+    fn cleanup_organization_purge_proof(
+        &self,
+        path: &str,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        if challenge_id.len() < 40
+            || challenge_id.len() > 64
+            || !challenge_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            || signature.is_empty()
+            || signature.len() > 256
+            || !signature
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid cleanup challenge proof".to_string());
+        }
+        request(
+            &self.agent,
+            &self.base,
+            "",
+            "POST",
+            path,
+            Some(json!({ "challengeId": challenge_id, "signature": signature })),
+        )
+    }
+
+    /// Discovers only assignments bound to this revoked device; no bearer token is sent.
+    pub fn cleanup_organization_purge_list(
+        &self,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        self.cleanup_organization_purge_proof("/org-purges/cleanup/list", challenge_id, signature)
+    }
+
+    /// Fetches one immutable assignment after its fresh signed fetch challenge.
+    pub fn cleanup_organization_purge_fetch(
+        &self,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        self.cleanup_organization_purge_proof("/org-purges/cleanup/fetch", challenge_id, signature)
+    }
+
+    /// Sends the signed ACK only after the native executor verifies local erasure.
+    pub fn cleanup_organization_purge_ack(
+        &self,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        self.cleanup_organization_purge_proof("/org-purges/cleanup/ack", challenge_id, signature)
+    }
+
     pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
         self.call(
             "DELETE",
@@ -11335,5 +11433,83 @@ mod migration_disk_full_tests {
             drop(client);
             remove_artifacts(&database_path);
         }
+    }
+}
+
+#[cfg(test)]
+mod cleanup_channel_transport_tests {
+    use super::request;
+    use serde_json::json;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    #[test]
+    fn unauthenticated_cleanup_request_never_emits_bearer_header() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind cleanup test server");
+        let address = listener.local_addr().expect("cleanup server address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept cleanup request");
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .expect("set cleanup request timeout");
+            let mut request_bytes = Vec::new();
+            let expected_len = loop {
+                let mut chunk = [0u8; 1024];
+                let read = stream.read(&mut chunk).expect("read cleanup request");
+                assert_ne!(read, 0, "client closed before sending the complete request");
+                request_bytes.extend_from_slice(&chunk[..read]);
+                if let Some(header_end) = request_bytes
+                    .windows(4)
+                    .position(|window| window == b"\r\n\r\n")
+                {
+                    let headers = std::str::from_utf8(&request_bytes[..header_end])
+                        .expect("cleanup request headers are UTF-8");
+                    let body_len = headers
+                        .lines()
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                        .map(|(_, value)| {
+                            value.trim().parse::<usize>().expect("valid content length")
+                        })
+                        .unwrap_or(0);
+                    let total = header_end + 4 + body_len;
+                    if request_bytes.len() >= total {
+                        break total;
+                    }
+                }
+            };
+            let captured = String::from_utf8(request_bytes[..expected_len].to_vec())
+                .expect("cleanup request is UTF-8");
+            assert!(
+                !captured
+                    .lines()
+                    .any(|line| line.to_ascii_lowercase().starts_with("authorization:")),
+                "cleanup-only request must not contain an Authorization header"
+            );
+            let body = r#"{"challengeId":"challenge","purpose":"list"}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .expect("write cleanup response");
+            captured
+        });
+
+        let agent = ureq::AgentBuilder::new().redirects(0).build();
+        let response = request(
+            &agent,
+            &format!("http://{address}"),
+            "",
+            "POST",
+            "/org-purges/cleanup/list",
+            Some(json!({ "challengeId": "challenge", "signature": "signature" })),
+        )
+        .expect("unauthenticated cleanup request succeeds");
+        assert_eq!(response["purpose"], "list");
+        let captured = server.join().expect("cleanup test server");
+        assert!(captured.starts_with("POST /org-purges/cleanup/list HTTP/1.1"));
     }
 }

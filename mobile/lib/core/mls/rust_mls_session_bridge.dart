@@ -108,6 +108,14 @@ class RustMlsSessionBridge implements MlsSessionBridge {
       _requireSession().accessTokenSnapshot();
 
   @override
+  Future<String> cleanupSigningPublicKeyJson() =>
+      _requireSession().cleanupSigningPublicKeyJson();
+
+  @override
+  Future<String> signCleanupChallenge(String message) =>
+      _requireSession().signCleanupChallenge(message: message);
+
+  @override
   Future<String> refreshSession() =>
       _requireSession().refreshSession();
 
@@ -343,6 +351,20 @@ class RustMlsSessionBridge implements MlsSessionBridge {
   @override
   Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds) =>
       _requireSession().acknowledgeOrganizationPurges(operationIds: operationIds);
+
+  @override
+  Future<List<String>> stageRevokedDeviceOrganizationPurges(String keyId) =>
+      _requireSession().stageRevokedDeviceOrganizationPurges(keyId: keyId);
+
+  @override
+  Future<List<String>> acknowledgeRevokedDeviceOrganizationPurges(
+    List<String> operationIds,
+    String keyId,
+  ) =>
+      _requireSession().acknowledgeRevokedDeviceOrganizationPurges(
+        operationIds: operationIds,
+        keyId: keyId,
+      );
 
   @override
   Future<int> removeRevokedDevices() async => _checkedNativeCount(

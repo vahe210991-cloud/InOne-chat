@@ -957,10 +957,32 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   }
 
   @override
+  Future<List<String>> stageRevokedDeviceOrganizationPurges(String keyId) async {
+    organizationPurgeStageCalls++;
+    return completedOrganizationPurgeIds;
+  }
+
+  @override
+  Future<List<String>> acknowledgeRevokedDeviceOrganizationPurges(
+    List<String> operationIds,
+    String keyId,
+  ) async {
+    organizationPurgeAckCalls++;
+    return operationIds;
+  }
+
+  @override
   Future<int> removeRevokedDevices() async => 0;
 
   @override
   Future<String> accessTokenSnapshot() async => accessToken;
+
+  @override
+  Future<String> cleanupSigningPublicKeyJson() async =>
+      '{"kty":"EC","crv":"P-256","x":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","y":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}';
+
+  @override
+  Future<String> signCleanupChallenge(String message) async => 'test-signature';
 
   @override
   Future<String> refreshSession() async {

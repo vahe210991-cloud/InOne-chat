@@ -1,11 +1,28 @@
 mod common;
 
-use mls_client::{Client, MemoryKeyStore};
+use mls_client::{Client, KeyStore, MemoryKeyStore};
 use serde_json::Value;
 
 use common::{db, login, start_engine};
 
 const ROOM: &str = "!organization-purge:inone.test";
+
+fn open_encrypted_db(path: &str, key: &[u8; 32]) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(path).expect("open SQLCipher database");
+    let key_hex = key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    connection
+        .pragma_update(None, "key", format!("x'{key_hex}'"))
+        .expect("unlock SQLCipher database");
+    connection
+        .query_row("SELECT count(*) FROM sqlite_master", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .expect("verify SQLCipher key");
+    connection
+}
 
 fn pending_outbox_len(client: &Client, room_id: &str) -> usize {
     let pending: Value =
@@ -180,4 +197,123 @@ fn purging_one_legacy_room_preserves_another_room_across_restart() {
     assert!(reopened.has_local_room_state(ROOM_B).unwrap());
     assert_eq!(pending_outbox_len(&reopened, ROOM_B), 1);
     assert_eq!(reopened.local_room_ids(), vec![ROOM_B.to_string()]);
+}
+
+#[test]
+fn room_purge_removes_attachment_manifests_and_pending_ciphertext_but_preserves_other_room() {
+    const USER: &str = "@attachment-purge:inone.test";
+    const DEVICE: &str = "ATTACHMENT_PURGE_PHONE";
+    const ROOM_A: &str = "!attachment-purge-a:inone.test";
+    const ROOM_B: &str = "!attachment-purge-b:inone.test";
+
+    let engine = start_engine();
+    let keys = MemoryKeyStore::default();
+    let database = db("room-attachment-purge");
+    let mut client = login(&engine, &keys, USER, DEVICE, &database);
+    client.create_room(ROOM_A).unwrap();
+    client.create_room(ROOM_B).unwrap();
+
+    let database_key = keys
+        .existing_database_key(&format!("{USER}/{DEVICE}"))
+        .unwrap()
+        .expect("device SQLCipher key");
+    let connection = open_encrypted_db(&database, &database_key);
+
+    // The same file ID can be represented by the durable manifest and the
+    // retry outbox. A separate not-yet-uploaded row models interrupted staging.
+    connection
+        .execute(
+            "INSERT INTO client_attachments
+             (file_id, room_id, event_id, manifest, direction, client_message_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, 'incoming', NULL, 1)",
+            rusqlite::params!["file-shared-a", ROOM_A, "event-a", vec![1u8, 2, 3, 4]],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO client_attachment_outbox
+             (client_message_id, room_id, file_id, manifest, ciphertext_sha256,
+              ciphertext_size, ciphertext, created_at, uploaded, mls_message, mls_epoch)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, 1, NULL, NULL)",
+            rusqlite::params![
+                "pending-upload-a",
+                ROOM_A,
+                "file-shared-a",
+                vec![5u8, 6, 7],
+                "a".repeat(64),
+                3i64,
+                vec![8u8, 9, 10]
+            ],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO client_attachment_outbox
+             (client_message_id, room_id, file_id, manifest, ciphertext_sha256,
+              ciphertext_size, ciphertext, created_at, uploaded, mls_message, mls_epoch)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 2, 0, NULL, NULL)",
+            rusqlite::params![
+                "interrupted-write-a",
+                ROOM_A,
+                "file-interrupted-a",
+                vec![11u8, 12],
+                "b".repeat(64),
+                2i64,
+                vec![13u8, 14]
+            ],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO client_attachments
+             (file_id, room_id, event_id, manifest, direction, client_message_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, 'incoming', NULL, 3)",
+            rusqlite::params!["file-room-b", ROOM_B, "event-b", vec![21u8, 22, 23]],
+        )
+        .unwrap();
+    drop(connection);
+
+    client.purge_room_state(ROOM_A).unwrap();
+    assert!(!client.has_local_room_state(ROOM_A).unwrap());
+    assert!(client.has_local_room_state(ROOM_B).unwrap());
+
+    drop(client);
+    let reopened = login(&engine, &keys, USER, DEVICE, &database);
+    assert!(!reopened.has_local_room_state(ROOM_A).unwrap());
+    assert!(reopened.has_local_room_state(ROOM_B).unwrap());
+
+    let verification = open_encrypted_db(&database, &database_key);
+    let target_manifests: i64 = verification
+        .query_row(
+            "SELECT COUNT(*) FROM client_attachments WHERE room_id = ?1",
+            [ROOM_A],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let target_outbox: i64 = verification
+        .query_row(
+            "SELECT COUNT(*) FROM client_attachment_outbox WHERE room_id = ?1",
+            [ROOM_A],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let unrelated_manifests: i64 = verification
+        .query_row(
+            "SELECT COUNT(*) FROM client_attachments WHERE room_id = ?1",
+            [ROOM_B],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        target_manifests, 0,
+        "target attachment manifests must be erased"
+    );
+    assert_eq!(
+        target_outbox, 0,
+        "target encrypted retry/staging bytes must be erased"
+    );
+    assert_eq!(
+        unrelated_manifests, 1,
+        "unrelated room attachment must survive"
+    );
 }

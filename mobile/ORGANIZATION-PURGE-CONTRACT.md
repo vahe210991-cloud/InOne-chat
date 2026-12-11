@@ -77,3 +77,18 @@ Not yet implemented:
 - Physical-device evidence and full security tests.
 
 Do not enable the UI, claim deletion success, or merge this work until every gap is closed. In particular, a server-side device ACK endpoint is only a receipt mechanism; it does not itself perform or prove local deletion.
+
+
+## Implementation status update (2026-12-11)
+
+The earlier “Not yet implemented” list above is a historical planning snapshot. The current mainline candidate adds the native cleanup-key enrollment/signing bridge, revoked-device challenge/list/fetch/ACK transport, durable native tombstones, SQLCipher organization-store cleanup checks, Flutter-owned account-document/preview cleanup before signed ACK, and a coalesced startup/resume/push-open lifecycle barrier. The leave-organization UI remains hard-disabled by `_organizationPurgeReady = false`.
+
+The following are still explicit acceptance limits and must not be represented as verified erasure:
+
+- Physical Android Keystore and iOS Keychain/Secure Enclave behavior, process-kill recovery, and filesystem deletion semantics have not been demonstrated on real devices by CI.
+- User-selected attachment exports outside app-private storage cannot be enumerated or deleted by the app. SQLCipher attachment metadata/outbox rows are covered by room-scoped purge; arbitrary exported files are not.
+- OS notification-center entries and platform-owned notification/cache copies are outside the app's current deletion proof.
+- Direct UI/background callbacks beyond the startup/resume/push-open barrier have not all been independently proven to serialize against purge.
+- A device with no enrolled cleanup key cannot use the cleanup-only protocol. It remains pending/unverified; there is no fallback to a device ID, bearer token, email code, or biometric key. The mobile app now reports this state explicitly rather than implying organization-data erasure.
+
+CI can validate source, PostgreSQL, Rust/MLS, Flutter and build workflows on one SHA. It cannot substitute for physical-device acceptance. Keep production release and any claim of complete device erasure blocked until the listed device-level limits are resolved or explicitly accepted by the product/security owner.
