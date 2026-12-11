@@ -348,10 +348,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     // A revoked device must use its enrolled proof-of-possession key before
     // logout can destroy the native session and its protected cleanup identity.
     Object? revokedCleanupFailure;
+    var revokedCleanupKeyUnavailable = false;
     if (_session.hasNativeMlsSession) {
       try {
         final keyId = await _session.cleanupSigningKeyIdForCurrentDevice();
-        if (keyId != null) {
+        if (keyId == null) {
+          // No key means the cleanup-only channel cannot authenticate this device.
+          // Do not imply organization erasure: its immutable server assignment,
+          // if any, must remain pending/unverified.
+          revokedCleanupKeyUnavailable = true;
+        } else {
           final staged = await _session.stageRevokedDeviceOrganizationPurges(keyId);
           if (staged.isNotEmpty) {
             if (staged.toSet().length != staged.length) {
@@ -437,7 +443,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       });
       if (cleanupFailure == null) {
         _volatileDocumentPurgeOwner = null;
-        _notice('Сессия отозвана. Локальные документы и ключи очищены. Войдите снова.');
+        if (revokedCleanupKeyUnavailable) {
+          _notice('Сессия отозвана. Локальные документы очищены, но удаление данных организации не подтверждено: ключ очистки не зарегистрирован. Операция остаётся pending/unverified.');
+        } else {
+          _notice('Сессия отозвана. Локальные документы очищены; подтверждение удаления данных организации учитывается отдельно.');
+        }
       } else {
         _notice('Сессия отозвана, но локальная очистка документов не завершена. Вход заблокирован до успешного повтора очистки.');
       }
