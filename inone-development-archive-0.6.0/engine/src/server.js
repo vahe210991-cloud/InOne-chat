@@ -321,7 +321,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
   // Внутренний идентификатор аккаунта случайный и непубличный: почта и никнейм его не содержат.
   // Подтверждение действий над провайдерами (этап 2, решения владельца): пока пароль активен — пароль;
   // после привязки Google или Apple пароль отключён полностью — подтверждение кодом с почты, привязанным к действию.
-  const STEPUP_ACTIONS = ['link-provider', 'remove-provider', 'set-backup-email', 'remove-backup-email', 'enable-biometric', 'disable-biometric'];
+  const STEPUP_ACTIONS = ['link-provider', 'remove-provider', 'set-backup-email', 'remove-backup-email', 'enable-biometric', 'disable-biometric', 'enroll-cleanup-key'];
   const stepupKey = (userId) => `stepup|${userId}`;
   const stepupCodeHash = (userId, action, code) => keyedHash(pinPepper, `stepup-code:${userId}:${action}`, code);
   const stepupTokenHash = (userId, action, token) => keyedHash(pinPepper, `stepup-token:${userId}:${action}`, token);
@@ -1079,9 +1079,23 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
         const confirmed = await verifyStepUp(d.userId, 'enroll-cleanup-key', body, d.deviceId);
         if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error });
         const deviceKey = key(d.userId, d.deviceId);
+        const publicJwk = { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
+        const matchesExisting = (saved) =>
+          saved?.publicJwk?.kty === publicJwk.kty &&
+          saved?.publicJwk?.crv === publicJwk.crv &&
+          saved?.publicJwk?.x === publicJwk.x &&
+          saved?.publicJwk?.y === publicJwk.y;
         const existing = await storage.cleanupSigningKeyGet(deviceKey);
+        if (existing && !matchesExisting(existing)) {
+          return send(res, 409, { error: 'cleanup signing key is already registered with different public key', code: 'cleanup_key_conflict' });
+        }
         const candidateKeyId = newAuthToken();
-        const saved = existing ?? await storage.cleanupSigningKeySet(deviceKey, candidateKeyId, { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, now());
+        const saved = existing ?? await storage.cleanupSigningKeySet(deviceKey, candidateKeyId, publicJwk, now());
+        // Re-read result also covers concurrent first enrollments: only the winner's
+        // public key may be confirmed to its caller.
+        if (!matchesExisting(saved)) {
+          return send(res, 409, { error: 'cleanup signing key is already registered with different public key', code: 'cleanup_key_conflict' });
+        }
         return send(res, 200, { ok: true, keyId: saved.keyId, created: !existing && saved.keyId === candidateKeyId });
       }
 
