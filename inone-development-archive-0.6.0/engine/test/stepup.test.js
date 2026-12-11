@@ -214,6 +214,9 @@ test('passwordless Google accounts can enroll a cleanup key with action-bound em
     const account = await newGoogleAccount(base);
     const token = await sessionOf(base, account, 'GOOGLE_CLEANUP_DEVICE');
     const stepupToken = await emailStepUp(base, srv, 'anna@gmail.test', token, 'enroll-cleanup-key');
+    const stepupMail = srv.mailbox('anna@gmail.test').filter((m) => m.templateId === 'stepup_code').at(-1);
+    assert.ok(stepupMail, 'cleanup enrollment confirmation email is queued');
+    assert.doesNotMatch(stepupMail.text, /enroll-cleanup-key/, 'email uses a localized action label, not an internal action ID');
     const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const publicKey = pair.publicKey.export({ format: 'jwk' });
     const enrolled = await call(base, 'POST', '/devices/cleanup-signing-key', {
