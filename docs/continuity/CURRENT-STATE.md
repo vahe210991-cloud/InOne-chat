@@ -1,3 +1,16 @@
+# Current-state addendum — functionality catalog audit Stage 1 (2026-12-11)
+
+- Audit base: `main` SHA `424a27479b575b9bd266c0a61fb1d151ea2f5f23`.
+- Work branch: `audit/inone-functionality-catalog-2026-12-11`.
+- Recursive repository tree: 1,463 paths; GitHub response `truncated=false`.
+- Canonical backend handler `inone-development-archive-0.6.0/engine/src/server.js` fetched and inspected (3,738 lines); schema, API contracts, Flutter app shell, integration docs and latest lifecycle audit inspected.
+- Initial Markdown catalog published at `docs/product-functionality/`; master index: [00-MASTER-FUNCTIONALITY-CATALOG.md](../product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md).
+- Stage report: [2026-12-11 functionality catalog audit Stage 1](../../development/reports/2026-12-11-functionality-catalog-audit-stage1.md).
+- Audit status: IN PROGRESS. Initial source-backed domain inventory only; normalized API count, complete store/data mapping, screen/action mapping and full integration inventory remain outstanding.
+- No full local clone/Codespace, test/build/runtime/device execution or production verification in this stage. No product source, migration, configuration, workflow, WBS or release gate changed.
+
+---
+
 # Current-state addendum — mandatory PR lifecycle policy (2026-12-10)
 
 - Owner-mandated PR supersession policy is authoritative at [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md).
