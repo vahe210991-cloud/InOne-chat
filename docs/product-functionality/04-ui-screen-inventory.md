@@ -32,6 +32,13 @@ The API contract also contains screen-specific operation matrices and explicit c
 - Organization requests: `rq01_new_request_screen.dart`, `rq02_request_documents_screen.dart`, `rq03_my_requests_screen.dart`, `rq04_request_details_screen.dart`
 - Settings: `st01_notifications_settings_screen.dart`, `st02_system_status_screen.dart`, `st03_banners_states_screen.dart`
 
+## Legacy HTML/UI reference inventory
+
+- The retained HTML-first UI archive under `мусорный ящик/HTML-архив/mobile-assets/ui-approval/` contains a 24-screen manifest, platform screenshots, loading/error/empty states, design token CSS and WOFF2 fonts including Armenian glyph coverage.
+- The legacy Flutter host/bridge and screen catalog are under `мусорный ящик/HTML-архив/mobile-legacy-host/lib/`, not the current production `mobile/lib/` tree.
+- This archive is reference/provenance material. It must not be treated as the current production UI or reactivated as WebView without explicit approval.
+- Existing `scripts/audit-screen-api-contracts.mjs` points to obsolete locations for these files and has only a limited hard-coded route-evidence map. See [client/native inventory](09-client-and-native-function-inventory.md).
+
 ## Cross-platform evidence still required
 
 - The canonical production source is Flutter mobile; current iOS and Android platform folders exist.
