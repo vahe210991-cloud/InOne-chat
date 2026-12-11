@@ -31,6 +31,8 @@ A source implementation is not proof of successful runtime operation. CI, device
 
 ## 3. Canonical source boundaries discovered
 
+Repository structure counts at the audited main SHA: 1,463 total tree paths; 36 canonical backend JavaScript modules; 100 backend test files; 38 SQL migrations (0002–0039) plus the base schema; 45 current Flutter UI Dart files (34 screen files and 11 shared/model/theme/widget files); 24 screens in the separate legacy HTML approval manifest.
+
 | Area | Current source of evidence | Audit treatment |
 |---|---|---|
 | Backend/API | `inone-development-archive-0.6.0/engine/src/` | Canonical Beta 1.0 Node/PostgreSQL backend per repository mandate and mobile API contract. |
