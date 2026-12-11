@@ -65,9 +65,9 @@ test('step-up action names are localized from stable action identifiers', () => 
 });
 
 test('cleanup-key enrollment step-up action is localized and accepted in every supported locale', () => {
-  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'hy').text, /մաքրման բանալու գրանցում/);
-  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'ru').text, /регистрация ключа очистки/);
-  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'en').text, /registering the revoked-device cleanup key/);
+  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'hy').text, /սարքի անվտանգ ջնջման բանալիի գրանցում/);
+  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'ru').text, /регистрация ключа безопасного удаления устройства/);
+  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'en').text, /registering the secure device-erasure key/);
 });
 
 test('HTML templates escape untrusted variables and only render HTTPS recovery actions', () => {
