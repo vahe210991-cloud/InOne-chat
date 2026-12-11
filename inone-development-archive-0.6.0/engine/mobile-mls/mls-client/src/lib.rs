@@ -8979,9 +8979,9 @@ impl Client {
             || (purpose != "list"
                 && (operation_id.len() < 8
                     || operation_id.len() > 128
-                    || !operation_id.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-                    })))
+                    || !operation_id
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')))
         {
             return Err("invalid cleanup challenge operation ID".to_string());
         }
@@ -9034,11 +9034,7 @@ impl Client {
         challenge_id: &str,
         signature: &str,
     ) -> Result<Value, String> {
-        self.cleanup_organization_purge_proof(
-            "/org-purges/cleanup/list",
-            challenge_id,
-            signature,
-        )
+        self.cleanup_organization_purge_proof("/org-purges/cleanup/list", challenge_id, signature)
     }
 
     /// Fetches one immutable assignment after its fresh signed fetch challenge.
@@ -9047,11 +9043,7 @@ impl Client {
         challenge_id: &str,
         signature: &str,
     ) -> Result<Value, String> {
-        self.cleanup_organization_purge_proof(
-            "/org-purges/cleanup/fetch",
-            challenge_id,
-            signature,
-        )
+        self.cleanup_organization_purge_proof("/org-purges/cleanup/fetch", challenge_id, signature)
     }
 
     /// Sends the signed ACK only after the native executor verifies local erasure.
@@ -9060,11 +9052,7 @@ impl Client {
         challenge_id: &str,
         signature: &str,
     ) -> Result<Value, String> {
-        self.cleanup_organization_purge_proof(
-            "/org-purges/cleanup/ack",
-            challenge_id,
-            signature,
-        )
+        self.cleanup_organization_purge_proof("/org-purges/cleanup/ack", challenge_id, signature)
     }
 
     pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
