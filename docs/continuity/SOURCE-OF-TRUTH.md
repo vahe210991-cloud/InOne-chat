@@ -1,3 +1,14 @@
+# Source-of-truth addendum — functionality catalog audit (2026-12-11)
+
+- Initial functionality catalog is being developed under `docs/product-functionality/`.
+- Canonical index: [00-MASTER-FUNCTIONALITY-CATALOG.md](../product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md).
+- Supporting inventories cover API, modules, schema/domain data, screens, integrations/events, planned scope, evidence gaps and methodology.
+- Stage 1 report: [2026-12-11 functionality catalog audit](../../development/reports/2026-12-11-functionality-catalog-audit-stage1.md).
+- Source baseline: `main` SHA `424a27479b575b9bd266c0a61fb1d151ea2f5f23`; task branch: `audit/inone-functionality-catalog-2026-12-11`.
+- Catalog status is IN PROGRESS; do not treat this first pass as exhaustive or accepted.
+
+---
+
 # Latest source-of-truth addendum — 2026-11-26
 
 Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
