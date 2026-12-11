@@ -11460,7 +11460,7 @@ mod cleanup_channel_transport_tests {
                 let read = stream.read(&mut chunk).expect("read cleanup request");
                 assert_ne!(read, 0, "client closed before sending the complete request");
                 request_bytes.extend_from_slice(&chunk[..read]);
-                if let Some(header_end) = request_bytes.windows(4).position(|w| w == b"\\r\\n\\r\\n") {
+                if let Some(header_end) = request_bytes.windows(4).position(|w| w == b"\r\n\r\n") {
                     let headers = std::str::from_utf8(&request_bytes[..header_end])
                         .expect("cleanup request headers are UTF-8");
                     let body_len = headers
@@ -11484,7 +11484,7 @@ mod cleanup_channel_transport_tests {
             let body = r#"{"challengeId":"challenge","purpose":"list"}"#;
             write!(
                 stream,
-                "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                 body.len(),
                 body
             )
