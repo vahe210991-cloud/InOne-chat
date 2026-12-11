@@ -20,7 +20,7 @@ The current schema source contains the following table families. Exact constrain
 
 ## Data model audit still required
 
-- Read every table definition and all 39 current migrations (0001–0039) from the canonical engine tree.
+- Read every table definition and all 38 current SQL migration files (0002–0039) from the canonical engine tree; reconcile the base `schema.sql` separately.
 - Map foreign keys, unique constraints, partial indexes, transaction boundaries and retention/cleanup.
 - Map every store method in `store.js` and `store-memory.js` to domain functions and API handlers.
 - Reconcile direct-conversation schema with room backing and mobile conversation listing.
