@@ -1429,8 +1429,7 @@ impl MlsSession {
         let expected_operation = operation_id.unwrap_or("");
         if challenge.get("keyId").and_then(Value::as_str) != Some(key_id)
             || challenge.get("purpose").and_then(Value::as_str) != Some(purpose)
-            || challenge.get("operationId").and_then(Value::as_str)
-                != Some(expected_operation)
+            || challenge.get("operationId").and_then(Value::as_str) != Some(expected_operation)
         {
             return Err(
                 "cleanup challenge identity does not match the requested operation".to_string(),
@@ -1441,21 +1440,17 @@ impl MlsSession {
             .and_then(Value::as_str)
             .filter(|value| {
                 (40..=64).contains(&value.len())
-                    && value.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-                    })
+                    && value
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
             })
-            .ok_or_else(|| {
-                "cleanup challenge has an invalid identifier".to_string()
-            })?
+            .ok_or_else(|| "cleanup challenge has an invalid identifier".to_string())?
             .to_string();
         let message = challenge
             .get("message")
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty() && value.len() <= 16 * 1024)
-            .ok_or_else(|| {
-                "cleanup challenge has an invalid signed message".to_string()
-            })?
+            .ok_or_else(|| "cleanup challenge has an invalid signed message".to_string())?
             .to_string();
         let signature = self.sign_cleanup_challenge(message)?;
         Ok((challenge_id, signature))
@@ -1959,9 +1954,9 @@ impl MlsSession {
             let pending_json = control.pending_organization_purges_json()?;
             let pending: Value = serde_json::from_str(&pending_json)
                 .map_err(|error| format!("decode durable revoked-device purge queue: {error}"))?;
-            let pending_operations = pending.as_array().ok_or_else(|| {
-                "durable revoked-device purge queue is not an array".to_string()
-            })?;
+            let pending_operations = pending
+                .as_array()
+                .ok_or_else(|| "durable revoked-device purge queue is not an array".to_string())?;
             let mut staged_ids = Vec::with_capacity(pending_operations.len());
             let mut staged_seen = HashSet::new();
             for operation in pending_operations {
