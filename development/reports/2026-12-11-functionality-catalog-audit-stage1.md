@@ -29,11 +29,14 @@ The audit confirmed that the repository contains distinct current production sou
 ## 3. Initial findings
 
 - Identified initial domains for identity, recovery, account security, devices, profile, user search, direct/group messaging, rooms/channels, MLS, files/attachments, sync, push, organizations, organization requests, purge, administration, config, email/SMS, Calls, Feed, monetization, CRM, Calendar, AI assistant, integrations and operations.
+- Verified source-tree counts: 36 canonical backend JavaScript modules, 100 backend test files, 38 SQL migrations (0002–0039), 45 current UI Dart files (34 screen files), and 24 legacy HTML approval screens.
 - Identified schema families covering identity/security, messaging, rooms, MLS, files/push, organizations, audit and background delivery.
-- Recorded the current mobile screen groups and contract screen IDs for auth, organization requests, platform administration, search, settings, chats, groups, organizations and profile/devices.
-- Recorded the owner-defined first-contact Accept/Block behavior as a requirement requiring direct source/UI proof.
-- Recorded the conflict between the mobile app's `INONE_MLS_NATIVE_ENABLED` default in source and documentation stating it should default false.
-- Corrected the first-pass API inventory to use `PUT /sendToDevice/:eventType/:txnId` and the exact KeyPackage claim/release patterns after rechecking the handler source.
+- Published a first-pass API-to-UI coverage matrix and client/native method inventory.
+- Found actionable API/UI gaps: no current people-search UI for `GET /users/search`; no active contact/block routes or first-contact Accept/Block controls; Google/Apple login is explicitly blocked in the app shell; account backup-email/phone/PIN/step-up flows have no active UI wiring found; notification screen is not reachable and unread counts are disabled; CRM screen files are not wired into the app shell.
+- Found DirectConversation tables and a concurrency test in migration 0039, but no dedicated canonical server route or store method in the current source pass. Active chat creation uses room/MLS flow; the direct-conversation schema's role remains unresolved.
+- Found the existing screen/API generator references missing legacy paths and uses a limited route allowlist; it is not a complete current coverage tool.
+- Reconciled native MLS flag evidence: current app source and `engine/test/api-contract.test.js` both assert `defaultValue: true`; older API integration/continuity documents say false and require documentation/rollout-policy reconciliation.
+- Corrected the first-pass API inventory to use `PUT /sendToDevice/:eventType/:txnId`, exact KeyPackage claim/release patterns, and encrypted replacement/redaction behavior after rechecking the handler source.
 
 ## 4. Acceptance criteria
 
