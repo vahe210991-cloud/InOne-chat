@@ -18,8 +18,8 @@ This is a source snapshot inspection, not a complete local clone. Full local too
 | Persistence | `engine/src/store.js`, `store-memory.js`, `schema.sql`, all migrations |
 | Backend tests | `inone-development-archive-0.6.0/engine/test/` |
 | Native MLS | `inone-development-archive-0.6.0/engine/mobile-mls/` |
-| Mobile Rust bridge | `mobile/rust/` |
-| Flutter host | `mobile/lib/app/`, `core/`, `main.dart` |
+| Mobile Rust bridge | `mobile/rust/`, `mobile/lib/core/mls/` |
+| Flutter host | `mobile/lib/app/`, `mobile/lib/core/data/`, `mobile/lib/core/session/`, `mobile/main.dart` |
 | Flutter screens | `mobile/lib/ui_dart_source/` |
 | Flutter tests | `mobile/test/`, `mobile/integration_test/` |
 | API/screen contracts | `mobile/API-CONTRACTS-BETA-1.md`, `mobile/API-INTEGRATION.md` |
@@ -50,3 +50,4 @@ Each function record must link:
 - A draft API contract is not an implemented endpoint.
 - An archive/prototype is not the canonical production runtime.
 - A dependency in a manifest is not proof of provider configuration or live integration.
+- The existing `scripts/audit-screen-api-contracts.mjs` is a legacy inventory helper, not a complete route parser; its referenced screen/bridge paths must be verified before it is run or reused.
