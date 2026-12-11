@@ -12,7 +12,7 @@ This document enumerates functional capabilities by product domain. The stable f
 | IDN-001 | Register account using verified email | Backend routes and auth screens; PARTIAL |
 | IDN-002 | Confirm email registration code | Backend route; PARTIAL |
 | IDN-003 | Create account using one-use registration ticket | Backend route; PARTIAL |
-| IDN-004 | Register using Google/Apple proof | Backend provider routes; UI/native callback pending in contract |
+| IDN-004 | Register using Google/Apple proof | API_ONLY / UI BLOCKED: backend provider routes exist, but current app shell explicitly tells users Google/Apple login is blocked because native provider verification is not connected (app shell line 3195) |
 | IDN-005 | Log in with password and device identity | Backend + Flutter session; PARTIAL |
 | IDN-006 | Rotate refresh token | Backend route + session/native ownership lifecycle; PARTIAL |
 | IDN-007 | Log out and revoke current session | Backend + Flutter; PARTIAL |
@@ -71,7 +71,7 @@ This document enumerates functional capabilities by product domain. The stable f
 | MSG-008 | Advance room read marker | `POST /rooms/:id/read`; UI display to verify |
 | MSG-009 | Send device-scoped events | `PUT /sendToDevice/:eventType`; primarily system protocol |
 | MSG-010 | Edit/redact messages | Backend edit route creates an encrypted replacement event with author/capability/time-window/current-epoch checks; redact has separate capability/read-window checks. UI integration and exact product semantics require verification |
-| MSG-011 | Receive first-contact request and accept/block | Product requirement from prior owner conversation; current backend/UI implementation must be specifically verified, not inferred from message delivery |
+| MSG-011 | Receive first message from a non-contact and show Accept/Block controls beside sender | MISSING API + UI: owner requires delivery without gating, then Accept and Block when sender is not in contacts. No contact/block route or corresponding control was found in current server/store, app shell or chat/messages screen source pass |
 | MSG-012 | Display message delivery/read state | Delivery marks and read marker data exist; exact UX state semantics require verification |
 
 ## Rooms, groups and channels
@@ -192,4 +192,4 @@ This document enumerates functional capabilities by product domain. The stable f
 
 ## Important owner-provided behavior to verify
 
-- MSG-011 first-contact behavior: when a non-contact sends the first message, message delivery is not blocked; the recipient should see Accept and Block actions near the sender's name. This is a product requirement from prior project conversation, not yet confirmed by current source evidence. The audit must locate exact backend and UI implementation or report a gap.
+- MSG-011 first-contact behavior is an owner requirement: deliver the first message from a non-contact, then show Accept and Block actions beside the sender. The current source pass found no backend contact/block route or active UI controls; this is recorded as a functional gap, not an implemented feature.
