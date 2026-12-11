@@ -21,7 +21,7 @@ base64 = "=0.22.1"
 p256 = { version = "=0.14.0", features = ["ecdsa"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-android-native-keyring-store = "1.0.0"
+android-native-keyring-store = "2.0.0"
 ndk-context = "0.1.1"
 jni = "0.21.1"
 
