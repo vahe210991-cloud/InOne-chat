@@ -183,7 +183,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
     }
     if (_session.hasNativeMlsSession) {
-      unawaited(_resumeNativeMlsAfterPurgeBarrier());
+      if (_session.isAuthenticated) {
+        unawaited(_resumeNativeMlsAfterPurgeBarrier());
+      } else {
+        unawaited(_handleUnauthorizedSession());
+      }
     }
   }
 
@@ -289,6 +293,55 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _handleUnauthorizedSessionOnce(String? requestedOwnerUserId) async {
     final ownerUserId = requestedOwnerUserId ?? _documentOwnerId ?? _profile?.userId ?? _session.userId;
+
+    // A revoked device must use its enrolled proof-of-possession key before
+    // logout can destroy the native session and its protected cleanup identity.
+    Object? revokedCleanupFailure;
+    if (_session.hasNativeMlsSession) {
+      try {
+        final keyId = await _session.cleanupSigningKeyIdForCurrentDevice();
+        if (keyId != null) {
+          final staged = await _session.stageRevokedDeviceOrganizationPurges(keyId);
+          if (staged.isNotEmpty) {
+            if (staged.toSet().length != staged.length) {
+              throw StateError('Revoked-device cleanup returned duplicate operation IDs');
+            }
+            final completed = await _session.acknowledgeRevokedDeviceOrganizationPurges(
+              staged,
+              keyId,
+            );
+            final completedSet = completed.toSet();
+            if (completed.length != staged.length ||
+                !staged.every(completedSet.contains)) {
+              throw StateError(
+                'Signed revoked-device cleanup did not complete every assigned operation',
+              );
+            }
+          }
+        }
+      } catch (error) {
+        revokedCleanupFailure = error;
+      }
+    }
+    if (revokedCleanupFailure != null) {
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = true;
+          _mlsChats = const [];
+          _activeMlsRoomId = null;
+          _activeMlsRoomName = '';
+          _activeMlsThread = const [];
+          _messagesLoading = false;
+          _messagesError = 'Очистка отозванного устройства не завершена. Данные организации заблокированы.';
+          _screen = 'loadError';
+        });
+        _notice(
+          'Безопасная очистка не завершена. Сессия и защищённый ключ сохранены для повторной попытки: ${_toFailure(revokedCleanupFailure).message}',
+        );
+      }
+      return;
+    }
+
     Object? cleanupFailure;
     try {
       if (ownerUserId != null) {
