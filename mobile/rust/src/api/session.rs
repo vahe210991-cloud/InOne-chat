@@ -21,7 +21,7 @@ use mls_client::{
     Client, Incoming, KeyStore, RoomStorageScope,
 };
 use rusqlite::Connection;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::control::{
     open_control_store_with_key_store, open_existing_control_store_with_key_store, ControlKeyStore,
