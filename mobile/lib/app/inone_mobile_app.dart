@@ -293,6 +293,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       } else {
         await _loadMlsRooms();
       }
+      if (_pendingPushRoutes.next != null) {
+        unawaited(_processPendingPushRoute());
+      }
     } catch (error) {
       if (mounted) {
         _notice('Не удалось завершить отзыв доступа к комнатам организации: ${_toFailure(error).message}');
