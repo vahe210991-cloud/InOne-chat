@@ -1,3 +1,7 @@
+## Full functionality discovery
+
+The current full-product functionality audit is tracked in [`docs/product-functionality/`](../docs/product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md). The master catalog is the canonical index; supporting Markdown inventories cover API operations, modules, data/domain models, UI screens, integrations/events, planned capabilities and evidence gaps. Stage 1 report: [2026-12-11 functionality catalog audit](reports/2026-12-11-functionality-catalog-audit-stage1.md). The audit remains IN PROGRESS; the initial source inventory is not a completion claim.
+
 
 
 ## Mandatory pull-request lifecycle policy
