@@ -1,0 +1,117 @@
+# InOne — Master Functionality Catalog
+
+**Status:** IN PROGRESS — initial source-backed inventory  
+**Audit baseline:** `main` at `424a27479b575b9bd266c0a61fb1d151ea2f5f23` (2026-12-11)  
+**Audit branch:** `audit/inone-functionality-catalog-2026-12-11`  
+**Canonical repository:** `vahe210991-cloud/InOne-chat`
+
+> This is the canonical index for the functionality-discovery stage. It is not a completion claim. Every entry must be reconciled against source, contracts, tests, screen code and product decisions before being marked complete.
+
+## 1. Purpose and scope
+
+Discover and record every capability that is implemented, partially implemented, contractually defined, documented as planned, or present only in historical/experimental source across the repository and its integrations.
+
+The product target approved by the owner is the full InOne ecosystem on **iOS, Android and Web**, preserving the existing design system, with **Armenian, Russian and English** localization. This audit does not authorize new product scope or implementation.
+
+## 2. Evidence and status rules
+
+| Status | Meaning |
+|---|---|
+| `IMPLEMENTED` | Current canonical source contains the behavior; runtime acceptance is tracked separately. |
+| `PARTIAL` | Some layers or lifecycle steps exist; a material part is missing or gated. |
+| `API_ONLY` | Backend route/service exists; user-facing UI flow is absent or incomplete. |
+| `UI_ONLY` | UI/source screen exists without a verified live backend contract. |
+| `DEFINED` | Explicitly specified in an approved decision/contract, implementation not confirmed. |
+| `PLANNED` | Proposal, roadmap or draft only; not an implemented capability. |
+| `HISTORICAL` | Retained archive/prototype/legacy UI; not canonical production implementation. |
+| `UNVERIFIED` | Evidence is insufficient or sources conflict. |
+| `SYSTEM_ONLY` | Internal/system operation; no standalone end-user screen expected. |
+
+A source implementation is not proof of successful runtime operation. CI, device, production and owner acceptance are recorded independently. A planned/draft API is never listed as an existing endpoint.
+
+## 3. Canonical source boundaries discovered
+
+| Area | Current source of evidence | Audit treatment |
+|---|---|---|
+| Backend/API | `inone-development-archive-0.6.0/engine/src/` | Canonical Beta 1.0 Node/PostgreSQL backend per repository mandate and mobile API contract. |
+| Backend persistence | `inone-development-archive-0.6.0/engine/src/store.js`, `store-memory.js`, `schema.sql`, `migrations/` | Canonical data and persistence behavior. |
+| Mobile app | `mobile/lib/` | Current Flutter/Dart application source. |
+| Native cryptographic engine | `inone-development-archive-0.6.0/engine/mobile-mls/` and `mobile/rust/` | Canonical Engine B and Flutter/Rust bridge. |
+| API/UI contract | `mobile/API-CONTRACTS-BETA-1.md`, `mobile/API-INTEGRATION.md` | Contract reference; every entry must be reconciled with current handlers and screen implementation. |
+| UI references | root-level Flutter gallery files, `Ui.zip` history and `мусорный ящик/HTML-архив/` | Preserve provenance; not automatically live production UI. |
+| Historical engine/prototype | `inone-engine-poc-0.6.0/` | Historical/experimental evidence only; do not count as canonical runtime. |
+| 0.7 screen plan | `inone-development-0.7/` | Historical plan awaiting owner acceptance; do not confuse with current production app. |
+| Calls | `development/architecture/calls/` | Architecture and draft contracts; not evidence of implemented Calls APIs. |
+
+## 4. Functionality domains (initial index)
+
+The following domains are confirmed as audit areas by current source, schema, contracts or explicit architecture records. Individual function IDs and layer coverage are being expanded in the linked inventories.
+
+| Domain ID | Domain | Initial status | Primary evidence |
+|---|---|---|---|
+| IDN | Identity, registration and authentication | PARTIAL | `server.js`, identity plan, mobile auth screens/session |
+| REC | Account recovery and admission cancellation | PARTIAL | recovery routes/rules, recovery deep link, auth screens |
+| SEC | Account security, PIN and step-up verification | PARTIAL | PIN, biometric/email step-up and provider routes |
+| DEV | Device inventory, approval, revocation and signing keys | PARTIAL | device/approval routes, mobile device model and security UI |
+| PRF | Personal profile and locale | PARTIAL | `GET /profile`, `PATCH /profile/locale`; expanded profile editing absent in prior audit |
+| SRH | Privacy-limited user search | API_ONLY / PARTIAL | `GET /users/search`; search screen flow remains to reconcile |
+| MSG | Personal/direct conversations and messaging | PARTIAL | DirectConversation migration, MLS routes, mobile chat/thread UI |
+| ROM | Rooms, groups and channels | PARTIAL | room routes, membership/settings/invites, mobile screens |
+| MLS | End-to-end encrypted messaging protocol | PARTIAL / GATED | Engine B, Rust bridge, SQLCipher, MLS routes; native rollout/physical acceptance gated |
+| ATT | Files and encrypted attachments | PARTIAL | file/object routes, MLS attachment crypto, mobile encrypted document/attachment paths |
+| SYNC | Synchronization, inbox/outbox, delivery/read markers | PARTIAL | `/sync`, room events/read markers, native durable inbox/outbox |
+| NTF | Push registration and delivery | PARTIAL | FCM/FID routes, push worker/outbox, mobile push lifecycle |
+| ORG | Organizations, members, roles and settings | PARTIAL | organization routes/schema/UI |
+| ORQ | Organization creation requests and documents | PARTIAL | org request/document/decision routes and screens |
+| PUR | Organization/device data purge and revocation lifecycle | PARTIAL | purge routes, purge coordinator, native cleanup |
+| ADM | Platform administration and audit logs | PARTIAL | platform roles, org request decision, admin logs and admin screens |
+| CFG | Configuration, feature flags, maintenance and readiness | IMPLEMENTED / SYSTEM_ONLY | `/config`, `/config/public`, health/readiness, feature flag store |
+| MAIL | Email delivery and templates | IMPLEMENTED / SYSTEM_ONLY | SMTP/outbox/worker/template modules |
+| SMS | SMS and phone verification/recovery delivery | PARTIAL / CONFIG-GATED | phone routes, SMS sender/config; live provider acceptance not implied |
+| CALL | Personal calls and conference capabilities | PLANNED / DEFINED | Calls ADRs and draft REST/WebSocket contracts only |
+| FEED | Feed, posts and social interactions | UNVERIFIED / NOT PRESENT IN CANONICAL SOURCE REVIEW | prior Feed/Profile audit found no Feed/post implementation; owner scope decision still required |
+| COM | Monetization, creator economy and commercial services | PLANNED | monetization ADR and growth strategy; implementation not established |
+| CRM | Leads, deals, pipeline and CRM workflows | PLANNED / PLACEHOLDER | Beta 2.0 WBS and placeholder screens |
+| CAL | Calendar and tasks | PLANNED / SEPARATE SCOPE | Beta 2.0 WBS; root calendar UI source needs provenance/status reconciliation |
+| AI | Cindy / AI assistant | PLANNED | Beta 2.0 WBS only |
+| INT | External integrations, including Propo | DEFINED / UNVERIFIED | integration briefs and provider-auth code; exact live contract/use must be audited |
+| OPS | Runtime operations, backups, monitoring and release controls | PARTIAL / SYSTEM_ONLY | config, backup scripts, workflows and operations runbook |
+
+## 5. Product boundary safeguards
+
+- Beta 1.0 and Beta 2.0 must remain separately classified according to approved WBS v1.1.
+- Tasks, Calendar, Cindy and CRM remain outside Beta 1.0 unless the owner explicitly changes scope.
+- Calls architecture states Beta 1.0 personal 1:1 calls, Beta 2.0 Conference, Beta 3.0 tariffs. The Calls API document is explicitly a draft.
+- Feed/Post scope remains an owner decision; do not create public profile/post visibility or new follow/block semantics.
+- Preserve existing privacy model and fail-closed authorization.
+- Do not treat archived prototypes, HTML reference assets, demo data or test-only endpoints as production user capabilities.
+
+## 6. Current discrepancies requiring explicit reconciliation
+
+1. `mobile/API-INTEGRATION.md` and project continuity describe `INONE_MLS_NATIVE_ENABLED` as default false, while the current `mobile/lib/app/inone_mobile_app.dart` source snapshot declares `defaultValue: true`. This is a source/documentation conflict to escalate and verify against the exact intended branch/build configuration. No change is made by this audit.
+2. Some screen/API documents are historical and contain superseded routes or implementation status. Current server source and the latest contract matrix take precedence after exact reconciliation.
+3. Root calendar Flutter files and calendar screens appear in the repository, while Beta 2.0 WBS classifies Tasks + Calendar outside Beta 1.0. Their provenance, target platform and activation status must be explicitly classified, not assumed to be production scope.
+4. The current repository tree contains the canonical archived engine, the historical POC engine and the 0.7 screen plan. They must not be counted as three active backends.
+
+## 7. Linked audit artifacts
+
+- [API inventory](01-api-functionality.md)
+- [Module/function inventory](02-module-functionality.md)
+- [Data and domain model inventory](03-data-domain-inventory.md)
+- [Mobile screens and UI inventory](04-ui-screen-inventory.md)
+- [Integrations, events and background work](05-integrations-events-background.md)
+- [Planned and unimplemented capabilities](06-planned-and-unimplemented.md)
+- [Coverage gaps and evidence ledger](07-coverage-gaps-evidence.md)
+- [Audit methodology and source map](08-audit-methodology-source-map.md)
+
+## 8. Completion gate
+
+This catalog remains `IN PROGRESS` until:
+- every current source path relevant to runtime behavior is classified;
+- all route handlers, non-HTTP operations, domain services, migrations, events and integrations are inventoried;
+- every feature is cross-linked to backend, API, data, UI and test evidence;
+- historical/experimental/placeholder/planned material is separated from current production behavior;
+- all contradictions and unknowns are explicitly listed;
+- a second completeness pass finds no unclassified relevant source area.
+
+**No overall coverage percentage is published until the denominator is reproducible and the full source inventory is verified.**
