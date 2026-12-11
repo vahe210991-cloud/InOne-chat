@@ -32,6 +32,14 @@ The API contract also contains screen-specific operation matrices and explicit c
 - Organization requests: `rq01_new_request_screen.dart`, `rq02_request_documents_screen.dart`, `rq03_my_requests_screen.dart`, `rq04_request_details_screen.dart`
 - Settings: `st01_notifications_settings_screen.dart`, `st02_system_status_screen.dart`, `st03_banners_states_screen.dart`
 
+## Active UI gaps confirmed in the current source pass
+
+- **People search:** backend `GET /users/search` exists; the `SR-01` search screen is present in the legacy HTML archive, but no matching active Flutter screen was found in the current 34-screen source set.
+- **First-contact Accept/Block:** no contact acceptance or user-block controls were found in the active messages screen, chat-thread screen or app shell. The owner-defined behavior remains a missing API + UI workflow.
+- **Google/Apple login:** backend provider-auth routes exist, but the active app shell explicitly displays that Google/Apple login is blocked because native provider verification is not connected.
+- **DirectConversation:** the active chat UI is backed by rooms/MLS in the current app flow; the dedicated DirectConversation schema has no confirmed active service/API integration in the first pass.
+- **Profile:** current profile screen is present, but a complete profile-edit workflow is not established by the active app/API contract.
+
 ## Legacy HTML/UI reference inventory
 
 - The retained HTML-first UI archive under `мусорный ящик/HTML-архив/mobile-assets/ui-approval/` contains a 24-screen manifest, platform screenshots, loading/error/empty states, design token CSS and WOFF2 fonts including Armenian glyph coverage.
