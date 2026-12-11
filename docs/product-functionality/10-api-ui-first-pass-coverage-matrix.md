@@ -1,0 +1,67 @@
+# InOne API → UI first-pass coverage matrix
+
+**Status:** IN PROGRESS — source-level first pass  
+**Baseline:** `main` SHA `424a27479b575b9bd266c0a61fb1d151ea2f5f23`
+
+This matrix connects the current API/backend capabilities to active Flutter UI, typed repositories and native bridges. It is not yet exhaustive at the individual route/action level. The complete API candidate list is in [01-api-functionality.md](01-api-functionality.md); function-level records are in [02-module-functionality.md](02-module-functionality.md).
+
+## 1. Coverage definitions
+
+- `WIRED`: active app control → client operation → backend/native implementation found.
+- `PARTIAL`: some UI or integration exists, but a material state/action is missing.
+- `API_ONLY`: backend operation exists without a reachable active user interface.
+- `UI_ONLY`: screen/component exists but no live backend contract is confirmed.
+- `SYSTEM`: background/protocol/operations behavior; no standalone end-user screen expected.
+- `BLOCKED`: UI explicitly prevents the flow or required platform integration is missing.
+- `PLANNED`: product/architecture document only.
+
+## 2. First-pass matrix
+
+| Function family | Backend/API evidence | Active client evidence | Active UI entry | Coverage |
+|---|---|---|---|---|
+| Email registration and password login | `/register/email*`, `/register`, `/login`, refresh/logout | `InOneSession`, app auth handlers | SC-01–SC-04, SC-12 | PARTIAL / WIRED |
+| Google/Apple identity | provider nonce/verify/register routes | no native provider callback in app; explicit blocked message | Login shell only | BLOCKED |
+| New-device login approval | `/approvals`, approve/deny/claim | repository `loginApprovals` exists but app shell does not call it; native connection path supports approval | SC-11 is waiting/new-device flow, not proven as existing-device approval inbox | API_ONLY / PARTIAL |
+| Account recovery | start/confirm/cancel/complete routes | `InOneSession` recovery methods and deep-link handler | SC-07–SC-09, SC-10 | WIRED / PARTIAL |
+| Backup email, phone, PIN, step-up | backend routes exist | no matching active app-shell calls or typed repository methods found in first pass | No active settings screen confirmed | API_ONLY |
+| Own profile and locale | `GET /profile`, `PATCH /profile/locale` | repository methods `profile`, `updateLocale` | PR-01 profile menu / locale dialog | PARTIAL (read + locale only) |
+| People search | `GET /users/search` | no active repository/app call found | SR-01 only in legacy HTML archive | API_ONLY |
+| Room/chat list | `GET /rooms/mine` | repository `myRooms`, app `_loadMlsRooms` | Messages screen | WIRED |
+| Public room search/join | `GET /rooms/search`, `POST /rooms/:id/join` | repository `searchPublicRooms`, `joinPublicRoom` | Messages Search callback opens public-room discovery | WIRED |
+| Create room and invite one user | `POST /rooms`, MLS KeyPackage/Commit/Welcome routes | `InOneSession.createMlsRoom/inviteMlsMember`; native Rust MLS client | Messages Add action | WIRED (room-based, not DirectConversation) |
+| DirectConversation | tables in migration 0039, DB locking test; no dedicated route/store API found | no dedicated typed repository/bridge operation | active Messages/Thread use room/MLS | UNVERIFIED / MODEL NOT WIRED |
+| Encrypted text send/receive | MLS messages, commits, sync, room events/read marker | session + 40-method native bridge + Rust Engine B | Chat Thread | WIRED / acceptance gates separate |
+| Message edit/redact | encrypted replacement and redaction handlers | client action mapping not fully confirmed | Chat Thread does not expose a verified edit/redact control in current source pass | API_ONLY / PARTIAL UI |
+| Unread counts and notification center | delivery/read markers, push worker and device registration | push lifecycle/receive routing | active Messages sets `unreadCountsAvailable: false`; notification screen class not referenced by app shell | PARTIAL / NOT WIRED |
+| Encrypted attachments | file reservation, signed object upload/download, MLS attachment | native Rust bridge attachment methods | Chat Thread attach/download callbacks | WIRED |
+| Room/group settings and members | settings, roles, capabilities, member list, requests | repository methods and app dialogs | Chat Thread details dialog, group actions | PARTIAL / WIRED |
+| Organization membership/settings/links | organization routes and audit logs | typed repositories | Workspace, Organizations, Org Profile and dialogs | WIRED / PARTIAL |
+| Organization requests and review | org-request routes and document upload/download | repositories and app actions | RQ-01–RQ-04, PS-01–PS-03 | WIRED / PARTIAL |
+| Device inventory/revocation | `GET /devices`, `DELETE /devices/:id` | repository methods, session cleanup | Profile device-management dialog | WIRED / PARTIAL |
+| Device signing-key lifecycle | signing-key routes, purge challenges/acks | session/native bridge lifecycle | background security workflow | SYSTEM / PARTIAL |
+| Organization purge and local erasure | purge ledger, cleanup challenge/list/fetch/ack, storage scope | purge coordinator + native control/session bridge | leave organization and lifecycle barriers | SYSTEM + UI / PARTIAL |
+| Push notifications | push registration and encrypted delivery outbox | push lifecycle and receive lifecycle | foreground notice and route handling; no reachable notification center confirmed | SYSTEM / PARTIAL UI |
+| Email/SMS delivery | SMTP/email outbox; phone/SMS rules and sender | backend worker/config | no separate UI; flows consume delivery | SYSTEM |
+| Platform admin | platform role checks, queue, decision and audit log | repositories and app shell | PS-01–PS-03 | WIRED / PARTIAL |
+| CRM Leads/Deals | no confirmed CRM backend API | screen files exist; no app-shell routing found | Leads/Deals screens not reachable from current app shell | UI ONLY / PLANNED Beta 2.0 |
+| Feed/social publishing | no confirmed Feed/Post API in canonical source pass | no active feed client | no active Feed screen confirmed | NOT IMPLEMENTED / SCOPE DECISION |
+| Calls | Calls ADRs and draft contracts; no current server API confirmed | no active WebRTC client integration confirmed | no active Calls screen | PLANNED / DEFINED |
+| Calendar/Tasks | Beta 2.0 WBS; root-level calendar UI references | no active mobile app wiring confirmed | not in active app shell | PLANNED / UI REFERENCE |
+| Cindy AI | Beta 2.0 WBS only | no active assistant integration confirmed | no active assistant screen | PLANNED |
+| Web platform | owner target includes Web | current repository source reviewed is Flutter mobile; Web target capability matrix not yet confirmed | no verified complete Web experience | UNVERIFIED / REQUIREMENT |
+
+## 3. Explicit API-only or blocked flows to carry into the backlog
+
+1. People search (`GET /users/search`) has no active Flutter screen/call.
+2. Backup email, phone association, PIN and step-up endpoints have no active app-shell/repository wiring in the first pass.
+3. Google/Apple provider login is explicitly blocked in the app shell.
+4. Existing-device approval inbox is not exposed by the active app shell even though a repository method and API exist.
+5. DirectConversation has persistence schema/test evidence but no dedicated current API/store/client feature path.
+6. First-contact Accept/Block has neither a discovered server route nor active UI controls.
+7. In-app notification center screen is not referenced by the active app shell; unread counts are explicitly disabled.
+8. Message edit/redact backend paths require UI/control mapping.
+9. CRM screen files are not wired to app navigation or confirmed live backend APIs.
+
+## 4. Next mapping pass
+
+For each row, split family-level entries into individual function IDs and endpoint method/path pairs. Add exact file/line references, permission requirements, success/error/empty/loading states, tests and platform differences. Any `API_ONLY`, `BLOCKED`, `UI_ONLY` or `UNVERIFIED` row must remain open until evidence closes it.
