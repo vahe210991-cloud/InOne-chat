@@ -50,6 +50,30 @@ Therefore, no filesystem attachment deletion was added: the current MLS attachme
 
 Implement and test the SQLCipher attachment-row purge contract first. Add fixtures that seed both `client_attachments` and `client_attachment_outbox` for target and unrelated rooms, assert the target manifest and ciphertext are absent after purge/restart, and assert unrelated-room attachment rows remain. Add interrupted upload/retry and duplicate-file-ID coverage. In parallel, inventory cache/index/notification state and add a serialized startup/resume barrier. Keep PR #263 Draft until these checks and physical-device tests pass.
 
+
+## Notification/cache and lifecycle barrier follow-up (2026-12-11)
+
+The mobile receive-path inspection found:
+
+- `main.dart::inOneFirebaseMessagingBackgroundHandler` initializes Firebase only; it does not read room content or persist a notification payload.
+- `InOnePushReceiveLifecycle` validates a strict three-field generic payload and accepts only a relative room/event route. Foreground notifications are generic. Opened routes and duplicate suppression are held in bounded in-memory collections.
+- `InOnePushRouteQueue` is in-memory only and is cleared on logout. It is not a durable local notification-content store.
+- The OS notification-center entry is outside the current app-owned cache cleanup path. No application API currently enumerates/removes already delivered system notifications during organization purge. The backend push payload contains only the event identifier and route, not message content; nevertheless, OS-held route metadata remains an unverified residual.
+- No dedicated local search-index or thumbnail-cache implementation surfaced in the inspected mobile source paths. This is a scoped source-search result, not proof that platform/plugin caches or OS-level copies do not exist.
+- The visible app state includes organization/room lists, active room/thread, and navigation state. Before this follow-up, startup awaited purge coordination, but resume and push navigation did not share one explicit serialized barrier. A notification tap could enter its authenticated route path while resume purge coordination was still running.
+
+### Follow-up implementation
+
+`mobile/lib/app/inone_mobile_app.dart` now routes startup, resume and push-open through one coalesced `_runOrganizationLifecycleBarrier`. It hides the cached organization/room/thread view before running target-device tombstones and initiated/delegated MLS purge coordination. Failure leaves the deny state active; successful completion releases the barrier. Push-open waits for this barrier, and pending push processing refuses to run while it is active or blocked.
+
+This closes the identified app-level overlap between resume purge work and push-route navigation. It does not yet prove that every direct UI callback, background callback, viewer handoff, or OS notification-center entry is serialized/cleared. Those remain explicit acceptance items, together with physical-device checks.
+
+## Updated validation status
+
+- Attachment SQLCipher purge regression test and the shared startup/resume/push barrier are now included on the current PR branch.
+- The exact-SHA Actions run for the latest branch head must complete before this source change is accepted.
+- User-selected exports outside app-private storage and OS-owned notification-center copies remain outside the currently verifiable app-owned deletion boundary.
+
 ## Validation status
 
 The prior source SHA `14bceed4c2a3a07234aa20a9e3ff59b96fe53f20` passed all 9/9 required GitHub Actions workflows. The lifecycle fix and this audit are on a new SHA and require a fresh exact-SHA CI pass. No merge was performed. PR #262 and `main` were not modified.
