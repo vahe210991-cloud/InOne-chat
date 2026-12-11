@@ -1,0 +1,89 @@
+# InOne functionality catalog audit — Stage 1
+
+**Date:** 2026-12-11  
+**Status:** IN PROGRESS — initial source-backed inventory published  
+**Repository:** `vahe210991-cloud/InOne-chat`  
+**Base branch/SHA:** `main` / `424a27479b575b9bd266c0a61fb1d151ea2f5f23`  
+**Task branch:** `audit/inone-functionality-catalog-2026-12-11`
+
+## 1. Task and actual result
+
+Started the repository-wide functionality discovery stage. Published the initial canonical catalog and eight supporting Markdown inventories under `docs/product-functionality/`.
+
+The GitHub recursive tree returned **1,463 paths** with `truncated=false`. The canonical backend handler `inone-development-archive-0.6.0/engine/src/server.js` was fetched and reviewed at **3,738 lines**. The current SQL schema was fetched and first-pass table families were indexed. The current mobile API contract, Flutter app shell, repository layer, integration docs, product decisions and latest lifecycle audit were reviewed.
+
+The audit confirmed that the repository contains distinct current production sources, historical/experimental engine material, UI references, planned product architecture and placeholders. These categories are separated in the catalog to prevent double-counting or treating drafts as implementation.
+
+## 2. Published artifacts
+
+- `docs/product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md`
+- `docs/product-functionality/01-api-functionality.md`
+- `docs/product-functionality/02-module-functionality.md`
+- `docs/product-functionality/03-data-domain-inventory.md`
+- `docs/product-functionality/04-ui-screen-inventory.md`
+- `docs/product-functionality/05-integrations-events-background.md`
+- `docs/product-functionality/06-planned-and-unimplemented.md`
+- `docs/product-functionality/07-coverage-gaps-evidence.md`
+- `docs/product-functionality/08-audit-methodology-source-map.md`
+
+## 3. Initial findings
+
+- Identified initial domains for identity, recovery, account security, devices, profile, user search, direct/group messaging, rooms/channels, MLS, files/attachments, sync, push, organizations, organization requests, purge, administration, config, email/SMS, Calls, Feed, monetization, CRM, Calendar, AI assistant, integrations and operations.
+- Identified schema families covering identity/security, messaging, rooms, MLS, files/push, organizations, audit and background delivery.
+- Recorded the current mobile screen groups and contract screen IDs for auth, organization requests, platform administration, search, settings, chats, groups, organizations and profile/devices.
+- Recorded the owner-defined first-contact Accept/Block behavior as a requirement requiring direct source/UI proof.
+- Recorded the conflict between the mobile app's `INONE_MLS_NATIVE_ENABLED` default in source and documentation stating it should default false.
+- Corrected the first-pass API inventory to use `PUT /sendToDevice/:eventType/:txnId` and the exact KeyPackage claim/release patterns after rechecking the handler source.
+
+## 4. Acceptance criteria
+
+| Criterion | Result |
+|---|---|
+| Repository tree enumerated | PASS — 1,463 paths, recursive response not truncated |
+| Canonical backend handler inspected | PASS — 3,738 source lines fetched; first-pass route handlers identified |
+| Canonical SQL schema inspected | PASS — table families indexed |
+| Current mobile/API contract inspected | PASS — screen groups and route contract read |
+| Initial master Markdown catalog published | PASS — branch contains initial document |
+| Every source function fully inventoried | NOT RUN / IN PROGRESS |
+| Every API method/path normalized | NOT RUN / IN PROGRESS |
+| Every store method mapped to domain functions | NOT RUN |
+| Every DB migration and relationship mapped | NOT RUN |
+| Every Flutter screen/control mapped to API | NOT RUN |
+| Full integrations/background event catalog | NOT RUN |
+| Runtime tests/builds/device checks | NOT RUN |
+
+## 5. Execution limitations
+
+This session used GitHub read-only source/tree fetches and repository-native documentation writes. No complete local clone or Codespace was created. No local grep, full repository execution, test suite, build, runtime endpoint call, production check or device test was performed. Under repository rules, this is a first-pass documentation stage and **does not satisfy the full-audit completion gate**.
+
+No application code, SQL migration, configuration, workflow, feature flag, release gate or product scope was changed. No PR was merged. WBS v1.1 and Beta 1.0/Beta 2.0 boundaries remain unchanged.
+
+## 6. Previous five tasks
+
+1. Establish the live repository baseline and read all mandatory agent/repository instructions.
+2. Reconcile canonical backend, current Flutter UI, native Engine B and historical source boundaries.
+3. Reuse existing Feed/Profile and Calls audits rather than duplicate their prior conclusions.
+4. Review the latest revoked-device cleanup lifecycle audit and preserve its open gaps.
+5. Create a stable, linked Markdown catalog structure with explicit evidence/status rules.
+
+## 7. Next five tasks
+
+1. Normalize every concrete HTTP method/path from `server.js`, including object-store routes, regex handlers, test-only routes and early guards; reconcile with API contract and route tests.
+2. Inventory all exported/store methods, domain services, feature flags, jobs, events and all 39 SQL migrations.
+3. Map every current Flutter screen, widget, action, repository call, Rust bridge method and platform-specific flow to the function IDs.
+4. Audit integration/provider code and background workers, including email, FCM/APNs, SMS, object storage, Google/Apple and Propo contract boundaries.
+5. Run a second completeness pass with a complete repository working copy when available; then publish reconciled function totals, coverage denominator and remaining gaps.
+
+## 8. WBS and release scope
+
+WBS v1.1 is unchanged. No implementation or verification percentage is recalculated from this inventory. The catalog includes Beta 1.0, Beta 2.0, Beta 3.0 and ecosystem-level planned capabilities but keeps their release boundaries explicit.
+
+## 9. GitHub references
+
+- Base SHA: `424a27479b575b9bd266c0a61fb1d151ea2f5f23`
+- Task branch: `audit/inone-functionality-catalog-2026-12-11`
+- Master catalog: [00-MASTER-FUNCTIONALITY-CATALOG.md](../product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md)
+- API inventory: [01-api-functionality.md](../product-functionality/01-api-functionality.md)
+- Evidence ledger: [07-coverage-gaps-evidence.md](../product-functionality/07-coverage-gaps-evidence.md)
+
+**Conclusion:** Stage 1 created the durable catalog structure and first source-backed domain inventory. The complete functionality audit remains IN PROGRESS and must not be represented as complete.
