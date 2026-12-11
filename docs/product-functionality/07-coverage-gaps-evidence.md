@@ -19,6 +19,7 @@
 | GAP-011 | Full integration inventory and provider runtime proof | SMTP, FCM, SMS, Google/Apple, Propo, object store | IN PROGRESS |
 | GAP-012 | Notification, attachment and organization purge completeness | 2026-12-11 lifecycle audit | PARTIAL; documented residuals remain |
 | GAP-013 | Existing screen/API audit generator references removed paths and a limited route allowlist | `scripts/audit-screen-api-contracts.mjs` references legacy `mobile/assets` and `mobile/lib/claude_*` paths absent from current tree; corresponding artifacts are archived under `мусорный ящик/HTML-архив/` | STALE TOOLING / REPLACEMENT REQUIRED |
+| GAP-014 | DirectConversation persistence schema is not yet connected to a confirmed service/API path | Migration 0039 and `direct-conversation-db.test.js` cover tables/locking, but no direct-conversation route or matching store method was found in canonical `server.js`/`store.js`/memory store search | UNVERIFIED / POSSIBLE INERT SCHEMA |
 
 ## Evidence references
 
