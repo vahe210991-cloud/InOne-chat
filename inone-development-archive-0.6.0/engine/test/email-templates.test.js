@@ -64,6 +64,12 @@ test('step-up action names are localized from stable action identifiers', () => 
   assert.throws(() => renderEmailTemplate('stepup_code', { code: '482913', action: 'untrusted text' }, 'hy'), /invalid step-up action/);
 });
 
+test('cleanup-key enrollment step-up action is localized and accepted in every supported locale', () => {
+  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'hy').text, /մաքրման բանալու գրանցում/);
+  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'ru').text, /регистрация ключа очистки/);
+  assert.match(renderEmailTemplate('stepup_code', { code: '482913', action: 'enroll-cleanup-key' }, 'en').text, /registering the revoked-device cleanup key/);
+});
+
 test('HTML templates escape untrusted variables and only render HTTPS recovery actions', () => {
   const injected = renderEmailTemplate('stepup_code', { code: '<img src=x onerror=alert(1)>', action: 'remove-provider' }, 'hy');
   assert.ok(!injected.html.includes('<img src=x'));
