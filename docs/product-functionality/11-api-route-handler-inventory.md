@@ -17,7 +17,7 @@ The following table records the HTTP method(s), normalized path template and sou
 | `GET, PUT` | `/objects/:fileId` | 543 | handleObjectRequest |
 | `GET` | `/healthz` | 773 | static |
 | `GET` | `/readyz` | 776 | static |
-| `POST` | `/files` | 834 | static |
+| `POST` | `/files` | 1488 | static |
 | `POST` | `/auth/nonce` | 914 | static |
 | `POST` | `/auth/provider/verify` | 922 | static |
 | `POST` | `/register/provider` | 949 | static |
@@ -90,7 +90,7 @@ The following table records the HTTP method(s), normalized path template and sou
 | `POST` | `/keys/upload` | 2318 | static |
 | `POST` | `/keys/query` | 2336 | static |
 | `POST` | `/keys/claim` | 2353 | static |
-| `PUT` | `/sendToDevice/*` | 2380 | static |
+| `PUT` | `/sendToDevice/:eventType/:txnId` | 2380 | static |
 | `GET` | `/sync` | 2456 | static |
 | `POST` | `/rooms` | 2515 | static |
 | `PUT` | `/rooms/:id/name` | 2563 | nameRoute |
@@ -148,7 +148,7 @@ The following table records the HTTP method(s), normalized path template and sou
 - **Test UI:** `GET /test-ui/*` exists only when the server is created with `testUi: true`; the allowlisted files are served from test/legacy directories. Do not classify it as a production UI/API feature.
 - **To-device delivery:** `PUT /sendToDevice/:eventType/:txnId` is a prefix-dispatched route. It is not captured by a simple exact-path parser. The event type and transaction ID are parsed from the remaining path and must be included in the normalized route manifest.
 - **File transfer:** `POST /files` reserves an upload; `PUT /objects/:fileId` transfers bytes; `POST /files/:id/complete` finalizes; `GET /files/:id/url` returns a device-bound download URL; `GET /objects/:fileId` streams the bytes. These are separate operations, not one upload endpoint.
-- **Registration:** `POST /register` has distinct branches for `registrationMode === 'verified'` and `registrationMode === 'open'`. They are mutually exclusive configuration modes, not two distinct public API operations.
+- **Registration:** `POST /register` has distinct branches for `registrationMode === 'verified'` (source line 1261) and `registrationMode === 'open'` (source line 1354). They are mutually exclusive configuration modes, not two distinct public API operations.
 - **Room events:** `POST /rooms/:id/events` remains a compatibility-shaped route that authenticates and then returns 409, directing the caller to `POST /mls/groups/:id/messages`. It must be recorded as intentionally rejected, not as a supported message-send operation.
 - **Organization purge guard:** before normal route handling, room/MLS paths, file operations and KeyPackage claims are checked against pending organization purge state. This is a cross-cutting barrier, not a separate endpoint.
 
