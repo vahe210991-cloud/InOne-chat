@@ -1979,9 +1979,9 @@ impl MlsSession {
     ) -> Result<Vec<String>, String> {
         if key_id.len() < 32
             || key_id.len() > 128
-            || !key_id.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-            })
+            || !key_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
         {
             return Err("invalid cleanup signing key identifier".to_string());
         }
