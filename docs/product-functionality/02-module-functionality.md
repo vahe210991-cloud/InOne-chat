@@ -70,7 +70,7 @@ This document enumerates functional capabilities by product domain. The stable f
 | MSG-007 | Deduplicate repeated sends by stable client operation ID | Backend/native idempotency mechanisms; tests/source evidence to reconcile |
 | MSG-008 | Advance room read marker | `POST /rooms/:id/read`; UI display to verify |
 | MSG-009 | Send device-scoped events | `PUT /sendToDevice/:eventType`; primarily system protocol |
-| MSG-010 | Edit/redact messages | Legacy event action routes exist; MLS application-message edit is not supported; distinguish redaction from cryptographic history mutation |
+| MSG-010 | Edit/redact messages | Backend edit route creates an encrypted replacement event with author/capability/time-window/current-epoch checks; redact has separate capability/read-window checks. UI integration and exact product semantics require verification |
 | MSG-011 | Receive first-contact request and accept/block | Product requirement from prior owner conversation; current backend/UI implementation must be specifically verified, not inferred from message delivery |
 | MSG-012 | Display message delivery/read state | Delivery marks and read marker data exist; exact UX state semantics require verification |
 
