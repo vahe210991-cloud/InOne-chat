@@ -60,6 +60,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _volatileDocumentPurgeOwner;
   bool _documentViewerHandOffActive = false;
   Future<void>? _revocationCleanupInFlight;
+  Future<void>? _organizationLifecycleBarrierInFlight;
   InOnePushLifecycle? _pushLifecycle;
   InOnePushReceiveLifecycle? _pushReceiveLifecycle;
   final InOnePushRouteQueue _pendingPushRoutes = InOnePushRouteQueue();
@@ -153,7 +154,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       }
       if (!mounted) return;
       setState(() => _initializing = false);
-      if (_session.isAuthenticated) await _loadAuthenticatedData();
+      if (_session.isAuthenticated) {
+        await _loadAuthenticatedData();
+      } else if (_session.hasNativeMlsSession) {
+        await _handleUnauthorizedSession();
+      }
     } finally {
       if (!_initializationComplete.isCompleted) {
         _initializationComplete.complete();
@@ -183,19 +188,71 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
     }
     if (_session.hasNativeMlsSession) {
-      unawaited(_resumeNativeMlsAfterPurgeBarrier());
+      if (_session.isAuthenticated) {
+        unawaited(_resumeNativeMlsAfterPurgeBarrier());
+      } else {
+        unawaited(_handleUnauthorizedSession());
+      }
     }
+  }
+
+  Future<void> _runOrganizationLifecycleBarrier() {
+    if (!_session.hasNativeMlsSession || !_session.isAuthenticated) {
+      return Future<void>.value();
+    }
+    final active = _organizationLifecycleBarrierInFlight;
+    if (active != null) return active;
+    final actorUserId = _session.userId;
+    if (actorUserId == null) {
+      return Future<void>.error(
+        StateError('Authenticated native MLS session has no user identity'),
+      );
+    }
+
+    late final Future<void> tracked;
+    tracked = () async {
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = true;
+          _mlsChats = const [];
+          _activeMlsRoomId = null;
+          _activeMlsRoomName = '';
+          _activeMlsThread = const [];
+          _messagesLoading = false;
+          _messagesError = 'Доступ к данным организации заблокирован до проверки очистки.';
+          _screen = 'loadError';
+        });
+      }
+      try {
+        await _runTargetDeviceOrganizationPurges();
+        await _organizationPurgeCoordinator.processInitiated(
+          actorUserId: actorUserId,
+        );
+        await _organizationPurgeCoordinator.processDelegated();
+      } catch (_) {
+        // Keep the deny barrier and the empty in-memory organization view active.
+        rethrow;
+      }
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = false;
+          _messagesError = null;
+          _screen = 'messages';
+        });
+      }
+    }().whenComplete(() {
+      if (identical(_organizationLifecycleBarrierInFlight, tracked)) {
+        _organizationLifecycleBarrierInFlight = null;
+      }
+    });
+    _organizationLifecycleBarrierInFlight = tracked;
+    return tracked;
   }
 
   Future<void> _runTargetDeviceOrganizationPurges() async {
     if (!_session.hasNativeMlsSession) return;
     final staged = await _session.stagePendingOrganizationPurges();
-    if (staged.isEmpty) {
-      if (mounted && _organizationPurgeBlocked) {
-        setState(() => _organizationPurgeBlocked = false);
-      }
-      return;
-    }
+    if (staged.isEmpty) return;
 
     // Hide cached room content immediately. The native executor keeps this
     // barrier active until legacy rows, isolated databases, sidecars and keys
@@ -221,20 +278,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         'Native organization purge executor did not complete every staged operation',
       );
     }
-    if (mounted) {
-      setState(() => _organizationPurgeBlocked = false);
-    }
   }
 
   Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
     final actorUserId = _session.userId;
     if (!_session.isAuthenticated || actorUserId == null) return;
     try {
-      await _runTargetDeviceOrganizationPurges();
-      await _organizationPurgeCoordinator.processInitiated(
-        actorUserId: actorUserId,
-      );
-      await _organizationPurgeCoordinator.processDelegated();
+      await _runOrganizationLifecycleBarrier();
       if (!mounted || !_session.hasNativeMlsSession) return;
       // Resume retries durable Engine B outbox work only after initiated and
       // delegated organization MLS purge work has been processed or left pending.
@@ -242,6 +292,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         await _refreshActiveMlsChat();
       } else {
         await _loadMlsRooms();
+      }
+      if (_pendingPushRoutes.next != null) {
+        unawaited(_processPendingPushRoute());
       }
     } catch (error) {
       if (mounted) {
@@ -272,7 +325,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     if (_manualLogoutInProgress) return;
     final owner = _documentOwnerId ?? _profile?.userId ?? _session.userId;
     _documentOwnerId = null;
-    if (owner != null) unawaited(_handleUnauthorizedSession(owner));
+    if (owner != null || _session.hasNativeMlsSession) {
+      unawaited(_handleUnauthorizedSession(owner));
+    }
   }
 
   Future<void> _handleUnauthorizedSession([String? requestedOwnerUserId]) {
@@ -289,6 +344,69 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _handleUnauthorizedSessionOnce(String? requestedOwnerUserId) async {
     final ownerUserId = requestedOwnerUserId ?? _documentOwnerId ?? _profile?.userId ?? _session.userId;
+
+    // A revoked device must use its enrolled proof-of-possession key before
+    // logout can destroy the native session and its protected cleanup identity.
+    Object? revokedCleanupFailure;
+    if (_session.hasNativeMlsSession) {
+      try {
+        final keyId = await _session.cleanupSigningKeyIdForCurrentDevice();
+        if (keyId != null) {
+          final staged = await _session.stageRevokedDeviceOrganizationPurges(keyId);
+          if (staged.isNotEmpty) {
+            if (staged.toSet().length != staged.length) {
+              throw StateError('Revoked-device cleanup returned duplicate operation IDs');
+            }
+
+            // The native executor sends the signed server ACK only after its
+            // MLS/database erasure. Flutter-owned organization documents and
+            // exported previews must also be gone before that ACK is allowed.
+            // This is intentionally before ACK: a crash leaves the durable
+            // native tombstone in place, so startup/resume retries the purge.
+            if (ownerUserId == null) {
+              throw StateError(
+                'Cannot verify revoked-device document cleanup without the account owner',
+              );
+            }
+            await _documentStore.purgeAccountWithRetry(ownerUserId);
+            await _clearDocumentPreviewCache();
+
+            final completed = await _session.acknowledgeRevokedDeviceOrganizationPurges(
+              staged,
+              keyId,
+            );
+            final completedSet = completed.toSet();
+            if (completed.length != staged.length ||
+                !staged.every(completedSet.contains)) {
+              throw StateError(
+                'Signed revoked-device cleanup did not complete every assigned operation',
+              );
+            }
+          }
+        }
+      } catch (error) {
+        revokedCleanupFailure = error;
+      }
+    }
+    if (revokedCleanupFailure != null) {
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = true;
+          _mlsChats = const [];
+          _activeMlsRoomId = null;
+          _activeMlsRoomName = '';
+          _activeMlsThread = const [];
+          _messagesLoading = false;
+          _messagesError = 'Очистка отозванного устройства не завершена. Данные организации заблокированы.';
+          _screen = 'loadError';
+        });
+        _notice(
+          'Безопасная очистка не завершена. Сессия и защищённый ключ сохранены для повторной попытки: ${_toFailure(revokedCleanupFailure).message}',
+        );
+      }
+      return;
+    }
+
     Object? cleanupFailure;
     try {
       if (ownerUserId != null) {
@@ -491,12 +609,26 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Войдите в InOne, чтобы открыть новое сообщение.');
       return;
     }
+    try {
+      await _runOrganizationLifecycleBarrier();
+    } catch (_) {
+      if (mounted) {
+        _notice('Данные организации пока заблокированы до завершения безопасной проверки.');
+      }
+      return;
+    }
     await _processPendingPushRoute();
   }
 
   Future<void> _processPendingPushRoute() async {
     final route = _pendingPushRoutes.next;
-    if (route == null || _pushRouteInFlight || !_session.isAuthenticated) return;
+    if (route == null ||
+        _pushRouteInFlight ||
+        _organizationPurgeBlocked ||
+        _organizationLifecycleBarrierInFlight != null ||
+        !_session.isAuthenticated) {
+      return;
+    }
     _pushRouteInFlight = true;
     try {
       final history = await _session.request(
@@ -651,19 +783,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     setState(() => _screen = 'loading');
     try {
-      if (_session.hasNativeMlsSession) {
-        final actorUserId = _session.userId;
-        if (actorUserId == null) {
-          throw StateError('Authenticated native MLS session has no user identity');
-        }
-        // Execute target-device tombstones before any organization data or
-        // room navigation is restored. Any failure keeps the app on loadError.
-        await _runTargetDeviceOrganizationPurges();
-        await _organizationPurgeCoordinator.processInitiated(
-          actorUserId: actorUserId,
-        );
-        await _organizationPurgeCoordinator.processDelegated();
-      }
+      // One serialized barrier protects startup, resume and push navigation.
+      // No organization data is restored while target-device or coordinator
+      // purge work is being resolved.
+      await _runOrganizationLifecycleBarrier();
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;

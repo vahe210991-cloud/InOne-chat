@@ -192,6 +192,11 @@ abstract interface class MlsSessionBridge {
   /// ACK is available only after the native executor verifies local deletion.
   Future<List<String>> stagePendingOrganizationPurges();
   Future<List<String>> acknowledgeOrganizationPurges(List<String> operationIds);
+  Future<List<String>> stageRevokedDeviceOrganizationPurges(String keyId);
+  Future<List<String>> acknowledgeRevokedDeviceOrganizationPurges(
+    List<String> operationIds,
+    String keyId,
+  );
   Future<int> removeRevokedDevices();
 
   /// Removes a local session even when it cannot be reopened.

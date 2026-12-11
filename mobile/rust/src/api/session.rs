@@ -21,7 +21,7 @@ use mls_client::{
     Client, Incoming, KeyStore, RoomStorageScope,
 };
 use rusqlite::Connection;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::control::{
     open_control_store_with_key_store, open_existing_control_store_with_key_store, ControlKeyStore,
@@ -1417,6 +1417,45 @@ impl MlsSession {
         Ok(URL_SAFE_NO_PAD.encode(signature.to_der().as_bytes()))
     }
 
+    fn cleanup_challenge_proof(
+        &self,
+        client: &Client,
+        key_id: &str,
+        purpose: &str,
+        operation_id: Option<&str>,
+    ) -> Result<(String, String), String> {
+        let challenge =
+            client.cleanup_organization_purge_challenge(key_id, purpose, operation_id)?;
+        let expected_operation = operation_id.unwrap_or("");
+        if challenge.get("keyId").and_then(Value::as_str) != Some(key_id)
+            || challenge.get("purpose").and_then(Value::as_str) != Some(purpose)
+            || challenge.get("operationId").and_then(Value::as_str) != Some(expected_operation)
+        {
+            return Err(
+                "cleanup challenge identity does not match the requested operation".to_string(),
+            );
+        }
+        let challenge_id = challenge
+            .get("challengeId")
+            .and_then(Value::as_str)
+            .filter(|value| {
+                (40..=64).contains(&value.len())
+                    && value
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            })
+            .ok_or_else(|| "cleanup challenge has an invalid identifier".to_string())?
+            .to_string();
+        let message = challenge
+            .get("message")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty() && value.len() <= 16 * 1024)
+            .ok_or_else(|| "cleanup challenge has an invalid signed message".to_string())?
+            .to_string();
+        let signature = self.sign_cleanup_challenge(message)?;
+        Ok((challenge_id, signature))
+    }
+
     /// Current short-lived access token only. Refresh token stays in Rust.
     pub fn access_token_snapshot(&self) -> Result<String, String> {
         self.with_client(|client| client.access_token_snapshot())
@@ -1819,6 +1858,132 @@ impl MlsSession {
         Ok(staged)
     }
 
+    /// Discovers revoked-device assignments through the bearer-free signed channel.
+    /// The immutable list is persisted before any fetch or destructive operation.
+    pub fn stage_revoked_device_organization_purges(
+        &self,
+        key_id: String,
+    ) -> Result<Vec<String>, String> {
+        if key_id.len() < 32
+            || key_id.len() > 128
+            || !key_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid cleanup signing key identifier".to_string());
+        }
+        let _lifecycle = self
+            .organization_lifecycle
+            .lock()
+            .map_err(|error| format!("organization client lifecycle lock: {error}"))?;
+        let directory = Path::new(&self.database_path)
+            .parent()
+            .ok_or_else(|| "MLS database has no parent directory".to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let staged = self.with_client_unchecked(|client| {
+            let control = self.open_control_store(directory)?;
+            let (challenge_id, signature) =
+                self.cleanup_challenge_proof(client, &key_id, "list", None)?;
+            let response = client.cleanup_organization_purge_list(&challenge_id, &signature)?;
+            let operations = response
+                .get("operations")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "cleanup discovery response has no operation list".to_string())?;
+            let mut seen = HashSet::new();
+            let mut operation_ids = Vec::with_capacity(operations.len());
+            for operation in operations {
+                let operation_id = operation
+                    .get("operationId")
+                    .and_then(Value::as_str)
+                    .filter(|value| {
+                        (16..=128).contains(&value.len())
+                            && value.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                            })
+                    })
+                    .ok_or_else(|| {
+                        "cleanup discovery returned an invalid operation ID".to_string()
+                    })?;
+                let org_id = operation
+                    .get("orgId")
+                    .and_then(Value::as_str)
+                    .filter(|value| {
+                        !value.trim().is_empty()
+                            && value.len() <= 256
+                            && !value.chars().any(char::is_control)
+                    })
+                    .ok_or_else(|| {
+                        "cleanup discovery returned an invalid organization ID".to_string()
+                    })?;
+                if operation.get("state").and_then(Value::as_str) != Some("awaiting_device_purge")
+                    || operation.get("roomIds").and_then(Value::as_array).is_none()
+                    || !seen.insert(operation_id.to_string())
+                {
+                    return Err(
+                        "cleanup discovery returned an invalid or duplicate assignment".to_string(),
+                    );
+                }
+                if org_id.is_empty() {
+                    return Err("cleanup discovery returned an empty organization ID".to_string());
+                }
+                operation_ids.push(operation_id.to_string());
+            }
+
+            // Durable deny markers must exist before a per-operation fetch can be retried.
+            control.record_pending_organization_purges_json(
+                json!({ "operations": operations }).to_string(),
+            )?;
+
+            for (operation, operation_id) in operations.iter().zip(operation_ids.iter()) {
+                let (fetch_challenge, fetch_signature) =
+                    self.cleanup_challenge_proof(client, &key_id, "fetch", Some(operation_id))?;
+                let fetched =
+                    client.cleanup_organization_purge_fetch(&fetch_challenge, &fetch_signature)?;
+                if fetched.get("operation") != Some(operation) {
+                    return Err(
+                        "fetched cleanup assignment differs from the durable discovery snapshot"
+                            .to_string(),
+                    );
+                }
+            }
+
+            // Include durable local tombstones too. A previous ACK may have
+            // reached the server just before a crash, so list no longer returns
+            // it; the idempotent signed ACK path must still finish local state.
+            let pending_json = control.pending_organization_purges_json()?;
+            let pending: Value = serde_json::from_str(&pending_json)
+                .map_err(|error| format!("decode durable revoked-device purge queue: {error}"))?;
+            let pending_operations = pending
+                .as_array()
+                .ok_or_else(|| "durable revoked-device purge queue is not an array".to_string())?;
+            let mut staged_ids = Vec::with_capacity(pending_operations.len());
+            let mut staged_seen = HashSet::new();
+            for operation in pending_operations {
+                let operation_id = operation
+                    .get("operationId")
+                    .and_then(Value::as_str)
+                    .filter(|value| (16..=128).contains(&value.len()))
+                    .ok_or_else(|| {
+                        "durable revoked-device purge has an invalid operation ID".to_string()
+                    })?;
+                if !staged_seen.insert(operation_id.to_string()) {
+                    return Err(
+                        "durable revoked-device purge queue contains duplicate operation IDs"
+                            .to_string(),
+                    );
+                }
+                staged_ids.push(operation_id.to_string());
+            }
+            Ok(staged_ids)
+        })?;
+        self.organization_clients
+            .lock()
+            .map_err(|error| format!("organization client registry lock: {error}"))?
+            .clear();
+        Ok(staged)
+    }
+
     /// Executes tombstone-first organization purge. Legacy room rows are
     /// deleted transactionally; ambiguous global provider key material blocks
     /// ACK. Organization databases, sidecars and protected keys are removed
@@ -1826,6 +1991,30 @@ impl MlsSession {
     pub fn acknowledge_organization_purges(
         &self,
         operation_ids: Vec<String>,
+    ) -> Result<Vec<String>, String> {
+        self.acknowledge_organization_purges_with_cleanup_key(operation_ids, None)
+    }
+
+    pub fn acknowledge_revoked_device_organization_purges(
+        &self,
+        operation_ids: Vec<String>,
+        key_id: String,
+    ) -> Result<Vec<String>, String> {
+        if key_id.len() < 32
+            || key_id.len() > 128
+            || !key_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid cleanup signing key identifier".to_string());
+        }
+        self.acknowledge_organization_purges_with_cleanup_key(operation_ids, Some(&key_id))
+    }
+
+    fn acknowledge_organization_purges_with_cleanup_key(
+        &self,
+        operation_ids: Vec<String>,
+        cleanup_key_id: Option<&str>,
     ) -> Result<Vec<String>, String> {
         if operation_ids.is_empty() {
             return Ok(Vec::new());
@@ -1962,9 +2151,28 @@ impl MlsSession {
 
             // Server ACK follows verified deletion only. A retry after a lost
             // response is safe because the server endpoint treats duplicate ACKs idempotently.
-            self.with_client_unchecked(|client| {
-                client.acknowledge_organization_purge(&operation_id)
-            })?;
+            if let Some(key_id) = cleanup_key_id {
+                self.with_client_unchecked(|client| {
+                    let (challenge_id, signature) =
+                        self.cleanup_challenge_proof(client, key_id, "ack", Some(&operation_id))?;
+                    let response =
+                        client.cleanup_organization_purge_ack(&challenge_id, &signature)?;
+                    if response.get("operationId").and_then(Value::as_str)
+                        != Some(operation_id.as_str())
+                        || response.get("acknowledged").and_then(Value::as_bool) != Some(true)
+                    {
+                        return Err(
+                            "signed cleanup ACK response did not confirm the requested operation"
+                                .to_string(),
+                        );
+                    }
+                    Ok(())
+                })?;
+            } else {
+                self.with_client_unchecked(|client| {
+                    client.acknowledge_organization_purge(&operation_id)
+                })?;
+            }
 
             control.complete_organization_purge_after_ack(
                 org_id,
