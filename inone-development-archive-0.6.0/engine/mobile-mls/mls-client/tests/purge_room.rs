@@ -7,6 +7,24 @@ use common::{db, login, start_engine};
 
 const ROOM: &str = "!organization-purge:inone.test";
 
+
+fn open_encrypted_db(path: &str, key: &[u8; 32]) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(path).expect("open SQLCipher database");
+    let key_hex = key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    connection
+        .pragma_update(None, "key", format!("x'{key_hex}'"))
+        .expect("unlock SQLCipher database");
+    connection
+        .query_row("SELECT count(*) FROM sqlite_master", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .expect("verify SQLCipher key");
+    connection
+}
+
 fn pending_outbox_len(client: &Client, room_id: &str) -> usize {
     let pending: Value =
         serde_json::from_str(&client.pending_outbox_for_room_json(room_id).unwrap()).unwrap();
