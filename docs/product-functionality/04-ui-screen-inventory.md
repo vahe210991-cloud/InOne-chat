@@ -5,7 +5,7 @@
 
 ## Current Flutter UI source paths
 
-The source tree contains Flutter/Dart UI under `mobile/lib/ui_dart_source/` and the active app shell/wiring in `mobile/lib/app/inone_mobile_app.dart`.
+The source tree contains 45 Dart files under `mobile/lib/ui_dart_source/`: 34 screen files and 11 shared model/theme/widget/entry-point files. The active app shell/wiring is in `mobile/lib/app/inone_mobile_app.dart`.
 
 ### Stable screen groups from the current API contract
 
