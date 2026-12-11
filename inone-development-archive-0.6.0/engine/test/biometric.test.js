@@ -207,7 +207,7 @@ test('cleanup signing identity is separate from optional biometric key and requi
     assert.equal(replaced.body.code, 'cleanup_key_conflict');
     const biometricRemoved = await call(base, 'POST', '/devices/signing-key/remove', { token, body: { password: PW } });
     assert.equal(biometricRemoved.status, 200);
-    const cleanupAfterBiometricRemoval = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    const cleanupAfterBiometricRemoval = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: enrolledJwk, password: PW } });
     assert.equal(cleanupAfterBiometricRemoval.body.keyId, enrolled.body.keyId, 'disabling biometric does not delete the cleanup identity');
     assert.equal(cleanupAfterBiometricRemoval.body.created, false);
     const biometricChallenge = await call(base, 'POST', '/stepup/biometric/challenge', { token, body: { action: 'set-backup-email' } });
