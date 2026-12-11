@@ -106,6 +106,7 @@ The following domains are confirmed as audit areas by current source, schema, co
 - [Coverage gaps and evidence ledger](07-coverage-gaps-evidence.md)
 - [Audit methodology and source map](08-audit-methodology-source-map.md)
 - [Client and native bridge function inventory](09-client-and-native-function-inventory.md)
+- [API-to-UI first-pass coverage matrix](10-api-ui-first-pass-coverage-matrix.md)
 
 ## 8. Completion gate
 
