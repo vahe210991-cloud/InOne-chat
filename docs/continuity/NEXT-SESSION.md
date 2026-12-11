@@ -1,3 +1,18 @@
+# Next-session addendum — functionality catalog current handoff (2026-12-11)
+
+Continue on branch `audit/inone-functionality-catalog-2026-12-11` and keep [PR #268](https://github.com/vahe210991-cloud/InOne-chat/pull/268) Draft/open until the audit inventories are reconciled. Do not merge.
+
+Immediate focus:
+1. Normalize all backend method/path handlers and map every operation to a stable function ID.
+2. Map all store methods and 38 SQL migrations (0002–0039) to domain functions and tests.
+3. Complete the UI control map, especially first-contact Accept/Block, people search, provider auth, security settings, notification center and CRM placeholders.
+4. Trace native MLS methods through Rust FFI to backend route calls and current Flutter widgets.
+5. Complete the integrations/event/background-worker inventory and second completeness pass.
+
+Confirmed gaps and evidence are in [07-coverage-gaps-evidence.md](../product-functionality/07-coverage-gaps-evidence.md) and [10-api-ui-first-pass-coverage-matrix.md](../product-functionality/10-api-ui-first-pass-coverage-matrix.md). Keep Beta 1.0/Beta 2.0 boundaries and WBS v1.1 unchanged.
+
+---
+
 # Next-session addendum — functionality catalog audit (2026-12-11)
 
 Continue the functionality discovery stage from the latest task branch or rebase a fresh unique branch from live `main` after reconciling the complete diff.
