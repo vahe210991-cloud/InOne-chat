@@ -7,7 +7,6 @@ use common::{db, login, start_engine};
 
 const ROOM: &str = "!organization-purge:inone.test";
 
-
 fn open_encrypted_db(path: &str, key: &[u8; 32]) -> rusqlite::Connection {
     let connection = rusqlite::Connection::open(path).expect("open SQLCipher database");
     let key_hex = key
