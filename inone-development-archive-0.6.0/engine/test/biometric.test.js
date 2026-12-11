@@ -187,19 +187,24 @@ test('cleanup signing identity is separate from optional biometric key and requi
     assert.equal(invalid.status, 400, 'private JWK material is never accepted');
     const biometric = await call(base, 'POST', '/devices/signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
     assert.equal(biometric.status, 200, 'biometric key can coexist with the cleanup identity');
-    const competing = await Promise.all([
-      call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: cleanup.jwk, password: PW } }),
-      call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } }),
-    ]);
-    assert.deepEqual(competing.map((response) => response.status), [200, 200]);
-    assert.equal(competing[0].body.keyId, competing[1].body.keyId, 'concurrent enrollment converges on one immutable identity');
-    assert.equal(competing.filter((response) => response.body.created).length, 1, 'only the request that persisted the key reports created=true');
-    const enrolled = competing.find((response) => response.body.created) ?? competing[0];
+    const competingKeys = [cleanup.jwk, deviceKey().jwk];
+    const competing = await Promise.all(competingKeys.map((publicKey) =>
+      call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey, password: PW } }),
+    ));
+    assert.deepEqual(competing.map((response) => response.status).sort(), [200, 409],
+      'concurrent enrollment with different public keys must reject the loser');
+    const winnerIndex = competing.findIndex((response) => response.status === 200);
+    const enrolled = competing[winnerIndex];
+    const enrolledJwk = competingKeys[winnerIndex];
     assert.match(enrolled.body.keyId, /^[A-Za-z0-9_-]{32,128}$/);
-    const repeated = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
+    assert.equal(enrolled.body.created, true);
+    const repeated = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: enrolledJwk, password: PW } });
     assert.equal(repeated.status, 200);
-    assert.equal(repeated.body.keyId, enrolled.body.keyId, 're-enrollment cannot silently rotate a key with outstanding purge assignments');
+    assert.equal(repeated.body.keyId, enrolled.body.keyId, 'same-key retry preserves the immutable key ID');
     assert.equal(repeated.body.created, false);
+    const replaced = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: competingKeys[1 - winnerIndex], password: PW } });
+    assert.equal(replaced.status, 409, 'a different key cannot inherit the registered key ID');
+    assert.equal(replaced.body.code, 'cleanup_key_conflict');
     const biometricRemoved = await call(base, 'POST', '/devices/signing-key/remove', { token, body: { password: PW } });
     assert.equal(biometricRemoved.status, 200);
     const cleanupAfterBiometricRemoval = await call(base, 'POST', '/devices/cleanup-signing-key', { token, body: { publicKey: deviceKey().jwk, password: PW } });
