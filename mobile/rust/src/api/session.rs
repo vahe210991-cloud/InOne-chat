@@ -1952,7 +1952,35 @@ impl MlsSession {
                     );
                 }
             }
-            Ok(operation_ids)
+
+            // Include durable local tombstones too. A previous ACK may have
+            // reached the server just before a crash, so list no longer returns
+            // it; the idempotent signed ACK path must still finish local state.
+            let pending_json = control.pending_organization_purges_json()?;
+            let pending: Value = serde_json::from_str(&pending_json)
+                .map_err(|error| format!("decode durable revoked-device purge queue: {error}"))?;
+            let pending_operations = pending.as_array().ok_or_else(|| {
+                "durable revoked-device purge queue is not an array".to_string()
+            })?;
+            let mut staged_ids = Vec::with_capacity(pending_operations.len());
+            let mut staged_seen = HashSet::new();
+            for operation in pending_operations {
+                let operation_id = operation
+                    .get("operationId")
+                    .and_then(Value::as_str)
+                    .filter(|value| (16..=128).contains(&value.len()))
+                    .ok_or_else(|| {
+                        "durable revoked-device purge has an invalid operation ID".to_string()
+                    })?;
+                if !staged_seen.insert(operation_id.to_string()) {
+                    return Err(
+                        "durable revoked-device purge queue contains duplicate operation IDs"
+                            .to_string(),
+                    );
+                }
+                staged_ids.push(operation_id.to_string());
+            }
+            Ok(staged_ids)
         })?;
         self.organization_clients
             .lock()
