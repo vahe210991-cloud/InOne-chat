@@ -19,7 +19,7 @@ This is a source snapshot inspection, not a complete local clone. Full local too
 | Backend tests | `inone-development-archive-0.6.0/engine/test/` |
 | Native MLS | `inone-development-archive-0.6.0/engine/mobile-mls/` |
 | Mobile Rust bridge | `mobile/rust/`, `mobile/lib/core/mls/` |
-| Flutter host | `mobile/lib/app/`, `mobile/lib/core/data/`, `mobile/lib/core/session/`, `mobile/main.dart` |
+| Flutter host | `mobile/lib/app/`, `mobile/lib/core/data/`, `mobile/lib/core/session/`, `mobile/lib/main.dart` |
 | Flutter screens | `mobile/lib/ui_dart_source/` |
 | Flutter tests | `mobile/test/`, `mobile/integration_test/` |
 | API/screen contracts | `mobile/API-CONTRACTS-BETA-1.md`, `mobile/API-INTEGRATION.md` |
