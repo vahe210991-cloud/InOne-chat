@@ -34,10 +34,15 @@ The API contract also contains screen-specific operation matrices and explicit c
 
 ## Active UI gaps confirmed in the current source pass
 
-- **People search:** backend `GET /users/search` exists; the `SR-01` search screen is present in the legacy HTML archive, but no matching active Flutter screen was found in the current 34-screen source set.
+- **People search:** backend `GET /users/search` exists; the `SR-01` search screen is present in the legacy HTML archive, but no matching active Flutter screen was found in the current 34-screen source set. The active Messages screen's Search callback opens public-room discovery, not people search.
 - **First-contact Accept/Block:** no contact acceptance or user-block controls were found in the active messages screen, chat-thread screen or app shell. The owner-defined behavior remains a missing API + UI workflow.
 - **Google/Apple login:** backend provider-auth routes exist, but the active app shell explicitly displays that Google/Apple login is blocked because native provider verification is not connected.
-- **DirectConversation:** the active chat UI is backed by rooms/MLS in the current app flow; the dedicated DirectConversation schema has no confirmed active service/API integration in the first pass.
+- **DirectConversation:** the active chat UI is backed by rooms/MLS in the current app flow; the Add action creates a server room and invites a user through native MLS. The dedicated DirectConversation schema has no confirmed active service/API integration in the first pass.
+- **Notification center:** a notification screen file exists but is not referenced by the active app shell. Push registration/receive/open routing exists, but a reachable in-app notification center is not confirmed.
+- **Unread indicators:** the active Messages screen is constructed with `unreadCountsAvailable: false`; the UI does not currently expose unread-count indicators through this path.
+- **CRM screens:** Leads, Deals Board and Deal Detail Dart screen files exist, but the active app shell does not reference these screen classes. Beta 2.0 WBS classifies CRM as planned; no live CRM API integration is confirmed.
+- **Workspace shortcuts:** the active workspace exposes Messages, Organization, Profile and System status only. Notification/customize/add callbacks are passed as `null`; do not count those actions as available.
+- **Profile editing:** current profile screen is a menu and not a verified general profile-edit workflow.
 - **Profile:** current profile screen is present, but a complete profile-edit workflow is not established by the active app/API contract.
 
 ## Legacy HTML/UI reference inventory
