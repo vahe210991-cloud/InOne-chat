@@ -21,6 +21,11 @@
 | GAP-013 | Existing screen/API audit generator references removed paths and a limited route allowlist | `scripts/audit-screen-api-contracts.mjs` references legacy `mobile/assets` and `mobile/lib/claude_*` paths absent from current tree; corresponding artifacts are archived under `мусорный ящик/HTML-архив/` | STALE TOOLING / REPLACEMENT REQUIRED |
 | GAP-014 | DirectConversation persistence schema is not yet connected to a confirmed service/API path | Migration 0039 and `direct-conversation-db.test.js` cover tables/locking, but no direct-conversation route or matching store method was found in canonical `server.js`/`store.js`/memory store search | UNVERIFIED / POSSIBLE INERT SCHEMA |
 | GAP-015 | Google/Apple provider login is blocked in the active app shell | Backend provider auth routes exist, but app shell displays an explicit blocked message because native provider verification is not connected | API_ONLY / UI BLOCKED |
+| GAP-016 | People search API has no active Flutter screen mapping | `GET /users/search` exists; active Messages search opens public-room discovery, while `SR-01` exists only in the legacy HTML archive | API_ONLY / MISSING ACTIVE UI |
+| GAP-017 | In-app notification center is not reachable from the active app shell | Notification screen file exists but app shell does not reference it; push registration and routing are separate | SCREEN FILE ONLY / NOT WIRED |
+| GAP-018 | Unread-count UI is explicitly disabled in active Messages screen | App shell passes `unreadCountsAvailable: false` to `InOneMessagesScreen` | UI PARTIAL |
+| GAP-019 | CRM screen files are not wired to active app navigation | Leads, Deals Board and Deal Detail classes are not referenced by active app shell; Beta 2.0 WBS places CRM outside Beta 1.0 | PLACEHOLDER / NOT WIRED |
+| GAP-020 | Workspace notification/customize/add shortcuts are disabled | Active app shell passes null callbacks for notifications, customize, see-all and add | UI NOT WIRED |
 
 ## Evidence references
 
