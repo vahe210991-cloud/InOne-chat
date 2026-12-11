@@ -148,11 +148,10 @@
 | Operation | Function |
 |---|---|
 | GET `/sync?since=...` | Fetch to-device/signal synchronization and bounded acknowledgements |
-| POST `/sendToDevice/:eventType` | Send device-scoped event |
+| PUT `/sendToDevice/:eventType/:txnId` | Send device-scoped event with transaction ID |
 | POST `/rooms` | Create room/group/channel |
 | GET `/rooms/mine` | List current user's rooms |
 | GET `/rooms/search?q=...` | Search public rooms |
-| GET `/rooms/:roomId` | Read room details |
 | PUT `/rooms/:roomId/name` | Rename room |
 | GET `/rooms/:roomId/members` | List room members |
 | POST `/rooms/:roomId/members` | Add room member (legacy/guarded by MLS state) |
@@ -192,9 +191,9 @@
 | POST `/mls/key-packages` | Upload MLS KeyPackages |
 | GET `/mls/key-packages/count` | Count available KeyPackages for current device |
 | POST `/mls/key-packages/last-resort` | Upload last-resort KeyPackage |
-| POST `/mls/key-packages/:userId/claims` | Claim per-device KeyPackages for room operation |
-| POST `/mls/key-packages/:claimId` | Claim/reserve KeyPackage operation (exact route pattern requires source normalization) |
-| DELETE `/mls/key-packages/:claimId` | Release KeyPackage claim reservation |
+| POST `/mls/key-packages/:userId/claims` | Reserve/claim per-device KeyPackages for a room membership operation using body `claimId` and `roomId` |
+| POST `/mls/key-packages/:userId/claim` | Claim per-device KeyPackages through the shared-organization/link compatibility flow |
+| DELETE `/mls/key-packages/claims/:claimId` | Release a device-bound KeyPackage claim reservation |
 | POST `/mls/groups/:roomId/commits` | Submit MLS membership/epoch Commit |
 | POST `/mls/groups/:roomId/messages` | Submit encrypted MLS application message |
 | GET `/mls/removals` | Read pending MLS device removals |
