@@ -8957,6 +8957,116 @@ impl Client {
         Ok(())
     }
 
+    /// Requests a short-lived proof-of-possession challenge for the revoked-device
+    /// cleanup channel. This deliberately sends no bearer token.
+    pub fn cleanup_organization_purge_challenge(
+        &self,
+        key_id: &str,
+        purpose: &str,
+        operation_id: Option<&str>,
+    ) -> Result<Value, String> {
+        if key_id.len() < 32
+            || key_id.len() > 128
+            || !key_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            || !matches!(purpose, "list" | "fetch" | "ack")
+        {
+            return Err("invalid cleanup challenge parameters".to_string());
+        }
+        let operation_id = operation_id.unwrap_or("");
+        if (purpose == "list" && !operation_id.is_empty())
+            || (purpose != "list"
+                && (operation_id.len() < 8
+                    || operation_id.len() > 128
+                    || !operation_id.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                    })))
+        {
+            return Err("invalid cleanup challenge operation ID".to_string());
+        }
+        let mut body = json!({ "keyId": key_id, "purpose": purpose });
+        if purpose != "list" {
+            body["operationId"] = json!(operation_id);
+        }
+        request(
+            &self.agent,
+            &self.base,
+            "",
+            "POST",
+            "/org-purges/cleanup/challenge",
+            Some(body),
+        )
+    }
+
+    fn cleanup_organization_purge_proof(
+        &self,
+        path: &str,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        if challenge_id.len() < 40
+            || challenge_id.len() > 64
+            || !challenge_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            || signature.is_empty()
+            || signature.len() > 256
+            || !signature
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err("invalid cleanup challenge proof".to_string());
+        }
+        request(
+            &self.agent,
+            &self.base,
+            "",
+            "POST",
+            path,
+            Some(json!({ "challengeId": challenge_id, "signature": signature })),
+        )
+    }
+
+    /// Discovers only assignments bound to this revoked device; no bearer token is sent.
+    pub fn cleanup_organization_purge_list(
+        &self,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        self.cleanup_organization_purge_proof(
+            "/org-purges/cleanup/list",
+            challenge_id,
+            signature,
+        )
+    }
+
+    /// Fetches one immutable assignment after its fresh signed fetch challenge.
+    pub fn cleanup_organization_purge_fetch(
+        &self,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        self.cleanup_organization_purge_proof(
+            "/org-purges/cleanup/fetch",
+            challenge_id,
+            signature,
+        )
+    }
+
+    /// Sends the signed ACK only after the native executor verifies local erasure.
+    pub fn cleanup_organization_purge_ack(
+        &self,
+        challenge_id: &str,
+        signature: &str,
+    ) -> Result<Value, String> {
+        self.cleanup_organization_purge_proof(
+            "/org-purges/cleanup/ack",
+            challenge_id,
+            signature,
+        )
+    }
+
     pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
         self.call(
             "DELETE",
