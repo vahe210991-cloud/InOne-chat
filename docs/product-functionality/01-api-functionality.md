@@ -4,7 +4,7 @@
 **Source SHA:** `424a27479b575b9bd266c0a61fb1d151ea2f5f23`  
 **Canonical handler:** `inone-development-archive-0.6.0/engine/src/server.js`
 
-> The table below is a first-pass handler inventory. Dynamic patterns, method combinations, early guards, object-store signed URLs and internal service operations still require a normalization pass and executable source-contract cross-check. Do not treat this page as the final route count.
+> The table below is a product-oriented API family summary. The canonical method/path handler pass is tracked separately in [11-api-route-handler-inventory.md](11-api-route-handler-inventory.md). That route manifest is source-derived but remains IN PROGRESS until every route has exact auth, schema, store, test and client mapping. Do not use either document as a final completeness claim.
 
 ## 1. Health and service configuration
 
