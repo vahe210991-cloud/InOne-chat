@@ -1,3 +1,13 @@
+## 2026-12-11 — Functionality catalog audit Stage 1 started
+
+- Started full InOne functionality discovery from live main SHA `424a27479b575b9bd266c0a61fb1d151ea2f5f23` on isolated branch `audit/inone-functionality-catalog-2026-12-11`.
+- Recursive Git tree: 1,463 paths, `truncated=false`. Canonical backend handler `inone-development-archive-0.6.0/engine/src/server.js` reviewed at 3,738 lines; schema table families, mobile API contract, Flutter app shell, integration docs and current lifecycle audit inspected.
+- Published initial catalog and eight supporting inventories under `docs/product-functionality/`; stage report: `development/reports/2026-12-11-functionality-catalog-audit-stage1.md`.
+- Initial domains include identity, recovery, security, devices, profile, search, direct/group messaging, rooms/channels, MLS, files, sync, push, organizations, requests, purge, admin, configuration, email/SMS, Calls, Feed, monetization, CRM, Calendar, AI, integrations and operations.
+- Recorded source/documentation conflict: current `mobile/lib/app/inone_mobile_app.dart` sets `INONE_MLS_NATIVE_ENABLED` default true, while current project instructions/docs state false. No source change made.
+- Repository-native documentation work only. No full clone/Codespace, local tests, builds, runtime endpoints, device tests or production checks. Audit remains IN PROGRESS; no completion percentage assigned.
+- No product code, migration, config, workflow, WBS, release gate, PR state or main branch changed. No merge.
+
 ## 2026-12-10 — PR #63 security successor and visual branch tree
 
 - Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.
