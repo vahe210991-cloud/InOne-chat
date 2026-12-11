@@ -217,11 +217,15 @@ These are backend capabilities, not all exposed as standalone public endpoints:
 - Generic notification payload construction and delivery lifecycle.
 - Recovery, login security, organization request and device-security notification events.
 
-## 14. DirectConversation route status
+## 14. Contact and first-contact workflow status
+
+No contact-list, contact-acceptance or user-blocking API route was found in the canonical server handler during this pass. The owner-defined requirement is to deliver a first message from a non-contact, then show Accept and Block controls beside the sender. This must be implemented as a complete server authorization/state model plus recipient UI; do not treat ordinary room messaging as equivalent.
+
+## 15. DirectConversation route status
 
 The current canonical server source has no dedicated `/direct-conversations` route family. The schema contains `direct_conversations`, `direct_conversation_members` and `direct_conversation_backings` (migration 0039), and a PostgreSQL concurrency test exists, but no matching canonical store API was found in the first source pass. Do not count a complete DirectConversation API as implemented until the server/store/client backing path is established. The active mobile chat UI may use room/MLS backing; that mapping remains to be proven.
 
-## 15. Explicitly excluded from the existing API list
+## 16. Explicitly excluded from the existing API list
 
 - Calls REST/WebSocket routes in `development/architecture/calls/CALLS-API-CONTRACTS-DRAFT.md` are drafts, not existing server routes.
 - Propo integration brief is not evidence of a live external API.
@@ -229,7 +233,7 @@ The current canonical server source has no dedicated `/direct-conversations` rou
 - Feed/post routes were not found in the prior canonical source audit; current full-source recheck remains open.
 - The historical `inone-engine-poc-0.6.0` routes are not counted as current production routes.
 
-## 16. Required normalization pass
+## 17. Required normalization pass
 
 - Enumerate each concrete method/path pair from the complete handler source, including signed object URLs and test-only paths.
 - Distinguish route aliases and overlapping methods.
