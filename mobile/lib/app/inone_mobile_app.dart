@@ -312,6 +312,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             if (staged.toSet().length != staged.length) {
               throw StateError('Revoked-device cleanup returned duplicate operation IDs');
             }
+
+            // The native executor sends the signed server ACK only after its
+            // MLS/database erasure. Flutter-owned organization documents and
+            // exported previews must also be gone before that ACK is allowed.
+            // This is intentionally before ACK: a crash leaves the durable
+            // native tombstone in place, so startup/resume retries the purge.
+            if (ownerUserId == null) {
+              throw StateError(
+                'Cannot verify revoked-device document cleanup without the account owner',
+              );
+            }
+            await _documentStore.purgeAccountWithRetry(ownerUserId);
+            await _clearDocumentPreviewCache();
+
             final completed = await _session.acknowledgeRevokedDeviceOrganizationPurges(
               staged,
               keyId,
