@@ -915,3 +915,10 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Dedicated Contact Card workflow runs `test/contact-card-*.test.js`, but `npm test` and `test:db` omit them. No exact-SHA workflow/check evidence was found for current main or the selective port; PR #268 docs-only changes do not trigger its path filter.
 - Corrected stage-14 route mapping typo: `POST /rooms/:id/members/:id` is not a canonical route; actual add-member route is `POST /rooms/:id/members`, which remains UNMAPPED.
 - Documentation-only changes. No production code, tests, workflows, migrations or main files modified. PR #268 remains Draft/open/unmerged.
+
+## 2026-12-12 — Stage 15 CI checkpoint
+
+- P0 run `49017193506` on intermediate head `14bf36521c0b5d6262697f0c409023d09e1aaeb0`: Backend Node suite passed 493 tests (481 pass, 0 fail, 12 skipped); SBOM, lockfile generation, Rust format, Rust bridge, P0 room-list and PIN/recovery concurrency jobs succeeded.
+- PostgreSQL, OpenMLS and RustSec jobs were cancelled; exact-SHA acceptance run `49017193474` was cancelled after a subsequent docs-only PR synchronization update.
+- Final documentation-only head `f657cdd9dcefa9b2453e776a36cfa3ee67d3944b` has no returned exact-SHA workflow run/check-run. The code tree is unchanged from the Node-tested head, but full CI and exact-SHA gate remain unverified.
+
