@@ -154,3 +154,10 @@ This catalog remains `IN PROGRESS` until:
 - Stage 14 remains a historical snapshot; its 128-operation total is not the current main route total.
 
 - **CI checkpoint after stage 15 synchronization:** on intermediate source-identical head `14bf36521c0b5d6262697f0c409023d09e1aaeb0`, Backend Node suite passed 493 tests (481 pass, 0 fail, 12 skipped). P0 SBOM, lockfile, Rust format/bridge, room-list and PIN/recovery jobs passed; PostgreSQL, OpenMLS, RustSec and exact-SHA acceptance were cancelled after subsequent PR synchronization. Final docs-only head `f657cdd9dcefa9b2453e776a36cfa3ee67d3944b` has no returned workflow run. No full CI pass is claimed.
+
+### Contact Card runtime, storage and CI evidence — stage 16
+
+- [29 — Contact Card runtime, storage and CI evidence, stage 16](29-contact-card-runtime-storage-ci-evidence-stage16.md): inspected runtime composition, profile/share services, PostgreSQL stores, ten Contact Card test files (73 declared tests), migration assertions and dedicated workflow selection. Status: IN PROGRESS; no exact-SHA Contact Card workflow execution evidence.
+- Important distinction: profile/share store unit tests use mocked `pool.query`; the server integration test uses a fake pool. Real PostgreSQL assertions exist in `migrate.test.js` for migration-created tables, defaults, indexes, opaque references and constraints, but do not prove end-to-end persisted API lifecycle.
+- Confirmed production/test conflict remains: add-to-contacts adapter mock asserts success while production runtime returns 503 `CONTACTS_UNAVAILABLE`. No production implementation changed.
+- Dedicated workflow runs 73 Contact Card tests plus migration integrity and PostgreSQL migration tests, but neither `npm test` nor `npm run test:db` includes the Contact Card test files. Current P0 CI does not substitute for that workflow.
