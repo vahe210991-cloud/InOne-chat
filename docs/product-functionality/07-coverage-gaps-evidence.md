@@ -35,6 +35,7 @@
 | GAP-027 | API error responses are not yet a complete localized machine-readable contract | 273 distinct literal error strings and 35 literal stable codes found across route blocks; message-only branches, helper errors, retryability and approved ru/en/hy copy remain | IN PROGRESS / ERROR CONTRACT |
 | GAP-028 | Room-name length/normalization rules differ by endpoint | Create/rename uses `normalizeRoomName` (1–64 chars, collapses whitespace); room settings uses `validateRoomSettings` (1–100 chars, trims only) | CONFIRMED VALIDATION INCONSISTENCY / OWNER DECISION |
 | GAP-029 | Several validation boundaries lack explicit tests in the inspected suite | Password min, email max, accepted nickname boundaries, room-name mismatch, login throttle ceiling, invite maxima, per-kind asset limits and MLS application max need explicit boundary assertions or repository-wide test proof | IN PROGRESS / TEST COVERAGE |
+| GAP-030 | Web platform is not supported by current native bridge/generator evidence | Platform generator accepts only Android/iOS; FRB generation uses `--no-web`; no web target, browser bridge, web workflow, service worker or browser storage design found | NOT IMPLEMENTED / OWNER ARCHITECTURE DECISION |
 
 ## Evidence references
 
@@ -49,6 +50,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 13 platform support/runtime matrix (2026-12-12)
+
+- [25 — Platform support/runtime matrix](25-platform-support-runtime-matrix-stage13.md) confirms Android/iOS generated native build paths and identifies Web as unsupported by current generator/FRB architecture.
+- Android has emulator Keystore/SQLCipher smoke path; iOS has unsigned simulator/device build path but physical Keychain/APNs acceptance remains open.
+- GAP-030 requires an owner decision on browser MLS/key storage/background sync/push architecture or explicit scope change.
 
 ## Stage 12 validation-to-test crosswalk (2026-12-12)
 
