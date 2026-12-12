@@ -772,3 +772,17 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Prior exact-head PostgreSQL, migration and six applicable GitHub Actions checks passed on PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`. The reconciled branch HEAD requires fresh exact-SHA validation.
 - No Feed production routes, queue/orchestration, decoder or Flutter activation is included. Real-host operational acceptance is post-release and required before production worker activation.
 - Owner scope decision PR #244 and WBS addendum PR #245 remain separate open Draft documentation PRs.
+
+## Functionality audit — current synchronized baseline (2026-12-12)
+
+- Audit PR #268 branch is being synchronized with `main` at `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`; all existing audit documents are retained.
+- Stage 14's 128 method/path pair count applies to its earlier source snapshot only. Current main includes Feed and Contact Card modules and migrations 0040–0043; route inventory and exact test mapping must be regenerated against the current main-derived source tree.
+- PR #268 remains Draft/open/unmerged. This is a documentation audit; no implementation changes or merge into main are authorized.
+
+## Functionality audit — stage 15 findings (2026-12-12)
+
+- Current-main route baseline synchronized to `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`; audit PR #268 branch is based on that main snapshot and remains Draft/unmerged.
+- Stage 15 inventory: 147 method/path operations (128 prior canonical routes + 19 Contact Card adapter routes). The prior stage-14 count is historical.
+- Contact Card known gaps: production contacts-add returns 503; non-self subject projection returns 404; four method mutation operations lack direct HTTP tests; dedicated Contact Card workflow execution is not proven on the current-main port.
+- Next: finish exact route-to-assertion closure for legacy PARTIAL/UNMAPPED rows and obtain exact-SHA evidence for Contact Card validation. No application changes are implied by these documentation findings.
+

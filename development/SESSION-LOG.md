@@ -897,3 +897,49 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR #246's prior exact-head PostgreSQL/migration and exact-SHA checks passed on `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`; the reconciled integration head must receive fresh exact-head checks before merge.
 - Real-host Docker/cgroup and production worker-image acceptance are post-release operational gates, not merge blockers for these isolated foundations. No production Feed routes, queue activation, decoder or mobile integration is enabled.
 - Scope decision/WBS documentation PRs #244 and #245 remain separate open Drafts; this code merge does not activate Feed in production.
+
+## 2026-12-12 — InOne functionality audit stage 15 synchronization
+
+- Re-synchronized audit PR branch with current `main` at `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`; previous audit head was `5c47b7e601506f352918807979f05b5de528d2e3` and was 105 commits behind main.
+- Preserved current main versions of continuity/session records while carrying forward the stage 1–14 audit catalog as documentation-only files.
+- Current main contains Feed foundation and Contact Card changes, migrations 0040–0043, and additional backend routes/tests. The old 128-operation inventory is a historical snapshot, not the current route total.
+- Next: re-extract route/method pairs from current `engine/src/server.js`, map new Contact Card routes and existing routes to exact tests/assertions, then publish stage 15 matrix. No production code changed; PR #268 remains Draft and unmerged.
+
+## 2026-12-12 — Functionality audit stage 15
+
+- Synchronized PR #268 audit branch with current main after finding it 105 commits behind. Created merge commit `964e6372b3e60533ea177cad2201571d0abab994` with current main as first parent and previous audit head as second parent; PR branch is now 195 ahead / 0 behind.
+- Reconciled current main source: legacy server route conditions remain unchanged; mounted Contact Card adapter adds 19 method/path pairs. Feed additions are worker/storage modules, not new HTTP routes. Current normalized total: 147.
+- Added `28-api-route-id-and-current-assertion-matrix-stage15.md` with API-001–API-147, current source line ranges, inherited stage-14 statuses and detailed Contact Card test assertions.
+- Current conservative tally: 15 VERIFIED, 42 PARTIAL, 84 UNMAPPED, 5 NEEDS_RUNTIME, 1 CONFLICT. No coverage percentage claimed.
+- Found a concrete production/test conflict: adapter test for `PUT /contacts/{type}/{id}` uses a successful mock; production runtime always throws 503 `CONTACTS_UNAVAILABLE`. Also found non-self subject lookup returns null/404 and four method PUT/DELETE operations lack HTTP tests.
+- Dedicated Contact Card workflow runs `test/contact-card-*.test.js`, but `npm test` and `test:db` omit them. No exact-SHA workflow/check evidence was found for current main or the selective port; PR #268 docs-only changes do not trigger its path filter.
+- Corrected stage-14 route mapping typo: `POST /rooms/:id/members/:id` is not a canonical route; actual add-member route is `POST /rooms/:id/members`, which remains UNMAPPED.
+- Documentation-only changes. No production code, tests, workflows, migrations or main files modified. PR #268 remains Draft/open/unmerged.
+
+## 2026-12-12 — Stage 15 CI checkpoint
+
+- P0 run `49017193506` on intermediate head `14bf36521c0b5d6262697f0c409023d09e1aaeb0`: Backend Node suite passed 493 tests (481 pass, 0 fail, 12 skipped); SBOM, lockfile generation, Rust format, Rust bridge, P0 room-list and PIN/recovery concurrency jobs succeeded.
+- PostgreSQL, OpenMLS and RustSec jobs were cancelled; exact-SHA acceptance run `49017193474` was cancelled after a subsequent docs-only PR synchronization update.
+- Final documentation-only head `f657cdd9dcefa9b2453e776a36cfa3ee67d3944b` has no returned exact-SHA workflow run/check-run. The code tree is unchanged from the Node-tested head, but full CI and exact-SHA gate remain unverified.
+
+## 2026-12-12 — InOne functionality audit stage 16
+
+- Audited Contact Card runtime composition, profile/share services, SQL stores, authorization adapters, all ten `contact-card-*.test.js` files, migration assertions and dedicated workflow on current main source baseline `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`.
+- Counted 73 declared Contact Card tests: runtime 4, profile service 6, profile store 10, share service 13, share store 6, organization authorizer 4, share-context authorizer 6, HTTP adapter 18, canonical server integration 1, OpenAPI contract 5. These are source test counts, not executed TAP results.
+- Confirmed profile/share store tests use mocked `pool.query`; server integration uses a fake pool. Actual PostgreSQL assertions are in migration tests for schema/index/default/constraint invariants, but do not prove live profile/share HTTP lifecycle.
+- Dedicated workflow uses PostgreSQL 16, exact-SHA checkout, and runs Contact Card tests plus migration integrity/migrate tests. Standard `npm test` and `npm run test:db` omit Contact Card tests.
+- No completed dedicated Contact Card workflow/check evidence found for current main, selective port commit, PR #237 head or current audit head. Current P0 Backend Node success does not include Contact Card test files.
+- Reconfirmed production/test mismatch: `PUT /contacts/{subjectType}/{subjectId}` adapter test mocks success; production runtime throws 503 `CONTACTS_UNAVAILABLE`. Non-self subject lookup fails closed; service/storage lifecycle still lacks real DB end-to-end tests.
+- Added `29-contact-card-runtime-storage-ci-evidence-stage16.md`; updated master catalog and coverage evidence with GAP-034. Documentation-only; no production code, tests, workflows, migrations or settings changed. PR #268 remains Draft/open/unmerged.
+- Next: add PostgreSQL-backed profile/share store and canonical server lifecycle integration coverage, close missing route assertions, and obtain exact-SHA dedicated workflow evidence. Product decision required before implementing contact creation or non-self subject lookup.
+
+## 2026-12-12 — InOne functionality audit stage 17
+
+- Audited Feed source/runtime wiring, durable lease store, worker supervisor, media processor, migration 0040, all 12 Feed test files, package scripts, product scope decision, API/worker ADR and current-main CI evidence.
+- Confirmed SCOPE-001 is owner-approved: Feed belongs to Beta 1.0. This is not merely a future/unapproved feature.
+- Found the Feed implementation remains a set of disconnected foundations: no Feed imports/startup lifecycle in canonical `main.js`, no Feed HTTP routes in `server.js`, no post/post-media persistence or job enqueue/dispatch path, and no native Flutter Feed UI/repository/package in current tree.
+- Counted 81 declared Feed tests across 12 files. Only 4 worker-supervisor tests are in `npm test`; only 6 PostgreSQL lease tests are in `npm run test:db`. The remaining 71 tests are not selected by standard scripts.
+- Verified exact-main CI run `49006145482` on `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`: Backend Node suite 493 tests, 481 passed, 0 failed, 12 skipped; Feed supervisor tests 111–114 passed. PostgreSQL suite 249 tests, 249 passed, 0 failed, 0 skipped; Feed lease tests 35–40 passed on PostgreSQL 16.
+- Classified limits: supervisor tests inject fake Docker spawn and synthetic cgroup controller file; they do not establish real Docker/cgroup execution. PostgreSQL lease tests are real DB tests but not end-to-end product orchestration.
+- Added `30-feed-beta1-runtime-integration-and-ci-evidence-stage17.md`; updated master catalog and coverage evidence with GAP-035. No production code, API, schema, workflow or mobile files changed. PR #268 remains Draft/open/unmerged.
+- Next: scoped Feed orchestration/API/schema implementation, job dispatch and heartbeat/fencing integration, dedicated CI for all Feed tests, then native Flutter integration and real-host worker acceptance. Preserve privacy and existing chat/MLS boundaries.
