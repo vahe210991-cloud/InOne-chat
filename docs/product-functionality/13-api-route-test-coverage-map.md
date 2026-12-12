@@ -165,3 +165,7 @@ The route-handler manifest contains 126 handler rows / 128 normalized method-pat
 Inspected test sources at the canonical main baseline. Representative blob SHAs: `org-access.test.js` `93edcfb7e31414bb4eb44c9464fb4948c6620a7d`; `org-management.test.js` `5a4328544aae4ab9e893ed138c1c3d72346b21c9`; `stepup.test.js` `ce1322370ac4f4f63f7593a1549d9f8bcc23080a`; `files.test.js` `8d0fa39f1da2cc1c42e282c897b1383556e3eb26`; `room-permissions.test.js` `c3e9f9510feb4548d18034bb40318200bbe21fe2`; `server-ops.test.js` `7d1e32ad59fe29abe628f047d40737db13d4a67b`.
 
 This is a documentation-only test-source inventory. It is not a test execution, penetration test, runtime verification or security certification.
+
+## Stage 7–8 cross-reference
+
+Use [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md) for per-handler storage calls and [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-stage8.md) for provisional local access markers. Neither document proves test execution or complete route assertion coverage.
