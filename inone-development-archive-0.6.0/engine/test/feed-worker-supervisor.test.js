@@ -53,12 +53,11 @@ function fakeDockerSpawn(calls) {
         child.emit('close', 0, null);
       });
     } else {
-      child.once('newListener', () => {});
-      setImmediate(async () => {
-        if (args[0] === 'cp') {
-          const [, source, destination] = args;
-          const fileName = source.slice(source.lastIndexOf('/') + 1);
-          await writeFile(path.join(destination, fileName), bytes);
+      setImmediate(() => {
+        if (args[0] === 'exec' && args[2] === 'cat' && args[3] === '/work/preview.webp') {
+          child.stdout.end(bytes);
+        } else {
+          child.stdout.end();
         }
         child.stderr.end();
         child.exitCode = 0;
