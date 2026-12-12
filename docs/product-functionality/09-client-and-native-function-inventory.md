@@ -110,7 +110,11 @@ Those paths are not present in the current `main` tree; the corresponding legacy
 
 See [15 — Active client API/UI control crosswalk](15-active-client-api-ui-control-crosswalk-stage3.md) for the active screen and callback map. The current app shell constructs 21 distinct screen classes and directly calls 31 of the 40 typed repository methods. Nine repository methods have no direct app-shell call and require alternate-caller/lifecycle or unused-method disposition. This is not proof of dead code.
 
-## 7. Reconciliation required
+## 7. Stage 4 Rust bridge cross-reference
+
+The 40-method Dart interface to Rust export map, FRB generation/contract checks, internal control-store API and Rust test inventory are recorded in [16 — Flutter/Rust MLS bridge crosswalk](16-flutter-rust-bridge-crosswalk-stage4.md). All 40 interface methods have a source-level adapter and Rust API target. Exact-SHA generated binding/build/test/runtime proof remains outstanding.
+
+## 8. Reconciliation required
 
 - Map all 40 typed repository methods to exact API operations and screen IDs.
 - Map each public `InOneSession` operation to UI action, repository, API or native bridge.
