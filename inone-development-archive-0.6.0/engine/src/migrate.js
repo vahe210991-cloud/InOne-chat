@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_FILE = path.join(here, 'schema.sql');
 export const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 /** Последняя миграция, уже включённая в schema.sql. Обновляется вместе с каждой новой миграцией. */
-export const SCHEMA_VERSION = '0043-contact-card-subject-references';
+export const SCHEMA_VERSION = '0044-feed-job-intake';
 const LOCK_KEY = 727001;
 
 /** Признак того, что миграция уже применена в базе, созданной до появления таблицы миграций. */
@@ -58,6 +58,7 @@ const MARKERS = {
   '0041-contact-card-shares': "to_regclass('contact_card_shares') IS NOT NULL",
   '0042-contact-card-owner-publication': "to_regclass('contact_card_user_profiles') IS NOT NULL AND to_regclass('contact_card_organization_profiles') IS NOT NULL",
   '0043-contact-card-subject-references': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_user_profiles' AND column_name = 'subject_ref') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_organization_profiles' AND column_name = 'subject_ref')",
+  '0044-feed-job-intake': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_media' AND column_name = 'source_byte_length') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_media' AND column_name = 'source_sha256') AND to_regclass('feed_media_jobs_dispatch') IS NOT NULL",
 
 };
 
