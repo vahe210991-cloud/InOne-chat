@@ -1,3 +1,12 @@
+## 2026-12-12 — Functionality audit stages 11–12
+
+- Added `23-validation-and-form-constraints-stage11.md` and `24-validation-test-crosswalk-stage12.md`.
+- Mapped server-side account, phone, recovery, login, room, invite, appearance, file, MLS, provider and rate-limit rules to exact source tests.
+- Confirmed GAP-028 room-name mismatch (1–64 create/rename vs 1–100 settings; whitespace normalization differs).
+- Recorded GAP-029 missing/uncertain boundary assertions for password, email, nickname, room name, login throttle, invite, asset and MLS payload limits.
+- SMS remains an in-memory stub; phone tests explicitly assert SMS unavailable.
+- No tests executed; PR #268 remains Draft/open/unmerged.
+
 ## 2026-12-12 — Functionality audit stage 11
 
 - Added `docs/product-functionality/23-validation-and-form-constraints-stage11.md`.
