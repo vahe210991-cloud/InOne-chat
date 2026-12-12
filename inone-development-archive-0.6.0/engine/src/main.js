@@ -10,6 +10,7 @@ import { createSmtpMailer } from './mail-smtp.js';
 import { createEmailDelivery } from './email-delivery.js';
 import { createFirebaseAdminPushSender } from './firebase-admin-push.js';
 import { createPushDelivery } from './push-delivery.js';
+import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
 export async function startServer({ config, logger = createLogger({ level: config.logLevel }), pool = null }) {
@@ -18,6 +19,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     if (config.runMigrations) await migrate(pool, { logger });
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
+  const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
   const pushSender = config.firebaseProjectId && pool
     ? await createFirebaseAdminPushSender({
       projectId: config.firebaseProjectId,
@@ -63,6 +65,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     docsSecret: config.docsSecret || null,
     testUi: config.testUi,
     store,
+    feedJobStore,
     trustProxy: config.trustProxy,
     trustedProxyIps: config.trustedProxyIps,
     objectSecret: config.objectSigningSecret || undefined,
