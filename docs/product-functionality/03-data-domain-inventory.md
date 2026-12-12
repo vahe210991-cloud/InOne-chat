@@ -32,3 +32,7 @@ Migration 0039 provides a DirectConversation V2 database aggregate, members, bac
 - Distinguish production schema from POC schema and vendored OpenMLS prototype migrations.
 - Map feature flags to user-visible or operator-visible functionality.
 - Record tables that have no current read/write path or have only test/legacy references.
+
+## Stage 6 table ownership cross-reference
+
+The first SQL reference pass found 58 tables used by `store.js`, `email_deliveries` used by `email-delivery.js`, and `push_deliveries` also processed by `push-delivery.js`. Three DirectConversation tables have no current server/store/memory SQL caller. Candidate method references and worker owners are recorded in [18-store-table-access-map-stage6.md](18-store-table-access-map-stage6.md); method-level semantic verification remains open.
