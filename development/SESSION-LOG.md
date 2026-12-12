@@ -904,3 +904,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Preserved current main versions of continuity/session records while carrying forward the stage 1–14 audit catalog as documentation-only files.
 - Current main contains Feed foundation and Contact Card changes, migrations 0040–0043, and additional backend routes/tests. The old 128-operation inventory is a historical snapshot, not the current route total.
 - Next: re-extract route/method pairs from current `engine/src/server.js`, map new Contact Card routes and existing routes to exact tests/assertions, then publish stage 15 matrix. No production code changed; PR #268 remains Draft and unmerged.
+
+## 2026-12-12 — Functionality audit stage 15
+
+- Synchronized PR #268 audit branch with current main after finding it 105 commits behind. Created merge commit `964e6372b3e60533ea177cad2201571d0abab994` with current main as first parent and previous audit head as second parent; PR branch is now 195 ahead / 0 behind.
+- Reconciled current main source: legacy server route conditions remain unchanged; mounted Contact Card adapter adds 19 method/path pairs. Feed additions are worker/storage modules, not new HTTP routes. Current normalized total: 147.
+- Added `28-api-route-id-and-current-assertion-matrix-stage15.md` with API-001–API-147, current source line ranges, inherited stage-14 statuses and detailed Contact Card test assertions.
+- Current conservative tally: 15 VERIFIED, 42 PARTIAL, 84 UNMAPPED, 5 NEEDS_RUNTIME, 1 CONFLICT. No coverage percentage claimed.
+- Found a concrete production/test conflict: adapter test for `PUT /contacts/{type}/{id}` uses a successful mock; production runtime always throws 503 `CONTACTS_UNAVAILABLE`. Also found non-self subject lookup returns null/404 and four method PUT/DELETE operations lack HTTP tests.
+- Dedicated Contact Card workflow runs `test/contact-card-*.test.js`, but `npm test` and `test:db` omit them. No exact-SHA workflow/check evidence was found for current main or the selective port; PR #268 docs-only changes do not trigger its path filter.
+- Corrected stage-14 route mapping typo: `POST /rooms/:id/members/:id` is not a canonical route; actual add-member route is `POST /rooms/:id/members`, which remains UNMAPPED.
+- Documentation-only changes. No production code, tests, workflows, migrations or main files modified. PR #268 remains Draft/open/unmerged.
