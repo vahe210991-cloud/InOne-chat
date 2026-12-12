@@ -118,7 +118,7 @@ The 40-method Dart interface to Rust export map, FRB generation/contract checks,
 
 - Map all 40 typed repository methods to exact API operations and screen IDs.
 - Map each public `InOneSession` operation to UI action, repository, API or native bridge.
-- Map all 40 bridge interface methods to Rust exported functions and tests.
+- Verify all 40 bridge mappings against generated FRB exports; map each method to exact Rust/Flutter tests and exact-SHA runtime results.
 - Map app-shell callbacks to actual widget/control entry points.
 - Identify API routes with no client caller and client operations with no current backend route.
 - Identify client methods with no reachable UI and UI actions that call generic `request` without a typed repository.
