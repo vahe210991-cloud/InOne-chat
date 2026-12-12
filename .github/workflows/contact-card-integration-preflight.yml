@@ -175,6 +175,8 @@ jobs:
           ENGINE="inone-development-archive-0.6.0/engine"
           git diff --binary "$MERGE_BASE" "$SOURCE_SHA" -- . \
             ':(exclude)AGENTS.md' \
+            ':(exclude).github/workflows/contact-card-auth-validation.yml' \
+            ':(exclude).github/workflows/contact-card-flutter-package.yml' \
             ":(exclude)${ENGINE}/src/migrate.js" \
             ":(exclude)${ENGINE}/src/schema.sql" \
             ":(exclude)${ENGINE}/migrations/**" > /tmp/contact-card-selective.patch
