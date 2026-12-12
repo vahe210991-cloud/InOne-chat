@@ -28,6 +28,7 @@
 | GAP-020 | Workspace notification/customize/add shortcuts are disabled | Active app shell passes null callbacks for notifications, customize, see-all and add | UI NOT WIRED |
 | GAP-021 | Typed repository methods still require caller and UI disposition | 31 of 40 typed repository methods are referenced directly by the active app shell; 9 have no direct `_repositories.method()` call there and require lifecycle/alternate-caller or unused-method disposition | IN PROGRESS / CALLER TRACE |
 | GAP-022 | Native bridge method-to-test and platform runtime mapping | All 40 Dart bridge methods have source-level adapter/Rust API targets; FRB codegen is workflow-generated and has a dedicated contract checker. Exact-SHA generated binding, Android/iOS runtime and method-to-test mapping remain | IN PROGRESS / RUNTIME PROOF REQUIRED |
+| GAP-023 | Table-to-store/worker/API ownership map is not complete | 58 of 62 schema tables have SQL references in `store.js`; `email_deliveries` is worker-owned; `push_deliveries` is store + worker; three DirectConversation tables have no current service/store/memory reference | IN PROGRESS / STATIC SQL CANDIDATES |
 
 ## Evidence references
 
@@ -42,6 +43,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 6 table-to-store/worker SQL mapping (2026-12-12)
+
+- [18 — Store/table SQL access map](18-store-table-access-map-stage6.md) records 58 tables with SQL references in `store.js`, email/push worker owners, and the three DirectConversation tables with no current service/store reference.
+- Method-to-table association is static SQL reference extraction and requires manual review of each function body and transaction boundary.
+- Candidate worker tests: email delivery DB tests and push delivery DB tests; no tests were executed.
 
 ## Stage 5 SQL schema/migration inventory (2026-12-12)
 
