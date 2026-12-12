@@ -313,34 +313,19 @@ jobs:
           # Project the correct fields into the owner card instead of reading undefined camelCase keys.
           runtime_path = root / engine / "src" / "contact-card" / "runtime.js"
           runtime = runtime_path.read_text()
+          org_start = runtime.index("if (context === 'organization' && organizationId)")
+          org_end = runtime.index("\\n    return null;", org_start)
+          org_block = runtime[org_start:org_end]
           runtime_replacements = {
-              "subject: { type: 'organization', id: profile.subjectRef },":
-                  "subject: { type: 'organization', id: profile.subject_ref },",
-              "inoneId: profile.publicId,":
-                  "inoneId: profile.public_id,",
+              "subject: { type: 'organization', id: profile.subjectRef },": "subject: { type: 'organization', id: profile.subject_ref },",
+              "inoneId: profile.publicId,": "inoneId: profile.public_id,",
+              "updatedAt: new Date(profile.updatedAt).toISOString(),": "updatedAt: new Date(Number(profile.updated_at)).toISOString(),",
           }
           for old, new in runtime_replacements.items():
-              if runtime.count(old) != 1:
-                  raise SystemExit(f"expected one organization projection field: {old}")
-              runtime = runtime.replace(old, new, 1)
-          old_projection = (
-              "        kind: 'organization',\\n"
-              "        subject: { type: 'organization', id: profile.subject_ref },\\n"
-              "        displayName: organization.name,\\n"
-              "        inoneId: profile.public_id,\\n"
-              "        headline: profile.headline,\\n"
-              "        description: profile.description,\\n"
-              "        contacts: publicMethods(methods),\\n"
-              "        viewer: { isOwner: true, inContacts: false, canAddToContacts: false, canOpenProfile: true },\\n"
-              "        updatedAt: new Date(profile.updatedAt).toISOString(),\\n"
-          )
-          new_projection = old_projection.replace(
-              "new Date(profile.updatedAt).toISOString()",
-              "new Date(Number(profile.updated_at)).toISOString()",
-          )
-          if runtime.count(old_projection) != 1:
-              raise SystemExit("expected one complete organization card projection")
-          runtime = runtime.replace(old_projection, new_projection, 1)
+              if org_block.count(old) != 1:
+                  raise SystemExit(f"expected one organization projection field in scoped block: {old}")
+              org_block = org_block.replace(old, new, 1)
+          runtime = runtime[:org_start] + org_block + runtime[org_end:]
           runtime_path.write_text(runtime)
 
           runtime_test_path = root / engine / "test" / "contact-card-runtime.test.js"
