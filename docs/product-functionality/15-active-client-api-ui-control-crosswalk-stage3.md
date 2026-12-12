@@ -133,3 +133,7 @@ This is a no-caller finding for the active source paths inspected, not proof tha
 - [ ] Run Flutter analyze/tests and native bridge tests at the exact PR SHA; no test result is claimed here.
 
 **Conclusion:** this pass has traced the active app-shell navigation and major callback chains. It is a source-level UI wiring audit, not a final UX/UI specification or runtime acceptance.
+
+## Stage 4 native bridge cross-reference
+
+The 40-method Flutter-to-Rust MLS bridge and its lifecycle/system operations are mapped in [16-flutter-rust-bridge-crosswalk-stage4.md](16-flutter-rust-bridge-crosswalk-stage4.md). Active UI triggers remain in this document; the bridge crosswalk distinguishes user-triggered message/room/attachment actions from headless session, outbox, sync and purge operations.
