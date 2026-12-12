@@ -178,3 +178,13 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Raw English error strings are not approved UI copy. Stable code coverage, privacy-safe behavior, retryability and Russian/English/Armenian localization remain IN PROGRESS.
 - No OpenAPI spec, tests or endpoint runtime calls claimed.
 
+
+
+## 18. Stage 11 — validation and form constraints (2026-12-12)
+
+- Added [23-validation-and-form-constraints-stage11.md](../product-functionality/23-validation-and-form-constraints-stage11.md).
+- Catalogued account identity, password, phone, recovery, email codes, login throttling, rate limits, room settings, invites, capabilities, appearance/assets, documents, MLS payload and provider verification constraints.
+- Confirmed GAP-028: create/rename room names are normalized to 1–64 chars with collapsed whitespace, while the room settings endpoint allows 1–100 chars and only trims. Requires owner/engineering resolution before UX/UI input limits are finalized.
+- Current `sms.js` is an in-memory outbox stub; production SMS provider, delivery receipts and retry behavior remain unconfirmed.
+- No application code or tests changed/executed.
+
