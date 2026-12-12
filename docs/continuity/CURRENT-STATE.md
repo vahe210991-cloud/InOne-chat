@@ -1,3 +1,13 @@
+# Current-state addendum — mandatory PR lifecycle policy (2026-12-10)
+
+- Owner-mandated PR supersession policy is authoritative at [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md).
+- Root `AGENTS.md`, `development/AI-AGENT-MANDATE.md`, and `development/WORKING-RULES.md` now require every continuation-PR author to disposition predecessor changes, preserve unique artifacts, comment with evidence, close fully superseded predecessors, and verify/report final states.
+- Partially outstanding and unrelated PRs must remain open. PR closure does not authorize merge or branch deletion.
+- Publication report: [2026-12-10 PR lifecycle policy](../../development/reports/2026-12-10-pr-lifecycle-policy.md).
+- Documentation-only. No product code or PR state changed. Tests/builds NOT RUN (not applicable).
+
+---
+
 # Current state addendum — InOne Calls architecture archive (2026-12-01)
 
 - Published architecture archive in main at commit 9d290f3d7ab34ca7e7b86763c0d1e747a1e50447, based on main 1f3dc57443967222b7c15b0a3a9e3eb38254c699.
@@ -754,11 +764,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
 
+## Feed foundation — current merge state (2026-12-12)
 
-## Feed Beta 1.0 — owner scope approval and durable lease stage (2026-12-09)
-
-- Owner approved Feed for Beta 1.0. Scope decision is recorded in PR #244; versioned WBS mapping is proposed in PR #245. WBS v1.1 weights and baseline percentages remain unchanged.
-- Feed worker isolation and lease/fencing contract are in Draft PRs #241 and #242. PostgreSQL lease adapter, migration 0038, atomic READY finalization and focused PostgreSQL test source are in Draft PR #246 (stacked on #242/#241).
-- Canonical plan task FEED-LEASE-001 is IN PROGRESS / NOT ACCEPTED. Implementation commit before continuity-only updates: e88d9b7c289de4e6e28e9f724bae786e4db5cbb7. Re-fetch PR #246 for its live head.
-- Tests, migration execution and Actions: NOT RUN. No decoder/worker activation, production server wiring, durable queue, heartbeat orchestration or Docker cancellation proof exists yet. Do not claim Feed release readiness.
-- Reports: development/reports/2026-12-09-feed-postgres-lease-stage.md. Tracking: issue #243; PRs #241, #242, #244, #245, #246.
+- PR #241 worker supervisor foundation: merged into `main` at `3a86036f81888851ddd60724dc0e470f55cf6ad4`.
+- PR #242 durable lease/fencing contract: merged into `main` at `51d00f0805451417b9b577e9318e539cda89de00`.
+- PR #246 PostgreSQL adapter: final integration audit found that main already uses migration numbers 0038 (organization purge) and 0039 (Direct Conversations). The Feed migration is being resequenced as 0040; main's schema, migration markers and test lists are preserved.
+- Prior exact-head PostgreSQL, migration and six applicable GitHub Actions checks passed on PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`. The reconciled branch HEAD requires fresh exact-SHA validation.
+- No Feed production routes, queue/orchestration, decoder or Flutter activation is included. Real-host operational acceptance is post-release and required before production worker activation.
+- Owner scope decision PR #244 and WBS addendum PR #245 remain separate open Draft documentation PRs.
