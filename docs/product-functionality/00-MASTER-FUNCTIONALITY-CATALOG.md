@@ -11,7 +11,7 @@
 
 Discover and record every capability that is implemented, partially implemented, contractually defined, documented as planned, or present only in historical/experimental source across the repository and its integrations.
 
-The product target approved by the owner is the full InOne ecosystem on **iOS, Android and Web**, preserving the existing design system, with **Armenian, Russian and English** localization. This audit does not authorize new product scope or implementation.
+The owner-approved Beta 1.0 product target is the full InOne ecosystem on **iOS, Android and Desktop**, preserving the existing design system, with **Armenian, Russian and English** localization. **Web is not a Beta 1.0 release requirement** and is tracked separately as post-Beta 1.0 scope. This audit does not authorize new product scope or implementation.
 
 ## 2. Evidence and status rules
 
@@ -138,7 +138,7 @@ This catalog remains `IN PROGRESS` until:
 - [22 — API error and UX-state inventory, stage 10](22-api-error-ux-state-inventory-stage10.md): records 273 distinct literal error strings and 35 stable literal error codes across 126 handler blocks. Status: IN PROGRESS; code coverage and localized copy remain open.
 - [23 — Validation and form constraints, stage 11](23-validation-and-form-constraints-stage11.md): records account, phone, recovery, rate-limit, room, asset, MLS and provider validation rules; identifies the room-name 64/100-character discrepancy. Status: IN PROGRESS; route/test/UI reconciliation remains open.
 - [24 — Validation-to-test crosswalk, stage 12](24-validation-test-crosswalk-stage12.md): links major validation rules to exact backend test cases and identifies missing boundary assertions. Status: IN PROGRESS; tests not executed.
-- [25 — Platform support/runtime matrix, stage 13](25-platform-support-runtime-matrix-stage13.md): audits Android/iOS generated build pipelines and identifies Web as unsupported by the current generator/native MLS bridge. Status: IN PROGRESS; owner decision on Web architecture required.
+- [25 — Platform support/runtime matrix, stage 13](25-platform-support-runtime-matrix-stage13.md): audits Android/iOS generated build pipelines, records Desktop as an owner-approved Beta 1.0 requirement whose OS targets and implementation still need proof, and keeps Web outside the Beta 1.0 release gate. Status: IN PROGRESS; desktop source/runtime audit required.
 
 ### API exact route/test assertion matrix — stage 14
 
