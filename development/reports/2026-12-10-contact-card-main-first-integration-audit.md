@@ -80,7 +80,7 @@ Branch: `docs/contact-card-main-sync-audit-2026-12-10`
 ### PR #237 versus merged PR #270
 
 - Live comparison of PR #237 source against current main: 73 source commits ahead and 197 commits behind. This ancestry count is not a porting recommendation.
-- PR #237 reports 88 changed paths; PR #270 reports 89. There are 84 shared paths: 71 patches are byte-identical; the remaining 13 differ through the updated integration branch/workflow references, preserved main policy additions, migration reconciliation, and additional tests/coverage.
+- PR #237 reports 88 changed paths; PR #270 reports 89. There are 84 shared paths: 73 patches are identical after normalizing diff hunk offsets; 11 have substantive differences covering updated integration branch/workflow references, preserved main policy additions, migration/schema reconciliation, and additional tests/coverage.
 - Four paths present only in #237 are the old migration names: Contact Card 0038–0040 and the old 0041 cleanup migration. They are not missing features. #270 preserves main's cleanup migration 0038 and DirectConversation 0039 plus Feed lease 0040, and installs Contact Card migrations as 0041–0043.
 - No unique product behavior or implementation artifact was identified in #237 that is absent from the merged #270 result. The source PR is therefore functionally superseded, but remains open pending explicit lifecycle disposition; no branch was deleted.
 
