@@ -1,3 +1,23 @@
+# Functionality audit handoff — stage 5 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 5 completed at source level:
+- Added [17-sql-schema-migration-feature-map-stage5.md](../product-functionality/17-sql-schema-migration-feature-map-stage5.md).
+- Confirmed 62 `CREATE TABLE` definitions in current `schema.sql` and 38 migration files numbered 0002–0039.
+- Grouped all 62 tables into identity/security, rooms, messaging/delivery, MLS, files, push, flags, organizations/admin, DirectConversation and operations.
+- Mapped each migration to its primary domain/feature effect.
+- Revised DirectConversation evidence: migration 0039 includes three database tables, three PostgreSQL guard triggers and a conditional concurrency/integrity test. No matching server/store/memory method or active UI mapping was found. This is DB model + guards, not a complete feature.
+- No migrations were executed or tested by this audit. The DirectConversation DB test is skipped unless `DATABASE_URL` is configured.
+
+Next:
+1. Map every one of the 62 tables to PostgreSQL and Memory store methods and all read/write callsites.
+2. Extract SQL table usage from every route and worker; capture transaction, lock, FK, unique-index and partial-index behavior.
+3. Map migrations to exact tests and verify fresh install/upgrade paths in PostgreSQL CI.
+4. Continue route → store → schema → client → control mapping and per-control UX states.
+
+---
+
 # Functionality audit handoff — stage 4 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
