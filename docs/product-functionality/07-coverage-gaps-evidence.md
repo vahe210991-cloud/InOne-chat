@@ -27,6 +27,7 @@
 | GAP-019 | CRM screen files are not wired to active app navigation | Leads, Deals Board and Deal Detail classes are not referenced by active app shell; Beta 2.0 WBS places CRM outside Beta 1.0 | PLACEHOLDER / NOT WIRED |
 | GAP-020 | Workspace notification/customize/add shortcuts are disabled | Active app shell passes null callbacks for notifications, customize, see-all and add | UI NOT WIRED |
 | GAP-021 | Typed repository methods still require caller and UI disposition | 31 of 40 typed repository methods are referenced directly by the active app shell; 9 have no direct `_repositories.method()` call there and require lifecycle/alternate-caller or unused-method disposition | IN PROGRESS / CALLER TRACE |
+| GAP-022 | Native bridge method-to-test and platform runtime mapping | All 40 Dart bridge methods have source-level adapter/Rust API targets; FRB codegen is workflow-generated and has a dedicated contract checker. Exact-SHA generated binding, Android/iOS runtime and method-to-test mapping remain | IN PROGRESS / RUNTIME PROOF REQUIRED |
 
 ## Evidence references
 
@@ -41,6 +42,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 4 Flutter/Rust bridge mapping (2026-12-12)
+
+- [16 — Flutter/Rust MLS bridge crosswalk](16-flutter-rust-bridge-crosswalk-stage4.md) maps all 40 Dart bridge methods to Rust API targets, records 27 internal control-store functions, 64 inline Rust tests and the single Flutter MLS secure-store integration test.
+- FRB output is generated in CI by design; the checked-in Rust generated module is a placeholder. The workflow and `frb_ci.mjs` verify generation/contract, but exact-SHA results must be checked before claiming acceptance.
+- Android Keystore, iOS Keychain, Web parity and bridge method-to-test mapping remain open.
 
 ## Stage 3 active client/UI mapping (2026-12-12)
 
