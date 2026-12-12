@@ -228,7 +228,7 @@ The stage-14 grouped row listed `POST /rooms/:id/members/:id` under room permiss
 
 ## 7. Remaining closure work
 
-1. Complete exact request/status/body/assertion mapping for the 78 legacy UNMAPPED and 30 legacy PARTIAL rows; stage 15 does not re-audit all legacy test bodies.
+1. Complete exact request/status/body/assertion mapping for the 79 legacy UNMAPPED and 29 legacy PARTIAL rows; stage 15 does not re-audit all legacy test bodies.
 2. Inspect Contact Card runtime/service and PostgreSQL tests for token idempotency, expiry/revocation, cross-owner access, org-role denial, rate limits and DB isolation.
 3. Add HTTP adapter tests for user/org method PUT/DELETE and organization settings GET.
 4. Decide whether contact creation and subject lookup are intentionally deferred or must be implemented before Beta 1.0; do not silently count them as functional.
