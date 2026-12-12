@@ -338,31 +338,31 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 
 ### 12.1. Утверждённая продуктовая граница
 
-`docs/continuity/DECISIONS.md` §1 отражает историческую Beta 1.0 границу до решения владельца от 2026-12-09. Владелец явно утвердил включение Feed/publications в Beta 1.0 (SCOPE-001, решение документируется в PR #244). Это решение добавляет релизный scope, но не меняет числовые веса WBS v1.1, privacy decision variant В или границы Beta 2.0. Задачи Feed отображаются через отдельный версионированный addendum в PR #245.
+`docs/continuity/DECISIONS.md` §1 указывает текущий Beta 1.0 scope: Chats, Organizations, Profile, auth/recovery и серверные API для них. WBS v1.1 (`development/PROGRESS-BASELINE.md`) содержит profile read в критериях, но не отдельный workstream публикаций. WBS запрещено менять без явного owner approval.
+
+В то же время `DECISIONS.md` §7 определяет InOne как personal/social product с News feed и User publications/posts. В entitlement hypothesis § соответствующего раздела также упомянуты доступные публикации. Это product direction, но оно само по себе не добавляет feed в текущую Beta 1.0 WBS.
 
 ### 12.2. Решение аудита
 
-**SCOPE-001 — OWNER APPROVED; документационное оформление в PR #244 и PR #245.**
+**SCOPE GATE — требуется явное решение владельца.**
 
-- Feed/publications включены владельцем в Beta 1.0 решением от 2026-12-09.
-- Отсутствие Feed implementation является открытым Beta 1.0 workstream, а не нерешённым scope-вопросом.
-- Версионированный WBS mapping находится в PR #245; до его merge задачи остаются открытыми и не считаются принятыми.
-- Утверждённый вариант В сохраняет действующую модель приватности: новые visibility/block/follow controls и раскрытие закрытых account fields не разрешены.
-- WBS v1.1 top-level weights, baseline percentages и Beta 2.0 boundaries не меняются.
+- Если владелец включает базовую публикационную систему в Beta 1.0, отсутствие feed/posts становится P1 release blocker и работы FEED-SEC/CORE/LIST/MEDIA/TESTS должны быть добавлены в утверждённую WBS с версией/историей.
+- Утверждённый вариант В фиксирует неизменность действующей модели приватности. Он не разрешает менять существующие правила или вводить новые visibility/block/follow controls в рамках этого аудита.
+- Если WBS v1.1 остаётся неизменной, публикации, news feed, comments/reactions, public profiles и расширенное social media lifecycle следует вести как Beta 2.0 candidate backlog, не выдавая их за уже выполненную Beta 1.0 функцию.
 - Текущая Beta 1.0 profile read + locale path остаётся в scope и должна быть стабилизирована/проверена.
 - Критические security/privacy исправления не могут быть отложены до Beta 2.0.
 
 Никакие коммерческие ограничения, paywalls или платные ограничения в этом аудите не предлагаются.
 
-### 12.3. Актуальная классификация после owner decision (2026-12-09)
+### 12.3. Предварительная классификация
 
 **Beta 1.0 при текущей утверждённой WBS**
 - Поддержать существующий authenticated own-profile read и locale update.
 - Проверить минимизацию DTO, auth boundary, error handling и регрессионные тесты.
-- Feed включён в Beta 1.0 scope, но остаётся недоступным до реализации и acceptance; Calls не включаются этим решением.
+- Сохранить Feed/Calls недоступными, пока scope/API не утверждены.
 - Не включать публичное редактирование, avatar publishing или social feed через обходные заглушки.
 
-**Beta 1.0 Feed scope, approved by owner; implementation remains open**
+**Beta 1.0 только после owner scope approval**
 - Минимальный жизненный цикл публикации.
 - Базовая общая и собственная лента с безопасной пагинацией.
 - Защита авторства/видимости и минимальный media lifecycle.
@@ -561,19 +561,19 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 
 ## 16. Обязательные задачи и порядок реализации
 
-Все implementation/verification задачи ниже остаются открытыми. SCOPE-001 получил owner approval 2026-12-09; governance task не закрывается до merge PR #244 и #245 и обновления канонического плана. Feed workstream относится к Beta 1.0. Задачи security/privacy должны быть выполнены до соответствующих endpoints.
+Все задачи ниже имеют статус **NOT STARTED**. Закрытых задач нет; зачёркивание не применяется. Если владелец не утверждает расширение Beta 1.0, feed workstream остаётся Beta 2.0 backlog. Задачи security/privacy нельзя переносить после появления соответствующих endpoints.
 
-### SCOPE-001 — Утвердить релизную границу Feed для Beta 1.0
+### SCOPE-001 — Утвердить релизную границу feed/profile
 
 - **Приоритет:** P1.
-- **Описание:** OWNER APPROVED 2026-12-09: Feed/publications входят в Beta 1.0. Решение фиксируется в PR #244; WBS mapping оформляется в PR #245.
+- **Описание:** сопоставить product decision InOne social с WBS v1.1; письменно решить, входит ли minimum feed/posts в Beta 1.0.
 - **Файлы:** `docs/continuity/DECISIONS.md`, `development/PROGRESS-BASELINE.md` (изменять только после owner approval).
 - **Ожидаемое изменение:** versioned scope decision; не менять baseline без явного согласования.
 - **Зависимости:** none.
 - **Тесты:** document consistency review.
 - **Acceptance:** release scope однозначен; Beta 1.0/Beta 2.0 boundary записана.
 - **Релиз:** governance gate.
-- **Статус:** APPROVED / DOCUMENTATION PRs OPEN; не закрывать до merge PR #244 и #245 и обновления канонического плана.
+- **Статус:** BLOCKED ON OWNER DECISION.
 
 ### PROFILE-CORE-001 — Зафиксировать и проверить own-profile contract
 
@@ -757,7 +757,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 
 ## 17. Порядок реализации и контрольные точки
 
-1. **Gate 0 — SCOPE-001:** owner decision is approved for Beta 1.0. Merge PR #244 first, then the versioned WBS mapping PR #245. Do not mark the governance task closed until both documents are merged and the canonical plan is updated.
+1. **Gate 0 — SCOPE-001:** resolve Beta 1.0 vs Beta 2.0 publication scope. Do not create social tables/routes before approval.
 2. **Gate 1 — PROFILE-CORE-001 / FEED-SEC-001:** establish authorization, DTO privacy and ownership invariants before write APIs.
 3. **Gate 2 — FEED-CORE-001:** post lifecycle and database integrity.
 4. **Gate 3 — FEED-LIST-001 + FEED-PAGINATION-001:** stable feed query and deterministic traversal.
@@ -805,7 +805,7 @@ For a closed task preserve ID, original description, acceptance criteria, PR lin
 |---|---|---|---|---|---|---|
 | 2026-11-26 | AUDIT-BASELINE | Read-only source review of code snapshot 216c6d9; revalidated against current main 920e2a2 (two intervening commits changed only development rules) | — | — | NOT RUN | COMPLETE |
 | 2026-11-26 | PRIVACY-DECISION-V | Owner selected variant В: preserve current privacy model without policy changes | — | — | Owner decision recorded | COMPLETE |
-| 2026-11-26 | SCOPE-001 | Historical audit recorded scope as unresolved; superseded by owner approval dated 2026-12-09 and documentation PRs #244/#245 | #244, #245 | — | Documentation review pending merge | APPROVED / PRs OPEN |
+| 2026-11-26 | SCOPE-001 | Beta 1.0 feed scope vs approved WBS v1.1 remains unresolved; privacy choice does not change release scope | — | — | Document review | BLOCKED ON OWNER DECISION |
 | — | All implementation tasks | No implementation performed | — | — | NOT RUN | NOT STARTED |
 
 ## 22. Ограничения и что не выполнялось
@@ -836,7 +836,7 @@ For a closed task preserve ID, original description, acceptance criteria, PR lin
 ### FEED-LEASE-001 — PostgreSQL durable lease/fencing and READY transaction
 
 - **Release:** Beta 1.0 (owner decision SCOPE-001, 2026-12-09).
-- **Status:** PERSISTENCE MILESTONE MERGED; END-TO-END INTEGRATION NOT COMPLETE.
+- **Status:** IN PROGRESS / NOT ACCEPTED.
 - **Implementation branch:** `work/feed-postgres-lease-adapter-2026-12-09`.
 - **PR:** [#246](https://github.com/vahe210991-cloud/InOne-chat/pull/246), stacked on PR #242 and PR #241.
 - **Implemented source:**
@@ -846,31 +846,8 @@ For a closed task preserve ID, original description, acceptance criteria, PR lin
 - **Guarantees implemented in source:** database `clock_timestamp()` is authoritative; claims lock the job/media rows and increment a monotonic per-job token; renewal/current/release operations compare owner + token + live expiry; READY finalization verifies job/media relation and commits the artifact manifest, media READY state and job READY state in one transaction.
 - **Code validation on the pre-reconciliation head:** focused PostgreSQL integration, migration checks and exact-SHA workflows PASS. The migration is now resequenced to 0040 to follow main's 0038 organization-purge and 0039 DirectConversation migrations; the reconciled head requires fresh exact-SHA validation.
 - **Remaining product integration:** server-side Feed orchestration, heartbeat-to-Docker wiring, durable job creation/dispatch, authorization, media APIs, Flutter and post-release real-host acceptance.
-- **Validation update 2026-12-12:** exact-SHA PostgreSQL/migration and six applicable Actions checks passed before merge. PR #246 merged after final audit; this does not constitute integrated worker or release acceptance.
+- **Validation update 2026-12-12:** pre-reconciliation exact-head PostgreSQL/migration and six applicable Actions checks PASS. Reconciled exact-head checks are pending.
 - **Implementation commit before continuity-only updates:** `e88d9b7c289de4e6e28e9f724bae786e4db5cbb7`. Re-fetch PR #246 for its live head.
 - **Remaining:** job creation/outbox, worker orchestration, heartbeat-to-adapter/supervisor wiring, atomic route-level READY integration, Feed upload/post APIs, authorization, media delivery, Flutter integration and full Beta 1.0 acceptance.
 
-The source adapter is not production-wired and does not activate any worker or decoder. PR #246 is merged to main at `cfaf1b1510d06b62910a9bb9dfd57bb1b761e9b8`. Production orchestration and real-host acceptance remain open; real-host checks gate production worker activation after release.
-
-
-## 25. Owner scope decision and WBS addendum update — 2026-12-12
-
-### SCOPE-001 — Feed is included in Beta 1.0
-
-- **Owner decision:** APPROVED on 2026-12-09.
-- **Decision record:** PR [#244](https://github.com/vahe210991-cloud/InOne-chat/pull/244).
-- **WBS mapping:** PR [#245](https://github.com/vahe210991-cloud/InOne-chat/pull/245).
-- **Merge order:** #244 first, then #245, because the addendum references the decision record.
-- **WBS controls:** all six WBS v1.1 top-level weights and baseline percentages remain unchanged; Beta 2.0 boundaries remain unchanged; privacy decision variant В remains unchanged.
-- **Task status:** owner approval is established. SCOPE-001 remains a documentation/governance item until both PR records are merged and the canonical plan is updated in main.
-
-### FEED-LEASE-001 — PostgreSQL persistence milestone
-
-- **Status:** persistence adapter/schema milestone MERGED; end-to-end Feed worker integration NOT COMPLETE.
-- **PR:** [#246](https://github.com/vahe210991-cloud/InOne-chat/pull/246).
-- **Merge commit:** `cfaf1b1510d06b62910a9bb9dfd57bb1b761e9b8`.
-- **Delivered:** PostgreSQL lease adapter, migration 0040, monotonic fencing and transactional persistence-layer READY finalization.
-- **Still open:** heartbeat-to-adapter/Docker cancellation wiring, job orchestration/dispatch, route-level READY integration, Feed authorization and publication APIs, secure media delivery, Flutter integration, and full Beta 1.0 acceptance.
-- **Activation gate:** no production decoder/worker activation until required isolation, durable fencing and integrated acceptance evidence pass. Real-host checks remain a pre-activation requirement, not a blocker for these documentation PRs.
-
-The 2026-11-26 scope statements above are retained as historical audit evidence. This dated update supersedes their former unresolved-scope status; it does not rewrite the historical audit snapshot or claim implementation completion.
+The source adapter is not production-wired and does not activate any worker or decoder. PR #246 is Ready for review; merge is pending migration reconciliation and fresh exact-head checks.
