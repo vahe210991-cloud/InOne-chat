@@ -1,0 +1,109 @@
+name: Pull request source preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to inventory against live main
+        required: true
+        type: number
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/contact-card-integration-preflight.yml"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: source-preflight-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    name: Read-only source inventory against live main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout workflow revision with full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and verify exact PR and main revisions
+        id: revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_PR" =~ ^[0-9]+$ ]] || { echo "Invalid PR number" >&2; exit 1; }
+          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/${EVENT_PR}")"
+          PR_STATE="$(jq -r '.state' <<<"$PR_JSON")"
+          PR_REPO="$(jq -r '.head.repo.full_name // ""' <<<"$PR_JSON")"
+          PR_SHA="$(jq -r '.head.sha' <<<"$PR_JSON")"
+          PR_REF="$(jq -r '.head.ref' <<<"$PR_JSON")"
+          BASE_REF="$(jq -r '.base.ref' <<<"$PR_JSON")"
+          if [[ "$PR_STATE" != "open" || -z "$PR_REPO" || "$BASE_REF" != "main" ]]; then
+            echo "Expected an open PR from a live repository targeting main." >&2
+            exit 1
+          fi
+
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          MAIN_SHA="$(git rev-parse refs/remotes/origin/main)"
+          git fetch --no-tags origin "refs/pull/${EVENT_PR}/head:refs/remotes/origin/source-pr"
+          FETCHED_SHA="$(git rev-parse refs/remotes/origin/source-pr)"
+          if [[ "$FETCHED_SHA" != "$PR_SHA" ]]; then
+            echo "PR head moved during inventory: API=$PR_SHA fetched=$FETCHED_SHA" >&2
+            exit 1
+          fi
+          MERGE_BASE="$(git merge-base "$MAIN_SHA" "$PR_SHA")"
+          AHEAD="$(git rev-list --count "${MAIN_SHA}..${PR_SHA}")"
+          BEHIND="$(git rev-list --count "${PR_SHA}..${MAIN_SHA}")"
+
+          mkdir -p preflight
+          {
+            echo "# Pull request source preflight"
+            echo
+            echo "- PR: #${EVENT_PR}"
+            echo "- Source repository: $PR_REPO"
+            echo "- Source ref: $PR_REF"
+            echo "- Source SHA: $PR_SHA"
+            echo "- Target: main"
+            echo "- Live main SHA: $MAIN_SHA"
+            echo "- Merge base: $MERGE_BASE"
+            echo "- Commits ahead: $AHEAD"
+            echo "- Commits behind: $BEHIND"
+            echo
+            echo "## Changed paths from merge base to source"
+            echo
+            echo ' ```text'
+            git diff --name-status "$MERGE_BASE" "$PR_SHA"
+            echo ' ```'
+            echo
+            echo "## Diff hygiene"
+            echo
+            git diff --check "$MAIN_SHA...$PR_SHA"
+            echo "git diff --check: PASS"
+          } | tee preflight/report.md
+          git diff --binary "$MAIN_SHA...$PR_SHA" > preflight/source.patch
+          git diff --name-status "$MAIN_SHA...$PR_SHA" > preflight/changed-paths.txt
+          {
+            echo "pr_number=$EVENT_PR"
+            echo "main_sha=$MAIN_SHA"
+            echo "source_sha=$PR_SHA"
+            echo "merge_base=$MERGE_BASE"
+            echo "ahead=$AHEAD"
+            echo "behind=$BEHIND"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload inventory artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: source-preflight-pr-${{ steps.revisions.outputs.pr_number }}-${{ github.run_id }}
+          path: preflight/
+          if-no-files-found: error
+          retention-days: 14
