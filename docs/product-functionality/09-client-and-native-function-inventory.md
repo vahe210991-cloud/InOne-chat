@@ -106,7 +106,7 @@ Those paths are not present in the current `main` tree; the corresponding legacy
 
 **Conclusion:** the old generator must not be treated as a current complete API/UI coverage report. It needs a separately reviewed migration or replacement after the function inventory is stable. Do not silently move or reactivate legacy WebView UI.
 
-## 6. Reconciliation required
+## 6. Stage 3 active app-shell reconciliation\n\nSee [15 — Active client API/UI control crosswalk](15-active-client-api-ui-control-crosswalk-stage3.md) for the active screen and callback map. The current app shell constructs 21 distinct screen classes and directly calls 31 of the 40 typed repository methods. Nine repository methods have no direct app-shell call and require alternate-caller/lifecycle or unused-method disposition. This is not proof of dead code.\n\n## 7. Reconciliation required
 
 - Map all 40 typed repository methods to exact API operations and screen IDs.
 - Map each public `InOneSession` operation to UI action, repository, API or native bridge.
