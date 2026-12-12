@@ -97,3 +97,7 @@ See [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-
 ## Stage 9 UX contract cross-reference
 
 Use [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md) to build complete form validation, localized errors, retry states and success DTOs. Its static field extraction is preliminary and must be reconciled before UX/UI handoff.
+
+## Stage 10 localized error-state cross-reference
+
+Use [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory-stage10.md) to define localized user-visible errors, retry states and security-safe responses. Raw backend English strings must not be copied directly into the UX/UI specification.
