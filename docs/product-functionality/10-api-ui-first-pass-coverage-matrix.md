@@ -65,3 +65,7 @@ This matrix connects the current API/backend capabilities to active Flutter UI, 
 ## 4. Next mapping pass
 
 For each row, split family-level entries into individual function IDs and endpoint method/path pairs. Add exact file/line references, permission requirements, success/error/empty/loading states, tests and platform differences. Any `API_ONLY`, `BLOCKED`, `UI_ONLY` or `UNVERIFIED` row must remain open until evidence closes it.
+
+## Stage 2 cross-reference
+
+The route manifest currently contains 126 handler rows / 128 normalized method-path pairs. See [11-api-route-handler-inventory.md](11-api-route-handler-inventory.md), [12-api-authentication-authorization-inventory.md](12-api-authentication-authorization-inventory.md), [13-api-route-test-coverage-map.md](13-api-route-test-coverage-map.md) and [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md) for the deeper route, access, test and storage evidence. The per-route API → UI control mapping remains IN PROGRESS.
