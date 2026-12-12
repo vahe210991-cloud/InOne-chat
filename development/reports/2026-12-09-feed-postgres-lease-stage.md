@@ -50,3 +50,13 @@
 ## Safety boundary
 
 No queue/outbox, production server routes/startup wiring, decoder, worker activation, mobile integration, chat/MLS changes or production deployment changes are included. The finalizer remains server-only. The adapter is not yet wired into production and this PR is not a production-readiness claim.
+
+
+## Follow-up audit and migration reconciliation — 2026-12-12
+
+- PR #241 and PR #242 have been merged into main; their merge commits are recorded in the session log and continuity documents.
+- Main already contains migration 0038 for organization-purge cleanup challenges and migration 0039 for Direct Conversations. The Feed migration has been moved to `0040-feed-media-lease-fencing.sql` to preserve a unique, gap-free migration sequence.
+- `migrate.js` now marks 0040 and sets `SCHEMA_VERSION` to 0040. The clean-schema baseline contains the Feed tables/indexes after the current main 0038/0039 schema.
+- The PostgreSQL test now reads migration 0040; main's current database test list is preserved and includes the Feed PostgreSQL lease suite.
+- Original PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85` passed the focused PostgreSQL/migration validation and all six applicable exact-head workflows. This result does not transfer to the reconciled commit; fresh checks are required.
+- No production routes, queue activation, decoder, server orchestration or mobile integration are added. Real-host Docker/cgroup acceptance remains post-release and must precede production worker activation.
