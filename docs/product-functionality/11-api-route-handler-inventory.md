@@ -201,3 +201,7 @@ This pass inspected the complete canonical `server.js` text returned by GitHub (
 - The full route-to-auth matrix is tracked in [12-api-authentication-authorization-inventory.md](12-api-authentication-authorization-inventory.md); route-to-test evidence is tracked in [13-api-route-test-coverage-map.md](13-api-route-test-coverage-map.md); combined storage/reference/count notes are in [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md).
 - No tests were executed. Source-level method resolution does not establish semantic parity, test pass status or runtime behavior.
 
+
+## Stage 7 route-to-storage cross-reference
+
+All 126 handler blocks now have a source-line and direct storage-call disposition in [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md). This does not yet prove exact tables/transaction boundaries or route-to-test/UI coverage.
