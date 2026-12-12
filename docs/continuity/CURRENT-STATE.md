@@ -807,3 +807,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+## Owner clarification — Beta 1.0 platform scope (2026-12-12)
+
+- Beta 1.0 requires **Android, iOS and Desktop**.
+- **Web is not a mandatory Beta 1.0 condition**. Keep Web as a separate post-Beta 1.0 scope item; do not treat its absence as a Beta 1.0 release blocker.
+- Desktop is a required Beta 1.0 deliverable. The platform audit must prove its actual target OS list, Flutter/native project support, Rust/FRB MLS builds, secure key storage, encrypted local database, notifications, lifecycle, packaging/signing, CI and real-machine acceptance. Do not infer support from Flutter's theoretical capabilities.
+- The owner has not specified the exact desktop OS list in this clarification. Record it as unresolved until confirmed; do not assume Windows/macOS/Linux are all required.
+- Updated source: `docs/product-functionality/25-platform-support-runtime-matrix-stage13.md` and master catalog. PR #268 remains Draft and unmerged.
