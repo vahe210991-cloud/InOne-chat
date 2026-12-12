@@ -169,3 +169,7 @@ This is a documentation-only test-source inventory. It is not a test execution, 
 ## Stage 7–8 cross-reference
 
 Use [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md) for per-handler storage calls and [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-stage8.md) for provisional local access markers. Neither document proves test execution or complete route assertion coverage.
+
+## Stage 9 contract cross-reference
+
+The candidate body/query fields, status codes and inline response keys for each handler are in [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md). Exact tests must assert the corresponding request and status/error branches.
