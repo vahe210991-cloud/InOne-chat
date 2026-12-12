@@ -193,3 +193,7 @@ This document enumerates functional capabilities by product domain. The stable f
 ## Important owner-provided behavior to verify
 
 - MSG-011 first-contact behavior is an owner requirement: deliver the first message from a non-contact, then show Accept and Block actions beside the sender. The current source pass found no backend contact/block route or active UI controls; this is recorded as a functional gap, not an implemented feature.
+
+## Validation discrepancy requiring resolution
+
+Room name validation is inconsistent across operations: create/rename uses `normalizeRoomName` (1–64 characters, collapses whitespace), while the settings endpoint uses `validateRoomSettings` (1–100 characters, trims only). See GAP-028 and [23 — Validation and form constraints](23-validation-and-form-constraints-stage11.md). Do not finalize the room-name input limit until this is resolved.
