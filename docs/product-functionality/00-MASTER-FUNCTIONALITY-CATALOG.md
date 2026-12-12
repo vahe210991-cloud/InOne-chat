@@ -139,6 +139,7 @@ This catalog remains `IN PROGRESS` until:
 - [23 — Validation and form constraints, stage 11](23-validation-and-form-constraints-stage11.md): records account, phone, recovery, rate-limit, room, asset, MLS and provider validation rules; identifies the room-name 64/100-character discrepancy. Status: IN PROGRESS; route/test/UI reconciliation remains open.
 - [24 — Validation-to-test crosswalk, stage 12](24-validation-test-crosswalk-stage12.md): links major validation rules to exact backend test cases and identifies missing boundary assertions. Status: IN PROGRESS; tests not executed.
 - [25 — Platform support/runtime matrix, stage 13](25-platform-support-runtime-matrix-stage13.md): audits Android/iOS generated build pipelines, records Desktop as an owner-approved Beta 1.0 requirement whose OS targets and implementation still need proof, and keeps Web outside the Beta 1.0 release gate. Status: IN PROGRESS; desktop source/runtime audit required.
+- [27 — Desktop Beta 1.0 source evidence and acceptance gap](27-desktop-beta1-source-evidence-and-acceptance-gap.md): records direct repository evidence that current platform generation, FRB configuration, Rust keyring declarations and CI inventory establish Android/iOS only; Desktop remains required but unproven. Exact desktop OS targets still need owner confirmation.
 
 ### API exact route/test assertion matrix — stage 14
 
