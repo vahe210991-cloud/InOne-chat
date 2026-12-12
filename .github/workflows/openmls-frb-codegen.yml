@@ -1,4 +1,5 @@
 name: OpenMLS Flutter Rust Bridge generation
+# Exact-SHA acceptance: keep this workflow self-triggering when its validation definition changes.
 
 on:
   workflow_dispatch:
