@@ -77,3 +77,7 @@ The current active app-shell navigation and callback map is in [15-active-client
 ## Stage 4 native bridge cross-reference
 
 The 40-method Flutter/Rust bridge and internal organization control-store functions are inventoried in [16-flutter-rust-bridge-crosswalk-stage4.md](16-flutter-rust-bridge-crosswalk-stage4.md). The API-to-UI matrix must continue to distinguish direct user actions from headless MLS session, sync, outbox, purge and secure-storage lifecycle operations.
+
+## Stage 5 schema cross-reference
+
+The current base schema contains 62 table definitions and the engine has 38 migrations (0002–0039). See [17-sql-schema-migration-feature-map-stage5.md](17-sql-schema-migration-feature-map-stage5.md) for the migration-to-feature map and DirectConversation V2 DB-only status. Route/store/table ownership mapping remains IN PROGRESS.
