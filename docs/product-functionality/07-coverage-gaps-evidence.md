@@ -9,7 +9,7 @@
 | GAP-001 | Complete normalized API route count and method/path matrix | 3,738-line canonical `server.js`; route regex and method branches | IN PROGRESS |
 | GAP-002 | Full store method to API/domain mapping | 190 unique `storage.*` references in `server.js` resolve in both `store.js` and `store-memory.js`; semantic store-to-route/table mapping remains incomplete | IN PROGRESS |
 | GAP-003 | Every DB table/migration to feature mapping | `schema.sql`, migrations 0001–0039 | NOT STARTED |
-| GAP-004 | Every Flutter screen/control to typed repository/API mapping | `mobile/lib/app/inone_mobile_app.dart`, UI screens, repositories, contract matrix | IN PROGRESS |
+| GAP-004 | Every Flutter screen/control to typed repository/API mapping | Stage 3 maps 21 active screen classes, 31 direct app-shell calls among 40 repository methods, and disabled callbacks; full per-control state/platform mapping remains | IN PROGRESS |
 | GAP-005 | First-contact Accept/Block workflow missing from current source pass | Owner requires first message delivery without gating; recipient sees Accept/Block beside sender when not a contact. No contact/block endpoint or control found in canonical server/store or current messages/thread/app shell | MISSING API + UI |
 | GAP-006 | Native MLS feature-flag documentation mismatch | Current app source and `api-contract.test.js` both assert default true; older API integration/continuity docs say default false | DOCS STALE / OWNER ROLLOUT RECONCILIATION |
 | GAP-007 | Web platform capability and actual build path | Owner target includes Web; current Flutter source/platform configuration requires audit | NOT STARTED |
@@ -25,7 +25,7 @@
 | GAP-017 | In-app notification center is not reachable from the active app shell | Notification screen file exists but app shell does not reference it; push registration and routing are separate | SCREEN FILE ONLY / NOT WIRED |
 | GAP-018 | Unread-count UI is explicitly disabled in active Messages screen | App shell passes `unreadCountsAvailable: false` to `InOneMessagesScreen` | UI PARTIAL |
 | GAP-019 | CRM screen files are not wired to active app navigation | Leads, Deals Board and Deal Detail classes are not referenced by active app shell; Beta 2.0 WBS places CRM outside Beta 1.0 | PLACEHOLDER / NOT WIRED |
-| GAP-020 | Workspace notification/customize/add shortcuts are disabled | Active app shell passes null callbacks for notifications, customize, see-all and add | UI NOT WIRED |
+| GAP-020 | Workspace notification/customize/add shortcuts are disabled | Active app shell passes null callbacks for notifications, customize, see-all and add | UI NOT WIRED |\n| GAP-021 | Typed repository methods still require caller and UI disposition | 31 of 40 typed repository methods are referenced directly by the active app shell; 9 have no direct `_repositories.method()` call there and require lifecycle/alternate-caller or unused-method disposition | IN PROGRESS / CALLER TRACE |
 
 ## Evidence references
 
@@ -41,7 +41,7 @@
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
 
-## Stage 2 source-level normalization (2026-12-12)\n\n- [14 — API/storage reference crosswalk](14-api-storage-reference-crosswalk-stage2.md) records route and method counts, corrected storage-reference resolution, candidate test-family map and remaining route-level work.\n- No store parity defect is confirmed by method-name resolution. The first declaration-only parser missed arrow-function properties; this was corrected before classifying the result.\n- Route-by-route authentication and test evidence remain IN PROGRESS in documents 12 and 13.\n\n## Verification status
+## Stage 3 active client/UI mapping (2026-12-12)\n\n- [15 — Active client API/UI control crosswalk](15-active-client-api-ui-control-crosswalk-stage3.md) traces active screen constructors, callbacks and API/native operation families.\n- Active app shell constructs 21 distinct screen classes; 31 of 40 typed repository methods are called directly by the app shell. Nine repository methods require an alternate caller/lifecycle or unused-method disposition.\n- Provider login, notifications, workspace customization/add shortcuts, profile avatar edit and some organization actions are explicitly disabled by null/blocked callbacks.\n- People search remains distinct from public-room search. Messages Search opens public-room discovery.\n\n## Stage 2 source-level normalization (2026-12-12)\n\n- [14 — API/storage reference crosswalk](14-api-storage-reference-crosswalk-stage2.md) records route and method counts, corrected storage-reference resolution, candidate test-family map and remaining route-level work.\n- No store parity defect is confirmed by method-name resolution. The first declaration-only parser missed arrow-function properties; this was corrected before classifying the result.\n- Route-by-route authentication and test evidence remain IN PROGRESS in documents 12 and 13.\n\n## Verification status
 
 - Full recursive Git tree fetched: 1,463 paths, GitHub reported `truncated=false`.
 - Current canonical backend handler fetched and source-reviewed at 3,738 lines.
