@@ -181,3 +181,9 @@ See [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory
 ## Stage 12 validation test cross-reference
 
 See [24-validation-test-crosswalk-stage12.md](24-validation-test-crosswalk-stage12.md) for exact test names/line numbers for identity, phone, recovery, room, invite, appearance, MLS and file validation rules, plus unverified boundaries.
+
+## Current-main test mapping note — stage 15
+
+- Contact Card routes are implemented by a mounted subrouter, not individual `server.js` route branches. Exact route IDs API-129–API-147 and adapter assertions are recorded in `28-api-route-id-and-current-assertion-matrix-stage15.md`.
+- `contact-card-http-api.test.js` contains 18 adapter tests, but those tests use injected mocks. The production runtime intentionally leaves `addToContacts` unavailable and returns null for non-self subject projection.
+- Dedicated Contact Card workflow exists but no exact-SHA run was found for the current-main port; the main `npm test` and `test:db` scripts omit the Contact Card test glob.
