@@ -177,3 +177,14 @@ Aggregate: 732 test executions reported by the two separate suites, 720 passes, 
 - **CI gap:** neither standard `npm test` nor `npm run test:db` includes Contact Card test files. No completed dedicated workflow run/check was found for current main SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`, selective port commit `771fb41eab7cad125efda0a764f37d3d35739ecb`, PR #237 head `426b419ed8ab54c11d511869c8944f63ffc3c26a`, or audit head reviewed in stage 16.
 - **Status:** NOT_EXECUTED / NOT_PROVEN for exact-SHA Contact Card CI; PARTIAL for actual DB integration of store/service lifecycle.
 - **Next action:** add real PostgreSQL store and server-composition lifecycle tests, then obtain exact-SHA dedicated workflow evidence. Do not infer execution from declared tests or migration workflow presence.
+
+## GAP-035 — Feed Beta 1.0 foundation is not wired into a product lifecycle
+
+- **Scope authority:** owner-approved SCOPE-001 in `development/decisions/FEED-BETA-1.0-SCOPE-DECISION-2026-12-09.md`; Feed is in Beta 1.0 scope.
+- **Evidence:** stage 17 `30-feed-beta1-runtime-integration-and-ci-evidence-stage17.md`; canonical `engine/src/main.js` and `server.js`; Feed modules `feed-runtime.js`, `feed-postgres-lease-store.js`, `feed-worker-supervisor.js`, `feed-media-processor-adapter.js`; migration 0040; current repository tree.
+- **Confirmed:** encrypted storage, media policy, quarantine, processor, Docker supervisor and PostgreSQL lease primitives exist, but canonical startup imports none of the Feed runtime/worker/lease modules; server has no Feed HTTP routes; no post/post-media persistence or enqueue/dispatch API path is present; no native Flutter Feed UI/repository/package path exists.
+- **Test inventory:** 81 declared tests in 12 files. `npm test` includes only four Feed worker-supervisor tests; `npm run test:db` includes only six Feed PostgreSQL lease tests. The other 71 tests are absent from both standard scripts.
+- **Execution evidence:** exact main SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`, Actions run `49006145482`: Node job `150734089733` had 493 tests / 481 pass / 0 fail / 12 skipped, with Feed supervisor tests 111–114 passing. PostgreSQL job `150734089674` had 249 / 249 pass / 0 fail / 0 skipped, with Feed lease tests 35–40 passing against PostgreSQL 16.
+- **Limits:** worker-supervisor tests use fake `spawn` and synthetic cgroup files, not a real Docker/cgroup host. PostgreSQL lease tests are genuine DB concurrency tests, but do not demonstrate a production worker or post lifecycle.
+- **Status:** P1 functional integration gap / NOT COMPLETE / NOT ACCEPTED. No production defect in the tested lease adapter is inferred.
+- **Next action:** implement and test the Feed orchestration, post/API/media lifecycle, job dispatch and native UI in scoped PRs; add all Feed tests to dedicated CI; complete real-host worker acceptance before activation.
