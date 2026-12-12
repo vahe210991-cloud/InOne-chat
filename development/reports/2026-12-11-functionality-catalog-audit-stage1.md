@@ -158,3 +158,13 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - The access classes are provisional source markers, not security certification. Exact authorization predicates, cross-cutting barriers, denial assertions and deployment ingress remain to be reviewed.
 - No tests, builds, migrations or runtime probes were executed. All changes documentation-only.
 
+
+
+## 16. Stage 9 — API request/response field inventory (2026-12-12)
+
+- Added [21-api-request-response-field-inventory-stage9.md](../product-functionality/21-api-request-response-field-inventory-stage9.md).
+- Extracted candidate direct body properties, query keys, status codes and inline response keys from all 126 handler blocks.
+- This static extraction does not fully infer destructured request properties, nested DTOs, dynamic response objects, delegated store return shapes, helper-generated errors, binary headers or exact validation constraints.
+- Full request/response schemas, stable error-code catalog, localized UX mapping, Dart model reconciliation and exact route test assertions remain IN PROGRESS.
+- No OpenAPI contract declared complete; no tests or endpoint calls executed.
+
