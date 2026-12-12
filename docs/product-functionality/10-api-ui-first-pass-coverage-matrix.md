@@ -101,3 +101,7 @@ Use [21-api-request-response-field-inventory-stage9.md](21-api-request-response-
 ## Stage 10 localized error-state cross-reference
 
 Use [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory-stage10.md) to define localized user-visible errors, retry states and security-safe responses. Raw backend English strings must not be copied directly into the UX/UI specification.
+
+## Stage 11 validation cross-reference
+
+Form constraints and server validation rules are inventoried in [23-validation-and-form-constraints-stage11.md](23-validation-and-form-constraints-stage11.md). Resolve GAP-028 (64 vs 100 character room-name limit and whitespace normalization) before the designer receives final field specs.
