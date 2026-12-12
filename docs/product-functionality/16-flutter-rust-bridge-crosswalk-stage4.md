@@ -159,3 +159,7 @@ The source tree also contains one Flutter integration test:
 - [ ] Map active user-visible bridge calls to the UX/UI state requirements; mark headless operations as SYSTEM.
 
 **Conclusion:** all 40 declared Dart bridge methods have a source-level Rust API target and adapter mapping. FRB generation has a dedicated exact-set contract checker. This is not proof that generated bindings, builds, tests or platform runtime passed on the current head.
+
+## Stage 13 platform scope update
+
+The platform audit in [25-platform-support-runtime-matrix-stage13.md](25-platform-support-runtime-matrix-stage13.md) confirms FRB is generated for native Android/iOS with `--no-web`. No browser bridge or Web key-storage architecture is present. GAP-030 requires an explicit Web architecture decision; do not imply the native MLS bridge supports Flutter Web.
