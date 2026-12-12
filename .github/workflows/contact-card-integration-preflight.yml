@@ -315,7 +315,7 @@ jobs:
           runtime_path = root / engine / "src" / "contact-card" / "runtime.js"
           runtime = runtime_path.read_text()
           org_start = runtime.index("if (context === 'organization' && organizationId)")
-          org_end = runtime.index("return null;", org_start)
+          org_end = runtime.index("\n    return null;", org_start)
           org_block = runtime[org_start:org_end]
           runtime_replacements = [
               ("subject: { type: 'organization', id: profile.subjectRef },", "subject: { type: 'organization', id: profile.subject_ref },"),
