@@ -47,7 +47,7 @@ function fakeDockerSpawn(calls) {
       child.stdin.once('finish', async () => {
         const cidIndex = args.indexOf('--cidfile');
         await writeFile(args[cidIndex + 1], containerId);
-        child.stdout.end(JSON.stringify(manifest));
+        child.stdout.end(`${JSON.stringify(manifest)}\n`);
         child.stderr.end();
         child.exitCode = 0;
         child.emit('close', 0, null);

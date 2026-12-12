@@ -874,3 +874,12 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Activation gate:** no production decoder/worker activation until required isolation, durable fencing and integrated acceptance evidence pass. Real-host checks remain a pre-activation requirement, not a blocker for these documentation PRs.
 
 The 2026-11-26 scope statements above are retained as historical audit evidence. This dated update supersedes their former unresolved-scope status; it does not rewrite the historical audit snapshot or claim implementation completion.
+
+
+## Feed/main integration candidate — 2026-12-12
+
+- Separate Draft integration PR: [#272](https://github.com/vahe210991-cloud/InOne-chat/pull/272), branch `integration/feed-main-candidate-2026-12-12`, based on main `73b7caf499012c6752f44e312f13623451bffb3a`.
+- Source snapshot: PR #254 head `588babc579312a0023ecdde5231bc0a0df66b48c`. Existing PRs #254, #255 and #259 and their source/base refs were not changed.
+- Candidate contains Feed-only non-overlapping changes and a separately reconciled upload route, PostgreSQL job-store startup wiring, worker supervisor, tests and migration sequence. Feed job intake is migration `0041-feed-job-intake`; main's 0038 organization purge, 0039 DirectConversation and 0040 Feed lease/fencing remain intact.
+- Docker supervisor candidate retains the main dedicated tmpfs scratch-root and digest-pinned image requirements while adding Feed process-group/CLI termination confirmation.
+- **Status: DRAFT / NOT ACCEPTED / NOT MERGED.** Exact-SHA CI is queued or pending. No local PostgreSQL or Docker runtime acceptance is claimed. Worker and decoder remain disabled.

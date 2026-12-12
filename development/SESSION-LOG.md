@@ -1,5 +1,14 @@
 ## 2026-12-10 — PR #63 security successor and visual branch tree
 
+## 2026-12-12 — Feed/main integration candidate
+
+- Created isolated branch `integration/feed-main-candidate-2026-12-12` from exact main SHA `73b7caf499012c6752f44e312f13623451bffb3a` and Draft PR #272. PR #254 head `588babc579312a0023ecdde5231bc0a0df66b48c` was treated as an immutable source snapshot.
+- Reconciled Feed job-intake migration numbering as 0041 after main's 0038 organization-purge, 0039 DirectConversation and 0040 Feed media lease/fencing. Updated marker, SCHEMA_VERSION, canonical schema and test scripts together.
+- Integrated owner/device-bound POST /feed/media and durable job-store startup wiring. Combined Feed supervisor termination hardening with main's dedicated tmpfs scratch-root and digest-pinned image requirements.
+- Staged 28 Feed-only non-overlapping changes. Four documentation/continuity overlaps were then reconciled with a dated candidate status update.
+- Exact-SHA Actions remain queued/pending; no test PASS is claimed. No local PostgreSQL/Docker runtime acceptance or production activation. PR #272 remains Draft and NOT ACCEPTED.
+
+
 - Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.
 - The remaining security remediation is carried by #257: remove embedded P-256 private scalar from all three biometric fixtures, update all three generators to keep private material in memory only, and extend root `.gitignore`.
 - #257 exact head `4cd1b22b98469e03dafe6d35318ec2b9d09cbe62`; exact-head CI: Native MLS, exact-SHA gate and published-P0 checks were in progress; Compose, Dev Container and Email/PostgreSQL jobs passed. Branch compare showed 8 ahead / 5 behind current main `74b6abe3696505ce280818aeedf2ff7779fa5a38`; GitHub reported mergeable. #63 remains open pending final CI review and main-sync decision.

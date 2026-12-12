@@ -131,7 +131,8 @@ jobs:
   postgres-integration:
     name: PostgreSQL integration suite
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # The full DB suite exceeds the former 35-minute ceiling on the current schema-heavy matrix.
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8

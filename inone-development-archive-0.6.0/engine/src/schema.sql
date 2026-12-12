@@ -851,7 +851,19 @@ CREATE TABLE IF NOT EXISTS feed_media (
   media_id TEXT PRIMARY KEY CHECK (media_id ~ '^[a-f0-9]{32}$'),
   owner_id TEXT NOT NULL REFERENCES accounts (user_id),
   owner_device_key TEXT NOT NULL,
+  source_byte_length BIGINT,
+  source_sha256 TEXT,
   kind TEXT NOT NULL CHECK (kind IN ('image', 'video')),
+  CONSTRAINT feed_media_source_receipt_check CHECK (
+    (source_byte_length IS NULL AND source_sha256 IS NULL)
+    OR (
+      source_byte_length IS NOT NULL
+      AND source_sha256 IS NOT NULL
+      AND source_byte_length > 0
+      AND source_byte_length <= 9007199254740991
+      AND source_sha256 ~ '^[a-f0-9]{64}$'
+    )
+  ),
   processing_status TEXT NOT NULL DEFAULT 'quarantined'
     CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
   quarantine_object_key TEXT NOT NULL UNIQUE,
@@ -884,3 +896,7 @@ CREATE INDEX IF NOT EXISTS feed_media_jobs_claimable
 
 CREATE INDEX IF NOT EXISTS feed_media_owner_created
   ON feed_media (owner_id, created_at DESC, media_id DESC);
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_dispatch
+  ON feed_media_jobs (created_at, job_id)
+  WHERE state = 'queued';

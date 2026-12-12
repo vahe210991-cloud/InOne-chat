@@ -772,3 +772,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Prior exact-head PostgreSQL, migration and six applicable GitHub Actions checks passed on PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`. The reconciled branch HEAD requires fresh exact-SHA validation.
 - No Feed production routes, queue/orchestration, decoder or Flutter activation is included. Real-host operational acceptance is post-release and required before production worker activation.
 - Owner scope decision PR #244 and WBS addendum PR #245 remain separate open Draft documentation PRs.
+
+
+## Feed/main integration candidate — 2026-12-12
+
+- Separate Draft integration PR: [#272](https://github.com/vahe210991-cloud/InOne-chat/pull/272), branch `integration/feed-main-candidate-2026-12-12`, based on main `73b7caf499012c6752f44e312f13623451bffb3a`.
+- Source snapshot: PR #254 head `588babc579312a0023ecdde5231bc0a0df66b48c`. Existing PRs #254, #255 and #259 and their source/base refs were not changed.
+- Candidate contains Feed-only non-overlapping changes and a separately reconciled upload route, PostgreSQL job-store startup wiring, worker supervisor, tests and migration sequence. Feed job intake is migration `0041-feed-job-intake`; main's 0038 organization purge, 0039 DirectConversation and 0040 Feed lease/fencing remain intact.
+- Docker supervisor candidate retains the main dedicated tmpfs scratch-root and digest-pinned image requirements while adding Feed process-group/CLI termination confirmation.
+- **Status: DRAFT / NOT ACCEPTED / NOT MERGED.** Exact-SHA CI is queued or pending. No local PostgreSQL or Docker runtime acceptance is claimed. Worker and decoder remain disabled.
