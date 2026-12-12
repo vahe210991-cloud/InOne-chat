@@ -32,6 +32,7 @@
 | GAP-024 | Route-to-table transaction and test trace is incomplete | All 126 handler blocks now map to direct storage method names and source ranges; exact table/transaction semantics, indirect worker/helper calls, tests and UI remain | IN PROGRESS / ROUTE CROSSWALK |
 | GAP-025 | Route-level authorization predicates and negative tests need full review | All 126 handler blocks have provisional local access-marker labels; exact predicate logic, global barriers, deployment ingress and per-route denial assertions remain open | IN PROGRESS / SECURITY REVIEW |
 | GAP-026 | Full API request/response DTO and validation contract is not yet normalized | Candidate direct body/query fields, inline statuses and response keys extracted for all 126 handler blocks; destructuring, nested DTOs, validation constraints and helper errors remain | IN PROGRESS / API CONTRACT |
+| GAP-027 | API error responses are not yet a complete localized machine-readable contract | 273 distinct literal error strings and 35 literal stable codes found across route blocks; message-only branches, helper errors, retryability and approved ru/en/hy copy remain | IN PROGRESS / ERROR CONTRACT |
 
 ## Evidence references
 
@@ -46,6 +47,11 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 10 API error and UX-state inventory (2026-12-12)
+
+- [22 — API error and UX-state inventory](22-api-error-ux-state-inventory-stage10.md) records 273 literal error strings and 35 stable literal codes across 126 handler blocks.
+- Raw English strings are not approved UI copy. Stable code coverage, security-safe generic responses, retryability and Russian/English/Armenian localization remain open.
 
 ## Stage 9 API request/response field extraction (2026-12-12)
 
