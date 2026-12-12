@@ -763,3 +763,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+## Contact Card integration checkpoint — 2026-12-10
+
+- Live main: `802ada9325a0fd39a0d309747ad419ef9f10c671`.
+- PR #237: `426b419ed8ab54c11d511869c8944f63ffc3c26a`, OPEN + Draft, 73 ahead / 44 behind, merge base `334068b5f4078f1a41f887ce343e337593679f22`.
+- Exact-head Actions runs/statuses: none. Not accepted.
+- Main migration baseline is 0038 cleanup + 0039 DirectConversation. Contact Card migrations in PR #237 currently collide at 0038–0040; any continuation must be renumbered after 0039 while preserving main schema/migrate markers.
+- Broad source integration is BLOCKED pending an authorized complete clone/Codespace and test runner. No code/main/PR changes made.
+- Audit record: branch `docs/contact-card-main-sync-audit-2026-12-10`.
