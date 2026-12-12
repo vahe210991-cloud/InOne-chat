@@ -173,3 +173,7 @@ Use [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-cr
 ## Stage 9 contract cross-reference
 
 The candidate body/query fields, status codes and inline response keys for each handler are in [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md). Exact tests must assert the corresponding request and status/error branches.
+
+## Stage 10 error-assertion cross-reference
+
+See [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory-stage10.md) for literal error variants and stable codes by route. The next test pass must assert code/status stability and retry/privacy behavior.
