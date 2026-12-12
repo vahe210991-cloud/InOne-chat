@@ -154,3 +154,18 @@ Decoded job logs for run `48918651313` (exact SHA `05c3687dfade0075f560df6a2cff4
 - The five identified PostgreSQL conditional cases in `org-access-joins.test.js` and `org-links.test.js` each show `# SKIP` in Node suite and `ok` in PostgreSQL suite.
 
 Aggregate: 732 test executions reported by the two separate suites, 720 passes, 0 failures, 12 skips. This is not a unique-test count because suites can overlap; do not use it as a coverage denominator.
+
+## GAP-032 — Contact Card production adapter and route coverage gaps
+
+- **Source:** current main SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`; `engine/src/contact-card/http-api.js`, `runtime.js`, `server.js`; `engine/test/contact-card-http-api.test.js`.
+- **Confirmed conflict:** `PUT /contacts/:subjectType/:subjectId` adapter test injects a mock `addToContacts` and asserts 200, while production runtime `addToContacts` always throws 503 `CONTACTS_UNAVAILABLE`. The test does not prove a production contact write.
+- **Confirmed unavailable path:** `GET /contact-cards/subjects/:subjectType/:subjectId` has no HTTP adapter test; production `buildSubjectCard` returns `null` for non-self subjects, so other-user/organization lookups fail closed with 404.
+- **Coverage gaps:** no direct HTTP tests for user method PUT/DELETE, organization method PUT/DELETE, or successful organization-settings GET. The 18 tests in `contact-card-http-api.test.js` cover selected adapter behavior using mocks.
+- **Status:** CONFLICT for contacts PUT; UNMAPPED for non-self subject GET and four method mutations; PARTIAL for the remaining Contact Card method/path operations. Product decision needed: intentionally defer these capabilities or complete them before Beta 1.0.
+
+## GAP-033 — Contact Card CI execution not proven on current main
+
+- Dedicated workflow `.github/workflows/contact-card-auth-validation.yml` runs `node --test test/contact-card-*.test.js`, migration-integrity and migration tests under PostgreSQL 16, but `npm test` and `npm run test:db` do not include the Contact Card test files.
+- Workflow push trigger is limited to `integration/contact-card-main-first-2026-12-10`; pull_request trigger is path-filtered to Contact Card/server/schema/test files.
+- No workflow run/check-run evidence was returned for current main SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`, selective-port commit `771fb41eab7cad125efda0a764f37d3d35739ecb`, or PR #237 head `426b419ed8ab54c11d511869c8944f63ffc3c26a`. PR #268's docs-only changes do not trigger that path-filtered workflow.
+- **Status:** NOT_EXECUTED / NOT_PROVEN from available exact-SHA evidence. Do not infer execution from test files or workflow existence.
