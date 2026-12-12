@@ -192,3 +192,12 @@ These checks execute before many individual handlers and must be mapped separate
 ## 6. Evidence and limitations
 
 This pass inspected the complete canonical `server.js` text returned by GitHub (3,738 lines). The route table is source-derived. It did not execute the backend, run tests, inspect live production traffic or certify provider configuration. The route inventory is deliberately marked IN PROGRESS until the route-level authorization, schemas, store mapping, tests and client wiring are reconciled.
+
+## 7. Stage 2 source normalization results (2026-12-12)
+
+- Recounted the 126 handler rows as 128 normalized HTTP method/path pairs.
+- Classified one pair as test-only (`GET /test-ui/*`) and two as operational probes (`GET /healthz`, `GET /readyz`). The remaining 125 pairs still include end-user, admin, integration and system operations; they are not a count of user-facing features.
+- Extracted 190 unique `storage.*` references from the full server source. All 190 names resolve in both PostgreSQL and Memory store implementations. An initial declaration-only parser omitted Memory arrow-function properties and produced a false positive; the result was corrected by checking method declarations and function-valued properties.
+- The full route-to-auth matrix is tracked in [12-api-authentication-authorization-inventory.md](12-api-authentication-authorization-inventory.md); route-to-test evidence is tracked in [13-api-route-test-coverage-map.md](13-api-route-test-coverage-map.md); combined storage/reference/count notes are in [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md).
+- No tests were executed. Source-level method resolution does not establish semantic parity, test pass status or runtime behavior.
+
