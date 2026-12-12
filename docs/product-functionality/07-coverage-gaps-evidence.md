@@ -30,6 +30,7 @@
 | GAP-022 | Native bridge method-to-test and platform runtime mapping | All 40 Dart bridge methods have source-level adapter/Rust API targets; FRB codegen is workflow-generated and has a dedicated contract checker. Exact-SHA generated binding, Android/iOS runtime and method-to-test mapping remain | IN PROGRESS / RUNTIME PROOF REQUIRED |
 | GAP-023 | Table-to-store/worker/API ownership map is not complete | 58 of 62 schema tables have SQL references in `store.js`; `email_deliveries` is worker-owned; `push_deliveries` is store + worker; three DirectConversation tables have no current service/store/memory reference | IN PROGRESS / STATIC SQL CANDIDATES |
 | GAP-024 | Route-to-table transaction and test trace is incomplete | All 126 handler blocks now map to direct storage method names and source ranges; exact table/transaction semantics, indirect worker/helper calls, tests and UI remain | IN PROGRESS / ROUTE CROSSWALK |
+| GAP-025 | Route-level authorization predicates and negative tests need full review | All 126 handler blocks have provisional local access-marker labels; exact predicate logic, global barriers, deployment ingress and per-route denial assertions remain open | IN PROGRESS / SECURITY REVIEW |
 
 ## Evidence references
 
@@ -44,6 +45,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 8 API route authentication marker mapping (2026-12-12)
+
+- [20 — API route authentication marker matrix](20-api-route-auth-marker-matrix-stage8.md) classifies all 126 handler blocks by local access markers: 103 authenticated, 19 public/proof/system, 1 signed/device-bound transfer, 2 operational and 1 test-only.
+- Counts are provisional handler-block classes, not unique endpoint security certification. Global middleware/barriers and exact role/capability predicates require manual review.
+- Route-level negative test mapping remains incomplete.
 
 ## Stage 7 API route-to-storage call mapping (2026-12-12)
 
