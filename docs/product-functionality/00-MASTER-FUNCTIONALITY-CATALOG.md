@@ -143,3 +143,5 @@ This catalog remains `IN PROGRESS` until:
 ### API exact route/test assertion matrix — stage 14
 
 - [26 — API exact route → test assertion matrix, stage 14](26-api-exact-route-test-assertion-matrix-stage14.md): first body-inspected mappings for identity, provider/step-up, search, file transfer, organization/room authorization, MLS and sync; exact CI workflow commands and PostgreSQL conditional-test gates are recorded. Status remains IN PROGRESS: one-row-per-128-operation normalization and artifact TAP counts are outstanding. No coverage percentage is claimed.
+
+- **CI execution evidence update:** decoded logs for exact SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f` confirm backend Node suite 489 tests (477 pass, 0 fail, 12 skipped) and PostgreSQL suite 243 tests (243 pass, 0 fail, 0 skipped). Five conditional PostgreSQL race/rollback tests were skipped in Node and passed in PostgreSQL. These are execution totals, not coverage percentages.
