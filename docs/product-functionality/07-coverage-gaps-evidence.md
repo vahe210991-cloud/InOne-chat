@@ -34,6 +34,7 @@
 | GAP-026 | Full API request/response DTO and validation contract is not yet normalized | Candidate direct body/query fields, inline statuses and response keys extracted for all 126 handler blocks; destructuring, nested DTOs, validation constraints and helper errors remain | IN PROGRESS / API CONTRACT |
 | GAP-027 | API error responses are not yet a complete localized machine-readable contract | 273 distinct literal error strings and 35 literal stable codes found across route blocks; message-only branches, helper errors, retryability and approved ru/en/hy copy remain | IN PROGRESS / ERROR CONTRACT |
 | GAP-028 | Room-name length/normalization rules differ by endpoint | Create/rename uses `normalizeRoomName` (1–64 chars, collapses whitespace); room settings uses `validateRoomSettings` (1–100 chars, trims only) | CONFIRMED VALIDATION INCONSISTENCY / OWNER DECISION |
+| GAP-029 | Several validation boundaries lack explicit tests in the inspected suite | Password min, email max, accepted nickname boundaries, room-name mismatch, login throttle ceiling, invite maxima, per-kind asset limits and MLS application max need explicit boundary assertions or repository-wide test proof | IN PROGRESS / TEST COVERAGE |
 
 ## Evidence references
 
@@ -48,6 +49,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 12 validation-to-test crosswalk (2026-12-12)
+
+- [24 — Validation-to-test crosswalk](24-validation-test-crosswalk-stage12.md) links validation rules to exact test file/name/line evidence.
+- Identifies boundary assertions requiring proof or addition: password min, email max, accepted nickname boundaries, GAP-028 room-name mismatch, login throttle ceiling, invite maxima, per-kind asset limits and MLS application max.
+- No tests executed; conditional PostgreSQL cases require exact CI verification.
 
 ## Stage 11 validation and form constraints (2026-12-12)
 
