@@ -52,13 +52,13 @@ The PostgreSQL lease-store test now uses the canonical test schema, which includ
 
 ## CI state at latest inspection
 
-The exact candidate SHA has 15 GitHub check runs queued, including Backend Node suite, PostgreSQL integration, Compose migration/API smoke, Rust/OpenMLS checks, engine, and Exact-SHA acceptance. No check has been claimed as passed. PR #272 is Draft; GitHub reports mergeable true and merge state unstable while checks are queued.
+The initial candidate Compose attempt failed because a string-based schema edit truncated the SHA-256 CHECK expression. The failure was inspected in the Actions log; the canonical schema was rebuilt from current main and patched with a function replacement, removing the malformed duplicate tail. The corrected candidate head is `03fa84171c003c043c25e8221f7016e73f06851c`; its Compose, engine and Exact-SHA workflows are running. Earlier exact-head attempts are not evidence for this corrected SHA. No check has yet been claimed as passed. PR #272 remains Draft and mergeable, with merge state unstable while checks run.
 
 No local PostgreSQL, Docker daemon, Rust, Flutter or native-device test was executed. No production worker/decoder activation is claimed. Existing PR #254, #255 and #259 and their branch refs were not changed.
 
 ## Next gates
 
-1. Wait for all 15 exact-SHA checks and investigate every failure.
+1. Wait for the corrected exact-SHA workflows and investigate every failure.
 2. Reconcile the four remaining documentation/continuity overlaps using current candidate evidence, without copying stale status text.
 3. Verify migration 0041 against both fresh schema and upgrade-from-0040 behavior, including marker detection and idempotency.
 4. Review server route authorization and device revocation behavior alongside Feed upload intake tests.
