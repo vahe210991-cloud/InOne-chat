@@ -61,7 +61,7 @@ This document enumerates functional capabilities by product domain. The stable f
 
 | ID | Function | Evidence / status |
 |---|---|---|
-| MSG-001 | List/open personal direct conversations | Mobile message/thread screens and schema tables exist, but no dedicated direct-conversation route or matching store method was found in the canonical server/store source pass; verify whether current UI uses room/MLS backing and whether migration 0039 is inert scaffolding | UNVERIFIED / SCHEMA-ONLY EVIDENCE |
+| MSG-001 | List/open personal direct conversations | Migration 0039 provides aggregate/member/backing tables and three PostgreSQL integrity guards plus one conditional DB race test; no dedicated server route or store method exists in the inspected canonical source. Active chat creation uses room/MLS backing, not the DirectConversation aggregate | DB MODEL + GUARDS / SERVICE API + UI NOT WIRED |
 | MSG-002 | Open conversation and read encrypted history | Room event history + direct conversation backing; PARTIAL |
 | MSG-003 | Send encrypted MLS text message | `POST /mls/groups/:id/messages`; gated by native MLS readiness |
 | MSG-004 | Receive/synchronize messages and commits | `GET /sync`, room events, MLS commits; PARTIAL |
