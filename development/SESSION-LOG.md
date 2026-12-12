@@ -1,3 +1,11 @@
+## 2026-12-12 — Functionality audit stages 6–7
+
+- Added `18-store-table-access-map-stage6.md`: 58 schema tables have SQL references in `store.js`; email delivery is a separate worker; push delivery is worker + store; three DirectConversation tables have no current server/store/memory SQL caller.
+- Added `19-api-route-storage-call-crosswalk-stage7.md`: all 126 handler blocks mapped to source ranges and direct storage method names.
+- 123 handler blocks contain direct storage calls; 3 do not (health probe, conditional test UI and recovery-link GET). Readiness calls storage ping.
+- Updated DirectConversation status: schema/guards/conditional test only, no service API or active UI mapping confirmed.
+- No tests or DB migrations executed; PR #268 remains Draft/open/unmerged, documentation-only.
+
 ## 2026-12-12 — Functionality audit stage 5
 
 - Added `docs/product-functionality/17-sql-schema-migration-feature-map-stage5.md`.
