@@ -1,3 +1,20 @@
+# Functionality audit handoff — stage 3 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 3 completed:
+- Added [15-active-client-api-ui-control-crosswalk-stage3.md](../product-functionality/15-active-client-api-ui-control-crosswalk-stage3.md).
+- Active Flutter app shell constructs 21 distinct screen classes.
+- 31 of 40 typed repository methods are directly referenced by the active app shell; 9 require alternate caller/lifecycle or unused-method disposition. Do not classify them as dead code without a whole-mobile-tree search.
+- Confirmed UI wiring: login/register/recovery, platform requests, workspace/organization, room-based MLS messaging, attachments, profile locale/device management.
+- Confirmed disabled/incomplete affordances: Google/Apple login, workspace notifications/customization/see-all/add, organization cover/add/remove shortcuts, profile avatar edit; unread counts disabled.
+- Messages Search opens public-room discovery, not people search.
+- No runtime test/build/device acceptance claimed.
+
+Next: trace every screen callback to state/error/loading/empty behavior, search all current mobile/native source for alternate callers of the 9 methods, map 40 native bridge methods to Rust functions/tests, and reconcile all 128 API pairs to active caller or SYSTEM/API_ONLY disposition.
+
+---
+
 # Functionality audit handoff — stage 2 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; keep [PR #268](https://github.com/vahe210991-cloud/InOne-chat/pull/268) Draft/open and do not merge.
