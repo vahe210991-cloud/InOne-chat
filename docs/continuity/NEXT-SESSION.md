@@ -1,3 +1,23 @@
+# Functionality audit handoff — stage 8 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 7–8 completed at source level:
+- [19-api-route-storage-call-crosswalk-stage7.md](../product-functionality/19-api-route-storage-call-crosswalk-stage7.md): all 126 handler blocks have a source line range and direct storage-method disposition; 123 contain direct storage calls, 3 do not.
+- [20-api-route-auth-marker-matrix-stage8.md](../product-functionality/20-api-route-auth-marker-matrix-stage8.md): all 126 handler blocks have provisional local access-marker classes: 103 authenticated, 19 public/proof-gated/system, 1 signed/device-bound transfer, 2 operational and 1 test-only.
+- These are static handler-block classifications. They do not replace full authorization predicate, global middleware, negative-test or deployment-ingress review.
+- No tests, builds, migrations or runtime probes were executed.
+
+Next:
+1. Read each route handler fully and verify exact auth/resource/role/capability predicate.
+2. Map every route to exact backend test file/name/asserted method/path/status; identify untested branches.
+3. Verify conditional PostgreSQL tests actually run in CI with DATABASE_URL.
+4. Map route → store method → exact table/columns → transaction/lock/constraint.
+5. Map each route to Flutter repository/session/native caller and reachable UI control or SYSTEM-only rationale.
+6. Complete API request/response schema, validation and error-state UX contract.
+
+---
+
 # Functionality audit handoff — stage 7 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
