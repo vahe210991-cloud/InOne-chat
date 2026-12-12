@@ -103,3 +103,7 @@ Source inspected: canonical `server.js` at 3,738 lines, blob SHA above. The rout
 ## Stage 8 handler marker cross-reference
 
 The provisional local access-marker classification for all 126 handler blocks is in [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-stage8.md). The 103 authenticated / 19 public-proof-system / 1 signed-transfer / 2 operational / 1 test-only counts are handler-block classifications, not security certification. Each route still requires exact predicate, global gate and negative-test review.
+
+## Stage 9 request/response cross-reference
+
+Use [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md) alongside this document. The field inventory does not replace auth, device, resource, role, capability or global barrier requirements.
