@@ -89,3 +89,7 @@ The static SQL table reference map is in [18-store-table-access-map-stage6.md](1
 ## Stage 7 route-to-storage cross-reference
 
 See [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md) for all 126 route-handler blocks and direct storage calls. This is an intermediate source map; exact transaction/table and API-to-UI closure remain open.
+
+## Stage 8 authorization cross-reference
+
+See [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-stage8.md) for provisional local access markers across all 126 handler blocks. Full per-route predicates, global gates and negative-test coverage remain open.
