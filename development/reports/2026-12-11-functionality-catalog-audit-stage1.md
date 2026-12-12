@@ -168,3 +168,13 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Full request/response schemas, stable error-code catalog, localized UX mapping, Dart model reconciliation and exact route test assertions remain IN PROGRESS.
 - No OpenAPI contract declared complete; no tests or endpoint calls executed.
 
+
+
+## 17. Stages 9–10 — API DTO fields and error UX-state inventory (2026-12-12)
+
+- Added [21-api-request-response-field-inventory-stage9.md](../product-functionality/21-api-request-response-field-inventory-stage9.md), extracting candidate direct body/query fields, statuses and inline response keys for all 126 route-handler blocks.
+- Added [22-api-error-ux-state-inventory-stage10.md](../product-functionality/22-api-error-ux-state-inventory-stage10.md), extracting 273 distinct literal error strings and 35 stable literal error codes.
+- Static extraction does not infer complete DTOs, validation constraints, nested/dynamic response shapes or helper-generated errors.
+- Raw English error strings are not approved UI copy. Stable code coverage, privacy-safe behavior, retryability and Russian/English/Armenian localization remain IN PROGRESS.
+- No OpenAPI spec, tests or endpoint runtime calls claimed.
+
