@@ -1,3 +1,12 @@
+## 2026-12-12 — Functionality audit stage 3
+
+- Added active client API/UI control crosswalk at `docs/product-functionality/15-active-client-api-ui-control-crosswalk-stage3.md`.
+- Active Flutter app shell constructs 21 distinct screen classes.
+- 31 of 40 typed repository methods are referenced directly from the app shell; 9 require alternate caller/lifecycle or unused-method disposition, not automatic dead-code classification.
+- Mapped login, recovery, registration, platform requests, organization, workspace, messages/MLS, attachments, profile locale and device-management callback paths.
+- Recorded disabled callbacks for provider login, workspace notifications/customization/see-all/add, org cover/add/remove shortcuts, avatar edit; unread counts are disabled. Search in Messages is public-room discovery, not people search.
+- No tests/builds/device checks executed; documentation-only changes. PR #268 remains Draft/open/unmerged.
+
 ## 2026-12-12 — Functionality audit stage 2
 
 - Normalized the route manifest: 126 handler rows / 128 HTTP method-path pairs. Separated one test-only route and two operational probes; remaining 125 pairs still mix user, admin, integration and system operations.
