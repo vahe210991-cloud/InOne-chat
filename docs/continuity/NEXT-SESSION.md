@@ -1,3 +1,23 @@
+# Functionality audit handoff — stage 10 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 9–10 completed at source level:
+- [21-api-request-response-field-inventory-stage9.md](../product-functionality/21-api-request-response-field-inventory-stage9.md): candidate direct body/query fields, statuses and inline response keys for all 126 handler blocks.
+- [22-api-error-ux-state-inventory-stage10.md](../product-functionality/22-api-error-ux-state-inventory-stage10.md): 273 distinct literal error strings and 35 stable literal error codes extracted across the 126 route-handler blocks.
+- Raw English error strings are not approved user-facing copy. Many responses need stable codes or explicit endpoint/status mappings; ru/en/hy localized messages, retryability and security-safe generic errors remain open.
+- No OpenAPI spec declared complete; no tests or endpoint calls executed.
+
+Next:
+1. Complete request/response DTOs, types, validation limits, nested payloads and dynamic responses.
+2. Normalize message-only errors into stable codes or a safe status/route mapping.
+3. Create localized Russian/English/Armenian error catalog with field-level and page-level UX states.
+4. Map exact route/test assertions for every status and error branch.
+5. Reconcile DTOs with Dart models and UI form controls; include loading/empty/offline/retry/success states.
+6. Generate OpenAPI only after source/test/client reconciliation.
+
+---
+
 # Functionality audit handoff — stage 9 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
