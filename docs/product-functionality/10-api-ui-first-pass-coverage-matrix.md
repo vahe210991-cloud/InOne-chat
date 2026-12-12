@@ -73,3 +73,7 @@ The route manifest currently contains 126 handler rows / 128 normalized method-p
 ## Stage 3 active control cross-reference
 
 The current active app-shell navigation and callback map is in [15-active-client-api-ui-control-crosswalk-stage3.md](15-active-client-api-ui-control-crosswalk-stage3.md). It records reachable screens, callback-to-domain actions, API/native mapping and explicitly disabled controls. The route-by-route control map remains IN PROGRESS.
+
+## Stage 4 native bridge cross-reference
+
+The 40-method Flutter/Rust bridge and internal organization control-store functions are inventoried in [16-flutter-rust-bridge-crosswalk-stage4.md](16-flutter-rust-bridge-crosswalk-stage4.md). The API-to-UI matrix must continue to distinguish direct user actions from headless MLS session, sync, outbox, purge and secure-storage lifecycle operations.
