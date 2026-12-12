@@ -932,3 +932,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Reconfirmed production/test mismatch: `PUT /contacts/{subjectType}/{subjectId}` adapter test mocks success; production runtime throws 503 `CONTACTS_UNAVAILABLE`. Non-self subject lookup fails closed; service/storage lifecycle still lacks real DB end-to-end tests.
 - Added `29-contact-card-runtime-storage-ci-evidence-stage16.md`; updated master catalog and coverage evidence with GAP-034. Documentation-only; no production code, tests, workflows, migrations or settings changed. PR #268 remains Draft/open/unmerged.
 - Next: add PostgreSQL-backed profile/share store and canonical server lifecycle integration coverage, close missing route assertions, and obtain exact-SHA dedicated workflow evidence. Product decision required before implementing contact creation or non-self subject lookup.
+
+## 2026-12-12 — InOne functionality audit stage 17
+
+- Audited Feed source/runtime wiring, durable lease store, worker supervisor, media processor, migration 0040, all 12 Feed test files, package scripts, product scope decision, API/worker ADR and current-main CI evidence.
+- Confirmed SCOPE-001 is owner-approved: Feed belongs to Beta 1.0. This is not merely a future/unapproved feature.
+- Found the Feed implementation remains a set of disconnected foundations: no Feed imports/startup lifecycle in canonical `main.js`, no Feed HTTP routes in `server.js`, no post/post-media persistence or job enqueue/dispatch path, and no native Flutter Feed UI/repository/package in current tree.
+- Counted 81 declared Feed tests across 12 files. Only 4 worker-supervisor tests are in `npm test`; only 6 PostgreSQL lease tests are in `npm run test:db`. The remaining 71 tests are not selected by standard scripts.
+- Verified exact-main CI run `49006145482` on `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`: Backend Node suite 493 tests, 481 passed, 0 failed, 12 skipped; Feed supervisor tests 111–114 passed. PostgreSQL suite 249 tests, 249 passed, 0 failed, 0 skipped; Feed lease tests 35–40 passed on PostgreSQL 16.
+- Classified limits: supervisor tests inject fake Docker spawn and synthetic cgroup controller file; they do not establish real Docker/cgroup execution. PostgreSQL lease tests are real DB tests but not end-to-end product orchestration.
+- Added `30-feed-beta1-runtime-integration-and-ci-evidence-stage17.md`; updated master catalog and coverage evidence with GAP-035. No production code, API, schema, workflow or mobile files changed. PR #268 remains Draft/open/unmerged.
+- Next: scoped Feed orchestration/API/schema implementation, job dispatch and heartbeat/fencing integration, dedicated CI for all Feed tests, then native Flutter integration and real-host worker acceptance. Preserve privacy and existing chat/MLS boundaries.
