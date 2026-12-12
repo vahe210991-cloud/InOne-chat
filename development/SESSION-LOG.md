@@ -1,3 +1,10 @@
+## 2026-12-12 — Functionality audit stage 9
+
+- Added `docs/product-functionality/21-api-request-response-field-inventory-stage9.md`.
+- Extracted candidate direct body fields, query keys, status codes and inline response keys for all 126 route-handler blocks.
+- Static extraction does not infer complete DTOs, destructured/nested fields, dynamic response spreads, helper-generated errors or validation constraints.
+- No OpenAPI contract, tests or endpoint runtime calls claimed. PR #268 remains Draft/open/unmerged.
+
 ## 2026-12-12 — Functionality audit stages 7–8
 
 - Added `19-api-route-storage-call-crosswalk-stage7.md`: all 126 handler blocks mapped to source line ranges and direct storage calls; 123 with direct storage, 3 without.
