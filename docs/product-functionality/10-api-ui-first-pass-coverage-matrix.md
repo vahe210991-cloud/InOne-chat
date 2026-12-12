@@ -105,3 +105,7 @@ Use [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory
 ## Stage 11 validation cross-reference
 
 Form constraints and server validation rules are inventoried in [23-validation-and-form-constraints-stage11.md](23-validation-and-form-constraints-stage11.md). Resolve GAP-028 (64 vs 100 character room-name limit and whitespace normalization) before the designer receives final field specs.
+
+## Stage 12 validation test cross-reference
+
+Use [24-validation-test-crosswalk-stage12.md](24-validation-test-crosswalk-stage12.md) to align form validation and UX error states with exact backend test assertions and missing boundary cases.
