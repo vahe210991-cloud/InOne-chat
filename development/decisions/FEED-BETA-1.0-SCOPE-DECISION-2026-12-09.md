@@ -21,15 +21,16 @@ The implementation plan's conditional Feed work items are therefore in-scope for
 5. All implementation tasks remain open until their code, exact-SHA automated tests, review, and acceptance evidence are complete.
 6. This record is a versioned scope decision. It does not silently rewrite the approved WBS v1.1; any task-level WBS changes must be made through a separately versioned, reviewed addendum that preserves existing task IDs and acceptance criteria.
 
-## Immediate implementation sequence
+## Implementation sequence and current evidence
 
-1. Re-audit current `main`, PR #241, PR #242, and the canonical Beta 1.0 plan at their current exact SHAs.
-2. Prepare a versioned WBS addendum mapping Feed work to Beta 1.0 without changing unrelated scope.
-3. Implement durable PostgreSQL lease acquisition/renewal/release with monotonic fencing tokens and database-clock expiry.
-4. Implement heartbeat cancellation through the media adapter and Docker supervisor.
-5. Implement transactional READY finalization guarded by the current fencing token.
-6. Add PostgreSQL concurrency, expiry, stale-token, cancellation, and cleanup tests; run applicable GitHub Actions and record exact-SHA results.
-7. Continue the remaining Feed security, API, media, pagination, Flutter, and release acceptance work in dependency order.
+1. **Scope decision:** SCOPE-001 is recorded here as owner-approved. The companion WBS mapping is tracked in PR #245 and remains subject to review/merge.
+2. **Completed persistence milestone:** durable PostgreSQL lease acquisition/renewal/release, monotonic fencing, database-clock expiry, and transactional READY persistence were implemented in PR #246 and merged to `main` on 2026-12-12. Merge commit: `cfaf1b1510d06b62910a9bb9dfd57bb1b761e9b8`.
+3. **Next integration work:** wire heartbeat renewal/cancellation through the media adapter and Docker supervisor, including bounded cleanup and observable failure propagation.
+4. **Route-level finalization:** connect the persisted fencing contract to the actual Feed media/job orchestration and ensure READY publication is atomic at the application boundary.
+5. **Remaining implementation:** complete Feed authorization, post lifecycle, list/cursor pagination, secure media lifecycle, API contracts, and native Flutter integration in dependency order.
+6. **Verification:** add/run the required PostgreSQL concurrency, lease expiry/reclaim, stale-token, cancellation, cleanup, API, Flutter and integration checks on exact SHAs. Record physical host acceptance separately before production worker activation.
+
+PR #246 completes the persistence-adapter/schema milestone only. It does not complete production orchestration, activate a decoder/worker, or constitute Feed release acceptance.
 
 ## Related tracking
 
