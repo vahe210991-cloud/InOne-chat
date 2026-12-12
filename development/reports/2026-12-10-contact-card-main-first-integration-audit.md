@@ -67,3 +67,40 @@ A broad multi-file source port, migration reconciliation, complete diff review a
 | Merge approval | Not requested; no merge performed |
 
 Branch: `docs/contact-card-main-sync-audit-2026-12-10`
+
+
+## Post-merge reconciliation — 2026-12-13
+
+### Accepted integration
+
+- PR #270 was merged into `main` by merge commit `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`.
+- At this audit, `main` points to that exact merge commit.
+- PR #237 remains OPEN + Draft at head `426b419ed8ab54c11d511869c8944f63ffc3c26a`; its source branch is not modified.
+
+### PR #237 versus merged PR #270
+
+- Live comparison of PR #237 source against current main: 73 source commits ahead and 197 commits behind. This ancestry count is not a porting recommendation.
+- PR #237 reports 88 changed paths; PR #270 reports 89. There are 84 shared paths: 71 patches are byte-identical; the remaining 13 differ through the updated integration branch/workflow references, preserved main policy additions, migration reconciliation, and additional tests/coverage.
+- Four paths present only in #237 are the old migration names: Contact Card 0038–0040 and the old 0041 cleanup migration. They are not missing features. #270 preserves main's cleanup migration 0038 and DirectConversation 0039 plus Feed lease 0040, and installs Contact Card migrations as 0041–0043.
+- No unique product behavior or implementation artifact was identified in #237 that is absent from the merged #270 result. The source PR is therefore functionally superseded, but remains open pending explicit lifecycle disposition; no branch was deleted.
+
+### Exact migration baseline after #270
+
+- 0038 — organization purge cleanup challenges (preserved mainline migration).
+- 0039 — DirectConversation.
+- 0040 — Feed media lease fencing.
+- 0041 — Contact Card shares.
+- 0042 — Contact Card owner publication.
+- 0043 — Contact Card subject references.
+- Schema marker: `0043-contact-card-subject-references`.
+
+### Exact-SHA CI snapshot
+
+- On merge SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`: 17/18 check runs completed successfully, zero failures; iOS job remains in progress at its final `Complete job` step. This is not recorded as full post-merge acceptance.
+
+### Updated disposition
+
+- Main-first Contact Card implementation: MERGED via #270.
+- PR #237: no remaining unique implementation identified; lifecycle closeout is pending and no close/delete action was taken.
+- Further Contact Card source port: NOT REQUIRED based on the path and patch comparison above.
+- Final post-merge CI acceptance: PENDING iOS job completion.
