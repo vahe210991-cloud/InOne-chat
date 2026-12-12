@@ -31,6 +31,7 @@
 | GAP-023 | Table-to-store/worker/API ownership map is not complete | 58 of 62 schema tables have SQL references in `store.js`; `email_deliveries` is worker-owned; `push_deliveries` is store + worker; three DirectConversation tables have no current service/store/memory reference | IN PROGRESS / STATIC SQL CANDIDATES |
 | GAP-024 | Route-to-table transaction and test trace is incomplete | All 126 handler blocks now map to direct storage method names and source ranges; exact table/transaction semantics, indirect worker/helper calls, tests and UI remain | IN PROGRESS / ROUTE CROSSWALK |
 | GAP-025 | Route-level authorization predicates and negative tests need full review | All 126 handler blocks have provisional local access-marker labels; exact predicate logic, global barriers, deployment ingress and per-route denial assertions remain open | IN PROGRESS / SECURITY REVIEW |
+| GAP-026 | Full API request/response DTO and validation contract is not yet normalized | Candidate direct body/query fields, inline statuses and response keys extracted for all 126 handler blocks; destructuring, nested DTOs, validation constraints and helper errors remain | IN PROGRESS / API CONTRACT |
 
 ## Evidence references
 
@@ -45,6 +46,11 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 9 API request/response field extraction (2026-12-12)
+
+- [21 — API request/response field inventory](21-api-request-response-field-inventory-stage9.md) records candidate body/query fields, status codes and inline response keys for all 126 handler blocks.
+- This is static extraction only; complete types, validation, nested DTOs, dynamic response shapes and localized error mapping remain open.
 
 ## Stage 8 API route authentication marker mapping (2026-12-12)
 
