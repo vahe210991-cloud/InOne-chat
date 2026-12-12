@@ -856,9 +856,14 @@ CREATE TABLE IF NOT EXISTS feed_media (
   kind TEXT NOT NULL CHECK (kind IN ('image', 'video')),
   CONSTRAINT feed_media_source_receipt_check CHECK (
     (source_byte_length IS NULL AND source_sha256 IS NULL)
-    OR (source_byte_length IS NOT NULL AND source_sha256 IS NOT NULL
-      AND source_byte_length > 0 AND source_byte_length <= 9007199254740991
-      AND source_sha256 ~ '^[a-f0-9]{64}
+    OR (
+      source_byte_length IS NOT NULL
+      AND source_sha256 IS NOT NULL
+      AND source_byte_length > 0
+      AND source_byte_length <= 9007199254740991
+      AND source_sha256 ~ '^[a-f0-9]{64}$'
+    )
+  ),
   processing_status TEXT NOT NULL DEFAULT 'quarantined'
     CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
   quarantine_object_key TEXT NOT NULL UNIQUE,
@@ -895,37 +900,3 @@ CREATE INDEX IF NOT EXISTS feed_media_owner_created
 CREATE INDEX IF NOT EXISTS feed_media_jobs_dispatch
   ON feed_media_jobs (created_at, job_id)
   WHERE state = 'queued';
-)
-  ),
-  processing_status TEXT NOT NULL DEFAULT 'quarantined'
-    CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
-  quarantine_object_key TEXT NOT NULL UNIQUE,
-  artifact_manifest JSONB NOT NULL DEFAULT '[]'::jsonb
-    CHECK (jsonb_typeof(artifact_manifest) = 'array'),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  ready_at TIMESTAMPTZ,
-  CHECK (processing_status <> 'ready' OR ready_at IS NOT NULL)
-);
-
-CREATE TABLE IF NOT EXISTS feed_media_jobs (
-  job_id TEXT PRIMARY KEY CHECK (job_id ~ '^[a-f0-9]{32}$'),
-  media_id TEXT NOT NULL UNIQUE REFERENCES feed_media (media_id) ON DELETE CASCADE,
-  state TEXT NOT NULL DEFAULT 'queued'
-    CHECK (state IN ('queued', 'processing', 'ready', 'failed', 'cancelled')),
-  fencing_token BIGINT NOT NULL DEFAULT 0 CHECK (fencing_token >= 0 AND fencing_token <= 9007199254740991),
-  lease_owner TEXT,
-  lease_expires_at TIMESTAMPTZ,
-  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
-  CHECK (state = 'processing' OR (lease_owner IS NULL AND lease_expires_at IS NULL))
-);
-
-CREATE INDEX IF NOT EXISTS feed_media_jobs_claimable
-  ON feed_media_jobs (state, lease_expires_at, created_at)
-  WHERE state IN ('queued', 'processing');
-
-CREATE INDEX IF NOT EXISTS feed_media_owner_created
-  ON feed_media (owner_id, created_at DESC, media_id DESC);
