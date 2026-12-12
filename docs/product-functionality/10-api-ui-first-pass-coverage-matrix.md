@@ -109,3 +109,7 @@ Form constraints and server validation rules are inventoried in [23-validation-a
 ## Stage 12 validation test cross-reference
 
 Use [24-validation-test-crosswalk-stage12.md](24-validation-test-crosswalk-stage12.md) to align form validation and UX error states with exact backend test assertions and missing boundary cases.
+
+## Stage 13 platform support cross-reference
+
+See [25-platform-support-runtime-matrix-stage13.md](25-platform-support-runtime-matrix-stage13.md) for Android/iOS build evidence and the Web architecture gap. The owner requirement includes Web, but current repository support is not established.
