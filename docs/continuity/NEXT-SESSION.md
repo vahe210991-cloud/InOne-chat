@@ -1,3 +1,24 @@
+# Functionality audit handoff — stage 7 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 6–7 completed at source level:
+- [18-store-table-access-map-stage6.md](../product-functionality/18-store-table-access-map-stage6.md): 58 tables have SQL references in `store.js`; `email_deliveries` is owned by `email-delivery.js`; `push_deliveries` is processed by both store cleanup and `push-delivery.js`; three DirectConversation tables have no current server/store/memory SQL caller.
+- [19-api-route-storage-call-crosswalk-stage7.md](../product-functionality/19-api-route-storage-call-crosswalk-stage7.md): all 126 handler blocks mapped to source line ranges and direct storage method calls.
+- 123 handler blocks contain direct `storage.*` calls; 3 have none (health probe, conditional test UI, recovery-link GET). Readiness uses storage ping.
+- Direct storage calls are not the whole side-effect graph: shared helpers, worker queues, object storage and transaction wrappers need follow-up.
+- No tests or migrations executed; no runtime DB verification.
+
+Next:
+1. Validate each route's exact store method body, tables, transaction and lock invariants.
+2. Trace indirect helpers and email/push worker enqueue points.
+3. Link route rows to exact backend test titles/assertions and conditional DB test configuration.
+4. Close route-to-client/UI mapping, including no-UI system operations and disabled affordances.
+5. Verify fresh database and alpha.21 upgrade migration tests in CI; inspect current exact-SHA results.
+6. Continue integrations/events/background-worker and platform parity inventory.
+
+---
+
 # Functionality audit handoff — stage 5 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
