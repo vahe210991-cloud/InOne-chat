@@ -85,3 +85,7 @@ The current base schema contains 62 table definitions and the engine has 38 migr
 ## Stage 6 store/table ownership cross-reference
 
 The static SQL table reference map is in [18-store-table-access-map-stage6.md](18-store-table-access-map-stage6.md). It distinguishes PostgreSQL store methods from email/push worker ownership and DirectConversation DB-only tables. Route-to-table ownership remains IN PROGRESS.
+
+## Stage 7 route-to-storage cross-reference
+
+See [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md) for all 126 route-handler blocks and direct storage calls. This is an intermediate source map; exact transaction/table and API-to-UI closure remain open.
