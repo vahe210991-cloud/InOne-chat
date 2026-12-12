@@ -93,3 +93,7 @@ See [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-cr
 ## Stage 8 authorization cross-reference
 
 See [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-stage8.md) for provisional local access markers across all 126 handler blocks. Full per-route predicates, global gates and negative-test coverage remain open.
+
+## Stage 9 UX contract cross-reference
+
+Use [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md) to build complete form validation, localized errors, retry states and success DTOs. Its static field extraction is preliminary and must be reconciled before UX/UI handoff.
