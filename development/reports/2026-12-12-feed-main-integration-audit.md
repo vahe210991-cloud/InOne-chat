@@ -65,3 +65,14 @@ No local PostgreSQL, Docker daemon, Rust, Flutter or native-device test was exec
 5. Review the combined supervisor diff to confirm tmpfs, digest pinning, process-group drain, artifact-copy ordering and fail-closed cleanup are all retained.
 6. Re-run exact-SHA checks after every candidate update.
 7. Keep PR #272 Draft until all source, test and documentation gates are satisfied; do not merge automatically.
+
+## Follow-up verification — 2026-12-12 (latest)
+
+- Candidate branch latest head: `ab50d400f4f5a0b3afecf0e7551fe3734766b878`.
+- PR #272 still targets the historical base SHA `73b7caf499012c6752f44e312f13623451bffb3a`; current `main` is `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`. The candidate is therefore stale and is not merge-ready.
+- Main advanced by 8 commits. Comparing the old base to current main shows 89 changed paths; the candidate has four direct path overlaps: `engine/src/main.js`, `engine/src/migrate.js`, `engine/src/schema.sql`, and `engine/src/server.js`.
+- Main now owns Contact Card migrations `0041`, `0042`, and `0043`. Feed job-intake migration `0041-feed-job-intake.sql` collides by version and must be renumbered to `0044-feed-job-intake.sql`, with its marker, schema version, canonical schema, migration registration, and integrity tests updated consistently. Preserve main's Contact Card migrations and schema.
+- The exact-SHA run on the previous candidate head `627cd71d0758481b9da3ff3ecdb4790e95fbaebc` had 19 checks: 16 successful and 3 failed. The Node and engine failures were caused by the supervisor test fake not emulating the current `docker exec` artifact stream; Exact-SHA acceptance failed downstream because the email/PostgreSQL workflow failed.
+- Test-only correction committed to the candidate branch as `ab50d400f4f5a0b3afecf0e7551fe3734766b878`: the fake now closes stdout and streams the expected artifact bytes for the supervisor's `docker exec cat` path. This has not yet been validated by a new exact-SHA Actions run; no passing result is claimed.
+- PR #272 remains Draft and blocked. Do not merge. Existing PRs #254, #255, and #259 were not modified. No changes were made to `main`.
+- Next safe step: construct a fresh integration candidate from the current `main` SHA, preserve Contact Card/DirectConversation/org-purge changes, port Feed-only files, merge the four overlapping source files, and move Feed job-intake migration to `0044`. Then rerun exact-SHA CI and review the combined diff before any merge decision.
