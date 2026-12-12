@@ -114,3 +114,18 @@ Do not infer that a table is live merely because it exists in `schema.sql`; requ
 - [ ] Map data retention and purge behavior to organization/device erasure requirements.
 
 **Conclusion:** stage 5 establishes a complete source-level list of 62 current schema tables and all 38 migration purposes. Table-to-store/API/test/UI ownership is still IN PROGRESS.
+
+
+## 7. Migration runner and schema-version verification
+
+Source: `engine/src/migrate.js`.
+
+- `SCHEMA_VERSION` is `0039-direct-conversations`, matching the last migration in the directory.
+- New database path: apply the complete `schema.sql` inside a transaction, then mark every migration version up to the current schema version as recorded.
+- Existing database without a `schema_migrations` table: check structural markers in migration order and mark only the contiguous migrations already present; then apply remaining migrations one at a time with transaction/rollback.
+- Migration runner uses a PostgreSQL advisory lock to serialize migration execution.
+- `migration-integrity.test.js` statically verifies marker/file parity, contiguous numbering, schema version equals latest migration, and DirectConversation schema guard fragments.
+- `migrate.test.js` has three PostgreSQL integration cases: fresh database from schema.sql; upgrade from alpha.21 while preserving data; and idempotence of a manually applied migration without resetting rights. These tests are skipped unless `DATABASE_URL` is set.
+- The DirectConversation race test is also skipped unless `DATABASE_URL` is set.
+
+No migration test was executed in this audit. Exact CI results must be checked at the current PR head before acceptance.
