@@ -137,3 +137,7 @@ This is a no-caller finding for the active source paths inspected, not proof tha
 ## Stage 4 native bridge cross-reference
 
 The 40-method Flutter-to-Rust MLS bridge and its lifecycle/system operations are mapped in [16-flutter-rust-bridge-crosswalk-stage4.md](16-flutter-rust-bridge-crosswalk-stage4.md). Active UI triggers remain in this document; the bridge crosswalk distinguishes user-triggered message/room/attachment actions from headless session, outbox, sync and purge operations.
+
+## Stage 13 platform parity cross-reference
+
+The platform/runtime matrix is in [25-platform-support-runtime-matrix-stage13.md](25-platform-support-runtime-matrix-stage13.md). Android and iOS have native build pipelines; Web lacks a generator target and native MLS bridge implementation, so controls must be marked platform-unavailable until GAP-030 is resolved.
