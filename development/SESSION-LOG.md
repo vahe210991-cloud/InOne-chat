@@ -1,3 +1,11 @@
+## 2026-12-12 — Functionality audit stage 11
+
+- Added `docs/product-functionality/23-validation-and-form-constraints-stage11.md`.
+- Catalogued identity, phone, recovery, login throttle, email code, room, invite, capabilities, assets, documents, MLS, provider and rate-limit constraints.
+- Confirmed GAP-028: create/rename room name is 1–64 chars with whitespace collapse; settings endpoint accepts 1–100 chars and trims only. Requires owner/engineering decision.
+- SMS provider remains unconfirmed; current `sms.js` is in-memory stub.
+- No app code or tests changed/executed. PR #268 remains Draft/open/unmerged.
+
 ## 2026-12-12 — Functionality audit stages 9–10
 
 - Added `21-api-request-response-field-inventory-stage9.md`: candidate body/query fields, status codes and inline response keys for all 126 handler blocks.
