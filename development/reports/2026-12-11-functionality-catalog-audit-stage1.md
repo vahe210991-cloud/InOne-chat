@@ -188,3 +188,13 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Current `sms.js` is an in-memory outbox stub; production SMS provider, delivery receipts and retry behavior remain unconfirmed.
 - No application code or tests changed/executed.
 
+
+
+## 19. Stage 12 — validation rule to test crosswalk (2026-12-12)
+
+- Added [24-validation-test-crosswalk-stage12.md](../product-functionality/24-validation-test-crosswalk-stage12.md) with exact test names/line references across identity, phone, recovery, room, permissions, invites, appearance, MLS and files.
+- Confirmed GAP-028 room-name validation discrepancy and recorded it as an owner/engineering decision, not silently normalized in the audit.
+- Added GAP-029 for boundary assertions requiring proof/addition: password min, email max, accepted nickname boundaries, room-name limits, login throttle ceiling, invite maxima, per-kind asset limits and MLS application size.
+- Phone tests explicitly assert SMS is unavailable while no production SMS provider is connected; current SMS implementation is an in-memory stub.
+- No tests executed. Test-source evidence is not a passing test result.
+
