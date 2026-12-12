@@ -125,3 +125,5 @@ This catalog remains `IN PROGRESS` until:
 ### API security and access control
 
 - [12 — API authentication and authorization inventory](12-api-authentication-authorization-inventory.md): source-backed first-pass classification of global gates, public proof-gated flows, account/device/resource authorization and remaining route-by-route work. Status remains IN PROGRESS.
+
+- [13 — API route-to-test coverage map](13-api-route-test-coverage-map.md): first-pass map of source-confirmed backend authorization/security test clusters, conditional PostgreSQL race tests, explicit unmapped route families and audit limits. Status: IN PROGRESS; test execution is not claimed.
