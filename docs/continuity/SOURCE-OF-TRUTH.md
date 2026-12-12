@@ -238,3 +238,15 @@ The product split does not automatically imply separate or shared identity servi
 - Image pins: canonical/archived engine Dockerfiles, Compose and CI service image digests are recorded in the audit report. Production deployment manifest is not present.
 - Superseded historical PR: #157 (stacked Stage 5 branch); do not use for acceptance. Stage 4 PR #154 remains separate Draft/unmerged.
 - Status: Stage 5 NOT ACCEPTED until exact-head Actions and advisory/SBOM review complete.
+
+
+## Feed durable lease/fencing artifacts — 2026-12-12
+
+- Owner Beta 1.0 scope decision is documented in PR #244; WBS mapping is proposed in PR #245. Both documentation PRs remain open Draft and are not represented as merged.
+- Canonical plan: `development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md`, task FEED-LEASE-001.
+- Worker supervisor foundation: PR #241, merged at `3a86036f81888851ddd60724dc0e470f55cf6ad4`.
+- Lease/fencing contract: PR #242, merged at `51d00f0805451417b9b577e9318e539cda89de00`.
+- PostgreSQL lease adapter: PR #246, branch `work/feed-postgres-lease-adapter-2026-12-09`, currently under final integration reconciliation.
+- Feed migration is `0040-feed-media-lease-fencing.sql`; 0038 is already used by organization purge and 0039 by Direct Conversations on main.
+- Exact-head PostgreSQL/migration and six applicable Actions checks passed on the pre-reconciliation PR #246 SHA; new exact-head checks are required after the integration updates.
+- No production Feed routes, queue activation, worker image/decoder or Flutter integration are included. Production activation remains gated on scope/WBS, authorization/privacy and orchestration work.

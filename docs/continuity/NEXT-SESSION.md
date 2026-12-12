@@ -677,3 +677,15 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+## Feed PostgreSQL adapter — next actions after migration reconciliation
+
+1. Verify PR #246 branch has migration 0040 only; confirm no duplicate 0038/0039 identifiers remain in Feed migration references.
+2. Confirm `migrate.js` markers and `SCHEMA_VERSION` match the sorted migration files, and `schema.sql` contains both the main 0038/0039 schema and Feed 0040 baseline.
+3. Confirm the main `package.json` test:db list is preserved and includes `feed-postgres-lease-store.test.js`.
+4. Poll all applicable workflows on the reconciled exact PR #246 HEAD, including PostgreSQL integration and exact-SHA acceptance. Fix only evidenced failures.
+5. Merge PR #246 into main only after GitHub reports mergeable and all exact-head checks pass.
+6. Keep production Feed routes, queue activation, heartbeat orchestration, decoder and Flutter work behind the approved scope/WBS and authorization/privacy implementation.
+7. Perform real Docker/cgroup, daemon-loss, hard-kill, host tmpfs and worker-image acceptance after release, before production worker activation.
+
+PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documentation PRs; do not represent their records as merged.
