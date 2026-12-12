@@ -145,7 +145,11 @@ Relevant conditional cases include `org-access-joins.test.js:182` and `org-links
 - No test command was executed during this documentation pass. All rows above mean test source was found, not that the test passed in the current run.
 - No application code or test code was changed.
 
-## 6. Stage 2 inventory count update (2026-12-12)\n\nThe route-handler manifest contains 126 handler rows / 128 normalized method-path pairs. The test directory contains 100 `*.test.js` files and 2 helper JavaScript files. Flutter contains 24 test files and 1 integration test file. These are source-tree counts only; no test command was executed in this audit. Combined source-count and storage crosswalk notes: [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md). The route-by-route test assertions still require completion.\n\n## 7. Required next pass
+## 6. Stage 2 inventory count update (2026-12-12)
+
+The route-handler manifest contains 126 handler rows / 128 normalized method-path pairs. The test directory contains 100 `*.test.js` files and 2 helper JavaScript files. Flutter contains 24 test files and 1 integration test file. These are source-tree counts only; no test command was executed in this audit. Combined source-count and storage crosswalk notes: [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md). The route-by-route test assertions still require completion.
+
+## 7. Required next pass
 
 - [ ] Parse all 126 method/path rows into canonical route IDs, including duplicate handler branches and aliases.
 - [ ] Read full test bodies for every proposed mapping and record exact request method/path plus asserted status/result.
