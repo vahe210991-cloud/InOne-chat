@@ -354,3 +354,26 @@ test('processor adapter always invokes supervised scratch cleanup after policy r
   await assert.rejects(() => state.adapter.process(QUARANTINE_ID), /invalid_media_dimensions/u);
   assert.equal(cleaned, true);
 });
+
+
+test('processor adapter removes private artifacts when fencing is lost after publication', async () => {
+  let checks = 0;
+  const state = setup();
+  await seed(state.quarantineStore);
+
+  await assert.rejects(
+    () => state.adapter.process(QUARANTINE_ID, {
+      assertLeaseCurrent: async () => {
+        checks += 1;
+        if (checks === 2) {
+          const error = new Error('Feed processing lease is no longer current');
+          error.code = 'FEED_LEASE_LOST';
+          throw error;
+        }
+      },
+    }),
+    /lease is no longer current/u,
+  );
+  assert.equal(checks, 2);
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});

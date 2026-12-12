@@ -108,6 +108,7 @@ export function createFeedMediaProcessorAdapter({
   allowedVariants,
   requiredVariants = [],
   randomId = () => randomBytes(16).toString('hex'),
+  assertLeaseCurrent,
 }) {
   validateStore(quarantineStore, ['getStream'], 'quarantine');
   validateStore(outputStore, ['putStream', 'getStream', 'remove'], 'output');
@@ -123,6 +124,9 @@ export function createFeedMediaProcessorAdapter({
   if (typeof randomId !== 'function') {
     throw new TypeError('Feed artifact ID generator must be a function');
   }
+  if (assertLeaseCurrent !== undefined && typeof assertLeaseCurrent !== 'function') {
+    throw new TypeError('Feed lease guard must implement assertLeaseCurrent');
+  }
   const checkedLimits = validateFeedMediaLimits(limits);
   if (!checkedLimits.ok) throw new TypeError('Feed media limits are invalid');
   if (!Array.isArray(allowedVariants) || !Array.isArray(requiredVariants)) {
@@ -130,7 +134,14 @@ export function createFeedMediaProcessorAdapter({
   }
 
   return {
-    async process(quarantineObjectId, { signal: externalSignal } = {}) {
+    async process(quarantineObjectId, {
+      signal: externalSignal,
+      assertLeaseCurrent: leaseGuard,
+    } = {}) {
+      if (leaseGuard !== undefined && typeof leaseGuard !== 'function') {
+        throw new TypeError('Feed processing lease guard must be a function');
+      }
+      const checkLease = leaseGuard ?? assertLeaseCurrent;
       if (externalSignal !== undefined
         && (!externalSignal || typeof externalSignal.addEventListener !== 'function')) {
         throw new TypeError('Feed processing signal must be an AbortSignal');
@@ -265,6 +276,10 @@ export function createFeedMediaProcessorAdapter({
             if (byteLength === 0) throw new Error('Feed processor emitted an empty artifact');
           };
 
+          // Lease checks narrow the publication window; the READY transaction
+          // must still perform an atomic fencing-token compare-and-set.
+          await checkLease?.();
+          throwIfAborted(signal);
           pendingObjectKey = objectKey;
           await outputStore.putStream(objectKey, Readable.from(boundedArtifact(), { signal }), { signal });
           // Track only after the store confirms an atomic create-only publication.
@@ -273,6 +288,7 @@ export function createFeedMediaProcessorAdapter({
           throwIfAborted(signal);
           const sha256 = hash.digest('hex');
           await verifyStoredArtifact(outputStore, objectKey, byteLength, sha256);
+          await checkLease?.();
           throwIfAborted(signal);
           const entry = {
             variant: artifact.variant,
@@ -297,6 +313,8 @@ export function createFeedMediaProcessorAdapter({
           throw new Error(`Feed artifact manifest rejected: ${checkedManifest.error}`);
         }
 
+        await checkLease?.();
+        throwIfAborted(signal);
         return Object.freeze({
           source: Object.freeze({
             objectId: quarantineObjectId,

@@ -239,3 +239,41 @@ The supervisor and Feed adapter integration are implementation-stage code, not p
 - The processor adapter now supports an optional result `cleanup()` callback and invokes it on both success and failure so worker scratch data is not retained after artifact processing.
 - No worker image, decoder, queue/DB integration, durable lease/fencing transaction, READY state, server startup wiring or production credentials are included.
 - Test source added for the bridge's checksum, symlink and path traversal checks. Tests/builds/Actions remain NOT RUN; no PASS is claimed.
+
+
+## 14. Durable lease and fencing contract (2026-12-09)
+
+The first Feed lease/fencing implementation is isolated behind a durable persistence adapter contract. It does not select a queue, add a database schema, or pretend that a process-local mutex is sufficient.
+
+### Durable store requirements
+
+`feed-lease-fence.js` defines the contract consumed by the Feed orchestration layer:
+
+- `acquireLease` must atomically claim only an eligible job and allocate a strictly increasing positive fencing token for that job. A duplicate live claim returns no lease.
+- `renewLease` must atomically extend only the matching, still-unexpired owner + token tuple. An expired lease cannot be resurrected.
+- `isLeaseCurrent` must check owner, token, PROCESSING state and expiry using the database clock.
+- `releaseLease` must release only the matching current token.
+- These are transactional compare-and-set operations. A read followed by an unconditional update is not acceptable. Wall-clock checks in Node are not authoritative.
+
+A worker attempt is identified by the opaque job ID, worker instance ID and fencing token. Reclaiming an expired job allocates a larger token. Every asynchronous attempt must treat a failed renewal/current-token check as lease loss, abort its streams and terminate its container through the existing supervisor cancellation path.
+
+### Publication and READY boundary
+
+- The Feed processor adapter accepts an optional server-supplied `assertLeaseCurrent` guard and checks it before artifact publication, after read-back verification and before returning its private manifest.
+- These checks reduce stale work and trigger cleanup, but they are not the final concurrency boundary: lease expiry can race any application-level check.
+- Final READY publication is a separate server-only capability, `createFeedMediaFinalizer()`. Its backing `finalizeReadyIfCurrent` operation MUST atomically verify the unexpired current fencing token, the PROCESSING state and the media/job relationship, then persist the artifact manifest and READY state in the same database transaction.
+- The finalizer is never passed to a worker container. The worker cannot access queue/database credentials or call a READY transition. A failed CAS leaves the media non-READY and the attempt's output objects private for cleanup.
+- Artifacts are immutable attempt-owned private objects until the authoritative database transaction references them. An old worker may at worst leave private orphan objects; it must never make them visible.
+
+### Implementation boundary and acceptance
+
+- Added the Feed-only lease coordinator and server-only finalizer contract, with no SQL, queue, migration, dependency, shared server startup or production wiring changes.
+- Added an optional adapter fencing guard and cleanup behavior when the guard detects lease loss.
+- Added test source for duplicate claims, expiry/reclaim, monotonic fencing tokens, failed renewal, current-token renewal/release and stale READY finalization.
+- The durable database adapter, heartbeat orchestration, automatic lease-loss-to-Docker cancellation wiring and production READY transaction are NOT implemented. The contract is not production-durable until a real database adapter proves its transactional semantics.
+- Tests/builds/GitHub Actions remain NOT RUN. No PASS is claimed. No decoder may be enabled until durable fencing and real Docker/cgroup acceptance gates pass.
+
+
+### Lease heartbeat and cancellation propagation
+
+The lease coordinator also exposes a heartbeat watcher. It renews the exact owner/token tuple on a bounded interval and aborts its returned AbortSignal on renewal failure or caller cancellation. The orchestration layer must pass that signal through the Feed adapter to the supervised processor bridge and Docker supervisor, and must stop the watcher in a finally block. A final atomic READY compare-and-set remains mandatory even if the heartbeat has not reported a loss.
