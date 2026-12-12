@@ -101,3 +101,16 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Route-by-route auth, schema, store/table, test assertion and UI-control mapping remains IN PROGRESS. Runtime, build, test and device validation remain NOT RUN.
 - No application code, migration, configuration, workflow, WBS, release gate or main-branch changes.
 
+
+
+## 11. Stage 3 — active Flutter API/UI control crosswalk (2026-12-12)
+
+- Inspected the active Flutter app-shell screen switch and callback wiring.
+- 21 distinct screen classes are constructed by the active app shell; the current UI source tree has 34 screen files. Unreferenced files require classification, not automatic deletion.
+- 31 of 40 typed repository methods are directly called by the active app shell; 9 have no direct app-shell call and need alternate caller/lifecycle or unused-method disposition.
+- Mapped active login, registration, recovery, platform request, organization/workspace, MLS messages/thread, attachments, locale and device-management callbacks to API/repository/session/native operation families.
+- Recorded explicitly blocked/disabled UI affordances: Google/Apple login; workspace notifications/customization/see-all/add; organization cover/add/remove shortcuts; profile avatar edit; unread counts.
+- Confirmed Messages Search opens public-room discovery rather than people search.
+- Added [15-active-client-api-ui-control-crosswalk-stage3.md](../product-functionality/15-active-client-api-ui-control-crosswalk-stage3.md). Per-control states, all platform variants, native bridge parity and exact route-to-control mapping remain IN PROGRESS.
+- No tests, builds, runtime endpoint probes or device acceptance executed; no application code or release gates changed.
+
