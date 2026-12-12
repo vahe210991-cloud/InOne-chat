@@ -240,3 +240,7 @@ The current canonical server source has no dedicated `/direct-conversations` rou
 - Verify all dynamic regexes and early request guards.
 - Compare the normalized list with `mobile/API-CONTRACTS-BETA-1.md`, `scripts/audit-screen-api-contracts.mjs`, route tests and actual Flutter repository calls.
 - Assign stable `API-###` IDs only after the route denominator is stable.
+
+## Stage 9 request/response field cross-reference
+
+The first static field extraction for all 126 handler blocks is recorded in [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md). Direct body fields, query keys, status codes and inline response keys are candidates only; full validation and DTO schemas remain IN PROGRESS.
