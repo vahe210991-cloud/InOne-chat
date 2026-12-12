@@ -125,3 +125,7 @@ These queues are worker-owned domain capabilities. Their UX is indirect:
 - [ ] Run PostgreSQL and Memory test suites; this pass executed no tests.
 
 **Conclusion:** 59/62 tables now have an identified canonical backend SQL owner in the inspected source set. The three DirectConversation tables remain unreferenced by the current service/store implementation. Exact table/method semantics and transaction/test mapping remain IN PROGRESS.
+
+## Stage 7 route caller cross-reference
+
+The per-handler direct `storage.*` call map is in [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md). Use it to trace each method through this table map, then verify the method body and transaction semantics.
