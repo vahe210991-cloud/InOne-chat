@@ -99,3 +99,7 @@ The route manifest currently contains 126 handler rows / 128 normalized method-p
 ## 8. Evidence boundary
 
 Source inspected: canonical `server.js` at 3,738 lines, blob SHA above. The route-handler inventory is linked for the complete first-pass method/path list. This document is source inspection only. No application code, schema, feature flag, deployment setting, workflow, release gate or `main` branch was changed. PR #268 remains Draft and unmerged.
+
+## Stage 8 handler marker cross-reference
+
+The provisional local access-marker classification for all 126 handler blocks is in [20-api-route-auth-marker-matrix-stage8.md](20-api-route-auth-marker-matrix-stage8.md). The 103 authenticated / 19 public-proof-system / 1 signed-transfer / 2 operational / 1 test-only counts are handler-block classifications, not security certification. Each route still requires exact predicate, global gate and negative-test review.
