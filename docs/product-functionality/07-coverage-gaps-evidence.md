@@ -19,7 +19,7 @@
 | GAP-011 | Full integration inventory and provider runtime proof | SMTP, FCM, SMS, Google/Apple, Propo, object store | IN PROGRESS |
 | GAP-012 | Notification, attachment and organization purge completeness | 2026-12-11 lifecycle audit | PARTIAL; documented residuals remain |
 | GAP-013 | Existing screen/API audit generator references removed paths and a limited route allowlist | `scripts/audit-screen-api-contracts.mjs` references legacy `mobile/assets` and `mobile/lib/claude_*` paths absent from current tree; corresponding artifacts are archived under `мусорный ящик/HTML-архив/` | STALE TOOLING / REPLACEMENT REQUIRED |
-| GAP-014 | DirectConversation persistence schema is not yet connected to a confirmed service/API path | Migration 0039 and `direct-conversation-db.test.js` cover tables/locking, but no direct-conversation route or matching store method was found in canonical `server.js`/`store.js`/memory store search | UNVERIFIED / POSSIBLE INERT SCHEMA |
+| GAP-014 | DirectConversation V2 has database model/guards but no confirmed service/API/UI path | Migration 0039 creates aggregate/member/backing tables plus three PostgreSQL guard triggers; one conditional PostgreSQL race test exists. No DirectConversation reference was found in canonical server/store/memory source; active chat still uses room/MLS flow | DB MODEL + GUARDS / SERVICE API + UI NOT WIRED |
 | GAP-015 | Google/Apple provider login is blocked in the active app shell | Backend provider auth routes exist, but app shell displays an explicit blocked message because native provider verification is not connected | API_ONLY / UI BLOCKED |
 | GAP-016 | People search API has no active Flutter screen mapping | `GET /users/search` exists; active Messages search opens public-room discovery, while `SR-01` exists only in the legacy HTML archive | API_ONLY / MISSING ACTIVE UI |
 | GAP-017 | In-app notification center is not reachable from the active app shell | Notification screen file exists but app shell does not reference it; push registration and routing are separate | SCREEN FILE ONLY / NOT WIRED |
@@ -42,6 +42,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 5 SQL schema/migration inventory (2026-12-12)
+
+- [17 — SQL schema and migration-to-feature inventory](17-sql-schema-migration-feature-map-stage5.md) records 62 base schema table declarations and all 38 migrations (0002–0039).
+- DirectConversation migration 0039 includes integrity guard triggers and a PostgreSQL race test, not merely inert table definitions. The test is conditional on `DATABASE_URL`; it was not executed. No server/store API path was found.
+- Table-to-store, route, transaction, retention and test ownership mapping remains IN PROGRESS.
 
 ## Stage 4 Flutter/Rust bridge mapping (2026-12-12)
 
