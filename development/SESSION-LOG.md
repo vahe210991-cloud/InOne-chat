@@ -1,3 +1,10 @@
+## 2026-12-12 — Functionality audit stages 7–8
+
+- Added `19-api-route-storage-call-crosswalk-stage7.md`: all 126 handler blocks mapped to source line ranges and direct storage calls; 123 with direct storage, 3 without.
+- Added `20-api-route-auth-marker-matrix-stage8.md`: 103 handler blocks with explicit `authed(req)`, 19 public/proof/system, 1 signed/device-bound transfer, 2 operational, 1 test-only.
+- These labels are provisional source markers only; exact predicates, global gates, negative tests and deployment ingress still require manual review.
+- No tests/builds/migrations/runtime probes executed; PR #268 remains Draft/open/unmerged.
+
 ## 2026-12-12 — Functionality audit stages 6–7
 
 - Added `18-store-table-access-map-stage6.md`: 58 schema tables have SQL references in `store.js`; email delivery is a separate worker; push delivery is worker + store; three DirectConversation tables have no current server/store/memory SQL caller.
