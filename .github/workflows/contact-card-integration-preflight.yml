@@ -317,15 +317,22 @@ jobs:
           org_start = runtime.index("if (context === 'organization' && organizationId)")
           org_end = runtime.index("return null;", org_start)
           org_block = runtime[org_start:org_end]
-          runtime_replacements = {
-              "subject: { type: 'organization', id: profile.subjectRef },": "subject: { type: 'organization', id: profile.subject_ref },",
-              "inoneId: profile.publicId,": "inoneId: profile.public_id,",
-              "updatedAt: new Date(profile.updatedAt).toISOString(),": "updatedAt: new Date(Number(profile.updated_at)).toISOString(),",
-          }
-          for old, new in runtime_replacements.items():
-              if org_block.count(old) != 1:
-                  raise SystemExit(f"expected one organization projection field in scoped block: {old}")
-              org_block = org_block.replace(old, new, 1)
+          runtime_replacements = [
+              ("subject: { type: 'organization', id: profile.subjectRef },", "subject: { type: 'organization', id: profile.subject_ref },"),
+              ("inoneId: profile.publicId,", "inoneId: profile.public_id,"),
+              ("updatedAt: new Date(profile.updatedAt).toISOString(),", "updatedAt: new Date(Number(profile.updated_at)).toISOString(),"),
+          ]
+          for old, new in runtime_replacements:
+              old_count = org_block.count(old)
+              new_count = org_block.count(new)
+              if old_count == 1 and new_count == 0:
+                  org_block = org_block.replace(old, new, 1)
+              elif old_count == 0 and new_count == 1:
+                  pass
+              else:
+                  raise SystemExit(
+                      f"organization projection field is ambiguous: old={old_count}, new={new_count}, field={old}"
+                  )
           runtime = runtime[:org_start] + org_block + runtime[org_end:]
           runtime_path.write_text(runtime)
 
