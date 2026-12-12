@@ -177,3 +177,7 @@ The candidate body/query fields, status codes and inline response keys for each 
 ## Stage 10 error-assertion cross-reference
 
 See [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory-stage10.md) for literal error variants and stable codes by route. The next test pass must assert code/status stability and retry/privacy behavior.
+
+## Stage 12 validation test cross-reference
+
+See [24-validation-test-crosswalk-stage12.md](24-validation-test-crosswalk-stage12.md) for exact test names/line numbers for identity, phone, recovery, room, invite, appearance, MLS and file validation rules, plus unverified boundaries.
