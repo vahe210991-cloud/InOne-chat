@@ -126,3 +126,15 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - No tests were executed by this audit. Android Keystore, iOS Keychain, Web parity and exact-SHA generated bridge runtime proof remain open.
 - Added [16-flutter-rust-bridge-crosswalk-stage4.md](../product-functionality/16-flutter-rust-bridge-crosswalk-stage4.md). Route-to-bridge-to-UI and method-to-test mapping remains IN PROGRESS.
 
+
+
+## 13. Stage 5 — SQL schema and migration-to-feature inventory (2026-12-12)
+
+- Counted 62 `CREATE TABLE` definitions in canonical `schema.sql` and 38 SQL migrations numbered 0002–0039.
+- Grouped all 62 tables into identity/security, rooms/collaboration, messaging/delivery, MLS, files, push, flags, organizations/admin, DirectConversation and operations.
+- Added a per-migration domain/feature map for all 38 migrations.
+- Reconciled DirectConversation V2 evidence: migration 0039 contains three tables, three PostgreSQL guard triggers and one conditional PostgreSQL concurrency/integrity test. The test is skipped unless `DATABASE_URL` is set. No DirectConversation route or table access was found in canonical server/store/memory source; active chat uses room/MLS backing.
+- DirectConversation is now classified as DB MODEL + GUARDS + CONDITIONAL DB TEST / NO SERVICE API OR ACTIVE UI MAPPING, not merely inert schema and not a completed feature.
+- Added [17-sql-schema-migration-feature-map-stage5.md](../product-functionality/17-sql-schema-migration-feature-map-stage5.md). Table-to-store/route/transaction/test/UI ownership remains IN PROGRESS.
+- No migrations, builds, tests or runtime DB upgrades were executed; no application code or release gates changed.
+
