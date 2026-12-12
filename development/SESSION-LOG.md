@@ -1,3 +1,12 @@
+## 2026-12-12 — API authentication and authorization audit pass 1
+
+- Inspected canonical `engine/src/server.js` from main baseline `424a27479b575b9bd266c0a61fb1d151ea2f5f23`, blob `0f6da329c427ac0cdca3c009cde3b40f03b75c0c` (3,738 lines).
+- Published `docs/product-functionality/12-api-authentication-authorization-inventory.md` and linked it from the master functionality catalog.
+- Recorded source-confirmed cross-cutting maintenance, expired-token, recovery-window, organization-purge and object-transfer barriers.
+- Classified representative public proof-gated authentication/recovery routes, authenticated account/device flows, resource-scoped search/room/org/MLS/file operations, operational probes, test-only UI and intentionally rejected room-event compatibility route.
+- Explicitly left per-route authorization predicates, exact backend test-name mapping, contract/client reconciliation, ingress review and negative-case coverage OPEN. No test execution or runtime security validation is claimed.
+- Documentation-only change on `audit/inone-functionality-catalog-2026-12-11`; no application source, migrations, config, workflows, deployment settings, release gates or main branch changed. PR #268 remains Draft and unmerged.
+
 ## 2026-12-11 — Functionality catalog audit continued
 
 - Expanded the first-pass catalog with a client/native bridge inventory and API-to-UI coverage matrix.
