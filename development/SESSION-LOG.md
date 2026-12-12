@@ -1,3 +1,12 @@
+## 2026-12-12 — Functionality audit stage 5
+
+- Added `docs/product-functionality/17-sql-schema-migration-feature-map-stage5.md`.
+- Confirmed 62 table definitions in canonical `schema.sql` and all 38 migration files 0002–0039.
+- Mapped all 38 migration files to their primary domain/feature changes and grouped all 62 tables.
+- Corrected DirectConversation status: migration 0039 has aggregate/member/backing tables, three PostgreSQL integrity triggers and one conditional DB concurrency test. No canonical server/store/memory API reference or active UI mapping found.
+- No migration execution or tests run; DirectConversation DB test requires `DATABASE_URL`.
+- PR #268 remains Draft/open/unmerged; docs-only.
+
 ## 2026-12-12 — Functionality audit stage 4
 
 - Added `docs/product-functionality/16-flutter-rust-bridge-crosswalk-stage4.md`.
