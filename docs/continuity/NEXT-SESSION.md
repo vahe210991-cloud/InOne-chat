@@ -961,3 +961,12 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 - Reclassify GAP-030: remove Web from Beta 1.0 blocker status. Create/track the desktop implementation/acceptance gap separately, based on evidence.
 - Update all API → repository → state → UI → test matrices and the eventual designer/engineer specification to include Desktop alongside Android/iOS. Keep Web in a separate post-Beta 1.0 appendix.
 - Preserve PR #268 as Draft; do not merge without explicit authorization.
+
+
+### Desktop Beta 1.0 source-audit result (2026-12-12)
+
+- Report: `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+- The audited generator only scaffolds Android/iOS; FRB config is mobile-native; Rust target-specific keyring adapters are declared for Android/iOS; no desktop workflow or desktop-named source paths were found in the 1,492-path recursive tree.
+- Desktop is therefore owner-required but not yet proven implemented. Next inspect plugin desktop compatibility, Rust target support/keyring implementations, and any alternate/archived desktop client before deciding whether this is absent functionality or an external/untracked deliverable.
+- Ask the owner to confirm the exact desktop OS targets and minimum versions. Do not assume Windows/macOS/Linux all required.
+- Web remains post-Beta 1.0 and must not be treated as a release blocker.
