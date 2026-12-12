@@ -136,3 +136,11 @@
 - No local clone/Codespace was created in this session; full repository execution, local grep, build/test execution and Git-history verification are NOT RUN.
 - No runtime endpoint was called. No server or deployment was started.
 - No application code, migrations, configuration or release gates were changed.
+
+## GAP-031 — exact route-to-test assertion closure
+
+- **Evidence:** stage 14 matrix `26-api-exact-route-test-assertion-matrix-stage14.md`; canonical route/handler source index 11; handler-to-storage line ranges 19; test-source bodies for identity, step-up, file transfer, room joins, organization management/links and CI workflow `validate-published-p0.yml`.
+- **Confirmed:** current route inventory remains 126 handler blocks / 128 method-path pairs. Several route families have concrete HTTP assertions; many route pairs remain only partially mapped or unmapped. No reproducible VERIFIED/PARTIAL/UNMAPPED total is published until every normalized operation has its own stable row.
+- **CI:** exact current audit SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f` has successful P0 validation run 48918651313 and exact-SHA gate 48918651321. Node job runs `npm test`; PostgreSQL 16 job sets `DATABASE_URL` and runs `npm run test:db`. Retained TAP artifacts exist, but their archive contents and exact pass/fail/skip totals were not readable in this pass.
+- **Conditional tests:** `org-access-joins.test.js` F-02 PostgreSQL and `org-links.test.js` F-04/F-05/F-03/F-02 PostgreSQL cases are skipped in the Node job without `DATABASE_URL` and eligible in the DB job. The DB workflow invocation is confirmed; individual TAP outcomes still require artifact-log extraction.
+- **Next action:** normalize all 128 operations and inspect the retained backend/PostgreSQL TAP logs before publishing status counts. No production defect is inferred solely from missing test mapping.
