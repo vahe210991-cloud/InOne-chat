@@ -1,3 +1,11 @@
+## 2026-12-12 — Functionality audit stage 2
+
+- Normalized the route manifest: 126 handler rows / 128 HTTP method-path pairs. Separated one test-only route and two operational probes; remaining 125 pairs still mix user, admin, integration and system operations.
+- Extracted 190 unique `storage.*` references from canonical `server.js`; all 190 resolve in both PostgreSQL and Memory stores. Corrected an initial parser false positive caused by Memory store arrow-function properties. No method-name parity gap confirmed.
+- Counted 100 backend `*.test.js` files plus 2 helpers; 24 Flutter test files plus 1 integration test. No tests executed.
+- Added [14-api-storage-reference-crosswalk-stage2.md](../docs/product-functionality/14-api-storage-reference-crosswalk-stage2.md), updated route/auth/test inventories and coverage evidence.
+- PR #268 remains Draft/open/unmerged; documentation-only changes. No application code, schema, workflow, WBS or release gate changed.
+
 ## 2026-12-12 — API route-to-test mapping pass 1
 
 - Inspected canonical backend test sources at main baseline `424a27479b575b9bd266c0a61fb1d151ea2f5f23`.
