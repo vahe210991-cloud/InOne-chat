@@ -35,6 +35,7 @@ import { createMemorySms } from './sms.js';
 import { isPhone, requestPhoneCode, checkPhoneCode } from './phone-rules.js';
 import { normalizePhone } from './phone-international.js';
 import { DEFAULT_RATE_LIMITS } from './rate-limit.js';
+import { createFeedUploadIntake } from './feed-upload-intake.js';
 import { normalizeEmail, isEmail, validateNickname } from './identity-rules.js';
 import { requestEmailCode, checkEmailCode, useEmailToken } from './email-code-rules.js';
 import { createProviderVerifier, fetchProviderKeys } from './provider-auth.js';
@@ -192,7 +193,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -453,6 +454,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
     return rec && !rec.revoked ? rec : null;
   };
   if (!objectStore) objectStore = filesDir ? createFsObjectStore(filesDir) : createMemoryObjectStore();
+  const feedUploadIntake = feedJobStore ? createFeedUploadIntake({ objectStore, jobStore: feedJobStore }) : null;
   // Документы заявок шифруются на диске сервера (AES-256-GCM); ключ выводится из секрета, который задаёт оператор.
     const docsKey = docsSecret ? createHash('sha256').update(String(docsSecret)).digest() : null;
     const encryptDoc = (plain) => {
@@ -777,6 +779,66 @@ export function createServer({ pinPepper, mailer: externalMailer, store, trustPr
       if (req.method === 'GET' && pathOnly === '/healthz') return send(res, 200, { status: 'ok' });
       if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(pathOnly) && (await currentFlags())['maintenance.enabled']) return send(res, 503, { error: 'maintenance', code: 'maintenance' });
       if (pathOnly.startsWith('/objects/')) return handleObjectRequest(req, res);
+      if (pathOnly === '/feed/media') {
+        if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
+        if (!feedUploadIntake) return send(res, 503, { error: 'Feed upload is not configured' });
+        const d = await authed(req);
+        if (!d) {
+          res.setHeader('Connection', 'close');
+          return send(res, 401, { error: 'unauthorized' });
+        }
+        if (await inRecoveryWindow(req)) {
+          res.setHeader('Connection', 'close');
+          return send(res, 403, { error: 'device is restricted during the recovery window' });
+        }
+        const rawLength = req.headers['content-length'];
+        const contentLength = typeof rawLength === 'string' && /^\d+$/u.test(rawLength) ? Number(rawLength) : NaN;
+        if (!Number.isSafeInteger(contentLength) || contentLength < 1 || contentLength > 100 * 1024 * 1024) {
+          res.setHeader('Connection', 'close');
+          return send(res, 413, { error: 'invalid or oversized Feed upload length' });
+        }
+        const rate = await checkRate('feedUploadsPerAccount', d.userId);
+        if (!rate.allowed) {
+          res.setHeader('Connection', 'close');
+          return send(res, 429, { error: 'too many Feed uploads', retryAt: new Date(rate.retryAt).toISOString() });
+        }
+        try {
+          const queued = await feedUploadIntake.upload({
+            ownerId: d.userId,
+            ownerDeviceId: d.deviceId,
+            request: req,
+            contentLength,
+            isOwnerDeviceActive: async (userId, deviceId) => {
+              const current = await storage.deviceRecord(key(userId, deviceId));
+              return !!current && !current.revoked
+                && current.userId === userId && current.deviceId === deviceId;
+            },
+          });
+          return send(res, 202, queued);
+        } catch (error) {
+          if (error.code === 'FEED_UPLOAD_SIZE') {
+            res.setHeader('Connection', 'close');
+            return send(res, 413, { error: 'Feed upload exceeds the allowed size' });
+          }
+          if (error.code === 'FEED_UPLOAD_LENGTH') {
+            res.setHeader('Connection', 'close');
+            return send(res, 400, { error: 'Feed upload length mismatch' });
+          }
+          if (error.code === 'FEED_UPLOAD_TYPE') {
+            res.setHeader('Connection', 'close');
+            return send(res, 415, { error: 'unsupported Feed media format' });
+          }
+          if (error.code === 'FEED_UPLOAD_DEVICE_REVOKED') {
+            res.setHeader('Connection', 'close');
+            return send(res, 403, { error: 'uploading device is revoked' });
+          }
+          if (error.code === 'ERR_STREAM_PREMATURE_CLOSE' || error.code === 'ECONNRESET') {
+            res.setHeader('Connection', 'close');
+            return send(res, 400, { error: 'incomplete Feed upload' });
+          }
+          throw error;
+        }
+      }
       if (req.method === 'GET' && pathOnly === '/readyz') {
         try {
           await storage.ping();
