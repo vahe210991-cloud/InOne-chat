@@ -138,3 +138,14 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Added [17-sql-schema-migration-feature-map-stage5.md](../product-functionality/17-sql-schema-migration-feature-map-stage5.md). Table-to-store/route/transaction/test/UI ownership remains IN PROGRESS.
 - No migrations, builds, tests or runtime DB upgrades were executed; no application code or release gates changed.
 
+
+
+## 14. Stages 6–7 — table ownership and API route-to-storage crosswalk (2026-12-12)
+
+- Static SQL reference extraction found 58 of 62 schema tables referenced in `store.js`; `email_deliveries` is owned by `email-delivery.js`; `push_deliveries` is processed by `push-delivery.js` and store cleanup; the three DirectConversation tables have no current canonical server/store/memory SQL caller.
+- Added [18-store-table-access-map-stage6.md](../product-functionality/18-store-table-access-map-stage6.md) with candidate method references per table and worker ownership.
+- Mapped all 126 route-handler blocks to source line ranges and direct `storage.*` calls in [19-api-route-storage-call-crosswalk-stage7.md](../product-functionality/19-api-route-storage-call-crosswalk-stage7.md).
+- 123 handler blocks contain direct storage calls; three do not (healthz, conditional test UI, recovery-link GET); readiness calls storage ping.
+- Direct call mapping does not yet include all indirect helpers, worker effects, transaction/locking semantics, exact test assertions or UI control mapping.
+- No test or migration execution; all changes documentation-only.
+
