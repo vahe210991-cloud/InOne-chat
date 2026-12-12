@@ -7,7 +7,7 @@
 | ID | Gap or question | Evidence | State |
 |---|---|---|---|
 | GAP-001 | Complete normalized API route count and method/path matrix | 3,738-line canonical `server.js`; route regex and method branches | IN PROGRESS |
-| GAP-002 | Full store method to API/domain mapping | `store.js`, `store-memory.js` | NOT STARTED |
+| GAP-002 | Full store method to API/domain mapping | 190 unique `storage.*` references in `server.js` resolve in both `store.js` and `store-memory.js`; semantic store-to-route/table mapping remains incomplete | IN PROGRESS |
 | GAP-003 | Every DB table/migration to feature mapping | `schema.sql`, migrations 0001–0039 | NOT STARTED |
 | GAP-004 | Every Flutter screen/control to typed repository/API mapping | `mobile/lib/app/inone_mobile_app.dart`, UI screens, repositories, contract matrix | IN PROGRESS |
 | GAP-005 | First-contact Accept/Block workflow missing from current source pass | Owner requires first message delivery without gating; recipient sees Accept/Block beside sender when not a contact. No contact/block endpoint or control found in canonical server/store or current messages/thread/app shell | MISSING API + UI |
@@ -41,10 +41,13 @@
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
 
-## Verification status
+## Stage 2 source-level normalization (2026-12-12)\n\n- [14 — API/storage reference crosswalk](14-api-storage-reference-crosswalk-stage2.md) records route and method counts, corrected storage-reference resolution, candidate test-family map and remaining route-level work.\n- No store parity defect is confirmed by method-name resolution. The first declaration-only parser missed arrow-function properties; this was corrected before classifying the result.\n- Route-by-route authentication and test evidence remain IN PROGRESS in documents 12 and 13.\n\n## Verification status
 
 - Full recursive Git tree fetched: 1,463 paths, GitHub reported `truncated=false`.
 - Current canonical backend handler fetched and source-reviewed at 3,738 lines.
+- Route manifest: 126 handler rows / 128 normalized method-path pairs; 1 test-only and 2 operational probe pairs separated.
+- All 190 unique server storage references resolve by name in both PostgreSQL and Memory stores; semantic transaction/return-shape parity remains unverified.
+- Backend test inventory: 100 `*.test.js` files plus 2 helper JS files; Flutter: 24 test files plus 1 integration test. Test execution NOT RUN.
 - Canonical engine tree counts: 36 backend JavaScript modules, 100 backend test files, 38 migrations numbered 0002–0039.
 - Current Flutter UI source directory: 45 Dart files, including 34 screen files; legacy HTML approval manifest: 24 screens.
 - Current SQL schema fetched; table families inventoried at first pass.
