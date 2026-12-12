@@ -1,6 +1,8 @@
 name: Contact Card integration preflight
 
 on:
+  push:
+    branches: [ci/contact-card-preflight-2026-12-10]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -120,7 +122,7 @@ jobs:
           retention-days: 7
 
   build-selective-integration:
-    if: github.event.action == 'synchronize'
+    if: github.event_name == 'push' || github.event.action == 'synchronize'
     permissions:
       contents: write
       pull-requests: read
