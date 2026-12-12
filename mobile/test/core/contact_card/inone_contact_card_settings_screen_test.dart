@@ -75,7 +75,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SwitchListTile,'Display name'));
-    final saveButton = find.widgetWithText(FilledButton,'Save');
+    final saveButton = find.text(strings.save);
+    expect(saveButton, findsOneWidget);
     await tester.ensureVisible(saveButton);
     await tester.pumpAndSettle();
     await tester.tap(saveButton);
