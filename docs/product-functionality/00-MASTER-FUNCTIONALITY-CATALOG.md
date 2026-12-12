@@ -120,3 +120,8 @@ This catalog remains `IN PROGRESS` until:
 - a second completeness pass finds no unclassified relevant source area.
 
 **No overall coverage percentage is published until the denominator is reproducible and the full source inventory is verified.**
+
+
+### API security and access control
+
+- [12 — API authentication and authorization inventory](12-api-authentication-authorization-inventory.md): source-backed first-pass classification of global gates, public proof-gated flows, account/device/resource authorization and remaining route-by-route work. Status remains IN PROGRESS.
