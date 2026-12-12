@@ -24,7 +24,7 @@ export function loadConfig(env = process.env) {
     port: Number(env.PORT ?? 8080),
     databaseUrl: env.DATABASE_URL ?? '',
     pinPepper: env.INONE_PIN_PEPPER ?? '',
-    publicUrl: env.INONE_PUBLIC_URL ?? (production ? '' : 'http://localhost:8080'),
+    publicUrl: env.INONE_PUBLIC_URL ?? (production ? '' : 'https://inone.test'),
     registrationMode: env.INONE_REGISTRATION_MODE ?? 'verified',
     trustProxy: env.INONE_TRUST_PROXY === 'true',
     trustedProxyIps: [...new Set(trustedProxyIpsRaw)],

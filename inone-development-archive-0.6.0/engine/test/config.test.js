@@ -67,7 +67,7 @@ test('продакшен требует адрес https', () => {
 
 test('разработка работает с локальными значениями, перец помечен и не годится для продакшена', () => {
   const config = loadConfig({ NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' });
-  assert.equal(config.publicUrl, 'http://localhost:8080');
+  assert.equal(config.publicUrl, 'https://inone.test');
   assert.match(config.pinPepper, /dev-only/);
 });
 

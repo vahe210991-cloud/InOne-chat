@@ -16,6 +16,7 @@ class InOneProfileScreen extends StatelessWidget {
     required this.onEditAvatar,
     required this.onTab,
     this.onAdd,
+    this.onOpenContactCardSettings,
   });
 
   final InOneUserProfile profile;
@@ -24,6 +25,7 @@ class InOneProfileScreen extends StatelessWidget {
   final VoidCallback? onEditAvatar;
   final ValueChanged<InOneTab> onTab;
   final VoidCallback? onAdd;
+  final VoidCallback? onOpenContactCardSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +125,16 @@ class InOneProfileScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 20),
+            if (onOpenContactCardSettings != null)
+              _MenuRow(
+                item: InOneProfileMenuItem(
+                  label: 'My Contact Card',
+                  icon: Icons.contact_page_outlined,
+                  onTap: onOpenContactCardSettings,
+                  accentTile: true,
+                ),
+                last: menu.isEmpty,
+              ),
             for (var i = 0; i < menu.length; i++) _MenuRow(item: menu[i], last: i == menu.length - 1),
           ],
         ),
