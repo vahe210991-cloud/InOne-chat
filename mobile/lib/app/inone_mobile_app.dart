@@ -23,6 +23,10 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import '../core/contact_card/app_contact_card_transport.dart';
+import '../core/contact_card/contact_card_profile_settings.dart';
+import '../core/contact_card/inone_contact_card_settings_screen.dart';
+import '../core/contact_card/inone_organization_contact_card_settings_screen.dart';
 import '../core/organization/inone_organization_purge_coordinator.dart';
 import '../core/session/inone_push_lifecycle.dart';
 import '../core/session/inone_push_receive_lifecycle.dart';
@@ -30,11 +34,52 @@ import '../core/session/recovery_deep_link.dart';
 import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
+const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: true);
 // Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
 // still required before treating this build as release-ready.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
   defaultValue: true,
+);
+
+const _contactCardStrings = ContactCardSettingsStrings(
+  title: 'Contact Card settings',
+  loading: 'Loading settings…',
+  loadFailed: 'Could not load Contact Card settings.',
+  retry: 'Retry',
+  save: 'Save changes',
+  saved: 'Contact Card settings saved.',
+  publicId: 'Public InOne ID',
+  copy: 'Copy',
+  displayName: 'Display name',
+  shareDisplayName: 'Show my name on the Contact Card',
+  shareInoneId: 'Show my public InOne ID',
+  headline: 'Headline',
+  shareHeadline: 'Show headline',
+  organizationName: 'Organization name',
+  shareOrganizationName: 'Show organization name',
+  description: 'Description',
+  shareDescription: 'Show description',
+  methods: 'Contact methods',
+  addMethod: 'Add contact method',
+  noMethods: 'No contact methods added yet.',
+  phone: 'Phone',
+  email: 'Email',
+  website: 'Website',
+  telegram: 'Telegram',
+  address: 'Address',
+  work: 'Work',
+  general: 'General',
+  personal: 'Personal',
+  methodValue: 'Value',
+  methodLabel: 'Label',
+  publishMethod: 'Show on Contact Card',
+  add: 'Add',
+  cancel: 'Cancel',
+  delete: 'Delete',
+  privateLabel: 'Private',
+  publishedLabel: 'Published',
+  saveFailed: 'Could not save changes. Please try again.',
 );
 
 class InOneMobileApp extends StatefulWidget {
@@ -51,6 +96,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   bool _organizationPurgeBlocked = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
+  late final ContactCardProfileSettingsRepository _contactCardSettingsRepository =
+      AppContactCardProfileSettingsRepository(AppContactCardTransport(_session));
   late final InOneRepositories _repositories;
   late final InOneOrganizationPurgeCoordinator _organizationPurgeCoordinator;
   late final InOneEncryptedDocumentStore _documentStore;
@@ -3187,6 +3234,25 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
 
     switch (_screen) {
+      case 'contactCardSettings':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        return InOneContactCardSettingsScreen(
+          repository: _contactCardSettingsRepository,
+          strings: _contactCardStrings,
+          onClose: () => setState(() => _screen = 'profile'),
+        );
+      case 'organizationContactCardSettings':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        final organization = _selectedOrganization;
+        if (organization == null) {
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        }
+        return InOneOrganizationContactCardSettingsScreen(
+          organizationId: organization.orgId,
+          repository: _contactCardSettingsRepository,
+          strings: _contactCardStrings,
+          onClose: () => setState(() => _screen = 'organization'),
+        );
       case 'login':
         return InOneLoginScreen(
           onSubmit: _login,
@@ -3415,6 +3481,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               icon: Icons.business_outlined,
               onTap: _openOrganization,
             ),
+            if (_contactCardEnabled && _selectedOrganization != null)
+              InOneProfileMenuItem(
+                label: 'Карточка организации',
+                icon: Icons.contact_page_outlined,
+                onTap: () => setState(() => _screen = 'organizationContactCardSettings'),
+              ),
             if (_profile?.canViewPlatformRequests == true)
               InOneProfileMenuItem(
                 label: 'Заявки платформы',
@@ -3447,6 +3519,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onEditAvatar: null,
           onTab: _selectTab,
           onAdd: null,
+          onOpenContactCardSettings: _contactCardEnabled
+              ? () => setState(() => _screen = 'contactCardSettings')
+              : null,
         );
       default:
         return InOneLoginScreen(

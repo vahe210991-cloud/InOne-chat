@@ -426,7 +426,7 @@ main
 ├── [#236](https://github.com/vahe210991-cloud/InOne-chat/pull/236) **[ОТКРЫТ · DRAFT]** docs(calls): DirectConversation Architecture V2
 │   └── ветка `docs/calls-architecture-v2-2026-12-09`
 ├── [#237](https://github.com/vahe210991-cloud/InOne-chat/pull/237) **[ОТКРЫТ · DRAFT]** [Draft] Contact Card backend and Flutter foundation on current main
-│   └── ветка `integration/contact-card-main-sync-2026-12-09`
+│   └── ветка `integration/contact-card-main-first-2026-12-10`
 ├── [#238](https://github.com/vahe210991-cloud/InOne-chat/pull/238) **[СЛИТ]** Enable Native MLS for owner-authorized CI validation
 │   └── ветка `test/enable-native-mls-2026-12-09`
 ├── [#239](https://github.com/vahe210991-cloud/InOne-chat/pull/239) **[ОТКРЫТ · DRAFT]** feat(direct): establish DirectConversation aggregate schema

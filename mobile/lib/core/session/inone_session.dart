@@ -791,6 +791,82 @@ class InOneSession extends ChangeNotifier {
     }
   }
 
+  /// Sends a response-preserving request with the same session refresh semantics
+  /// as [request]. Feature transports use this when status and headers are part
+  /// of their protocol contract.
+  Future<ApiHttpResponse> requestRaw(
+    String method,
+    String path, {
+    Map<String, String> query = const <String, String>{},
+    Object? body,
+    Map<String, String> headers = const <String, String>{},
+    bool authenticated = true,
+  }) async {
+    if (_loggingOut) {
+      throw const ApiException(
+        code: 'session_logging_out',
+        statusCode: 409,
+        retryable: false,
+      );
+    }
+    if (authenticated && _localeSyncPending && path != '/profile/locale') {
+      await _syncLocaleAfterAuthentication();
+      if (_localeSyncPending) {
+        throw const ApiException(
+          code: 'locale_sync_pending',
+          statusCode: 503,
+          retryable: true,
+        );
+      }
+    }
+    final gate = _handoffGate;
+    if (gate != null) await gate.future;
+
+    Future<ApiHttpResponse> send() => _client.requestRaw(
+          method,
+          path,
+          query: query,
+          body: body,
+          headers: headers,
+          authenticated: authenticated,
+        );
+
+    final response = await send();
+    if (!authenticated || response.statusCode != 401) return response;
+    if (_loggingOut) {
+      throw const ApiException(
+        code: 'session_logging_out',
+        statusCode: 409,
+        retryable: false,
+      );
+    }
+
+    final native = _mlsBridge;
+    if (native != null) {
+      final token = await _refreshNativeOrInvalidate(native);
+      _accessToken = token;
+      notifyListeners();
+      return _client.requestRaw(
+        method,
+        path,
+        query: query,
+        body: body,
+        headers: headers,
+        authenticated: true,
+      );
+    }
+    if (_refreshToken == null) return response;
+    await _refreshOnce();
+    return _client.requestRaw(
+      method,
+      path,
+      query: query,
+      body: body,
+      headers: headers,
+      authenticated: true,
+    );
+  }
+
   Future<Map<String, dynamic>> request(
     String method,
     String path, {
