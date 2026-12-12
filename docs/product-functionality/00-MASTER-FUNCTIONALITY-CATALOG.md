@@ -146,3 +146,9 @@ This catalog remains `IN PROGRESS` until:
 - [26 — API exact route → test assertion matrix, stage 14](26-api-exact-route-test-assertion-matrix-stage14.md): first body-inspected mappings for identity, provider/step-up, search, file transfer, organization/room authorization, MLS and sync; exact CI workflow commands and PostgreSQL conditional-test gates are recorded. Status remains IN PROGRESS: one-row-per-128-operation normalization and artifact TAP counts are outstanding. No coverage percentage is claimed.
 
 - **CI execution evidence update:** decoded logs for exact SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f` confirm backend Node suite 489 tests (477 pass, 0 fail, 12 skipped) and PostgreSQL suite 243 tests (243 pass, 0 fail, 0 skipped). Five conditional PostgreSQL race/rollback tests were skipped in Node and passed in PostgreSQL. These are execution totals, not coverage percentages.
+
+### API route normalization and assertion matrix — stage 15
+
+- [28 — API route ID manifest and current-main assertion matrix, stage 15](28-api-route-id-and-current-assertion-matrix-stage15.md): synchronized with main after 105-commit divergence; normalizes the 128 legacy operations plus 19 mounted Contact Card operations into 147 method/path IDs. Current inherited tally: 15 VERIFIED, 42 PARTIAL, 84 UNMAPPED, 5 NEEDS_RUNTIME, 1 CONFLICT. These are conservative evidence statuses, not coverage percentages.
+- New Contact Card audit identifies the production contacts-add adapter mismatch (test mock returns 200 while runtime always returns 503 CONTACTS_UNAVAILABLE), non-self subject lookup fail-closed behavior, missing method mutation assertions, and lack of exact-SHA CI evidence for the dedicated Contact Card test workflow.
+- Stage 14 remains a historical snapshot; its 128-operation total is not the current main route total.
