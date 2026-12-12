@@ -161,3 +161,10 @@ This catalog remains `IN PROGRESS` until:
 - Important distinction: profile/share store unit tests use mocked `pool.query`; the server integration test uses a fake pool. Real PostgreSQL assertions exist in `migrate.test.js` for migration-created tables, defaults, indexes, opaque references and constraints, but do not prove end-to-end persisted API lifecycle.
 - Confirmed production/test conflict remains: add-to-contacts adapter mock asserts success while production runtime returns 503 `CONTACTS_UNAVAILABLE`. No production implementation changed.
 - Dedicated workflow runs 73 Contact Card tests plus migration integrity and PostgreSQL migration tests, but neither `npm test` nor `npm run test:db` includes the Contact Card test files. Current P0 CI does not substitute for that workflow.
+
+### Feed Beta 1.0 runtime integration and CI evidence — stage 17
+
+- [30 — Feed Beta 1.0 runtime integration and CI evidence, stage 17](30-feed-beta1-runtime-integration-and-ci-evidence-stage17.md): maps Feed source foundations, server/startup wiring, persistence, APIs, Flutter paths, test selection and exact-main CI logs. Status: IN PROGRESS; no connected production Feed lifecycle.
+- Current main has 81 declared Feed tests across 12 files, but standard scripts select only 10: four worker-supervisor tests in `npm test` and six PostgreSQL lease tests in `npm run test:db`. The other 71 are not selected by either standard script.
+- Exact current-main SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`, run `49006145482`: all four selected worker-supervisor tests passed in Backend Node Suite; all six selected PostgreSQL lease tests passed in PostgreSQL suite (249/249 suite total). Supervisor tests use fake Docker spawn; lease tests use real PostgreSQL 16.
+- SCOPE-001 explicitly approves Feed for Beta 1.0. Nevertheless no Feed API/routes, post persistence/association, job enqueue/dispatch, production startup wiring or native Flutter Feed UI were found. Feed remains NOT COMPLETE / NOT ACCEPTED.
