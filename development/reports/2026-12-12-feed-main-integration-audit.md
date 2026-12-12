@@ -76,3 +76,22 @@ No local PostgreSQL, Docker daemon, Rust, Flutter or native-device test was exec
 - Test-only correction committed to the candidate branch as `ab50d400f4f5a0b3afecf0e7551fe3734766b878`: the fake now closes stdout and streams the expected artifact bytes for the supervisor's `docker exec cat` path. This has not yet been validated by a new exact-SHA Actions run; no passing result is claimed.
 - PR #272 remains Draft and blocked. Do not merge. Existing PRs #254, #255, and #259 were not modified. No changes were made to `main`.
 - Next safe step: construct a fresh integration candidate from the current `main` SHA, preserve Contact Card/DirectConversation/org-purge changes, port Feed-only files, merge the four overlapping source files, and move Feed job-intake migration to `0044`. Then rerun exact-SHA CI and review the combined diff before any merge decision.
+
+## Current-main candidate v2 — 2026-12-12
+
+- Fresh branch: `integration/feed-main-candidate-v2-2026-12-12`.
+- Base: current `main` SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27` (the Contact Card integration merge).
+- Candidate head at PR creation: `5aa1caa41f3a897ccbf1d0e44438cc70f4e053a5`.
+- Draft PR #273: https://github.com/vahe210991-cloud/InOne-chat/pull/273
+- Compare against main: 29 commits ahead, 0 behind, 28 changed paths. The candidate starts from the exact current-main commit; no main-side commits are missing.
+- The Feed-only runtime, worker acceptance harness, tests, and audit reports were ported. Four overlapping server files were reconciled on the current-main base:
+  - `engine/src/main.js`: Feed PostgreSQL job store wired while preserving Contact Card pool/feature configuration.
+  - `engine/src/server.js`: authenticated Feed upload route and intake are merged with Contact Card server behavior.
+  - `engine/src/migrate.js`: retained Contact Card markers 0041–0043 and added Feed job-intake marker 0044.
+  - `engine/src/schema.sql`: retained Contact Card schema and added Feed source receipt fields/check plus dispatch index.
+- Feed job-intake migration is now `0044-feed-job-intake.sql`; sequence is 0040 Feed media lease fencing, 0041–0043 Contact Card, 0044 Feed job intake.
+- Added `feedUploadsPerAccount` rate limit (20/hour, 100/day) because the authenticated upload route checks that key.
+- Added Feed unit tests and PostgreSQL job-store tests to the npm test scripts.
+- Static reconciliation confirms the migration filenames are contiguous through 0044, `SCHEMA_VERSION` is 0044, and the 0044 marker exists. This is a source-level consistency check, not a substitute for the database migration tests.
+- Exact-SHA Actions on candidate head `5aa1caa41f3a897ccbf1d0e44438cc70f4e053a5`: 16 checks discovered; at last refresh 13 were in progress and 3 queued. No result is yet claimed.
+- PR #273 remains Draft. Do not merge until all 16 checks complete successfully, failed logs (if any) are corrected, and final review confirms both Contact Card and Feed routes/migrations. Existing PR #254/#255/#259 remain untouched; `main` has not been modified.
