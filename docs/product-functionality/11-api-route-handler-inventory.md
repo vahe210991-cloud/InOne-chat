@@ -205,3 +205,7 @@ This pass inspected the complete canonical `server.js` text returned by GitHub (
 ## Stage 7 route-to-storage cross-reference
 
 All 126 handler blocks now have a source-line and direct storage-call disposition in [19-api-route-storage-call-crosswalk-stage7.md](19-api-route-storage-call-crosswalk-stage7.md). This does not yet prove exact tables/transaction boundaries or route-to-test/UI coverage.
+
+## Stage 9 request/response field cross-reference
+
+All 126 handler blocks have candidate request/query fields, status codes and inline response keys in [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md). This is not yet a complete OpenAPI contract.
