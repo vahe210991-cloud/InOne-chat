@@ -1,3 +1,22 @@
+# Current-state addendum — functionality audit stages 1–13 (2026-12-12)
+
+- Work branch: `audit/inone-functionality-catalog-2026-12-11`.
+- Draft PR: [#268 — InOne functionality catalog and API/UI audit](https://github.com/vahe210991-cloud/InOne-chat/pull/268), open, Draft, unmerged.
+- Current head at this update: `d4fe18d7b1ef4d0390e2f05d61defa1040dc87aa`; 177 commits ahead of main, 0 behind; 33 changed paths, documentation-only.
+- Master catalog: [00-MASTER-FUNCTIONALITY-CATALOG.md](../product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md).
+- 25 audit documents are indexed under `docs/product-functionality/`.
+- Source inventory: 126 backend route-handler blocks / 128 method-path pairs; 190 unique server storage method references resolved by name in PostgreSQL and Memory stores; 62 schema tables; 38 migrations (0002–0039).
+- Route source maps: 123/126 handlers contain direct storage calls; provisional local access markers 103 authenticated, 19 public/proof/system, 1 signed transfer, 2 operational, 1 test-only.
+- Active Flutter app shell: 21 distinct screen classes; 31/40 repository methods called directly by app shell; 40/40 native bridge methods mapped to Rust API targets.
+- Validation/error inventory: 273 literal error strings, 35 literal stable codes; form constraints catalogued; room-name 64/100 discrepancy GAP-028; boundary test gaps GAP-029.
+- Platform: Android/iOS native generation/build paths exist; Web unsupported by current generator/FRB architecture and requires owner decision GAP-030.
+- DirectConversation V2: DB tables and PostgreSQL guard triggers exist in migration 0039, but no current server/store/memory API or active UI mapping found.
+- SMS: current implementation is an in-memory stub; production provider not connected.
+- Tests/builds/migrations/device checks were NOT executed by this audit. Test source names and CI workflow definitions were inspected only.
+- No application code, migration, configuration, workflow, WBS or release gate changed. Keep PR #268 Draft and do not merge until audit reconciliation and independent review.
+
+---
+
 # Current-state addendum — functionality catalog audit update (2026-12-11)
 
 - Audit work branch: `audit/inone-functionality-catalog-2026-12-11`.
