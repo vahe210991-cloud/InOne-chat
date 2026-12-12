@@ -1,3 +1,12 @@
+## 2026-12-12 — Functionality audit stage 4
+
+- Added `docs/product-functionality/16-flutter-rust-bridge-crosswalk-stage4.md`.
+- Mapped all 40 Dart MLS bridge methods to the production adapter and Rust API functions, including JSON DTO aliases and top-level lifecycle functions.
+- Confirmed FRB generated files are produced in CI by design; `frb_ci.mjs` verifies interface/adapter/generated export sets. The checked-in Rust generated file is a placeholder.
+- Inventoried 27 internal Rust control-store functions and 64 inline Rust tests (30 session, 26 control, 6 secure_store, 2 lib), plus one Flutter MLS secure-store integration test.
+- No tests/builds/device checks executed in this documentation audit. Android/iOS platform key-store runtime and Web parity remain open.
+- PR #268 remains Draft/open/unmerged; documentation-only.
+
 ## 2026-12-12 — Functionality audit stage 3
 
 - Added active client API/UI control crosswalk at `docs/product-functionality/15-active-client-api-ui-control-crosswalk-stage3.md`.
