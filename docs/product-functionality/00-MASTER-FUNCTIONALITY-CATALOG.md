@@ -139,3 +139,7 @@ This catalog remains `IN PROGRESS` until:
 - [23 — Validation and form constraints, stage 11](23-validation-and-form-constraints-stage11.md): records account, phone, recovery, rate-limit, room, asset, MLS and provider validation rules; identifies the room-name 64/100-character discrepancy. Status: IN PROGRESS; route/test/UI reconciliation remains open.
 - [24 — Validation-to-test crosswalk, stage 12](24-validation-test-crosswalk-stage12.md): links major validation rules to exact backend test cases and identifies missing boundary assertions. Status: IN PROGRESS; tests not executed.
 - [25 — Platform support/runtime matrix, stage 13](25-platform-support-runtime-matrix-stage13.md): audits Android/iOS generated build pipelines and identifies Web as unsupported by the current generator/native MLS bridge. Status: IN PROGRESS; owner decision on Web architecture required.
+
+### API exact route/test assertion matrix — stage 14
+
+- [26 — API exact route → test assertion matrix, stage 14](26-api-exact-route-test-assertion-matrix-stage14.md): first body-inspected mappings for identity, provider/step-up, search, file transfer, organization/room authorization, MLS and sync; exact CI workflow commands and PostgreSQL conditional-test gates are recorded. Status remains IN PROGRESS: one-row-per-128-operation normalization and artifact TAP counts are outstanding. No coverage percentage is claimed.
