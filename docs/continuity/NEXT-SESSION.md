@@ -1,3 +1,25 @@
+# Functionality audit handoff — stage 12 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 11–12 completed:
+- [23-validation-and-form-constraints-stage11.md](../product-functionality/23-validation-and-form-constraints-stage11.md): account, phone, recovery, login throttle, room, invite, capabilities, assets, files, MLS, provider and rate-limit constraints.
+- [24-validation-test-crosswalk-stage12.md](../product-functionality/24-validation-test-crosswalk-stage12.md): exact backend test names/line references for identity, phone, recovery, room, invite, appearance, MLS and file validation.
+- Confirmed GAP-028 room-name mismatch: create/rename 1–64 chars with collapsed whitespace; settings update 1–100 chars with trim only.
+- GAP-029 tracks boundary tests requiring proof/addition: password min, email max, accepted nickname boundaries, room-name mismatch, login throttle ceiling, invite maxima, per-kind asset limits and MLS application max.
+- SMS is explicitly not production-ready; current `sms.js` is an in-memory stub and phone tests assert SMS unavailable.
+- No tests executed; source test cases are not pass results.
+
+Next:
+1. Complete route-by-route request/response and validation mapping.
+2. Resolve GAP-028 and decide whether to unify room-name limits/normalization.
+3. Add or verify GAP-029 boundary tests, especially on exact limits.
+4. Check PostgreSQL conditional tests in CI with DATABASE_URL and exact SHA.
+5. Map all API errors to stable codes and ru/en/hy copy.
+6. Finish per-screen states and iOS/Android/Web parity before UX/UI sign-off.
+
+---
+
 # Functionality audit handoff — stage 11 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
