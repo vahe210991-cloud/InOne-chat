@@ -8,7 +8,7 @@ const DATABASE_URL_PRESENT = Boolean(process.env.DATABASE_URL);
 const OWNER_A = 'worker-instance-a';
 const OWNER_B = 'worker-instance-b';
 const LEASE_MS = 5_000;
-const FEED_LEASE_MIGRATION = readFileSync(new URL('../migrations/0038-feed-media-lease-fencing.sql', import.meta.url), 'utf8');
+const FEED_LEASE_MIGRATION = readFileSync(new URL('../migrations/0040-feed-media-lease-fencing.sql', import.meta.url), 'utf8');
 
 async function feedDatabase() {
   const db = await testDatabase();
