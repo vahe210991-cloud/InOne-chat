@@ -223,7 +223,7 @@ No contact-list, contact-acceptance or user-blocking API route was found in the 
 
 ## 15. DirectConversation route status
 
-The current canonical server source has no dedicated `/direct-conversations` route family. The schema contains `direct_conversations`, `direct_conversation_members` and `direct_conversation_backings` (migration 0039), and a PostgreSQL concurrency test exists, but no matching canonical store API was found in the first source pass. Do not count a complete DirectConversation API as implemented until the server/store/client backing path is established. The active mobile chat UI may use room/MLS backing; that mapping remains to be proven.
+The current canonical server source has no dedicated `/direct-conversations` route family. Migration 0039 defines `direct_conversations`, `direct_conversation_members` and `direct_conversation_backings`, plus three PostgreSQL guard triggers that enforce private non-organization backing rooms and preserve active owner membership. `direct-conversation-db.test.js` contains one PostgreSQL concurrency/integrity test, skipped unless `DATABASE_URL` is configured. However, no DirectConversation handler or table reference was found in canonical `server.js`, `store.js` or `store-memory.js`. Active mobile chat creation uses room/MLS backing, not this aggregate. Classify this as DB MODEL + GUARDS + CONDITIONAL DB TEST / NO SERVICE API OR ACTIVE UI MAPPING, not a complete DirectConversation feature. See [17 — SQL schema and migration-to-feature inventory](17-sql-schema-migration-feature-map-stage5.md).
 
 ## 16. Explicitly excluded from the existing API list
 
