@@ -76,7 +76,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SwitchListTile,'Display name'));
     final saveButton = find.widgetWithText(FilledButton,'Save');
-    await tester.scrollUntilVisible(saveButton, 300);
+    await tester.scrollUntilVisible(
+      saveButton,
+      300,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(repository.savedPatch['shareDisplayName'],true);
