@@ -144,3 +144,13 @@
 - **CI:** exact current audit SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f` has successful P0 validation run 48918651313 and exact-SHA gate 48918651321. Node job runs `npm test`; PostgreSQL 16 job sets `DATABASE_URL` and runs `npm run test:db`. Retained TAP artifacts exist, but their archive contents and exact pass/fail/skip totals were not readable in this pass.
 - **Conditional tests:** `org-access-joins.test.js` F-02 PostgreSQL and `org-links.test.js` F-04/F-05/F-03/F-02 PostgreSQL cases are skipped in the Node job without `DATABASE_URL` and eligible in the DB job. The DB workflow invocation is confirmed; individual TAP outcomes still require artifact-log extraction.
 - **Next action:** normalize all 128 operations and inspect the retained backend/PostgreSQL TAP logs before publishing status counts. No production defect is inferred solely from missing test mapping.
+
+### GAP-031 execution evidence refinement
+
+Decoded job logs for run `48918651313` (exact SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f`) establish:
+
+- Backend Node: 489 tests, 477 passed, 0 failed, 12 skipped, 0 cancelled.
+- PostgreSQL integration: 243 tests, 243 passed, 0 failed, 0 skipped, 0 cancelled.
+- The five identified PostgreSQL conditional cases in `org-access-joins.test.js` and `org-links.test.js` each show `# SKIP` in Node suite and `ok` in PostgreSQL suite.
+
+Aggregate: 732 test executions reported by the two separate suites, 720 passes, 0 failures, 12 skips. This is not a unique-test count because suites can overlap; do not use it as a coverage denominator.
