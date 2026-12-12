@@ -236,3 +236,10 @@ The stage-14 grouped row listed `POST /rooms/:id/members/:id` under room permiss
 6. Continue with route-specific test body inspection and platform/client linkage after this inventory is accepted.
 
 No application code, migrations, workflows or production settings were changed by this stage. PR #268 remains Draft and unmerged.
+
+## 8. CI checkpoint after synchronization
+
+- On intermediate code-identical head `14bf36521c0b5d6262697f0c409023d09e1aaeb0`, P0 validation run `49017193506` executed the Backend Node suite successfully: **493 tests, 481 pass, 0 fail, 12 skipped**. Source SBOM, dependency lockfile generation, Rust format, Rust bridge, P0 room-list regression and PIN/recovery concurrency jobs also completed successfully.
+- PostgreSQL integration, OpenMLS and RustSec jobs were cancelled; exact-SHA acceptance gate run `49017193474` was also cancelled after the PR branch/base synchronization changed. Therefore this was not a full P0 success.
+- The final docs-only branch head after the continuity correction is `f657cdd9dcefa9b2453e776a36cfa3ee67d3944b`; no workflow run/check-run was returned for that exact SHA. The source tree is unchanged from `14bf...`, but do not describe the final head as fully CI-validated.
+- The dedicated Contact Card workflow was not triggered and has no exact-main evidence as recorded in section 5.
