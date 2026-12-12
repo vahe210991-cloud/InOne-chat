@@ -1,3 +1,13 @@
+## 2026-12-12 — API route-to-test mapping pass 1
+
+- Inspected canonical backend test sources at main baseline `424a27479b575b9bd266c0a61fb1d151ea2f5f23`.
+- Published `docs/product-functionality/13-api-route-test-coverage-map.md` and indexed it in the master functionality catalog.
+- Mapped representative route families to exact named tests: organization membership/roles/purge barriers, room permissions and message mutation, sessions and step-up, device-bound file transfer, organization links/concurrency and operational/API contract guards.
+- Identified PostgreSQL-conditional concurrency tests that may be skipped unless CI provides `DATABASE_URL`.
+- Explicitly left registration/provider, recovery, profile/search, device inventory, direct-message/sync, complete MLS, invite/request, platform-role/admin-journal and deployed ingress route mappings OPEN.
+- No test command was run in this pass. Test-source existence is not recorded as execution or pass.
+- Documentation-only changes on `audit/inone-functionality-catalog-2026-12-11`; no application/test source, schema, config, workflow, deployment setting, release gate or main branch changed. PR #268 remains Draft and unmerged.
+
 ## 2026-12-12 — API authentication and authorization audit pass 1
 
 - Inspected canonical `engine/src/server.js` from main baseline `424a27479b575b9bd266c0a61fb1d151ea2f5f23`, blob `0f6da329c427ac0cdca3c009cde3b40f03b75c0c` (3,738 lines).
