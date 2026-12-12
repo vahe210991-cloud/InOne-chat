@@ -815,3 +815,16 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Desktop is a required Beta 1.0 deliverable. The platform audit must prove its actual target OS list, Flutter/native project support, Rust/FRB MLS builds, secure key storage, encrypted local database, notifications, lifecycle, packaging/signing, CI and real-machine acceptance. Do not infer support from Flutter's theoretical capabilities.
 - The owner has not specified the exact desktop OS list in this clarification. Record it as unresolved until confirmed; do not assume Windows/macOS/Linux are all required.
 - Updated source: `docs/product-functionality/25-platform-support-runtime-matrix-stage13.md` and master catalog. PR #268 remains Draft and unmerged.
+
+
+## Desktop source-evidence pass — 2026-12-12
+
+- Added `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+- Recursive tree at the audit head contained 1,492 paths (`truncated=false`) and no Windows/macOS/Linux/Desktop-named paths.
+- `mobile/tool/generate_flutter_platforms.sh` accepts only Android, iOS or Android+iOS.
+- `mobile/.flutter_rust_bridge.yaml` is configured with `web: false` and describes mobile-native generation.
+- `mobile/rust/Cargo.toml` declares target-specific keyring dependencies for Android and iOS only; no desktop OS adapter is declared in the inspected manifest.
+- Workflow inventory contains Android/iOS Flutter validation, no desktop-specific build workflow.
+- Finding: Desktop is REQUIRED for Beta 1.0 but is NOT YET PROVEN IMPLEMENTED. This is a scope/implementation gap, not an accepted release capability. No builds or runtime tests were executed by this source pass.
+- Exact desktop OS targets/minimum versions remain unspecified by the owner. Do not infer Windows/macOS/Linux all required.
+- Web remains outside the Beta 1.0 release gate.
