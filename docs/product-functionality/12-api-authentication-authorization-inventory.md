@@ -81,7 +81,11 @@ The request pipeline contains checks before normal route dispatch:
 5. Provider verification behavior depends on provider configuration and external identity-provider availability; source presence is not live-provider acceptance.
 6. No runtime authorization tests, fuzzing, penetration test or physical-device validation were executed for this documentation pass.
 
-## 6. Stage 2 reconciliation update (2026-12-12)\n\nThe route manifest currently contains 126 handler rows / 128 normalized method-path pairs. One pair is test-only and two are operational probes. This document still does not classify every pair individually. The detailed route/store/test source counts and corrected storage-reference check are recorded in [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md). The 190 unique server `storage.*` references resolve by name in both store implementations; this is not semantic parity certification.\n\n## 7. Required next pass
+## 6. Stage 2 reconciliation update (2026-12-12)
+
+The route manifest currently contains 126 handler rows / 128 normalized method-path pairs. One pair is test-only and two are operational probes. This document still does not classify every pair individually. The detailed route/store/test source counts and corrected storage-reference check are recorded in [14-api-storage-reference-crosswalk-stage2.md](14-api-storage-reference-crosswalk-stage2.md). The 190 unique server `storage.*` references resolve by name in both store implementations; this is not semantic parity certification.
+
+## 7. Required next pass
 
 - [ ] Expand the table to one row per normalized method/path branch from document 11.
 - [ ] Capture exact handler source line ranges and exact predicate names for every row.
