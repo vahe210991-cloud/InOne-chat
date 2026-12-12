@@ -952,3 +952,12 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+## Next audit action — Beta 1.0 desktop platform (owner clarification 2026-12-12)
+
+- Beta 1.0 platform scope is Android + iOS + Desktop. Web is not required for Beta 1.0 and is tracked separately as post-Beta 1.0 scope.
+- Prioritize a repository-wide desktop audit before further UX/UI specification: enumerate target OS declarations, `flutter create` platform generation, desktop directories, CI workflows, plugins, conditional imports, Rust target triples, FRB generation, MLS native library packaging, secure key storage, encrypted DB, notifications, deep links, lifecycle, installer/signing/update and real-machine tests.
+- The exact desktop OS list and minimum versions are not specified by the owner yet. Do not assume all of Windows/macOS/Linux; establish source evidence and ask for owner confirmation where needed.
+- Reclassify GAP-030: remove Web from Beta 1.0 blocker status. Create/track the desktop implementation/acceptance gap separately, based on evidence.
+- Update all API → repository → state → UI → test matrices and the eventual designer/engineer specification to include Desktop alongside Android/iOS. Keep Web in a separate post-Beta 1.0 appendix.
+- Preserve PR #268 as Draft; do not merge without explicit authorization.
