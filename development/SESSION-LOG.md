@@ -1,3 +1,10 @@
+## 2026-12-12 — Functionality audit stages 9–10
+
+- Added `21-api-request-response-field-inventory-stage9.md`: candidate body/query fields, status codes and inline response keys for all 126 handler blocks.
+- Added `22-api-error-ux-state-inventory-stage10.md`: 273 distinct literal error strings and 35 stable literal error codes extracted from route blocks.
+- Raw server error strings are not approved localized UI copy; stable code coverage, retryability, privacy-safe responses and ru/en/hy text remain open.
+- No OpenAPI contract, tests or endpoint runtime calls claimed. PR #268 remains Draft/open/unmerged.
+
 ## 2026-12-12 — Functionality audit stage 9
 
 - Added `docs/product-functionality/21-api-request-response-field-inventory-stage9.md`.
