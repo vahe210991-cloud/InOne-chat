@@ -114,3 +114,15 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Added [15-active-client-api-ui-control-crosswalk-stage3.md](../product-functionality/15-active-client-api-ui-control-crosswalk-stage3.md). Per-control states, all platform variants, native bridge parity and exact route-to-control mapping remain IN PROGRESS.
 - No tests, builds, runtime endpoint probes or device acceptance executed; no application code or release gates changed.
 
+
+
+## 12. Stage 4 — Flutter/Rust MLS bridge crosswalk (2026-12-12)
+
+- Mapped all 40 Dart `MlsSessionBridge` methods to the production adapter and corresponding Rust API exports in `mobile/rust/src/api/session.rs`.
+- Documented JSON DTO aliases for incoming/outbox methods and top-level open/resume/purge lifecycle exports.
+- Confirmed FRB bindings are intentionally generated in CI: the checked-in Rust generated module is a placeholder; `openmls-frb-codegen.yml` runs deterministic generation and `frb_ci.mjs` checks interface/adapter/generated API set parity.
+- Inventoried 27 internal organization control-store functions in `api/control.rs`; they are internal orchestration, not separate user-facing bridge controls.
+- Counted 64 inline Rust tests across session (30), control (26), secure_store (6) and lib (2); found one Flutter MLS secure-store integration test.
+- No tests were executed by this audit. Android Keystore, iOS Keychain, Web parity and exact-SHA generated bridge runtime proof remain open.
+- Added [16-flutter-rust-bridge-crosswalk-stage4.md](../product-functionality/16-flutter-rust-bridge-crosswalk-stage4.md). Route-to-bridge-to-UI and method-to-test mapping remains IN PROGRESS.
+
