@@ -166,3 +166,7 @@ Sources: `provider-auth.js:19-56,110-149`, `server.js:58-59`, `email-templates.j
 - [ ] Produce localized field-level helper/error copy in Russian, English and Armenian after owner approval.
 
 **Conclusion:** the major server validation constants and form constraints are now inventoried. One concrete room-name length/normalization discrepancy is confirmed. Full route-to-field/test/UI trace remains IN PROGRESS.
+
+## Stage 12 test cross-reference
+
+Exact source test cases and validation boundary gaps are mapped in [24-validation-test-crosswalk-stage12.md](24-validation-test-crosswalk-stage12.md). The room-name 64/100 discrepancy has no explicit boundary test in the inspected room-rules suite.
