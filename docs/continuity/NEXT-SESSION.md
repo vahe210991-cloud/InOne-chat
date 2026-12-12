@@ -1,3 +1,23 @@
+# Functionality audit handoff — stage 9 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 9 completed at source level:
+- Added [21-api-request-response-field-inventory-stage9.md](../product-functionality/21-api-request-response-field-inventory-stage9.md).
+- Extracted candidate direct `body.<field>` references, query keys, status codes and inline response keys for all 126 handler blocks.
+- The extraction is deliberately provisional: it does not fully infer destructured fields, nested DTOs, dynamic spreads, helper-generated errors, headers, binary payloads or exact validation constraints.
+- No OpenAPI contract is declared complete and no endpoint calls/tests were executed.
+
+Next:
+1. Inspect validation helpers and expand all request schemas, types, formats, limits and conditional requirements.
+2. Expand all success/error response DTOs, nested objects and stable error codes.
+3. Map errors to localized UX states in Russian, English and Armenian, including 401/403/404/409/410/413/429/503 and retry timing.
+4. Reconcile each DTO against Flutter models/session methods and native bridge.
+5. Map exact tests to each route branch and assert statuses/payloads.
+6. Only after reconciliation, generate or update OpenAPI and designer/engineer specifications.
+
+---
+
 # Functionality audit handoff — stage 8 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
