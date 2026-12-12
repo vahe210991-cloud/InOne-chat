@@ -897,3 +897,10 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR #246's prior exact-head PostgreSQL/migration and exact-SHA checks passed on `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`; the reconciled integration head must receive fresh exact-head checks before merge.
 - Real-host Docker/cgroup and production worker-image acceptance are post-release operational gates, not merge blockers for these isolated foundations. No production Feed routes, queue activation, decoder or mobile integration is enabled.
 - Scope decision/WBS documentation PRs #244 and #245 remain separate open Drafts; this code merge does not activate Feed in production.
+
+## 2026-12-12 — InOne functionality audit stage 15 synchronization
+
+- Re-synchronized audit PR branch with current `main` at `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`; previous audit head was `5c47b7e601506f352918807979f05b5de528d2e3` and was 105 commits behind main.
+- Preserved current main versions of continuity/session records while carrying forward the stage 1–14 audit catalog as documentation-only files.
+- Current main contains Feed foundation and Contact Card changes, migrations 0040–0043, and additional backend routes/tests. The old 128-operation inventory is a historical snapshot, not the current route total.
+- Next: re-extract route/method pairs from current `engine/src/server.js`, map new Contact Card routes and existing routes to exact tests/assertions, then publish stage 15 matrix. No production code changed; PR #268 remains Draft and unmerged.

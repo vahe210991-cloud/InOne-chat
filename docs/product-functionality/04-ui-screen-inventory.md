@@ -1,0 +1,61 @@
+# InOne UI and screen inventory
+
+**Status:** IN PROGRESS  
+**Primary sources:** `mobile/lib/ui_dart_source/`, `mobile/lib/app/inone_mobile_app.dart`, `mobile/API-CONTRACTS-BETA-1.md`
+
+## Current Flutter UI source paths
+
+The source tree contains 45 Dart files under `mobile/lib/ui_dart_source/`: 34 screen files and 11 shared model/theme/widget/entry-point files. The active app shell/wiring is in `mobile/lib/app/inone_mobile_app.dart`.
+
+### Stable screen groups from the current API contract
+
+| Screen group | IDs | Declared purpose | Initial status |
+|---|---|---|---|
+| Main/navigation | SC-00 | Menu/navigation and role-gated entries | PARTIAL |
+| Authentication | SC-01–SC-12 | Login, registration, provider identity, recovery, new-device approval, logout | PARTIAL |
+| Organization requests | RQ-01–RQ-04 | Submit request, upload docs, list/details | PARTIAL |
+| Platform administration | PS-01–PS-03 | Review queue, request details, owner decision | PARTIAL |
+| People search | SR-01 | Search users by nickname | API_ONLY / UI pending per contract |
+| Notifications/system | ST-01–ST-03 | Push settings, system status, global banners/states | PARTIAL |
+| Chats | CH-01–CH-02 | Room/chat list, conversation history and encrypted messaging | PARTIAL / MLS gated |
+| Groups | GR-01, GR-02, GR-04 | Search/join/create/manage group and permissions | PARTIAL |
+| Organizations | OR-01 | Members, roles, settings, links and logs | PARTIAL |
+| Profile/devices | PR-01 | Profile, locale and device management | PARTIAL |
+
+The API contract also contains screen-specific operation matrices and explicit client-only/blocked/future notes. This inventory must be reconciled against the current actual widget/screen files, not assumed from the contract alone.
+
+## Screen files discovered in current mobile UI tree
+
+- Admin: `ps01_requests_admin_screen.dart`, `ps02_request_admin_details_screen.dart`, `ps03_request_decision_screen.dart`
+- Auth: `sc01_login_screen.dart`, `sc02_register_email_screen.dart`, `sc03_email_code_screen.dart`, `sc04_create_account_screen.dart`, `sc06_provider_nickname_screen.dart`, `sc07_recovery_start_screen.dart`, `sc08_recovery_confirm_screen.dart`, `sc09_new_password_screen.dart`, `sc10_not_you_screen.dart`, `sc11_login_waiting_screen.dart`, `sc12_logout_screen.dart`
+- Main: `inone_chat_thread_screen.dart`, `inone_deal_detail_screen.dart`, `inone_deals_board_screen.dart`, `inone_empty_states_screen.dart`, `inone_leads_screen.dart`, `inone_leave_organization_screen.dart`, `inone_loading_error_screen.dart`, `inone_messages_screen.dart`, `inone_my_organizations_screen.dart`, `inone_notifications_screen.dart`, `inone_org_profile_screen.dart`, `inone_profile_screen.dart`, `inone_workspace_screen.dart`
+- Organization requests: `rq01_new_request_screen.dart`, `rq02_request_documents_screen.dart`, `rq03_my_requests_screen.dart`, `rq04_request_details_screen.dart`
+- Settings: `st01_notifications_settings_screen.dart`, `st02_system_status_screen.dart`, `st03_banners_states_screen.dart`
+
+## Active UI gaps confirmed in the current source pass
+
+- **People search:** backend `GET /users/search` exists; the `SR-01` search screen is present in the legacy HTML archive, but no matching active Flutter screen was found in the current 34-screen source set. The active Messages screen's Search callback opens public-room discovery, not people search.
+- **First-contact Accept/Block:** no contact acceptance or user-block controls were found in the active messages screen, chat-thread screen or app shell. The owner-defined behavior remains a missing API + UI workflow.
+- **Google/Apple login:** backend provider-auth routes exist, but the active app shell explicitly displays that Google/Apple login is blocked because native provider verification is not connected.
+- **DirectConversation:** the active chat UI is backed by rooms/MLS in the current app flow; the Add action creates a server room and invites a user through native MLS. The dedicated DirectConversation schema has no confirmed active service/API integration in the first pass.
+- **Notification center:** a notification screen file exists but is not referenced by the active app shell. Push registration/receive/open routing exists, but a reachable in-app notification center is not confirmed.
+- **Unread indicators:** the active Messages screen is constructed with `unreadCountsAvailable: false`; the UI does not currently expose unread-count indicators through this path.
+- **CRM screens:** Leads, Deals Board and Deal Detail Dart screen files exist, but the active app shell does not reference these screen classes. Beta 2.0 WBS classifies CRM as planned; no live CRM API integration is confirmed.
+- **Workspace shortcuts:** the active workspace exposes Messages, Organization, Profile and System status only. Notification/customize/add callbacks are passed as `null`; do not count those actions as available.
+- **Profile editing:** current profile screen is a menu and not a verified general profile-edit workflow.
+- **Profile:** current profile screen is present, but a complete profile-edit workflow is not established by the active app/API contract.
+
+## Legacy HTML/UI reference inventory
+
+- The retained HTML-first UI archive under `мусорный ящик/HTML-архив/mobile-assets/ui-approval/` contains a 24-screen manifest, platform screenshots, loading/error/empty states, design token CSS and WOFF2 fonts including Armenian glyph coverage.
+- The legacy Flutter host/bridge and screen catalog are under `мусорный ящик/HTML-архив/mobile-legacy-host/lib/`, not the current production `mobile/lib/` tree.
+- This archive is reference/provenance material. It must not be treated as the current production UI or reactivated as WebView without explicit approval.
+- Existing `scripts/audit-screen-api-contracts.mjs` points to obsolete locations for these files and has only a limited hard-coded route-evidence map. See [client/native inventory](09-client-and-native-function-inventory.md).
+
+## Cross-platform evidence still required
+
+- The canonical production source is Flutter mobile; current iOS and Android platform folders exist.
+- A Web target must be verified independently: Flutter Web build configuration, browser-specific storage/auth constraints, file picker, push support, WebRTC support, and routing/deep-link behavior.
+- Root-level calendar screen files exist but are not in the listed mobile production screen groups. Their provenance, product ownership and Beta 2.0 boundary must be reconciled.
+- The historical HTML/Ui.zip material must not be treated as active production UI without asset-bundle and runtime evidence.
+- For every screen, record entry points, controls, API calls, callbacks, states, errors, role visibility, localization and test coverage.

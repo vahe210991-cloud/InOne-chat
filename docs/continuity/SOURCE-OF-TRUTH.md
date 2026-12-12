@@ -250,3 +250,10 @@ The product split does not automatically imply separate or shared identity servi
 - Feed migration is `0040-feed-media-lease-fencing.sql`; 0038 is already used by organization purge and 0039 by Direct Conversations on main.
 - Exact-head PostgreSQL/migration and six applicable Actions checks passed on the pre-reconciliation PR #246 SHA; new exact-head checks are required after the integration updates.
 - No production Feed routes, queue activation, worker image/decoder or Flutter integration are included. Production activation remains gated on scope/WBS, authorization/privacy and orchestration work.
+
+## Functionality audit source of truth
+
+- Master index: `docs/product-functionality/00-MASTER-FUNCTIONALITY-CATALOG.md`.
+- Stage 14: `docs/product-functionality/26-api-exact-route-test-assertion-matrix-stage14.md` (historical source snapshot; do not assume 128 operations is the current count).
+- Stage 15: current-main route inventory and exact route/test assertion reconciliation is in progress on PR #268.
+- Current synchronization baseline: main `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`; prior audit branch `5c47b7e601506f352918807979f05b5de528d2e3`.

@@ -689,3 +689,12 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 7. Perform real Docker/cgroup, daemon-loss, hard-kill, host tmpfs and worker-image acceptance after release, before production worker activation.
 
 PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documentation PRs; do not represent their records as merged.
+
+## Next functionality audit stage — stage 15
+
+1. Re-extract all registered HTTP methods and route patterns from current `inone-development-archive-0.6.0/engine/src/server.js`, including Contact Card HTTP API mounted through its runtime/router.
+2. Include route registrations mounted indirectly through `contact-card/http-api.js`; do not count internal service methods as HTTP routes.
+3. Inspect current `engine/package.json` scripts and workflows to identify exact Node and PostgreSQL test commands.
+4. Map every route to concrete test files/cases and exact request + assertions; separately classify static contract tests, unit-only service tests and live-provider/runtime-only behavior.
+5. Reconcile route totals against the prior 128-pair baseline and explain additions, removals, method aliases and mounted subrouters.
+6. Publish the route ID manifest and stage 15 assertion matrix, update master/evidence/session log, and verify exact-head CI. Keep PR #268 Draft and unmerged.
