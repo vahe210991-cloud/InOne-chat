@@ -38,7 +38,7 @@ The backend `package.json` defines:
 - `npm test`: explicit Node test-file list, including `identity.test.js`, `providers.test.js`, `stepup.test.js`, `files.test.js`, `org-access-joins.test.js`, `org-links.test.js`, `org-management.test.js`, `room-permissions.test.js`, `invites.test.js`, `mls-*.test.js` and others.
 - `npm run test:db`: explicit PostgreSQL test-file list, including `direct-conversation-db.test.js`, `org-links.test.js`, `org-access-joins.test.js`, organization isolation, MLS, files, sync, migration and delivery DB tests.
 
-**Execution boundary:** the jobs and commands are confirmed from workflow source and completed job steps. The CI artifact API confirms retained `backend-node-test-evidence` and `postgres-integration-evidence` artifacts exist for this run. Their ZIP contents/test summary were not readable through the available GitHub text-fetch interface in this pass. Therefore exact passed/failed/skipped test counts are **NOT ASSERTED** here. A green job is not converted into a test count.
+**Execution result (verified from decoded job logs):** backend Node suite: **489 tests, 477 pass, 0 fail, 12 skipped, 0 cancelled**. PostgreSQL integration suite: **243 tests, 243 pass, 0 fail, 0 skipped, 0 cancelled**. These are test-run counts from run 48918651313 on exact SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f`, not coverage percentages. The jobs also uploaded their retained logs as artifacts.
 
 ### PostgreSQL conditional cases
 
@@ -46,13 +46,13 @@ Inspected source confirms these cases are guarded by `{ skip: !process.env.DATAB
 
 | File / test case | Assertion in body | CI execution determination |
 |---|---|---|
-| `org-access-joins.test.js` — “F-02 PostgreSQL: revocation waits for an in-flight open join and removes its room membership” (around line 182) | Holds a real PostgreSQL membership `FOR SHARE` lock, issues revocation `FOR UPDATE`, then asserts the in-flight join resolves before revocation and the final room membership is removed. | `npm test` invocation has no DATABASE_URL in the Node job, so this case is skipped there. `npm run test:db` includes the file and the PostgreSQL job sets DATABASE_URL; the DB case is therefore eligible to execute in run 48918651313. Exact TAP pass/skip count still requires artifact-log inspection. |
-| `org-links.test.js` — F-04 PostgreSQL invitation/link-revocation race (around line 162) | Pauses invitation after active-link share lock; revocation follows; asserts revoked link and removal of the invited member. | Same: skipped in Node job; eligible in PostgreSQL job because test:db includes file and DATABASE_URL is set. |
-| `org-links.test.js` — F-05 PostgreSQL room-message/link-revocation race (around line 216) | Serializes message write against revocation; asserts write committed before linearization point and post-revocation write returns `org_not_member`. | Same; eligible in PostgreSQL job. |
-| `org-links.test.js` — F-03 PostgreSQL audit-failure rollback (around line 270) | Injects failure at `INSERT INTO admin_action_log`; asserts 500, rollback of link/membership/audit state, then successful retry. | Same; eligible in PostgreSQL job. |
-| `org-links.test.js` — F-02 PostgreSQL cross-org link/open-join race (around line 320) | Exercises lock ordering between open join and cross-org link revocation; asserts final membership is removed. | Same; eligible in PostgreSQL job. |
+| `org-access-joins.test.js` — “F-02 PostgreSQL: revocation waits for an in-flight open join and removes its room membership” (around line 182) | Holds a real PostgreSQL membership `FOR SHARE` lock, issues revocation `FOR UPDATE`, then asserts the in-flight join resolves before revocation and the final room membership is removed. | Skipped in Node job (test 253); **passed** in PostgreSQL job (test 112) with DATABASE_URL. |
+| `org-links.test.js` — F-04 PostgreSQL invitation/link-revocation race (around line 162) | Pauses invitation after active-link share lock; revocation follows; asserts revoked link and removal of the invited member. | Skipped in Node job (test 276); **passed** in PostgreSQL job (test 133). |
+| `org-links.test.js` — F-05 PostgreSQL room-message/link-revocation race (around line 216) | Serializes message write against revocation; asserts write committed before linearization point and post-revocation write returns `org_not_member`. | Skipped in Node job (test 277); **passed** in PostgreSQL job (test 134). |
+| `org-links.test.js` — F-03 PostgreSQL audit-failure rollback (around line 270) | Injects failure at `INSERT INTO admin_action_log`; asserts 500, rollback of link/membership/audit state, then successful retry. | Skipped in Node job (test 278); **passed** in PostgreSQL job (test 135). |
+| `org-links.test.js` — F-02 PostgreSQL cross-org link/open-join race (around line 320) | Exercises lock ordering between open join and cross-org link revocation; asserts final membership is removed. | Skipped in Node job (test 279); **passed** in PostgreSQL job (test 136). |
 
-The CI job steps show PostgreSQL 16 service initialization, `pg_isready` health checks, client installation, `npm ci`, and execution of the DB script. This proves the DB suite was invoked under a DATABASE_URL-configured job, not the exact individual TAP outcome. The run is green; artifact logs are required to record exact test totals.
+The CI job steps show PostgreSQL 16 service initialization, `pg_isready` health checks, client installation, `npm ci`, and execution of the DB script. Decoded logs confirm all five named conditional race/rollback cases above passed in the DB suite. The Node suite skipped those five cases, as expected without DATABASE_URL.
 
 ## 3. Exact route assertions established in inspected test bodies
 
@@ -115,7 +115,7 @@ The following route groups must not be promoted to VERIFIED from the evidence ab
 
 ## 6. Current tally and limitations
 
-This is a first assertion-level pass, not a final 128-row closure. The existing inventory counts **126 handler blocks / 128 normalized method-path pairs**. This document has established exact request/assertion evidence for selected route families and explicitly listed unmapped families. It intentionally does **not** publish a VERIFIED/PARTIAL/UNMAPPED percentage or an invented row count while route aliases and multi-method handlers still need one-row-per-pair normalization.
+This is a first assertion-level pass, not a final 128-row closure. The existing inventory counts **126 handler blocks / 128 normalized method-path pairs**. The two CI suites executed **732 tests in aggregate** (489 Node + 243 PostgreSQL), with 720 passes, 0 failures and 12 Node-suite skips; the five identified PostgreSQL-conditional cases were skipped in Node and passed in PostgreSQL. These are execution counts, not route coverage counts. This document has established exact request/assertion evidence for selected route families and explicitly listed unmapped families. It intentionally does **not** publish a VERIFIED/PARTIAL/UNMAPPED percentage or invented row count while route aliases and multi-method handlers still need one-row-per-pair normalization.
 
 No application code, tests, migrations, workflows or production configuration were changed. No local test command, endpoint probe, migration, build, emulator, simulator or physical-device test was run by this documentation pass.
 
