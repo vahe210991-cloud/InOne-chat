@@ -33,6 +33,7 @@
 | GAP-025 | Route-level authorization predicates and negative tests need full review | All 126 handler blocks have provisional local access-marker labels; exact predicate logic, global barriers, deployment ingress and per-route denial assertions remain open | IN PROGRESS / SECURITY REVIEW |
 | GAP-026 | Full API request/response DTO and validation contract is not yet normalized | Candidate direct body/query fields, inline statuses and response keys extracted for all 126 handler blocks; destructuring, nested DTOs, validation constraints and helper errors remain | IN PROGRESS / API CONTRACT |
 | GAP-027 | API error responses are not yet a complete localized machine-readable contract | 273 distinct literal error strings and 35 literal stable codes found across route blocks; message-only branches, helper errors, retryability and approved ru/en/hy copy remain | IN PROGRESS / ERROR CONTRACT |
+| GAP-028 | Room-name length/normalization rules differ by endpoint | Create/rename uses `normalizeRoomName` (1–64 chars, collapses whitespace); room settings uses `validateRoomSettings` (1–100 chars, trims only) | CONFIRMED VALIDATION INCONSISTENCY / OWNER DECISION |
 
 ## Evidence references
 
@@ -47,6 +48,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 11 validation and form constraints (2026-12-12)
+
+- [23 — Validation and form constraints](23-validation-and-form-constraints-stage11.md) maps account, phone, recovery, room, invite, appearance, file, MLS, provider and rate-limit rules.
+- Confirmed discrepancy: create/rename room name limit is 64 characters and collapses whitespace; settings update allows 100 characters and only trims. GAP-028 requires owner/engineering decision before form constraints are finalized.
+- Production SMS provider remains unconfirmed; current `sms.js` is an in-memory outbox stub.
 
 ## Stage 10 API error and UX-state inventory (2026-12-12)
 
