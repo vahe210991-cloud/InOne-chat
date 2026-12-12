@@ -240,13 +240,13 @@ The product split does not automatically imply separate or shared identity servi
 - Status: Stage 5 NOT ACCEPTED until exact-head Actions and advisory/SBOM review complete.
 
 
-## Feed durable lease/fencing artifacts — 2026-12-09
+## Feed durable lease/fencing artifacts — 2026-12-12
 
-- Owner Beta 1.0 scope decision: development/decisions/FEED-BETA-1.0-SCOPE-DECISION-2026-12-09.md (PR #244).
-- WBS mapping: development/decisions/FEED-BETA-1.0-WBS-ADDENDUM-1.md (PR #245; preserves WBS v1.1 weights/baseline).
-- Canonical plan: development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md, FEED-LEASE-001.
-- PostgreSQL lease adapter: inone-development-archive-0.6.0/engine/src/feed-postgres-lease-store.js.
-- Migration: inone-development-archive-0.6.0/engine/migrations/0038-feed-media-lease-fencing.sql.
-- PostgreSQL regression source: inone-development-archive-0.6.0/engine/test/feed-postgres-lease-store.test.js; included in npm run test:db.
-- Stage report: development/reports/2026-12-09-feed-postgres-lease-stage.md.
-- PR chain: #241 worker integration → #242 lease/fencing contract → #246 PostgreSQL adapter. All remain Draft/unmerged; tests/Actions NOT RUN.
+- Owner Beta 1.0 scope decision is documented in PR #244; WBS mapping is proposed in PR #245. Both documentation PRs remain open Draft and are not represented as merged.
+- Canonical plan: `development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md`, task FEED-LEASE-001.
+- Worker supervisor foundation: PR #241, merged at `3a86036f81888851ddd60724dc0e470f55cf6ad4`.
+- Lease/fencing contract: PR #242, merged at `51d00f0805451417b9b577e9318e539cda89de00`.
+- PostgreSQL lease adapter: PR #246, branch `work/feed-postgres-lease-adapter-2026-12-09`, currently under final integration reconciliation.
+- Feed migration is `0040-feed-media-lease-fencing.sql`; 0038 is already used by organization purge and 0039 by Direct Conversations on main.
+- Exact-head PostgreSQL/migration and six applicable Actions checks passed on the pre-reconciliation PR #246 SHA; new exact-head checks are required after the integration updates.
+- No production Feed routes, queue activation, worker image/decoder or Flutter integration are included. Production activation remains gated on scope/WBS, authorization/privacy and orchestration work.
