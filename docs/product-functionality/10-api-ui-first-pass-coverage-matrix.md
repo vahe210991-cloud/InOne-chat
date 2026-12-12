@@ -81,3 +81,7 @@ The 40-method Flutter/Rust bridge and internal organization control-store functi
 ## Stage 5 schema cross-reference
 
 The current base schema contains 62 table definitions and the engine has 38 migrations (0002–0039). See [17-sql-schema-migration-feature-map-stage5.md](17-sql-schema-migration-feature-map-stage5.md) for the migration-to-feature map and DirectConversation V2 DB-only status. Route/store/table ownership mapping remains IN PROGRESS.
+
+## Stage 6 store/table ownership cross-reference
+
+The static SQL table reference map is in [18-store-table-access-map-stage6.md](18-store-table-access-map-stage6.md). It distinguishes PostgreSQL store methods from email/push worker ownership and DirectConversation DB-only tables. Route-to-table ownership remains IN PROGRESS.
