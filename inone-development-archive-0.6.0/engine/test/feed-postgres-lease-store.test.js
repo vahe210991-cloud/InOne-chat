@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { testDatabase } from './helpers.js';
 import { createFeedPostgresLeaseStore } from '../src/feed-postgres-lease-store.js';
 
-const URL = process.env.DATABASE_URL;
+const DATABASE_URL_PRESENT = Boolean(process.env.DATABASE_URL);
 const OWNER_A = 'worker-instance-a';
 const OWNER_B = 'worker-instance-b';
 const LEASE_MS = 5_000;
@@ -38,7 +38,7 @@ async function seededJob(pool, suffix = 'a') {
   return { mediaId, jobId };
 }
 
-test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !URL }, async () => {
+test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !DATABASE_URL_PRESENT }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
@@ -58,7 +58,7 @@ test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !URL }, 
   }
 });
 
-test('expired lease can be reclaimed only with a larger fencing token', { skip: !URL }, async () => {
+test('expired lease can be reclaimed only with a larger fencing token', { skip: !DATABASE_URL_PRESENT }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
@@ -78,7 +78,7 @@ test('expired lease can be reclaimed only with a larger fencing token', { skip: 
   }
 });
 
-test('expired lease cannot be renewed even before another worker reclaims it', { skip: !URL }, async () => {
+test('expired lease cannot be renewed even before another worker reclaims it', { skip: !DATABASE_URL_PRESENT }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
@@ -95,7 +95,7 @@ test('expired lease cannot be renewed even before another worker reclaims it', {
   }
 });
 
-test('READY finalization atomically commits manifest and clears the lease', { skip: !URL }, async () => {
+test('READY finalization atomically commits manifest and clears the lease', { skip: !DATABASE_URL_PRESENT }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
@@ -116,7 +116,7 @@ test('READY finalization atomically commits manifest and clears the lease', { sk
   }
 });
 
-test('expired worker cannot finalize READY', { skip: !URL }, async () => {
+test('expired worker cannot finalize READY', { skip: !DATABASE_URL_PRESENT }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
@@ -135,7 +135,7 @@ test('expired worker cannot finalize READY', { skip: !URL }, async () => {
   }
 });
 
-test('stale worker cannot finalize a different media row', { skip: !URL }, async () => {
+test('stale worker cannot finalize a different media row', { skip: !DATABASE_URL_PRESENT }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
