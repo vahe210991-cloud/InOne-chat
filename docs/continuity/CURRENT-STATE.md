@@ -763,3 +763,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - No production deployment manifest is present in the repository. Existing Compose files are development/test profiles. Production host, cloud IAM, secret manager, backup/restore, SMTP/domain and monitoring acceptance remain owner/operator evidence.
 - Exact-head Actions are pending/queued on the active branch; inspect all jobs after the final commit and do not reuse results from older SHAs. RustSec results and SBOM contents have not yet been reviewed.
 - Stage 5 status: **NOT ACCEPTED**. No merge, deployment, main mutation, secrets/settings mutation or auto-upgrades. WBS v1.1 unchanged at Beta 1.0 42% implementation / 31% verification.
+
+## Feed foundation — current merge state (2026-12-12)
+
+- PR #241 worker supervisor foundation: merged into `main` at `3a86036f81888851ddd60724dc0e470f55cf6ad4`.
+- PR #242 durable lease/fencing contract: merged into `main` at `51d00f0805451417b9b577e9318e539cda89de00`.
+- PR #246 PostgreSQL adapter: final integration audit found that main already uses migration numbers 0038 (organization purge) and 0039 (Direct Conversations). The Feed migration is being resequenced as 0040; main's schema, migration markers and test lists are preserved.
+- Prior exact-head PostgreSQL, migration and six applicable GitHub Actions checks passed on PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`. The reconciled branch HEAD requires fresh exact-SHA validation.
+- No Feed production routes, queue/orchestration, decoder or Flutter activation is included. Real-host operational acceptance is post-release and required before production worker activation.
+- Owner scope decision PR #244 and WBS addendum PR #245 remain separate open Draft documentation PRs.

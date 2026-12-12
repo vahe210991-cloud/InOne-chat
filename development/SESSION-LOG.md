@@ -887,3 +887,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
 - Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
 - Merge to `main` is not authorized by this test request.
+
+## 2026-12-12 — Feed supervisor and lease persistence merge sequence
+
+- PR #241 merged into `main` at `3a86036f81888851ddd60724dc0e470f55cf6ad4`; its exact-head Flutter, iOS, OpenMLS FRB, Native MLS and exact-SHA checks passed.
+- PR #242 merged into `main` at `51d00f0805451417b9b577e9318e539cda89de00`; its lease/fencing contract and exact-SHA checks passed.
+- Final audit of PR #246 found migration-number collisions: `main` already owns 0038 for organization purge and 0039 for Direct Conversations. Feed persistence has therefore been resequenced to migration 0040.
+- Preserved the current `main` DirectConversation schema, organization purge migration markers, test lists and continuity updates while porting the Feed PostgreSQL adapter.
+- PR #246's prior exact-head PostgreSQL/migration and exact-SHA checks passed on `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`; the reconciled integration head must receive fresh exact-head checks before merge.
+- Real-host Docker/cgroup and production worker-image acceptance are post-release operational gates, not merge blockers for these isolated foundations. No production Feed routes, queue activation, decoder or mobile integration is enabled.
+- Scope decision/WBS documentation PRs #244 and #245 remain separate open Drafts; this code merge does not activate Feed in production.
