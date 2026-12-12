@@ -697,4 +697,4 @@ PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documen
 3. Inspect current `engine/package.json` scripts and workflows to identify exact Node and PostgreSQL test commands.
 4. Map every route to concrete test files/cases and exact request + assertions; separately classify static contract tests, unit-only service tests and live-provider/runtime-only behavior.
 5. Reconcile route totals against the prior 128-pair baseline and explain additions, removals, method aliases and mounted subrouters.
-6. Publish the route ID manifest and stage 15 assertion matrix, update master/evidence/session log, and verify exact-head CI. Keep PR #268 Draft and unmerged.
+6. Publish the route ID manifest and stage 15 assertion matrix, update master/evidence/session log, and verify exact-head CI. Keep PR #268 Draft and unmerged.undefined
