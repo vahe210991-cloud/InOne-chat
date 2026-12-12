@@ -29,6 +29,7 @@
 | GAP-021 | Typed repository methods still require caller and UI disposition | 31 of 40 typed repository methods are referenced directly by the active app shell; 9 have no direct `_repositories.method()` call there and require lifecycle/alternate-caller or unused-method disposition | IN PROGRESS / CALLER TRACE |
 | GAP-022 | Native bridge method-to-test and platform runtime mapping | All 40 Dart bridge methods have source-level adapter/Rust API targets; FRB codegen is workflow-generated and has a dedicated contract checker. Exact-SHA generated binding, Android/iOS runtime and method-to-test mapping remain | IN PROGRESS / RUNTIME PROOF REQUIRED |
 | GAP-023 | Table-to-store/worker/API ownership map is not complete | 58 of 62 schema tables have SQL references in `store.js`; `email_deliveries` is worker-owned; `push_deliveries` is store + worker; three DirectConversation tables have no current service/store/memory reference | IN PROGRESS / STATIC SQL CANDIDATES |
+| GAP-024 | Route-to-table transaction and test trace is incomplete | All 126 handler blocks now map to direct storage method names and source ranges; exact table/transaction semantics, indirect worker/helper calls, tests and UI remain | IN PROGRESS / ROUTE CROSSWALK |
 
 ## Evidence references
 
@@ -43,6 +44,12 @@
 - Latest lifecycle audit: `development/reports/2026-12-11-revoked-device-cleanup-lifecycle-audit.md`.
 - Prior Feed/Profile audit: `development/reports/2026-11-26-feed-profile-beta1-audit.md`.
 - Calls architecture archive: `development/architecture/calls/README.md`.
+
+## Stage 7 API route-to-storage call mapping (2026-12-12)
+
+- [19 — API route-to-storage call crosswalk](19-api-route-storage-call-crosswalk-stage7.md) records all 126 handler blocks and direct storage methods.
+- 123 handler blocks contain direct `storage.*` calls; 3 have no direct store call (healthz, conditional test UI, recovery-link GET). Readiness uses storage ping.
+- Indirect helpers, worker queues, exact table/transaction effects, tests and UI mapping remain open.
 
 ## Stage 6 table-to-store/worker SQL mapping (2026-12-12)
 
