@@ -178,3 +178,7 @@ For every row, turn these candidates into a complete API contract:
 - [ ] Confirm Web/iOS/Android client parity and binary transfer behavior.
 
 **Conclusion:** all 126 handler blocks now have candidate request fields, query keys, status codes and inline response-key extraction. Complete request/response schemas and UX error-state mapping remain IN PROGRESS; no tests or endpoint calls were executed.
+
+## Stage 10 error-state cross-reference
+
+The literal error and stable code inventory for all 126 handler blocks is in [22-api-error-ux-state-inventory-stage10.md](22-api-error-ux-state-inventory-stage10.md). Use it to complete the response DTO, status and localized UX-state contract; do not expose raw English server messages as UI copy.
