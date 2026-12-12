@@ -43,7 +43,7 @@ The active shell source is `mobile/lib/app/inone_mobile_app.dart`, `_buildScreen
 | Workspace | Messages tile | switch to messages | loads MLS room list | WIRED |
 | Workspace | Organization tile | `_openOrganization` | `GET /orgs/mine`, member/profile data | WIRED |
 | Workspace | Profile tile | switch to profile | profile already loaded | WIRED |
-| Workspace | System status tile | `_loadSystemStatus` | config/health/readiness sources | PARTIAL |
+| Workspace | System status tile | `_loadSystemStatus` | `GET /config/public` through `publicConfig` | PARTIAL |
 | Workspace | Notifications / Customize / See all / Add | callbacks are `null` | no active operation | NOT WIRED |
 | Organization profile | Add member / change role | callbacks are conditionally wired | `POST /orgs/:id/members`, `POST /orgs/:id/members/:id/role` | PARTIAL |
 | Organization profile | Edit cover / Add shortcut / Remove member | callbacks are `null` | Backend has broader organization/asset operations | NOT WIRED |
