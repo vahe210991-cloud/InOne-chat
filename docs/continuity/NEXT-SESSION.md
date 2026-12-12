@@ -1,3 +1,24 @@
+# Functionality audit handoff — stage 4 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 4 completed at source level:
+- Added [16-flutter-rust-bridge-crosswalk-stage4.md](../product-functionality/16-flutter-rust-bridge-crosswalk-stage4.md).
+- Mapped all 40 `MlsSessionBridge` Dart methods through the production adapter to Rust API exports, including JSON serialization aliases and top-level open/resume/purge exports.
+- Confirmed FRB code generation is intentionally performed in CI. `mobile/rust/src/frb_generated.rs` is a placeholder in source; `openmls-frb-codegen.yml` generates bindings in an isolated workspace and `mobile/tool/frb_ci.mjs` checks interface/adapter/generated method-set parity.
+- Mapped 27 public internal control-store functions in `api/control.rs`; they are internal orchestration, not 27 additional Dart UI controls.
+- Counted 64 inline Rust tests across session (30), control (26), secure_store (6) and lib (2); found one Flutter MLS secure-store integration test.
+- No Rust/Flutter test was executed in this audit. Android Keystore, iOS Keychain, Web and exact-SHA generated bridge runtime proof remain open.
+
+Next:
+1. Map each of the 40 bridge methods to exact Engine B network calls, store tables and UI/system caller.
+2. Map each bridge method to exact Rust/Flutter tests and verify which assertions actually cover it.
+3. Inspect current exact-SHA FRB generation, Rust, Flutter and Android/iOS workflow results.
+4. Complete API-to-UI route-level caller mapping and loading/empty/error/success/offline states.
+5. Continue DB migration/table and integrations/event completeness pass.
+
+---
+
 # Functionality audit handoff — stage 3 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
