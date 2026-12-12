@@ -1,481 +1,111 @@
-name: Contact Card integration preflight
+name: Pull request source preflight
 
 on:
-  push:
-    branches: [ci/contact-card-preflight-2026-12-10]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to inventory against live main
+        required: true
+        type: number
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [labeled, synchronize, reopened]
+    paths:
+      - ".github/workflows/contact-card-integration-preflight.yml"
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: contact-card-preflight-${{ github.event.pull_request.number || github.ref }}
+  group: source-preflight-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  source-inventory:
-    name: Inventory Contact Card source against live main
+  inventory:
+    name: Read-only source inventory against live main
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-source-preflight')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout with full history
+      - name: Checkout workflow revision with full history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Compare exact live main and source PR head
+      - name: Resolve and verify exact PR and main revisions
+        id: revisions
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          SOURCE_PR: "237"
+          EVENT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p preflight
+          [[ "$EVENT_PR" =~ ^[0-9]+$ ]] || { echo "Invalid PR number" >&2; exit 1; }
+          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/${EVENT_PR}")"
+          PR_STATE="$(jq -r '.state' <<<"$PR_JSON")"
+          PR_REPO="$(jq -r '.head.repo.full_name // ""' <<<"$PR_JSON")"
+          PR_SHA="$(jq -r '.head.sha' <<<"$PR_JSON")"
+          PR_REF="$(jq -r '.head.ref' <<<"$PR_JSON")"
+          BASE_REF="$(jq -r '.base.ref' <<<"$PR_JSON")"
+          if [[ "$PR_STATE" != "open" || -z "$PR_REPO" || "$BASE_REF" != "main" ]]; then
+            echo "Expected an open PR from a live repository targeting main." >&2
+            exit 1
+          fi
+
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           MAIN_SHA="$(git rev-parse refs/remotes/origin/main)"
-          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/${SOURCE_PR}")"
-          SOURCE_REF="$(jq -r '.head.ref' <<<"$PR_JSON")"
-          SOURCE_SHA="$(jq -r '.head.sha' <<<"$PR_JSON")"
-          SOURCE_REPO="$(jq -r '.head.repo.full_name' <<<"$PR_JSON")"
-          if [[ "$SOURCE_REPO" != "$GH_REPO" ]]; then
-            echo "Unexpected source repository: $SOURCE_REPO" >&2
+          git fetch --no-tags "https://github.com/${GH_REPO}.git" "refs/pull/${EVENT_PR}/head:refs/remotes/origin/source-pr"
+          FETCHED_SHA="$(git rev-parse refs/remotes/origin/source-pr)"
+          if [[ "$FETCHED_SHA" != "$PR_SHA" ]]; then
+            echo "PR head moved during inventory: API=$PR_SHA fetched=$FETCHED_SHA" >&2
             exit 1
           fi
-          git fetch --no-tags origin "+refs/heads/${SOURCE_REF}:refs/remotes/origin/contact-card-source"
-          FETCHED_SHA="$(git rev-parse refs/remotes/origin/contact-card-source)"
-          if [[ "$FETCHED_SHA" != "$SOURCE_SHA" ]]; then
-            echo "PR head moved during fetch: API=$SOURCE_SHA fetched=$FETCHED_SHA" >&2
-            exit 1
-          fi
-          MERGE_BASE="$(git merge-base "$MAIN_SHA" "$SOURCE_SHA")"
-          AHEAD="$(git rev-list --count "${MAIN_SHA}..${SOURCE_SHA}")"
-          BEHIND="$(git rev-list --count "${SOURCE_SHA}..${MAIN_SHA}")"
+          MERGE_BASE="$(git merge-base "$MAIN_SHA" "$PR_SHA")"
+          AHEAD="$(git rev-list --count "${MAIN_SHA}..${PR_SHA}")"
+          BEHIND="$(git rev-list --count "${PR_SHA}..${MAIN_SHA}")"
+
+          mkdir -p preflight
           {
-            echo "# Contact Card source preflight"
+            echo "# Pull request source preflight"
             echo
+            echo "- PR: #${EVENT_PR}"
+            echo "- Source repository: $PR_REPO"
+            echo "- Source ref: $PR_REF"
+            echo "- Source SHA: $PR_SHA"
+            echo "- Target: main"
             echo "- Live main SHA: $MAIN_SHA"
-            echo "- PR #237 head ref: $SOURCE_REF"
-            echo "- PR #237 head SHA: $SOURCE_SHA"
             echo "- Merge base: $MERGE_BASE"
             echo "- Commits ahead: $AHEAD"
             echo "- Commits behind: $BEHIND"
             echo
-            echo "## Changed paths (merge-base to source head)"
+            echo "## Changed paths from merge base to source"
             echo
             echo ' ```text'
-            git diff --name-status "$MERGE_BASE" "$SOURCE_SHA"
+            git diff --name-status "$MERGE_BASE" "$PR_SHA"
             echo ' ```'
-            echo
-            echo "## Migration paths on live main"
-            echo
-            git ls-tree -r --name-only "$MAIN_SHA" -- inone-development-archive-0.6.0/engine/migrations/
-            echo
-            echo "## Migration paths on source PR"
-            echo
-            git ls-tree -r --name-only "$SOURCE_SHA" -- inone-development-archive-0.6.0/engine/migrations/
             echo
             echo "## Diff hygiene"
             echo
-            if git diff --check "$MAIN_SHA...$SOURCE_SHA"; then
-              echo "git diff --check: PASS"
-            else
-              echo "git diff --check: FAIL"
-              exit 1
-            fi
+            git diff --check "$MAIN_SHA...$PR_SHA"
+            echo "git diff --check: PASS"
           } | tee preflight/report.md
-          git diff --binary "$MAIN_SHA...$SOURCE_SHA" > preflight/contact-card-source.patch
-          git diff --name-status "$MAIN_SHA...$SOURCE_SHA" > preflight/changed-paths.txt
-          : > preflight/main-overlap-matrix.tsv
-          : > preflight/main-overlap-paths.txt
-          while IFS= read -r path; do
-            [[ -n "$path" ]] || continue
-            if git diff --quiet "$MERGE_BASE" "$MAIN_SHA" -- "$path"; then
-              printf 'SOURCE_ONLY\t%s\n' "$path" >> preflight/main-overlap-matrix.tsv
-            else
-              printf 'BOTH_SIDES_CHANGED\t%s\n' "$path" >> preflight/main-overlap-matrix.tsv
-              printf '%s\n' "$path" >> preflight/main-overlap-paths.txt
-            fi
-          done < <(git diff --name-only "$MERGE_BASE" "$SOURCE_SHA")
-          if [[ -s preflight/main-overlap-paths.txt ]]; then
-            mapfile -t OVERLAP_PATHS < preflight/main-overlap-paths.txt
-            git diff --binary "$MERGE_BASE" "$MAIN_SHA" -- "${OVERLAP_PATHS[@]}" > preflight/main-overlap.patch
-          else
-            : > preflight/main-overlap.patch
-          fi
+          git diff --binary "$MAIN_SHA...$PR_SHA" > preflight/source.patch
+          git diff --name-status "$MAIN_SHA...$PR_SHA" > preflight/changed-paths.txt
           {
+            echo "pr_number=$EVENT_PR"
             echo "main_sha=$MAIN_SHA"
-            echo "source_sha=$SOURCE_SHA"
+            echo "source_sha=$PR_SHA"
             echo "merge_base=$MERGE_BASE"
             echo "ahead=$AHEAD"
             echo "behind=$BEHIND"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Upload source inventory and patch
+      - name: Upload inventory artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: contact-card-preflight-${{ github.run_id }}
+          name: source-preflight-pr-${{ steps.revisions.outputs.pr_number }}-${{ github.run_id }}
           path: preflight/
           if-no-files-found: error
-          retention-days: 7
-
-  build-selective-integration:
-    if: github.event_name == 'push' || github.event.action == 'synchronize' || github.event.action == 'labeled'
-    permissions:
-      contents: write
-      pull-requests: read
-      actions: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - name: Checkout workflow branch without persisted credentials
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: refs/heads/ci/contact-card-preflight-2026-12-10
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Resolve exact source PR head
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          PR_JSON="$(gh api "repos/${GH_REPO}/pulls/237")"
-          SOURCE_REF="$(jq -r '.head.ref' <<<"$PR_JSON")"
-          SOURCE_SHA="$(jq -r '.head.sha' <<<"$PR_JSON")"
-          SOURCE_REPO="$(jq -r '.head.repo.full_name' <<<"$PR_JSON")"
-          [[ "$SOURCE_REPO" == "$GH_REPO" ]]
-          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
-          git fetch --no-tags origin "+refs/heads/${SOURCE_REF}:refs/remotes/origin/contact-card-source"
-          [[ "$(git rev-parse refs/remotes/origin/contact-card-source)" == "$SOURCE_SHA" ]]
-          echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
-          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
-          echo "main_sha=$(git rev-parse refs/remotes/origin/main)" >> "$GITHUB_OUTPUT"
-
-      - name: Build reviewed selective port on exact live main
-        env:
-          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
-          MAIN_SHA: ${{ steps.source.outputs.main_sha }}
-          CANDIDATE_BRANCH: integration/contact-card-main-first-2026-12-10
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git ls-remote --exit-code --heads origin "$CANDIDATE_BRANCH" >/dev/null 2>&1; then
-            echo "Candidate branch already exists; refusing to overwrite it." >&2
-            exit 1
-          fi
-          MERGE_BASE="$(git merge-base "$MAIN_SHA" "$SOURCE_SHA")"
-          git switch --create "$CANDIDATE_BRANCH" "$MAIN_SHA"
-
-          ENGINE="inone-development-archive-0.6.0/engine"
-          git diff --binary "$MERGE_BASE" "$SOURCE_SHA" -- . \
-            ':(exclude)AGENTS.md' \
-            ':(exclude).github/workflows/contact-card-auth-validation.yml' \
-            ':(exclude).github/workflows/contact-card-flutter-package.yml' \
-            ":(exclude)${ENGINE}/src/migrate.js" \
-            ":(exclude)${ENGINE}/src/schema.sql" \
-            ":(exclude)${ENGINE}/migrations/**" > /tmp/contact-card-selective.patch
-          git apply --3way --index /tmp/contact-card-selective.patch
-
-          python3 - "$MAIN_SHA" "$SOURCE_SHA" "$MERGE_BASE" <<'PY'
-          import pathlib, subprocess, sys
-          main_sha, source_sha, merge_base = sys.argv[1:]
-          path = pathlib.Path("AGENTS.md")
-          def show(rev):
-              return subprocess.check_output(["git", "show", f"{rev}:AGENTS.md"])
-          base = show(merge_base)
-          main = show(main_sha)
-          source = show(source_sha)
-          if not main.startswith(base) or not source.startswith(base):
-              raise SystemExit("AGENTS.md is not append-only on both sides; manual merge required")
-          path.write_bytes(main + source[len(base):])
-          PY
-          git add AGENTS.md
-
-          python3 - "$MAIN_SHA" "$SOURCE_SHA" "$MERGE_BASE" "$ENGINE" <<'PY'
-          import pathlib, subprocess, sys
-          main_sha, source_sha, merge_base, engine = sys.argv[1:]
-          root = pathlib.Path.cwd()
-          migration_dir = root / engine / "migrations"
-          schema_path = root / engine / "src" / "schema.sql"
-          migrate_path = root / engine / "src" / "migrate.js"
-
-          def show(rev, path):
-              return subprocess.check_output(["git", "show", f"{rev}:{path}"])
-
-          # Keep every accepted main migration through feed-media lease fencing; append Contact Card after 0040.
-          migration_map = {
-              "0038-contact-card-shares.sql": "0041-contact-card-shares.sql",
-              "0039-contact-card-owner-publication.sql": "0042-contact-card-owner-publication.sql",
-              "0040-contact-card-subject-references.sql": "0043-contact-card-subject-references.sql",
-          }
-          for old_name, new_name in migration_map.items():
-              old_path = f"{engine}/migrations/{old_name}"
-              target = migration_dir / new_name
-              if target.exists():
-                  raise SystemExit(f"migration target already exists: {target}")
-              target.write_bytes(show(source_sha, old_path))
-
-          for required in ("0038-org-purge-cleanup-challenges.sql", "0039-direct-conversations.sql", "0040-feed-media-lease-fencing.sql"):
-              if not (migration_dir / required).is_file():
-                  raise SystemExit(f"accepted main migration missing: {required}")
-
-          # Contact Card schema is an append-only suffix relative to the common ancestor.
-          schema_rel = f"{engine}/src/schema.sql"
-          base_schema = show(merge_base, schema_rel)
-          source_schema = show(source_sha, schema_rel)
-          if not source_schema.startswith(base_schema):
-              raise SystemExit("Contact Card schema is not a pure append to the merge-base schema; manual review required")
-          suffix = source_schema[len(base_schema):]
-          if b"contact_card_user_profiles" not in suffix or b"contact_card_shares" not in suffix:
-              raise SystemExit("Contact Card schema suffix is incomplete")
-          main_schema = schema_path.read_bytes()
-          schema_path.write_bytes(main_schema + (b"" if main_schema.endswith(b"\n") else b"\n") + suffix)
-
-          # Preserve the live main migration registry and append Contact Card markers.
-          migrate = migrate_path.read_text()
-          if "SCHEMA_VERSION = '0040-feed-media-lease-fencing';" not in migrate:
-              raise SystemExit("main SCHEMA_VERSION changed; manual migration reconciliation required")
-          if "'0039-direct-conversations':" not in migrate or "'0040-feed-media-lease-fencing':" not in migrate:
-              raise SystemExit("DirectConversation marker missing from main migrate.js")
-          if "0041-contact-card-shares" in migrate:
-              raise SystemExit("Contact Card markers already exist in main migrate.js")
-          marker_end = migrate.index("\n};", migrate.index("const MARKERS = {"))
-          markers = '''
-            '0041-contact-card-shares': "to_regclass('contact_card_shares') IS NOT NULL",
-            '0042-contact-card-owner-publication': "to_regclass('contact_card_user_profiles') IS NOT NULL AND to_regclass('contact_card_organization_profiles') IS NOT NULL",
-            '0043-contact-card-subject-references': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_user_profiles' AND column_name = 'subject_ref') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contact_card_organization_profiles' AND column_name = 'subject_ref')",
-          '''
-          migrate = migrate[:marker_end] + "\n" + markers + migrate[marker_end:]
-          migrate = migrate.replace(
-              "SCHEMA_VERSION = '0040-feed-media-lease-fencing';",
-              "SCHEMA_VERSION = '0043-contact-card-subject-references';",
-              1,
-          )
-          migrate_path.write_text(migrate)
-
-          # Preserve opaque subject references in profile update responses.
-          profile_store_path = root / engine / "src" / "contact-card" / "profile-store.js"
-          profile_store = profile_store_path.read_text()
-          user_returning = "RETURNING user_id, public_id, share_display_name, share_inone_id, headline, share_headline,"
-          user_returning_fixed = "RETURNING user_id, public_id, subject_ref, share_display_name, share_inone_id, headline, share_headline,"
-          if profile_store.count(user_returning) != 1:
-              raise SystemExit("expected one user profile update RETURNING clause")
-          profile_store = profile_store.replace(user_returning, user_returning_fixed, 1)
-          org_returning = "RETURNING org_id,public_id,headline,description,is_published,published_by_user_id,published_at,updated_at"
-          org_returning_fixed = "RETURNING org_id,public_id,subject_ref,headline,description,is_published,published_by_user_id,published_at,updated_at"
-          if profile_store.count(org_returning) != 1:
-              raise SystemExit("expected one organization profile update RETURNING clause")
-          profile_store = profile_store.replace(org_returning, org_returning_fixed, 1)
-          profile_store_path.write_text(profile_store)
-
-          # Regression tests ensure PATCH responses retain the opaque subject reference.
-          profile_test_path = root / engine / "test" / "contact-card-profile-store.test.js"
-          profile_tests = profile_test_path.read_text()
-          profile_tests += """
-
-          test('user profile updates return the opaque subject reference', async () => {
-            let call;
-            const updated = { ...row, share_display_name: true };
-            const store = createContactCardProfileStore({ pool: { async query(sql, values) {
-              call = { sql, values };
-              return { rows: [updated] };
-            } } });
-            const result = await store.updateUserProfile({
-              userId: 'internal-id', patch: { shareDisplayName: true }, now: 11,
-            });
-            assert.match(call.sql, /RETURNING user_id, public_id, subject_ref,/);
-            assert.equal(result.subjectRef, 'subject-ref-opaque');
-          });
-
-          test('organization profile updates return the opaque subject reference', async () => {
-            let call;
-            const updated = {
-              org_id: 'org-1', public_id: 'A'.repeat(22), subject_ref: 'org-subject-ref',
-              headline: 'Construction', description: null, is_published: true,
-              published_by_user_id: 'admin-1', published_at: '20', updated_at: '20',
-            };
-            const store = createContactCardProfileStore({ pool: { async query(sql, values) {
-              call = { sql, values };
-              return { rows: [updated] };
-            } } });
-            const result = await store.updateOrganizationProfile({
-              organizationId: 'org-1', patch: { headline: 'Construction' },
-              actorUserId: 'admin-1', publish: true, now: 20,
-            });
-            assert.match(call.sql, /RETURNING org_id,public_id,subject_ref,/);
-            assert.equal(result.subject_ref, 'org-subject-ref');
-          });
-          """
-          profile_test_path.write_text(profile_tests)
-
-          # Organization profile rows are intentionally returned in PostgreSQL snake_case.
-          # Project the correct fields into the owner card instead of reading undefined camelCase keys.
-          runtime_path = root / engine / "src" / "contact-card" / "runtime.js"
-          runtime = runtime_path.read_text()
-          org_start = runtime.index("if (context === 'organization' && organizationId)")
-          org_end = runtime.index("\n    return null;", org_start)
-          org_block = runtime[org_start:org_end]
-          runtime_replacements = [
-              ("subject: { type: 'organization', id: profile.subjectRef },", "subject: { type: 'organization', id: profile.subject_ref },"),
-              ("inoneId: profile.publicId,", "inoneId: profile.public_id,"),
-              ("updatedAt: new Date(profile.updatedAt).toISOString(),", "updatedAt: new Date(Number(profile.updated_at)).toISOString(),"),
-          ]
-          for old, new in runtime_replacements:
-              old_count = org_block.count(old)
-              new_count = org_block.count(new)
-              if old_count == 1 and new_count == 0:
-                  org_block = org_block.replace(old, new, 1)
-              elif old_count == 0 and new_count == 1:
-                  pass
-              else:
-                  raise SystemExit(
-                      f"organization projection field is ambiguous: old={old_count}, new={new_count}, field={old}"
-                  )
-          runtime = runtime[:org_start] + org_block + runtime[org_end:]
-          runtime_path.write_text(runtime)
-
-          runtime_test_path = root / engine / "test" / "contact-card-runtime.test.js"
-          runtime_tests = runtime_test_path.read_text()
-          runtime_tests += """
-
-          test('organization owner card projects persisted snake_case profile fields', async () => {
-            const organizationProfile = {
-              org_id: 'org-1', public_id: 'P'.repeat(22), subject_ref: 'org-subject-ref',
-              headline: 'Build well', description: 'Organization card',
-              is_published: false, published_by_user_id: null, published_at: null, updated_at: '1700000000000',
-            };
-            const storage = {
-              async hasAccount() { return true; },
-              async orgRoleOf() { return 'owner'; },
-              async orgStatus() { return 'approved'; },
-              async listUserOrgs() { return [{ orgId: 'org-1', role: 'owner', name: 'InOne Works' }]; },
-              async profileGet() { return null; },
-              async rateHit() { return { allowed: true }; },
-            };
-            const pool = {
-              async query(sql) {
-                if (sql.includes('INSERT INTO contact_card_organization_profiles')) {
-                  return { rows: [organizationProfile] };
-                }
-                if (sql.includes('FROM contact_card_organization_methods')) return { rows: [] };
-                throw new Error('unexpected SQL: ' + sql);
-              },
-            };
-            const runtime = createContactCardRuntime({
-              enabled: true, pool, storage, publicUrl: 'https://cards.inone.example',
-              pinPepper: PEPPER, now: () => 1_700_000_000_000,
-            });
-            const response = await runtime.handler({
-              method: 'GET',
-              url: '/contact-cards/me?context=organization&organizationId=org-1',
-              headers: {}, body: {}, session: { userId: 'owner-1' }, requestMeta: {},
-            });
-            assert.equal(response.status, 200);
-            assert.equal(response.body.subject.id, 'org-subject-ref');
-            assert.equal(response.body.inoneId, 'P'.repeat(22));
-            assert.equal(response.body.updatedAt, new Date(1_700_000_000_000).toISOString());
-            assert.equal(response.body.viewer.isOwner, true);
-          });
-          """
-          runtime_test_path.write_text(runtime_tests)
-
-          # Update migration references and workflow path filters after renumbering.
-          replacements = {
-              "0038-contact-card-shares": "0041-contact-card-shares",
-              "0039-contact-card-owner-publication": "0042-contact-card-owner-publication",
-              "0040-contact-card-subject-references": "0043-contact-card-subject-references",
-              "0041-org-purge-cleanup-challenges": "0038-org-purge-cleanup-challenges",
-              "'inone-development-archive-0.6.0/engine/migrations/0038-contact-card-*.sql'":
-                  "'inone-development-archive-0.6.0/engine/migrations/004[1-3]-contact-card-*.sql'",
-              "integration/contact-card-main-sync-2026-12-09":
-                  "integration/contact-card-main-first-2026-12-10",
-          }
-          for path in root.rglob("*"):
-              if not path.is_file() or ".git" in path.parts:
-                  continue
-              try:
-                  text = path.read_text(encoding="utf-8")
-              except (UnicodeDecodeError, OSError):
-                  continue
-              updated = text
-              for old, new in replacements.items():
-                  updated = updated.replace(old, new)
-              if updated != text:
-                  path.write_text(updated, encoding="utf-8")
-
-          # The renamed cleanup migration is intentionally not copied from the source PR.
-          if (migration_dir / "0041-org-purge-cleanup-challenges.sql").exists():
-              raise SystemExit("obsolete cleanup migration was unexpectedly copied")
-          PY
-
-          git diff --check
-          for file in "$ENGINE"/src/contact-card/*.js; do node --check "$file"; done
-          test "$(grep -c "SCHEMA_VERSION = '0043-contact-card-subject-references';" "$ENGINE/src/migrate.js")" -eq 1
-          grep -q "'0038-org-purge-cleanup-challenges':" "$ENGINE/src/migrate.js"
-          grep -q "'0039-direct-conversations':" "$ENGINE/src/migrate.js"
-          grep -q "'0040-feed-media-lease-fencing':" "$ENGINE/src/migrate.js"
-          test -f "$ENGINE/migrations/0041-contact-card-shares.sql"
-          test -f "$ENGINE/migrations/0042-contact-card-owner-publication.sql"
-          test -f "$ENGINE/migrations/0043-contact-card-subject-references.sql"
-          ! test -e "$ENGINE/migrations/0041-org-purge-cleanup-challenges.sql"
-          git add -A
-          git diff --cached --check
-
-          REPORT="development/reports/2026-12-10-contact-card-selective-port.md"
-          mkdir -p "$(dirname "$REPORT")"
-          {
-            echo "# Contact Card selective integration port — 2026-12-10"
-            echo
-            echo "- Base main SHA: $MAIN_SHA"
-            echo "- Source PR #237 SHA: $SOURCE_SHA"
-            echo "- Merge base: $MERGE_BASE"
-            echo "- Candidate branch: $CANDIDATE_BRANCH"
-            echo "- Strategy: selective patch from source PR, preserving main-owned DirectConversation and cleanup migrations."
-            echo
-            echo "## Migration mapping"
-            echo
-            echo "- main 0038 cleanup retained unchanged."
-            echo "- main 0039 DirectConversation retained unchanged."
-            echo "- main 0040 Feed media lease fencing retained unchanged."
-            echo "- Contact Card 0038 shares -> 0041."
-            echo "- Contact Card 0039 owner publication -> 0042."
-            echo "- Contact Card 0040 subject references -> 0043."
-            echo "- SCHEMA_VERSION -> 0043-contact-card-subject-references."
-            echo
-            echo "## Changed paths"
-            echo
-            git diff --cached --name-status
-            echo
-            echo "## Validation before publication"
-            echo
-            echo "- Git patch application: PASS"
-            echo "- AGENTS append-only merge: PASS"
-            echo "- schema append-only assertion: PASS"
-            echo "- migration registry and sequence assertions: PASS"
-            echo "- JavaScript syntax checks: PASS"
-            echo "- git diff --check: PASS"
-            echo "- Runtime/backend/Flutter CI: pending on the candidate PR exact SHA."
-          } > "$REPORT"
-          git add "$REPORT"
-          git diff --cached --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "feat(contact-card): selectively port onto current main"
-          echo "candidate_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Publish candidate branch (new ref only, no force push)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_BRANCH: integration/contact-card-main-first-2026-12-10
-        shell: bash
-        run: |
-          set -euo pipefail
-          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
-            push origin "HEAD:refs/heads/$CANDIDATE_BRANCH"
+          retention-days: 14
