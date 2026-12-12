@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS  
 **Source:** `inone-development-archive-0.6.0/engine/src/schema.sql` at `424a27479b575b9bd266c0a61fb1d151ea2f5f23`
 
-The current schema source contains the following table families. Exact constraints, relationships, retention rules, migration provenance and read/write ownership are still being mapped.
+The current schema source contains **62 CREATE TABLE definitions**. The migrations directory contains **38 SQL migrations (0002–0039)**. The exact 62-table grouping and per-migration feature map are recorded in [17 — SQL schema and migration-to-feature inventory](17-sql-schema-migration-feature-map-stage5.md). The table families below are a high-level summary; exact constraints, relationships, retention rules, migration provenance and read/write ownership are still being mapped.
 
 | Domain | Tables / structures discovered |
 |---|---|
@@ -17,6 +17,10 @@ The current schema source contains the following table families. Exact constrain
 | Organizations | organizations, org_members, platform_roles, org_requests, org_request_documents, org_request_log, org_settings, org_settings_log, org_links, admin_action_log |
 | Background delivery | email_deliveries, push_deliveries |
 | Operations | feature_flags, flag_changes, rate_limits, counters |
+
+## Stage 5 reconciliation
+
+Migration 0039 provides a DirectConversation V2 database aggregate, members, backing-room mapping and PostgreSQL trigger guards. One concurrency/integrity test exists and is skipped unless `DATABASE_URL` is configured. No current canonical service route or store method was found. See document 17 for the corrected evidence classification.
 
 ## Data model audit still required
 
