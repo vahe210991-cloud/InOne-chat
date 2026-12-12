@@ -90,3 +90,14 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Evidence ledger: [07-coverage-gaps-evidence.md](../product-functionality/07-coverage-gaps-evidence.md)
 
 **Conclusion:** Stage 1 created the durable catalog structure and first source-backed domain inventory. The complete functionality audit remains IN PROGRESS and must not be represented as complete.
+
+
+## 10. Stage 2 — API/storage/test source normalization (2026-12-12)
+
+- Route inventory: 126 handler rows / 128 normalized HTTP method-path pairs. One pair is test-only and two are operational probes. The remaining 125 include end-user, admin, integration and system APIs, so they are not a user-feature count.
+- Storage reference resolution: 190 unique `storage.*` references extracted from canonical `server.js`; 190/190 matched in both PostgreSQL and Memory store implementations. An initial declaration-only parser missed Memory arrow-function properties; the false positive was corrected. This confirms name resolution only, not semantic parity.
+- Test source inventory: 100 backend `*.test.js` files plus 2 helper JS files; Flutter 24 test files plus 1 integration test file. No tests were executed.
+- Added [14-api-storage-reference-crosswalk-stage2.md](../product-functionality/14-api-storage-reference-crosswalk-stage2.md), updated route/auth/test cross-references and advanced GAP-002 to IN PROGRESS.
+- Route-by-route auth, schema, store/table, test assertion and UI-control mapping remains IN PROGRESS. Runtime, build, test and device validation remain NOT RUN.
+- No application code, migration, configuration, workflow, WBS, release gate or main-branch changes.
+
