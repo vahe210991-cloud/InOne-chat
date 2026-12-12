@@ -851,7 +851,504 @@ CREATE TABLE IF NOT EXISTS feed_media (
   media_id TEXT PRIMARY KEY CHECK (media_id ~ '^[a-f0-9]{32}$'),
   owner_id TEXT NOT NULL REFERENCES accounts (user_id),
   owner_device_key TEXT NOT NULL,
+  source_byte_length BIGINT,
+  source_sha256 TEXT,
   kind TEXT NOT NULL CHECK (kind IN ('image', 'video')),
+  CONSTRAINT feed_media_source_receipt_check CHECK (
+    (source_byte_length IS NULL AND source_sha256 IS NULL)
+    OR (
+      source_byte_length IS NOT NULL
+      AND source_sha256 IS NOT NULL
+      AND source_byte_length > 0
+      AND source_byte_length <= 9007199254740991
+      AND source_sha256 ~ '^[a-f0-9]{64}
+    CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
+  quarantine_object_key TEXT NOT NULL UNIQUE,
+  artifact_manifest JSONB NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(artifact_manifest) = 'array'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  ready_at TIMESTAMPTZ,
+  CHECK (processing_status <> 'ready' OR ready_at IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS feed_media_jobs (
+  job_id TEXT PRIMARY KEY CHECK (job_id ~ '^[a-f0-9]{32}$'),
+  media_id TEXT NOT NULL UNIQUE REFERENCES feed_media (media_id) ON DELETE CASCADE,
+  state TEXT NOT NULL DEFAULT 'queued'
+    CHECK (state IN ('queued', 'processing', 'ready', 'failed', 'cancelled')),
+  fencing_token BIGINT NOT NULL DEFAULT 0 CHECK (fencing_token >= 0 AND fencing_token <= 9007199254740991),
+  lease_owner TEXT,
+  lease_expires_at TIMESTAMPTZ,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
+  CHECK (state = 'processing' OR (lease_owner IS NULL AND lease_expires_at IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_claimable
+  ON feed_media_jobs (state, lease_expires_at, created_at)
+  WHERE state IN ('queued', 'processing');
+
+CREATE INDEX IF NOT EXISTS feed_media_owner_created
+  ON feed_media (owner_id, created_at DESC, media_id DESC);
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_dispatch
+  ON feed_media_jobs (created_at, job_id)
+  WHERE state = 'queued';
+
+-- Contact Card share registry (migration 0038).
+-- Contact Card share registry. Raw share tokens are never persisted.
+-- The owner is the authenticated actor who issued the share. subject_id is opaque and
+-- polymorphic; authorization for user/org subjects is checked against canonical stores.
+CREATE TABLE contact_card_shares (
+  share_id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
+  subject_type TEXT NOT NULL CHECK (subject_type IN ('user', 'organization')),
+  subject_id TEXT NOT NULL,
+  context TEXT NOT NULL CHECK (context IN ('personal', 'business', 'organization')),
+  channel TEXT NOT NULL CHECK (channel IN ('qr', 'nfc', 'link', 'bluetooth')),
+  organization_id TEXT REFERENCES organizations (org_id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE
+    CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  idempotency_key_hash CHAR(64)
+    CHECK (idempotency_key_hash IS NULL OR idempotency_key_hash ~ '^[0-9a-f]{64}$'),
+  request_fingerprint CHAR(64)
+    CHECK (request_fingerprint IS NULL OR request_fingerprint ~ '^[0-9a-f]{64}$'),
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  revoked_at BIGINT,
+  CHECK (expires_at > created_at),
+  CHECK ((idempotency_key_hash IS NULL) = (request_fingerprint IS NULL)),
+  CHECK (
+    (context = 'personal' AND subject_type = 'user' AND organization_id IS NULL)
+    OR
+    (context = 'business' AND subject_type = 'user' AND organization_id IS NOT NULL)
+    OR
+    (context = 'organization' AND subject_type = 'organization'
+      AND organization_id IS NOT NULL AND subject_id = organization_id)
+  )
+);
+
+CREATE UNIQUE INDEX contact_card_shares_owner_idempotency
+  ON contact_card_shares (owner_user_id, idempotency_key_hash)
+  WHERE idempotency_key_hash IS NOT NULL;
+
+CREATE INDEX contact_card_shares_owner_active
+  ON contact_card_shares (owner_user_id, created_at DESC)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX contact_card_shares_subject_active
+  ON contact_card_shares (subject_type, subject_id, expires_at)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX contact_card_shares_expiry
+  ON contact_card_shares (expires_at)
+  WHERE revoked_at IS NULL;
+
+-- Contact Card owner-controlled publication model.
+-- All publication flags default to false. Existing profile/phone values are never
+-- implicitly made public. Public IDs are independent opaque values, not account IDs.
+
+CREATE TABLE contact_card_user_profiles (
+  user_id TEXT PRIMARY KEY REFERENCES accounts (user_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL UNIQUE CHECK (public_id ~ '^[A-Za-z0-9_-]{22}$'),
+  share_display_name BOOLEAN NOT NULL DEFAULT FALSE,
+  share_inone_id BOOLEAN NOT NULL DEFAULT FALSE,
+  headline TEXT CHECK (headline IS NULL OR char_length(headline) <= 120),
+  share_headline BOOLEAN NOT NULL DEFAULT FALSE,
+  organization_name TEXT CHECK (organization_name IS NULL OR char_length(organization_name) <= 120),
+  share_organization_name BOOLEAN NOT NULL DEFAULT FALSE,
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 280),
+  share_description BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+
+CREATE TABLE contact_card_user_methods (
+  method_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
+  method_type TEXT NOT NULL CHECK (method_type IN ('phone', 'email', 'website', 'telegram', 'address')),
+  label TEXT CHECK (label IS NULL OR label IN ('work', 'general', 'personal')),
+  value TEXT NOT NULL CHECK (char_length(btrim(value)) BETWEEN 1 AND 200),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 1000),
+  created_at BIGINT NOT NULL CHECK (created_at >= 0),
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+CREATE INDEX contact_card_user_methods_owner_order ON contact_card_user_methods (user_id, sort_order, method_id);
+CREATE INDEX contact_card_user_methods_public ON contact_card_user_methods (user_id, sort_order, method_id) WHERE is_published = TRUE;
+
+CREATE TABLE contact_card_organization_profiles (
+  org_id TEXT PRIMARY KEY REFERENCES organizations (org_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL UNIQUE CHECK (public_id ~ '^[A-Za-z0-9_-]{22}$'),
+  headline TEXT CHECK (headline IS NULL OR char_length(headline) <= 120),
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 280),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  published_by_user_id TEXT REFERENCES accounts (user_id) ON DELETE SET NULL,
+  published_at BIGINT,
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0),
+  CHECK (
+    (is_published = FALSE AND published_by_user_id IS NULL AND published_at IS NULL)
+    OR
+    (is_published = TRUE AND published_by_user_id IS NOT NULL AND published_at IS NOT NULL)
+  )
+);
+
+CREATE TABLE contact_card_organization_methods (
+  method_id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations (org_id) ON DELETE CASCADE,
+  method_type TEXT NOT NULL CHECK (method_type IN ('phone', 'email', 'website', 'telegram', 'address')),
+  label TEXT CHECK (label IS NULL OR label IN ('work', 'general', 'personal')),
+  value TEXT NOT NULL CHECK (char_length(btrim(value)) BETWEEN 1 AND 200),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 1000),
+  created_at BIGINT NOT NULL CHECK (created_at >= 0),
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+CREATE INDEX contact_card_organization_methods_owner_order ON contact_card_organization_methods (org_id, sort_order, method_id);
+CREATE INDEX contact_card_organization_methods_public ON contact_card_organization_methods (org_id, sort_order, method_id) WHERE is_published = TRUE;
+
+-- Separate opaque routing references from the optional, user-visible InOne ID.
+-- Public subject references never contain or encode internal account/organization IDs.
+ALTER TABLE contact_card_user_profiles
+  ADD COLUMN subject_ref TEXT NOT NULL DEFAULT gen_random_uuid()::TEXT
+    CHECK (subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+CREATE UNIQUE INDEX contact_card_user_profiles_subject_ref
+  ON contact_card_user_profiles (subject_ref);
+
+ALTER TABLE contact_card_organization_profiles
+  ADD COLUMN subject_ref TEXT NOT NULL DEFAULT gen_random_uuid()::TEXT
+    CHECK (subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+CREATE UNIQUE INDEX contact_card_organization_profiles_subject_ref
+  ON contact_card_organization_profiles (subject_ref);
+
+    )
+  ),
+  processing_status TEXT NOT NULL DEFAULT 'quarantined'
+    CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
+  quarantine_object_key TEXT NOT NULL UNIQUE,
+  artifact_manifest JSONB NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(artifact_manifest) = 'array'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  ready_at TIMESTAMPTZ,
+  CHECK (processing_status <> 'ready' OR ready_at IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS feed_media_jobs (
+  job_id TEXT PRIMARY KEY CHECK (job_id ~ '^[a-f0-9]{32}$'),
+  media_id TEXT NOT NULL UNIQUE REFERENCES feed_media (media_id) ON DELETE CASCADE,
+  state TEXT NOT NULL DEFAULT 'queued'
+    CHECK (state IN ('queued', 'processing', 'ready', 'failed', 'cancelled')),
+  fencing_token BIGINT NOT NULL DEFAULT 0 CHECK (fencing_token >= 0 AND fencing_token <= 9007199254740991),
+  lease_owner TEXT,
+  lease_expires_at TIMESTAMPTZ,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
+  CHECK (state = 'processing' OR (lease_owner IS NULL AND lease_expires_at IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_claimable
+  ON feed_media_jobs (state, lease_expires_at, created_at)
+  WHERE state IN ('queued', 'processing');
+
+CREATE INDEX IF NOT EXISTS feed_media_owner_created
+  ON feed_media (owner_id, created_at DESC, media_id DESC);
+
+-- Contact Card share registry (migration 0038).
+-- Contact Card share registry. Raw share tokens are never persisted.
+-- The owner is the authenticated actor who issued the share. subject_id is opaque and
+-- polymorphic; authorization for user/org subjects is checked against canonical stores.
+CREATE TABLE contact_card_shares (
+  share_id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
+  subject_type TEXT NOT NULL CHECK (subject_type IN ('user', 'organization')),
+  subject_id TEXT NOT NULL,
+  context TEXT NOT NULL CHECK (context IN ('personal', 'business', 'organization')),
+  channel TEXT NOT NULL CHECK (channel IN ('qr', 'nfc', 'link', 'bluetooth')),
+  organization_id TEXT REFERENCES organizations (org_id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE
+    CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  idempotency_key_hash CHAR(64)
+    CHECK (idempotency_key_hash IS NULL OR idempotency_key_hash ~ '^[0-9a-f]{64}$'),
+  request_fingerprint CHAR(64)
+    CHECK (request_fingerprint IS NULL OR request_fingerprint ~ '^[0-9a-f]{64}$'),
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  revoked_at BIGINT,
+  CHECK (expires_at > created_at),
+  CHECK ((idempotency_key_hash IS NULL) = (request_fingerprint IS NULL)),
+  CHECK (
+    (context = 'personal' AND subject_type = 'user' AND organization_id IS NULL)
+    OR
+    (context = 'business' AND subject_type = 'user' AND organization_id IS NOT NULL)
+    OR
+    (context = 'organization' AND subject_type = 'organization'
+      AND organization_id IS NOT NULL AND subject_id = organization_id)
+  )
+);
+
+CREATE UNIQUE INDEX contact_card_shares_owner_idempotency
+  ON contact_card_shares (owner_user_id, idempotency_key_hash)
+  WHERE idempotency_key_hash IS NOT NULL;
+
+CREATE INDEX contact_card_shares_owner_active
+  ON contact_card_shares (owner_user_id, created_at DESC)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX contact_card_shares_subject_active
+  ON contact_card_shares (subject_type, subject_id, expires_at)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX contact_card_shares_expiry
+  ON contact_card_shares (expires_at)
+  WHERE revoked_at IS NULL;
+
+-- Contact Card owner-controlled publication model.
+-- All publication flags default to false. Existing profile/phone values are never
+-- implicitly made public. Public IDs are independent opaque values, not account IDs.
+
+CREATE TABLE contact_card_user_profiles (
+  user_id TEXT PRIMARY KEY REFERENCES accounts (user_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL UNIQUE CHECK (public_id ~ '^[A-Za-z0-9_-]{22}$'),
+  share_display_name BOOLEAN NOT NULL DEFAULT FALSE,
+  share_inone_id BOOLEAN NOT NULL DEFAULT FALSE,
+  headline TEXT CHECK (headline IS NULL OR char_length(headline) <= 120),
+  share_headline BOOLEAN NOT NULL DEFAULT FALSE,
+  organization_name TEXT CHECK (organization_name IS NULL OR char_length(organization_name) <= 120),
+  share_organization_name BOOLEAN NOT NULL DEFAULT FALSE,
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 280),
+  share_description BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+
+CREATE TABLE contact_card_user_methods (
+  method_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
+  method_type TEXT NOT NULL CHECK (method_type IN ('phone', 'email', 'website', 'telegram', 'address')),
+  label TEXT CHECK (label IS NULL OR label IN ('work', 'general', 'personal')),
+  value TEXT NOT NULL CHECK (char_length(btrim(value)) BETWEEN 1 AND 200),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 1000),
+  created_at BIGINT NOT NULL CHECK (created_at >= 0),
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+CREATE INDEX contact_card_user_methods_owner_order ON contact_card_user_methods (user_id, sort_order, method_id);
+CREATE INDEX contact_card_user_methods_public ON contact_card_user_methods (user_id, sort_order, method_id) WHERE is_published = TRUE;
+
+CREATE TABLE contact_card_organization_profiles (
+  org_id TEXT PRIMARY KEY REFERENCES organizations (org_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL UNIQUE CHECK (public_id ~ '^[A-Za-z0-9_-]{22}$'),
+  headline TEXT CHECK (headline IS NULL OR char_length(headline) <= 120),
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 280),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  published_by_user_id TEXT REFERENCES accounts (user_id) ON DELETE SET NULL,
+  published_at BIGINT,
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0),
+  CHECK (
+    (is_published = FALSE AND published_by_user_id IS NULL AND published_at IS NULL)
+    OR
+    (is_published = TRUE AND published_by_user_id IS NOT NULL AND published_at IS NOT NULL)
+  )
+);
+
+CREATE TABLE contact_card_organization_methods (
+  method_id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations (org_id) ON DELETE CASCADE,
+  method_type TEXT NOT NULL CHECK (method_type IN ('phone', 'email', 'website', 'telegram', 'address')),
+  label TEXT CHECK (label IS NULL OR label IN ('work', 'general', 'personal')),
+  value TEXT NOT NULL CHECK (char_length(btrim(value)) BETWEEN 1 AND 200),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 1000),
+  created_at BIGINT NOT NULL CHECK (created_at >= 0),
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+CREATE INDEX contact_card_organization_methods_owner_order ON contact_card_organization_methods (org_id, sort_order, method_id);
+CREATE INDEX contact_card_organization_methods_public ON contact_card_organization_methods (org_id, sort_order, method_id) WHERE is_published = TRUE;
+
+-- Separate opaque routing references from the optional, user-visible InOne ID.
+-- Public subject references never contain or encode internal account/organization IDs.
+ALTER TABLE contact_card_user_profiles
+  ADD COLUMN subject_ref TEXT NOT NULL DEFAULT gen_random_uuid()::TEXT
+    CHECK (subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+CREATE UNIQUE INDEX contact_card_user_profiles_subject_ref
+  ON contact_card_user_profiles (subject_ref);
+
+ALTER TABLE contact_card_organization_profiles
+  ADD COLUMN subject_ref TEXT NOT NULL DEFAULT gen_random_uuid()::TEXT
+    CHECK (subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+CREATE UNIQUE INDEX contact_card_organization_profiles_subject_ref
+  ON contact_card_organization_profiles (subject_ref);
+
+    )
+  ),
+  processing_status TEXT NOT NULL DEFAULT 'quarantined'
+    CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
+  quarantine_object_key TEXT NOT NULL UNIQUE,
+  artifact_manifest JSONB NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(artifact_manifest) = 'array'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  ready_at TIMESTAMPTZ,
+  CHECK (processing_status <> 'ready' OR ready_at IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS feed_media_jobs (
+  job_id TEXT PRIMARY KEY CHECK (job_id ~ '^[a-f0-9]{32}$'),
+  media_id TEXT NOT NULL UNIQUE REFERENCES feed_media (media_id) ON DELETE CASCADE,
+  state TEXT NOT NULL DEFAULT 'queued'
+    CHECK (state IN ('queued', 'processing', 'ready', 'failed', 'cancelled')),
+  fencing_token BIGINT NOT NULL DEFAULT 0 CHECK (fencing_token >= 0 AND fencing_token <= 9007199254740991),
+  lease_owner TEXT,
+  lease_expires_at TIMESTAMPTZ,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
+  CHECK (state = 'processing' OR (lease_owner IS NULL AND lease_expires_at IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_claimable
+  ON feed_media_jobs (state, lease_expires_at, created_at)
+  WHERE state IN ('queued', 'processing');
+
+CREATE INDEX IF NOT EXISTS feed_media_owner_created
+  ON feed_media (owner_id, created_at DESC, media_id DESC);
+
+CREATE INDEX IF NOT EXISTS feed_media_jobs_dispatch
+  ON feed_media_jobs (created_at, job_id)
+  WHERE state = 'queued';
+
+-- Contact Card share registry (migration 0038).
+-- Contact Card share registry. Raw share tokens are never persisted.
+-- The owner is the authenticated actor who issued the share. subject_id is opaque and
+-- polymorphic; authorization for user/org subjects is checked against canonical stores.
+CREATE TABLE contact_card_shares (
+  share_id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
+  subject_type TEXT NOT NULL CHECK (subject_type IN ('user', 'organization')),
+  subject_id TEXT NOT NULL,
+  context TEXT NOT NULL CHECK (context IN ('personal', 'business', 'organization')),
+  channel TEXT NOT NULL CHECK (channel IN ('qr', 'nfc', 'link', 'bluetooth')),
+  organization_id TEXT REFERENCES organizations (org_id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE
+    CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  idempotency_key_hash CHAR(64)
+    CHECK (idempotency_key_hash IS NULL OR idempotency_key_hash ~ '^[0-9a-f]{64}$'),
+  request_fingerprint CHAR(64)
+    CHECK (request_fingerprint IS NULL OR request_fingerprint ~ '^[0-9a-f]{64}$'),
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  revoked_at BIGINT,
+  CHECK (expires_at > created_at),
+  CHECK ((idempotency_key_hash IS NULL) = (request_fingerprint IS NULL)),
+  CHECK (
+    (context = 'personal' AND subject_type = 'user' AND organization_id IS NULL)
+    OR
+    (context = 'business' AND subject_type = 'user' AND organization_id IS NOT NULL)
+    OR
+    (context = 'organization' AND subject_type = 'organization'
+      AND organization_id IS NOT NULL AND subject_id = organization_id)
+  )
+);
+
+CREATE UNIQUE INDEX contact_card_shares_owner_idempotency
+  ON contact_card_shares (owner_user_id, idempotency_key_hash)
+  WHERE idempotency_key_hash IS NOT NULL;
+
+CREATE INDEX contact_card_shares_owner_active
+  ON contact_card_shares (owner_user_id, created_at DESC)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX contact_card_shares_subject_active
+  ON contact_card_shares (subject_type, subject_id, expires_at)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX contact_card_shares_expiry
+  ON contact_card_shares (expires_at)
+  WHERE revoked_at IS NULL;
+
+-- Contact Card owner-controlled publication model.
+-- All publication flags default to false. Existing profile/phone values are never
+-- implicitly made public. Public IDs are independent opaque values, not account IDs.
+
+CREATE TABLE contact_card_user_profiles (
+  user_id TEXT PRIMARY KEY REFERENCES accounts (user_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL UNIQUE CHECK (public_id ~ '^[A-Za-z0-9_-]{22}$'),
+  share_display_name BOOLEAN NOT NULL DEFAULT FALSE,
+  share_inone_id BOOLEAN NOT NULL DEFAULT FALSE,
+  headline TEXT CHECK (headline IS NULL OR char_length(headline) <= 120),
+  share_headline BOOLEAN NOT NULL DEFAULT FALSE,
+  organization_name TEXT CHECK (organization_name IS NULL OR char_length(organization_name) <= 120),
+  share_organization_name BOOLEAN NOT NULL DEFAULT FALSE,
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 280),
+  share_description BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+
+CREATE TABLE contact_card_user_methods (
+  method_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
+  method_type TEXT NOT NULL CHECK (method_type IN ('phone', 'email', 'website', 'telegram', 'address')),
+  label TEXT CHECK (label IS NULL OR label IN ('work', 'general', 'personal')),
+  value TEXT NOT NULL CHECK (char_length(btrim(value)) BETWEEN 1 AND 200),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 1000),
+  created_at BIGINT NOT NULL CHECK (created_at >= 0),
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+CREATE INDEX contact_card_user_methods_owner_order ON contact_card_user_methods (user_id, sort_order, method_id);
+CREATE INDEX contact_card_user_methods_public ON contact_card_user_methods (user_id, sort_order, method_id) WHERE is_published = TRUE;
+
+CREATE TABLE contact_card_organization_profiles (
+  org_id TEXT PRIMARY KEY REFERENCES organizations (org_id) ON DELETE CASCADE,
+  public_id TEXT NOT NULL UNIQUE CHECK (public_id ~ '^[A-Za-z0-9_-]{22}$'),
+  headline TEXT CHECK (headline IS NULL OR char_length(headline) <= 120),
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 280),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  published_by_user_id TEXT REFERENCES accounts (user_id) ON DELETE SET NULL,
+  published_at BIGINT,
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0),
+  CHECK (
+    (is_published = FALSE AND published_by_user_id IS NULL AND published_at IS NULL)
+    OR
+    (is_published = TRUE AND published_by_user_id IS NOT NULL AND published_at IS NOT NULL)
+  )
+);
+
+CREATE TABLE contact_card_organization_methods (
+  method_id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations (org_id) ON DELETE CASCADE,
+  method_type TEXT NOT NULL CHECK (method_type IN ('phone', 'email', 'website', 'telegram', 'address')),
+  label TEXT CHECK (label IS NULL OR label IN ('work', 'general', 'personal')),
+  value TEXT NOT NULL CHECK (char_length(btrim(value)) BETWEEN 1 AND 200),
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 1000),
+  created_at BIGINT NOT NULL CHECK (created_at >= 0),
+  updated_at BIGINT NOT NULL CHECK (updated_at >= 0)
+);
+CREATE INDEX contact_card_organization_methods_owner_order ON contact_card_organization_methods (org_id, sort_order, method_id);
+CREATE INDEX contact_card_organization_methods_public ON contact_card_organization_methods (org_id, sort_order, method_id) WHERE is_published = TRUE;
+
+-- Separate opaque routing references from the optional, user-visible InOne ID.
+-- Public subject references never contain or encode internal account/organization IDs.
+ALTER TABLE contact_card_user_profiles
+  ADD COLUMN subject_ref TEXT NOT NULL DEFAULT gen_random_uuid()::TEXT
+    CHECK (subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+CREATE UNIQUE INDEX contact_card_user_profiles_subject_ref
+  ON contact_card_user_profiles (subject_ref);
+
+ALTER TABLE contact_card_organization_profiles
+  ADD COLUMN subject_ref TEXT NOT NULL DEFAULT gen_random_uuid()::TEXT
+    CHECK (subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+CREATE UNIQUE INDEX contact_card_organization_profiles_subject_ref
+  ON contact_card_organization_profiles (subject_ref);
+
+    )
+  ),
   processing_status TEXT NOT NULL DEFAULT 'quarantined'
     CHECK (processing_status IN ('quarantined', 'processing', 'ready', 'rejected', 'deleting', 'deleted')),
   quarantine_object_key TEXT NOT NULL UNIQUE,
