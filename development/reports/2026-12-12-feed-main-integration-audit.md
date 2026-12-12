@@ -1,88 +1,67 @@
 # Feed / main integration audit — 2026-12-12
 
-## Decision
+## Current decision
 
-**DO NOT MERGE PR #259 or PR #254 into main yet. Do not rebase, force-push, or otherwise modify the active Feed branches as part of this audit.**
+**PR #254 and PR #259 remain untouched. PR #272 is a separate Draft integration candidate and is not merge-ready.**
 
-This is a read-only integration assessment. No application source, migrations, test files, active Feed branches, or existing PR states were changed.
+The candidate is based on the exact current `main` SHA and consumes PR #254 head as an immutable source snapshot. It does not move or rewrite any existing Feed branch.
 
-## Exact refs inspected
+## Exact refs
 
-- Current main at audit start: `73b7caf499012c6752f44e312f13623451bffb3a`
-- Active Feed continuation / PR #254 head: `588babc579312a0023ecdde5231bc0a0df66b48c`
-- PR #254 base branch head: `785cc41b64ceb5aa2cd51936e239b15e4192da5d`
-- Merge base of current main and active Feed head: `2d4dfcf5a5bffc5e9111ac96576a7e91001b6a6b`
+- `main`: `73b7caf499012c6752f44e312f13623451bffb3a`
+- PR #254 head: `588babc579312a0023ecdde5231bc0a0df66b48c`
+- PR #254 base branch head at inspection: `785cc41b64ceb5aa2cd51936e239b15e4192da5d`
+- GitHub merge base: `2d4dfcf5a5bffc5e9111ac96576a7e91001b6a6b`
 
-GitHub compare of current main to active Feed head reports **163 commits ahead on Feed and 132 behind** (diverged). A recursive Git tree comparison against their merge base found 95 main-changed blobs, 64 Feed-changed blobs, and **14 paths changed differently on both sides**.
+GitHub compare reports 163 commits ahead on Feed and 132 behind. Recursive tree comparison against the exact merge base found 72 main-changed blobs, 39 Feed-changed blobs, and 10 paths changed differently on both sides. This replaces the earlier 14-path snapshot.
 
-The earlier audit snapshot (main `424a2747...`) reported only seven conflicting blobs. Main subsequently advanced, so that earlier count is stale. This document supersedes that count.
+## Ten original overlaps and their disposition
 
-## Current overlapping paths requiring explicit reconciliation
+1. `development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md` — pending documentation reconciliation.
+2. `development/SESSION-LOG.md` — pending documentation reconciliation.
+3. `docs/continuity/CURRENT-STATE.md` — pending documentation reconciliation.
+4. `docs/continuity/NEXT-SESSION.md` — pending documentation reconciliation.
+5. `engine/package.json` — reconciled in candidate: Feed unit suites and PostgreSQL job-store suite registered without dropping main test coverage.
+6. `engine/src/feed-worker-supervisor.js` — reconciled in candidate: Feed process-group/CLI termination confirmation retained; main's dedicated tmpfs scratch-root requirement and digest-pinned image requirement restored.
+7. `engine/src/migrate.js` — reconciled in candidate: main's 0038 organization-purge, 0039 DirectConversation and 0040 Feed lease-fencing markers retained; new 0041 Feed job-intake marker added.
+8. `engine/src/schema.sql` — reconciled in candidate: main schema retained; Feed source receipt columns, check constraint and dispatch index included in canonical schema.
+9. `engine/src/server.js` — reconciled in candidate: authenticated owner/device-bound POST /feed/media route added while retaining main's server routes.
+10. `engine/test/feed-postgres-lease-store.test.js` — reconciled in candidate to use the integrated canonical schema from testDatabase.
 
-### Documentation / continuity (6)
-- `development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md`
-- `development/SESSION-LOG.md`
-- `development/reports/2026-12-09-feed-postgres-lease-stage.md`
-- `docs/continuity/CURRENT-STATE.md`
-- `docs/continuity/NEXT-SESSION.md`
-- `docs/continuity/SOURCE-OF-TRUTH.md`
+The Feed lease-fence source/test paths are not among the current ten overlaps. No main-only DirectConversation or organization-purge source was replaced.
 
-### Engine package, schema, and runtime (5)
-- `inone-development-archive-0.6.0/engine/package.json`
-- `inone-development-archive-0.6.0/engine/src/feed-lease-fence.js`
-- `inone-development-archive-0.6.0/engine/src/feed-worker-supervisor.js`
-- `inone-development-archive-0.6.0/engine/src/migrate.js`
-- `inone-development-archive-0.6.0/engine/src/schema.sql`
-- `inone-development-archive-0.6.0/engine/src/server.js`
+## Migration sequence reconciliation
 
-### Feed tests (2)
-- `inone-development-archive-0.6.0/engine/test/feed-lease-fence.test.js`
-- `inone-development-archive-0.6.0/engine/test/feed-postgres-lease-store.test.js`
+Main already owns:
+- 0038 organization-purge cleanup challenges;
+- 0039 DirectConversation;
+- 0040 Feed media lease/fencing.
 
-Note: the engine/runtime category contains six paths, so the total is 6 + 6 + 2 = 14.
+PR #254's Feed job-intake migration was numbered 0039 on its source branch. The candidate does **not** copy that conflicting migration. It creates `0041-feed-job-intake.sql`, registers the 0041 marker, advances `SCHEMA_VERSION` to 0041, and adds the receipt columns/check constraint/dispatch index to fresh-install `schema.sql`.
 
-## Migration namespace collision
+The PostgreSQL lease-store test now uses the canonical test schema, which includes both 0040 and 0041 semantics. Migration integrity tests require contiguous numbering, unique markers, and schema version equal to the latest migration.
 
-The earlier source inspection established a direct collision in migration numbering:
+## Candidate branch and PR
 
-- Feed branch uses 0038 for media lease fencing and 0039 for Feed job intake.
-- main uses 0038 for organization purge cleanup challenges and 0039 for DirectConversation.
+- Branch: `integration/feed-main-candidate-2026-12-12`
+- Draft PR: [#272](https://github.com/vahe210991-cloud/InOne-chat/pull/272)
+- Candidate head at PR creation: `cd8d21b6cd558b47e0033728fc2b949a81188d5e`
+- Base: `main` at `73b7caf499012c6752f44e312f13623451bffb3a`
+- 28 Feed-only non-overlapping file changes staged from #254, plus reconciled source/migration/test files; PR reports 35 changed files.
+- Four documentation overlaps remain intentionally on main pending evidence-based updates.
 
-The Feed 0039 SQL defect found on the old PR #259 base is already repaired on PR #254 head by commits:
-- `526faeaf271cc315ef2094d878413abe1a943d79`
-- `a65c5910747eed20e1c85acc5dac02d338089464`
-- `0fde5f1e4011e923b50673e5958af045808fa2a0`
+## CI state at latest inspection
 
-A future merge must preserve all four migration semantics, assign unique sequential migration versions, and update together:
-- migration files and registration/order;
-- migration integrity tests and expected version;
-- canonical fresh-install `schema.sql`;
-- package scripts/test registration;
-- server route and worker lifecycle wiring.
+The exact candidate SHA has 15 GitHub check runs queued, including Backend Node suite, PostgreSQL integration, Compose migration/API smoke, Rust/OpenMLS checks, engine, and Exact-SHA acceptance. No check has been claimed as passed. PR #272 is Draft; GitHub reports mergeable true and merge state unstable while checks are queued.
 
-Do not resolve the collision by blindly taking either side's `migrate.js`, `schema.sql`, or `package.json`.
+No local PostgreSQL, Docker daemon, Rust, Flutter or native-device test was executed. No production worker/decoder activation is claimed. Existing PR #254, #255 and #259 and their branch refs were not changed.
 
-## PR dependency and branch safety
+## Next gates
 
-- PR #254 is open Draft. It targets `work/feed-worker-shutdown-lifecycle-2026-12-09` and contains the active Feed continuation.
-- PR #255 is merged into the #254 head branch only; it remains part of the Feed stack.
-- PR #259 uses `work/feed-worker-shutdown-lifecycle-2026-12-09` as its head and targets `main`. That branch is also the base of PR #254.
-- Therefore, merging #259 would advance a shared branch and alter the diff shown by #254. It must not be treated as an isolated PR merge.
-- No changes were made to #254, #255, or #259 during this audit.
-
-## Safe next execution plan
-
-1. Create a dedicated integration candidate from the exact current main SHA, without moving existing refs.
-2. Preserve the exact #254 head SHA as an immutable source input.
-3. Reconcile the 14 overlapping paths individually, with special attention to Feed lease fencing, worker supervision, DirectConversation, organization purge routes, and docs continuity.
-4. Resolve migration numbering and canonical schema in one atomic candidate commit.
-5. Run migration integrity checks from an empty database and from the prior supported schema; then run PostgreSQL Feed lease/job tests.
-6. Run all engine unit/integration tests and relevant Flutter/native CI.
-7. Review the candidate diff against both parent snapshots to prove no Feed or main-only changes were dropped.
-8. Only after independent review and green checks, open a non-draft integration PR. Do not merge automatically.
-
-## Scope and limitations
-
-This audit used GitHub refs, commit metadata, recursive Git trees, and file-level source inspection. It did **not** execute PostgreSQL, Docker, Rust, or Flutter tests locally. CI success on prior PRs is not evidence that the combined integration works.
-
-The candidate branch for the next stage must be separate from all existing PR heads and must not be force-pushed.
+1. Wait for all 15 exact-SHA checks and investigate every failure.
+2. Reconcile the four remaining documentation/continuity overlaps using current candidate evidence, without copying stale status text.
+3. Verify migration 0041 against both fresh schema and upgrade-from-0040 behavior, including marker detection and idempotency.
+4. Review server route authorization and device revocation behavior alongside Feed upload intake tests.
+5. Review the combined supervisor diff to confirm tmpfs, digest pinning, process-group drain, artifact-copy ordering and fail-closed cleanup are all retained.
+6. Re-run exact-SHA checks after every candidate update.
+7. Keep PR #272 Draft until all source, test and documentation gates are satisfied; do not merge automatically.
