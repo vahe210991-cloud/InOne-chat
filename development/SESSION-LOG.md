@@ -922,3 +922,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PostgreSQL, OpenMLS and RustSec jobs were cancelled; exact-SHA acceptance run `49017193474` was cancelled after a subsequent docs-only PR synchronization update.
 - Final documentation-only head `f657cdd9dcefa9b2453e776a36cfa3ee67d3944b` has no returned exact-SHA workflow run/check-run. The code tree is unchanged from the Node-tested head, but full CI and exact-SHA gate remain unverified.
 
+## 2026-12-12 — InOne functionality audit stage 16
+
+- Audited Contact Card runtime composition, profile/share services, SQL stores, authorization adapters, all ten `contact-card-*.test.js` files, migration assertions and dedicated workflow on current main source baseline `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`.
+- Counted 73 declared Contact Card tests: runtime 4, profile service 6, profile store 10, share service 13, share store 6, organization authorizer 4, share-context authorizer 6, HTTP adapter 18, canonical server integration 1, OpenAPI contract 5. These are source test counts, not executed TAP results.
+- Confirmed profile/share store tests use mocked `pool.query`; server integration uses a fake pool. Actual PostgreSQL assertions are in migration tests for schema/index/default/constraint invariants, but do not prove live profile/share HTTP lifecycle.
+- Dedicated workflow uses PostgreSQL 16, exact-SHA checkout, and runs Contact Card tests plus migration integrity/migrate tests. Standard `npm test` and `npm run test:db` omit Contact Card tests.
+- No completed dedicated Contact Card workflow/check evidence found for current main, selective port commit, PR #237 head or current audit head. Current P0 Backend Node success does not include Contact Card test files.
+- Reconfirmed production/test mismatch: `PUT /contacts/{subjectType}/{subjectId}` adapter test mocks success; production runtime throws 503 `CONTACTS_UNAVAILABLE`. Non-self subject lookup fails closed; service/storage lifecycle still lacks real DB end-to-end tests.
+- Added `29-contact-card-runtime-storage-ci-evidence-stage16.md`; updated master catalog and coverage evidence with GAP-034. Documentation-only; no production code, tests, workflows, migrations or settings changed. PR #268 remains Draft/open/unmerged.
+- Next: add PostgreSQL-backed profile/share store and canonical server lifecycle integration coverage, close missing route assertions, and obtain exact-SHA dedicated workflow evidence. Product decision required before implementing contact creation or non-self subject lookup.
