@@ -1,3 +1,11 @@
+# Next-session addendum — PR lifecycle policy (2026-12-10)
+
+Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.
+
+Publication record: [2026-12-10 report](../../development/reports/2026-12-10-pr-lifecycle-policy.md).
+
+---
+
 # Next-session addendum — InOne Calls architecture (2026-12-01)
 
 Start by fetching the live main ref. Calls architecture archive is published at [development/architecture/calls/README.md](../../development/architecture/calls/README.md).
@@ -670,16 +678,14 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
 
+## Feed PostgreSQL adapter — next actions after migration reconciliation
 
-## Next Feed Beta 1.0 actions — 2026-12-09
+1. Verify PR #246 branch has migration 0040 only; confirm no duplicate 0038/0039 identifiers remain in Feed migration references.
+2. Confirm `migrate.js` markers and `SCHEMA_VERSION` match the sorted migration files, and `schema.sql` contains both the main 0038/0039 schema and Feed 0040 baseline.
+3. Confirm the main `package.json` test:db list is preserved and includes `feed-postgres-lease-store.test.js`.
+4. Poll all applicable workflows on the reconciled exact PR #246 HEAD, including PostgreSQL integration and exact-SHA acceptance. Fix only evidenced failures.
+5. Merge PR #246 into main only after GitHub reports mergeable and all exact-head checks pass.
+6. Keep production Feed routes, queue activation, heartbeat orchestration, decoder and Flutter work behind the approved scope/WBS and authorization/privacy implementation.
+7. Perform real Docker/cgroup, daemon-loss, hard-kill, host tmpfs and worker-image acceptance after release, before production worker activation.
 
-1. Re-fetch current main and PRs #241, #242, #244, #245 and #246. PR #246 is stacked on #242, which is stacked on #241; rebase/port only after checking exact ancestry and overlapping files.
-2. Execute the focused PostgreSQL test and migration suite on the exact final PR #246 SHA when test execution is authorized. Review failures and transaction/locking semantics; do not claim PASS before actual execution.
-3. Complete independent review of migration 0038 and the PostgreSQL lease store.
-4. Implement durable Feed job creation/dispatch and server-side orchestration. Keep queue/database/finalizer capabilities outside the Docker worker.
-5. Connect lease heartbeat AbortSignal through processor adapter and Docker supervisor; stop heartbeat in finally, confirm process-tree termination and private artifact cleanup.
-6. Wire atomic READY finalization as the only path to public/authorized media visibility. Then proceed to Feed upload/post API, authorization, media delivery, cursor and Flutter integration in canonical dependency order.
-7. Preserve privacy variant В and existing chat/MLS/file behavior. No decoder/worker activation until durable fencing and Docker acceptance gates pass.
-8. Keep all PRs Draft/unmerged until exact-SHA checks and review are complete. No PR merge without explicit owner approval.
-
-Scope decision: Feed is Beta 1.0 (PR #244). WBS Addendum 1: PR #245; top-level weights remain unchanged.
+PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documentation PRs; do not represent their records as merged.
