@@ -209,3 +209,10 @@ All 126 handler blocks now have a source-line and direct storage-call dispositio
 ## Stage 9 request/response field cross-reference
 
 All 126 handler blocks have candidate request/query fields, status codes and inline response keys in [21-api-request-response-field-inventory-stage9.md](21-api-request-response-field-inventory-stage9.md). This is not yet a complete OpenAPI contract.
+
+## Current-main API route inventory note — stage 15
+
+- The stage-7 inventory's 126 handler blocks / 128 method-path pairs remains the pre-Contact-Card baseline.
+- Current main adds the mounted Contact Card HTTP adapter at `server.js:829-850`, implemented in `contact-card/http-api.js`; stage 15 adds 19 method/path pairs and stable IDs API-129–API-147.
+- Current normalized total: 147 method/path pairs. See `28-api-route-id-and-current-assertion-matrix-stage15.md` for the full per-operation list, source ranges and inherited status.
+- Feed modules are worker/storage functionality and do not add HTTP routes to the canonical server in this source snapshot.
