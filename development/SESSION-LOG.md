@@ -1024,3 +1024,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Added `docs/product-functionality/26-api-exact-route-test-assertion-matrix-stage14.md`. It records exact inspected assertions, CI invocation facts, conditional PostgreSQL cases, partial/unmapped families and remaining evidence boundaries. It intentionally does not invent a per-route coverage percentage or final status tally.
 - Updated master catalog and evidence ledger with stage 14 / GAP-031.
 - Documentation-only changes on audit branch. No application code, tests, migrations, workflows, deployment settings or main changed. PR #268 remains Draft/open/unmerged; no merge authorized.
+
+## 2026-12-12 — Stage 14 CI log extraction refinement
+
+- Retrieved decoded GitHub Actions job logs for run 48918651313 on exact SHA `05c3687dfade0075f560df6a2cff4046f0e8ce2f`.
+- Backend Node suite: 489 tests, 477 pass, 0 fail, 12 skipped, 0 cancelled.
+- PostgreSQL integration suite: 243 tests, 243 pass, 0 fail, 0 skipped, 0 cancelled.
+- Confirmed the five conditional race/rollback tests in `org-access-joins.test.js` and `org-links.test.js` were skipped in Node but each passed in PostgreSQL (TAP indices 112, 133, 134, 135, 136 in DB suite).
+- Updated stage 14 matrix and master/evidence ledger. Counts are suite execution totals, not unique test count or route coverage percentage.
