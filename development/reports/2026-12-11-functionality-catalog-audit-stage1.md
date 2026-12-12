@@ -149,3 +149,12 @@ WBS v1.1 is unchanged. No implementation or verification percentage is recalcula
 - Direct call mapping does not yet include all indirect helpers, worker effects, transaction/locking semantics, exact test assertions or UI control mapping.
 - No test or migration execution; all changes documentation-only.
 
+
+
+## 15. Stages 7–8 — route-to-storage and authorization marker matrices (2026-12-12)
+
+- Added [19-api-route-storage-call-crosswalk-stage7.md](../product-functionality/19-api-route-storage-call-crosswalk-stage7.md), mapping all 126 handler blocks to source ranges and direct `storage.*` calls. 123 have direct store calls; 3 do not.
+- Added [20-api-route-auth-marker-matrix-stage8.md](../product-functionality/20-api-route-auth-marker-matrix-stage8.md), classifying all 126 handler blocks by local markers: 103 authenticated, 19 public/proof/system, 1 signed/device-bound transfer, 2 operational and 1 test-only.
+- The access classes are provisional source markers, not security certification. Exact authorization predicates, cross-cutting barriers, denial assertions and deployment ingress remain to be reviewed.
+- No tests, builds, migrations or runtime probes were executed. All changes documentation-only.
+
