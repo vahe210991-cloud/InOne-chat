@@ -1015,3 +1015,12 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Native MLS is enabled only for this validation branch. Android/iOS physical-device runtime, two-device exchange, persistence/restart/recovery and security acceptance remain NOT RUN / NOT ACCEPTED.
 - Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
 - Merge to `main` is not authorized by this test request.
+
+## 2026-12-12 — Functionality audit stage 14: exact route/test assertion pass
+
+- Re-synchronized PR #268, branch and main. At start: PR open/Draft/unmerged; head `05c3687dfade0075f560df6a2cff4046f0e8ce2f`; main `424a27479b575b9bd266c0a61fb1d151ea2f5f23`; 178 ahead / 0 behind.
+- Exact-head CI recheck: `Validate recovered InOne P0 source` run 48918651313 success with 10/10 jobs; `InOne exact-SHA acceptance gate` run 48918651321 success. Confirmed `npm test` in backend-node job and PostgreSQL 16 + `DATABASE_URL` + `npm run test:db` in PostgreSQL job. Retained backend/PostgreSQL test evidence artifacts exist; exact TAP totals were not extracted, so no test counts are claimed.
+- Inspected assertion bodies for identity/search, provider/step-up, file/object transfer, organization joins/links/management, room permissions/rules, MLS, sync and validation test families. Confirmed PostgreSQL conditional cases and their skip guards in `org-access-joins.test.js` and `org-links.test.js`; DB job makes them eligible to run.
+- Added `docs/product-functionality/26-api-exact-route-test-assertion-matrix-stage14.md`. It records exact inspected assertions, CI invocation facts, conditional PostgreSQL cases, partial/unmapped families and remaining evidence boundaries. It intentionally does not invent a per-route coverage percentage or final status tally.
+- Updated master catalog and evidence ledger with stage 14 / GAP-031.
+- Documentation-only changes on audit branch. No application code, tests, migrations, workflows, deployment settings or main changed. PR #268 remains Draft/open/unmerged; no merge authorized.
