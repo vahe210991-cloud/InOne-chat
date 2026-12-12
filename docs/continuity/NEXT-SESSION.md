@@ -1,3 +1,31 @@
+# Functionality audit handoff — stage 2 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; keep [PR #268](https://github.com/vahe210991-cloud/InOne-chat/pull/268) Draft/open and do not merge.
+
+Completed source-level normalization:
+- 126 route-handler rows normalize to 128 HTTP method/path pairs.
+- 1 pair is test-only (`GET /test-ui/*`); 2 are operational probes (`GET /healthz`, `GET /readyz`). The remaining 125 include end-user, admin, integration and system operations.
+- 190 unique `storage.*` references in canonical `server.js` resolve in both PostgreSQL and Memory stores. A first declaration-only parser missed arrow-function object properties and raised a false positive; a second property-aware check confirmed 190/190 in each implementation. No store-method parity defect is established by this check.
+- Test source inventory: 100 backend `*.test.js` files plus 2 helper JS files; Flutter 24 test files plus 1 integration test file. No tests were executed.
+
+Stage 2 documents:
+- [14 API/storage reference crosswalk](../product-functionality/14-api-storage-reference-crosswalk-stage2.md)
+- [11 API route-handler inventory](../product-functionality/11-api-route-handler-inventory.md)
+- [12 API authentication/authorization inventory](../product-functionality/12-api-authentication-authorization-inventory.md)
+- [13 API route-to-test coverage map](../product-functionality/13-api-route-test-coverage-map.md)
+
+Next:
+1. Complete one-row-per-operation authorization, request/response schema and error contract.
+2. Map each route to exact store methods, SQL tables/migrations and transaction boundaries.
+3. Read test bodies and map exact route/status assertions, including skipped/conditional PostgreSQL tests.
+4. Map each operation to exact Flutter repository/session/native method and reachable control, or mark system-only/API-only/no UI.
+5. Complete migration/table mapping, Rust/MLS route mapping and integration/event inventory.
+6. Run exact backend, Flutter and Rust suites in an executable checkout; report exact commands and outcomes.
+
+No code, schema, workflows, WBS or release gates changed. WBS v1.1 unchanged. No tests/builds/device acceptance claimed.
+
+---
+
 # Next-session addendum — functionality catalog current handoff (2026-12-11)
 
 Continue on branch `audit/inone-functionality-catalog-2026-12-11` and keep [PR #268](https://github.com/vahe210991-cloud/InOne-chat/pull/268) Draft/open until the audit inventories are reconciled. Do not merge.
