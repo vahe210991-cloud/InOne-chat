@@ -1,3 +1,23 @@
+# Functionality audit handoff — stage 11 update (2026-12-12)
+
+Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
+
+Stage 11 completed:
+- Added [23-validation-and-form-constraints-stage11.md](../product-functionality/23-validation-and-form-constraints-stage11.md).
+- Catalogued server validation for identity, password, phone, recovery, login throttle, email codes, room settings, invites, permissions, group assets, documents, MLS payloads, provider JWKS and 17 rate-limit categories.
+- Confirmed a real room-name validation discrepancy: create/rename accepts 1–64 chars and collapses whitespace; settings update accepts 1–100 chars and trims only. GAP-028. Do not finalize UI input limits until owner/engineering decision.
+- SMS delivery remains an in-memory stub; production SMS provider and receipts/retry behavior are not confirmed.
+- No code/tests changed or executed.
+
+Next:
+1. Map every validation rule to exact route, field, test and active client form.
+2. Resolve GAP-028 and confirm password maximum/body size and country-policy source.
+3. Normalize stable API error codes and localized field-level copy.
+4. Audit all feature-specific validation helpers and missing test boundaries.
+5. Finish route → store/table → test → client/UI state closure and platform parity.
+
+---
+
 # Functionality audit handoff — stage 10 update (2026-12-12)
 
 Continue on `audit/inone-functionality-catalog-2026-12-11`; PR #268 remains Draft/open/unmerged.
