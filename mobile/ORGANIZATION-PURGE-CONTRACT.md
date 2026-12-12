@@ -83,7 +83,7 @@ Historical gate from the backend-foundation stage: a server-side device ACK endp
 
 ## Implementation status update (2026-12-11)
 
-The earlier “Not yet implemented” list above is a historical planning snapshot. The current mainline candidate adds the native cleanup-key enrollment/signing bridge, revoked-device challenge/list/fetch/ACK transport, durable native tombstones, SQLCipher organization-store cleanup checks, Flutter-owned account-document/preview cleanup before signed ACK, and a coalesced startup/resume/push-open lifecycle barrier. The leave-organization UI remains hard-disabled by `_organizationPurgeReady = false`.
+The earlier “Not yet implemented” list above is a historical planning snapshot. The implementation merged into main by PR #267 adds the native cleanup-key enrollment/signing bridge, revoked-device challenge/list/fetch/ACK transport, durable native tombstones, SQLCipher organization-store cleanup checks, Flutter-owned account-document/preview cleanup before signed ACK, and a coalesced startup/resume/push-open lifecycle barrier. The leave-organization UI remains hard-disabled by `_organizationPurgeReady = false`.
 
 The following are still explicit acceptance limits and must not be represented as verified erasure:
 
