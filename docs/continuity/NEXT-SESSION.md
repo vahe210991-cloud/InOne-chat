@@ -1,3 +1,12 @@
+# Next-session instruction — continue from synchronized mobile interaction branch (2026-12-13)
+
+- Start at branch `qa/mobile-interaction-coverage-2026-12-13`, exact HEAD `9ad4c982c1fbf9d24e17d114620782a1550306a7`; current main parent is `ac3e0aed12199fba6eb3e38747fcb29a658c373c`. Recheck live refs before editing.
+- PR #293 remains Draft/open/unmerged. Branch compare was 115 ahead / 0 behind main after synchronization.
+- Poll exact-head Actions, beginning with OpenMLS FRB run #49145672488 (queued). Inspect all applicable jobs/artifacts; run Flutter analyze/test, Engine B npm test and the interaction audit only on the final exact SHA.
+- Preserve all 39 required registry entries. Resolve outstanding screen/API/host integration blockers from approved contracts only; never invent routes. Keep status NOT ACCEPTED until every required screen is behavior-covered and exact-SHA CI is green.
+
+---
+
 # Next-session scope correction — every screen is release-required (2026-12-13)
 
 Owner explicitly confirmed all screens are in the release. Continue with all 39 registry entries marked required. Do not exclude CRM screens, shared state screens or API-only entries because of scope labels. Missing screen source/API/host wiring is a release BLOCKER and must be implemented from approved contracts or escalated to owner; never invent routes. Verify the audit script treats every required entry fail-closed, then complete behavior tests and exact-SHA CI.

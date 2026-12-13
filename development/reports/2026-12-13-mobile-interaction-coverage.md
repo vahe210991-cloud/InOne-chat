@@ -358,3 +358,14 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 - Registry update commit: `803741885e907decd0d39164d20bbe2181fd085f`.
 - The audit must be checked to ensure it treats every required registry entry as a mandatory release item. A missing source or contract-only entry must fail closed, not silently count as covered.
 - Overall status remains **IN PROGRESS / NOT ACCEPTED** until all screens and actions have executable behavior tests and exact-SHA CI is green.
+
+
+## 2026-12-13 — synchronized with live main (NOT ACCEPTED)
+
+- Live main before synchronization: `ac3e0aed12199fba6eb3e38747fcb29a658c373c`. Previous task-branch head: `ceeb91009833341f5890178938e3bb9770426f5b`.
+- Main contained the merged OpenMLS CI fixture repair from PR #292. Compared the complete PR #293 patch against main: 114 task commits ahead, 1 main commit behind, merge base `8be933b0a364a97f5a56df1040187a97fd1b4c42`; changed paths were reviewed.
+- Created a genuine two-parent merge commit `9ad4c982c1fbf9d24e17d114620782a1550306a7` with first parent main `ac3e0aed12199fba6eb3e38747fcb29a658c373c` and second parent previous task head `ceeb91009833341f5890178938e3bb9770426f5b`. Main's OpenMLS workflow fix and its report/session/continuity updates were retained; three overlapping documentation files were reconciled by preserving the task-branch content and appending the exact main-only additions.
+- Verified GitHub branch ref update succeeded. Post-merge comparison: branch is 115 commits ahead and **0 behind** live main; merge base equals current main. PR #293 remains open Draft and unmerged.
+- Registry re-fetched from branch: 39 entries, all 39 required. No WBS or release-scope changes.
+- Exact new-head Actions run: OpenMLS Flutter Rust Bridge generation `#49145672488`, status QUEUED; its only job `generate-and-validate` is QUEUED with no steps executed. Flutter analyze/test, Engine B npm test and interaction audit are NOT RUN on this merge SHA. No PASS is claimed.
+- Status remains IN PROGRESS / NOT ACCEPTED. Do not merge; resolve the outstanding required-screen integration blockers and obtain green exact-SHA checks.

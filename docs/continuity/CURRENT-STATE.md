@@ -1,3 +1,11 @@
+# Current-state addendum — main synchronization for mobile interaction coverage (2026-12-13)
+
+- PR #293 branch `qa/mobile-interaction-coverage-2026-12-13` synchronized with live main `ac3e0aed12199fba6eb3e38747fcb29a658c373c` by two-parent merge commit `9ad4c982c1fbf9d24e17d114620782a1550306a7`.
+- The main-side OpenMLS fixture-provisioning CI repair from merged PR #292 is included. Compare: 115 commits ahead / 0 behind; merge base equals main.
+- PR #293 remains open Draft. Registry remains 39/39 required. Exact-head OpenMLS FRB run #49145672488 is queued; no tests have executed on the merge SHA. Overall task NOT ACCEPTED.
+
+---
+
 # Release scope clarification — all screens included (2026-12-13)
 
 Owner clarification: every screen is included in the release. The registry now marks all 39 entries as required, including CRM screens, shared UI states and API-only contract entries. Scope labels do not exclude any screen from acceptance. Missing source/API/host wiring remains BLOCKED. Registry commit: `803741885e907decd0d39164d20bbe2181fd085f`. Detailed report updated. Task remains NOT ACCEPTED; no WBS percentages changed.

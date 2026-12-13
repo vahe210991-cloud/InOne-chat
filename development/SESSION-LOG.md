@@ -1,3 +1,11 @@
+## 2026-12-13 — synchronized mobile interaction coverage branch with main (NOT ACCEPTED)
+
+- Live main SHA: `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; previous branch HEAD: `ceeb91009833341f5890178938e3bb9770426f5b`.
+- Reviewed compare metadata and all 13 task-branch changed paths. Main's only newer commit was the merged OpenMLS CI fixture repair (#292), with related session/continuity documentation.
+- Created two-parent merge commit `9ad4c982c1fbf9d24e17d114620782a1550306a7` (parents: main then previous task head). Preserved main's OpenMLS workflow repair and merged the non-overlapping documentation additions into SESSION-LOG, CURRENT-STATE and NEXT-SESSION.
+- Verified branch ref update and GitHub compare: 115 ahead / 0 behind; merge base is live main. PR #293 remains Draft/open/unmerged.
+- Registry re-fetch: 39/39 entries required. Exact-head run #49145672488 (OpenMLS Flutter Rust Bridge generation) is queued; job queued, no steps. Flutter analyze/test, Engine B npm test and interaction audit are NOT RUN on this SHA. No acceptance or merge.
+
 ## 2026-12-13 — owner clarified release scope for interaction coverage
 
 - Owner explicitly confirmed every screen is included in the release.
