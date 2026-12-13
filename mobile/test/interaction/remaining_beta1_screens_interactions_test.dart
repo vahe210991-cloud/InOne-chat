@@ -182,7 +182,7 @@ void main() {
       locale: 'hy',
       onBack: () {},
       onTab: (_) {},
-      onLeave: () async => leaveCalls++,
+      onLeave: () async { leaveCalls++; },
       purgeReady: true,
     )));
 
@@ -207,7 +207,7 @@ void main() {
       locale: 'hy',
       onBack: () {},
       onTab: (_) {},
-      onLeave: () async => leaveCalls++,
+      onLeave: () async { leaveCalls++; },
       purgeReady: true,
     )));
 
@@ -230,7 +230,7 @@ void main() {
       locale: 'hy',
       onBack: () {},
       onTab: (_) {},
-      onLeave: () async => leaveCalls++,
+      onLeave: () async { leaveCalls++; },
       purgeReady: false,
     )));
 
