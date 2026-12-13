@@ -14,7 +14,7 @@ Implemented the first slice of a machine-readable interaction-coverage system:
 
 - Added `mobile/interaction_coverage/screen-registry.json`, listing all 34 current mobile screen-source files and separating Beta 1.0 screens, shared UI state components, and three Beta 2.0 CRM placeholders.
 - Added `mobile/tool/audit_interaction_coverage.mjs`. It discovers callback-bearing source lines, checks explicit action contracts, expected behavior, test-file existence and named behavior-test presence, then generates JSON and Markdown reports.
-- Added seven Flutter widget behavior tests for SC-01: empty-form rejection before repository invocation; successful credential submission with email normalization; Google and Apple provider dispatch; registration navigation; password-recovery navigation.
+- Added thirteen Flutter widget behavior tests: seven for SC-01 (empty-form rejection, credential submission, keyboard submit, Google/Apple provider dispatch, registration and recovery navigation) and six for CH-01 (filter state, selected-chat callback, two search entry points, profile-tab navigation and protected-chat creation callback).
 - Added a mandatory audit step to `.github/workflows/flutter-mobile.yml` with `--enforce`; the coverage report is uploaded even if the gate fails.
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
@@ -36,9 +36,9 @@ Reviewed live open PRs and complete changed-path inventories:
 |---|---|---|
 | Register all current agreed Flutter screen-source files | PASS (source-file inventory) | 34 files listed in the machine-readable registry. This does not assert that every file is an approved Beta 1.0 production screen. |
 | Reconcile every screen to a stable screen ID and API contract | BLOCKED / PARTIAL | Existing stable IDs are used where source/catalog evidence supports them. Missing or ambiguous screen-level mappings must be reconciled; no routes or IDs are invented. |
-| Register every button, switch, link and interactive element | BLOCKED / PARTIAL | SC-01 has five explicit action contracts. Remaining callback sites are reported as uncovered by the audit script. |
-| Define expected behavior for every action | BLOCKED / PARTIAL | Expected behavior is specified for SC-01 only. Remaining actions need source/contract review. |
-| Add real interaction behavior tests | IN PROGRESS | Six SC-01 widget tests exercise validation, callback arguments, success effects and navigation callbacks. No test is accepted until executed. |
+| Register every button, switch, link and interactive element | BLOCKED / PARTIAL | SC-01 has six and CH-01 has eight explicit action contracts. Remaining callback sites are reported as uncovered by the audit script. |
+| Define expected behavior for every action | BLOCKED / PARTIAL | Expected behavior is specified for SC-01 and CH-01 only. Remaining actions need source/contract review. |
+| Add real interaction behavior tests | IN PROGRESS | Thirteen SC-01/CH-01 widget tests exercise validation, callback arguments, filtering, selected-item routing, success effects and navigation callbacks. No test is accepted until executed. |
 | Integrate into GitHub Actions | IMPLEMENTED / NOT RUN | Flutter workflow now runs the strict audit and uploads reports; no exact-head CI result was available at report creation. |
 | Produce uncovered/non-working action report | IMPLEMENTED / NOT RUN | Script emits JSON/Markdown to the build directory and GitHub Step Summary; workflow uploads both. No generated report artifact is claimed before CI execution. |
 | Block full screen readiness without required action coverage | IMPLEMENTED / NOT RUN | `--enforce` exits nonzero for missing action mappings, missing named tests, empty action inventory on required screens, or invalid source mappings. Exact workflow execution remains pending. |
@@ -67,7 +67,8 @@ The current connector session can read and write GitHub repository files but doe
 - SC-01 keyboard test API correction commit: `72b578a527b2844904ffd80b7b8b522162c2a858`
 - CH-01 widget tests commit: `015d510557ca48b0908f50597bfffab4d2e27557`
 - CH-01 action registry commits: `13609d9da03bea0350edb7579d0d27f0d5a32606`, `ae85bb9ac9d5b348a331b9b612bf6f9b6b3ea941`
-- Audit script commit: `f35180adfd34615f328dcdfd833bd9f90b389299`
+- Audit script initial commit: `f35180adfd34615f328dcdfd833bd9f90b389299`
+- Audit callback matcher reset correction: `a822ec2893dcf9efc746bad927d446af55dc8e31`
 - Flutter coverage gate commit: `2bed1ebb7c9e80db7e470c65389d1311b56987fd`
 - Engine npm test CI commit: `11805bcb635169cd99a585d8597216d0398818c3`
 - Screen inventory documentation commit: `ec6046a46c90b5b801d33282309309458bfc248e`
