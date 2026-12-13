@@ -925,3 +925,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Source-level module wiring review: Feed, Contact Card, Email Delivery, Firebase Push and migration registry present in canonical engine. This is not runtime acceptance.
 - `npm test`, `npm run test:db`, Rust tests and Docker Compose tests: NOT RUN locally. Exact-SHA CI pending; acceptance NOT ACCEPTED.
 - Detailed report: `development/reports/2026-12-13-backend-single-source-of-truth.md`.
+
+
+## 2026-12-13 — Draft PR publication and workflow correction
+
+- Draft PR [#275](https://github.com/vahe210991-cloud/InOne-chat/pull/275) opened from `chore/backend-single-source-2026-12-13` to `main`; no merge authorized.
+- CI-config commit `02cc1f7aba14976cd7decc50425d780d00bb4e60` removes an orphaned duplicate YAML job key discovered after the first push run.
+- Push workflow run [49115231960](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49115231960) failed before job creation due that duplicate key; corrected. It is not a test result. Fresh exact-SHA validation on the updated PR head is required.
+- Status remains NOT ACCEPTED pending green exact-SHA CI. No WBS percentages changed and no PR was merged/closed.

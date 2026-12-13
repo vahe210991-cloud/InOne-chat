@@ -5,7 +5,7 @@
 **Репозиторий:** https://github.com/vahe210991-cloud/InOne-chat  
 **Base:** `main` @ `fdacee15fb45782c3c52f54854ad6b4775822552`  
 **Ветка:** `chore/backend-single-source-2026-12-13`  
-**Кодовый коммит:** `cd8bc12e4018d859e04b43d2947f0a6a9e256c2e`  
+**Последний CI-конфигурационный коммит:** `02cc1f7aba14976cd7decc50425d780d00bb4e60`  
 **WBS:** Beta 1.0 → Backend/API и данные (вес 25%); QA, CI и E2E (вес 10%). Screen ID: N/A. API routes/contracts не менялись.
 
 ## 1. Итог аудита
@@ -110,3 +110,12 @@ development/SESSION-LOG.md
 ## 9. WBS и ограничения
 
 Утверждённые WBS v1.1 weights, implementation/verification baseline percentages и Beta release boundaries не менялись. Никакие endpoint contracts, Flutter screens, production flags, servers или deployments не менялись. PR остаётся Draft; merge запрещён без отдельной команды владельца.
+
+
+## 10. Публикация Draft PR и исправление workflow
+
+- Draft PR: [#275](https://github.com/vahe210991-cloud/InOne-chat/pull/275), base `main`, branch `chore/backend-single-source-2026-12-13`.
+- CI-конфигурационный head перед архивным обновлением: `02cc1f7aba14976cd7decc50425d780d00bb4e60`.
+- Первый push run [49115231960](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49115231960) завершился FAIL до создания job: при удалении POC job остался дублированный пустой YAML job key. Это исправлено отдельным коммитом `02cc1f7aba14976cd7decc50425d780d00bb4e60`. Этот неуспешный run не считается проверкой кода.
+- Новая проверка должна выполняться на актуальном PR head после обновления отчёта и SESSION-LOG. До получения зелёного exact-SHA CI статус остаётся NOT ACCEPTED.
+- Исторические отчёты, release manifests/checksums и legacy Cargo.lock paths намеренно сохранены. В `development/FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md` остаётся старое примечание о README path; файл одновременно изменяется PR #254, поэтому оно оставлено до отдельной безопасной reconciliation.
