@@ -1,3 +1,16 @@
+# Current-state addendum — interaction coverage stage 2 (2026-12-13)
+
+- Branch: `qa/mobile-interaction-coverage-2026-12-13`; Draft PR #293; base SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Registry: 34 Flutter screen-source files; 29 mandatory screens. Current mapped subset: 19 screens / 69 explicit action contracts / 56 widget behavior tests.
+- Covered source groups: SC-01–SC-04, SC-06–SC-12; RQ-01–RQ-04; PS-01–PS-03; CH-01. SC-05 is intentionally not fabricated as a screen or route: API contract identifies provider nonce/verify host integration as pending.
+- Source-to-contract preflight passed for the 19 mapped screens (all callback lines found by current scanner patterns map to a unique registry action; all action test names exist). This is NOT Flutter test execution and NOT the Node audit run.
+- Latest exact-SHA CI has not yet been confirmed. Earlier queued run IDs apply to earlier branch heads only. Query runs for the current PR head before accepting any result.
+- `flutter analyze`, `flutter test`, Engine B `npm test`, and Node audit execution remain NOT RUN locally. No test PASS is claimed.
+- Task remains IN PROGRESS / NOT ACCEPTED. 10 required screens still need mappings. WBS weights and percentages unchanged.
+- Report: [2026-12-13 mobile interaction coverage](../../development/reports/2026-12-13-mobile-interaction-coverage.md). Session log updated.
+
+---
+
 # Current-state addendum — mobile interaction coverage (2026-12-13)
 
 - Task branch: `qa/mobile-interaction-coverage-2026-12-13`, created from exact live main SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
