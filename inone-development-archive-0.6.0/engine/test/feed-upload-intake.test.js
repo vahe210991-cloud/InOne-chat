@@ -7,27 +7,46 @@ import { createFeedUploadIntake } from '../src/feed-upload-intake.js';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
 const owner = { ownerId: '@feed-owner', ownerDeviceId: 'device-1' };
 
-function harness({ enqueueError = null, active = true, referenced = false, referenceCheckError = false } = {}) {
-  const objectStore = createMemoryObjectStore();
+function harness({ enqueueError = null, active = true, reservationLookupError = false } = {}) {
+  const memoryStore = createMemoryObjectStore();
+  const objectStore = { ...memoryStore, root: '/tmp' };
   const jobs = [];
+  const reservations = new Map();
   let id = 0;
   const jobStore = {
-    async isQuarantineObjectReferenced() {
-      if (referenceCheckError) throw new Error('database outcome unknown');
-      return referenced;
+    async reserveUpload(input) {
+      reservations.set(input.reservationId, {
+        reservationId: input.reservationId,
+        ownerId: input.ownerId,
+        objectKey: input.objectKey,
+        byteLength: input.byteLength,
+        state: 'pending',
+      });
+    },
+    async getUploadReservation(reservationId) {
+      if (reservationLookupError) throw new Error('database outcome unknown');
+      return reservations.get(reservationId) ?? null;
+    },
+    async releaseUploadReservation(reservationId) {
+      const reservation = reservations.get(reservationId);
+      if (reservation?.state === 'pending') reservation.state = 'released';
+      return true;
     },
     async enqueue(input) {
       if (enqueueError) throw enqueueError;
       jobs.push(input);
+      reservations.get(input.reservationId).state = 'committed';
       return { mediaId: 'a'.repeat(32), jobId: 'b'.repeat(32), state: 'queued' };
     },
   };
   const intake = createFeedUploadIntake({
     objectStore,
     jobStore,
+    globalCeilingBytes: 10 * 1024 * 1024 * 1024,
+    minFreeBytes: 1,
     randomId: () => (++id).toString(16).padStart(32, '0'),
   });
-  return { objectStore, jobs, intake, isOwnerDeviceActive: async () => active };
+  return { objectStore, jobs, reservations, intake, isOwnerDeviceActive: async () => active };
 }
 
 test('Feed intake verifies signature, byte length and SHA-256 before durable enqueue', async () => {
@@ -102,7 +121,7 @@ test('Feed intake rejects a declared-size mismatch before enqueue', async () => 
 test('Feed intake preserves bytes when the database cannot resolve an ambiguous enqueue outcome', async () => {
   const h = harness({
     enqueueError: new Error('connection lost during commit'),
-    referenceCheckError: true,
+    reservationLookupError: true,
   });
   await assert.rejects(h.intake.upload({
     ...owner,
