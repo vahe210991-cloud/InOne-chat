@@ -50,6 +50,10 @@ function validateConfig(config) {
   return { ...config, uid, gid, memoryBytes, pidsLimit, nofile, scratchBytes };
 }
 
+function isDockerContainerNotFound(error) {
+  return /no such (?:object|container)/iu.test(String(error?.message ?? ''));
+}
+
 function assertAbortSignal(signal) {
   if (signal !== undefined && (!signal || typeof signal.addEventListener !== 'function')) {
     throw new TypeError('Feed worker signal must be an AbortSignal');
@@ -492,18 +496,41 @@ export function createFeedWorkerSupervisor(options) {
         try {
           containerId = (await readFile(cidFile, 'utf8')).trim();
         } catch {}
-        if (/^[a-f0-9]{12,64}$/u.test(containerId ?? '')) {
-          try {
-            await dockerControl(spawn, options.dockerPath, ['kill', containerId]);
-          } catch {}
-          try {
-            await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerId]);
-          } catch {}
+        const cleanupErrors = [];
+        if (child?.pid) {
+          let processGroupDrained = false;
+          try { processGroupDrained = await drainProcessGroup(child.pid, config.killGraceMs); }
+          catch {}
+          if (!processGroupDrained) {
+            cleanupErrors.push(new Error('Docker CLI process group termination could not be confirmed'));
+          }
         }
-        if (child && child.exitCode === null) {
-          try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-          await new Promise((resolve) => setTimeout(resolve, config.killGraceMs));
-          try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+        if (child) {
+          const containerTarget = /^[a-f0-9]{12,64}$/u.test(containerId ?? '')
+            ? containerId : `inone-feed-${jobId}`;
+          try { await dockerControl(spawn, options.dockerPath, ['kill', containerTarget]); } catch {}
+          try { await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerTarget]); } catch {}
+          let containerAbsent = false;
+          try {
+            await dockerControl(spawn, options.dockerPath, ['inspect', containerTarget]);
+          } catch (inspectError) {
+            containerAbsent = isDockerContainerNotFound(inspectError);
+            if (!containerAbsent) {
+              cleanupErrors.push(new Error(
+                'Docker container removal could not be confirmed: '
+                + (inspectError?.message ?? String(inspectError)),
+              ));
+            }
+          }
+          if (!containerAbsent) {
+            cleanupErrors.push(new Error('Docker container removal could not be confirmed'));
+          }
+        }
+        if (cleanupErrors.length) {
+          throw new AggregateError(
+            [error, ...cleanupErrors],
+            'Feed worker failed and container/process cleanup could not be fully confirmed',
+          );
         }
         throw abortReason ?? error;
       } finally {
