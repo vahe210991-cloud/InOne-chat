@@ -63,14 +63,19 @@ The API contract also contains screen-specific operation matrices and explicit c
 ## Automated interaction registry and coverage gate (2026-12-13)
 
 - Machine-readable screen inventory: [mobile/interaction_coverage/screen-registry.json](../../mobile/interaction_coverage/screen-registry.json).
-- The registry lists all 34 current Flutter screen-source files and separates Beta 1.0 screens, shared state components and Beta 2.0 CRM placeholders. Unknown or unconfirmed stable IDs are not fabricated.
+- The registry lists all 34 current Flutter screen-source files and five contract-only screen/flow entries. It separates required Beta 1.0 screens, shared state components, Beta 2.0 CRM placeholders and explicit no-source blockers. Unknown or unconfirmed stable IDs are not fabricated.
 - `mobile/tool/audit_interaction_coverage.mjs` discovers callback-bearing source lines, checks each mapped action's expected behavior and named executable test, and emits JSON + Markdown coverage reports.
 - `flutter-mobile.yml` runs the audit with `--enforce` and uploads the report even when the gate fails. A required screen cannot be marked covered if an actionable callback is unmapped or has no named behavior test.
-- Current registry maps 119 callback occurrences across 29 required Beta 1.0 candidate files to 119 action contracts and 74 widget behavior tests across five test files. This is static mapping evidence only; execution remains pending.
+- Current registry has 39 records: 34 source files plus five contract-only entries. It has 34 required Beta 1.0 screen/flow entries (29 required source files plus five no-source blockers) and five out-of-scope shared/Beta 2.0 source entries. It maps 119 callback occurrences across the 29 required source files to 119 action contracts and 74 widget behavior tests across five test files. This is static mapping evidence only; execution remains pending.
 - The report is expected to remain INCOMPLETE until all required screens and actions have executable behavior coverage. A test that only finds a button is not accepted as behavior coverage.
 
 
 ### Interaction coverage checkpoint (2026-12-13, continued)
+
+- **Contract-only blockers:** SC-05 native provider verification, SR-01 people search, GR-01 group search/join, GR-02 group create/manage and GR-04 group permissions have no current Flutter screen source. They remain required and BLOCKED; do not add speculative routes.
+- **Host integration blockers:** D06 has no approved notification-feed API contract; ST-01 push settings and ST-03 banner catalog are not routed from the active app shell; OR-01 leave remains disabled because full multi-device purge is not ready. These states are explicit in the registry and prevent full acceptance.
+- Optional callbacks passed as null by the active host are recorded as not wired and do not count as available features.
+
 
 - Registry contains 39 entries: 34 Flutter source files plus five API-only screen groups; 34 are required Beta 1.0 entries and five are shared/Beta 2.0 exclusions.
 - 119 callback occurrences across 29 required source files have explicit dispositions: 94 tested, 13 not wired and 12 blocked. The 74 widget tests are authored behavior tests; execution remains pending.
