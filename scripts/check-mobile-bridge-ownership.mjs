@@ -17,7 +17,7 @@ const generated = ['build.rs', 'Cargo.lock', 'src/frb_generated.rs']
 const report = {
   flutterRustBridgeCrate: cargo.match(/^name\s*=\s*"([^"]+)"/mu)?.[1] ?? null,
   canonicalMlsClientPath: dependency,
-  canonicalMlsClientDependency: dependency === '../../inone-engine-poc-0.6.0/mobile-mls/mls-client',
+  canonicalMlsClientDependency: dependency === '../../inone-development-archive-0.6.0/engine/mobile-mls/mls-client',
   standaloneMlsBridgeIsDependency: /mls-bridge\s*=/.test(cargo),
   frbOpaqueSession: /#\[frb\(opaque\)\]/u.test(api),
   rustApiExported: /pub mod api;/u.test(lib),
@@ -25,7 +25,7 @@ const report = {
   workflowCrateName: workflow.match(/--rust-crate-name[\s\\]+([A-Za-z0-9_-]+)/u)?.[1] ?? null,
   generatedArtifacts: generated,
   generatedArtifactState: generated.every((item) => item.present) ? 'PRESENT' : 'CODEGEN_NOT_MATERIALIZED',
-  conclusion: 'mobile/rust is the Flutter FRB boundary; it links the persistent mls-client crate from the POC tree. The inone-engine-poc-0.6.0/mobile-mls/mls-bridge crate is not a dependency of this Flutter crate and must not be treated as its active bridge.',
+  conclusion: 'mobile/rust is the Flutter FRB boundary; it links the canonical Engine B persistent mls-client crate from inone-development-archive-0.6.0/engine. The POC Node.js backend and Engine A MLS crates are historical snapshots, not active Flutter or backend dependencies.',
 };
 const ok = report.canonicalMlsClientDependency &&
   !report.standaloneMlsBridgeIsDependency &&

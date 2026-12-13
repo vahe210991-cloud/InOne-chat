@@ -3,7 +3,7 @@
 **Date:** 2026-12-13 (UTC+4)  
 **Status:** BLOCKED / NOT ACCEPTED  
 **Repository:** `vahe210991-cloud/InOne-chat`  
-**Base:** `main` at `fdacee15fb45782c3c52f54854ad6b4775822552`  
+**Base:** `main` at `8be933b0a364a97f5a56df1040187a97fd1b4c42`  
 **Task branch:** `fix/feed-patch-integration`, created directly from the exact base SHA above  
 **WBS:** `FEED-TESTS-001`, `FEED-ACCEPTANCE-001`; QA, CI and E2E (10%) and Backend/API and data (25%)  
 **Screen ID:** N/A for this backend-only test/patch integration.  
@@ -85,3 +85,13 @@ The historical green Actions on PR #273 are evidence for that exact PR head only
 - No application source, test, migration, package script, API contract or workflow was changed.
 - WBS weights and percentages were not changed.
 - Candidate branch contains documentation only and is not accepted.
+
+## Main synchronization and CI status
+
+## 2026-12-13 — Feed branch main sync and CI review
+
+- Synchronized documentation checkpoint onto live main `8be933b0a364a97f5a56df1040187a97fd1b4c42` (PR #275); original branch was 1 ahead / 10 behind. No application files changed.
+- Backend Docker Compose runtime acceptance passed on exact main SHA, including migrations/schema and API smoke.
+- Six other workflows were in progress at inspection: Flutter mobile/iOS, OpenMLS client, FFI generation, Native MLS, recovered P0. No final result yet.
+- `npm test` and `npm run test:db` were not evidenced for this SHA. Feed.zip still unavailable; patch remains BLOCKED / NOT ACCEPTED.
+

@@ -1,6 +1,12 @@
-## 2026-12-13 — First action for Feed patch continuation
+## Feed branch next steps
 
-BLOCKED until `Feed.zip` is reattached or made retrievable in GitHub/Library. Continue on `fix/feed-patch-integration` from base `fdacee15fb45782c3c52f54854ad6b4775822552`; first compute archive SHA-256 and inspect manifest/patch base. Compare against merged PR #273 and current main before applying anything. Current main already registers Feed test suites in `npm test` and `npm run test:db`; do not duplicate them. Then run the complete backend and migration matrix plus GitHub Actions on the exact candidate SHA. Keep Draft PR and acceptance pending until all checks are green. See `development/reports/2026-12-13-feed-zip-integration.md`.
+On `fix/feed-patch-integration` based on `8be933b0a364a97f5a56df1040187a97fd1b4c42`, review pending workflows, obtain Feed.zip, compute SHA-256, then run `npm test`, `npm run test:db` and migration checks in `inone-development-archive-0.6.0/engine`. Do not accept until exact-SHA CI is green.
+
+# Next-session addendum — unified backend source of truth (2026-12-13)
+
+Before backend work, use only `inone-development-archive-0.6.0/engine/` for Node.js runtime, modules, migrations, package scripts and tests. The Flutter-connected Rust MLS client is Engine B at `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`, as resolved by `mobile/rust/Cargo.toml`. Do not run or edit `inone-engine-poc-0.6.0/` as a backend. Its old Node.js server and Engine A Rust crates are retained historical snapshots; archived lockfiles are preserved unchanged and excluded from active RustSec, dependency graph, build, test and dependency-update workflows. Verify current PR #254 Feed work and PR #271 audit before touching Feed files or shared workflows. Do not alter their branches or migration work during backend-source cleanup.
+
+---
 
 # Next-session addendum — PR lifecycle policy (2026-12-10)
 

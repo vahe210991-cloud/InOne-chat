@@ -1,12 +1,9 @@
-## 2026-12-13 — Feed.zip integration blocked pending archive
+## 2026-12-13 — Feed branch main sync and CI review
 
-- Created `fix/feed-patch-integration` directly from live `main` SHA `fdacee15fb45782c3c52f54854ad6b4775822552`.
-- Read the required repository mandate, baseline, main-first integration policy and PR lifecycle/supersession policy.
-- Feed.zip was not present in current conversation files, Library search results or the active runtime. Archive checksum, manifest and patch applicability are therefore BLOCKED.
-- Audited the existing Feed integration: PR #273 is merged; current main is 229 commits ahead of its exact PR head with no commits behind. Nine PR #273 workflow runs completed SUCCESS on exact head `29c8e70efb6dc7424d44d9c4291864fe7fb861c5`.
-- Current engine package scripts already register Feed test suites in `npm test` and `npm run test:db`. The earlier stage-17 report is based on old main `63cc91c...` and predates PR #273; its test counts are stale for current main.
-- Did not change application source, migrations, package scripts or workflows. Candidate tests and Actions NOT RUN. No PR opened because a distinct patch cannot be established without the archive; PRs #254/#255/#259/#272/#271 remain untouched.
-- Published `development/reports/2026-12-13-feed-zip-integration.md` with acceptance matrix and five previous/five next tasks. Status: BLOCKED / NOT ACCEPTED. WBS weights/percentages unchanged.
+- Synchronized documentation checkpoint onto live main `8be933b0a364a97f5a56df1040187a97fd1b4c42` (PR #275); original branch was 1 ahead / 10 behind. No application files changed.
+- Backend Docker Compose runtime acceptance passed on exact main SHA, including migrations/schema and API smoke.
+- Six other workflows were in progress at inspection: Flutter mobile/iOS, OpenMLS client, FFI generation, Native MLS, recovered P0. No final result yet.
+- `npm test` and `npm run test:db` were not evidenced for this SHA. Feed.zip still unavailable; patch remains BLOCKED / NOT ACCEPTED.
 
 ## 2026-12-10 — PR #63 security successor and visual branch tree
 
@@ -920,3 +917,26 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR #261 and #269 are now merged at `1dffb90e814bd21fbcba56e3f334ba9de7715153` and `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d` respectively.
 - Contact Card add-to-contacts remains dependent on canonical Contacts Service; package remains internal-only pending license confirmation. Repository CI does not substitute for physical-device/release acceptance.
 - This update changes audit documentation only; no product code, migration, runtime, API or mobile implementation changed.
+
+
+## 2026-12-13 — Unified backend source-of-truth audit and CI consolidation
+
+- WBS: Beta 1.0 Backend/API and data (25% weight); QA/CI/E2E (10% weight). No screen ID; no API contract change. WBS weights and percentages unchanged.
+- Main base SHA: `fdacee15fb45782c3c52f54854ad6b4775822552`.
+- Task branch: `chore/backend-single-source-2026-12-13`.
+- Code commit: `cd8bc12e4018d859e04b43d2947f0a6a9e256c2e`.
+- Canonical Node backend and Engine B MLS client: `inone-development-archive-0.6.0/engine/`.
+- Removed legacy POC Node backend tests from CI; redirected OpenMLS validation and mobile setup docs to Engine B; updated Compose migration check to schema `0045-feed-storage-accounting`; corrected bridge ownership guard and source-of-truth documentation.
+- Retained `inone-engine-poc-0.6.0/` and historical Cargo lockfiles unchanged as provenance; POC build/test/update/RustSec targets removed.
+- Reviewed open PRs #254, #259, #271, #219, #181 and #178. Preserved non-overlapping action-pin updates and #254 timeout changes; no PR was closed, merged or rewritten.
+- Source-level module wiring review: Feed, Contact Card, Email Delivery, Firebase Push and migration registry present in canonical engine. This is not runtime acceptance.
+- `npm test`, `npm run test:db`, Rust tests and Docker Compose tests: NOT RUN locally. Exact-SHA CI pending; acceptance NOT ACCEPTED.
+- Detailed report: `development/reports/2026-12-13-backend-single-source-of-truth.md`.
+
+
+## 2026-12-13 — Draft PR publication and workflow correction
+
+- Draft PR [#275](https://github.com/vahe210991-cloud/InOne-chat/pull/275) opened from `chore/backend-single-source-2026-12-13` to `main`; no merge authorized.
+- CI-config commit `02cc1f7aba14976cd7decc50425d780d00bb4e60` removes an orphaned duplicate YAML job key discovered after the first push run.
+- Push workflow run [49115231960](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49115231960) failed before job creation due that duplicate key; corrected. It is not a test result. Fresh exact-SHA validation on the updated PR head is required.
+- Status remains NOT ACCEPTED pending green exact-SHA CI. No WBS percentages changed and no PR was merged/closed.

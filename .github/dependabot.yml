@@ -19,15 +19,6 @@ updates:
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
-    directory: /inone-engine-poc-0.6.0
-    schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
-      timezone: UTC
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: docker
     directory: /.devcontainer
     schedule:
       interval: weekly
@@ -72,20 +63,3 @@ updates:
       timezone: UTC
     open-pull-requests-limit: 10
 
-  - package-ecosystem: cargo
-    directory: /inone-engine-poc-0.6.0/mobile-mls/mls-client
-    schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
-      timezone: UTC
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: cargo
-    directory: /inone-engine-poc-0.6.0/mobile-mls/mls-bridge
-    schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
-      timezone: UTC
-    open-pull-requests-limit: 10

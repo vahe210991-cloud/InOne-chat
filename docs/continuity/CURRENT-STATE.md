@@ -1,6 +1,16 @@
-## 2026-12-13 — Feed.zip integration checkpoint
+## Feed branch synchronization checkpoint
 
-Feed.zip integration is BLOCKED pending the owner reattaching the archive. Candidate branch `fix/feed-patch-integration` starts at `fdacee15fb45782c3c52f54854ad6b4775822552`. PR #273 is already merged; nine workflows passed on its exact PR head. Current main package scripts already include Feed suites in `npm test` and `npm run test:db`. Do not duplicate PR #273 or infer the contents of the missing archive. No code/tests/migrations changed and no current-main exact-SHA test run is claimed. See `development/reports/2026-12-13-feed-zip-integration.md`.
+Task branch synchronized on live main `8be933b0a364a97f5a56df1040187a97fd1b4c42`. Backend Compose acceptance passed on that SHA; six other workflows were still running. npm test and npm run test:db not evidenced. Feed.zip remains unavailable; NOT ACCEPTED. See `development/reports/2026-12-13-feed-zip-integration.md`.
+
+# Current backend source-of-truth — 2026-12-13
+
+- Canonical Beta 1.0 backend (Node.js API, server modules, PostgreSQL schema/migrations and Node tests): `inone-development-archive-0.6.0/engine/`.
+- Canonical Flutter-connected MLS client (Engine B): `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`; `mobile/rust/Cargo.toml` resolves this exact path.
+- `inone-engine-poc-0.6.0/` is retained as historical/experimental source provenance. Its Node backend and Engine A crates are not active product dependencies. Archived Cargo.lock files are excluded from active RustSec, dependency graph, build, test and dependency-update workflows.
+- Active backend CI, Compose and Codespaces use the canonical engine path. See [backend source of truth](BACKEND-SOURCE-OF-TRUTH.md) and [ADR-004](../../development/architecture/ADR-004-CANONICAL-BACKEND-IDENTITY.md).
+- Source revalidation base: `fdacee15fb45782c3c52f54854ad6b4775822552`. This addendum does not assert CI acceptance.
+
+---
 
 # Current-state addendum — mandatory PR lifecycle policy (2026-12-10)
 
