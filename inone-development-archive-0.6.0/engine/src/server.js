@@ -193,7 +193,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedUploadEnabled = false, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -454,7 +454,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     return rec && !rec.revoked ? rec : null;
   };
   if (!objectStore) objectStore = filesDir ? createFsObjectStore(filesDir) : createMemoryObjectStore();
-  const feedUploadIntake = feedJobStore ? createFeedUploadIntake({ objectStore, jobStore: feedJobStore }) : null;
+  const feedUploadIntake = feedJobStore ? createFeedUploadIntake({
+    objectStore,
+    jobStore: feedJobStore,
+    globalCeilingBytes: feedStorageMaxBytes,
+    minFreeBytes: feedStorageMinFreeBytes,
+  }) : null;
   // Документы заявок шифруются на диске сервера (AES-256-GCM); ключ выводится из секрета, который задаёт оператор.
     const docsKey = docsSecret ? createHash('sha256').update(String(docsSecret)).digest() : null;
     const encryptDoc = (plain) => {
@@ -831,6 +836,14 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           if (error.code === 'FEED_UPLOAD_DEVICE_REVOKED') {
             res.setHeader('Connection', 'close');
             return send(res, 403, { error: 'uploading device is revoked' });
+          }
+          if (error.code === 'FEED_STORAGE_QUOTA' || error.code === 'FEED_STORAGE_GLOBAL_LIMIT') {
+            res.setHeader('Connection', 'close');
+            return send(res, 507, { error: 'Feed temporary storage capacity is exhausted' });
+          }
+          if (error.code === 'FEED_STORAGE_LOW_DISK' || error.code === 'FEED_STORAGE_NOT_CONFIGURED') {
+            res.setHeader('Connection', 'close');
+            return send(res, 503, { error: 'Feed storage is temporarily unavailable' });
           }
           if (error.code === 'ERR_STREAM_PREMATURE_CLOSE' || error.code === 'ECONNRESET') {
             res.setHeader('Connection', 'close');
