@@ -290,6 +290,8 @@ export function createFeedWorkerSupervisor(options) {
                   manifestLine = stdout.slice(0, newline);
                   resolveManifest(manifestLine);
                 }
+              } else if (stdout.length > manifestLine.length + 1) {
+                throw new Error('Feed worker emitted bytes after its manifest line');
               }
             } catch (error) {
               rejectManifest(error);
