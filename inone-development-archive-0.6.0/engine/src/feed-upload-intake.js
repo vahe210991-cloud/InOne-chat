@@ -28,7 +28,8 @@ export function createFeedUploadIntake({
   randomId = () => randomBytes(16).toString('hex'),
 }) {
   if (!objectStore || typeof objectStore.putStream !== 'function'
-    || typeof objectStore.remove !== 'function') throw new TypeError('Feed upload requires a streaming object store');
+    || typeof objectStore.remove !== 'function'
+    || typeof objectStore.getStream !== 'function') throw new TypeError('Feed upload requires a verifiable streaming object store');
   if (!jobStore || typeof jobStore.enqueue !== 'function'
     || typeof jobStore.reserveUpload !== 'function'
     || typeof jobStore.getUploadReservation !== 'function'
