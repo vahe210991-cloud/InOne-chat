@@ -84,3 +84,12 @@ The API contract also contains screen-specific operation matrices and explicit c
 
 
 - Latest interaction registry status: 39 entries / 34 required / 5 shared or Beta 2.0 exclusions; 119 callback dispositions (94 tested, 13 not wired, 12 blocked); 74 authored widget tests. Exact-head CI at code SHA `a9347602aa8dc2c6a012364b18f411f3e4343ad0` is queued (Flutter mobile #49140030232, iOS #49140030126, FRB #49140030099, P0 #49140030087; exact gate #49140030100). No green result or runtime acceptance is claimed.
+
+
+### Active-host reachability and API-only blockers (2026-12-13)
+
+- Registry now has 39 entries: 34 current Flutter source files plus 5 required API-only screen groups. Required Beta 1.0 entries total 34: 29 source-backed screens and 5 API-only groups. Five shared/Beta 2.0/reference files are non-required.
+- 119 callback occurrences have 119 action contracts: 94 tested, 13 not wired in the active host, 3 blocked by the organization purge gate, and 9 blocked by missing host route/API contract. 74 widget behavior tests exist; every referenced named test is present.
+- API-only blockers: SC-05 native provider verification; SR-01 people search; GR-01 group search/join; GR-02 group create/manage; GR-04 group permissions. These require implementation or explicit owner-approved exclusion; no route is invented.
+- D06 notification feed is BLOCKED_NO_API_CONTRACT. SCREEN-195 leave organization is BLOCKED_PURGE_GATE. ST-01 and ST-03 are BLOCKED_NOT_ROUTED. Thirteen callbacks are not wired in InOneMobileApp. These dispositions fail full-screen readiness.
+- Source callback mapping preflight is 119/119 with zero unmapped occurrences; this is not executed test evidence. Exact-SHA CI and test execution remain pending.
