@@ -60,7 +60,8 @@ export function createFeedCleanupWorker({
     for (const reservation of reservations) {
       try {
         await removeAndConfirm(objectStore, reservation.objectKey);
-        await jobStore.releaseUploadReservation(reservation.reservationId);
+        const released = await jobStore.releaseUploadReservation(reservation.reservationId);
+        if (!released) throw new Error('Feed reservation release was not committed');
         stats.reservationsDeleted += 1;
       } catch {
         stats.reservationDeleteFailures += 1;
