@@ -4,7 +4,8 @@
   "status": "IN_PROGRESS",
   "notes": [
     "Inventory enumerates the 34 current mobile screen-source files. Stable IDs are taken only from current source/catalog; shared components and Beta 2.0 placeholders are explicitly separated.",
-    "Action contracts are deliberately incomplete until each control's real outcome and an executable behavior test are verified. Missing mappings are CI blockers, not implied passes."
+    "Action contracts are deliberately incomplete until each control's real outcome and an executable behavior test are verified. Missing mappings are CI blockers, not implied passes.",
+    "Screen 190 and Screen 195 retain their exact source-backed owner UI numbers as SCREEN-190 and SCREEN-195; they are not silently assigned the OR-01 group ID. OR-01 remains the approved organization group screen."
   ],
   "screens": [
     {
@@ -534,13 +535,13 @@
       "actions": []
     },
     {
-      "screenId": "OR-01",
+      "screenId": "SCREEN-195",
       "file": "lib/ui_dart_source/screens/main/inone_leave_organization_screen.dart",
       "scope": "beta1",
       "required": true,
       "actions": [
         {
-          "id": "OR-01.leave.dialog.cancel",
+          "id": "SCREEN-195.leave.dialog.cancel",
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
           "expectedBehavior": "Cancel the confirmation dialog without invoking the leave operation.",
           "disposition": "blocked",
@@ -549,7 +550,7 @@
           "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
-          "id": "OR-01.leave.dialog.confirm",
+          "id": "SCREEN-195.leave.dialog.confirm",
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
           "expectedBehavior": "Confirm the leave operation only after explicit user consent.",
           "disposition": "blocked",
@@ -558,7 +559,7 @@
           "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
-          "id": "OR-01.navigation.tab",
+          "id": "SCREEN-195.navigation.tab",
           "sourcePattern": "onSelected: widget.onTab,",
           "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
           "disposition": "tested",
@@ -566,7 +567,7 @@
           "testName": "OR-01 leave screen back and profile navigation invoke host callbacks"
         },
         {
-          "id": "OR-01.navigation.back",
+          "id": "SCREEN-195.navigation.back",
           "sourcePattern": "onTap: _submitting ? () {} : widget.onBack,",
           "expectedBehavior": "Return to the organization profile when not submitting.",
           "disposition": "tested",
@@ -574,7 +575,7 @@
           "testName": "OR-01 leave screen back and profile navigation invoke host callbacks"
         },
         {
-          "id": "OR-01.leave.submit",
+          "id": "SCREEN-195.leave.submit",
           "sourcePattern": "onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,",
           "expectedBehavior": "Keep the leave control disabled until cross-device organization purge is ready; do not invoke leave while blocked.",
           "disposition": "blocked",
@@ -584,7 +585,8 @@
         }
       ],
       "integrationStatus": "BLOCKED_PURGE_GATE",
-      "integrationReason": "InOneMobileApp sets _organizationPurgeReady = false. The primary leave button is disabled, so the confirmation flow is unreachable in the active host until full multi-device purge is integrated."
+      "integrationReason": "InOneMobileApp sets _organizationPurgeReady = false. The primary leave button is disabled, so the confirmation flow is unreachable in the active host until full multi-device purge is integrated.",
+      "sourceScreenLabel": "Screen 195"
     },
     {
       "screenId": "SHARED-LOADING-ERROR",
@@ -594,13 +596,13 @@
       "actions": []
     },
     {
-      "screenId": "OR-01",
+      "screenId": "SCREEN-190",
       "file": "lib/ui_dart_source/screens/main/inone_my_organizations_screen.dart",
       "scope": "beta1",
       "required": true,
       "actions": [
         {
-          "id": "OR-01.organizations.tab",
+          "id": "SCREEN-190.organizations.tab",
           "sourcePattern": "onSelected: onTab,",
           "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
           "disposition": "tested",
@@ -608,7 +610,7 @@
           "testName": "OR-01 organization picker back and profile navigation reach the host"
         },
         {
-          "id": "OR-01.organizations.back",
+          "id": "SCREEN-190.organizations.back",
           "sourcePattern": "onTap: onBack,",
           "expectedBehavior": "Return to the workspace picker parent.",
           "disposition": "tested",
@@ -616,14 +618,15 @@
           "testName": "OR-01 organization picker back and profile navigation reach the host"
         },
         {
-          "id": "OR-01.organizations.select",
+          "id": "SCREEN-190.organizations.select",
           "sourcePattern": "onTap: () => onSelect(organization),",
           "expectedBehavior": "Pass the exact selected organization record to the host.",
           "disposition": "tested",
           "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
           "testName": "OR-01 organization picker selects the exact organization"
         }
-      ]
+      ],
+      "sourceScreenLabel": "Screen 190"
     },
     {
       "screenId": null,
@@ -761,7 +764,8 @@
           "disposition": "not_wired",
           "reason": "InOneMobileApp passes onEditCover: null."
         }
-      ]
+      ],
+      "designReference": "Screen 02 / D02"
     },
     {
       "screenId": "PR-01",
