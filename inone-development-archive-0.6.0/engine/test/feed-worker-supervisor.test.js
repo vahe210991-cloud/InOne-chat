@@ -113,6 +113,7 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
 
   assert.equal(result.manifest.version, 1);
   assert.equal(result.elapsedMs >= 0, true);
+  assert.equal(result.dockerCliProcessGroupDrained, true);
   const run = state.calls.find((call) => call.args[0] === 'run');
   assert.ok(run);
   for (const flag of [
