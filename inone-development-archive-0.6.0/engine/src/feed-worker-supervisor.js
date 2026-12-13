@@ -508,6 +508,7 @@ export function createFeedWorkerSupervisor(options) {
         throw abortReason ?? error;
       } finally {
         clearTimeout(timer);
+        clearTimeout(abortKillTimer);
         signal?.removeEventListener('abort', externalAbort);
         if (input && typeof input.destroy === 'function') input.destroy();
         if (scratchDir) {
