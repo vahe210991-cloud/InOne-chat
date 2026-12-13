@@ -289,4 +289,87 @@ void main() {
     expect(cancels, 1);
     expect(logouts, 0);
   });
+
+  testWidgets('SC-02 email keyboard action submits registration request', (tester) async {
+    String? email;
+    await tester.pumpWidget(_host(InOneRegisterEmailScreen(
+      onSubmit: (value) async { email = value; return null; },
+      onBack: () {}, onHaveAccount: () {},
+    )));
+    await tester.enterText(_fields(tester, 1).single, 'keyboard@example.com');
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(email, 'keyboard@example.com');
+  });
+
+  testWidgets('SC-03 code keyboard action confirms code', (tester) async {
+    String? code;
+    await tester.pumpWidget(_host(InOneEmailCodeScreen(
+      onConfirm: (value) async { code = value; return null; },
+      onResend: () async => null, onBack: () {},
+    )));
+    await tester.enterText(_fields(tester, 1).single, '778899');
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(code, '778899');
+  });
+
+  testWidgets('SC-04 phone keyboard action submits registration fields', (tester) async {
+    String? nickname;
+    await tester.pumpWidget(_host(InOneCreateAccountScreen(
+      onSubmit: (n, _, __) async { nickname = n; return null; },
+      onBack: () {},
+    )));
+    await _enter(tester, _fields(tester, 3), ['KeyboardUser', 'password', '090000000']);
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(nickname, 'KeyboardUser');
+  });
+
+  testWidgets('SC-06 nickname keyboard action submits provider registration', (tester) async {
+    String? nickname;
+    await tester.pumpWidget(_host(InOneProviderNicknameScreen(
+      onSubmit: (value) async { nickname = value; return null; },
+      onBack: () {},
+    )));
+    await tester.enterText(_fields(tester, 1).single, 'ProviderKeyboard');
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(nickname, 'ProviderKeyboard');
+  });
+
+  testWidgets('SC-07 email keyboard action starts recovery', (tester) async {
+    String? email;
+    await tester.pumpWidget(_host(InOneRecoveryStartScreen(
+      onSubmit: (value) async { email = value; return null; },
+      onBack: () {}, onEnterCode: () {},
+    )));
+    await tester.enterText(_fields(tester, 1).single, 'recover@example.com');
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(email, 'recover@example.com');
+  });
+
+  testWidgets('SC-09 PIN keyboard action completes password reset', (tester) async {
+    String? code;
+    await tester.pumpWidget(_host(InOneNewPasswordScreen(
+      onSubmit: (c, _, __) async { code = c; return null; },
+    )));
+    await _enter(tester, _fields(tester, 3), ['909090', 'new-password', '1234']);
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(code, '909090');
+  });
+
+  testWidgets('SC-10 code keyboard action cancels recovery attempt', (tester) async {
+    String? email;
+    await tester.pumpWidget(_host(InOneNotYouScreen(
+      onSubmit: (e, _) async { email = e; return null; },
+      onBack: () {},
+    )));
+    await _enter(tester, _fields(tester, 2), ['cancel@example.com', '112244']);
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(email, 'cancel@example.com');
+  });
 }
