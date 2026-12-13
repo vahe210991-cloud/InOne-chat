@@ -381,6 +381,21 @@ void main() {
     expect(menu, 1);
   });
 
+  testWidgets('ST-02 renders the shared offline state banner', (tester) async {
+    await tester.pumpWidget(_host(InOneStatusScope(
+      state: InOneScreenState.offline,
+      child: InOneSystemStatusScreen(
+        status: const InOneSystemStatus(
+          version: '1.0.0',
+          maintenance: false,
+          flags: {'feed': true},
+        ),
+        onMenu: () {},
+      ),
+    )));
+    expect(find.text(InOneMessages.offline), findsOneWidget);
+  });
+
   testWidgets('ST-03 banner catalog menu action is dispatched', (tester) async {
     var menu = 0;
     await tester.pumpWidget(_host(InOneBannersStatesScreen(onMenu: () => menu++)));
