@@ -3,9 +3,9 @@
   "baseSha": "8be933b0a364a97f5a56df1040187a97fd1b4c42",
   "status": "IN_PROGRESS",
   "notes": [
-    "Inventory enumerates the 34 current mobile screen-source files. Stable IDs are taken only from current source/catalog; shared components and Beta 2.0 placeholders are explicitly separated.",
-    "Action contracts are deliberately incomplete until each control's real outcome and an executable behavior test are verified. Missing mappings are CI blockers, not implied passes.",
-    "Screen 190 and Screen 195 retain their exact source-backed owner UI numbers as SCREEN-190 and SCREEN-195; they are not silently assigned the OR-01 group ID. OR-01 remains the approved organization group screen."
+    "All registered screens are included in the release and are mandatory for interaction acceptance, including CRM screens and shared state screens. No registered screen is excluded from the release gate.",
+    "Action contracts must describe real expected behavior and map to executable behavior tests. Missing mappings are CI blockers, not implied passes.",
+    "API-only entries are tracked as release-required contract surfaces; their interaction applicability must be explicitly reviewed rather than silently excluded."
   ],
   "screens": [
     {
@@ -536,21 +536,21 @@
       "screenId": "B2-CRM-DEAL-DETAIL",
       "file": "lib/ui_dart_source/screens/main/inone_deal_detail_screen.dart",
       "scope": "beta2",
-      "required": false,
+      "required": true,
       "actions": []
     },
     {
       "screenId": "B2-CRM-DEALS-BOARD",
       "file": "lib/ui_dart_source/screens/main/inone_deals_board_screen.dart",
       "scope": "beta2",
-      "required": false,
+      "required": true,
       "actions": []
     },
     {
       "screenId": "SHARED-EMPTY-STATES",
       "file": "lib/ui_dart_source/screens/main/inone_empty_states_screen.dart",
       "scope": "shared",
-      "required": false,
+      "required": true,
       "actions": []
     },
     {
@@ -612,7 +612,7 @@
       "screenId": "SHARED-LOADING-ERROR",
       "file": "lib/ui_dart_source/screens/main/inone_loading_error_screen.dart",
       "scope": "shared",
-      "required": false,
+      "required": true,
       "actions": []
     },
     {
@@ -1008,7 +1008,7 @@
       "screenId": "B2-CRM-LEADS",
       "file": "lib/ui_dart_source/screens/main/inone_leads_screen.dart",
       "scope": "beta2",
-      "required": false,
+      "required": true,
       "actions": []
     },
     {
@@ -1280,5 +1280,6 @@
       "actions": [],
       "apiContractId": "GR-04"
     }
-  ]
+  ],
+  "releaseScope": "all_registered_screens"
 }
