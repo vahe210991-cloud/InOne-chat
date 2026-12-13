@@ -139,4 +139,23 @@ void main() {
 
     expect(addCalls, 1);
   });
+
+  testWidgets('CH-01 header filter action toggles the visible unread chat list',
+      (tester) async {
+    await tester.pumpWidget(_host(
+      onOpenChat: (_) {},
+      onSearch: () {},
+      onTab: (_) {},
+    ));
+
+    await tester.tap(find.bySemanticsLabel('Toggle group filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('Study group'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Toggle group filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('Study group'), findsOneWidget);
+  });
 }
