@@ -35,11 +35,23 @@ jobs:
               return;
             }
 
-            const files = await github.paginate(
-              github.rest.pulls.listFiles,
-              { owner, repo, pull_number: prNumber, per_page: 100 }
-            );
-            const paths = files.map(file => file.filename);
+            const pr = await github.rest.pulls.get({
+              owner, repo, pull_number: prNumber
+            });
+            if (pr.data.head.sha !== expectedSha) {
+              core.setFailed(`PR head moved: expected ${expectedSha}, found ${pr.data.head.sha}.`);
+              return;
+            }
+            const baseRef = pr.data.base.ref;
+            const comparison = await github.rest.repos.compareCommits({
+              owner, repo, base: baseRef, head: expectedSha
+            });
+            if (!comparison.data.merge_base_commit) {
+              core.setFailed(`Unable to establish merge base for ${baseRef}...${expectedSha}.`);
+              return;
+            }
+            const paths = (comparison.data.files || []).map(file => file.filename);
+            core.info(`Changed paths computed against live base ${baseRef} from merge base ${comparison.data.merge_base_commit.sha}.`);
             const starts = prefix => paths.some(path => path.startsWith(prefix));
             const expected = new Set();
 
