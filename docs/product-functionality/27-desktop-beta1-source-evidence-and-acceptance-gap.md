@@ -99,7 +99,7 @@ A Flutter desktop build alone is not acceptance of the InOne desktop product.
 
 Web is not a Beta 1.0 requirement. Do not hold Beta 1.0 on browser MLS, WebCrypto, service worker, browser key storage or Firebase Web Messaging work. Keep these in a separate post-Beta 1.0 roadmap and security design.
 
-## 7. Owner decision and compatibility conflict
+## 7. Owner decision and macOS support rule
 
 The owner has specified the Beta 1.0 desktop scope:
 - Windows 10 and Windows 11.
