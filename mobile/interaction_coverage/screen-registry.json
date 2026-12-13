@@ -560,18 +560,18 @@
           "testName": "CH-01 profile navigation selects the profile tab"
         },
         {
-          "id": "CH-01.chat.add",
-          "sourcePattern": "onAdd: widget.onAdd",
-          "expectedBehavior": "Invoke the host protected-chat creation callback only when that capability is supplied.",
-          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
-          "testName": "CH-01 add action invokes the protected-chat host callback"
-        },
-        {
           "id": "CH-01.chat.add.header",
           "sourcePattern": "semanticLabel: 'New protected chat', onTap: widget.onAdd",
           "expectedBehavior": "Invoke the same protected-chat creation callback from the header shortcut when enabled.",
           "testFile": "test/interaction/ch01_messages_interactions_test.dart",
           "testName": "CH-01 add action invokes the protected-chat host callback"
+        },
+        {
+          "id": "CH-01.filter.toggle-header",
+          "sourcePattern": "semanticLabel: 'Toggle group filter', onTap: () => setState(() => _filter = _filter == 0 ? 1 : 0)",
+          "expectedBehavior": "Toggle the first alternate filter from the header and update visible chat rows to the corresponding unread/group view.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 header filter action toggles the visible unread chat list"
         }
       ]
     },
