@@ -1,7 +1,7 @@
 # InOne platform support and runtime acceptance matrix — stage 13
 
 **Status:** IN PROGRESS — repository/CI source audit  
-**Owner-approved Beta 1.0 platform scope:** Android + iOS + Desktop  
+**Owner-approved Beta 1.0 platform scope:** Android + iOS + Windows 10/11 + macOS (owner-requested OS release floor: 2010-era releases, interpreted as OS X 10.6 Snow Leopard and later; technical feasibility NOT YET CONFIRMED)  
 **Web:** Not a Beta 1.0 release requirement; separate post-Beta 1.0 scope unless the owner changes this decision.  
 **Baseline:** `main` / `424a27479b575b9bd266c0a61fb1d151ea2f5f23`
 
@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | Android | REQUIRED | Flutter app; generated Android/Gradle project; app ID `com.inone.app`; Firebase Android config | CI generates Android, runs FRB/Rust/Flutter checks, builds split APKs for three ABIs, verifies native MLS library and runs Android API 35 Keystore/SQLCipher emulator smoke | Build/emulator path exists; exact release-SHA and physical-device acceptance remain separate gates |
 | iOS | REQUIRED | Flutter app; generated Xcode project; bundle ID `com.inone.app`; Firebase iOS config and APNs setup instructions | CI generates iOS, runs FRB/Flutter analysis and unsigned simulator/device builds | Build path exists; signed distribution, physical-device Keychain and real APNs/FCM acceptance remain open |
-| Desktop | REQUIRED | Owner has explicitly included a desktop version in Beta 1.0. The audited platform generator and workflows inspected for this stage currently evidence Android/iOS only. No verified desktop target implementation has yet been established by this stage's source review. | No desktop-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. | BETA 1.0 REQUIREMENT; IMPLEMENTATION/OS TARGETS TO BE AUDITED. This is a release-scope gap until proven otherwise. |
+| Windows 10/11 | REQUIRED | Owner-approved target OS versions. The audited platform generator and workflows inspected for this stage currently evidence Android/iOS only. No verified Windows target implementation has yet been established. | No Windows-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. | BETA 1.0 REQUIREMENT; IMPLEMENTATION NOT PROVEN. |\n| macOS | REQUIRED | Owner requests support for OS X/macOS releases dating from 2010 onward, interpreted as OS X 10.6 Snow Leopard and later. No verified macOS target implementation has yet been established. | No macOS-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. Current Flutter 3.50 documentation lists macOS 12 Monterey and later as supported; the requested 10.6+ floor is therefore incompatible with that current Flutter support matrix. The repository's pinned Flutter 3.47.9 and all plugins still require exact-version audit before final feasibility determination. | BETA 1.0 REQUIREMENT; REQUESTED FLOOR CONFLICTS WITH CURRENT FLUTTER SUPPORT; FEASIBILITY/ALTERNATIVE REQUIRED. |
 | Web | NOT REQUIRED for Beta 1.0 | No `mobile/web/` or root `web/` runtime, browser MLS bridge or browser storage design was found in the inspected source. Generator is Android/iOS-only; FRB uses `--no-web`. | No Web build, browser test, service worker, browser secure-storage or Firebase Web Messaging/VAPID runtime job found. | POST-BETA 1.0 / NOT IMPLEMENTED OR VALIDATED; NOT A BETA 1.0 BLOCKER |
 
 ## 2. Important platform-generation detail
@@ -117,11 +117,11 @@ Keep Web in the post-Beta 1.0 roadmap. Before implementation, separately decide 
 ## 9. Next pass
 
 - [ ] Inventory desktop source directories, Flutter platform declarations, plugin compatibility and all desktop-specific conditional code.
-- [ ] Establish the exact owner-approved desktop OS list and minimum versions; do not guess.
+- [x] Owner-approved desktop OS list: Windows 10/11 and macOS 10.6+ (2010-era OS X onward); Linux excluded.\n- [ ] Audit exact pinned Flutter 3.47.9, Dart, Xcode, Rust, FRB and every desktop plugin against the requested macOS 10.6+ floor. Do not claim compatibility until proven.
 - [ ] Trace desktop MLS/Rust/FRB builds and secure key storage per OS.
 - [ ] Add desktop to every API → repository → state → UI → test coverage crosswalk.
 - [ ] Verify desktop CI build, packaged artifacts and real-machine smoke evidence.
 - [ ] Verify current exact-SHA Android/iOS CI jobs and physical-device acceptance.
 - [ ] Keep Web explicitly post-Beta 1.0 unless the owner changes scope.
 
-**Conclusion:** Android and iOS have generated native build pipelines with differing runtime acceptance gaps. Desktop is an owner-confirmed Beta 1.0 requirement but its concrete OS targets and repository implementation are not yet proven by this stage's evidence; it is therefore the next platform-audit priority. Web is not a Beta 1.0 blocker and remains a separately scoped post-Beta 1.0 capability. No platform build or device test is claimed by this document.
+**Conclusion:** Android and iOS have generated native build pipelines with differing runtime acceptance gaps. Desktop is an owner-confirmed Beta 1.0 requirement: Windows 10/11 and OS X/macOS 10.6+ (2010 onward), with Linux excluded. Desktop implementation is not yet proven. The macOS floor is a high-risk compatibility requirement: current Flutter 3.50 officially supports macOS 12 Monterey and later, so 10.6+ cannot be assumed feasible on the current toolchain. The repository's pinned Flutter 3.47.9 and plugin graph need an exact compatibility audit before proposing a supported minimum or alternative architecture. Web is not a Beta 1.0 blocker and remains separately scoped post-Beta 1.0. No platform build or device test is claimed by this document.
