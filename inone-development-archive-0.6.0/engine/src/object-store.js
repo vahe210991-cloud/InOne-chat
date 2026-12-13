@@ -123,7 +123,7 @@ export function createFsObjectStore(dir) {
         throw error;
       });
       for (const name of names) {
-        if (name.startsWith(`${key}.`) && /^[a-f0-9]{16}\\.tmp$/u.test(name.slice(key.length + 1))) {
+        if (name.startsWith(`${key}.`) && /^[a-f0-9]{16}\.tmp$/u.test(name.slice(key.length + 1))) {
           await rm(path.join(root, name), { force: true });
         }
       }
