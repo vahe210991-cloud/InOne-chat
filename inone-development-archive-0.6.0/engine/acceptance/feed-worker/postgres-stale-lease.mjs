@@ -53,7 +53,7 @@ try {
     );
   `);
   const migration = await readFile(
-    new URL('../../migrations/0038-feed-media-lease-fencing.sql', import.meta.url),
+    new URL('../../migrations/0040-feed-media-lease-fencing.sql', import.meta.url),
     'utf8',
   );
   await pool.query(migration);
