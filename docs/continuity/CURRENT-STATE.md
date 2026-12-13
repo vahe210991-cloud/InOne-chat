@@ -1,3 +1,16 @@
+# Current-state addendum — complete callback inventory (2026-12-13)
+
+- Existing branch / PR: `qa/mobile-interaction-coverage-2026-12-13` / Draft PR #293. Base SHA remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Registry: 34 current Flutter screen-source files, 29 mandatory Beta 1.0 candidates, 5 shared/Beta 2.0 entries.
+- 119 callback occurrences across all 29 mandatory files have explicit action contracts. 74 widget behavior tests exist across five test files; all 119 action contracts reference an existing named test.
+- Static preflight: 119/119 callbacks mapped, zero uncovered; 119/119 named test strings found. Not test execution.
+- D06 notification feed remains BLOCKED: source-backed D06 ID, no approved notification-feed screen/API mapping in Beta 1.0 contract. ST-01 is push settings and is not reused for the feed. Owner decision required.
+- Exact-head Actions pending/queued at last checkpoint. Local Flutter analyze/test, Node audit and Engine npm test not run. No acceptance.
+- Report: [2026-12-13 mobile interaction coverage](../../development/reports/2026-12-13-mobile-interaction-coverage.md). Session log and screen inventory updated.
+- WBS weights/progress unchanged. PR remains Draft; no merge.
+
+---
+
 # Current-state addendum — interaction coverage stage 2 (2026-12-13)
 
 - Branch: `qa/mobile-interaction-coverage-2026-12-13`; Draft PR #293; base SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
