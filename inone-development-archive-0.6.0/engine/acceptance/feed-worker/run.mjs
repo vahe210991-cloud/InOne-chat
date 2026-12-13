@@ -27,7 +27,7 @@ if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isSafeInteger(gid) || gid 
   throw new Error('Acceptance worker UID/GID must be positive non-zero integers');
 }
 
-const stage = (message) => process.stdout.write(`[feed-acceptance] ${new Date().toISOString()} ${message}\\n`);
+const stage = (message) => process.stdout.write(`[feed-acceptance] ${new Date().toISOString()} ${message}\n`);
 const docker = (args, options = {}) => execFileSync(dockerPath, args, {
   encoding: 'utf8',
   timeout: 10_000,
