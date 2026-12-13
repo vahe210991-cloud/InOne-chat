@@ -15,13 +15,31 @@ function harness({ enqueueError = null, active = true, reservationLookupError = 
   let id = 0;
   const jobStore = {
     async reserveUpload(input) {
-      reservations.set(input.reservationId, {
+      const existing = [...reservations.values()].find((item) => item.idempotencyKeyHash === input.idempotencyKeyHash);
+      if (existing?.state === 'committed') return {
+        reservationId: existing.reservationId,
+        state: 'committed',
+        mediaId: 'a'.repeat(32),
+        jobId: 'b'.repeat(32),
+        kind: existing.kind,
+        byteLength: existing.byteLength,
+        jobState: 'queued',
+      };
+      if (existing?.state === 'pending') {
+        const error = new Error('upload already in progress');
+        error.code = 'FEED_UPLOAD_IN_PROGRESS';
+        throw error;
+      }
+      const reservation = {
         reservationId: input.reservationId,
         ownerId: input.ownerId,
         objectKey: input.objectKey,
         byteLength: input.byteLength,
+        idempotencyKeyHash: input.idempotencyKeyHash,
         state: 'pending',
-      });
+      };
+      reservations.set(input.reservationId, reservation);
+      return { reservationId: input.reservationId, state: 'pending' };
     },
     async getUploadReservation(reservationId) {
       if (reservationLookupError) throw new Error('database outcome unknown');
@@ -35,7 +53,7 @@ function harness({ enqueueError = null, active = true, reservationLookupError = 
     async enqueue(input) {
       if (enqueueError) throw enqueueError;
       jobs.push(input);
-      reservations.get(input.reservationId).state = 'committed';
+      Object.assign(reservations.get(input.reservationId), { state: 'committed', kind: input.receipt.kind });
       return { mediaId: 'a'.repeat(32), jobId: 'b'.repeat(32), state: 'queued' };
     },
   };
@@ -54,6 +72,7 @@ test('Feed intake verifies signature, byte length and SHA-256 before durable enq
   const bytes = Buffer.concat([JPEG, Buffer.from('private-feed-image')]);
   const result = await h.intake.upload({
     ...owner,
+    idempotencyKey: 'feed-upload-test-key-0001',
     request: Readable.from([bytes.subarray(0, 5), bytes.subarray(5)]),
     contentLength: bytes.length,
     isOwnerDeviceActive: h.isOwnerDeviceActive,
@@ -130,4 +149,36 @@ test('Feed intake preserves bytes when the database cannot resolve an ambiguous 
     isOwnerDeviceActive: h.isOwnerDeviceActive,
   }), /connection lost during commit/);
   assert.equal((await h.objectStore.get('0'.repeat(31) + '1')).equals(JPEG), true);
+});
+
+test('Feed intake returns the same durable job for a repeated idempotency key', async () => {
+  const h = harness();
+  const first = await h.intake.upload({
+    ...owner,
+    idempotencyKey: 'feed-upload-idempotent-0001',
+    request: Readable.from([JPEG]),
+    contentLength: JPEG.length,
+    isOwnerDeviceActive: h.isOwnerDeviceActive,
+  });
+  const replay = await h.intake.upload({
+    ...owner,
+    idempotencyKey: 'feed-upload-idempotent-0001',
+    request: Readable.from([JPEG]),
+    contentLength: JPEG.length,
+    isOwnerDeviceActive: h.isOwnerDeviceActive,
+  });
+  assert.deepEqual(replay, first);
+  assert.equal(h.jobs.length, 1);
+  assert.equal(h.reservations.size, 1);
+});
+
+test('Feed intake rejects a missing idempotency key before reserving storage', async () => {
+  const h = harness();
+  await assert.rejects(h.intake.upload({
+    ...owner,
+    request: Readable.from([JPEG]),
+    contentLength: JPEG.length,
+    isOwnerDeviceActive: h.isOwnerDeviceActive,
+  }), { code: 'FEED_UPLOAD_IDEMPOTENCY_REQUIRED' });
+  assert.equal(h.reservations.size, 0);
 });
