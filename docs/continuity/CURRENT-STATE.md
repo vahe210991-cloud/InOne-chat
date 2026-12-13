@@ -4,7 +4,7 @@
 - Registry: 39 records (34 Flutter source files +5 contract-only); 34 required Beta 1.0 screen/flow entries (29 source +5 no-source blockers), 5 out-of-scope shared/Beta2 source entries.
 - Static preflight: 119 callback occurrences / 119 action contracts, 74 behavior widget tests across five files, no duplicate screen IDs. Not execution evidence.
 - Explicit blockers: SC-05, SR-01, GR-01/02/04 have no Flutter screen source; D06 has no approved API contract; ST-01 and ST-03 are not routed; OR-01 leave is disabled pending multi-device purge.
-- Audit script checks unique callback offsets, explicit blockers, named tests and actual exact-CI outcomes for npm test, flutter analyze and flutter test. Workflow uploads the generated report even on failure.
+- Audit script checks unique callback offsets, explicit blockers, named tests and exact-CI outcomes for npm test, flutter analyze and flutter test. CI audit-gate PASS is separate from product coverage PASS; blocked/unwired screens never count as fully covered. Workflow uploads the generated report even on failure.
 - Exact latest-head Actions were queued at the last poll. No green CI or local test result is claimed. PR remains Draft / NOT ACCEPTED. WBS percentages unchanged.
 - Detailed evidence: development/reports/2026-12-13-mobile-interaction-coverage.md; session log updated.
 
