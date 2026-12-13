@@ -230,7 +230,57 @@
       "file": "lib/ui_dart_source/screens/main/inone_messages_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "CH-01.filter.select",
+          "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
+          "expectedBehavior": "Update the selected filter and rebuild the visible chat list using unread/group semantics; the filtered rows must change accordingly.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 group and unread filters change the visible chat rows"
+        },
+        {
+          "id": "CH-01.chat.open",
+          "sourcePattern": "onTap: () => widget.onOpenChat(chats[i]),",
+          "expectedBehavior": "Pass the selected chat preview to the host open-chat callback.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 tapping a chat row opens that exact chat preview"
+        },
+        {
+          "id": "CH-01.chat.open.forward",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Forward the row tap to the selected chat callback without changing the selected chat identity.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 tapping a chat row opens that exact chat preview"
+        },
+        {
+          "id": "CH-01.search.header",
+          "sourcePattern": "semanticLabel: 'Search', onTap: widget.onSearch",
+          "expectedBehavior": "Invoke the host search callback from the header search action.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 header search action invokes the search callback"
+        },
+        {
+          "id": "CH-01.search.bar",
+          "sourcePattern": "InOneSearchBar(hint: 'Find public groups', onTap: widget.onSearch)",
+          "expectedBehavior": "Invoke the host search callback from the search-bar surface.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 search bar invokes the same search callback"
+        },
+        {
+          "id": "CH-01.navigation.profile",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Pass the selected profile tab to the host navigation callback.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 profile navigation selects the profile tab"
+        },
+        {
+          "id": "CH-01.chat.add",
+          "sourcePattern": "onAdd: widget.onAdd",
+          "expectedBehavior": "Invoke the host protected-chat creation callback only when that capability is supplied.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 add action invokes the protected-chat host callback"
+        }
+      ]
     },
     {
       "screenId": "B2-CRM-LEADS",
