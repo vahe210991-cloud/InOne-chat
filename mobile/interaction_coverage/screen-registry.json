@@ -439,7 +439,71 @@
       "file": "lib/ui_dart_source/screens/main/inone_chat_thread_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "CH-02.header.back",
+          "sourcePattern": "onTap: widget.onBack",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.header.call",
+          "sourcePattern": "onTap: widget.onCall",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.header.more",
+          "sourcePattern": "onTap: widget.onMore",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.project.open",
+          "sourcePattern": "onTap: widget.onViewProject",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.attachment.pick",
+          "sourcePattern": "onTap: widget.onAttach",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.message.keyboard-send",
+          "sourcePattern": "onSubmitted: (_) => unawaited(_send()),",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 keyboard send action dispatches the trimmed message.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 keyboard send action dispatches the trimmed message"
+        },
+        {
+          "id": "CH-02.message.send",
+          "sourcePattern": "onTap: () => unawaited(_send()),",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 sends trimmed text, clears only after accepted send.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 sends trimmed text, clears only after accepted send"
+        },
+        {
+          "id": "CH-02.attachment.callback-forward",
+          "sourcePattern": "onDownloadAttachment: widget.onDownloadAttachment,",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.attachment.download",
+          "sourcePattern": "onTap: item.fileId == null || onDownloadAttachment == null",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        }
+      ]
     },
     {
       "screenId": "B2-CRM-DEAL-DETAIL",
@@ -467,7 +531,43 @@
       "file": "lib/ui_dart_source/screens/main/inone_leave_organization_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "OR-01.leave.dialog.cancel",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 cancelling leave confirmation does not invoke purge.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 cancelling leave confirmation does not invoke purge"
+        },
+        {
+          "id": "OR-01.leave.dialog.confirm",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 leave requires confirmation before invoking purge.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 leave requires confirmation before invoking purge"
+        },
+        {
+          "id": "OR-01.leave.tab",
+          "sourcePattern": "onSelected: widget.onTab,",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 back and bottom navigation dispatch selected tab.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 back and bottom navigation dispatch selected tab"
+        },
+        {
+          "id": "OR-01.leave.back",
+          "sourcePattern": "onTap: _submitting ? () {} : widget.onBack,",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 back and bottom navigation dispatch selected tab.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 back and bottom navigation dispatch selected tab"
+        },
+        {
+          "id": "OR-01.leave.submit",
+          "sourcePattern": "onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 leave requires confirmation before invoking purge.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 leave requires confirmation before invoking purge"
+        }
+      ]
     },
     {
       "screenId": "SHARED-LOADING-ERROR",
@@ -481,14 +581,79 @@
       "file": "lib/ui_dart_source/screens/main/inone_my_organizations_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "OR-01.picker.tab",
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization picker selects the chosen organization.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
+        },
+        {
+          "id": "OR-01.picker.back",
+          "sourcePattern": "onTap: onBack,",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization picker selects the chosen organization.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
+        },
+        {
+          "id": "OR-01.picker.select",
+          "sourcePattern": "onTap: () => onSelect(organization),",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization picker selects the chosen organization.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
+        }
+      ]
     },
     {
       "screenId": "D06",
       "file": "lib/ui_dart_source/screens/main/inone_notifications_screen.dart",
       "scope": "unmapped_contract",
       "required": true,
-      "actions": [],
+      "actions": [
+        {
+          "id": "D06.feed.tab",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification navigation and add action dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification navigation and add action dispatch callbacks"
+        },
+        {
+          "id": "D06.feed.add",
+          "sourcePattern": "onAdd: widget.onAdd",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification navigation and add action dispatch callbacks.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification navigation and add action dispatch callbacks"
+        },
+        {
+          "id": "D06.feed.settings",
+          "sourcePattern": "onTap: widget.onSettings",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.feed.filter",
+          "sourcePattern": "onChanged: (i) => setState(() => _filter = i)",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.feed.open",
+          "sourcePattern": "onTap: () => widget.onOpen(items[i])",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.feed.row.forward",
+          "sourcePattern": "onTap: onTap",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        }
+      ],
       "contractStatus": "BLOCKED",
       "contractBlocker": "Source labels this as Screen 06 / D06, but the approved Beta 1.0 API contract has no notification-feed screen mapping; ST-01 is device push settings, not this feed. Owner must confirm scope/contract."
     },
@@ -497,21 +662,185 @@
       "file": "lib/ui_dart_source/screens/main/inone_org_profile_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "OR-01.profile.tab",
+          "sourcePattern": "onSelected: onTab",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.add-action",
+          "sourcePattern": "onAdd: onAdd",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.back",
+          "sourcePattern": "onTap: onBack",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.more",
+          "sourcePattern": "onTap: onMore",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.contact-card",
+          "sourcePattern": "onPressed: onOpenOrganizationContactCard",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.cover-prop",
+          "sourcePattern": "onEdit: onEditCover",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.member.add",
+          "sourcePattern": "onPressed: onAddMember",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.member.role",
+          "sourcePattern": "onChanged: (role)",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.member.remove",
+          "sourcePattern": "onPressed: () => onRemoveMember!(member.userId)",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.cover.tap",
+          "sourcePattern": "onTap: onEdit",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        }
+      ]
     },
     {
       "screenId": "PR-01",
       "file": "lib/ui_dart_source/screens/main/inone_profile_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "PR-01.profile.tab",
+          "sourcePattern": "onSelected: onTab",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.add-action",
+          "sourcePattern": "onAdd: onAdd",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.theme",
+          "sourcePattern": "onTap: onToggleTheme",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.avatar",
+          "sourcePattern": "onTap: onEditAvatar",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.contact-card",
+          "sourcePattern": "onTap: onOpenMyContactCard",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.contact-settings",
+          "sourcePattern": "onTap: onOpenContactCardSettings",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.menu",
+          "sourcePattern": "onTap: item.onTap",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        }
+      ]
     },
     {
       "screenId": "SC-00",
       "file": "lib/ui_dart_source/screens/main/inone_workspace_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-00.workspace.tab",
+          "sourcePattern": "onSelected: onTab",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.add-action",
+          "sourcePattern": "onAdd: onAdd",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.switch",
+          "sourcePattern": "onTap: onSwitchWorkspace",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.notifications",
+          "sourcePattern": "onTap: onNotifications",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.section-action",
+          "sourcePattern": "onTap: onAction",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.module",
+          "sourcePattern": "onTap: m.onTap",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        }
+      ]
     },
     {
       "screenId": "CH-01",
@@ -733,21 +1062,52 @@
       "file": "lib/ui_dart_source/screens/settings/st01_notifications_settings_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "ST-01.push.menu",
+          "sourcePattern": "onMenu: widget.onMenu",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-01 notification setting enables and disables push with FCM provider.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-01 notification setting enables and disables push with FCM provider"
+        },
+        {
+          "id": "ST-01.push.toggle",
+          "sourcePattern": "onChanged: disabled ? null : _toggle",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-01 notification setting enables and disables push with FCM provider.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-01 notification setting enables and disables push with FCM provider"
+        }
+      ]
     },
     {
       "screenId": "ST-02",
       "file": "lib/ui_dart_source/screens/settings/st02_system_status_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "ST-02.status.menu",
+          "sourcePattern": "onMenu: onMenu",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-02 system status menu action is dispatched.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-02 system status menu action is dispatched"
+        }
+      ]
     },
     {
       "screenId": "ST-03",
       "file": "lib/ui_dart_source/screens/settings/st03_banners_states_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "ST-03.banners.menu",
+          "sourcePattern": "onMenu: onMenu",
+          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-03 banner catalog menu action is dispatched.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-03 banner catalog menu action is dispatched"
+        }
+      ]
     }
   ]
 }
