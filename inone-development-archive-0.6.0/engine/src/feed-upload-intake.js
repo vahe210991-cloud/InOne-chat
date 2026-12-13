@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Transform } from 'node:stream';
+import { statfs } from 'node:fs/promises';
 
 const ID = /^[a-f0-9]{32}$/u;
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -22,11 +23,18 @@ function detectMediaKind(header) {
 export function createFeedUploadIntake({
   objectStore,
   jobStore,
+  globalCeilingBytes = null,
+  minFreeBytes = null,
   randomId = () => randomBytes(16).toString('hex'),
 }) {
   if (!objectStore || typeof objectStore.putStream !== 'function'
     || typeof objectStore.remove !== 'function') throw new TypeError('Feed upload requires a streaming object store');
-  if (!jobStore || typeof jobStore.enqueue !== 'function') throw new TypeError('Feed upload requires a durable job store');
+  if (!jobStore || typeof jobStore.enqueue !== 'function'
+    || typeof jobStore.reserveUpload !== 'function'
+    || typeof jobStore.getUploadReservation !== 'function'
+    || typeof jobStore.releaseUploadReservation !== 'function') {
+    throw new TypeError('Feed upload requires a quota-aware durable job store');
+  }
   if (typeof randomId !== 'function') throw new TypeError('Feed object ID generator must be a function');
 
   return Object.freeze({
@@ -44,6 +52,7 @@ export function createFeedUploadIntake({
 
       const objectKey = randomId();
       if (typeof objectKey !== 'string' || !ID.test(objectKey)) throw new TypeError('Invalid Feed object ID');
+      let reservationId = null;
       let received = 0;
       let header = Buffer.alloc(0);
       let detectedKind = null;
@@ -95,6 +104,35 @@ export function createFeedUploadIntake({
       });
 
       try {
+        if (!Number.isSafeInteger(globalCeilingBytes) || globalCeilingBytes <= 0
+          || !Number.isSafeInteger(minFreeBytes) || minFreeBytes <= 0) {
+          const error = new Error('Feed global storage ceiling and low-disk watermark must be configured');
+          error.code = 'FEED_STORAGE_NOT_CONFIGURED';
+          throw error;
+        }
+        if (typeof objectStore.root !== 'string' || objectStore.root.length === 0) {
+          const error = new Error('Feed upload requires a dedicated filesystem object-store root');
+          error.code = 'FEED_STORAGE_NOT_CONFIGURED';
+          throw error;
+        }
+        const filesystem = await statfs(objectStore.root);
+        const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+        if (!Number.isSafeInteger(freeBytes) || freeBytes - contentLength < minFreeBytes) {
+          const error = new Error('Feed storage low-disk watermark reached');
+          error.code = 'FEED_STORAGE_LOW_DISK';
+          throw error;
+        }
+        reservationId = randomId();
+        if (typeof reservationId !== 'string' || !ID.test(reservationId)) {
+          throw new TypeError('Invalid Feed reservation ID');
+        }
+        await jobStore.reserveUpload({
+          ownerId,
+          objectKey,
+          byteLength: contentLength,
+          globalCeilingBytes,
+          reservationId,
+        });
         await objectStore.putStream(objectKey, request, { transform: verifier });
         const kind = detectMediaKind(header);
         if (!(await isOwnerDeviceActive(ownerId, ownerDeviceId))) {
@@ -112,19 +150,38 @@ export function createFeedUploadIntake({
           ownerId,
           ownerDeviceKey: `${ownerId}|${ownerDeviceId}`,
           receipt,
+          reservationId,
         });
         return Object.freeze({ ...queued, kind, byteLength: received });
       } catch (error) {
-        let referenced = false;
-        if (typeof jobStore.isQuarantineObjectReferenced === 'function') {
+        let reservation = null;
+        if (reservationId) {
           try {
-            referenced = await jobStore.isQuarantineObjectReferenced(objectKey);
+            // FOR UPDATE in the store waits out an ambiguous enqueue commit before
+            // deciding whether this object is still only a reservation.
+            reservation = await jobStore.getUploadReservation(reservationId);
           } catch {
-            // An ambiguous database outcome must never delete bytes a committed job may reference.
-            referenced = true;
+            // If PostgreSQL cannot resolve the reservation, preserve bytes and quota.
+            throw error;
           }
         }
-        if (!referenced) await objectStore.remove(objectKey).catch(() => {});
+        if (reservation?.state === 'committed') throw error;
+        if (reservation?.state === 'pending') {
+          try {
+            await objectStore.remove(objectKey);
+            const remaining = await objectStore.getStream(objectKey);
+            if (remaining) {
+              remaining.destroy?.();
+              throw new Error('Feed quarantine object deletion could not be confirmed');
+            }
+            await jobStore.releaseUploadReservation(reservationId);
+          } catch (cleanupError) {
+            throw new AggregateError(
+              [error, cleanupError],
+              'Feed upload failed and its reservation/object cleanup remains pending',
+            );
+          }
+        }
         throw error;
       }
     },
