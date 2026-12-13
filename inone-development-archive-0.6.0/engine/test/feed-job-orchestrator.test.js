@@ -135,6 +135,7 @@ test('Feed orchestrator propagates host shutdown and releases without marking th
       return { lease, mediaId: 'b'.repeat(32), quarantineObjectId: 'c'.repeat(32) };
     },
     async markFailed() { events.push('failed'); },
+    async recordQuarantineDeleted() { events.push('account-delete'); return true; },
   };
   const leaseCoordinator = {
     async watch(value, options) {
