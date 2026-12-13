@@ -689,3 +689,12 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 7. Perform real Docker/cgroup, daemon-loss, hard-kill, host tmpfs and worker-image acceptance after release, before production worker activation.
 
 PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documentation PRs; do not represent their records as merged.
+
+## Exact desktop target scope — owner decision (2026-12-13)
+
+- Beta 1.0 desktop targets: **Windows + macOS**.
+- Linux is explicitly excluded from Beta 1.0.
+- Web is post-Beta 1.0 and not a release blocker.
+- Continue source audit specifically for Windows/macOS Flutter plugins, Rust target triples and FRB generation, native MLS packaging, Windows credential protection/DPAPI, macOS Keychain, SQLCipher, notifications, deep links, file operations, installers/signing/notarization, updates, CI and real-machine acceptance.
+- Minimum supported Windows and macOS versions are not yet specified. Ask for those before freezing release/CI support floors.
+- Keep PR #268 Draft and unmerged.
