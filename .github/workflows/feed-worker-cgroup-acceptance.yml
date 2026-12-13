@@ -1,6 +1,14 @@
 name: Feed worker isolated Docker acceptance
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/feed-worker-cgroup-acceptance.yml'
+      - 'inone-development-archive-0.6.0/engine/acceptance/feed-worker/**'
+      - 'inone-development-archive-0.6.0/engine/src/feed-worker-supervisor.js'
+      - 'inone-development-archive-0.6.0/engine/test/feed-*.test.js'
   push:
     branches:
       - work/feed-docker-cgroup-acceptance-2026-12-10
