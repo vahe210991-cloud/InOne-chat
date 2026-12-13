@@ -73,7 +73,8 @@ for (const screen of registry.screens) {
 
   const uncovered = discovered.filter(item => !coveredCallbacks.has(`${item.line - 1}:${item.callback}`));
   if (screen.required && discovered.length === 0) issues.push('No actionable callbacks discovered; explicit review/waiver is required');
-  const status = !screen.required ? 'OUT_OF_BETA1_SCOPE' :
+  if (screen.required && screen.contractStatus === 'BLOCKED') issues.push(`Contract blocker: ${screen.contractBlocker ?? 'owner decision required'}`);
+  const status = screen.contractStatus === 'BLOCKED' ? 'BLOCKED' : !screen.required ? 'OUT_OF_BETA1_SCOPE' :
     discovered.length > 0 && uncovered.length === 0 && issues.length === 0 ? 'COVERED' : 'INCOMPLETE';
   results.push({
     screenId: screen.screenId,
