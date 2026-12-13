@@ -1,10 +1,11 @@
 import { spawn as nodeSpawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdtemp, readFile, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 
-const IMAGE_DIGEST = /^.+@sha256:[a-f0-9]{64}$/u;
+const IMAGE_DIGEST = /^(?:.+@)?sha256:[a-f0-9]{64}$/u;
 const JOB_ID = /^[a-f0-9]{32}$/u;
 const CGROUP_CONTROLLERS = '/sys/fs/cgroup/cgroup.controllers';
 const TMPFS_MAGIC = 0x01021994;
@@ -49,10 +50,47 @@ function validateConfig(config) {
   return { ...config, uid, gid, memoryBytes, pidsLimit, nofile, scratchBytes };
 }
 
+function isDockerContainerNotFound(error) {
+  return /no such (?:object|container)/iu.test(String(error?.message ?? ''));
+}
+
 function assertAbortSignal(signal) {
   if (signal !== undefined && (!signal || typeof signal.addEventListener !== 'function')) {
     throw new TypeError('Feed worker signal must be an AbortSignal');
   }
+}
+
+async function waitForProcessGroupGone(pid, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    try {
+      process.kill(-pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return true;
+      if (error.code !== 'EPERM') throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  } while (Date.now() < deadline);
+  try {
+    process.kill(-pid, 0);
+    return false;
+  } catch (error) {
+    if (error.code === 'ESRCH') return true;
+    if (error.code === 'EPERM') return false;
+    throw error;
+  }
+}
+
+async function drainProcessGroup(pid, graceMs) {
+  if (await waitForProcessGroupGone(pid, Math.min(100, graceMs))) return true;
+  try { process.kill(-pid, 'SIGTERM'); } catch (error) {
+    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
+  }
+  if (await waitForProcessGroupGone(pid, graceMs)) return true;
+  try { process.kill(-pid, 'SIGKILL'); } catch (error) {
+    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
+  }
+  return waitForProcessGroupGone(pid, graceMs);
 }
 
 function boundedAppend(current, chunk, limit, label) {
@@ -92,13 +130,13 @@ function spawnAndCollect(spawn, executable, args, options, limits = {}) {
   });
 }
 
-async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_000, killGraceMs = 500 } = {}) {
+async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_000, killGraceMs = 500, stdoutFile = null } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(dockerPath, args, {
       shell: false,
       detached: true,
       windowsHide: true,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', stdoutFile ? 'pipe' : 'ignore', 'pipe'],
       env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
     });
     let stderr = '';
@@ -132,15 +170,33 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
     signal?.addEventListener('abort', onAbort, { once: true });
     deadline = setTimeout(() => terminate(new Error('Feed worker Docker control deadline exceeded')), timeoutMs);
     deadline.unref?.();
+    let stdoutPromise = Promise.resolve();
+    if (stdoutFile) {
+      const output = createWriteStream(stdoutFile, { flags: 'wx', mode: 0o600 });
+      stdoutPromise = pipeline(child.stdout, output, { signal });
+      stdoutPromise.catch((error) => terminate(error));
+    }
     child.stderr?.on('data', (chunk) => {
       try { stderr = boundedAppend(stderr, chunk, 4096, 'Docker control diagnostics'); }
       catch (error) { terminate(error); }
     });
     child.once('error', finish);
-    child.once('close', (code, exitSignal) => {
+    child.once('close', async (code, exitSignal) => {
       clearTimeout(killTimer);
-      if (code !== 0) finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
-      else finish();
+      try { await stdoutPromise; }
+      catch (error) { finish(error); return; }
+      if (code !== 0) {
+        finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
+        return;
+      }
+      try {
+        if (!await drainProcessGroup(child.pid, killGraceMs)) {
+          throw new Error('Feed worker Docker control process group did not drain');
+        }
+        finish();
+      } catch (error) {
+        finish(error);
+      }
     });
   });
 }
@@ -197,10 +253,13 @@ export function createFeedWorkerSupervisor(options) {
 
       const startedAt = Date.now();
       let timer;
+      let abortKillTimer;
       let scratchDir;
       let child;
       let cidFile;
       let containerId;
+      let workerStdout = '';
+      let workerStderr = '';
       let input;
       let abortReason;
       const controller = new AbortController();
@@ -208,7 +267,20 @@ export function createFeedWorkerSupervisor(options) {
         if (!controller.signal.aborted) {
           abortReason = reason instanceof Error ? reason : new Error('Feed worker job aborted');
           controller.abort(abortReason);
-          child?.kill('SIGTERM');
+          if (child?.pid) {
+            const signalProcessGroup = (signalName) => {
+              try { process.kill(-child.pid, signalName); }
+              catch { try { child.kill(signalName); } catch {} }
+            };
+            signalProcessGroup('SIGTERM');
+            abortKillTimer = setTimeout(() => {
+              if (child && child.exitCode === null) signalProcessGroup('SIGKILL');
+            }, config.killGraceMs);
+            abortKillTimer.unref?.();
+            child.once('close', () => clearTimeout(abortKillTimer));
+          } else {
+            child?.kill('SIGTERM');
+          }
         }
       };
       const externalAbort = () => abort(signal.reason);
@@ -261,6 +333,13 @@ export function createFeedWorkerSupervisor(options) {
           env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
         });
 
+        let resolveManifest;
+        let rejectManifest;
+        let manifestLine = null;
+        const manifestPromise = new Promise((resolve, reject) => {
+          resolveManifest = resolve;
+          rejectManifest = reject;
+        });
         const outputPromise = new Promise((resolve, reject) => {
           let stdout = '';
           let stderr = '';
@@ -272,25 +351,59 @@ export function createFeedWorkerSupervisor(options) {
             else resolve(value);
           };
           child.stdout.on('data', (chunk) => {
-            try { stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol'); }
-            catch (error) { child.kill('SIGKILL'); finish(error); }
+            try {
+              stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
+              workerStdout = stdout;
+              if (manifestLine === null) {
+                const newline = stdout.indexOf('\n');
+                if (newline >= 0) {
+                  if (newline !== stdout.length - 1) {
+                    throw new Error('Feed worker emitted bytes after its manifest line');
+                  }
+                  manifestLine = stdout.slice(0, newline);
+                  resolveManifest(manifestLine);
+                }
+              } else if (stdout.length > manifestLine.length + 1) {
+                throw new Error('Feed worker emitted bytes after its manifest line');
+              }
+            } catch (error) {
+              rejectManifest(error);
+              child.kill('SIGKILL');
+              finish(error);
+            }
           });
           child.stderr.on('data', (chunk) => {
-            try { stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics'); }
-            catch (error) { child.kill('SIGKILL'); finish(error); }
+            try {
+              stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics');
+              workerStderr = stderr;
+            }
+            catch (error) {
+              rejectManifest(error);
+              child.kill('SIGKILL');
+              finish(error);
+            }
           });
-          child.once('error', finish);
+          child.once('error', (error) => {
+            rejectManifest(error);
+            finish(error);
+          });
           child.once('close', (code, exitSignal) => {
+            if (manifestLine === null) {
+              rejectManifest(new Error('Feed worker exited before emitting its manifest'));
+            }
             if (code !== 0) finish(new Error(`Feed worker exited (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
             else finish(null, stdout);
           });
         });
+        // The worker remains alive after emitting its manifest until the host
+        // has copied every candidate and acknowledges that copy inside /work.
+        outputPromise.catch(() => {});
 
         const inputPromise = pipeline(input, child.stdin, { signal: controller.signal });
-        const [protocol] = await Promise.all([outputPromise, inputPromise]);
+        const [protocolLine] = await Promise.all([manifestPromise, inputPromise]);
         if (controller.signal.aborted) throw abortReason;
         let manifest;
-        try { manifest = JSON.parse(protocol); }
+        try { manifest = JSON.parse(protocolLine); }
         catch { throw new Error('Feed worker returned invalid JSON protocol'); }
         if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
           || manifest.version !== 1 || !Array.isArray(manifest.artifacts)
@@ -310,12 +423,46 @@ export function createFeedWorkerSupervisor(options) {
           }
           candidateNames.add(name);
         }
+        if (typeof options.onBeforeArtifactCopy === 'function') {
+          await options.onBeforeArtifactCopy({
+            jobId,
+            containerId,
+            containerName: `inone-feed-${jobId}`,
+            manifest,
+            artifactNames: [...candidateNames],
+            workerStdout,
+            workerStderr,
+            scratchDir,
+          });
+        }
         for (const name of candidateNames) {
-          await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir], {
+          // Stream artifacts from the live tmpfs mount. Docker archive copy
+          // does not consistently expose files on a running container tmpfs.
+          await dockerControl(spawn, options.dockerPath, [
+            'exec', containerId, '/bin/sh', '-c',
+            'test -f "$1" && test ! -L "$1" && exec /bin/cat -- "$1"',
+            'inone-feed-copy', `/work/${name}`,
+          ], {
             signal: controller.signal,
             timeoutMs: config.timeoutMs,
             killGraceMs: config.killGraceMs,
+            stdoutFile: path.join(scratchDir, name),
           });
+        }
+        await dockerControl(spawn, options.dockerPath, [
+          'exec', containerId, '/bin/touch', '/work/.inone-feed-copy-complete',
+        ], {
+          signal: controller.signal,
+          timeoutMs: config.timeoutMs,
+          killGraceMs: config.killGraceMs,
+        });
+        const protocol = await outputPromise;
+        if (protocol !== `${protocolLine}\n`) {
+          throw new Error('Feed worker protocol changed after its copy acknowledgement');
+        }
+        const dockerCliProcessGroupDrained = await drainProcessGroup(child.pid, config.killGraceMs);
+        if (!dockerCliProcessGroupDrained) {
+          throw new Error('Feed worker Docker CLI process group did not drain');
         }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
           signal: controller.signal,
@@ -326,29 +473,68 @@ export function createFeedWorkerSupervisor(options) {
           manifest,
           scratchDir,
           elapsedMs: Date.now() - startedAt,
+          dockerCliProcessGroupDrained: true,
           cleanup: async () => rm(scratchDir, { recursive: true, force: true }),
         });
       } catch (error) {
+        try {
+          if (typeof options.onFailureDiagnostics === 'function') {
+            await options.onFailureDiagnostics({
+              jobId,
+              error,
+              containerId,
+              containerName: `inone-feed-${jobId}`,
+              cidFile,
+              scratchDir,
+              dockerCli: child ? { pid: child.pid, exitCode: child.exitCode } : null,
+              workerStdout,
+              workerStderr,
+            });
+          }
+        } catch {}
         abort(error);
         try {
           containerId = (await readFile(cidFile, 'utf8')).trim();
         } catch {}
-        if (/^[a-f0-9]{12,64}$/u.test(containerId ?? '')) {
-          try {
-            await dockerControl(spawn, options.dockerPath, ['kill', containerId]);
-          } catch {}
-          try {
-            await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerId]);
-          } catch {}
+        const cleanupErrors = [];
+        if (child?.pid) {
+          let processGroupDrained = false;
+          try { processGroupDrained = await drainProcessGroup(child.pid, config.killGraceMs); }
+          catch {}
+          if (!processGroupDrained) {
+            cleanupErrors.push(new Error('Docker CLI process group termination could not be confirmed'));
+          }
         }
-        if (child && child.exitCode === null) {
-          try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-          await new Promise((resolve) => setTimeout(resolve, config.killGraceMs));
-          try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+        if (child) {
+          const containerTarget = /^[a-f0-9]{12,64}$/u.test(containerId ?? '')
+            ? containerId : `inone-feed-${jobId}`;
+          try { await dockerControl(spawn, options.dockerPath, ['kill', containerTarget]); } catch {}
+          try { await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerTarget]); } catch {}
+          let containerAbsent = false;
+          let inspectFailure = null;
+          try {
+            await dockerControl(spawn, options.dockerPath, ['inspect', containerTarget]);
+          } catch (inspectError) {
+            containerAbsent = isDockerContainerNotFound(inspectError);
+            if (!containerAbsent) inspectFailure = inspectError?.message ?? String(inspectError);
+          }
+          if (!containerAbsent) {
+            cleanupErrors.push(new Error(
+              'Docker container removal could not be confirmed'
+              + (inspectFailure ? ': ' + inspectFailure : ''),
+            ));
+          }
+        }
+        if (cleanupErrors.length) {
+          throw new AggregateError(
+            [error, ...cleanupErrors],
+            'Feed worker failed and container/process cleanup could not be fully confirmed',
+          );
         }
         throw abortReason ?? error;
       } finally {
         clearTimeout(timer);
+        clearTimeout(abortKillTimer);
         signal?.removeEventListener('abort', externalAbort);
         if (input && typeof input.destroy === 'function') input.destroy();
         if (scratchDir) {

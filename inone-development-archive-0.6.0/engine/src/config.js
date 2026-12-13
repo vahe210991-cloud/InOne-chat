@@ -30,6 +30,10 @@ export function loadConfig(env = process.env) {
     trustedProxyIps: [...new Set(trustedProxyIpsRaw)],
     objectSigningSecret: env.INONE_OBJECT_SIGNING_SECRET ?? '',
     filesDir: env.INONE_FILES_DIR ?? '',
+    // Feed intake remains closed until quota reservation and retention cleanup are operational.
+    feedUploadEnabled: env.INONE_FEED_UPLOAD_ENABLED === 'true',
+    feedStorageMaxBytes: env.INONE_FEED_STORAGE_MAX_BYTES ? Number(env.INONE_FEED_STORAGE_MAX_BYTES) : null,
+    feedStorageMinFreeBytes: env.INONE_FEED_STORAGE_MIN_FREE_BYTES ? Number(env.INONE_FEED_STORAGE_MIN_FREE_BYTES) : null,
   docsSecret: env.INONE_DOCS_SECRET ?? '',
   testUi: env.INONE_TEST_UI === '1',
     fileQuotaBytes: env.INONE_FILE_QUOTA_BYTES ? Number(env.INONE_FILE_QUOTA_BYTES) : null,
@@ -67,6 +71,11 @@ export function loadConfig(env = process.env) {
   if (config.trustProxy && config.trustedProxyIps.length === 0) errors.push('INONE_TRUST_PROXY=true requires INONE_TRUSTED_PROXY_IPS');
   if (!config.trustProxy && config.trustedProxyIps.length > 0) errors.push('INONE_TRUSTED_PROXY_IPS requires INONE_TRUST_PROXY=true');
   if (!['verified', 'open'].includes(config.registrationMode)) errors.push('INONE_REGISTRATION_MODE must be verified or open');
+  if (config.feedUploadEnabled) {
+    if (!Number.isSafeInteger(config.feedStorageMaxBytes) || config.feedStorageMaxBytes <= 0) errors.push('INONE_FEED_STORAGE_MAX_BYTES must be a positive safe integer when Feed upload is enabled');
+    if (!Number.isSafeInteger(config.feedStorageMinFreeBytes) || config.feedStorageMinFreeBytes <= 0) errors.push('INONE_FEED_STORAGE_MIN_FREE_BYTES must be a positive safe integer when Feed upload is enabled');
+    if (!config.filesDir) errors.push('INONE_FILES_DIR is required when Feed upload is enabled');
+  }
   if (!['memory', 'smtp'].includes(config.mailTransport)) errors.push('INONE_MAIL_TRANSPORT must be memory or smtp');
   if (!Number.isInteger(config.port) || config.port < 0 || config.port > 65535) errors.push('PORT must be a port number');
   if (!Number.isInteger(config.bodyLimitBytes) || config.bodyLimitBytes < 1024) errors.push('INONE_BODY_LIMIT_BYTES must be at least 1024');

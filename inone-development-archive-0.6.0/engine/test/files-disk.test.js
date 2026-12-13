@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -116,6 +116,21 @@ test('streaming object writes publish atomically and remove temporary files afte
     })());
     await assert.rejects(store.putStream(failedId, broken), /client disconnected/);
     assert.deepEqual(readdirSync(dir), [id], 'failed stream leaves no temp or published object');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Feed object removal also clears abandoned atomic-write staging files', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'inone-staging-'));
+  try {
+    const store = createFsObjectStore(dir);
+    const id = randomBytes(16).toString('hex');
+    const temp = path.join(dir, `${id}.${'a'.repeat(16)}.tmp`);
+    writeFileSync(temp, Buffer.from('partial'));
+    assert.deepEqual(readdirSync(dir), [path.basename(temp)]);
+    await store.remove(id);
+    assert.deepEqual(readdirSync(dir), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

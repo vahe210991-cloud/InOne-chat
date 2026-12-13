@@ -1,8 +1,9 @@
 import { test } from 'node:test';
+import { spawn as nodeSpawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, mkdir, chmod, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, chmod, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Readable, Writable } from 'node:stream';
@@ -29,6 +30,7 @@ const manifest = {
 };
 
 function fakeDockerSpawn(calls) {
+  let workerChild = null;
   return (executable, args, options) => {
     calls.push({ executable, args: [...args], options });
     const child = new EventEmitter();
@@ -43,22 +45,26 @@ function fakeDockerSpawn(calls) {
     };
 
     if (args[0] === 'run') {
+      workerChild = child;
       child.stdin = new Writable({ write(_chunk, _encoding, callback) { callback(); } });
       child.stdin.once('finish', async () => {
         const cidIndex = args.indexOf('--cidfile');
         await writeFile(args[cidIndex + 1], containerId);
-        child.stdout.end(JSON.stringify(manifest));
-        child.stderr.end();
-        child.exitCode = 0;
-        child.emit('close', 0, null);
+        child.stdout.write(JSON.stringify(manifest) + '\n');
       });
     } else {
-      child.once('newListener', () => {});
       setImmediate(async () => {
-        if (args[0] === 'cp') {
-          const [, source, destination] = args;
-          const fileName = source.slice(source.lastIndexOf('/') + 1);
-          await writeFile(path.join(destination, fileName), bytes);
+        if (args[0] === 'exec' && args[2] === '/bin/sh') {
+          assert.equal(args[5], 'inone-feed-copy');
+          assert.equal(args[6], '/work/preview.webp');
+          child.stdout.end(bytes);
+        }
+        if (args[0] === 'exec' && args[2] === '/bin/touch') {
+          assert.equal(args[3], '/work/.inone-feed-copy-complete');
+          workerChild.stdout.end();
+          workerChild.stderr.end();
+          workerChild.exitCode = 0;
+          workerChild.emit('close', 0, null);
         }
         child.stderr.end();
         child.exitCode = 0;
@@ -108,6 +114,7 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
 
   assert.equal(result.manifest.version, 1);
   assert.equal(result.elapsedMs >= 0, true);
+  assert.equal(result.dockerCliProcessGroupDrained, true);
   const run = state.calls.find((call) => call.args[0] === 'run');
   assert.ok(run);
   for (const flag of [
@@ -125,12 +132,87 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
   assert.equal(run.args.includes('--privileged'), false);
   assert.equal(run.args.includes('--network=host'), false);
 
-  const copies = state.calls.filter((call) => call.args[0] === 'cp');
-  assert.equal(copies[0].args[1], `${containerId}:/work/preview.webp`);
+  const copies = state.calls.filter((call) => call.args[0] === 'exec' && call.args[2] === '/bin/sh');
   assert.equal(copies.length, 1);
+  assert.equal(copies[0].args[6], '/work/preview.webp');
+  const copyAck = state.calls.find((call) => call.args[0] === 'exec' && call.args[2] === '/bin/touch');
+  assert.ok(copyAck, 'supervisor must acknowledge the copied artifacts before worker exit');
+  assert.ok(state.calls.indexOf(copies[0]) < state.calls.indexOf(copyAck));
   const copied = path.join(result.scratchDir, 'preview.webp');
   assert.deepEqual(await readFile(copied), bytes);
   await result.cleanup();
+});
+
+
+test('hard deadline kills the detached Docker CLI process group and releases scratch state', async (t) => {
+  const state = await fixture(t);
+  let dockerRunChild;
+  let scratchDir;
+  let containerPresent = false;
+  const spawn = (_executable, args, options) => {
+    if (args[0] === 'run') {
+      containerPresent = true;
+      const cidFile = args[args.indexOf('--cidfile') + 1];
+      const script = [
+        "const fs = require('node:fs');",
+        `fs.writeFileSync(${JSON.stringify(cidFile)}, ${JSON.stringify(containerId)});`,
+        'process.stdin.resume();',
+        `process.stdin.on('end', () => process.stdout.write(${JSON.stringify(JSON.stringify(manifest) + String.fromCharCode(10))}));`,
+        'setInterval(() => {}, 1000);',
+      ].join(' ');
+      dockerRunChild = nodeSpawn(process.execPath, ['-e', script], options);
+      return dockerRunChild;
+    }
+
+    const child = new EventEmitter();
+    child.pid = 99_999_999;
+    child.exitCode = null;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = (signalName) => {
+      child.exitCode = 137;
+      setImmediate(() => child.emit('close', null, signalName ?? 'SIGKILL'));
+      return true;
+    };
+    setImmediate(() => {
+      if (args[0] === 'rm') containerPresent = false;
+      if (args[0] === 'inspect' && !containerPresent) {
+        child.stdout.end();
+        child.stderr.end('Error: No such object: ' + args[1] + '\\n');
+        child.exitCode = 1;
+        child.emit('close', 1, null);
+        return;
+      }
+      if (args[0] === 'exec' && args[2] === '/bin/sh') child.stdout.end(bytes);
+      else child.stdout.end();
+      child.stderr.end();
+      child.exitCode = 0;
+      child.emit('close', 0, null);
+    });
+    return child;
+  };
+
+  const supervisor = createFeedWorkerSupervisor({
+    ...state.config,
+    timeoutMs: 2_000,
+    spawn,
+    onBeforeArtifactCopy: async (context) => { scratchDir = context.scratchDir; },
+  });
+  const startedAt = Date.now();
+  await assert.rejects(
+    () => supervisor.run({
+      jobId: 'f'.repeat(32),
+      kind: 'image',
+      openInput: async () => Readable.from([Buffer.from('untrusted-source')]),
+    }),
+    /hard deadline exceeded/u,
+  );
+
+  assert.ok(dockerRunChild, 'Docker run process must have been spawned');
+  assert.ok(dockerRunChild.signalCode, 'hard deadline must terminate the attached Docker CLI process');
+  assert.ok(scratchDir, 'worker must have reached the artifact-copy handshake before timing out');
+  await assert.rejects(() => stat(scratchDir), { code: 'ENOENT' });
+  assert.ok(Date.now() - startedAt < 8_000, 'hard-timeout cleanup must remain bounded');
 });
 
 test('Docker supervisor refuses a host without required cgroup v2 controllers before spawning Docker', async (t) => {
@@ -155,6 +237,10 @@ test('Docker supervisor rejects unsafe configuration before any process is start
     () => createFeedWorkerSupervisor({ ...state.config, image: 'registry.example/worker:latest' }),
     /pinned by sha256 digest/u,
   );
+  assert.doesNotThrow(() => createFeedWorkerSupervisor({
+    ...state.config,
+    image: `sha256:${'c'.repeat(64)}`,
+  }));
   assert.throws(
     () => createFeedWorkerSupervisor({ ...state.config, cpus: 0 }),
     /cpus must be a finite value/u,

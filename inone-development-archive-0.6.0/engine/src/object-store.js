@@ -1,7 +1,7 @@
 // Object storage for opaque, client-encrypted file payloads.
 // Buffer helpers remain for compatibility; streaming is the production transfer path.
 import { createWriteStream } from 'node:fs';
-import { mkdir, open, rename, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, open, rename, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
@@ -115,7 +115,18 @@ export function createFsObjectStore(dir) {
       }
     },
     async remove(key) {
-      await rm(fileOf(key), { force: true });
+      const target = fileOf(key);
+      await rm(target, { force: true });
+      // A process crash can leave the atomic-write staging file behind.
+      const names = await readdir(root).catch((error) => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      });
+      for (const name of names) {
+        if (name.startsWith(`${key}.`) && /^[a-f0-9]{16}\.tmp$/u.test(name.slice(key.length + 1))) {
+          await rm(path.join(root, name), { force: true });
+        }
+      }
       await syncDirectory();
     },
   };
