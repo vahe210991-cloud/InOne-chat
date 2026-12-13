@@ -1,3 +1,9 @@
+# Release scope clarification — all screens included (2026-12-13)
+
+Owner clarification: every screen is included in the release. The registry now marks all 39 entries as required, including CRM screens, shared UI states and API-only contract entries. Scope labels do not exclude any screen from acceptance. Missing source/API/host wiring remains BLOCKED. Registry commit: `803741885e907decd0d39164d20bbe2181fd085f`. Detailed report updated. Task remains NOT ACCEPTED; no WBS percentages changed.
+
+---
+
 # Current-state addendum — interaction coverage gate (2026-12-13)
 
 - Branch qa/mobile-interaction-coverage-2026-12-13, Draft PR #293, base SHA 8be933b0a364a97f5a56df1040187a97fd1b4c42.
