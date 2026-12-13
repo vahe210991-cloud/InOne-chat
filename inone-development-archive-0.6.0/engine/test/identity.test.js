@@ -131,9 +131,64 @@ test('I5: поиск по нику — точное совпадение без 
     const found = await call(base, 'GET', '/users/search?nickname=anna.k', { token });
     assert.equal(found.status, 200);
     assert.equal(found.body.userId, anna.body.userId);
+    assert.deepEqual(Object.keys(found.body).sort(), ['nickname', 'userId', 'verificationLevel']);
     assert.equal(JSON.stringify(found.body).includes('anna@example.test'), false, 'почта в ответе не появляется');
     assert.equal((await call(base, 'GET', '/users/search?nickname=anna', { token })).status, 404, 'частичное совпадение не находит');
     assert.equal((await call(base, 'GET', '/users/search?nickname=anna.k', { token })).status, 429, 'после лимита поиск закрыт');
+  } finally {
+    await stop();
+  }
+});
+
+test('P-01: GET /profile returns only the authenticated account DTO and ignores caller-supplied user IDs', async () => {
+  const { srv, base, stop } = await start();
+  try {
+    const anna = await registerByEmail(base, srv, 'anna@example.test', 'Anna.K');
+    const boris = await registerByEmail(base, srv, 'boris@example.test', 'Boris');
+    const login = await call(base, 'POST', '/login', {
+      body: { email: 'anna@example.test', password: PW, deviceId: 'ANNA_PROFILE_PHONE' },
+    });
+    assert.equal(login.status, 200);
+    const profile = await call(
+      base,
+      'GET',
+      `/profile?userId=${encodeURIComponent(boris.body.userId)}`,
+      { token: login.body.token },
+    );
+
+    assert.equal(profile.status, 200);
+    assert.equal(profile.body.userId, anna.body.userId, 'identity comes from the authenticated device session');
+    assert.equal(profile.body.nickname, 'Anna.K');
+    assert.equal(profile.body.email, 'anna@example.test');
+    assert.deepEqual(Object.keys(profile.body).sort(), [
+      'backupEmail',
+      'email',
+      'locale',
+      'nickname',
+      'platformRole',
+      'providers',
+      'securityHints',
+      'userId',
+      'verificationLevel',
+    ]);
+    assert.equal(JSON.stringify(profile.body).includes('boris@example.test'), false);
+    assert.equal((await call(base, 'GET', '/profile')).status, 401);
+  } finally {
+    await stop();
+  }
+});
+
+test('I5b: user search hides accounts without an approved shared organization or active organization link', async () => {
+  const { srv, base, stop } = await start({ defaultOrgAutoJoin: false });
+  try {
+    await registerByEmail(base, srv, 'anna@example.test', 'Anna.K');
+    await registerByEmail(base, srv, 'boris@example.test', 'Boris');
+    const login = await call(base, 'POST', '/login', {
+      body: { email: 'boris@example.test', password: PW, deviceId: 'BORIS_SEARCH_PHONE' },
+    });
+    assert.equal(login.status, 200);
+    const hidden = await call(base, 'GET', '/users/search?nickname=Anna.K', { token: login.body.token });
+    assert.equal(hidden.status, 404, 'unrelated accounts are indistinguishable from missing users');
   } finally {
     await stop();
   }
