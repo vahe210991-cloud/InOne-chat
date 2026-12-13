@@ -707,3 +707,12 @@ PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documen
 6. Keep the distinction between macOS OS support and Apple hardware compatibility; Apple's supported Mac models determine whether a device can install a given OS.
 
 Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+
+
+## Next session — OpenMLS CI fixture repair
+
+1. Inspect PR #292 and poll runs #49125356101, #49125356114 and #49125356139 for exact head SHA.
+2. If fixture generation fails, inspect Cargo output and compare with the working invocation in mls-native-validation.yml; do not create a fake fixture.
+3. If the four legacy migration tests pass, inspect the remainder of the full Rust client suite and all required recovered-P0/exact-SHA jobs.
+4. If further code changes are required, keep them minimal on fix/openmls-client-fixture-2026-12-13, update the report/log/continuity files, and rerun applicable Actions on the final exact SHA.
+5. Keep PR #292 Draft and unmerged until every required check is green and the owner explicitly authorizes any merge. Feed.zip remains a separate blocked task.

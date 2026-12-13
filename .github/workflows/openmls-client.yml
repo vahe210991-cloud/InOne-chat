@@ -2,10 +2,19 @@ name: OpenMLS client validation
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/openmls-client.yml"
+      - "development/openmls-legacy-fixture/**"
+      - "inone-development-archive-0.6.0/engine/mobile-mls/mls-client/**"
+      - "inone-development-archive-0.6.0/engine/package.json"
+      - "inone-development-archive-0.6.0/engine/package-lock.json"
+      - "inone-development-archive-0.6.0/engine/src/**"
   push:
     branches: [main, feature/stage-4-native-mls-runtime-2026-11-11]
     paths:
       - ".github/workflows/openmls-client.yml"
+      - "development/openmls-legacy-fixture/**"
       - "inone-development-archive-0.6.0/engine/mobile-mls/mls-client/**"
       - "inone-development-archive-0.6.0/engine/package.json"
       - "inone-development-archive-0.6.0/engine/package-lock.json"
@@ -51,7 +60,16 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
+            development/openmls-legacy-fixture -> target
             inone-development-archive-0.6.0/engine/mobile-mls/mls-client -> target
 
+      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
+        run: |
+          set -euo pipefail
+          cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
+          test -s "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
+
       - name: Test persistent OpenMLS client
+        env:
+          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
         run: cargo test --locked --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --test-threads=1

@@ -792,3 +792,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Repository-pinned Flutter 3.47.9, Xcode, Rust/FRB targets and all desktop plugins still require an exact compatibility audit. No desktop build/runtime acceptance is claimed.
 - Source: Apple Security Releases, https://support.apple.com/en-us/100100.
 - Updated reports: `docs/product-functionality/25-platform-support-runtime-matrix-stage13.md` and `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+
+
+## 2026-12-13 — OpenMLS CI repair in progress
+
+- Confirmed failure on main 8be933b0a364a97f5a56df1040187a97fd1b4c42: four legacy migration tests fail only because OpenMLS 0.8.1 SQLCipher fixture env var is not provisioned by openmls-client.yml.
+- Repair branch fix/openmls-client-fixture-2026-12-13, code commit cbdbb9511aaccd4a944477e345d6384c776c71e8; Draft PR #292. Workflow now generates the existing fixture and exports INONE_OPENMLS_LEGACY_FIXTURE. Only one workflow file changed.
+- Exact PR-head validation runs #49125356101 (OpenMLS), #49125356114 (recovered P0), and #49125356139 (exact-SHA gate) were queued at last inspection. Acceptance remains NOT ACCEPTED until terminal green checks on final SHA.
