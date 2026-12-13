@@ -78,12 +78,17 @@ export function createFeedPostgresJobStore({
       );
       return rowCount > 0;
     },
-    async reserveUpload({ ownerId, objectKey, byteLength, globalCeilingBytes, availableBytes, minFreeBytes, ttlMs = 30 * 60_000, reservationId = randomId() }) {
+    async reserveUpload({ ownerId, objectKey, byteLength, idempotencyKeyHash, globalCeilingBytes, availableBytes, minFreeBytes, ttlMs = 30 * 60_000, reservationId = randomId() }) {
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128) {
         throw new TypeError('Invalid Feed storage owner');
       }
       validateId(objectKey, 'quarantine object ID');
       validateId(reservationId, 'reservation ID');
+      if (typeof idempotencyKeyHash !== 'string' || !SHA256.test(idempotencyKeyHash)) {
+        const error = new Error('Feed upload requires a valid idempotency key');
+        error.code = 'FEED_UPLOAD_IDEMPOTENCY_REQUIRED';
+        throw error;
+      }
       if (!Number.isSafeInteger(byteLength) || byteLength <= 0) throw new TypeError('Invalid Feed reservation byte length');
       if (!Number.isSafeInteger(globalCeilingBytes) || globalCeilingBytes <= 0
         || !Number.isSafeInteger(availableBytes) || availableBytes < 0
@@ -102,19 +107,51 @@ export function createFeedPostgresJobStore({
       }
       return transaction(pool, async (client) => {
         const existing = await client.query(
-          'SELECT reservation_id, owner_id, declared_bytes, state FROM feed_upload_reservations WHERE object_key = $1 FOR UPDATE',
-          [objectKey],
+          `SELECT reservation_id, declared_bytes, state
+             FROM feed_upload_reservations
+            WHERE owner_id = $1 AND idempotency_key_hash = $2
+            FOR UPDATE`,
+          [ownerId, idempotencyKeyHash],
         );
+        let effectiveReservationId = reservationId;
+        let reuseReleased = false;
         if (existing.rowCount) {
           const row = existing.rows[0];
-          if (row.owner_id !== ownerId || Number(row.declared_bytes) !== byteLength) {
-            throw new Error('Feed object key is already reserved for a different upload');
+          if (Number(row.declared_bytes) !== byteLength) {
+            const error = new Error('Feed idempotency key was reused with a different content length');
+            error.code = 'FEED_UPLOAD_IDEMPOTENCY_CONFLICT';
+            throw error;
           }
-          if (row.state === 'pending') return Object.freeze({ reservationId: row.reservation_id, state: row.state });
-          const error = new Error('Feed object key has already been used');
-          error.code = 'FEED_UPLOAD_ALREADY_USED';
-          throw error;
+          if (row.state === 'committed') {
+            const committed = await client.query(
+              `SELECT media.media_id, media.kind, media.source_byte_length,
+                      job.job_id, job.state AS job_state
+                 FROM feed_media media
+                 JOIN feed_media_jobs job ON job.media_id = media.media_id
+                JOIN feed_upload_reservations reservation ON reservation.media_id = media.media_id
+                WHERE reservation.reservation_id = $1`,
+              [row.reservation_id],
+            );
+            if (!committed.rows[0]) throw new Error('Committed Feed reservation is missing its durable job');
+            return Object.freeze({
+              reservationId: row.reservation_id,
+              state: 'committed',
+              mediaId: committed.rows[0].media_id,
+              jobId: committed.rows[0].job_id,
+              kind: committed.rows[0].kind,
+              byteLength: Number(committed.rows[0].source_byte_length),
+              jobState: committed.rows[0].job_state,
+            });
+          }
+          if (row.state !== 'released') {
+            const error = new Error('An upload with this idempotency key is already in progress');
+            error.code = 'FEED_UPLOAD_IN_PROGRESS';
+            throw error;
+          }
+          effectiveReservationId = row.reservation_id;
+          reuseReleased = true;
         }
+
         await client.query(
           'INSERT INTO feed_storage_accounts (owner_id) VALUES ($1) ON CONFLICT (owner_id) DO NOTHING',
           [ownerId],
@@ -147,18 +184,30 @@ export function createFeedPostgresJobStore({
           )
           : { rowCount: 0 };
         if (global.rowCount !== 1) {
-          const error = new Error('Feed global storage ceiling reached');
+          const error = new Error('Feed global storage ceiling or low-disk watermark reached');
           error.code = 'FEED_STORAGE_GLOBAL_LIMIT';
           throw error;
         }
-        await client.query(
-          `INSERT INTO feed_upload_reservations
-            (reservation_id, owner_id, object_key, declared_bytes, expires_at)
-           VALUES ($1, $2, $3, $4,
-                   clock_timestamp() + ($5::bigint * interval '1 millisecond'))`,
-          [reservationId, ownerId, objectKey, byteLength, ttlMs],
-        );
-        return Object.freeze({ reservationId, state: 'pending' });
+        if (reuseReleased) {
+          await client.query(
+            `UPDATE feed_upload_reservations
+                SET object_key = $2, declared_bytes = $3, state = 'pending',
+                    media_id = NULL, expires_at = clock_timestamp() + ($4::bigint * interval '1 millisecond'),
+                    cleanup_attempts = 0, cleanup_next_attempt_at = clock_timestamp(),
+                    updated_at = clock_timestamp()
+              WHERE reservation_id = $1 AND state = 'released'`,
+            [effectiveReservationId, objectKey, byteLength, ttlMs],
+          );
+        } else {
+          await client.query(
+            `INSERT INTO feed_upload_reservations
+              (reservation_id, owner_id, object_key, declared_bytes, idempotency_key_hash, expires_at)
+             VALUES ($1, $2, $3, $4, $5,
+                     clock_timestamp() + ($6::bigint * interval '1 millisecond'))`,
+            [effectiveReservationId, ownerId, objectKey, byteLength, idempotencyKeyHash, ttlMs],
+          );
+        }
+        return Object.freeze({ reservationId: effectiveReservationId, state: 'pending' });
       });
     },
 
