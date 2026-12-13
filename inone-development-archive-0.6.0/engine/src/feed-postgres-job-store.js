@@ -403,6 +403,7 @@ export function createFeedPostgresJobStore({
              FROM feed_media_jobs job
              JOIN feed_media media ON media.media_id = job.media_id
             WHERE job.job_id = $1 AND job.state = 'failed'
+              AND media.processing_status = 'rejected'
             FOR UPDATE OF job, media`,
           [jobId],
         );
