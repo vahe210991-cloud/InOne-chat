@@ -157,3 +157,41 @@ The remaining 10 mandatory screens have not yet been mapped to action contracts.
 3. Cover PR-01 profile/device actions and ST-01–ST-03 settings/status interactions.
 4. Cover remaining required shared/workspace screens, then reconcile any screen with no callback via explicit owner-approved waiver rather than silently passing.
 5. Execute the Node audit, `flutter analyze`, `flutter test`, and Engine B `npm test` on the final exact SHA; inspect artifacts and fix all failures. Keep Draft until exact-SHA CI is green and mandatory uncovered actions equal zero.
+
+
+## 10. Continued work — full mandatory-screen action inventory (2026-12-13)
+
+### Current inventory and mapped behavior
+
+- All 34 current Flutter screen-source files remain in the registry.
+- 29 source files are marked mandatory Beta 1.0 candidates; 5 are shared/Beta 2.0 entries.
+- 119 discovered callback occurrences across all 29 mandatory files now have explicit action contracts. Source-to-contract preflight used exact callback occurrence offsets, so multiple callbacks on one source line are counted independently.
+- 74 Flutter widget tests exist across five interaction test files. Every one of the 119 registry action contracts points to an existing named test. Preflight found no missing named tests.
+- Mapped groups: SC-00; SC-01–SC-04 and SC-06–SC-12; CH-01/CH-02; RQ-01–RQ-04; PS-01–PS-03; OR-01 (three Flutter files); PR-01; ST-01–ST-03.
+- Behavior coverage includes real callback payloads, keyboard submission, accepted/rejected send semantics, document picker/type/upload/download, request filtering, owner-only navigation, approval/rejection confirmations, organization purge gating and confirmation, member-role/removal actions, profile/navigation, notification filters/push toggles, and workspace actions.
+
+### D06 contract blocker
+
+The main notification-feed widget identifies itself in source as Screen 06 / D06. It is distinct from ST-01, which is the device push-settings screen. The approved API contract does not define a notification-feed screen or its route/data contract. The registry therefore uses the source-backed ID `D06`, records all six feed callbacks and tests, but sets `contractStatus: BLOCKED` and keeps the screen required. The audit reports the screen BLOCKED even with complete callback coverage. Owner must confirm whether D06 is in Beta 1.0 and supply its approved screen/API contract, or explicitly exclude it. No route was invented.
+
+### Audit correctness improvement
+
+The audit now counts each callback occurrence separately, including multiple distinct callback properties on the same source line (for example bottom navigation `onSelected` and `onAdd`). Each action mapping must identify exactly one callback property and one unique source substring. It also treats an explicit contract blocker as BLOCKED. This avoids silently treating one mapped callback as coverage for every callback on the same line.
+
+### Verification checkpoint
+
+- Exact source callback-to-registry preflight across all 29 mandatory files: PASS, 119 discovered / 119 mapped, zero unmapped callback occurrences.
+- Registry action-to-test-name preflight: PASS, 119/119 named tests found in their referenced test files.
+- Widget test sources present: 74 tests.
+- Node audit script execution: NOT RUN locally.
+- Flutter analyze/test execution: NOT RUN locally.
+- Engine B `npm test`: NOT RUN locally.
+- GitHub Actions for current head at checkpoint: queued; no green conclusion available.
+- Therefore overall task remains **IN PROGRESS / NOT ACCEPTED**. Test source and static preflight are not executed-test evidence.
+
+### Five next tasks
+1. Inspect exact-head Actions and generated report; fix any compilation, analyzer, widget-test, audit or Engine npm failures and rerun on the final SHA.
+2. Resolve the D06 screen/API scope with the owner. Until then, retain BLOCKED status.
+3. Add failure/loading/duplicate-submit/retry assertions where the current widget tests only cover the principal success/cancel paths.
+4. Review the callback-discovery pattern against all widget source files and add explicit source-backed waivers for non-user-action callback plumbing only with owner approval.
+5. Keep PR #293 Draft until exact-SHA CI is green, every required contract is resolved, and the audit reports zero mandatory uncovered actions and zero blocked screens.
