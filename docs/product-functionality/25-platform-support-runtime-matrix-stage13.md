@@ -1,7 +1,7 @@
 # InOne platform support and runtime acceptance matrix — stage 13
 
 **Status:** IN PROGRESS — repository/CI source audit  
-**Owner-approved Beta 1.0 platform scope:** Android + iOS + Windows 10/11 + macOS (owner-requested OS release floor: 2010-era releases, interpreted as OS X 10.6 Snow Leopard and later; technical feasibility NOT YET CONFIRMED)  
+**Owner-approved Beta 1.0 platform scope:** Android + iOS + Windows 10/11 + all macOS major versions actively receiving Apple security updates at release time (snapshot 2026-12-13: macOS 15 Sequoia, 26 Tahoe and 27 Golden Gate)  
 **Web:** Not a Beta 1.0 release requirement; separate post-Beta 1.0 scope unless the owner changes this decision.  
 **Baseline:** `main` / `424a27479b575b9bd266c0a61fb1d151ea2f5f23`
 
@@ -11,7 +11,8 @@
 |---|---|---|---|---|
 | Android | REQUIRED | Flutter app; generated Android/Gradle project; app ID `com.inone.app`; Firebase Android config | CI generates Android, runs FRB/Rust/Flutter checks, builds split APKs for three ABIs, verifies native MLS library and runs Android API 35 Keystore/SQLCipher emulator smoke | Build/emulator path exists; exact release-SHA and physical-device acceptance remain separate gates |
 | iOS | REQUIRED | Flutter app; generated Xcode project; bundle ID `com.inone.app`; Firebase iOS config and APNs setup instructions | CI generates iOS, runs FRB/Flutter analysis and unsigned simulator/device builds | Build path exists; signed distribution, physical-device Keychain and real APNs/FCM acceptance remain open |
-| Windows 10/11 | REQUIRED | Owner-approved target OS versions. The audited platform generator and workflows inspected for this stage currently evidence Android/iOS only. No verified Windows target implementation has yet been established. | No Windows-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. | BETA 1.0 REQUIREMENT; IMPLEMENTATION NOT PROVEN. |\n| macOS | REQUIRED | Owner requests support for OS X/macOS releases dating from 2010 onward, interpreted as OS X 10.6 Snow Leopard and later. No verified macOS target implementation has yet been established. | No macOS-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. Current Flutter 3.50 documentation lists macOS 12 Monterey and later as supported; the current macOS 15+ floor is therefore incompatible with that current Flutter support matrix. The repository's pinned Flutter 3.47.9 and all plugins still require exact-version audit before final feasibility determination. | BETA 1.0 REQUIREMENT; REQUESTED FLOOR CONFLICTS WITH CURRENT FLUTTER SUPPORT; FEASIBILITY/ALTERNATIVE REQUIRED. |
+| Windows 10/11 | REQUIRED | Owner-approved target OS versions. The audited platform generator and workflows inspected for this stage currently evidence Android/iOS only. No verified Windows target implementation has yet been established. | No Windows-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. | BETA 1.0 REQUIREMENT; IMPLEMENTATION NOT PROVEN. |
+| macOS | REQUIRED | Owner-approved rule: support every macOS major version actively receiving Apple security updates at release time. Snapshot 2026-12-13: macOS 15 Sequoia, 26 Tahoe and 27 Golden Gate. No verified macOS target implementation has yet been established. | No macOS-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced. Pinned Flutter 3.47.9 and all plugins require exact compatibility audit against the current macOS 15+ floor. | BETA 1.0 REQUIREMENT; IMPLEMENTATION/COMPATIBILITY NOT PROVEN. |
 | Web | NOT REQUIRED for Beta 1.0 | No `mobile/web/` or root `web/` runtime, browser MLS bridge or browser storage design was found in the inspected source. Generator is Android/iOS-only; FRB uses `--no-web`. | No Web build, browser test, service worker, browser secure-storage or Firebase Web Messaging/VAPID runtime job found. | POST-BETA 1.0 / NOT IMPLEMENTED OR VALIDATED; NOT A BETA 1.0 BLOCKER |
 
 ## 2. Important platform-generation detail
@@ -67,7 +68,7 @@ Still required:
 Desktop is now an explicit Beta 1.0 deliverable. Do not infer desktop readiness from Flutter framework capability or from a desktop URL used in local development.
 
 The next source pass must identify and prove:
-1. Exact target operating systems (Windows, macOS and/or Linux) and minimum supported versions. These are not inferred from the word "desktop"; record as an owner decision if absent.
+1. Exact target operating systems and minimum versions. Owner decision: Windows 10/11; every macOS major version actively receiving Apple security updates at release time; Linux excluded.
 2. Flutter desktop project generation or committed platform projects, platform-specific entry points and native plugins.
 3. Rust/FRB MLS bridge compilation for each desktop target and packaging of the correct native library.
 4. Secure key storage per OS (for example, platform credential/keychain facilities), local encrypted database lifecycle, migration, backup exclusion and device revocation.
