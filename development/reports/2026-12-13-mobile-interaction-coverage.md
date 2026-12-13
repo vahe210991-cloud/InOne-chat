@@ -64,6 +64,7 @@ The current connector session can read and write GitHub repository files but doe
 - Registry commit: `f5e7694dda9daf91fa4c7a362b142e5d1d9b6e85`
 - SC-01 behavior tests commits: `b12cc4810da8611e8db614ba766d2dfe621961d8`, `84938e1a9cdcc1caebd1fb9697c81570c2e6f5b6`
 - SC-01 keyboard-submit contract commit: `15054e5aaa718495a8598327ca31fc4bad02844c`
+- SC-01 keyboard test API correction commit: `72b578a527b2844904ffd80b7b8b522162c2a858`
 - Audit script commit: `f35180adfd34615f328dcdfd833bd9f90b389299`
 - Flutter coverage gate commit: `2bed1ebb7c9e80db7e470c65389d1311b56987fd`
 - Engine npm test CI commit: `11805bcb635169cd99a585d8597216d0398818c3`
