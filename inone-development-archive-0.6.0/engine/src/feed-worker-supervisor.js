@@ -201,6 +201,8 @@ export function createFeedWorkerSupervisor(options) {
       let child;
       let cidFile;
       let containerId;
+      let workerStdout = '';
+      let workerStderr = '';
       let input;
       let abortReason;
       const controller = new AbortController();
@@ -281,6 +283,7 @@ export function createFeedWorkerSupervisor(options) {
           child.stdout.on('data', (chunk) => {
             try {
               stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
+              workerStdout = stdout;
               if (manifestLine === null) {
                 const newline = stdout.indexOf('\n');
                 if (newline >= 0) {
@@ -300,7 +303,10 @@ export function createFeedWorkerSupervisor(options) {
             }
           });
           child.stderr.on('data', (chunk) => {
-            try { stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics'); }
+            try {
+              stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics');
+              workerStderr = stderr;
+            }
             catch (error) {
               rejectManifest(error);
               child.kill('SIGKILL');
@@ -347,6 +353,18 @@ export function createFeedWorkerSupervisor(options) {
           }
           candidateNames.add(name);
         }
+        if (typeof options.onBeforeArtifactCopy === 'function') {
+          await options.onBeforeArtifactCopy({
+            jobId,
+            containerId,
+            containerName: `inone-feed-${jobId}`,
+            manifest,
+            artifactNames: [...candidateNames],
+            workerStdout,
+            workerStderr,
+            scratchDir,
+          });
+        }
         for (const name of candidateNames) {
           await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir], {
             signal: controller.signal,
@@ -377,6 +395,21 @@ export function createFeedWorkerSupervisor(options) {
           cleanup: async () => rm(scratchDir, { recursive: true, force: true }),
         });
       } catch (error) {
+        try {
+          if (typeof options.onFailureDiagnostics === 'function') {
+            await options.onFailureDiagnostics({
+              jobId,
+              error,
+              containerId,
+              containerName: `inone-feed-${jobId}`,
+              cidFile,
+              scratchDir,
+              dockerCli: child ? { pid: child.pid, exitCode: child.exitCode } : null,
+              workerStdout,
+              workerStderr,
+            });
+          }
+        } catch {}
         abort(error);
         try {
           containerId = (await readFile(cidFile, 'utf8')).trim();
