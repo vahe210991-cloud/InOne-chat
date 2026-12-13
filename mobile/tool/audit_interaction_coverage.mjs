@@ -6,7 +6,7 @@ const root = process.cwd();
 const registryPath = path.join(root, 'interaction_coverage', 'screen-registry.json');
 const registry = JSON.parse(await readFile(registryPath, 'utf8'));
 const enforce = process.argv.includes('--enforce');
-const callbackPattern = /\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\s*:/g;
+const callbackPattern = /\\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\\s*:/g;
 
 const results = [];
 for (const screen of registry.screens) {
@@ -23,14 +23,19 @@ for (const screen of registry.screens) {
   const discovered = [];
   for (let index = 0; index < lines.length; index++) {
     callbackPattern.lastIndex = 0;
-    if (callbackPattern.test(lines[index])) {
-      const match = lines[index].match(callbackPattern);
-      discovered.push({ line: index + 1, callback: match?.[0]?.replace(/\s*:/, '') ?? 'callback', source: lines[index].trim() });
+    const matches = [...lines[index].matchAll(callbackPattern)];
+    for (const match of matches) {
+      discovered.push({
+        line: index + 1,
+        callback: match[0].replace(/\\s*:/, ''),
+        source: lines[index].trim(),
+        occurrence: match.index
+      });
     }
   }
 
   const issues = [];
-  const coveredLines = new Set();
+  const coveredCallbacks = new Set();
   for (const action of screen.actions ?? []) {
     const matches = lines
       .map((line, index) => ({ line, index }))
@@ -41,13 +46,18 @@ for (const screen of registry.screens) {
     }
     const { line, index } = matches[0];
     callbackPattern.lastIndex = 0;
-    if (!callbackPattern.test(line)) {
-      callbackPattern.lastIndex = 0;
-      issues.push(`${action.id}: sourcePattern is not an actionable callback line`);
+    const sourceCallbacks = [...action.sourcePattern.matchAll(callbackPattern)];
+    if (sourceCallbacks.length !== 1) {
+      issues.push(`${action.id}: sourcePattern must identify exactly one callback property`);
       continue;
     }
+    const callback = sourceCallbacks[0][0].replace(/\\s*:/, '');
     callbackPattern.lastIndex = 0;
-    coveredLines.add(index);
+    if (![...line.matchAll(callbackPattern)].some(match => match[0].replace(/\\s*:/, '') === callback)) {
+      issues.push(`${action.id}: callback ${callback} not found on matched source line`);
+      continue;
+    }
+    coveredCallbacks.add(`${index}:${callback}`);
     if (!action.expectedBehavior?.trim()) issues.push(`${action.id}: expected behavior is missing`);
     if (!action.testFile || !action.testName) {
       issues.push(`${action.id}: executable test mapping is missing`);
@@ -61,7 +71,7 @@ for (const screen of registry.screens) {
     }
   }
 
-  const uncovered = discovered.filter(item => !coveredLines.has(item.line - 1));
+  const uncovered = discovered.filter(item => !coveredCallbacks.has(`${item.line - 1}:${item.callback}`));
   if (screen.required && discovered.length === 0) issues.push('No actionable callbacks discovered; explicit review/waiver is required');
   const status = !screen.required ? 'OUT_OF_BETA1_SCOPE' :
     discovered.length > 0 && uncovered.length === 0 && issues.length === 0 ? 'COVERED' : 'INCOMPLETE';
@@ -74,7 +84,7 @@ for (const screen of registry.screens) {
     discovered: discovered.length,
     covered: discovered.length - uncovered.length,
     uncovered: uncovered.length,
-    actions: discovered.map(item => ({ ...item, covered: coveredLines.has(item.line - 1) })),
+    actions: discovered.map(item => ({ ...item, covered: coveredCallbacks.has(`${item.line - 1}:${item.callback}`) })),
     issues: [...issues, ...uncovered.map(item => `Unmapped ${item.callback} at line ${item.line}: ${item.source}`)]
   });
 }
