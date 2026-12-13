@@ -841,7 +841,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             res.setHeader('Connection', 'close');
             return send(res, 507, { error: 'Feed temporary storage capacity is exhausted' });
           }
-          if (error.code === 'FEED_STORAGE_LOW_DISK' || error.code === 'FEED_STORAGE_NOT_CONFIGURED') {
+          if (error.code === 'FEED_STORAGE_LOW_DISK' || error.code === 'FEED_STORAGE_NOT_CONFIGURED'
+            || error.code === 'FEED_STORAGE_RECONCILIATION_REQUIRED') {
             res.setHeader('Connection', 'close');
             return send(res, 503, { error: 'Feed storage is temporarily unavailable' });
           }
