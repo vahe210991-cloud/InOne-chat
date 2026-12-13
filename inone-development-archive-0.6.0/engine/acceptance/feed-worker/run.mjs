@@ -482,7 +482,10 @@ const timeoutPromise = timeoutSupervisor.run({
   jobId: timeoutId,
   kind: 'image',
   openInput: () => inputFor('hang'),
-});
+}).then(
+  (value) => ({ ok: true, value }),
+  (error) => ({ ok: false, error }),
+);
 const timeoutRunning = await waitForContainer(timeoutName);
 const timeoutHostPid = timeoutRunning.State.Pid;
 const timeoutCgroupEntry = (await readFile('/proc/' + timeoutHostPid + '/cgroup', 'utf8'))
@@ -499,8 +502,8 @@ await writeFile(path.join(evidenceRoot, 'timeout-before.json'), JSON.stringify({
   cgroupProcs: timeoutCgroupProcs,
   worker: timeoutWorkerEvidence,
 }, null, 2));
-let timeoutError;
-try { await timeoutPromise; } catch (error) { timeoutError = error; }
+const timeoutOutcome = await timeoutPromise;
+const timeoutError = timeoutOutcome.ok ? null : timeoutOutcome.error;
 if (!timeoutError) throw new Error('Hard-timeout scenario unexpectedly resolved successfully');
 const timeoutMessages = [timeoutError.message, ...(timeoutError.errors ?? []).map((item) => item.message)];
 if (!timeoutMessages.some((message) => message.includes('hard deadline exceeded'))) {
@@ -552,7 +555,10 @@ const cancelPromise = supervisor.run({
   kind: 'image',
   openInput: () => inputFor('hang'),
   signal: cancelController.signal,
-});
+}).then(
+  (value) => ({ ok: true, value }),
+  (error) => ({ ok: false, error }),
+);
 const running = await waitForContainer(cancelName);
 const hostPid = running.State.Pid;
 if (!Number.isSafeInteger(hostPid) || hostPid <= 0) throw new Error('Docker did not expose a valid container host PID');
@@ -573,8 +579,8 @@ await writeFile(path.join(evidenceRoot, 'cancel-before.json'), JSON.stringify({
   worker: workerEvidence,
 }, null, 2));
 cancelController.abort(new Error('acceptance external cancellation'));
-let cancelError;
-try { await cancelPromise; } catch (error) { cancelError = error; }
+const cancelOutcome = await cancelPromise;
+const cancelError = cancelOutcome.ok ? null : cancelOutcome.error;
 if (!cancelError) throw new Error('Cancellation scenario unexpectedly resolved successfully');
 if (cancelError instanceof AggregateError) {
   throw new Error('External cancellation had unconfirmed secondary cleanup: '
