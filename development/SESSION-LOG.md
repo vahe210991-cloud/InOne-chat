@@ -961,3 +961,16 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact local `flutter analyze`, `flutter test`, Engine B `npm test`, and Node audit remain NOT RUN in this environment. No green result claimed.
 - Detailed report: `development/reports/2026-12-13-mobile-interaction-coverage.md`. Current-state and next-session continuity records updated in the same branch.
 - Next: CH-02, OR-01, PR-01, ST-01–ST-03 and remaining required shared/workspace screens. Do not alter PR #176's owned chat/thread files without supersession review. Draft only; no merge, deployment, server, paid Codespace or WBS percentage changes.
+
+
+## 2026-12-13 — Interaction coverage stage 3: all mandatory callback inventory (NOT ACCEPTED)
+
+- Continued existing Draft PR #293. No new branch, no main writes, no merge.
+- Completed action contracts for CH-02; OR-01 leave/picker/org-profile; PR-01; SC-00; D06 notification feed; ST-01–ST-03. Existing SC/auth, CH-01, RQ and PS mappings retained.
+- Registry now includes all 34 current Flutter screen-source files; 29 mandatory Beta 1.0 candidates and 5 shared/Beta 2.0 entries. 119 callback occurrences have 119 explicit action contracts. Five interaction test files contain 74 widget tests; all 119 registry actions reference an existing named test.
+- Reworked audit to count individual callback occurrences rather than one line at a time. Multiple callbacks on a single line (for example bottom-nav onSelected + onAdd) are separate coverage obligations. Each action mapping must identify exactly one callback property and source substring. ContractStatus BLOCKED is preserved as BLOCKED even when callback tests exist.
+- Static source-to-contract preflight across all 29 mandatory source files: 119 discovered / 119 mapped, zero uncovered callback occurrences. Registry-to-test-name preflight: 119/119 named tests present. These are static preflights, not execution of the Node audit or Flutter tests.
+- D06 blocker identified and recorded: source says Screen 06 / D06, but Beta 1.0 API contract has no notification-feed screen/API mapping. ST-01 is push settings, not notification feed. D06 remains required and BLOCKED pending owner decision; no route invented.
+- Updated `docs/product-functionality/04-ui-screen-inventory.md`, dated report, current-state/next-session continuity docs, and PR #293 body. Dated report contains five prior and five next tasks.
+- Exact current-head CI at checkpoint was queued; earlier run IDs are stale for later commits. Local `flutter analyze`, `flutter test`, Node audit, and Engine B `npm test` remain NOT RUN. No green CI or acceptance claimed.
+- Next: inspect exact-head Actions/report, fix evidenced issues, add negative/loading/retry cases, resolve D06 with owner. Keep Draft and NOT ACCEPTED until exact-SHA CI is green and no required screen is blocked/uncovered.
