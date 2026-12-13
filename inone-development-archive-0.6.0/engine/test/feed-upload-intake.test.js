@@ -96,6 +96,7 @@ test('Feed intake rejects unrecognized media signatures and does not enqueue', a
   const h = harness();
   await assert.rejects(h.intake.upload({
     ...owner,
+    idempotencyKey: 'feed-upload-test-key-0001',
     request: Readable.from([Buffer.from('not an image')]),
     contentLength: 12,
     isOwnerDeviceActive: h.isOwnerDeviceActive,
@@ -107,6 +108,7 @@ test('Feed intake removes quarantined bytes when the owner device is revoked mid
   const h = harness({ active: false });
   await assert.rejects(h.intake.upload({
     ...owner,
+    idempotencyKey: 'feed-upload-test-key-0001',
     request: Readable.from([JPEG]),
     contentLength: JPEG.length,
     isOwnerDeviceActive: h.isOwnerDeviceActive,
@@ -119,6 +121,7 @@ test('Feed intake removes quarantined bytes when durable job enqueue fails', asy
   const h = harness({ enqueueError: new Error('database unavailable') });
   await assert.rejects(h.intake.upload({
     ...owner,
+    idempotencyKey: 'feed-upload-test-key-0001',
     request: Readable.from([JPEG]),
     contentLength: JPEG.length,
     isOwnerDeviceActive: h.isOwnerDeviceActive,
@@ -130,6 +133,7 @@ test('Feed intake rejects a declared-size mismatch before enqueue', async () => 
   const h = harness();
   await assert.rejects(h.intake.upload({
     ...owner,
+    idempotencyKey: 'feed-upload-test-key-0001',
     request: Readable.from([JPEG]),
     contentLength: JPEG.length + 1,
     isOwnerDeviceActive: h.isOwnerDeviceActive,
@@ -144,6 +148,7 @@ test('Feed intake preserves bytes when the database cannot resolve an ambiguous 
   });
   await assert.rejects(h.intake.upload({
     ...owner,
+    idempotencyKey: 'feed-upload-test-key-0001',
     request: Readable.from([JPEG]),
     contentLength: JPEG.length,
     isOwnerDeviceActive: h.isOwnerDeviceActive,
