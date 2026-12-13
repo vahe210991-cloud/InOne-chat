@@ -66,7 +66,7 @@ The API contract also contains screen-specific operation matrices and explicit c
 - The registry lists all 34 current Flutter screen-source files and separates Beta 1.0 screens, shared state components and Beta 2.0 CRM placeholders. Unknown or unconfirmed stable IDs are not fabricated.
 - `mobile/tool/audit_interaction_coverage.mjs` discovers callback-bearing source lines, checks each mapped action's expected behavior and named executable test, and emits JSON + Markdown coverage reports.
 - `flutter-mobile.yml` runs the audit with `--enforce` and uploads the report even when the gate fails. A required screen cannot be marked covered if an actionable callback is unmapped or has no named behavior test.
-- Initial mapped slice: SC-01–SC-04, SC-06–SC-12 and CH-01 (42 action contracts; 39 widget behavior tests across 12 screens). Seventeen other required Beta 1.0 screen files remain uncovered until each interactive action has an expected behavior and executed test. This is an initial slice, not complete screen acceptance.
+- Current registry maps 119 callback occurrences across 29 required Beta 1.0 candidate files to 119 action contracts and 74 widget behavior tests across five test files. This is static mapping evidence only; execution remains pending.
 - The report is expected to remain INCOMPLETE until all required screens and actions have executable behavior coverage. A test that only finds a button is not accepted as behavior coverage.
 
 
@@ -77,3 +77,7 @@ The API contract also contains screen-specific operation matrices and explicit c
 - `inone_notifications_screen.dart` identifies itself as Screen 06 / D06 but has no matching notification-feed screen/API mapping in `mobile/API-CONTRACTS-BETA-1.md`. It is kept visible as **BLOCKED**, not incorrectly assigned ST-01 (device push settings). Owner must confirm whether D06 is in Beta 1.0 scope and provide its approved screen/API contract or explicitly exclude it.
 - The fail-closed audit treats a required screen with `contractStatus: BLOCKED` as blocked even when all UI callbacks have tests.
 - Exact-SHA Flutter/Node/Engine CI and actual widget-test execution are still pending; static source/test-name preflight is not acceptance.
+
+
+- Audit integrity follow-up: duplicate screen IDs are now flagged by the Node audit; callback coverage rows use exact callback occurrence offsets. The redundant duplicate interaction test file was removed; the canonical suite remains 74 tests across five files.
+- Exact-head CI checkpoint SHA `124fe344e3c7bb4546247147f59ac5819fbee97b`: Flutter mobile, iOS and FRB workflows queued; exact-SHA gate and P0 validation cancelled before steps. No green CI or test execution is claimed. D06 remains BLOCKED.
