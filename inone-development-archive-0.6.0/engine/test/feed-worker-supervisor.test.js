@@ -29,6 +29,7 @@ const manifest = {
 };
 
 function fakeDockerSpawn(calls) {
+  let workerChild = null;
   return (executable, args, options) => {
     calls.push({ executable, args: [...args], options });
     const child = new EventEmitter();
@@ -43,22 +44,27 @@ function fakeDockerSpawn(calls) {
     };
 
     if (args[0] === 'run') {
+      workerChild = child;
       child.stdin = new Writable({ write(_chunk, _encoding, callback) { callback(); } });
       child.stdin.once('finish', async () => {
         const cidIndex = args.indexOf('--cidfile');
         await writeFile(args[cidIndex + 1], containerId);
-        child.stdout.end(JSON.stringify(manifest));
-        child.stderr.end();
-        child.exitCode = 0;
-        child.emit('close', 0, null);
+        child.stdout.write(JSON.stringify(manifest) + '\\n');
       });
     } else {
-      child.once('newListener', () => {});
       setImmediate(async () => {
         if (args[0] === 'cp') {
           const [, source, destination] = args;
           const fileName = source.slice(source.lastIndexOf('/') + 1);
           await writeFile(path.join(destination, fileName), bytes);
+        }
+        if (args[0] === 'exec') {
+          assert.equal(args[2], '/bin/touch');
+          assert.equal(args[3], '/work/.inone-feed-copy-complete');
+          workerChild.stdout.end();
+          workerChild.stderr.end();
+          workerChild.exitCode = 0;
+          workerChild.emit('close', 0, null);
         }
         child.stderr.end();
         child.exitCode = 0;
@@ -128,6 +134,9 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
   const copies = state.calls.filter((call) => call.args[0] === 'cp');
   assert.equal(copies[0].args[1], `${containerId}:/work/preview.webp`);
   assert.equal(copies.length, 1);
+  const copyAck = state.calls.find((call) => call.args[0] === 'exec');
+  assert.ok(copyAck, 'supervisor must acknowledge the copied artifacts before worker exit');
+  assert.ok(state.calls.indexOf(copies[0]) < state.calls.indexOf(copyAck));
   const copied = path.join(result.scratchDir, 'preview.webp');
   assert.deepEqual(await readFile(copied), bytes);
   await result.cleanup();
