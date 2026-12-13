@@ -33,7 +33,7 @@ This is an implementation and acceptance gap against the approved Beta 1.0 scope
 
 **Not proven**
 - Whether an untracked, external, archived or separately maintained desktop client exists.
-- Whether the pinned Flutter 3.47.9 toolchain and all dependencies can support the requested OS X/macOS 10.6+ floor.
+- Whether the pinned Flutter 3.47.9 toolchain and all dependencies support every macOS major version still security-maintained by Apple at Beta 1.0 release time.
 - Whether all current Flutter plugins resolve and behave correctly on any desktop OS.
 - Whether the MLS Rust crate builds for desktop targets and whether its storage/keyring dependencies are secure and production-suitable there.
 - Whether desktop UX, notifications, deep links, installers, signing, updates and recovery are implemented.
@@ -44,9 +44,9 @@ Do not convert these unknowns into assumed support or assumed impossibility.
 ## 4. Required desktop workstreams
 
 ### DSK-01 — Product target
-- Owner decision recorded: Windows 10/11 and OS X/macOS releases dating from 2010 onward, interpreted as OS X 10.6 Snow Leopard+; Linux excluded.
+- Owner decision recorded: Windows 10/11 and all macOS major versions actively receiving Apple security updates at release time; current snapshot is macOS 15, 26 and 27. Linux excluded.
 - Define release channels and packaging expectations.
-- Treat macOS 10.6+ as a requested product floor, not a technically validated support promise.
+- Treat the Apple-maintained macOS set as a dynamic product floor, not a permanently hard-coded version list.
 
 ### DSK-02 — Flutter desktop shell
 - Generate/commit or reproducibly scaffold the approved desktop projects.
