@@ -343,3 +343,7 @@ This section supersedes the earlier provisional counts in sections 9–11.
 - Local `flutter analyze`, `flutter test`, Engine B `npm test` and Node audit execution remain NOT RUN because no complete local checkout/runner is available in this session.
 - Overall status remains **IN PROGRESS / NOT ACCEPTED**. Keep PR #293 Draft. Do not merge, change WBS percentages or weaken the strict gate to make the PR pass.
 
+
+
+### CI gate versus product readiness
+The audit has two deliberately separate outcomes. The CI audit gate checks that every discovered callback is accounted for by a tested, explicitly blocked or explicitly not-wired registry entry, that mappings/tests are valid, and that Engine B npm test plus Flutter analyze/test succeeded on the exact SHA. The coverage status remains INCOMPLETE whenever any required screen is blocked, excluded or not fully tested. This allows the automation infrastructure to have green CI without falsely marking unfinished screens as ready.
