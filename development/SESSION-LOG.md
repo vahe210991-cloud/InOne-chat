@@ -947,3 +947,17 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact verification: `flutter analyze`, `flutter test`, `npm test`, audit execution and exact-SHA Actions were NOT RUN at this checkpoint. The current tool session did not provide a complete local checkout or Flutter runner. The CI workflow is configured to run them; no PASS is claimed.
 - Coverage is intentionally incomplete: only SC-01 is mapped; other Beta 1.0 actions must remain uncovered and fail the strict gate. The task is IN PROGRESS / NOT ACCEPTED. Full report: `development/reports/2026-12-13-mobile-interaction-coverage.md` (latest coverage report commit `1a040a8e4f11ae06a8cf351e3b152c062e50b859`).
 - No merge, deployment, server start, paid Codespace, release-gate change, WBS change, or branch deletion. Next: complete remaining Beta 1.0 action mappings/tests, inspect exact-SHA Actions and resolve all failures before requesting review.
+
+
+## 2026-12-13 — Interaction coverage stage 2: auth + requests/admin (NOT ACCEPTED)
+
+- Continued on existing Draft PR #293 / branch `qa/mobile-interaction-coverage-2026-12-13`; no new branch and no main writes.
+- Expanded behavior tests and explicit action contracts for SC-01–SC-04 and SC-06–SC-12 (SC-05 remains a documented contract blocker: native provider nonce/verify host integration is pending and no separate approved screen exists). Auth group now has 34 mapped callback sites and 32 widget tests.
+- Added RQ-01–RQ-04 and PS-01–PS-03 action mappings: 27 callback sites and 17 widget tests. Coverage exercises validation and payload normalization, keyboard submission, picker/type/upload/download behavior, list filtering/navigation, owner-only decision navigation and confirm/cancel/approve/reject outcomes.
+- CH-01 existing slice retained: 8 callback sites, 7 widget tests.
+- Combined: 34 screen-source files, 29 required Beta 1.0 screens, 19 currently mapped screens, 69 action contracts and 56 widget tests. Static source-to-contract preflight passed for all mapped screens: each discovered callback line matched exactly one registry pattern and each mapped action had a named test in its test file. This preflight is NOT execution of Flutter tests or the Node audit.
+- Extended scanner callback discovery for document open/download/pick/upload and request/admin actions; fixed RegExp global-state reset before each action match.
+- CI for an earlier exact head was still queued at last poll. Latest changes have since changed the branch head, so earlier run statuses cannot be used to accept the new SHA. Must query latest head and wait for its own runs.
+- Exact local `flutter analyze`, `flutter test`, Engine B `npm test`, and Node audit remain NOT RUN in this environment. No green result claimed.
+- Detailed report: `development/reports/2026-12-13-mobile-interaction-coverage.md`. Current-state and next-session continuity records updated in the same branch.
+- Next: CH-02, OR-01, PR-01, ST-01–ST-03 and remaining required shared/workspace screens. Do not alter PR #176's owned chat/thread files without supersession review. Draft only; no merge, deployment, server, paid Codespace or WBS percentage changes.
