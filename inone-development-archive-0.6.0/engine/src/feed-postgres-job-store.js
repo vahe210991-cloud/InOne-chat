@@ -44,6 +44,32 @@ export function createFeedPostgresJobStore({
   if (typeof randomId !== 'function') throw new TypeError('Feed ID generator must be a function');
 
   return Object.freeze({
+    async assertStorageReady({ globalCeilingBytes }) {
+      if (!Number.isSafeInteger(globalCeilingBytes) || globalCeilingBytes <= 0) {
+        const error = new Error('Feed global storage ceiling is not configured');
+        error.code = 'FEED_STORAGE_NOT_CONFIGURED';
+        throw error;
+      }
+      const { rows } = await pool.query(
+        'SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE',
+      );
+      if (!rows[0]) throw new Error('Feed global storage ledger is not initialized');
+      if (Number(rows[0].unaccounted_objects) > 0) {
+        const error = new Error('Feed storage contains legacy objects without byte accounting');
+        error.code = 'FEED_STORAGE_RECONCILIATION_REQUIRED';
+        throw error;
+      }
+      if (Number(rows[0].used_bytes) + Number(rows[0].reserved_bytes) > globalCeilingBytes) {
+        const error = new Error('Configured Feed global storage ceiling is below current usage');
+        error.code = 'FEED_STORAGE_GLOBAL_LIMIT';
+        throw error;
+      }
+      return Object.freeze({
+        usedBytes: Number(rows[0].used_bytes),
+        reservedBytes: Number(rows[0].reserved_bytes),
+      });
+    },
+
     async isQuarantineObjectReferenced(objectKey) {
       validateId(objectKey, 'quarantine object ID');
       const { rowCount } = await pool.query(
