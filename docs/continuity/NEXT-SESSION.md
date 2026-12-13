@@ -1,3 +1,15 @@
+# Next-session addendum — execute and close interaction coverage (2026-12-13)
+
+Continue on `qa/mobile-interaction-coverage-2026-12-13` / PR #293. Fetch current live head before reading Actions.
+
+1. Inspect exact-head Flutter mobile, Flutter iOS, OpenMLS FRB, P0 source and exact-SHA acceptance workflow conclusions. Earlier SHA runs do not count.
+2. Download/read the JSON and Markdown interaction report. Confirm 119/119 callback mapping, D06 BLOCKED, and identify runtime test failures.
+3. Fix analyzer/test/script/Engine failures and rerun all required checks against the final SHA: `flutter analyze lib test integration_test`, `flutter test`, Node audit `--enforce`, Engine B `npm test`.
+4. Add negative/error/loading/retry/double-submit behavior tests where needed. Do not add finder-only checks.
+5. Obtain owner decision for D06 scope and API contract. Do not invent a route. If excluded, record explicit approved exclusion; otherwise add the approved screen/API mapping.
+6. Keep Draft and NOT ACCEPTED until exact-SHA CI is green and there are zero mandatory uncovered actions and zero mandatory blocked screens.
+7. Update dated report, SESSION-LOG and continuity files with exact final SHA and CI run IDs. Do not merge.
+
 # Next-session addendum — interaction coverage stage 3 (2026-12-13)
 
 Continue on existing branch `qa/mobile-interaction-coverage-2026-12-13` / Draft PR #293. Verify live head SHA first.
