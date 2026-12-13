@@ -169,7 +169,7 @@ export function createFeedUploadIntake({
           }
         }
         if (reservation?.state === 'committed') throw error;
-        if (reservation?.state === 'pending') {
+        if (reservation && ['pending', 'cleaning'].includes(reservation.state)) {
           try {
             await objectStore.remove(objectKey);
             const remaining = await objectStore.getStream(objectKey);
