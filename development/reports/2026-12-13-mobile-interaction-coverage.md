@@ -19,7 +19,7 @@ Implemented the first slice of a machine-readable interaction-coverage system:
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
 
-This is an initial implementation, not a complete interaction audit. Only six SC-01 callback contracts currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
+This is an initial implementation, not a complete interaction audit. Fourteen callback contracts across SC-01 and CH-01 currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
 
 ## 2. Related PR and supersession review
 
@@ -65,6 +65,8 @@ The current connector session can read and write GitHub repository files but doe
 - SC-01 behavior tests commits: `b12cc4810da8611e8db614ba766d2dfe621961d8`, `84938e1a9cdcc1caebd1fb9697c81570c2e6f5b6`
 - SC-01 keyboard-submit contract commit: `15054e5aaa718495a8598327ca31fc4bad02844c`
 - SC-01 keyboard test API correction commit: `72b578a527b2844904ffd80b7b8b522162c2a858`
+- CH-01 widget tests commit: `015d510557ca48b0908f50597bfffab4d2e27557`
+- CH-01 action registry commits: `13609d9da03bea0350edb7579d0d27f0d5a32606`, `ae85bb9ac9d5b348a331b9b612bf6f9b6b3ea941`
 - Audit script commit: `f35180adfd34615f328dcdfd833bd9f90b389299`
 - Flutter coverage gate commit: `2bed1ebb7c9e80db7e470c65389d1311b56987fd`
 - Engine npm test CI commit: `11805bcb635169cd99a585d8597216d0398818c3`
@@ -74,6 +76,7 @@ Paths added:
 - `mobile/interaction_coverage/screen-registry.json`
 - `mobile/tool/audit_interaction_coverage.mjs`
 - `mobile/test/interaction/sc01_login_interactions_test.dart`
+- `mobile/test/interaction/ch01_messages_interactions_test.dart`
 
 Paths updated:
 - `.github/workflows/flutter-mobile.yml`
