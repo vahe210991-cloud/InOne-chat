@@ -14,6 +14,7 @@ test('Flutter Rust bridge dependency ownership is explicit and stable', () => {
   const report = JSON.parse(run.stdout);
   assert.equal(report.flutterRustBridgeCrate, 'inone_mls_frb');
   assert.equal(report.canonicalMlsClientDependency, true);
+  assert.equal(report.canonicalMlsClientPath, '../../inone-development-archive-0.6.0/engine/mobile-mls/mls-client');
   assert.equal(report.standaloneMlsBridgeIsDependency, false);
   assert.equal(report.frbOpaqueSession, true);
   assert.equal(report.workflowCrateDir, 'rust');

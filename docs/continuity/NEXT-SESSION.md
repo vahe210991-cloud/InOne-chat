@@ -1,3 +1,9 @@
+# Next-session addendum — unified backend source of truth (2026-12-13)
+
+Before backend work, use only `inone-development-archive-0.6.0/engine/` for Node.js runtime, modules, migrations, package scripts and tests. The Flutter-connected Rust MLS client is Engine B at `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`, as resolved by `mobile/rust/Cargo.toml`. Do not run or edit `inone-engine-poc-0.6.0/` as a backend. Its old Node.js server and Engine A Rust crates are retained historical snapshots; archived lockfiles are preserved unchanged and excluded from active RustSec, dependency graph, build, test and dependency-update workflows. Verify current PR #254 Feed work and PR #271 audit before touching Feed files or shared workflows. Do not alter their branches or migration work during backend-source cleanup.
+
+---
+
 # Next-session addendum — PR lifecycle policy (2026-12-10)
 
 Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.
