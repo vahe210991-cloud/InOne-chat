@@ -1366,18 +1366,20 @@ dependencies = [
 name = "inone_mls_frb"
 version = "0.1.0"
 dependencies = [
- "android-native-keyring-store", "p256", "base64",
+ "android-native-keyring-store",
  "apple-native-keyring-store",
+ "base64",
  "flutter_rust_bridge",
  "getrandom 0.3.4",
  "jni",
  "keyring-core",
  "mls-client",
  "ndk-context",
+ "p256",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "zeroize",
 ]
 
