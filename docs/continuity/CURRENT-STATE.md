@@ -1,7 +1,7 @@
 # Current-state addendum — mobile interaction coverage (2026-12-13)
 
 - Task branch: `qa/mobile-interaction-coverage-2026-12-13`, created from exact live main SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
-- Initial system slice is published: 34 current Flutter screen-source files are listed in `mobile/interaction_coverage/screen-registry.json`; five SC-01 action contracts and six widget behavior tests exist.
+- Initial system slice is published: 34 current Flutter screen-source files are listed in `mobile/interaction_coverage/screen-registry.json`; six SC-01 action contracts and seven widget behavior tests exist.
 - Strict source/action/test mapping audit: `mobile/tool/audit_interaction_coverage.mjs`. Flutter CI invokes `--enforce`, writes JSON/Markdown reports and uploads them even after a failure. The Flutter workflow also runs Engine B `npm test`.
 - Current status: IN PROGRESS / NOT ACCEPTED. Only SC-01 is mapped. Other required Beta 1.0 actions remain uncovered by design and must keep the readiness gate closed.
 - Local `flutter analyze`, `flutter test`, Engine B `npm test`, script execution and exact-head Actions: NOT RUN at the initial publication checkpoint. No test result is inferred from source or workflow presence.
