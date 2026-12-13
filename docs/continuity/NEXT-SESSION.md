@@ -1,3 +1,7 @@
+# Next-session scope correction — every screen is release-required (2026-12-13)
+
+Owner explicitly confirmed all screens are in the release. Continue with all 39 registry entries marked required. Do not exclude CRM screens, shared state screens or API-only entries because of scope labels. Missing screen source/API/host wiring is a release BLOCKER and must be implemented from approved contracts or escalated to owner; never invent routes. Verify the audit script treats every required entry fail-closed, then complete behavior tests and exact-SHA CI.
+
 # Next-session addendum — interaction coverage acceptance (2026-12-13)
 
 Continue on existing branch qa/mobile-interaction-coverage-2026-12-13 and Draft PR #293. Verify current head before editing.
