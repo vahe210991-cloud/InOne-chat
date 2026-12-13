@@ -1,3 +1,29 @@
+# Next-session addendum — interaction coverage stage 3 (2026-12-13)
+
+Continue on existing branch `qa/mobile-interaction-coverage-2026-12-13` / Draft PR #293. Verify live head SHA first.
+
+## Read
+1. `development/reports/2026-12-13-mobile-interaction-coverage.md`.
+2. `mobile/interaction_coverage/screen-registry.json` and `mobile/tool/audit_interaction_coverage.mjs`.
+3. `mobile/API-CONTRACTS-BETA-1.md`.
+4. PR #176 before touching chat/thread/group code.
+
+## Next five slices
+1. CH-02 chat thread behavior, preserving #176 ownership/supersession rules.
+2. OR-01 organization profile, members, owner/admin actions and confirmation dialogs.
+3. PR-01 profile and device revocation behavior.
+4. ST-01–ST-03 notification settings, system status and banners/shared state.
+5. Remaining mandatory workspace/shared screens and explicit review/waiver for any screen without user actions.
+
+## Mandatory validation
+- Check Actions for the exact live head, not an earlier commit.
+- Execute Node audit, `flutter analyze lib test integration_test`, `flutter test`, and Engine B `npm test`.
+- Inspect generated JSON/Markdown artifact and every uncovered-action item. Fix failures and rerun against final exact SHA.
+- Keep PR Draft and task NOT ACCEPTED until exact-SHA CI is green and mandatory uncovered actions are zero. No merge.
+- Update dated report, SESSION-LOG and continuity files with exact final SHA and Actions conclusions.
+
+---
+
 # Next-session addendum — mobile interaction coverage (2026-12-13)
 
 Continue on branch `qa/mobile-interaction-coverage-2026-12-13` after verifying its live head. Do not create a duplicate branch/PR.
