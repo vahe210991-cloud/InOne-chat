@@ -194,7 +194,7 @@ void main() {
     expect(tab, InOneTab.messages);
   });
 
-  testWidgets('ST-01 notification list filters unread and opens selected item', (tester) async {
+  testWidgets('D06 notification feed filters unread and opens selected item', (tester) async {
     InOneNotificationItem? opened;
     var settings = 0;
     await tester.pumpWidget(_host(InOneNotificationsScreen(
@@ -215,7 +215,7 @@ void main() {
     expect(settings, 1);
   });
 
-  testWidgets('ST-01 notification navigation and add action dispatch callbacks', (tester) async {
+  testWidgets('D06 notification navigation and add action dispatch callbacks', (tester) async {
     InOneTab? tab;
     var add = 0;
     await tester.pumpWidget(_host(InOneNotificationsScreen(
