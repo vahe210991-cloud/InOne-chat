@@ -9,6 +9,7 @@ export function createFeedJobOrchestrator({
   leaseCoordinator,
   processorAdapter,
   finalizer,
+  quarantineStore,
   leaseDurationMs = 30_000,
   renewEveryMs = 5_000,
 }) {
@@ -19,6 +20,11 @@ export function createFeedJobOrchestrator({
     || typeof leaseCoordinator.release !== 'function') throw new TypeError('Feed lease coordinator is incomplete');
   if (!processorAdapter || typeof processorAdapter.process !== 'function') throw new TypeError('Feed processor adapter is required');
   if (!finalizer || typeof finalizer.finalizeReady !== 'function') throw new TypeError('Feed finalizer is required');
+  if (!quarantineStore || typeof quarantineStore.remove !== 'function'
+    || typeof quarantineStore.getStream !== 'function'
+    || typeof jobStore.recordQuarantineDeleted !== 'function') {
+    throw new TypeError('Feed success cleanup requires a verifiable quarantine store and deletion ledger');
+  }
   if (!Number.isSafeInteger(leaseDurationMs) || leaseDurationMs < 1000
     || !Number.isSafeInteger(renewEveryMs) || renewEveryMs < 50 || renewEveryMs >= leaseDurationMs / 2) {
     throw new RangeError('Invalid Feed heartbeat configuration');
@@ -56,7 +62,19 @@ export function createFeedJobOrchestrator({
           height: artifact.height,
           durationMs: artifact.durationMs,
         }));
+        // The final artifact must be durably finalized before the source is removed.
         await finalizer.finalizeReady({ lease, mediaId, artifactManifest });
+        await quarantineStore.remove(quarantineObjectId);
+        const remaining = await quarantineStore.getStream(quarantineObjectId);
+        if (remaining) {
+          remaining.destroy?.();
+          throw new Error('Feed quarantine source deletion could not be confirmed');
+        }
+        const accounted = await jobStore.recordQuarantineDeleted({
+          mediaId,
+          objectKey: quarantineObjectId,
+        });
+        if (!accounted) throw new Error('Feed quarantine deletion was not committed to storage accounting');
         return true;
       } catch (error) {
         if (!watcher?.signal.aborted && !signal?.aborted
