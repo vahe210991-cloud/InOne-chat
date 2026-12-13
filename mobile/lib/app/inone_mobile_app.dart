@@ -23,8 +23,12 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import 'package:inone_contact_card/inone_contact_card.dart';
+
 import '../core/contact_card/app_contact_card_transport.dart';
 import '../core/contact_card/contact_card_profile_settings.dart';
+import '../core/contact_card/inone_contact_card_theme.dart';
+import '../core/contact_card/inone_my_contact_card_screen.dart';
 import '../core/contact_card/inone_contact_card_settings_screen.dart';
 import '../core/contact_card/inone_organization_contact_card_settings_screen.dart';
 import '../core/organization/inone_organization_purge_coordinator.dart';
@@ -35,6 +39,55 @@ import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
 const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: true);
+
+const _contactCardViewStrings = InOneContactCardStrings(
+  addToContacts: 'Add to contacts', openProfile: 'Open profile', openWebsite: 'Open website',
+  saveToDeviceContacts: 'Save to device contacts', organization: 'Organization',
+  phone: 'Phone', workPhone: 'Work phone', email: 'Email', workEmail: 'Work email',
+  website: 'Website', address: 'Address', telegram: 'Telegram', moreTemplate: 'Show {n} more',
+  noContactData: 'No contact details published.', modeView: 'Contact card', modeExchange: 'Exchange',
+  receivedTemplate: 'Received via {channel}', channelQr: 'QR', channelNfc: 'NFC',
+  channelLink: 'Link', channelBluetooth: 'Bluetooth', showQr: 'Show QR code',
+);
+const _myContactCardScreenStrings = ContactCardScreenStrings(
+  title: 'My Contact Card', retry: 'Retry', unavailable: 'This card is unavailable.',
+  offline: 'No connection. Check your internet connection and try again.',
+  featureDisabled: 'Contact cards are not available yet.', rateLimited: 'Too many attempts. Try again later.',
+  unauthorized: 'Please sign in again.', notConfigured: 'Complete your profile to create a card.',
+  error: 'Could not load the contact card.',
+);
+
+Set<String> _contactCardAllowedLinkHosts() {
+  final host = Uri.tryParse(_configuredApiBaseUrl)?.host;
+  return host == null || host.isEmpty ? const <String>{} : <String>{host};
+}
+
+Widget _contactCardIconBuilder(BuildContext context, InOneCardIcon icon, double size, Color color) {
+  final data = switch (icon) {
+    InOneCardIcon.phone => Icons.phone_outlined,
+    InOneCardIcon.email => Icons.email_outlined,
+    InOneCardIcon.website => Icons.language,
+    InOneCardIcon.telegram => Icons.send_outlined,
+    InOneCardIcon.address => Icons.location_on_outlined,
+    InOneCardIcon.qr => Icons.qr_code_2,
+    InOneCardIcon.nfc => Icons.nfc,
+    InOneCardIcon.bluetooth => Icons.bluetooth,
+    InOneCardIcon.link => Icons.link,
+  };
+  return Icon(data, size: size, color: color);
+}
+
+Widget _contactCardAvatarBuilder(BuildContext context, InOneCardAvatarSpec spec) {
+  final uri = spec.card.avatarUrl == null ? null : Uri.tryParse(spec.card.avatarUrl!);
+  final valid = uri != null && uri.scheme == 'https' && uri.userInfo.isEmpty;
+  final child = valid
+      ? Image.network(uri.toString(), fit: BoxFit.cover, errorBuilder: (_, __, ___) => spec.fallback)
+      : spec.fallback;
+  return ClipRRect(
+    borderRadius: spec.borderRadius,
+    child: SizedBox(width: spec.size, height: spec.size, child: child),
+  );
+}
 // Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
 // still required before treating this build as release-ready.
 const _nativeMlsEnabled = bool.fromEnvironment(
@@ -96,8 +149,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   bool _organizationPurgeBlocked = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
+  late final AppContactCardTransport _contactCardTransport = AppContactCardTransport(_session);
   late final ContactCardProfileSettingsRepository _contactCardSettingsRepository =
-      AppContactCardProfileSettingsRepository(AppContactCardTransport(_session));
+      AppContactCardProfileSettingsRepository(_contactCardTransport);
+  late final ContactCardRepository _contactCardRepository = RemoteContactCardRepository(
+    transport: _contactCardTransport,
+    linkParser: ContactCardLinkParser(allowedHosts: _contactCardAllowedLinkHosts()),
+  );
   late final InOneRepositories _repositories;
   late final InOneOrganizationPurgeCoordinator _organizationPurgeCoordinator;
   late final InOneEncryptedDocumentStore _documentStore;
@@ -3234,6 +3292,24 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
 
     switch (_screen) {
+      case 'contactCardPreview':
+      case 'organizationContactCardPreview':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        final isOrganizationCard = _screen == 'organizationContactCardPreview';
+        final organization = isOrganizationCard ? _selectedOrganization : null;
+        if (isOrganizationCard && organization == null) {
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        }
+        return InOneMyContactCardScreen(
+          repository: _contactCardRepository,
+          cardStrings: _contactCardViewStrings,
+          screenStrings: _myContactCardScreenStrings,
+          iconBuilder: _contactCardIconBuilder,
+          avatarBuilder: _contactCardAvatarBuilder,
+          cardContext: isOrganizationCard ? ContactCardContext.organization : ContactCardContext.personal,
+          organizationId: organization?.orgId,
+          onClose: () => setState(() => _screen = isOrganizationCard ? 'organization' : 'profile'),
+        );
       case 'contactCardSettings':
         if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
         return InOneContactCardSettingsScreen(
@@ -3420,6 +3496,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               ? _changeOrganizationMemberRole
               : null,
           onRemoveMember: null,
+          onOpenOrganizationContactCardSettings: _contactCardEnabled
+              ? () => setState(() => _screen = 'organizationContactCardPreview')
+              : null,
         );
       case 'systemStatusLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -3485,6 +3564,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               InOneProfileMenuItem(
                 label: 'Карточка организации',
                 icon: Icons.contact_page_outlined,
+                onTap: () => setState(() => _screen = 'organizationContactCardPreview'),
+              ),
+            if (_contactCardEnabled && _selectedOrganization != null)
+              InOneProfileMenuItem(
+                label: 'Настройки карточки организации',
+                icon: Icons.contact_page_outlined,
                 onTap: () => setState(() => _screen = 'organizationContactCardSettings'),
               ),
             if (_profile?.canViewPlatformRequests == true)
@@ -3519,6 +3604,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onEditAvatar: null,
           onTab: _selectTab,
           onAdd: null,
+          onOpenMyContactCard: _contactCardEnabled
+              ? () => setState(() => _screen = 'contactCardPreview')
+              : null,
           onOpenContactCardSettings: _contactCardEnabled
               ? () => setState(() => _screen = 'contactCardSettings')
               : null,
