@@ -33,7 +33,7 @@ This is an implementation and acceptance gap against the approved Beta 1.0 scope
 
 **Not proven**
 - Whether an untracked, external, archived or separately maintained desktop client exists.
-- Whether the owner intends Windows, macOS, Linux, or a subset.
+- Minimum supported Windows and macOS versions.
 - Whether all current Flutter plugins resolve and behave correctly on any desktop OS.
 - Whether the MLS Rust crate builds for desktop targets and whether its storage/keyring dependencies are secure and production-suitable there.
 - Whether desktop UX, notifications, deep links, installers, signing, updates and recovery are implemented.
