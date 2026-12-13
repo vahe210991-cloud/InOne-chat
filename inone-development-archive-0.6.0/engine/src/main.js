@@ -66,6 +66,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     testUi: config.testUi,
     store,
     feedJobStore,
+    feedUploadEnabled: config.feedUploadEnabled,
     trustProxy: config.trustProxy,
     trustedProxyIps: config.trustedProxyIps,
     objectSecret: config.objectSigningSecret || undefined,
