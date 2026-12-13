@@ -484,11 +484,13 @@
       "actions": []
     },
     {
-      "screenId": "ST-01",
+      "screenId": "D06",
       "file": "lib/ui_dart_source/screens/main/inone_notifications_screen.dart",
-      "scope": "beta1",
+      "scope": "unmapped_contract",
       "required": true,
-      "actions": []
+      "actions": [],
+      "contractStatus": "BLOCKED",
+      "contractBlocker": "Source labels this as Screen 06 / D06, but the approved Beta 1.0 API contract has no notification-feed screen mapping; ST-01 is device push settings, not this feed. Owner must confirm scope/contract."
     },
     {
       "screenId": "OR-01",
