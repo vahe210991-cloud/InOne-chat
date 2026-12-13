@@ -28,14 +28,41 @@ async function start() {
   });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
-  const owner = await ChatClient.create(base, OWNER, 'feed-upload-device', DEFAULT_PASSWORD);
-  return {
-    db, srv, base, owner, objectStore,
-    async stop() {
-      await new Promise((resolve) => srv.server.close(resolve));
-      await db.close();
-    },
-  };
+  try {
+    const owner = await ChatClient.create(base, OWNER, 'feed-upload-device', DEFAULT_PASSWORD);
+    return {
+      db, srv, base, owner, objectStore,
+      async stop() {
+        let cleanupError = null;
+        try {
+          await new Promise((resolve, reject) => {
+            srv.server.close((error) => error ? reject(error) : resolve());
+          });
+        } catch (error) {
+          cleanupError = error;
+        }
+        try { await db.close(); } catch (error) { cleanupError ??= error; }
+        if (cleanupError) throw cleanupError;
+      },
+    };
+  } catch (error) {
+    const cleanupErrors = [];
+    try {
+      await new Promise((resolve, reject) => {
+        srv.server.close((closeError) => closeError ? reject(closeError) : resolve());
+      });
+    } catch (cleanupError) {
+      cleanupErrors.push(cleanupError);
+    }
+    try { await db.close(); } catch (cleanupError) { cleanupErrors.push(cleanupError); }
+    if (cleanupErrors.length) {
+      throw new AggregateError(
+        [error, ...cleanupErrors],
+        'Feed upload API test setup failed and resource cleanup was incomplete',
+      );
+    }
+    throw error;
+  }
 }
 
 test('authenticated Feed upload creates a durable job but never exposes quarantine through generic object reads', { skip: !process.env.DATABASE_URL }, async () => {
