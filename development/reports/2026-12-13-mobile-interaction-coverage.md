@@ -14,12 +14,12 @@ Implemented the first slice of a machine-readable interaction-coverage system:
 
 - Added `mobile/interaction_coverage/screen-registry.json`, listing all 34 current mobile screen-source files and separating Beta 1.0 screens, shared UI state components, and three Beta 2.0 CRM placeholders.
 - Added `mobile/tool/audit_interaction_coverage.mjs`. It discovers callback-bearing source lines, checks explicit action contracts, expected behavior, test-file existence and named behavior-test presence, then generates JSON and Markdown reports.
-- Added six Flutter widget behavior tests for SC-01: empty-form rejection before repository invocation; successful credential submission with email normalization; Google and Apple provider dispatch; registration navigation; password-recovery navigation.
+- Added seven Flutter widget behavior tests for SC-01: empty-form rejection before repository invocation; successful credential submission with email normalization; Google and Apple provider dispatch; registration navigation; password-recovery navigation.
 - Added a mandatory audit step to `.github/workflows/flutter-mobile.yml` with `--enforce`; the coverage report is uploaded even if the gate fails.
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
 
-This is an initial implementation, not a complete interaction audit. Only five SC-01 callback contracts currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
+This is an initial implementation, not a complete interaction audit. Only six SC-01 callback contracts currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
 
 ## 2. Related PR and supersession review
 
@@ -62,7 +62,8 @@ The current connector session can read and write GitHub repository files but doe
 - Base SHA: `8be933b0a364a97f5a56df1040187a97fd1b4c42`
 - Branch: `qa/mobile-interaction-coverage-2026-12-13`
 - Registry commit: `f5e7694dda9daf91fa4c7a362b142e5d1d9b6e85`
-- SC-01 behavior tests commit: `b12cc4810da8611e8db614ba766d2dfe621961d8`
+- SC-01 behavior tests commits: `b12cc4810da8611e8db614ba766d2dfe621961d8`, `84938e1a9cdcc1caebd1fb9697c81570c2e6f5b6`
+- SC-01 keyboard-submit contract commit: `15054e5aaa718495a8598327ca31fc4bad02844c`
 - Audit script commit: `f35180adfd34615f328dcdfd833bd9f90b389299`
 - Flutter coverage gate commit: `2bed1ebb7c9e80db7e470c65389d1311b56987fd`
 - Engine npm test CI commit: `11805bcb635169cd99a585d8597216d0398818c3`
