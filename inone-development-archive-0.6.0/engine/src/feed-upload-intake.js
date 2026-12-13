@@ -163,7 +163,6 @@ export function createFeedUploadIntake({
           });
         }
         reservationId = reservation.reservationId;
-        objectKey = (await jobStore.getUploadReservation(reservationId))?.objectKey ?? objectKey;
         await objectStore.putStream(objectKey, request, { transform: verifier });
         const kind = detectMediaKind(header);
         if (!(await isOwnerDeviceActive(ownerId, ownerDeviceId))) {
