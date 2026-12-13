@@ -804,3 +804,14 @@ Current code checkpoint: `124fe344e3c7bb4546247147f59ac5819fbee97b`; report and 
 5. Keep PR #293 Draft and NOT ACCEPTED until every required screen has tested interactions, all blockers/not-wired actions are resolved, and all exact-SHA checks are green.
 
 Latest code checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; latest docs commits are recorded in the dated report. No merge authorized.
+
+
+## Next session — exact-head interaction coverage validation
+
+1. Inspect exact-head Flutter/iOS/FRB/P0 workflows and exact-SHA gate after the latest documentation commit; retrieve the generated JSON/Markdown report artifact.
+2. Run/fix `flutter analyze`, `flutter test`, Node audit and Engine B `npm test` on one exact SHA; no source-only or static preflight may substitute.
+3. Obtain owner decisions/contracts for D06, SCREEN-195 purge, ST-01/ST-03 routing, SC-05 provider verification, SR-01 people search and GR-01/02/04 group screens.
+4. Resolve the 13 not-wired callbacks under approved scope and add tests for any newly wired actions.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required screens have no blocked/not-wired actions and exact-SHA CI is green.
+
+Latest code checkpoint `feb22411874b24d0a59cfada553a816f51f76eea`; latest audit correction and docs commits are in the dated report. No merge authorized.
