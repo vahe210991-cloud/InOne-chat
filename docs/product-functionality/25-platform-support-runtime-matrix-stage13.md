@@ -118,7 +118,8 @@ Keep Web in the post-Beta 1.0 roadmap. Before implementation, separately decide 
 ## 9. Next pass
 
 - [ ] Inventory desktop source directories, Flutter platform declarations, plugin compatibility and all desktop-specific conditional code.
-- [x] Owner-approved desktop OS list: Windows 10/11 and macOS 10.6+ (2010-era OS X onward); Linux excluded.\n- [ ] Audit exact pinned Flutter 3.47.9, Dart, Xcode, Rust, FRB and every desktop plugin against the current macOS 15+ floor. Do not claim compatibility until proven.
+- [x] Owner-approved desktop OS list: Windows 10/11 and all Apple-security-maintained macOS major versions at release time; current snapshot: 15, 26 and 27. Linux excluded.
+- [ ] Audit exact pinned Flutter 3.47.9, Dart, Xcode, Rust, FRB and every desktop plugin against the current macOS 15+ floor. Do not claim compatibility until proven.
 - [ ] Trace desktop MLS/Rust/FRB builds and secure key storage per OS.
 - [ ] Add desktop to every API → repository → state → UI → test coverage crosswalk.
 - [ ] Verify desktop CI build, packaged artifacts and real-machine smoke evidence.
