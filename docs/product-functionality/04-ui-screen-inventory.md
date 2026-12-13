@@ -68,3 +68,12 @@ The API contract also contains screen-specific operation matrices and explicit c
 - `flutter-mobile.yml` runs the audit with `--enforce` and uploads the report even when the gate fails. A required screen cannot be marked covered if an actionable callback is unmapped or has no named behavior test.
 - Initial mapped slice: SC-01–SC-04, SC-06–SC-12 and CH-01 (42 action contracts; 39 widget behavior tests across 12 screens). Seventeen other required Beta 1.0 screen files remain uncovered until each interactive action has an expected behavior and executed test. This is an initial slice, not complete screen acceptance.
 - The report is expected to remain INCOMPLETE until all required screens and actions have executable behavior coverage. A test that only finds a button is not accepted as behavior coverage.
+
+
+### Interaction coverage checkpoint (2026-12-13, continued)
+
+- Registry contains 34 Flutter screen-source files; 29 are mandatory Beta 1.0 candidates and 5 are shared/Beta 2.0 entries.
+- 119 callback occurrences across all 29 mandatory source files have explicit action contracts; 74 widget tests invoke and assert the mapped interactions. Source-to-contract preflight reports zero unmapped callback occurrences.
+- `inone_notifications_screen.dart` identifies itself as Screen 06 / D06 but has no matching notification-feed screen/API mapping in `mobile/API-CONTRACTS-BETA-1.md`. It is kept visible as **BLOCKED**, not incorrectly assigned ST-01 (device push settings). Owner must confirm whether D06 is in Beta 1.0 scope and provide its approved screen/API contract or explicitly exclude it.
+- The fail-closed audit treats a required screen with `contractStatus: BLOCKED` as blocked even when all UI callbacks have tests.
+- Exact-SHA Flutter/Node/Engine CI and actual widget-test execution are still pending; static source/test-name preflight is not acceptance.
