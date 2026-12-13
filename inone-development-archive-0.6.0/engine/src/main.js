@@ -11,6 +11,8 @@ import { createEmailDelivery } from './email-delivery.js';
 import { createFirebaseAdminPushSender } from './firebase-admin-push.js';
 import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
+import { createFsObjectStore } from './object-store.js';
+import { createFeedCleanupWorker } from './feed-cleanup-worker.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
 export async function startServer({ config, logger = createLogger({ level: config.logLevel }), pool = null }) {
@@ -20,6 +22,13 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  const feedCleanupWorker = pool && config.filesDir
+    ? createFeedCleanupWorker({
+      jobStore: feedJobStore,
+      objectStore: createFsObjectStore(config.filesDir),
+      logger,
+    })
+    : null;
   const pushSender = config.firebaseProjectId && pool
     ? await createFirebaseAdminPushSender({
       projectId: config.firebaseProjectId,
@@ -104,6 +113,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
   const port = app.server.address().port;
   mailer?.start?.();
   pushDelivery?.start?.();
+  feedCleanupWorker?.start?.();
   logger.info('server started', { port, environment: config.nodeEnv });
   if (config.devEmailCode) logger.warn('development email code is enabled: never use this in production', { environment: config.nodeEnv });
   let stopping = null;
@@ -115,6 +125,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
       await new Promise((resolve) => app.server.close(resolve));
       await mailer?.stop?.();
       await pushDelivery?.stop?.();
+      await feedCleanupWorker?.stop?.();
       if (pool) await pool.end();
       logger.info('stopped');
     })();
