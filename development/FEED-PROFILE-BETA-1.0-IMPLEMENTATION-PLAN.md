@@ -874,3 +874,12 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Activation gate:** no production decoder/worker activation until required isolation, durable fencing and integrated acceptance evidence pass. Real-host checks remain a pre-activation requirement, not a blocker for these documentation PRs.
 
 The 2026-11-26 scope statements above are retained as historical audit evidence. This dated update supersedes their former unresolved-scope status; it does not rewrite the historical audit snapshot or claim implementation completion.
+
+
+## 26. Feed integration reconciliation closeout — 2026-12-13
+
+- **PR #294:** merged to main as `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`; all 8 applicable GitHub Actions workflows passed on exact head `80d0e99708e2fac5f5662f9842579d53fcc574d5`.
+- **PR #295:** merged to main as `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`; all 8 applicable GitHub Actions workflows passed on exact head `b95e6fe719b2f3f3cb65bd4b5fcde04126348659`.
+- **Predecessors:** #251, #254, #259 and #272 closed as superseded with evidence-based comments; #255 and #273 were already merged. PR history remains; source branches were preserved.
+- **Worker state:** stronger Docker CLI close/process-group cleanup is integrated, but Feed worker/decoder activation remains disabled. This infrastructure work does not close FEED-SEC-001, FEED-CORE-001 or Feed Beta 1.0 acceptance.
+- **Next gate:** PROFILE-CORE-001, followed by PROFILE-PRIVACY-001 and FEED-SEC-001. Existing privacy variant В remains unchanged; no new public/private, block or follow semantics may be inferred.

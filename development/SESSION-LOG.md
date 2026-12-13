@@ -1,3 +1,11 @@
+## 2026-12-13 — Feed integration closeout and next implementation gate
+
+- PR #294 merged into `main` as `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`. Its final head `80d0e99708e2fac5f5662f9842579d53fcc574d5` passed all 8 applicable GitHub Actions workflows.
+- PR #295 merged into `main` as `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`. Its final head `b95e6fe719b2f3f3cb65bd4b5fcde04126348659` passed all 8 applicable GitHub Actions workflows. Feed Docker cleanup now requires both the ChildProcess close event and an empty, inspectable process group.
+- Closed superseded predecessor PRs #251, #254, #259 and #272 with evidence-based closeout comments. PR #255 and #273 were already merged. Closed PR records remain in GitHub history; source branches were preserved.
+- Feed worker/decoder activation remains disabled. Feed Beta 1.0 product acceptance is NOT claimed.
+- Next implementation gate from the canonical Feed/Profile plan: PROFILE-CORE-001, then PROFILE-PRIVACY-001 and FEED-SEC-001. Preserve owner-approved privacy variant В; do not add public/private, block or follow semantics without a new owner decision.
+
 ## 2026-12-13 — Feed integration reconciliation and owner thresholds
 
 - Recorded owner-wide branch synchronization thresholds: 0–200 commits may sync directly; 201–700 must use a fresh integration branch from exact live main and may merge after all applicable exact-SHA checks pass; above 700 requires owner approval.
