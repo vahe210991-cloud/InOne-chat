@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFeedCleanupWorker } from '../src/feed-cleanup-worker.js';
 
-function harness({ failFirstRemove = false } = {}) {
+function harness({ failRemove = false } = {}) {
   const events = [];
-  let failed = false;
   let reservationPending = true;
   let objectPending = true;
   const jobStore = {
@@ -39,10 +38,7 @@ function harness({ failFirstRemove = false } = {}) {
   const objectStore = {
     async remove(key) {
       events.push(['remove', key]);
-      if (failFirstRemove && !failed) {
-        failed = true;
-        throw new Error('disk unavailable');
-      }
+      if (failRemove) throw new Error('disk unavailable');
     },
     async getStream() { return null; },
   };
@@ -73,7 +69,7 @@ test('Feed cleanup is bounded, idempotent and releases accounting only after obj
 });
 
 test('Feed cleanup keeps reservations and physical accounting charged after delete failure', async () => {
-  const h = harness({ failFirstRemove: true });
+  const h = harness({ failRemove: true });
   const stats = await h.worker.runOnce();
   assert.equal(stats.reservationDeleteFailures, 1);
   assert.equal(stats.quarantineDeleteFailures, 1);
