@@ -1064,6 +1064,7 @@ CREATE TABLE IF NOT EXISTS feed_storage_global (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 INSERT INTO feed_storage_global (singleton) VALUES (TRUE) ON CONFLICT (singleton) DO NOTHING;
+ALTER TABLE feed_storage_global ADD COLUMN IF NOT EXISTS unaccounted_objects BIGINT NOT NULL DEFAULT 0 CHECK (unaccounted_objects >= 0);
 
 -- Existing receipts are included in the initial physical-byte ledger.
 INSERT INTO feed_storage_accounts (owner_id, used_bytes)
