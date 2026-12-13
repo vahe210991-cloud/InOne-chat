@@ -59,14 +59,16 @@ export function createFeedPostgresJobStore({
         error.code = 'FEED_STORAGE_RECONCILIATION_REQUIRED';
         throw error;
       }
-      if (Number(rows[0].used_bytes) + Number(rows[0].reserved_bytes) > globalCeilingBytes) {
+      const usedBytes = BigInt(rows[0].used_bytes);
+      const reservedBytes = BigInt(rows[0].reserved_bytes);
+      if (usedBytes + reservedBytes > BigInt(globalCeilingBytes)) {
         const error = new Error('Configured Feed global storage ceiling is below current usage');
         error.code = 'FEED_STORAGE_GLOBAL_LIMIT';
         throw error;
       }
       return Object.freeze({
-        usedBytes: Number(rows[0].used_bytes),
-        reservedBytes: Number(rows[0].reserved_bytes),
+        usedBytes: Number(usedBytes),
+        reservedBytes: Number(reservedBytes),
       });
     },
 
@@ -174,10 +176,14 @@ export function createFeedPostgresJobStore({
           error.code = 'FEED_STORAGE_RECONCILIATION_REQUIRED';
           throw error;
         }
-        const globalUsed = Number(globalSnapshot.rows[0].used_bytes);
-        const effectiveCeiling = Math.min(globalCeilingBytes, globalUsed + availableBytes - minFreeBytes);
-        const global = effectiveCeiling >= 0 && globalUsed
-          + Number(globalSnapshot.rows[0].reserved_bytes) + byteLength <= effectiveCeiling
+        const globalUsed = BigInt(globalSnapshot.rows[0].used_bytes);
+        const globalReserved = BigInt(globalSnapshot.rows[0].reserved_bytes);
+        const diskCeiling = globalUsed + BigInt(availableBytes) - BigInt(minFreeBytes);
+        const configuredCeiling = BigInt(globalCeilingBytes);
+        const effectiveCeiling = diskCeiling < configuredCeiling ? diskCeiling : configuredCeiling;
+        const withinGlobalLimits = effectiveCeiling >= 0n
+          && globalUsed + globalReserved + BigInt(byteLength) <= effectiveCeiling;
+        const global = withinGlobalLimits
           ? await client.query(
             'UPDATE feed_storage_global SET reserved_bytes = reserved_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE RETURNING singleton',
             [byteLength],
