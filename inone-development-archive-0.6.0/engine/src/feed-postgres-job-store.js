@@ -50,6 +50,27 @@ export function createFeedPostgresJobStore({
         error.code = 'FEED_STORAGE_NOT_CONFIGURED';
         throw error;
       }
+      const schema = await pool.query(`
+        SELECT
+          to_regclass('feed_storage_accounts') IS NOT NULL AS has_accounts,
+          to_regclass('feed_storage_global') IS NOT NULL AS has_global,
+          to_regclass('feed_storage_unaccounted_objects') IS NOT NULL AS has_unaccounted,
+          to_regclass('feed_upload_reservations') IS NOT NULL AS has_reservations,
+          to_regclass('feed_upload_reservations_idempotency') IS NOT NULL AS has_idempotency_index,
+          to_regclass('feed_upload_reservations_expiry') IS NOT NULL AS has_reservation_expiry_index,
+          EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'feed_upload_reservations'
+                     AND column_name = 'idempotency_key_hash') AS has_idempotency_column,
+          EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'feed_media'
+                     AND column_name = 'retention_expires_at') AS has_retention_deadline,
+          EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'feed_media'
+                     AND column_name = 'quarantine_deleted_at') AS has_delete_receipt
+      `);
+      if (!schema.rows[0] || Object.values(schema.rows[0]).some((ready) => ready !== true)) {
+        throw new Error('Feed storage schema is incomplete; upload startup is blocked');
+      }
       const { rows } = await pool.query(
         'SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE',
       );
