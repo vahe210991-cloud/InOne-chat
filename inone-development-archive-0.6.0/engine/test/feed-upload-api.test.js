@@ -8,7 +8,7 @@ import { ChatClient, DEFAULT_PASSWORD } from '../src/client.js';
 import { storeForTest } from './helpers.js';
 
 const PEPPER = randomBytes(24).toString('hex');
-const OWNER = '@feed-upload-owner';
+const OWNER = '@feed-upload-owner:example.test';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x02, 0x03]);
 
 async function start() {
