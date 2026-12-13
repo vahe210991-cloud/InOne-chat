@@ -863,3 +863,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Nine required integrations are BLOCKED: SCREEN-195, D06, ST-01, ST-03, SC-05, SR-01, GR-01, GR-02, GR-04. No missing route/screen has been fabricated.
 - Code checkpoint SHA: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`. Flutter mobile/iOS/FRB/P0 workflows queued; exact-SHA gate queued. No green CI or acceptance.
 - Status: IN PROGRESS / NOT ACCEPTED; WBS percentages unchanged. See `development/reports/2026-12-13-mobile-interaction-coverage.md`.
+
+
+## Interaction coverage — latest audit/CI checkpoint
+
+- PR #293 remains Draft. Registry: 39 entries, 34 required, 5 non-required; 119 actions (94 tested, 13 not wired, 3 blocked, 9 blocked-route); 74 test sources; nine required integrations blocked.
+- Audit matcher and strict `--enforce` semantics corrected. Static preflight: 119/119 unique source patterns and 106/106 named test mappings for tested/blocked actions; 13 not-wired actions are intentionally excluded from behavior-test mapping.
+- Latest code SHA `feb22411874b24d0a59cfada553a816f51f76eea`: Flutter/iOS/FRB/P0 queued, exact-SHA gate cancelled before steps. No tests passed. Report and session log record exact IDs.
+- Task IN PROGRESS / NOT ACCEPTED; WBS percentages unchanged. D06 and eight other required integrations remain blocked.
