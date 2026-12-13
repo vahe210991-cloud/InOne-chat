@@ -20,6 +20,7 @@ async function start() {
     store: db.store,
     objectStore,
     feedJobStore: createFeedPostgresJobStore({ pool: db.pool }),
+    feedUploadEnabled: true,
     registrationMode: 'open',
     requirePhone: false,
   });
