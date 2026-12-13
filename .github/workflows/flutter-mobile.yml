@@ -191,6 +191,19 @@ jobs:
           cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml
       - run: flutter analyze lib test integration_test
       - run: flutter test
+      - name: Audit mandatory screen interaction coverage
+        if: always()
+        run: node tool/audit_interaction_coverage.mjs --enforce
+      - name: Upload screen interaction coverage report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: inone-mobile-interaction-coverage-${{ github.run_id }}
+          path: |
+            mobile/build/interaction-coverage-report.json
+            mobile/build/interaction-coverage-report.md
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build Android preview APK
         shell: bash
         env:
