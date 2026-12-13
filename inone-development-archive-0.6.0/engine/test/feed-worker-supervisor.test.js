@@ -155,6 +155,10 @@ test('Docker supervisor rejects unsafe configuration before any process is start
     () => createFeedWorkerSupervisor({ ...state.config, image: 'registry.example/worker:latest' }),
     /pinned by sha256 digest/u,
   );
+  assert.doesNotThrow(() => createFeedWorkerSupervisor({
+    ...state.config,
+    image: `sha256:${'c'.repeat(64)}`,
+  }));
   assert.throws(
     () => createFeedWorkerSupervisor({ ...state.config, cpus: 0 }),
     /cpus must be a finite value/u,
