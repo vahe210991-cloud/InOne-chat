@@ -1,3 +1,7 @@
+## 2026-12-13 — First action for Feed patch continuation
+
+BLOCKED until `Feed.zip` is reattached or made retrievable in GitHub/Library. Continue on `fix/feed-patch-integration` from base `fdacee15fb45782c3c52f54854ad6b4775822552`; first compute archive SHA-256 and inspect manifest/patch base. Compare against merged PR #273 and current main before applying anything. Current main already registers Feed test suites in `npm test` and `npm run test:db`; do not duplicate them. Then run the complete backend and migration matrix plus GitHub Actions on the exact candidate SHA. Keep Draft PR and acceptance pending until all checks are green. See `development/reports/2026-12-13-feed-zip-integration.md`.
+
 # Next-session addendum — PR lifecycle policy (2026-12-10)
 
 Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.

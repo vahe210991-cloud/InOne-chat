@@ -1,3 +1,13 @@
+## 2026-12-13 — Feed.zip integration blocked pending archive
+
+- Created `fix/feed-patch-integration` directly from live `main` SHA `fdacee15fb45782c3c52f54854ad6b4775822552`.
+- Read the required repository mandate, baseline, main-first integration policy and PR lifecycle/supersession policy.
+- Feed.zip was not present in current conversation files, Library search results or the active runtime. Archive checksum, manifest and patch applicability are therefore BLOCKED.
+- Audited the existing Feed integration: PR #273 is merged; current main is 229 commits ahead of its exact PR head with no commits behind. Nine PR #273 workflow runs completed SUCCESS on exact head `29c8e70efb6dc7424d44d9c4291864fe7fb861c5`.
+- Current engine package scripts already register Feed test suites in `npm test` and `npm run test:db`. The earlier stage-17 report is based on old main `63cc91c...` and predates PR #273; its test counts are stale for current main.
+- Did not change application source, migrations, package scripts or workflows. Candidate tests and Actions NOT RUN. No PR opened because a distinct patch cannot be established without the archive; PRs #254/#255/#259/#272/#271 remain untouched.
+- Published `development/reports/2026-12-13-feed-zip-integration.md` with acceptance matrix and five previous/five next tasks. Status: BLOCKED / NOT ACCEPTED. WBS weights/percentages unchanged.
+
 ## 2026-12-10 — PR #63 security successor and visual branch tree
 
 - Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.

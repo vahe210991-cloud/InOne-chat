@@ -1,3 +1,7 @@
+## 2026-12-13 — Feed.zip integration checkpoint
+
+Feed.zip integration is BLOCKED pending the owner reattaching the archive. Candidate branch `fix/feed-patch-integration` starts at `fdacee15fb45782c3c52f54854ad6b4775822552`. PR #273 is already merged; nine workflows passed on its exact PR head. Current main package scripts already include Feed suites in `npm test` and `npm run test:db`. Do not duplicate PR #273 or infer the contents of the missing archive. No code/tests/migrations changed and no current-main exact-SHA test run is claimed. See `development/reports/2026-12-13-feed-zip-integration.md`.
+
 # Current-state addendum — mandatory PR lifecycle policy (2026-12-10)
 
 - Owner-mandated PR supersession policy is authoritative at [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md).
