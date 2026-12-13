@@ -115,9 +115,16 @@ export function createFeedUploadIntake({
           error.code = 'FEED_STORAGE_NOT_CONFIGURED';
           throw error;
         }
-        await mkdir(objectStore.root, { recursive: true, mode: 0o700 });
-        const filesystem = await statfs(objectStore.root);
-        const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+        let freeBytes;
+        try {
+          await mkdir(objectStore.root, { recursive: true, mode: 0o700 });
+          const filesystem = await statfs(objectStore.root);
+          freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+        } catch {
+          const error = new Error('Feed storage filesystem is unavailable');
+          error.code = 'FEED_STORAGE_LOW_DISK';
+          throw error;
+        }
         if (!Number.isSafeInteger(freeBytes) || freeBytes - contentLength < minFreeBytes) {
           const error = new Error('Feed storage low-disk watermark reached');
           error.code = 'FEED_STORAGE_LOW_DISK';
