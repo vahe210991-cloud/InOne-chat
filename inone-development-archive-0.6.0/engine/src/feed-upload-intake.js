@@ -38,7 +38,7 @@ export function createFeedUploadIntake({
   if (typeof randomId !== 'function') throw new TypeError('Feed object ID generator must be a function');
 
   return Object.freeze({
-    async upload({ ownerId, ownerDeviceId, request, contentLength, isOwnerDeviceActive }) {
+    async upload({ ownerId, ownerDeviceId, request, contentLength, idempotencyKey, isOwnerDeviceActive }) {
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128
         || typeof ownerDeviceId !== 'string' || ownerDeviceId.length < 1 || ownerDeviceId.length > 256) {
         throw new TypeError('Invalid Feed upload owner');
@@ -49,10 +49,18 @@ export function createFeedUploadIntake({
         throw error;
       }
       if (typeof isOwnerDeviceActive !== 'function') throw new TypeError('Feed device verifier is required');
+      if (typeof idempotencyKey !== 'string'
+        || !/^[A-Za-z0-9._~-]{16,128}$/u.test(idempotencyKey)) {
+        const error = new Error('Feed upload requires a 16..128 character Idempotency-Key');
+        error.code = 'FEED_UPLOAD_IDEMPOTENCY_REQUIRED';
+        throw error;
+      }
+      const idempotencyKeyHash = createHash('sha256').update(idempotencyKey).digest('hex');
 
-      const objectKey = randomId();
+      let objectKey = randomId();
       if (typeof objectKey !== 'string' || !ID.test(objectKey)) throw new TypeError('Invalid Feed object ID');
       let reservationId = null;
+      let attemptedReservationId = null;
       let received = 0;
       let header = Buffer.alloc(0);
       let detectedKind = null;
@@ -130,19 +138,32 @@ export function createFeedUploadIntake({
           error.code = 'FEED_STORAGE_LOW_DISK';
           throw error;
         }
-        reservationId = randomId();
-        if (typeof reservationId !== 'string' || !ID.test(reservationId)) {
+        attemptedReservationId = randomId();
+        if (typeof attemptedReservationId !== 'string' || !ID.test(attemptedReservationId)) {
           throw new TypeError('Invalid Feed reservation ID');
         }
-        await jobStore.reserveUpload({
+        const reservation = await jobStore.reserveUpload({
           ownerId,
           objectKey,
           byteLength: contentLength,
+          idempotencyKeyHash,
           globalCeilingBytes,
           availableBytes: freeBytes,
           minFreeBytes,
-          reservationId,
+          reservationId: attemptedReservationId,
         });
+        if (reservation.state === 'committed') {
+          request.resume?.();
+          return Object.freeze({
+            mediaId: reservation.mediaId,
+            jobId: reservation.jobId,
+            state: reservation.jobState,
+            kind: reservation.kind,
+            byteLength: reservation.byteLength,
+          });
+        }
+        reservationId = reservation.reservationId;
+        objectKey = (await jobStore.getUploadReservation(reservationId))?.objectKey ?? objectKey;
         await objectStore.putStream(objectKey, request, { transform: verifier });
         const kind = detectMediaKind(header);
         if (!(await isOwnerDeviceActive(ownerId, ownerDeviceId))) {
@@ -165,11 +186,12 @@ export function createFeedUploadIntake({
         return Object.freeze({ ...queued, kind, byteLength: received });
       } catch (error) {
         let reservation = null;
-        if (reservationId) {
+        const lookupReservationId = reservationId ?? attemptedReservationId;
+        if (lookupReservationId) {
           try {
             // FOR UPDATE in the store waits out an ambiguous enqueue commit before
             // deciding whether this object is still only a reservation.
-            reservation = await jobStore.getUploadReservation(reservationId);
+            reservation = await jobStore.getUploadReservation(lookupReservationId);
           } catch {
             // If PostgreSQL cannot resolve the reservation, preserve bytes and quota.
             throw error;
@@ -184,7 +206,7 @@ export function createFeedUploadIntake({
               remaining.destroy?.();
               throw new Error('Feed quarantine object deletion could not be confirmed');
             }
-            await jobStore.releaseUploadReservation(reservationId);
+            await jobStore.releaseUploadReservation(lookupReservationId);
           } catch (cleanupError) {
             throw new AggregateError(
               [error, cleanupError],
