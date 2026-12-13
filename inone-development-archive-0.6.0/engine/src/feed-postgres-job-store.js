@@ -590,13 +590,17 @@ export function createFeedPostgresJobStore({
         );
         if (rowCount !== 1) return false;
         await client.query(
-          `UPDATE feed_media
+          `WITH failure_clock AS MATERIALIZED (
+             SELECT clock_timestamp() AS failed_at
+           )
+           UPDATE feed_media media
               SET processing_status = 'rejected',
-                  terminal_failed_at = clock_timestamp(),
-                  retention_expires_at = clock_timestamp() + interval '72 hours',
-                  cleanup_next_attempt_at = clock_timestamp(),
-                  updated_at = clock_timestamp()
-            WHERE media_id = (SELECT media_id FROM feed_media_jobs WHERE job_id = $1)`,
+                  terminal_failed_at = failure_clock.failed_at,
+                  retention_expires_at = failure_clock.failed_at + interval '72 hours',
+                  cleanup_next_attempt_at = failure_clock.failed_at,
+                  updated_at = failure_clock.failed_at
+             FROM failure_clock
+            WHERE media.media_id = (SELECT media_id FROM feed_media_jobs WHERE job_id = $1)`,
           [jobId],
         );
         return true;
