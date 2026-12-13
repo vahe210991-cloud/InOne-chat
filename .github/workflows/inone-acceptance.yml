@@ -58,12 +58,11 @@ jobs:
             const workflowChanged = file => paths.includes(".github/workflows/" + file);
             const engine = "inone-development-archive-0.6.0/engine/";
             const engineMls = engine + "mobile-mls/";
-            const pocMls = "inone-engine-poc-0.6.0/mobile-mls/";
             const mobile = "mobile/";
             const mobileRust = "mobile/rust/";
 
             if (workflowChanged("validate-published-p0.yml") ||
-                starts(engine) || starts(pocMls) || starts(mobileRust) ||
+                starts(engine) || starts(mobileRust) ||
                 starts("development/prototypes/openmls-0.10-sqlcipher-compat/") ||
                 starts("development/prototypes/openmls-0.9.2-sqlcipher-compat/")) {
               expected.add("Validate recovered InOne P0 source");

@@ -9,7 +9,6 @@ on:
       - "security/**"
     paths:
       - "inone-development-archive-0.6.0/engine/**"
-      - "inone-engine-poc-0.6.0/mobile-mls/**"
       - "mobile/rust/**"
       - ".github/workflows/validate-published-p0.yml"
 
@@ -259,8 +258,6 @@ jobs:
           record_graph mobile-rust-bridge mobile/rust/Cargo.toml
           record_graph canonical-mls-client inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
           record_graph canonical-mls-bridge inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.toml
-          record_graph legacy-engine-a-client inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml
-          record_graph legacy-engine-a-bridge inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.toml
           if [[ -f development/prototypes/openmls-0.10-sqlcipher-compat/current-reader/Cargo.toml ]]; then
             # This isolated prerelease prototype explicitly requires Rust 1.94;
             # keep the production MLS graphs on the repository's Rust 1.94 toolchain.
@@ -304,8 +301,6 @@ jobs:
             mobile/rust/Cargo.lock
             inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
             inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock
-            inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock
-            inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.lock
           )
           for lockfile in "${required_lockfiles[@]}"; do
             if [[ ! -f "$lockfile" ]]; then
@@ -328,9 +323,13 @@ jobs:
             fi
           done
 
-          echo "Discovering every tracked Cargo.lock in the checked-out PR tree:"
+          echo "Discovering active Cargo.lock files; historical Engine A POC snapshots are excluded:"
           found_lockfiles=0
           while IFS= read -r lockfile; do
+            if [[ "$lockfile" == inone-engine-poc-0.6.0/* ]]; then
+              echo "Skipping archived Engine A lockfile (not an active dependency): $lockfile"
+              continue
+            fi
             if [[ "$lockfile" == "Cargo.lock" || "$lockfile" == */Cargo.lock ]]; then
               found_lockfiles=1
               name="$(printf '%s' "$lockfile" | sed 's#/#-#g; s#\.lock$##')"
@@ -468,13 +467,11 @@ jobs:
           cargo update --manifest-path mobile/rust/Cargo.toml -p curve25519-dalek --precise 5.1.0
           cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -p curve25519-dalek --precise 5.1.0
           cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.toml -p curve25519-dalek --precise 5.1.0
-          cargo update --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml -p curve25519-dalek --precise 5.1.0
-          cargo update --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.toml -p curve25519-dalek --precise 5.1.0
       - name: Verify patched dependency versions
         shell: bash
         run: |
           set -euo pipefail
-          ! grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "5.0.0"'
+          ! grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "5.0.0"'
           grep -A2 '"node_modules/websocket-driver"' inone-development-archive-0.6.0/engine/package-lock.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -31,10 +31,10 @@ Source-level wiring проверен по исходникам:
 
 1. `.github/workflows/openmls-client.yml`: тестирование persistent MLS client перенаправлено на Engine B в canonical engine; удалены старые POC Node source/package path triggers.
 2. `.github/workflows/mls-native-validation.yml`: удалён legacy POC MLS job и POC path triggers; canonical Engine B validation остаётся.
-3. `.github/workflows/validate-published-p0.yml`: удалён POC Node backend security/concurrency job. Legacy Cargo.lock inventory/remediation остаётся для security hygiene; POC Node backend не запускается.
+3. `.github/workflows/validate-published-p0.yml`: POC Node security/concurrency job removed. Archived Engine A Cargo.lock files remain unchanged in the repository but are excluded from active dependency graphs, RustSec acceptance, builds, tests and Dependabot.
 4. `.github/workflows/backend-compose-acceptance.yml`: миграционный smoke теперь требует последнюю миграцию `0045-feed-storage-accounting` и не менее 44 migration records вместо устаревшего маркера 0031 и нижнего порога 30.
 5. `.github/workflows/inone-acceptance.yml`: exact-SHA gate больше не ожидает Native MLS workflow при изменении только legacy POC MLS пути. Сохранён P0 historical validation trigger. В этот файл также перенесены проверенные изменения из PR #254: timeout 210 минут и polling deadline 180 минут.
-6. `.github/dependabot.yml`: удалено Docker dependency tracking старого POC backend. Cargo entries для legacy Engine A lockfiles сохранены, поскольку они остаются частью отдельного RustSec/dependency hygiene inventory.
+6. `.github/dependabot.yml`: Docker and Cargo update targets for archived POC directories removed; historical source and lockfiles remain preserved unchanged.
 7. `scripts/check-mobile-bridge-ownership.mjs` и его test: проверка теперь требует точный Engine B dependency path.
 8. `mobile/README.md`, `docs/CODESPACES_TEST_ENVIRONMENT.md`, `docs/continuity/BACKEND-SOURCE-OF-TRUTH.md` и ADR-004: запуск и архитектурное описание согласованы с canonical engine.
 9. `docs/continuity/CURRENT-STATE.md` и `NEXT-SESSION.md`: добавлены актуальные указания по backend ownership.

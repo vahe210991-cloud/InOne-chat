@@ -2,7 +2,7 @@
 
 - Canonical Beta 1.0 backend (Node.js API, server modules, PostgreSQL schema/migrations and Node tests): `inone-development-archive-0.6.0/engine/`.
 - Canonical Flutter-connected MLS client (Engine B): `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`; `mobile/rust/Cargo.toml` resolves this exact path.
-- `inone-engine-poc-0.6.0/` is retained as historical/experimental source provenance. Its Node backend and Engine A crates are not active product dependencies. Legacy Cargo.lock files remain in the RustSec/dependency hygiene inventory, not in the runtime build/test path.
+- `inone-engine-poc-0.6.0/` is retained as historical/experimental source provenance. Its Node backend and Engine A crates are not active product dependencies. Archived Cargo.lock files are excluded from active RustSec, dependency graph, build, test and dependency-update workflows.
 - Active backend CI, Compose and Codespaces use the canonical engine path. See [backend source of truth](BACKEND-SOURCE-OF-TRUTH.md) and [ADR-004](../../development/architecture/ADR-004-CANONICAL-BACKEND-IDENTITY.md).
 - Source revalidation base: `fdacee15fb45782c3c52f54854ad6b4775822552`. This addendum does not assert CI acceptance.
 

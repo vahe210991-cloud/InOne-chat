@@ -15,7 +15,7 @@
 
 The npm package in the canonical backend directory is `inone-backend`. The physical directory name `inone-development-archive-0.6.0` is retained for compatibility and provenance; it does not mean that the code is archived or inactive.
 
-The separate `inone-engine-poc-0.6.0/` tree is a retained historical/experimental snapshot, not an active backend or Flutter MLS dependency. Its Node.js backend and Engine A Rust crates are not used by the Beta 1.0 runtime. Keep the tree for provenance, release snapshots and legacy security inventory; do not edit it as a product source.
+The separate `inone-engine-poc-0.6.0/` tree is a retained historical/experimental snapshot, not an active backend or Flutter MLS dependency. Its Node.js backend and Engine A Rust crates are not used by the Beta 1.0 runtime. Keep the tree for provenance, release snapshots and historical provenance; archived Cargo.lock files are excluded from active RustSec, build, test and Dependabot workflows.
 
 ## Developer entry points
 

@@ -920,7 +920,7 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Code commit: `cd8bc12e4018d859e04b43d2947f0a6a9e256c2e`.
 - Canonical Node backend and Engine B MLS client: `inone-development-archive-0.6.0/engine/`.
 - Removed legacy POC Node backend tests from CI; redirected OpenMLS validation and mobile setup docs to Engine B; updated Compose migration check to schema `0045-feed-storage-accounting`; corrected bridge ownership guard and source-of-truth documentation.
-- Retained `inone-engine-poc-0.6.0/` and historical Cargo lockfiles for provenance/security inventory. No source tree or migration was deleted.
+- Retained `inone-engine-poc-0.6.0/` and historical Cargo lockfiles unchanged as provenance; POC build/test/update/RustSec targets removed.
 - Reviewed open PRs #254, #259, #271, #219, #181 and #178. Preserved non-overlapping action-pin updates and #254 timeout changes; no PR was closed, merged or rewritten.
 - Source-level module wiring review: Feed, Contact Card, Email Delivery, Firebase Push and migration registry present in canonical engine. This is not runtime acceptance.
 - `npm test`, `npm run test:db`, Rust tests and Docker Compose tests: NOT RUN locally. Exact-SHA CI pending; acceptance NOT ACCEPTED.
