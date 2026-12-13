@@ -1,3 +1,15 @@
+# Next-session addendum — interaction gate execution and blocker resolution (2026-12-13)
+
+Continue on existing Draft PR #293. Fetch the live branch head first.
+
+1. Query all Actions runs for the exact current PR head. Ensure Flutter mobile workflow executes the audit, `flutter analyze`, `flutter test`, and Engine B `npm test`; inspect artifacts and job logs.
+2. Fix only failures evidenced by the exact-head run. Rerun all required checks on the final SHA.
+3. Obtain owner decisions for D06, SC-05, SR-01, GR-01, GR-02 and GR-04. Implement approved screens/contracts or record explicit scope exclusions. Do not invent routes.
+4. Wire or formally exclude 13 currently not_wired actions: CH-02 call/project, OR-01 add/edit-cover/remove-member, PR-01 add/avatar/contact-card/settings, SC-00 add/notifications/section actions. Require host-level behavior tests for newly wired actions.
+5. Integrate multi-device purge before enabling SCREEN-195 leave confirmation. Route ST-01 and ST-03 through approved host navigation if required.
+6. Keep PR #293 Draft and task NOT ACCEPTED until all required screens have executed behavior tests, no required actions are blocked/not-wired/uncovered, and exact-SHA CI is green.
+7. Update dated report, SESSION-LOG and continuity files with exact final SHA, run IDs and conclusions. No merge without explicit owner command.
+
 # Next-session addendum — execute and close interaction coverage (2026-12-13)
 
 Continue on `qa/mobile-interaction-coverage-2026-12-13` / PR #293. Fetch current live head before reading Actions.
