@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { chmod, lstat, mkdtemp, readFile, rm, statfs } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, readdir, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -12,6 +12,7 @@ const TMPFS_MAGIC = 0x01021994;
 const MAX_PROTOCOL_BYTES = 64 * 1024;
 const MAX_STDERR_BYTES = 16 * 1024;
 const WORKER_FILE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u;
+const closedDockerCliProcesses = new WeakSet();
 
 function positiveInteger(value, label) {
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -60,37 +61,59 @@ function assertAbortSignal(signal) {
   }
 }
 
-async function waitForProcessGroupGone(pid, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  do {
-    try {
-      process.kill(-pid, 0);
-    } catch (error) {
-      if (error.code === 'ESRCH') return true;
-      if (error.code !== 'EPERM') throw error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  } while (Date.now() < deadline);
-  try {
-    process.kill(-pid, 0);
-    return false;
-  } catch (error) {
-    if (error.code === 'ESRCH') return true;
-    if (error.code === 'EPERM') return false;
-    throw error;
-  }
-}
+async function stopDockerCliProcessGroup(child, graceMs) {
+  if (!child) return true;
+  const pid = child.pid;
+  if (!Number.isSafeInteger(pid) || pid <= 0) return true;
 
-async function drainProcessGroup(pid, graceMs) {
-  if (await waitForProcessGroupGone(pid, Math.min(100, graceMs))) return true;
-  try { process.kill(-pid, 'SIGTERM'); } catch (error) {
-    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
-  }
-  if (await waitForProcessGroupGone(pid, graceMs)) return true;
-  try { process.kill(-pid, 'SIGKILL'); } catch (error) {
-    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
-  }
-  return waitForProcessGroupGone(pid, graceMs);
+  const processGroupMembers = async () => {
+    let entries;
+    try { entries = await readdir('/proc'); }
+    catch { return null; }
+    const members = [];
+    for (const entry of entries) {
+      if (!/^\\d+$/u.test(entry)) continue;
+      let stat;
+      try { stat = await readFile(`/proc/${entry}/stat`, 'utf8'); }
+      catch (error) {
+        if (error?.code === 'ENOENT') continue;
+        return null;
+      }
+      const closeParen = stat.lastIndexOf(')');
+      if (closeParen < 0) return null;
+      const fields = stat.slice(closeParen + 2).trim().split(/\\s+/u);
+      const state = fields[0];
+      const processGroup = Number(fields[2]);
+      if (!state || !Number.isSafeInteger(processGroup)) return null;
+      if (processGroup === pid && state !== 'Z' && state !== 'X') members.push(Number(entry));
+    }
+    return members;
+  };
+  const childClosed = () => closedDockerCliProcesses.has(child);
+  const signalGroup = async (name) => {
+    try { process.kill(-pid, name); } catch {}
+    const members = await processGroupMembers();
+    if (members) for (const memberPid of members) {
+      try { process.kill(memberPid, name); } catch {}
+    }
+  };
+  const waitForExit = async (waitMs) => {
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      const members = await processGroupMembers();
+      if (childClosed() && members?.length === 0) return true;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(1, deadline - Date.now()))));
+    }
+    const members = await processGroupMembers();
+    return childClosed() && members?.length === 0;
+  };
+
+  const initialMembers = await processGroupMembers();
+  if (childClosed() && initialMembers?.length === 0) return true;
+  await signalGroup('SIGTERM');
+  if (await waitForExit(graceMs)) return true;
+  await signalGroup('SIGKILL');
+  return waitForExit(graceMs);
 }
 
 function boundedAppend(current, chunk, limit, label) {
@@ -117,6 +140,7 @@ function spawnAndCollect(spawn, executable, args, options, limits = {}) {
     });
     child.once('error', finish);
     child.once('close', (code, signal) => {
+      closedDockerCliProcesses.add(child);
       if (code !== 0) {
         finish(new Error(`Feed worker Docker command failed (code=${code}, signal=${signal ?? 'none'}): ${stderr.slice(0, 1000)}`));
       } else finish(null, { stdout, stderr });
@@ -182,6 +206,7 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
     });
     child.once('error', finish);
     child.once('close', async (code, exitSignal) => {
+      closedDockerCliProcesses.add(child);
       clearTimeout(killTimer);
       try { await stdoutPromise; }
       catch (error) { finish(error); return; }
@@ -190,7 +215,7 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
         return;
       }
       try {
-        if (!await drainProcessGroup(child.pid, killGraceMs)) {
+        if (!await stopDockerCliProcessGroup(child, killGraceMs)) {
           throw new Error('Feed worker Docker control process group did not drain');
         }
         finish();
@@ -388,6 +413,7 @@ export function createFeedWorkerSupervisor(options) {
             finish(error);
           });
           child.once('close', (code, exitSignal) => {
+            closedDockerCliProcesses.add(child);
             if (manifestLine === null) {
               rejectManifest(new Error('Feed worker exited before emitting its manifest'));
             }
@@ -460,7 +486,7 @@ export function createFeedWorkerSupervisor(options) {
         if (protocol !== `${protocolLine}\n`) {
           throw new Error('Feed worker protocol changed after its copy acknowledgement');
         }
-        const dockerCliProcessGroupDrained = await drainProcessGroup(child.pid, config.killGraceMs);
+        const dockerCliProcessGroupDrained = await stopDockerCliProcessGroup(child, config.killGraceMs);
         if (!dockerCliProcessGroupDrained) {
           throw new Error('Feed worker Docker CLI process group did not drain');
         }
@@ -499,7 +525,7 @@ export function createFeedWorkerSupervisor(options) {
         const cleanupErrors = [];
         if (child?.pid) {
           let processGroupDrained = false;
-          try { processGroupDrained = await drainProcessGroup(child.pid, config.killGraceMs); }
+          try { processGroupDrained = await stopDockerCliProcessGroup(child, config.killGraceMs); }
           catch {}
           if (!processGroupDrained) {
             cleanupErrors.push(new Error('Docker CLI process group termination could not be confirmed'));
