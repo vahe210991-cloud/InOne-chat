@@ -488,7 +488,7 @@ export function createFeedPostgresJobStore({
             WHERE media.quarantine_deleted_at IS NULL
               AND media.source_byte_length IS NOT NULL
               AND media.cleanup_next_attempt_at <= clock_timestamp()
-              AND media.processing_status IN ('ready', 'rejected', 'deleting')
+              AND media.processing_status IN ('ready', 'rejected', 'deleting', 'deleted')
               AND (
                 job.state = 'ready'
                 OR (job.state = 'failed' AND media.retention_expires_at <= clock_timestamp())
