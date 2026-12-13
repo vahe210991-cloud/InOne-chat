@@ -195,7 +195,7 @@ test('stopping a lease heartbeat waits for an in-flight renewal to settle', asyn
 
   const watch = await leases.watch(lease, {
     leaseDurationMs: 1_000,
-    renewEveryMs: 5,
+    renewEveryMs: 50,
   });
   await renewalStarted;
 
