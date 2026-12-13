@@ -172,7 +172,7 @@ void main() {
       onBack: () => back++, onTab: (value) => tab = value, onLeave: () async {},
     )));
     await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
     expect(back, 1);
     expect(tab, InOneTab.messages);
   });
@@ -188,7 +188,7 @@ void main() {
     )));
     await tester.tap(find.text('Acme Org'));
     await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
     expect(selected, _org);
     expect(back, 1);
     expect(tab, InOneTab.messages);
@@ -222,7 +222,7 @@ void main() {
       items: const [], onOpen: (_) {}, onSettings: () {},
       onTab: (value) => tab = value, onAdd: () => add++,
     )));
-    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(tab, InOneTab.messages);
     expect(add, 1);
@@ -257,7 +257,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Admin').last);
     await tester.tap(find.byTooltip('Remove member'));
-    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(back, 1);
     expect(more, 1);
@@ -287,7 +287,7 @@ void main() {
     await tester.tap(find.text('My Contact Card'));
     await tester.tap(find.text('My Contact Card settings'));
     await tester.tap(find.text('Organization settings'));
-    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(theme, 1);
     expect(avatar, 1);
@@ -321,7 +321,7 @@ void main() {
     await tester.tap(find.text('Customize'));
     await tester.tap(find.text('See all'));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
-    await tester.tap(find.bySemanticsLabel('Profile'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.profileLabel));
     expect(switchWorkspace, 1);
     expect(notifications, 1);
     expect(module, 1);
