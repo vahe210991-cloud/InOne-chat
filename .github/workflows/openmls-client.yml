@@ -6,10 +6,8 @@ on:
     branches: [main, feature/stage-4-native-mls-runtime-2026-11-11]
     paths:
       - ".github/workflows/openmls-client.yml"
-      - "inone-engine-poc-0.6.0/mobile-mls/mls-client/**"
-      - "inone-engine-poc-0.6.0/src/**"
-      - "inone-engine-poc-0.6.0/package.json"
-      - "inone-development-archive-0.6.0/engine/package.json"
+      - "inone-development-archive-0.6.0/engine/mobile-mls/mls-client/**"
+      -       - "inone-development-archive-0.6.0/engine/package.json"
       - "inone-development-archive-0.6.0/engine/package-lock.json"
       - "inone-development-archive-0.6.0/engine/src/**"
 
@@ -53,7 +51,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
-            inone-engine-poc-0.6.0/mobile-mls/mls-client -> target
+            inone-development-archive-0.6.0/engine/mobile-mls/mls-client -> target
 
       - name: Test persistent OpenMLS client
-        run: cargo test --locked --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
+        run: cargo test --locked --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
