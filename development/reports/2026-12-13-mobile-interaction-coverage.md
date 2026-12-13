@@ -12,14 +12,14 @@
 
 Implemented the first slice of a machine-readable interaction-coverage system:
 
-- Added `mobile/interaction_coverage/screen-registry.json`, listing all 34 current mobile screen-source files and separating Beta 1.0 screens, shared UI state components, and three Beta 2.0 CRM placeholders.
+- Added `mobile/interaction_coverage/screen-registry.json`, listing all 39 registered release screen/contract entries, including 34 Flutter source files, shared UI state screens, CRM screens and API-only contract entries.
 - Added `mobile/tool/audit_interaction_coverage.mjs`. It discovers callback-bearing source lines, checks explicit action contracts, expected behavior, test-file existence and named behavior-test presence, then generates JSON and Markdown reports.
 - Added 74 Flutter widget behavior tests across five interaction test files, covering auth, chat/thread, organization, profile/workspace/settings, request documents and platform-admin decisions.
 - Added a mandatory audit step to `.github/workflows/flutter-mobile.yml` with `--enforce`; the coverage report is uploaded even if the gate fails.
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
 
-Current inventory: 39 registry entries, including 34 Flutter source files and five API-only contract entries; 34 are required and five are shared/Beta 2.0 exclusions. Across 29 required source files, 119 callback occurrences have dispositions: 94 tested, 13 explicitly not wired, and 12 blocked. The 74 Flutter widget tests are source artifacts, not executed results. Nine required screens remain integration-blocked. The task is NOT ACCEPTED.
+Current inventory: 39 registry entries, including 34 Flutter source files and five API-only contract entries. Per owner clarification, ALL 39 entries are release-required, including shared UI states and CRM screens. No screen or contract entry is excluded from the release gate. The currently mapped 119 callback occurrences retain their tested/not-wired/blocked dispositions; 74 Flutter widget tests are source artifacts, not executed results. Screens with missing source, API contracts or host wiring remain BLOCKED. The task is NOT ACCEPTED.
 
 ## 2. Related PR and supersession review
 
@@ -34,7 +34,7 @@ Reviewed live open PRs and complete changed-path inventories:
 
 | Criterion | Status | Evidence / limitation |
 |---|---|---|
-| Register all agreed screens and API-only requirements | PASS (inventory) / BLOCKED (implementation) | 39 entries: 34 source files plus five API-only groups; 34 required, five non-required shared/Beta 2.0 entries. |
+| Register all agreed screens and API-only requirements | PASS (inventory) / BLOCKED (implementation) | 39 entries: 34 source files plus five API-only groups; all 39 required for release. |
 | Reconcile every screen to a stable screen ID and API contract | BLOCKED | Nine required screens are explicitly blocked: SCREEN-195, D06, ST-01, ST-03, SC-05, SR-01, GR-01, GR-02 and GR-04. No route is inferred. |
 | Register every button, switch, link and interactive element | PARTIAL / BLOCKED | 119 callback occurrences have explicit dispositions: 94 tested, 13 not wired, 12 blocked. Static preflight is not runtime acceptance. |
 | Define expected behavior for every action | PARTIAL / BLOCKED | Each of 119 callback occurrences has an expected behavior and a tested/not-wired/blocked disposition. Not-wired and blocked actions prevent readiness. |
@@ -104,7 +104,7 @@ Paths updated:
 
 ## 8. WBS and release decision
 
-WBS v1.1 remains unchanged. No implementation or verification percentage is raised. Beta 2.0 CRM placeholders remain outside mandatory Beta 1.0 interaction acceptance. The task is **IN PROGRESS / NOT ACCEPTED**. Do not mark any screen fully ready while a required action is uncovered or lacks an executed behavior test.
+WBS v1.1 remains unchanged. No implementation or verification percentage is raised. CRM screens and shared UI states are included in release scope and remain mandatory for interaction acceptance. The task is **IN PROGRESS / NOT ACCEPTED**. Do not mark any screen fully ready while a required action is uncovered or lacks an executed behavior test.
 
 
 ## 9. Continued work — authentication, applicant requests and platform-admin interactions
@@ -163,7 +163,7 @@ The remaining 10 mandatory screens have not yet been mapped to action contracts.
 
 - All 34 current Flutter screen-source files remain in the registry.
 - 29 source files are marked mandatory Beta 1.0 candidates; 5 are shared/Beta 2.0 entries.
-- 119 discovered callback occurrences across all 29 mandatory files now have explicit action contracts. Source-to-contract preflight used exact callback occurrence offsets, so multiple callbacks on one source line are counted independently.
+- 119 discovered callback occurrences across all 34 release-required source files now have explicit action contracts. Source-to-contract preflight used exact callback occurrence offsets, so multiple callbacks on one source line are counted independently.
 - 74 Flutter widget tests exist across five interaction test files. Every one of the 119 registry action contracts points to an existing named test. Preflight found no missing named tests.
 - Mapped groups: SC-00; SC-01–SC-04 and SC-06–SC-12; CH-01/CH-02; RQ-01–RQ-04; PS-01–PS-03; OR-01 (three Flutter files); PR-01; ST-01–ST-03.
 - Behavior coverage includes real callback payloads, keyboard submission, accepted/rejected send semantics, document picker/type/upload/download, request filtering, owner-only navigation, approval/rejection confirmations, organization purge gating and confirmation, member-role/removal actions, profile/navigation, notification filters/push toggles, and workspace actions.
@@ -223,7 +223,7 @@ The audit now counts each callback occurrence separately, including multiple dis
 ## 12. Continued work — full screen/API dispositions and readiness blockers (2026-12-13)
 
 - Registry expanded from the 34 current Flutter source files to 39 entries by adding five API-only requirements from the approved screen inventory: SC-05, SR-01, GR-01, GR-02 and GR-04. These entries are required and explicitly BLOCKED because the native provider integration or Flutter screen source is absent. No routes or placeholder screens were invented.
-- Current registry totals: 39 entries; 34 required entries; 34 source files; five API-only entries; five non-required shared/Beta 2.0 entries. The 119 callback occurrences across 29 required source files have 94 `tested`, 13 `not_wired`, three `blocked` and nine `blocked_route` dispositions. Not-wired/blocked dispositions do not count as fully covered.
+- Current registry totals: 39 entries; 34 required entries; 34 source files; five API-only entries; five non-required shared/Beta 2.0 entries. The 119 callback occurrences across 34 source files have 94 `tested`, 13 `not_wired`, three `blocked` and nine `blocked_route` dispositions. Not-wired/blocked dispositions do not count as fully covered.
 - Nine required screen integrations are BLOCKED: SCREEN-195 (multi-device purge gate), D06 (no approved feed API contract), ST-01 and ST-03 (not routed in active host), SC-05 (native provider verification), SR-01 (people-search UI absent), GR-01/GR-02/GR-04 (Flutter screen sources absent).
 - D06 remains required and BLOCKED; the prior inactive/excluded disposition was superseded. The owner must confirm the screen scope and approved API contract or explicitly exclude it.
 - Latest code head at this checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; base `8be933b0a364a97f5a56df1040187a97fd1b4c42`; PR #293 remains Draft.
@@ -347,3 +347,14 @@ This section supersedes the earlier provisional counts in sections 9–11.
 
 ### CI gate versus product readiness
 The audit has two deliberately separate outcomes. The CI audit gate checks that every discovered callback is accounted for by a tested, explicitly blocked or explicitly not-wired registry entry, that mappings/tests are valid, and that Engine B npm test plus Flutter analyze/test succeeded on the exact SHA. The coverage status remains INCOMPLETE whenever any required screen is blocked, excluded or not fully tested. This allows the automation infrastructure to have green CI without falsely marking unfinished screens as ready.
+
+
+## 11. Owner scope clarification — all screens are release-required (2026-12-13)
+
+The owner explicitly confirmed: **all screens are included in the release**. Therefore:
+- All 39 registry entries are now marked `required: true`, including CRM, shared UI state screens and API-only contract entries.
+- No Beta 2.0/shared screen is excluded from release acceptance. Scope labels are descriptive only and do not weaken the gate.
+- Missing implementation, API mapping or host route is a BLOCKED release item, not an approved exclusion.
+- Registry update commit: `803741885e907decd0d39164d20bbe2181fd085f`.
+- The audit must be checked to ensure it treats every required registry entry as a mandatory release item. A missing source or contract-only entry must fail closed, not silently count as covered.
+- Overall status remains **IN PROGRESS / NOT ACCEPTED** until all screens and actions have executable behavior tests and exact-SHA CI is green.
