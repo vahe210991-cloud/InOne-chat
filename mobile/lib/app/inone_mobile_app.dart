@@ -27,7 +27,6 @@ import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../core/contact_card/app_contact_card_transport.dart';
 import '../core/contact_card/contact_card_profile_settings.dart';
-import '../core/contact_card/inone_contact_card_theme.dart';
 import '../core/contact_card/inone_my_contact_card_screen.dart';
 import '../core/contact_card/inone_contact_card_settings_screen.dart';
 import '../core/contact_card/inone_organization_contact_card_settings_screen.dart';
@@ -79,10 +78,10 @@ Widget _contactCardIconBuilder(BuildContext context, InOneCardIcon icon, double 
 
 Widget _contactCardAvatarBuilder(BuildContext context, InOneCardAvatarSpec spec) {
   final uri = spec.card.avatarUrl == null ? null : Uri.tryParse(spec.card.avatarUrl!);
-  final valid = uri != null && uri.scheme == 'https' && uri.userInfo.isEmpty;
-  final child = valid
-      ? Image.network(uri.toString(), fit: BoxFit.cover, errorBuilder: (_, __, ___) => spec.fallback)
-      : spec.fallback;
+  final imageUri = uri != null && uri.scheme == 'https' && uri.userInfo.isEmpty ? uri : null;
+  final child = imageUri == null
+      ? spec.fallback
+      : Image.network(imageUri.toString(), fit: BoxFit.cover, errorBuilder: (_, __, ___) => spec.fallback);
   return ClipRRect(
     borderRadius: spec.borderRadius,
     child: SizedBox(width: spec.size, height: spec.size, child: child),
