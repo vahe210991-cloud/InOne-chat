@@ -1,3 +1,11 @@
+## 2026-12-13 — owner clarified release scope for interaction coverage
+
+- Owner explicitly confirmed every screen is included in the release.
+- Updated `mobile/interaction_coverage/screen-registry.json`: all 39 entries now have `required: true`, including CRM screens, shared UI state screens and API-only contract entries. No screen is excluded by scope classification.
+- Registry commit: `803741885e907decd0d39164d20bbe2181fd085f`.
+- Updated `development/reports/2026-12-13-mobile-interaction-coverage.md` to reflect all-screen release scope (commit `24838b59ec79410e9e06ce4bab708b7d590443f3`).
+- Continuity current/next-session records updated. Missing source/API/host wiring remains BLOCKED, not accepted as exclusion. Task NOT ACCEPTED pending executable behavior coverage and green exact-SHA CI. WBS unchanged; no merge.
+
 ## 2026-12-10 — PR #63 security successor and visual branch tree
 
 - Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.
