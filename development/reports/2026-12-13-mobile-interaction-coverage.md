@@ -1,4 +1,4 @@
-# Mobile interaction coverage system — initial implementation
+# Mobile interaction coverage system — staged implementation
 
 **Date:** 2026-12-13  
 **Status:** IN PROGRESS / NOT ACCEPTED  
@@ -14,12 +14,12 @@ Implemented the first slice of a machine-readable interaction-coverage system:
 
 - Added `mobile/interaction_coverage/screen-registry.json`, listing all 34 current mobile screen-source files and separating Beta 1.0 screens, shared UI state components, and three Beta 2.0 CRM placeholders.
 - Added `mobile/tool/audit_interaction_coverage.mjs`. It discovers callback-bearing source lines, checks explicit action contracts, expected behavior, test-file existence and named behavior-test presence, then generates JSON and Markdown reports.
-- Added thirteen Flutter widget behavior tests: seven for SC-01 (empty-form rejection, credential submission, keyboard submit, Google/Apple provider dispatch, registration and recovery navigation) and six for CH-01 (filter state, selected-chat callback, two search entry points, profile-tab navigation and protected-chat creation callback).
+- Added 74 Flutter widget behavior tests across five interaction test files, covering auth, chat/thread, organization, profile/workspace/settings, request documents and platform-admin decisions.
 - Added a mandatory audit step to `.github/workflows/flutter-mobile.yml` with `--enforce`; the coverage report is uploaded even if the gate fails.
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
 
-This is an initial implementation, not a complete interaction audit. Forty-two callback contracts across twelve screens (SC-01–SC-04, SC-06–SC-12 and CH-01) currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
+Current inventory: 34 screen-source files, 29 required Beta 1.0 candidate files, 119 discovered callback occurrences and 119 action contracts mapped to 74 named widget tests. D06 remains explicitly BLOCKED because its approved screen/API contract is missing. The task is not accepted until the Node audit and Flutter/Engine tests execute successfully on one exact SHA and all contract blockers are resolved.
 
 ## 2. Related PR and supersession review
 
@@ -35,23 +35,23 @@ Reviewed live open PRs and complete changed-path inventories:
 | Criterion | Status | Evidence / limitation |
 |---|---|---|
 | Register all current agreed Flutter screen-source files | PASS (source-file inventory) | 34 files listed in the machine-readable registry. This does not assert that every file is an approved Beta 1.0 production screen. |
-| Reconcile every screen to a stable screen ID and API contract | BLOCKED / PARTIAL | Existing stable IDs are used where source/catalog evidence supports them. Missing or ambiguous screen-level mappings must be reconciled; no routes or IDs are invented. |
-| Register every button, switch, link and interactive element | BLOCKED / PARTIAL | 42 action contracts are mapped across twelve screens. Seventeen other required Beta 1.0 screen files still need action-by-action mapping. |
-| Define expected behavior for every action | BLOCKED / PARTIAL | Expected behavior is specified for the twelve mapped auth/chat screens only. Remaining actions need source/contract review. |
-| Add real interaction behavior tests | IN PROGRESS | 39 auth/chat widget tests exercise validation, callback arguments, filtering, selected-item routing, success effects and navigation callbacks. No test is accepted until executed. |
-| Integrate into GitHub Actions | IMPLEMENTED / NOT RUN | Flutter workflow now runs the strict audit and uploads reports; no exact-head CI result was available at report creation. |
-| Produce uncovered/non-working action report | IMPLEMENTED / NOT RUN | Script emits JSON/Markdown to the build directory and GitHub Step Summary; workflow uploads both. No generated report artifact is claimed before CI execution. |
-| Block full screen readiness without required action coverage | IMPLEMENTED / NOT RUN | `--enforce` exits nonzero for missing action mappings, missing named tests, empty action inventory on required screens, or invalid source mappings. Exact workflow execution remains pending. |
+| Reconcile every screen to a stable screen ID and API contract | BLOCKED / PARTIAL | 29 required source files are listed; source-number IDs 190/195 are distinct from OR-01; D06 remains blocked pending owner-approved API mapping. |
+| Register every button, switch, link and interactive element | PASS (static preflight) / NOT EXECUTED | 119 callback occurrences have 119 explicit contracts across 29 required source files. Static preflight is not runtime acceptance. |
+| Define expected behavior for every action | PASS (registry completeness) / NOT EXECUTED | Each of the 119 action contracts contains an expected behavior and a named widget test; execution is pending. |
+| Add real interaction behavior tests | IN PROGRESS / NOT RUN | 74 widget tests invoke and assert interaction outcomes. Flutter execution is pending. |
+| Integrate into GitHub Actions | IMPLEMENTED / QUEUED | Flutter workflow runs the strict audit, Flutter analyze/test and Engine B npm test; exact-head runs are queued or cancelled, not green. |
+| Produce uncovered/non-working action report | IMPLEMENTED / NOT RUN | JSON/Markdown report generation and artifact upload are configured; no generated artifact is claimed until the workflow executes. |
+| Block full screen readiness without required action coverage | IMPLEMENTED / NOT RUN | `--enforce` fails for unmapped callbacks, missing tests, duplicate screen IDs and explicit contract blockers. Workflow execution remains pending. |
 
 ## 4. Verification
 
 | Check | Status |
 |---|---|
-| `flutter analyze lib test integration_test` (mobile) | NOT RUN — no local complete checkout/test runner in this session |
-| `flutter test` (mobile) | NOT RUN — no local complete checkout/test runner in this session |
-| `npm test` (`inone-development-archive-0.6.0/engine`) | NOT RUN locally; added to the Flutter GitHub Actions workflow |
-| Interaction coverage audit | NOT RUN locally; scheduled in GitHub Actions |
-| Exact-SHA GitHub Actions | NOT RUN at report creation |
+| `flutter analyze lib test integration_test` (mobile) | NOT RUN locally; exact-head GitHub Actions queued |
+| `flutter test` (mobile) | NOT RUN locally; exact-head GitHub Actions queued |
+| `npm test` (`inone-development-archive-0.6.0/engine`) | NOT RUN locally; exact-head Flutter workflow queued |
+| Interaction coverage audit | NOT RUN; scheduled in queued Flutter workflow |
+| Exact-SHA GitHub Actions | NOT PASS; Flutter/iOS/FRB queued; exact gate and P0 validation cancelled before steps |
 | Android/iOS physical-device interaction checks | NOT RUN |
 | `git diff --check` / full local diff review | BLOCKED — repository-native GitHub editing only; no complete local working copy |
 
@@ -80,9 +80,7 @@ The current connector session can read and write GitHub repository files but doe
 Paths added:
 - `mobile/interaction_coverage/screen-registry.json`
 - `mobile/tool/audit_interaction_coverage.mjs`
-- `mobile/test/interaction/sc01_login_interactions_test.dart`
-- `mobile/test/interaction/ch01_messages_interactions_test.dart`
-- `mobile/test/interaction/auth_flow_interactions_test.dart`
+- five interaction test files under `mobile/test/interaction/`
 
 Paths updated:
 - `.github/workflows/flutter-mobile.yml`
@@ -98,11 +96,11 @@ Paths updated:
 
 ## 7. Five next tasks
 
-1. Complete source-backed action extraction for every required Beta 1.0 screen; resolve ambiguous screen IDs against the approved catalog and API contract.
-2. Add explicit expected outcomes and executable widget behavior tests for SC-02–SC-12, including validation, failure/loading/success and back/navigation behavior.
-3. Cover RQ-01–RQ-04 and PS-01–PS-03, including document selection/upload outcomes and confirmation/decision dialogs.
-4. Complete CH-02, groups, organization, profile and settings; reconcile overlapping chat tests with PR #176 without editing its branch or duplicating its unique work.
-5. Run `flutter analyze`, `flutter test`, and Engine B `npm test` on one exact final SHA; inspect every applicable GitHub Actions job and artifact, fix evidenced failures, and retain Draft status until all gates are green.
+1. Obtain a successful exact-head Flutter mobile workflow run, including Node audit, `flutter analyze`, `flutter test` and Engine B `npm test`.
+2. Resolve D06 scope and its approved screen/API contract with the owner; do not invent a route.
+3. Inspect iOS and FRB workflows plus the exact-SHA acceptance gate; rerun cancelled jobs when GitHub permits.
+4. Add targeted negative/loading/retry/duplicate-submit cases where current tests cover only primary success/cancel outcomes.
+5. Reconcile any remaining screen-ID/API ambiguities, then retain Draft until every required check is green and no required screen is BLOCKED.
 
 ## 8. WBS and release decision
 
@@ -195,3 +193,28 @@ The audit now counts each callback occurrence separately, including multiple dis
 3. Add failure/loading/duplicate-submit/retry assertions where the current widget tests only cover the principal success/cancel paths.
 4. Review the callback-discovery pattern against all widget source files and add explicit source-backed waivers for non-user-action callback plumbing only with owner approval.
 5. Keep PR #293 Draft until exact-SHA CI is green, every required contract is resolved, and the audit reports zero mandatory uncovered actions and zero blocked screens.
+
+
+## 11. Continued work — audit integrity and exact-head CI checkpoint (2026-12-13)
+
+- Removed the newly introduced `remaining_beta1_screens_interactions_test.dart` after confirming it duplicated scenarios already covered by `remaining_screens_interactions_test.dart`. No unique scenario was retained only in the deleted file; the canonical interaction suite remains 74 tests across five files.
+- Corrected duplicate organization screen identifiers. The owner-supplied source labels “Screen 190” and “Screen 195” are now represented as `SCREEN-190` and `SCREEN-195`; OR-01 remains reserved for the organization profile screen group. Workspace remains SC-00, matching the approved screen-group inventory.
+- Strengthened `audit_interaction_coverage.mjs` to flag duplicate screen IDs and to report each callback's covered status using its exact source occurrence offset.
+- Registry: 34 screen-source entries, 29 required Beta 1.0 candidates, 119 action contracts, 74 widget tests; D06 is the only explicit contract blocker. No Beta 2.0 scope or WBS percentage changed.
+- Exact current head: `124fe344e3c7bb4546247147f59ac5819fbee97b`; base remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`; PR #293 remains Draft.
+- Exact-head Actions: Flutter mobile run [#49139611364](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49139611364), iOS run [#49139611334](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49139611334), and FRB run [#49139611462](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49139611462) were QUEUED at checkpoint. Exact-SHA gate [#49139611386](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49139611386) and P0 validation [#49139611275](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49139611275) were CANCELLED before any job steps. No tests are reported as passed.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN because no complete local checkout/runner is available through this session. Task remains NOT ACCEPTED.
+
+### Five previous tasks
+1. Establish the 34-file mobile screen registry and fail-closed coverage audit.
+2. Map and test authentication, applicant-request and platform-admin actions.
+3. Map and test chat-thread, organization, profile, workspace and settings callbacks.
+4. Resolve D06 as an explicit contract blocker rather than assigning it to ST-01.
+5. Preflight 119 source callback occurrences against 119 named action contracts and 74 widget tests.
+
+### Five next tasks
+1. Get exact-head Flutter mobile CI to execute; inspect the generated JSON/Markdown coverage artifact and fix all real failures.
+2. Resolve D06 inclusion/API contract with the owner.
+3. Inspect iOS and FRB jobs and exact-SHA acceptance; rerun cancelled jobs once GitHub permits.
+4. Add missing negative, loading, retry and duplicate-submit behavior assertions without changing approved screens.
+5. Re-run all applicable checks on one final exact SHA; keep PR #293 Draft and NOT ACCEPTED until green.
