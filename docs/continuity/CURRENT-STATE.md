@@ -772,3 +772,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Prior exact-head PostgreSQL, migration and six applicable GitHub Actions checks passed on PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`. The reconciled branch HEAD requires fresh exact-SHA validation.
 - No Feed production routes, queue/orchestration, decoder or Flutter activation is included. Real-host operational acceptance is post-release and required before production worker activation.
 - Owner scope decision PR #244 and WBS addendum PR #245 remain separate open Draft documentation PRs.
+
+## Owner decision — exact Beta 1.0 desktop OS scope (2026-12-13)
+
+- Desktop Beta 1.0 targets are **Windows and macOS only**.
+- **Linux is explicitly excluded** from Beta 1.0.
+- Web remains outside Beta 1.0 and is a separate post-Beta scope.
+- Updated `25-platform-support-runtime-matrix-stage13.md` and `27-desktop-beta1-source-evidence-and-acceptance-gap.md` to reflect this exact scope and separate Windows/macOS evidence gates.
+- Minimum supported Windows and macOS versions remain to be confirmed. Do not guess version floors.
+- Desktop implementation is still not proven by current repository evidence. No desktop build/runtime test is claimed.
