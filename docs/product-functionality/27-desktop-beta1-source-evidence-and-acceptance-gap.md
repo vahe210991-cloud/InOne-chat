@@ -1,7 +1,7 @@
 # InOne Desktop Beta 1.0 — source evidence and acceptance gap
 
 **Status:** IN PROGRESS — first repository evidence pass  
-**Owner decision:** Desktop is required for Beta 1.0; Web is not required for Beta 1.0.  
+**Owner decision:** Desktop is required for Beta 1.0: Windows 10/11 and OS X/macOS releases from 2010 onward (interpreted as OS X 10.6 Snow Leopard+); Linux excluded. Web is not required for Beta 1.0.  
 **Audit branch:** `audit/inone-functionality-catalog-2026-12-11`  
 **Evidence head:** `f95ca45b6ac4391d4c5f99047c0e2f07a815aae2`
 
@@ -33,7 +33,7 @@ This is an implementation and acceptance gap against the approved Beta 1.0 scope
 
 **Not proven**
 - Whether an untracked, external, archived or separately maintained desktop client exists.
-- Whether the owner intends Windows, macOS, Linux, or a subset.
+- Whether the pinned Flutter 3.47.9 toolchain and all dependencies can support the requested OS X/macOS 10.6+ floor.
 - Whether all current Flutter plugins resolve and behave correctly on any desktop OS.
 - Whether the MLS Rust crate builds for desktop targets and whether its storage/keyring dependencies are secure and production-suitable there.
 - Whether desktop UX, notifications, deep links, installers, signing, updates and recovery are implemented.
@@ -44,9 +44,9 @@ Do not convert these unknowns into assumed support or assumed impossibility.
 ## 4. Required desktop workstreams
 
 ### DSK-01 — Product target
-- Confirm the supported desktop OS list and minimum OS versions.
-- Decide whether Beta 1.0 requires all listed desktop targets or one initial target.
+- Owner decision recorded: Windows 10/11 and OS X/macOS releases dating from 2010 onward, interpreted as OS X 10.6 Snow Leopard+; Linux excluded.
 - Define release channels and packaging expectations.
+- Treat macOS 10.6+ as a requested product floor, not a technically validated support promise.
 
 ### DSK-02 — Flutter desktop shell
 - Generate/commit or reproducibly scaffold the approved desktop projects.
@@ -99,12 +99,18 @@ A Flutter desktop build alone is not acceptance of the InOne desktop product.
 
 Web is not a Beta 1.0 requirement. Do not hold Beta 1.0 on browser MLS, WebCrypto, service worker, browser key storage or Firebase Web Messaging work. Keep these in a separate post-Beta 1.0 roadmap and security design.
 
-## 7. Owner clarification still needed
+## 7. Owner decision and compatibility conflict
 
-The owner has confirmed “Desktop” but has not yet specified which desktop operating systems and minimum versions are required. This is the one product input needed to make the desktop implementation and CI acceptance matrix exact.
+The owner has specified the Beta 1.0 desktop scope:
+- Windows 10 and Windows 11.
+- OS X/macOS releases dating from 2010 onward, interpreted as OS X 10.6 Snow Leopard and later.
+- Linux is excluded.
+- Web remains outside Beta 1.0.
+
+This is the requested compatibility floor, not proof that the current stack can run there. Flutter's current 3.50 supported-platform matrix lists macOS 12 Monterey and later and marks macOS 11 and earlier unsupported. Therefore the requested 10.6+ range conflicts with the current Flutter support baseline. The repository's pinned Flutter 3.47.9, its exact engine deployment target, Xcode toolchain, Rust target support and every desktop plugin must be audited before stating whether a legacy-compatible build is possible. Do not silently raise the minimum to 12, and do not promise 10.6+ without evidence. If the pinned stack cannot meet the requested floor, present the owner with the concrete blocker and options (raise minimum OS, maintain a separate legacy client/toolchain, or narrow Beta 1.0 compatibility).
 
 ## 8. Audit conclusion
 
-**Desktop Beta 1.0: REQUIRED, NOT YET PROVEN IMPLEMENTED.** The current repository's explicit platform generation, FRB configuration, Rust target-specific keyring declarations and workflow inventory are mobile-only in the evidence inspected. The next engineering audit must trace the desktop implementation (if it exists outside these paths) or produce a scoped implementation plan after the owner confirms the OS targets.
+**Desktop Beta 1.0: REQUIRED, NOT YET PROVEN IMPLEMENTED.** Owner targets are Windows 10/11 and OS X/macOS 10.6+ (2010 onward), Linux excluded. The current repository's explicit platform generation, FRB configuration, Rust target-specific keyring declarations and workflow inventory are mobile-only in the evidence inspected. The requested macOS floor conflicts with the current Flutter 3.50 support matrix (macOS 12+); exact feasibility against the repository-pinned Flutter 3.47.9 and dependency graph remains to be established.
 
 **Web Beta 1.0: NOT REQUIRED.** No Web blocker is raised against Beta 1.0 by this report.
