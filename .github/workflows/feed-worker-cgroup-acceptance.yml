@@ -77,6 +77,11 @@ jobs:
         run: |
           set -euo pipefail
           sudo install -d -o root -g 65532 -m 2770 /var/lib/inone-feed-acceptance
+          sudo mount -t tmpfs \
+            -o size=256m,nr_inodes=4096,mode=2770,uid=0,gid=65532 \
+            tmpfs /var/lib/inone-feed-acceptance
+          test "$(stat -f -c %T /var/lib/inone-feed-acceptance)" = "tmpfs"
+          test "$(stat -c '%u:%g:%a' /var/lib/inone-feed-acceptance)" = "0:65532:2770"
 
       - name: Run isolated acceptance driver
         shell: bash
@@ -271,6 +276,19 @@ jobs:
             FEED_ACCEPTANCE_EVIDENCE_DIR="$FEED_ACCEPTANCE_EVIDENCE_DIR" \
             "$(command -v node)" acceptance/feed-worker/daemon-loss.mjs
           sudo chown -R "$(id -u):$(id -g)" "$FEED_ACCEPTANCE_EVIDENCE_DIR"
+
+      - name: Unmount private scratch root
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if mountpoint -q /var/lib/inone-feed-acceptance; then
+            sudo umount /var/lib/inone-feed-acceptance
+          fi
+          if mountpoint -q /var/lib/inone-feed-acceptance; then
+            echo "Feed acceptance tmpfs mount was not removed" >&2
+            exit 1
+          fi
 
       - name: Make evidence readable for artifact upload
         if: always()
