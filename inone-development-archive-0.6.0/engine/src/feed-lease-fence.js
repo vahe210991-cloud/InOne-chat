@@ -146,7 +146,6 @@ export function createFeedLeaseCoordinator({ store }) {
           renewing = false;
         }
       }, renewEveryMs);
-      timer.unref?.();
 
       return Object.freeze({
         signal: controller.signal,
