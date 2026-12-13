@@ -910,3 +910,18 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR #261 and #269 are now merged at `1dffb90e814bd21fbcba56e3f334ba9de7715153` and `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d` respectively.
 - Contact Card add-to-contacts remains dependent on canonical Contacts Service; package remains internal-only pending license confirmation. Repository CI does not substitute for physical-device/release acceptance.
 - This update changes audit documentation only; no product code, migration, runtime, API or mobile implementation changed.
+
+
+## 2026-12-13 — Unified backend source-of-truth audit and CI consolidation
+
+- WBS: Beta 1.0 Backend/API and data (25% weight); QA/CI/E2E (10% weight). No screen ID; no API contract change. WBS weights and percentages unchanged.
+- Main base SHA: `fdacee15fb45782c3c52f54854ad6b4775822552`.
+- Task branch: `chore/backend-single-source-2026-12-13`.
+- Code commit: `cd8bc12e4018d859e04b43d2947f0a6a9e256c2e`.
+- Canonical Node backend and Engine B MLS client: `inone-development-archive-0.6.0/engine/`.
+- Removed legacy POC Node backend tests from CI; redirected OpenMLS validation and mobile setup docs to Engine B; updated Compose migration check to schema `0045-feed-storage-accounting`; corrected bridge ownership guard and source-of-truth documentation.
+- Retained `inone-engine-poc-0.6.0/` and historical Cargo lockfiles for provenance/security inventory. No source tree or migration was deleted.
+- Reviewed open PRs #254, #259, #271, #219, #181 and #178. Preserved non-overlapping action-pin updates and #254 timeout changes; no PR was closed, merged or rewritten.
+- Source-level module wiring review: Feed, Contact Card, Email Delivery, Firebase Push and migration registry present in canonical engine. This is not runtime acceptance.
+- `npm test`, `npm run test:db`, Rust tests and Docker Compose tests: NOT RUN locally. Exact-SHA CI pending; acceptance NOT ACCEPTED.
+- Detailed report: `development/reports/2026-12-13-backend-single-source-of-truth.md`.
