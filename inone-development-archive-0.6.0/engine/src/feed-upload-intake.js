@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Transform } from 'node:stream';
-import { statfs } from 'node:fs/promises';
+import { mkdir, statfs } from 'node:fs/promises';
 
 const ID = /^[a-f0-9]{32}$/u;
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -115,6 +115,7 @@ export function createFeedUploadIntake({
           error.code = 'FEED_STORAGE_NOT_CONFIGURED';
           throw error;
         }
+        await mkdir(objectStore.root, { recursive: true, mode: 0o700 });
         const filesystem = await statfs(objectStore.root);
         const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
         if (!Number.isSafeInteger(freeBytes) || freeBytes - contentLength < minFreeBytes) {
