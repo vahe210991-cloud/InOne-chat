@@ -1,5 +1,6 @@
 // Точка входа сервера: npm start. Настройки — из переменных окружения (см. .env.example).
 import pg from 'pg';
+import { mkdir, statfs } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
@@ -22,6 +23,16 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  if (config.feedUploadEnabled) {
+    if (!feedJobStore) throw new Error('Feed upload requires PostgreSQL storage');
+    await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
+    await mkdir(config.filesDir, { recursive: true, mode: 0o700 });
+    const filesystem = await statfs(config.filesDir);
+    const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+    if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
+      throw new Error('Feed upload cannot start below the configured low-disk watermark');
+    }
+  }
   const feedCleanupWorker = pool && config.filesDir
     ? createFeedCleanupWorker({
       jobStore: feedJobStore,
