@@ -1,7 +1,7 @@
 # InOne Desktop Beta 1.0 — source evidence and acceptance gap
 
 **Status:** IN PROGRESS — first repository evidence pass  
-**Owner decision:** Desktop is required for Beta 1.0: Windows 10/11 and OS X/macOS releases from 2010 onward (interpreted as OS X 10.6 Snow Leopard+); Linux excluded. Web is not required for Beta 1.0.  
+**Owner decision:** Desktop is required for Beta 1.0: Windows 10/11 and every macOS major version actively supported by Apple at release time; Linux excluded. Web is not required for Beta 1.0.  
 **Audit branch:** `audit/inone-functionality-catalog-2026-12-11`  
 **Evidence head:** `f95ca45b6ac4391d4c5f99047c0e2f07a815aae2`
 
@@ -103,14 +103,14 @@ Web is not a Beta 1.0 requirement. Do not hold Beta 1.0 on browser MLS, WebCrypt
 
 The owner has specified the Beta 1.0 desktop scope:
 - Windows 10 and Windows 11.
-- OS X/macOS releases dating from 2010 onward, interpreted as OS X 10.6 Snow Leopard and later.
+- All macOS major versions actively receiving Apple security updates at the time of the InOne Beta 1.0 release.
 - Linux is excluded.
 - Web remains outside Beta 1.0.
 
-This is the requested compatibility floor, not proof that the current stack can run there. Flutter's current 3.50 supported-platform matrix lists macOS 12 Monterey and later and marks macOS 11 and earlier unsupported. Therefore the requested 10.6+ range conflicts with the current Flutter support baseline. The repository's pinned Flutter 3.47.9, its exact engine deployment target, Xcode toolchain, Rust target support and every desktop plugin must be audited before stating whether a legacy-compatible build is possible. Do not silently raise the minimum to 12, and do not promise 10.6+ without evidence. If the pinned stack cannot meet the requested floor, present the owner with the concrete blocker and options (raise minimum OS, maintain a separate legacy client/toolchain, or narrow Beta 1.0 compatibility).
+Interpret the requirement dynamically: support all macOS major versions receiving Apple security updates when InOne Beta 1.0 is released. Apple's security-release page snapshot on 2026-12-13 lists macOS Sequoia 15, Tahoe 26 and Golden Gate 27; therefore macOS 15 is the current lower major-version boundary. This is not a permanent hard-coded floor: re-check Apple's security-release list at release freeze and include every still-maintained major version. Audit the repository-pinned Flutter 3.47.9, engine deployment target, Xcode toolchain, Rust targets and every desktop plugin against the current floor. Do not confuse Apple's hardware compatibility with InOne's OS deployment target.
 
 ## 8. Audit conclusion
 
-**Desktop Beta 1.0: REQUIRED, NOT YET PROVEN IMPLEMENTED.** Owner targets are Windows 10/11 and OS X/macOS 10.6+ (2010 onward), Linux excluded. The current repository's explicit platform generation, FRB configuration, Rust target-specific keyring declarations and workflow inventory are mobile-only in the evidence inspected. The requested macOS floor conflicts with the current Flutter 3.50 support matrix (macOS 12+); exact feasibility against the repository-pinned Flutter 3.47.9 and dependency graph remains to be established.
+**Desktop Beta 1.0: REQUIRED, NOT YET PROVEN IMPLEMENTED.** Owner targets are Windows 10/11 and all macOS major versions actively security-maintained by Apple at release time (current snapshot: 15, 26 and 27), Linux excluded. The current repository's explicit platform generation, FRB configuration, Rust target-specific keyring declarations and workflow inventory are mobile-only in the evidence inspected. The current Apple-maintained macOS floor is 15 as of 2026-12-13; exact feasibility against the repository-pinned Flutter 3.47.9 and dependency graph remains to be established.
 
 **Web Beta 1.0: NOT REQUIRED.** No Web blocker is raised against Beta 1.0 by this report.
