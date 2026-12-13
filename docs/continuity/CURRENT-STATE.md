@@ -799,3 +799,9 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Confirmed failure on main 8be933b0a364a97f5a56df1040187a97fd1b4c42: four legacy migration tests fail only because OpenMLS 0.8.1 SQLCipher fixture env var is not provisioned by openmls-client.yml.
 - Repair branch fix/openmls-client-fixture-2026-12-13, code commit cbdbb9511aaccd4a944477e345d6384c776c71e8; Draft PR #292. Workflow now generates the existing fixture and exports INONE_OPENMLS_LEGACY_FIXTURE. Only one workflow file changed.
 - Exact PR-head validation runs #49125356101 (OpenMLS), #49125356114 (recovered P0), and #49125356139 (exact-SHA gate) were queued at last inspection. Acceptance remains NOT ACCEPTED until terminal green checks on final SHA.
+
+## 2026-12-13 — Feed integration policy update
+
+- Owner-directed synchronization thresholds are canonical in `development/AI-AGENT-GIT-INTEGRATION-POLICY.md`: direct sync through 200 commits; isolated main-based integration for 201–700; owner decision above 700.
+- PR #273 is already merged. Remaining Feed reconciliation is tracked on `integration/feed-main-2026-12-13`, based on `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; exact-SHA validation and merge status must be checked on its final head.
+- Feed product acceptance remains separate from infrastructure/worker integration and is not implied by green CI.

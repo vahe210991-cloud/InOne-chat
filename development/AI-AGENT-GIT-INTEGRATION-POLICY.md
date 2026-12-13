@@ -155,3 +155,15 @@ This is an integration plan and architectural decision, not evidence that the PR
 ## 10. Change control
 
 Only the repository owner may change these rules or the Beta 1.0 architecture safeguards. An agent that finds a conflict must stop the affected change, record the conflict, and request a decision rather than silently weakening a safeguard.
+
+## 11. Owner integration thresholds — 2026-12-13
+
+This owner instruction applies to every agent and overrides any older threshold or approval wording in this policy:
+
+- **0–200 commits behind live `main` (inclusive):** synchronize the working branch directly without asking the owner first. Resolve conflicts, run the applicable checks, fix failures, and repeat as needed.
+- **201–700 commits behind live `main` (inclusive):** do not rebase or merge the old branch wholesale. Create a separate integration branch from the exact current `main` SHA, selectively port only still-needed changes, reconcile conflicts against current code, and run all applicable exact-SHA automated checks. Once every required check is green and the resulting diff is verified, merge the integration PR into `main`. This is the owner's standing merge authorization for this 201–700 range; no additional merge confirmation is required.
+- **More than 700 commits behind:** stop before synchronization and ask the owner for a decision.
+
+For 201–700 integrations, identify every related predecessor PR. After the successor has merged successfully, close predecessor PRs that are demonstrably fully superseded, with factual closeout comments and preserved source/artifact references. Do not close unrelated PRs or predecessors with outstanding unique work. Closing a PR does not authorize deleting its branch, tags, commits, or artifacts; branch/ref deletion still requires a separate explicit owner instruction.
+
+These thresholds do not waive security, migration, exact-SHA CI, review of the resulting diff, or product acceptance requirements. A green test run is necessary but must not be misreported as product/release acceptance.

@@ -1,3 +1,10 @@
+## 2026-12-13 — Feed integration reconciliation and owner thresholds
+
+- Recorded owner-wide branch synchronization thresholds: 0–200 commits may sync directly; 201–700 must use a fresh integration branch from exact live main and may merge after all applicable exact-SHA checks pass; above 700 requires owner approval.
+- Created `integration/feed-main-2026-12-13` from exact main SHA `ac3e0aed12199fba6eb3e38747fcb29a658c373c` to selectively reconcile remaining safe Feed changes after PR #273 had already merged.
+- Ported the lease-heartbeat stop barrier and its regression test, removed redundant manual migration application from the PostgreSQL lease-store test, and increased the email/PostgreSQL workflow timeout to 120 minutes.
+- Updated canonical integration and PR lifecycle policies. No Feed worker/decoder activation or full Feed Beta acceptance is claimed.
+
 ## 2026-12-10 — PR #63 security successor and visual branch tree
 
 - Audited #63 against current main. Flutter mobile workflow hardening (read-only `contents`, no PR-job push-back) is already present in main.
