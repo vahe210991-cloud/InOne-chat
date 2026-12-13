@@ -107,3 +107,53 @@ Paths updated:
 ## 8. WBS and release decision
 
 WBS v1.1 remains unchanged. No implementation or verification percentage is raised. Beta 2.0 CRM placeholders remain outside mandatory Beta 1.0 interaction acceptance. The task is **IN PROGRESS / NOT ACCEPTED**. Do not mark any screen fully ready while a required action is uncovered or lacks an executed behavior test.
+
+
+## 9. Continued work — authentication, applicant requests and platform-admin interactions
+
+**Checkpoint:** 2026-12-13  
+**Scope expanded:** SC-01–SC-04, SC-06–SC-12; RQ-01–RQ-04; PS-01–PS-03; CH-01 existing mapped slice.
+
+### Added behavior-test coverage
+
+- SC-01–SC-12 authentication screens present in the registry (SC-05 intentionally absent because the API contract says native provider nonce/verify integration is pending and there is no separate approved SC-05 screen): 11 screens, 34 mapped callback sites, 32 widget tests across SC-01 and SC-02–SC-12.
+- RQ-01–RQ-04 and PS-01–PS-03: 7 screens, 27 mapped callback sites, 17 widget tests.
+- CH-01 Messages: 1 screen, 8 mapped callback sites, 7 widget tests (existing branch slice, retained and preflight-checked).
+- Combined current inventory: 34 screen-source files; 29 marked mandatory; 19 currently have action mappings; 69 action contracts; 56 widget tests across the four interaction test files.
+
+### Real behavior assertions added
+
+- Registration: required-field rejection, normalized email/nickname/phone, unchanged password, keyboard submission, callback arguments and success transition.
+- Email verification: trimmed code, confirm and resend operations, keyboard submission and back navigation.
+- Account creation and provider nickname: required-field rejection, normalized nickname/phone, preserved password, keyboard submission and success transition.
+- Recovery: privacy-preserving success state, continuation navigation, recovery confirmation, reset code/password/PIN payload, cancellation-by-code payload and back navigation.
+- Login waiting and logout: recheck dispatch, not-me navigation, logout operation, success transition, and cancel without logout.
+- Applicant requests: minimum name validation, normalized request submission, document picker selection/cancel-safe state, document type selection, upload callback dispatch, download callback with the selected document, list/detail navigation.
+- Platform administration: status filter changes the visible request set, request opening, owner-only decision navigation, document opening, approval/rejection confirmation dialogs, rejection cancellation without dispatch, and confirmed decision enum.
+- These tests invoke the actual widget interactions and assert callbacks/payload/state. They are not finder-only button-presence checks.
+
+### Static source-to-contract preflight (not test execution)
+
+For the 19 mapped screens, callback-source preflight confirmed:
+- SC-01–SC-04, SC-06–SC-12: every discovered callback line in each screen has a unique source-pattern mapping and an existing named behavior test.
+- RQ-01–RQ-04 and PS-01–PS-03: same result, including document callbacks, chip state changes, picker/upload flow, owner gating and decision confirmation.
+- CH-01: all 8 currently discovered callback lines map to named behavior tests.
+- This is a source/test-name consistency preflight only. It is not a run of the Node audit, Flutter tests, or GitHub Actions.
+
+### Current acceptance and remaining work
+
+The remaining 10 mandatory screens have not yet been mapped to action contracts. The strict audit and exact-SHA CI must execute after the latest commits. The overall task remains **IN PROGRESS / NOT ACCEPTED**; no WBS progress percentage is raised.
+
+### Five previous slices/inputs
+1. Initial 34-file screen registry and fail-closed audit.
+2. SC-01 login/provider/navigation behavior tests.
+3. SC-02–SC-12 registration, email confirmation, account creation, recovery, waiting-login and logout behavior tests.
+4. CH-01 message-list interaction coverage, preserved without taking over PR #176's distinct chat-thread/group changes.
+5. API-contract checks for RQ/PS routes and authorization; no route was added or inferred.
+
+### Five next slices
+1. Cover CH-02 chat thread interactions, carefully reconciling PR #176 and its ownership of thread/group work.
+2. Cover OR-01 organization lifecycle, member actions, owner/admin capability restrictions and confirmation behavior.
+3. Cover PR-01 profile/device actions and ST-01–ST-03 settings/status interactions.
+4. Cover remaining required shared/workspace screens, then reconcile any screen with no callback via explicit owner-approved waiver rather than silently passing.
+5. Execute the Node audit, `flutter analyze`, `flutter test`, and Engine B `npm test` on the final exact SHA; inspect artifacts and fix all failures. Keep Draft until exact-SHA CI is green and mandatory uncovered actions equal zero.
