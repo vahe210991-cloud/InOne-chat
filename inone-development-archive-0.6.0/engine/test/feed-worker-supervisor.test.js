@@ -53,13 +53,12 @@ function fakeDockerSpawn(calls) {
       });
     } else {
       setImmediate(async () => {
-        if (args[0] === 'cp') {
-          const [, source, destination] = args;
-          const fileName = source.slice(source.lastIndexOf('/') + 1);
-          await writeFile(path.join(destination, fileName), bytes);
+        if (args[0] === 'exec' && args[2] === '/bin/sh') {
+          assert.equal(args[4], 'inone-feed-copy');
+          assert.equal(args[5], '/work/preview.webp');
+          child.stdout.end(bytes);
         }
-        if (args[0] === 'exec') {
-          assert.equal(args[2], '/bin/touch');
+        if (args[0] === 'exec' && args[2] === '/bin/touch') {
           assert.equal(args[3], '/work/.inone-feed-copy-complete');
           workerChild.stdout.end();
           workerChild.stderr.end();
@@ -131,10 +130,10 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
   assert.equal(run.args.includes('--privileged'), false);
   assert.equal(run.args.includes('--network=host'), false);
 
-  const copies = state.calls.filter((call) => call.args[0] === 'cp');
-  assert.equal(copies[0].args[1], `${containerId}:/work/preview.webp`);
+  const copies = state.calls.filter((call) => call.args[0] === 'exec' && call.args[2] === '/bin/sh');
   assert.equal(copies.length, 1);
-  const copyAck = state.calls.find((call) => call.args[0] === 'exec');
+  assert.equal(copies[0].args[5], '/work/preview.webp');
+  const copyAck = state.calls.find((call) => call.args[0] === 'exec' && call.args[2] === '/bin/touch');
   assert.ok(copyAck, 'supervisor must acknowledge the copied artifacts before worker exit');
   assert.ok(state.calls.indexOf(copies[0]) < state.calls.indexOf(copyAck));
   const copied = path.join(result.scratchDir, 'preview.webp');
