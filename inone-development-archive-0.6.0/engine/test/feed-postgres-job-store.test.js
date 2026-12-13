@@ -22,6 +22,17 @@ async function database() {
   return db;
 }
 
+async function reserve(store, receipt = RECEIPT, ownerId = '@feed-jobs', reservationId = 'f'.repeat(32)) {
+  await store.reserveUpload({
+    ownerId,
+    objectKey: receipt.objectKey,
+    byteLength: receipt.byteLength,
+    globalCeilingBytes: 10 * 1024 * 1024 * 1024,
+    reservationId,
+  });
+  return reservationId;
+}
+
 test('Feed enqueue atomically persists media, trusted receipt and queued job', { skip: !DATABASE_URL }, async () => {
   const db = await database();
   try {
@@ -32,10 +43,12 @@ test('Feed enqueue atomically persists media, trusted receipt and queued job', {
         return () => ids.shift();
       })(),
     });
+    const reservationId = await reserve(store);
     const queued = await store.enqueue({
       ownerId: '@feed-jobs',
       ownerDeviceKey: '@feed-jobs|device-1',
       receipt: RECEIPT,
+      reservationId,
     });
     assert.deepEqual(queued, {
       mediaId: '1'.repeat(32),
@@ -67,10 +80,12 @@ test('Feed dispatch atomically claims one queued job and returns trusted process
       pool: db.pool,
       randomId: () => (id++).toString(16).padStart(32, '0'),
     });
+    const reservationId = await reserve(store);
     const queued = await store.enqueue({
       ownerId: '@feed-jobs',
       ownerDeviceKey: '@feed-jobs|device-1',
       receipt: RECEIPT,
+      reservationId,
     });
     const claims = await Promise.all([
       store.claimNextJob({ ownerId: 'worker-instance-a', leaseDurationMs: 5000 }),
@@ -103,10 +118,12 @@ test('Feed failure is fenced and moves media out of the processing state', { ski
         return () => ids.shift();
       })(),
     });
+    const reservationId = await reserve(store);
     const queued = await store.enqueue({
       ownerId: '@feed-jobs',
       ownerDeviceKey: '@feed-jobs|device-1',
       receipt: RECEIPT,
+      reservationId,
     });
     const claim = await store.claimNextJob({ ownerId: 'worker-instance-a', leaseDurationMs: 5000 });
     assert.equal(await store.markFailed({ ...claim.lease, fencingToken: claim.lease.fencingToken + 1 }), false);
@@ -136,13 +153,57 @@ test('Feed enqueue revalidates and locks the active owner device in the database
         return () => ids.shift();
       })(),
     });
+    const reservationId = await reserve(store);
     await assert.rejects(store.enqueue({
       ownerId: '@feed-jobs',
       ownerDeviceKey: '@feed-jobs|device-1',
       receipt: RECEIPT,
+      reservationId,
     }), { code: 'FEED_UPLOAD_DEVICE_REVOKED' });
     assert.equal((await db.pool.query('SELECT 1 FROM feed_media')).rowCount, 0);
     assert.equal((await db.pool.query('SELECT 1 FROM feed_media_jobs')).rowCount, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Feed reservation serializes concurrent uploads and charges bytes only once', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    await db.pool.query("INSERT INTO accounts (user_id, password_hash) VALUES ('@feed-other', 'test-hash')");
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    const first = { ...RECEIPT, objectKey: 'c'.repeat(32), byteLength: 600 * 1024 * 1024 };
+    const second = { ...RECEIPT, objectKey: 'd'.repeat(32), byteLength: 500 * 1024 * 1024 };
+    const results = await Promise.allSettled([
+      store.reserveUpload({ ownerId: '@feed-jobs', objectKey: first.objectKey, byteLength: first.byteLength, globalCeilingBytes: 10 * 1024 * 1024 * 1024, reservationId: '7'.repeat(32) }),
+      store.reserveUpload({ ownerId: '@feed-jobs', objectKey: second.objectKey, byteLength: second.byteLength, globalCeilingBytes: 10 * 1024 * 1024 * 1024, reservationId: '8'.repeat(32) }),
+    ]);
+    assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((result) => result.status === 'rejected' && result.reason.code === 'FEED_STORAGE_QUOTA').length, 1);
+    const counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
+    assert.equal(Number(counters.used_bytes), 0);
+    assert.ok(Number(counters.reserved_bytes) <= 1024 * 1024 * 1024);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Feed reservation release is idempotent and does not release committed usage', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    const reservationId = await reserve(store);
+    assert.equal(await store.releaseUploadReservation(reservationId), true);
+    assert.equal(await store.releaseUploadReservation(reservationId), true);
+    let counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
+    assert.equal(Number(counters.reserved_bytes), 0);
+    const nextReservationId = '9'.repeat(32);
+    await store.reserveUpload({ ownerId: '@feed-jobs', objectKey: 'e'.repeat(32), byteLength: RECEIPT.byteLength, globalCeilingBytes: 10 * 1024 * 1024 * 1024, reservationId: nextReservationId });
+    await store.enqueue({ ownerId: '@feed-jobs', ownerDeviceKey: '@feed-jobs|device-1', receipt: { ...RECEIPT, objectKey: 'e'.repeat(32) }, reservationId: nextReservationId });
+    assert.equal(await store.releaseUploadReservation(nextReservationId), false);
+    counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
+    assert.equal(Number(counters.used_bytes), RECEIPT.byteLength);
+    assert.equal(Number(counters.reserved_bytes), 0);
   } finally {
     await db.close();
   }
