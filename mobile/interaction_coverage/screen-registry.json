@@ -452,9 +452,11 @@
         {
           "id": "CH-02.call",
           "sourcePattern": "onTap: widget.onCall)",
-          "expectedBehavior": "Call action is not rendered in the active host because onCall is null.",
+          "expectedBehavior": "Call action is not available in the active host; component behavior remains separately testable.",
           "disposition": "not_wired",
-          "reason": "InOneMobileApp does not pass onCall to InOneChatThreadScreen; no Call control is available."
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks",
+          "reason": "InOneMobileApp does not pass onCall to InOneChatThreadScreen."
         },
         {
           "id": "CH-02.more",
@@ -475,9 +477,11 @@
         {
           "id": "CH-02.project.view",
           "sourcePattern": "onTap: widget.onViewProject,",
-          "expectedBehavior": "Project banner action is not available in the active host because onViewProject is null.",
+          "expectedBehavior": "Project banner action is not available in the active host; component behavior remains separately testable.",
           "disposition": "not_wired",
-          "reason": "InOneMobileApp does not pass onViewProject; the View gesture has no active action."
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks",
+          "reason": "InOneMobileApp does not pass onViewProject."
         },
         {
           "id": "CH-02.attach",
@@ -490,7 +494,7 @@
         {
           "id": "CH-02.send.keyboard",
           "sourcePattern": "onSubmitted: (_) => unawaited(_send()),",
-          "expectedBehavior": "Submit trimmed non-empty message text through the send callback when the keyboard action is invoked.",
+          "expectedBehavior": "Submit trimmed non-empty message text from the keyboard action.",
           "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "CH-02 keyboard send action dispatches the trimmed message"
@@ -498,7 +502,7 @@
         {
           "id": "CH-02.send.button",
           "sourcePattern": "onTap: () => unawaited(_send()),",
-          "expectedBehavior": "Submit trimmed non-empty message text from the Send control and clear only after acceptance.",
+          "expectedBehavior": "Submit trimmed non-empty message text and clear only after host acceptance.",
           "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "CH-02 sends trimmed text, clears only after accepted send"
@@ -541,7 +545,7 @@
       "required": true,
       "actions": [
         {
-          "id": "SCREEN-195.leave.dialog.cancel",
+          "id": "OR-01.leave.dialog.cancel",
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
           "expectedBehavior": "Cancel the confirmation dialog without invoking the leave operation.",
           "disposition": "blocked",
@@ -550,7 +554,7 @@
           "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
-          "id": "SCREEN-195.leave.dialog.confirm",
+          "id": "OR-01.leave.dialog.confirm",
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
           "expectedBehavior": "Confirm the leave operation only after explicit user consent.",
           "disposition": "blocked",
@@ -559,7 +563,7 @@
           "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
-          "id": "SCREEN-195.navigation.tab",
+          "id": "OR-01.navigation.tab",
           "sourcePattern": "onSelected: widget.onTab,",
           "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
           "disposition": "tested",
@@ -567,7 +571,7 @@
           "testName": "OR-01 back and bottom navigation dispatch selected tab"
         },
         {
-          "id": "SCREEN-195.navigation.back",
+          "id": "OR-01.navigation.back",
           "sourcePattern": "onTap: _submitting ? () {} : widget.onBack,",
           "expectedBehavior": "Return to the organization profile when not submitting.",
           "disposition": "tested",
@@ -575,13 +579,13 @@
           "testName": "OR-01 back and bottom navigation dispatch selected tab"
         },
         {
-          "id": "SCREEN-195.leave.submit",
+          "id": "OR-01.leave.submit",
           "sourcePattern": "onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,",
-          "expectedBehavior": "Keep the leave control disabled until cross-device organization purge is ready; do not invoke leave while blocked.",
+          "expectedBehavior": "Keep the leave control disabled until cross-device organization purge is ready.",
           "disposition": "blocked",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "OR-01 leave action remains disabled until purge is ready",
-          "reason": "The active host hard-codes _organizationPurgeReady to false; this action cannot be accepted yet."
+          "reason": "The active host hard-codes _organizationPurgeReady to false."
         }
       ],
       "integrationStatus": "BLOCKED_PURGE_GATE",
@@ -602,7 +606,7 @@
       "required": true,
       "actions": [
         {
-          "id": "SCREEN-190.organizations.tab",
+          "id": "OR-01.organizations.tab",
           "sourcePattern": "onSelected: onTab,",
           "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
           "disposition": "tested",
@@ -610,7 +614,7 @@
           "testName": "OR-01 organization picker selects the chosen organization"
         },
         {
-          "id": "SCREEN-190.organizations.back",
+          "id": "OR-01.organizations.back",
           "sourcePattern": "onTap: onBack,",
           "expectedBehavior": "Return to the workspace picker parent.",
           "disposition": "tested",
@@ -618,7 +622,7 @@
           "testName": "OR-01 organization picker selects the chosen organization"
         },
         {
-          "id": "SCREEN-190.organizations.select",
+          "id": "OR-01.organizations.select",
           "sourcePattern": "onTap: () => onSelect(organization),",
           "expectedBehavior": "Pass the exact selected organization record to the host.",
           "disposition": "tested",
@@ -629,58 +633,71 @@
       "sourceScreenLabel": "Screen 190"
     },
     {
-      "screenId": null,
+      "screenId": "D06",
       "file": "lib/ui_dart_source/screens/main/inone_notifications_screen.dart",
-      "scope": "inactive",
-      "required": false,
+      "scope": "beta1",
+      "required": true,
       "actions": [
         {
-          "id": "INACTIVE.notifications.tab",
+          "id": "D06.navigation.tab",
           "sourcePattern": "onSelected: widget.onTab",
-          "expectedBehavior": "The inactive notification-center component has no active navigation entry.",
-          "disposition": "inactive",
-          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+          "expectedBehavior": "Forward the selected bottom-navigation tab from the D06 feed.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification navigation and add action dispatch callbacks",
+          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
         },
         {
-          "id": "INACTIVE.notifications.add",
+          "id": "D06.navigation.add",
           "sourcePattern": "onAdd: widget.onAdd",
-          "expectedBehavior": "The inactive notification-center component has no active create action.",
-          "disposition": "inactive",
-          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+          "expectedBehavior": "Invoke the feed add action only through the supplied host callback.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification navigation and add action dispatch callbacks",
+          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
         },
         {
-          "id": "INACTIVE.notifications.settings",
+          "id": "D06.settings",
           "sourcePattern": "onTap: widget.onSettings",
-          "expectedBehavior": "The inactive notification-center component has no active settings entry.",
-          "disposition": "inactive",
-          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+          "expectedBehavior": "Open notification settings through the host callback.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item",
+          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
         },
         {
-          "id": "INACTIVE.notifications.filter",
+          "id": "D06.filter",
           "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
-          "expectedBehavior": "Filter state belongs to an inactive notification-center component.",
-          "disposition": "inactive",
-          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+          "expectedBehavior": "Change the selected notification filter and rebuild the visible feed.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item",
+          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
         },
         {
-          "id": "INACTIVE.notifications.open",
+          "id": "D06.open",
           "sourcePattern": "onTap: () => widget.onOpen(items[i]),",
-          "expectedBehavior": "Open-notification callback belongs to an inactive notification-center component.",
-          "disposition": "inactive",
-          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+          "expectedBehavior": "Pass the selected notification record to the host open callback.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item",
+          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
         },
         {
-          "id": "INACTIVE.notifications.row.forward",
+          "id": "D06.row.forward",
           "sourcePattern": "onTap: onTap,",
-          "expectedBehavior": "Forward notification row taps within an inactive component.",
-          "disposition": "inactive",
-          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+          "expectedBehavior": "Forward notification row activation to the selected notification callback.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item",
+          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
         }
       ],
       "contractStatus": "BLOCKED",
       "contractBlocker": "Source labels this as Screen 06 / D06, but the approved Beta 1.0 API contract has no notification-feed screen mapping; ST-01 is device push settings, not this feed. Owner must confirm scope/contract.",
-      "sourceId": "inactive-notification-center",
-      "integrationReason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
+      "sourceId": "D06",
+      "integrationReason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred.",
+      "integrationStatus": "BLOCKED_NO_API_CONTRACT"
     },
     {
       "screenId": "OR-01",
@@ -701,7 +718,9 @@
           "sourcePattern": "onAdd: onAdd",
           "expectedBehavior": "The active host passes null; no bottom-navigation add action is available.",
           "disposition": "not_wired",
-          "reason": "InOneMobileApp passes onAdd: null to InOneOrgProfileScreen."
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
+          "reason": "InOneMobileApp passes onAdd: null."
         },
         {
           "id": "OR-01.profile.back",
@@ -722,7 +741,7 @@
         {
           "id": "OR-01.profile.contact-card",
           "sourcePattern": "onPressed: onOpenOrganizationContactCard,",
-          "expectedBehavior": "Open the organization contact-card preview when the feature flag and selection permit it.",
+          "expectedBehavior": "Open the organization contact-card preview when enabled.",
           "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "OR-01 organization profile dispatches header and member actions"
@@ -732,12 +751,14 @@
           "sourcePattern": "onEdit: onEditCover",
           "expectedBehavior": "The active host passes null; cover editing is not available.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
           "reason": "InOneMobileApp passes onEditCover: null."
         },
         {
           "id": "OR-01.profile.add-member",
           "sourcePattern": "onPressed: onAddMember,",
-          "expectedBehavior": "Invoke the host add-member flow when the current user's permissions allow it.",
+          "expectedBehavior": "Invoke the host add-member flow when current-user permissions allow it.",
           "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "OR-01 organization profile dispatches header and member actions"
@@ -753,8 +774,10 @@
         {
           "id": "OR-01.profile.remove-member",
           "sourcePattern": "onPressed: () => onRemoveMember!(member.userId),",
-          "expectedBehavior": "The active host passes null; member removal is not exposed from this screen.",
+          "expectedBehavior": "The active host passes null; member removal is not exposed.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
           "reason": "InOneMobileApp passes onRemoveMember: null."
         },
         {
@@ -762,6 +785,8 @@
           "sourcePattern": "onTap: onEdit,",
           "expectedBehavior": "The active host passes null to the cover editor; no edit gesture is available.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
           "reason": "InOneMobileApp passes onEditCover: null."
         }
       ],
@@ -784,9 +809,11 @@
         {
           "id": "PR-01.profile.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "The active host leaves the add action unset; no add control is available.",
+          "expectedBehavior": "The active host leaves the add action unset.",
           "disposition": "not_wired",
-          "reason": "InOneMobileApp does not pass onAdd to InOneProfileScreen."
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
+          "reason": "InOneMobileApp does not pass onAdd."
         },
         {
           "id": "PR-01.profile.theme",
@@ -801,6 +828,8 @@
           "sourcePattern": "onTap: onEditAvatar,",
           "expectedBehavior": "Avatar editing is not available because the active host passes null.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
           "reason": "InOneMobileApp passes onEditAvatar: null."
         },
         {
@@ -808,6 +837,8 @@
           "sourcePattern": "onTap: onOpenMyContactCard,",
           "expectedBehavior": "Direct contact-card action is not exposed by the active host.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
           "reason": "InOneMobileApp does not pass onOpenMyContactCard."
         },
         {
@@ -815,6 +846,8 @@
           "sourcePattern": "onTap: onOpenContactCardSettings,",
           "expectedBehavior": "Direct contact-card settings action is not exposed by the active host.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
           "reason": "InOneMobileApp does not pass onOpenContactCardSettings."
         },
         {
@@ -844,9 +877,11 @@
         {
           "id": "SC-00.workspace.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "The active host passes null; the bottom-navigation add action is not available.",
+          "expectedBehavior": "The active host passes null; the add action is not available.",
           "disposition": "not_wired",
-          "reason": "InOneMobileApp passes onAdd: null to InOneWorkspaceScreen."
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions",
+          "reason": "InOneMobileApp passes onAdd: null."
         },
         {
           "id": "SC-00.workspace.switch",
@@ -861,6 +896,8 @@
           "sourcePattern": "onTap: onNotifications,",
           "expectedBehavior": "Notification shortcut is not available because the active host passes null.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions",
           "reason": "InOneMobileApp passes onNotifications: null."
         },
         {
@@ -868,6 +905,8 @@
           "sourcePattern": "onTap: onAction,",
           "expectedBehavior": "Customize/See all actions are not available because the active host passes null for both callbacks.",
           "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions",
           "reason": "InOneMobileApp passes onCustomize: null and onSeeAll: null."
         },
         {
@@ -1142,18 +1181,21 @@
     {
       "screenId": "ST-03",
       "file": "lib/ui_dart_source/screens/settings/st03_banners_states_screen.dart",
-      "scope": "reference",
-      "required": false,
+      "scope": "beta1",
+      "required": true,
       "actions": [
         {
           "id": "ST-03.reference.menu",
           "sourcePattern": "onMenu: onMenu,",
-          "expectedBehavior": "Reference catalog menu callback; the catalog is not a reachable production route.",
-          "disposition": "inactive",
-          "reason": "ST-03 is shared state/public configuration in the API contract. This file is a reference catalog and is not routed by the active app shell."
+          "expectedBehavior": "Return from the ST-03 reference catalog through its host menu callback.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-03 banner catalog menu action is dispatched",
+          "reason": "ST-03 is an agreed shared-state/public-configuration screen group, but this reference catalog is not routed by the active app shell. Component menu behavior is tested; host reachability remains blocked."
         }
       ],
-      "integrationReason": "ST-03 is shared state/public configuration in the API contract. This file is a reference catalog and is not routed by the active app shell."
+      "integrationReason": "ST-03 is an agreed shared-state/public-configuration screen group, but this reference catalog is not routed by the active app shell. Component menu behavior is tested; host reachability remains blocked.",
+      "integrationStatus": "BLOCKED_NOT_ROUTED"
     },
     {
       "screenId": "SC-05",
