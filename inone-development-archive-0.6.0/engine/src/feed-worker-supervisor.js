@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdtemp, readFile, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -92,13 +93,13 @@ function spawnAndCollect(spawn, executable, args, options, limits = {}) {
   });
 }
 
-async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_000, killGraceMs = 500 } = {}) {
+async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_000, killGraceMs = 500, stdoutFile = null } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(dockerPath, args, {
       shell: false,
       detached: true,
       windowsHide: true,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', stdoutFile ? 'pipe' : 'ignore', 'pipe'],
       env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
     });
     let stderr = '';
@@ -132,16 +133,24 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
     signal?.addEventListener('abort', onAbort, { once: true });
     deadline = setTimeout(() => terminate(new Error('Feed worker Docker control deadline exceeded')), timeoutMs);
     deadline.unref?.();
+    let stdoutPromise = Promise.resolve();
+    if (stdoutFile) {
+      const output = createWriteStream(stdoutFile, { flags: 'wx', mode: 0o600 });
+      stdoutPromise = pipeline(child.stdout, output, { signal });
+      stdoutPromise.catch((error) => terminate(error));
+    }
     child.stderr?.on('data', (chunk) => {
       try { stderr = boundedAppend(stderr, chunk, 4096, 'Docker control diagnostics'); }
       catch (error) { terminate(error); }
     });
     child.once('error', finish);
-    child.once('close', (code, exitSignal) => {
+    child.once('close', async (code, exitSignal) => {
       clearTimeout(killTimer);
+      try { await stdoutPromise; }
+      catch (error) { finish(error); return; }
       if (code !== 0) finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
       else finish();
-    });
+    });;
   });
 }
 
@@ -366,10 +375,17 @@ export function createFeedWorkerSupervisor(options) {
           });
         }
         for (const name of candidateNames) {
-          await dockerControl(spawn, options.dockerPath, ['cp', `${containerId}:/work/${name}`, scratchDir], {
+          // Stream artifacts from the live tmpfs mount. Docker archive copy
+          // does not consistently expose files on a running container tmpfs.
+          await dockerControl(spawn, options.dockerPath, [
+            'exec', containerId, '/bin/sh', '-c',
+            'test -f "$1" && test ! -L "$1" && exec /bin/cat -- "$1"',
+            'inone-feed-copy', `/work/${name}`,
+          ], {
             signal: controller.signal,
             timeoutMs: config.timeoutMs,
             killGraceMs: config.killGraceMs,
+            stdoutFile: path.join(scratchDir, name),
           });
         }
         await dockerControl(spawn, options.dockerPath, [
