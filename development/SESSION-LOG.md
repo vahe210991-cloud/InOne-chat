@@ -998,3 +998,16 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact-head Actions at code checkpoint: Flutter mobile #49140030232, iOS #49140030126, exact-SHA gate #49140030100, FRB #49140030099 and P0 validation #49140030087 queued. No tests have passed or completed. Current post-doc head will have its own Actions runs; do not reuse older results.
 - Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN. Task remains NOT ACCEPTED; WBS percentages unchanged.
 - Next: inspect latest Actions and artifacts; resolve D06, purge, host routing, native provider, people search and group screen blockers; add negative/loading/retry cases only after actual CI results.
+
+
+## 2026-12-13 — Interaction coverage stage 5: host wiring and API-only blockers (NOT ACCEPTED)
+
+- Reconciled the registry with active app-host wiring rather than component-only capability. Registry now has 39 entries: 34 existing Flutter source files and 5 required API-only groups. Required Beta 1.0 entries: 34 total (29 source-backed + 5 API-only); 5 source files remain shared/Beta 2.0/reference scope.
+- Stable source IDs: SCREEN-190 organization picker, SCREEN-195 leave organization, OR-01 organization profile. Duplicate group IDs removed.
+- 119 callback occurrences have 119 action contracts: 94 tested, 13 not_wired, 3 blocked by purge gate, 9 blocked_route. Static source mapping 119/119, zero unmapped. All action test references resolve to named tests; 74 widget tests across five canonical files.
+- Five required API-only groups are explicitly BLOCKED: SC-05 native provider verification, SR-01 people search, GR-01 group search/join, GR-02 group create/manage, GR-04 group permissions. No active Flutter source exists; no routes invented.
+- D06 is BLOCKED_NO_API_CONTRACT; ST-01/ST-03 BLOCKED_NOT_ROUTED; SCREEN-195 BLOCKED_PURGE_GATE; 13 callback actions remain not wired in active host. These cannot be counted as fully covered.
+- Updated audit to handle null source files, action dispositions, test mapping, callback occurrence offsets and duplicate IDs. Missing/unwired/blocked screens fail the strict readiness gate.
+- Current code SHA at checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; report follow-up commit: `0d154a975e401e21793c2a226f8542aec45a70e1`. Base SHA remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Exact-head Actions for code SHA: Flutter mobile #49140030232, iOS #49140030126, FRB #49140030099 queued; exact-SHA gate #49140030100 and P0 validation #49140030087 cancelled before steps. Docs update changes the branch head; query fresh runs on the latest head before acceptance.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN. No PASS/acceptance claimed. Report section 12 has five previous and five next tasks. WBS unchanged.
