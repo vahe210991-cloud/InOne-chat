@@ -19,7 +19,7 @@ Implemented the first slice of a machine-readable interaction-coverage system:
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
 
-This is an initial implementation, not a complete interaction audit. Fourteen callback contracts across SC-01 and CH-01 currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
+This is an initial implementation, not a complete interaction audit. Forty-two callback contracts across twelve screens (SC-01–SC-04, SC-06–SC-12 and CH-01) currently map to named tests. The other Beta 1.0 screens/actions are deliberately left uncovered; CI must fail rather than infer readiness.
 
 ## 2. Related PR and supersession review
 
@@ -36,9 +36,9 @@ Reviewed live open PRs and complete changed-path inventories:
 |---|---|---|
 | Register all current agreed Flutter screen-source files | PASS (source-file inventory) | 34 files listed in the machine-readable registry. This does not assert that every file is an approved Beta 1.0 production screen. |
 | Reconcile every screen to a stable screen ID and API contract | BLOCKED / PARTIAL | Existing stable IDs are used where source/catalog evidence supports them. Missing or ambiguous screen-level mappings must be reconciled; no routes or IDs are invented. |
-| Register every button, switch, link and interactive element | BLOCKED / PARTIAL | SC-01 has six and CH-01 has eight explicit action contracts. Remaining callback sites are reported as uncovered by the audit script. |
-| Define expected behavior for every action | BLOCKED / PARTIAL | Expected behavior is specified for SC-01 and CH-01 only. Remaining actions need source/contract review. |
-| Add real interaction behavior tests | IN PROGRESS | Thirteen SC-01/CH-01 widget tests exercise validation, callback arguments, filtering, selected-item routing, success effects and navigation callbacks. No test is accepted until executed. |
+| Register every button, switch, link and interactive element | BLOCKED / PARTIAL | 42 action contracts are mapped across twelve screens. Seventeen other required Beta 1.0 screen files still need action-by-action mapping. |
+| Define expected behavior for every action | BLOCKED / PARTIAL | Expected behavior is specified for the twelve mapped auth/chat screens only. Remaining actions need source/contract review. |
+| Add real interaction behavior tests | IN PROGRESS | 39 auth/chat widget tests exercise validation, callback arguments, filtering, selected-item routing, success effects and navigation callbacks. No test is accepted until executed. |
 | Integrate into GitHub Actions | IMPLEMENTED / NOT RUN | Flutter workflow now runs the strict audit and uploads reports; no exact-head CI result was available at report creation. |
 | Produce uncovered/non-working action report | IMPLEMENTED / NOT RUN | Script emits JSON/Markdown to the build directory and GitHub Step Summary; workflow uploads both. No generated report artifact is claimed before CI execution. |
 | Block full screen readiness without required action coverage | IMPLEMENTED / NOT RUN | `--enforce` exits nonzero for missing action mappings, missing named tests, empty action inventory on required screens, or invalid source mappings. Exact workflow execution remains pending. |
@@ -66,7 +66,11 @@ The current connector session can read and write GitHub repository files but doe
 - SC-01 keyboard-submit contract commit: `15054e5aaa718495a8598327ca31fc4bad02844c`
 - SC-01 keyboard test API correction commit: `72b578a527b2844904ffd80b7b8b522162c2a858`
 - CH-01 widget tests commit: `015d510557ca48b0908f50597bfffab4d2e27557`
-- CH-01 action registry commits: `13609d9da03bea0350edb7579d0d27f0d5a32606`, `ae85bb9ac9d5b348a331b9b612bf6f9b6b3ea941`
+- CH-01 action registry commits: `13609d9da03bea0350edb7579d0d27f0d5a32606`, `ae85bb9ac9d5b348a331b9b612bf6f9b6b3ea941`, `8fdc3ef2b3e15158f6bbbe242d33851d5a3814a1`
+- SC-02–SC-12 auth behavior test commit: `b46ad6747805e95f1150f271efd957371f17a317`
+- SC-02–SC-12 keyboard behavior test commit: `ed84acbb5bb5941448b644a12d6e78fc08203a12`
+- SC-02–SC-12 action registry commit: `7e09a430e2f69bdd3a72499606d17a28a88f0f64`
+- CH-01 header filter behavior test commit: `94ae1a1a4b8234a9fb1c0d32e6486e8e0e94fd6a`
 - Audit script initial commit: `f35180adfd34615f328dcdfd833bd9f90b389299`
 - Audit callback matcher reset correction: `a822ec2893dcf9efc746bad927d446af55dc8e31`
 - Flutter coverage gate commit: `2bed1ebb7c9e80db7e470c65389d1311b56987fd`
@@ -78,6 +82,7 @@ Paths added:
 - `mobile/tool/audit_interaction_coverage.mjs`
 - `mobile/test/interaction/sc01_login_interactions_test.dart`
 - `mobile/test/interaction/ch01_messages_interactions_test.dart`
+- `mobile/test/interaction/auth_flow_interactions_test.dart`
 
 Paths updated:
 - `.github/workflows/flutter-mobile.yml`
@@ -96,7 +101,7 @@ Paths updated:
 1. Complete source-backed action extraction for every required Beta 1.0 screen; resolve ambiguous screen IDs against the approved catalog and API contract.
 2. Add explicit expected outcomes and executable widget behavior tests for SC-02–SC-12, including validation, failure/loading/success and back/navigation behavior.
 3. Cover RQ-01–RQ-04 and PS-01–PS-03, including document selection/upload outcomes and confirmation/decision dialogs.
-4. Cover CH-01/CH-02, groups, organization, profile and settings; reconcile overlapping chat tests with PR #176 without editing its branch or duplicating its unique work.
+4. Complete CH-02, groups, organization, profile and settings; reconcile overlapping chat tests with PR #176 without editing its branch or duplicating its unique work.
 5. Run `flutter analyze`, `flutter test`, and Engine B `npm test` on one exact final SHA; inspect every applicable GitHub Actions job and artifact, fix evidenced failures, and retain Draft status until all gates are green.
 
 ## 8. WBS and release decision
