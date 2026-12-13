@@ -68,6 +68,13 @@
           "expectedBehavior": "Invoke the host's password-recovery navigation callback.",
           "testFile": "test/interaction/sc01_login_interactions_test.dart",
           "testName": "SC-01 recovery link invokes recovery navigation"
+        },
+        {
+          "id": "SC-01.login.keyboard-submit",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Submitting the password field with the keyboard performs the same required-field validation and repository call as the primary login action.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 password keyboard action submits the login form"
         }
       ]
     },
