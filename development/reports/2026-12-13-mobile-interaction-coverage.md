@@ -243,3 +243,50 @@ The audit now counts each callback occurrence separately, including multiple dis
 3. Resolve D06 scope/API, SCREEN-195 purge readiness, ST-01/ST-03 host routing, SC-05, SR-01 and GR-01/02/04 with approved contracts/implementation decisions.
 4. Add/retain negative, loading, retry and duplicate-submit tests for the actions that are actually wired.
 5. Keep PR #293 Draft and NOT ACCEPTED until every required screen has tested actions, no blockers/unwired actions remain, and all required exact-SHA CI is green.
+
+
+## 12. Continued work — host reachability and API-only screen reconciliation (2026-12-13)
+
+This section supersedes the earlier provisional counts in sections 9–11.
+
+### Registry reconciliation
+
+- Registry now contains **39 entries**: 34 existing Flutter screen-source files plus 5 required API-only screen groups without an active Flutter source.
+- **34 entries are required Beta 1.0**: 29 source-backed screens and 5 API-only contract groups. The remaining 5 source files are shared/Beta 2.0 or reference scope.
+- Source-backed organization IDs are distinct: `SCREEN-190` (organization picker), `SCREEN-195` (leave organization), and `OR-01` (organization profile). No duplicate screen IDs are intended.
+- Required API-only entries: SC-05 (native provider verification), SR-01 (people search), GR-01 (group search/join), GR-02 (group create/manage), GR-04 (group permissions). Each is explicitly BLOCKED with a source-backed reason; no route or screen is fabricated.
+- D06 is required but BLOCKED_NO_API_CONTRACT: source identifies Screen 06 / D06; the Beta 1.0 API contract does not define its notification-feed route/data contract.
+- ST-01 and ST-03 are BLOCKED_NOT_ROUTED. SCREEN-195 is BLOCKED_PURGE_GATE because the active host keeps `_organizationPurgeReady = false`. These are active-host integration blockers, not missing widget tests.
+
+### Action disposition reconciliation
+
+- 119 discovered callback occurrences have 119 registry action contracts; static source mapping reports zero unmapped callback occurrences.
+- 94 actions have `tested` disposition and named behavior tests.
+- 13 actions are explicitly `not_wired` because the active host passes null or does not provide the callback.
+- 3 actions are `blocked` by the organization purge gate.
+- 9 actions are `blocked_route` by missing host routes or API contract.
+- All action references with a test file/name resolve to an existing named test. Five canonical interaction test files contain 74 widget tests.
+- A not-wired, blocked, blocked-route or API-only item cannot count as a fully covered screen. The audit now distinguishes behavior-tested, blocked, excluded/not-wired and unmapped actions; it handles null source paths without crashing and rejects duplicate screen IDs/action mappings.
+
+### Verification and exact-head CI
+
+- Static source-to-registry preflight: 119/119 callback occurrences mapped, zero unmapped.
+- Registry-to-test-name preflight: all referenced named tests found; 74 widget test sources present.
+- Node audit execution, `flutter analyze`, `flutter test`, and Engine B `npm test`: NOT RUN locally.
+- Exact code head at this checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; base SHA remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Exact-head Actions: Flutter mobile #49140030232, iOS #49140030126 and OpenMLS FRB #49140030099 were QUEUED; exact-SHA gate #49140030100 and P0 validation #49140030087 were CANCELLED before any job steps. No green CI result is claimed.
+- Overall task remains **IN PROGRESS / NOT ACCEPTED**. WBS weights and progress percentages remain unchanged.
+
+### Five previous tasks
+1. Build the 34-source-file Flutter registry and strict callback audit.
+2. Add real authentication behavior tests for SC-01–SC-04 and SC-06–SC-12.
+3. Add applicant request and platform-admin behavior tests for RQ-01–RQ-04 and PS-01–PS-03.
+4. Add chat, organization, profile, workspace and settings component tests, then reconcile source IDs and remove duplicate test suite.
+5. Reconcile active-host wiring: mark unwired callbacks, purge-gated leave actions, blocked routes and API-only screen groups explicitly instead of counting them as tested.
+
+### Five next tasks
+1. Obtain executed exact-head Flutter mobile/iOS/FRB and exact-SHA acceptance results; inspect the generated JSON/Markdown artifact and fix all evidenced failures.
+2. Resolve D06 scope/API contract with the owner; do not infer a route.
+3. Wire or formally exclude the 13 `not_wired` callbacks, with owner approval and actual host-level tests.
+4. Complete SC-05, SR-01, GR-01, GR-02 and GR-04 implementation/contracts, or obtain explicit owner-approved scope exclusions.
+5. Integrate the multi-device purge gate and route ST-01/ST-03 where required; keep PR Draft until all required screens are fully covered and exact-SHA CI is green.
