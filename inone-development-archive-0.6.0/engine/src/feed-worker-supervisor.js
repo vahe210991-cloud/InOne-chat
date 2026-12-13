@@ -249,6 +249,7 @@ export function createFeedWorkerSupervisor(options) {
 
       const startedAt = Date.now();
       let timer;
+      let abortKillTimer;
       let scratchDir;
       let child;
       let cidFile;
@@ -262,7 +263,20 @@ export function createFeedWorkerSupervisor(options) {
         if (!controller.signal.aborted) {
           abortReason = reason instanceof Error ? reason : new Error('Feed worker job aborted');
           controller.abort(abortReason);
-          child?.kill('SIGTERM');
+          if (child?.pid) {
+            const signalProcessGroup = (signalName) => {
+              try { process.kill(-child.pid, signalName); }
+              catch { try { child.kill(signalName); } catch {} }
+            };
+            signalProcessGroup('SIGTERM');
+            abortKillTimer = setTimeout(() => {
+              if (child && child.exitCode === null) signalProcessGroup('SIGKILL');
+            }, config.killGraceMs);
+            abortKillTimer.unref?.();
+            child.once('close', () => clearTimeout(abortKillTimer));
+          } else {
+            child?.kill('SIGTERM');
+          }
         }
       };
       const externalAbort = () => abort(signal.reason);
