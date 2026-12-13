@@ -986,3 +986,15 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact-head Actions at code checkpoint: Flutter mobile #49139611364, iOS #49139611334 and FRB #49139611462 queued; exact-SHA gate #49139611386 and P0 validation #49139611275 cancelled before steps. No passing test result is claimed.
 - Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN; this session lacks a complete local checkout/test runner. Overall task NOT ACCEPTED.
 - Next: inspect latest Actions on the post-documentation head; get Flutter audit/analyze/test/Engine npm to execute; inspect artifact; resolve D06 with owner; add negative/loading/retry/duplicate-submit coverage; retain Draft until exact-SHA green.
+
+
+## 2026-12-13 — Interaction coverage stage 5: API-only screen inventory and explicit blockers (NOT ACCEPTED)
+
+- Expanded the machine-readable registry to 39 entries: 34 Flutter source files and five API-only requirements. 34 entries are required Beta 1.0 screens/groups; five are non-required shared/Beta 2.0 references.
+- Added explicit required API-only blockers: SC-05 (native provider verification), SR-01 (people search), GR-01 (group search/join), GR-02 (group create/manage), GR-04 (group permissions). No Flutter screen or route was fabricated.
+- D06 remains required and BLOCKED for missing approved notification-feed API contract. Nine required integrations are blocked: SCREEN-195, D06, ST-01, ST-03, SC-05, SR-01, GR-01, GR-02, GR-04.
+- Current callback disposition inventory: 119 across 29 required source files; 94 tested, 13 explicitly not wired, 12 blocked. 74 Flutter widget tests remain authored across five files. Not-wired/blocked dispositions do not count as ready.
+- Latest code head at checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; report commit `37595b2001de6d4d46c218d56ea8cea686909b64`; UI inventory commit `ec6a676f3a98b605094bfb811fa7f3761d73595a`. PR #293 remains Draft.
+- Exact-head Actions at code checkpoint: Flutter mobile #49140030232, iOS #49140030126, exact-SHA gate #49140030100, FRB #49140030099 and P0 validation #49140030087 queued. No tests have passed or completed. Current post-doc head will have its own Actions runs; do not reuse older results.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN. Task remains NOT ACCEPTED; WBS percentages unchanged.
+- Next: inspect latest Actions and artifacts; resolve D06, purge, host routing, native provider, people search and group screen blockers; add negative/loading/retry cases only after actual CI results.
