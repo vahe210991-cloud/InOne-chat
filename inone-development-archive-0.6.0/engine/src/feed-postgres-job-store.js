@@ -448,7 +448,7 @@ export function createFeedPostgresJobStore({
         const row = rows[0];
         if (!row || row.quarantine_object_key !== objectKey) return false;
         if (row.quarantine_deleted_at) return true;
-        if (!Number.isSafeInteger(Number(row.source_byte_length))) {
+        if (row.source_byte_length === null || !Number.isSafeInteger(Number(row.source_byte_length)) || Number(row.source_byte_length) <= 0) {
           throw new Error('Feed media is missing its accounted source byte length');
         }
         if (row.job_state === 'failed' && !row.retention_due) return false;
