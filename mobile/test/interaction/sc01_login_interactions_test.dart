@@ -139,4 +139,24 @@ void main() {
 
     expect(navigations, 1);
   });
+
+  testWidgets('SC-01 password keyboard action submits the login form',
+      (tester) async {
+    String? submittedEmail;
+    await tester.pumpWidget(_host(
+      onSubmit: (email, _) async {
+        submittedEmail = email;
+        return null;
+      },
+      onProvider: (_) async => null,
+    ));
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'keyboard@example.com');
+    await tester.enterText(fields.at(1), 'password');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(submittedEmail, 'keyboard@example.com');
+  });
 }
