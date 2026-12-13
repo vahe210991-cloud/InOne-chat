@@ -1,8 +1,8 @@
 # InOne platform support and runtime acceptance matrix — stage 13
 
 **Status:** IN PROGRESS — repository/CI source audit  
-**Owner-approved Beta 1.0 platform scope:** Android + iOS + Windows + macOS
-**Excluded from Beta 1.0:** Linux and Web  
+**Owner-approved Beta 1.0 platform scope:** Android + iOS + Windows + macOS  
+**Excluded from Beta 1.0:** Linux  
 **Web:** Not a Beta 1.0 release requirement; separate post-Beta 1.0 scope unless the owner changes this decision.  
 **Baseline:** `main` / `424a27479b575b9bd266c0a61fb1d151ea2f5f23`
 
@@ -12,9 +12,10 @@
 |---|---|---|---|---|
 | Android | REQUIRED | Flutter app; generated Android/Gradle project; app ID `com.inone.app`; Firebase Android config | CI generates Android, runs FRB/Rust/Flutter checks, builds split APKs for three ABIs, verifies native MLS library and runs Android API 35 Keystore/SQLCipher emulator smoke | Build/emulator path exists; exact release-SHA and physical-device acceptance remain separate gates |
 | iOS | REQUIRED | Flutter app; generated Xcode project; bundle ID `com.inone.app`; Firebase iOS config and APNs setup instructions | CI generates iOS, runs FRB/Flutter analysis and unsigned simulator/device builds | Build path exists; signed distribution, physical-device Keychain and real APNs/FCM acceptance remain open |
-| Windows | REQUIRED | Owner has explicitly included a desktop version in Beta 1.0. The audited platform generator and workflows inspected for this stage currently evidence Android/iOS only. No verified desktop target implementation has yet been established by this stage's source review. | No desktop-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced in the inspected platform matrix. | BETA 1.0 REQUIREMENT; IMPLEMENTATION/OS TARGETS TO BE AUDITED. This is a release-scope gap until proven otherwise. |
+| Windows | REQUIRED | Owner explicitly requires Windows desktop for Beta 1.0; no verified desktop target implementation has yet been established. | No Windows-specific build, packaging, signing, automated UI/runtime or release workflow was found in the inspected workflow set. | BETA 1.0 REQUIREMENT; IMPLEMENTATION NOT YET PROVEN. |
 | macOS | REQUIRED | Owner confirmed Windows and macOS only; no desktop target is yet proven implemented. | No macOS-specific build, packaging, signing, automated UI/runtime or release workflow is evidenced. | BETA 1.0 REQUIREMENT; IMPLEMENTATION/OS TARGETS TO BE AUDITED. |
-| Linux | EXCLUDED from Beta 1.0 | No `mobile/web/` or root `web/` runtime, browser MLS bridge or browser storage design was found in the inspected source. Generator is Android/iOS-only; FRB uses `--no-web`. | No Web build, browser test, service worker, browser secure-storage or Firebase Web Messaging/VAPID runtime job found. | OUT OF BETA 1.0 SCOPE |
+| Linux | EXCLUDED from Beta 1.0 | Explicitly excluded by the owner. | No Linux implementation or acceptance is required for Beta 1.0. | OUT OF BETA 1.0 SCOPE |
+| Web | NOT REQUIRED for Beta 1.0 | No browser runtime/MLS path is evidenced in the inspected source. | No Web build/runtime acceptance is required for Beta 1.0. | POST-BETA 1.0; NOT A BETA 1.0 BLOCKER |
 
 ## 2. Important platform-generation detail
 
@@ -69,7 +70,7 @@ Still required:
 Windows and macOS are explicit Beta 1.0 deliverables. Linux is excluded. Do not infer desktop readiness from Flutter framework capability or from a desktop URL used in local development.
 
 The next source pass must identify and prove:
-1. Exact target operating systems (Windows, macOS and/or Linux) and minimum supported versions. These are not inferred from the word "desktop"; record as an owner decision if absent.
+1. Target operating systems are confirmed: Windows and macOS. Linux is excluded. Minimum supported Windows and macOS versions still require owner confirmation.
 2. Flutter desktop project generation or committed platform projects, platform-specific entry points and native plugins.
 3. Rust/FRB MLS bridge compilation for each desktop target and packaging of the correct native library.
 4. Secure key storage per OS (for example, platform credential/keychain facilities), local encrypted database lifecycle, migration, backup exclusion and device revocation.
@@ -94,7 +95,7 @@ Keep Web in the post-Beta 1.0 roadmap. Before implementation, separately decide 
 
 ## 7. Cross-platform parity matrix for UX/UI requirements
 
-| Capability | Android | iOS | Desktop | Web |
+| Capability | Android | iOS | Windows | macOS | Web (post-Beta) |
 |---|---|---|---|---|
 | Email/password identity | Native Flutter path | Native Flutter path | REQUIRED; implementation and OS-specific behavior to verify | Post-Beta 1.0 |
 | Google/Apple provider login | Backend exists; active UI callback blocked | Backend exists; active UI callback blocked | REQUIRED parity to verify, including OS/browser callback strategy | Post-Beta 1.0 |
@@ -126,4 +127,4 @@ Keep Web in the post-Beta 1.0 roadmap. Before implementation, separately decide 
 - [ ] Verify current exact-SHA Android/iOS CI jobs and physical-device acceptance.
 - [ ] Keep Web explicitly post-Beta 1.0 unless the owner changes scope.
 
-**Conclusion:** Android and iOS have generated native build pipelines with differing runtime acceptance gaps. Desktop is an owner-confirmed Beta 1.0 requirement but its concrete OS targets and repository implementation are not yet proven by this stage's evidence; it is therefore the next platform-audit priority. Web is not a Beta 1.0 blocker and remains a separately scoped post-Beta 1.0 capability. No platform build or device test is claimed by this document.
+**Conclusion:** Android and iOS have generated native build pipelines with differing runtime acceptance gaps. Windows and macOS are owner-confirmed Beta 1.0 requirements but their repository implementation is not yet proven by this stage's evidence; they remain the next platform-audit priority. Web is not a Beta 1.0 blocker and remains a separately scoped post-Beta 1.0 capability. No platform build or device test is claimed by this document.
