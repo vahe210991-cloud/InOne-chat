@@ -14,13 +14,15 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 
 async function start() {
   const db = await storeForTest(PEPPER);
   if (!db?.pool) return null;
-  const objectStore = createMemoryObjectStore();
+  const objectStore = { ...createMemoryObjectStore(), root: '/tmp' };
   const srv = createServer({
     pinPepper: PEPPER,
     store: db.store,
     objectStore,
     feedJobStore: createFeedPostgresJobStore({ pool: db.pool }),
     feedUploadEnabled: true,
+    feedStorageMaxBytes: 100 * 1024 * 1024,
+    feedStorageMinFreeBytes: 1,
     registrationMode: 'open',
     requirePhone: false,
   });
