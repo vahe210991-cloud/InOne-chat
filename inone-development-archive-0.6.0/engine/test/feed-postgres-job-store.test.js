@@ -307,6 +307,7 @@ test('Feed terminal cleanup waits 72 hours, retry resets retention, and deletion
     const expired = await store.claimQuarantineCleanup({ limit: 10 });
     assert.equal(expired.length, 1);
     assert.equal(expired[0].mediaId, queued.mediaId);
+    assert.equal(await store.requeueFailed(queued.jobId), false, 'claimed physical deletion fences a concurrent retry');
     assert.equal(await store.recordQuarantineDeleted({ mediaId: queued.mediaId, objectKey: RECEIPT.objectKey }), true);
     assert.equal(await store.recordQuarantineDeleted({ mediaId: queued.mediaId, objectKey: RECEIPT.objectKey }), true);
     const counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
