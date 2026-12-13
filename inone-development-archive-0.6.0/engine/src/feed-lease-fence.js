@@ -150,7 +150,6 @@ export function createFeedLeaseCoordinator({ store }) {
           }
         })();
       }, renewEveryMs);
-      timer.unref?.();
 
       return Object.freeze({
         signal: controller.signal,

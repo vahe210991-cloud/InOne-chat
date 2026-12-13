@@ -55,7 +55,7 @@ test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !DATABAS
   }
 });
 
-test('expired lease can be reclaimed only with a larger fencing token', { skip: !DATABASE_URL_PRESENT }, async () => {
+test('expired lease can be reclaimed only with a larger fencing token', { skip: !DATABASE_URL }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
@@ -75,7 +75,7 @@ test('expired lease can be reclaimed only with a larger fencing token', { skip: 
   }
 });
 
-test('expired lease cannot be renewed even before another worker reclaims it', { skip: !DATABASE_URL_PRESENT }, async () => {
+test('expired lease cannot be renewed even before another worker reclaims it', { skip: !DATABASE_URL }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);
@@ -92,7 +92,7 @@ test('expired lease cannot be renewed even before another worker reclaims it', {
   }
 });
 
-test('READY finalization atomically commits manifest and clears the lease', { skip: !DATABASE_URL_PRESENT }, async () => {
+test('READY finalization atomically commits manifest and clears the lease', { skip: !DATABASE_URL }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
@@ -113,7 +113,7 @@ test('READY finalization atomically commits manifest and clears the lease', { sk
   }
 });
 
-test('expired worker cannot finalize READY', { skip: !DATABASE_URL_PRESENT }, async () => {
+test('expired worker cannot finalize READY', { skip: !DATABASE_URL }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
@@ -132,7 +132,7 @@ test('expired worker cannot finalize READY', { skip: !DATABASE_URL_PRESENT }, as
   }
 });
 
-test('stale worker cannot finalize a different media row', { skip: !DATABASE_URL_PRESENT }, async () => {
+test('stale worker cannot finalize a different media row', { skip: !DATABASE_URL }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId, mediaId } = await seededJob(db.pool);
