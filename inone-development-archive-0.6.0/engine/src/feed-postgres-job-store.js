@@ -451,7 +451,9 @@ export function createFeedPostgresJobStore({
         if (!rows.length) return [];
         await client.query(
           `UPDATE feed_upload_reservations
-              SET state = 'cleaning', updated_at = clock_timestamp()
+              SET state = 'cleaning',
+                  cleanup_next_attempt_at = clock_timestamp() + interval '60 seconds',
+                  updated_at = clock_timestamp()
             WHERE reservation_id = ANY($1::text[])`,
           [rows.map((row) => row.reservation_id)],
         );
@@ -498,7 +500,10 @@ export function createFeedPostgresJobStore({
         );
         if (!rows.length) return [];
         await client.query(
-          `UPDATE feed_media SET processing_status = 'deleting', updated_at = clock_timestamp()
+          `UPDATE feed_media
+              SET processing_status = 'deleting',
+                  cleanup_next_attempt_at = clock_timestamp() + interval '60 seconds',
+                  updated_at = clock_timestamp()
             WHERE media_id = ANY($1::text[])`,
           [rows.map((row) => row.media_id)],
         );
