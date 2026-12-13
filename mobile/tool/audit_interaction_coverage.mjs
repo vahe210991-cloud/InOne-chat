@@ -57,7 +57,8 @@ for (const screen of registry.screens) {
       issues.push(`${action.id}: callback ${callback} not found on matched source line`);
       continue;
     }
-    coveredCallbacks.add(`${index}:${callback}`);
+    const callbackOffset = line.indexOf(action.sourcePattern) + sourceCallbacks[0].index;
+    coveredCallbacks.add(`${index}:${callbackOffset}`);
     if (!action.expectedBehavior?.trim()) issues.push(`${action.id}: expected behavior is missing`);
     if (!action.testFile || !action.testName) {
       issues.push(`${action.id}: executable test mapping is missing`);
@@ -71,7 +72,7 @@ for (const screen of registry.screens) {
     }
   }
 
-  const uncovered = discovered.filter(item => !coveredCallbacks.has(`${item.line - 1}:${item.callback}`));
+  const uncovered = discovered.filter(item => !coveredCallbacks.has(`${item.line - 1}:${item.occurrence}`));
   if (screen.required && discovered.length === 0) issues.push('No actionable callbacks discovered; explicit review/waiver is required');
   if (screen.required && screen.contractStatus === 'BLOCKED') issues.push(`Contract blocker: ${screen.contractBlocker ?? 'owner decision required'}`);
   const status = screen.contractStatus === 'BLOCKED' ? 'BLOCKED' : !screen.required ? 'OUT_OF_BETA1_SCOPE' :
