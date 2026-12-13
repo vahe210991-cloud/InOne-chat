@@ -317,3 +317,45 @@ test('Feed terminal cleanup waits 72 hours, retry resets retention, and deletion
     await db.close();
   }
 });
+
+test('Feed storage readiness rejects unaccounted legacy media and undersized global ceilings', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    assert.deepEqual(await store.assertStorageReady({ globalCeilingBytes: 1024 * 1024 }), {
+      usedBytes: 0,
+      reservedBytes: 0,
+    });
+    await db.pool.query(
+      `INSERT INTO feed_media
+        (media_id, owner_id, owner_device_key, kind, quarantine_object_key)
+       VALUES ($1, '@feed-jobs', '@feed-jobs|device-1', 'image', $2)`,
+      ['a'.repeat(32), 'b'.repeat(32)],
+    );
+    await db.pool.query(
+      `INSERT INTO feed_storage_unaccounted_objects (media_id, owner_id, object_key)
+       VALUES ($1, '@feed-jobs', $2)`,
+      ['a'.repeat(32), 'b'.repeat(32)],
+    );
+    await db.pool.query('UPDATE feed_storage_global SET unaccounted_objects = 1 WHERE singleton = TRUE');
+    await assert.rejects(
+      store.assertStorageReady({ globalCeilingBytes: 1024 * 1024 }),
+      { code: 'FEED_STORAGE_RECONCILIATION_REQUIRED' },
+    );
+    await assert.rejects(
+      store.reserveUpload({
+        ownerId: '@feed-jobs',
+        objectKey: 'c'.repeat(32),
+        byteLength: 100,
+        idempotencyKeyHash: 'a'.repeat(64),
+        globalCeilingBytes: 1024 * 1024,
+        availableBytes: 1024 * 1024,
+        minFreeBytes: 1,
+        reservationId: 'd'.repeat(32),
+      }),
+      { code: 'FEED_STORAGE_RECONCILIATION_REQUIRED' },
+    );
+  } finally {
+    await db.close();
+  }
+});
