@@ -98,3 +98,9 @@ The API contract also contains screen-specific operation matrices and explicit c
 - API-only blockers: SC-05 native provider verification; SR-01 people search; GR-01 group search/join; GR-02 group create/manage; GR-04 group permissions. These require implementation or explicit owner-approved exclusion; no route is invented.
 - D06 notification feed is BLOCKED_NO_API_CONTRACT. SCREEN-195 leave organization is BLOCKED_PURGE_GATE. ST-01 and ST-03 are BLOCKED_NOT_ROUTED. Thirteen callbacks are not wired in InOneMobileApp. These dispositions fail full-screen readiness.
 - Source callback mapping preflight is 119/119 with zero unmapped occurrences; this is not executed test evidence. Exact-SHA CI and test execution remain pending.
+
+## Release scope clarification — owner decision (2026-12-13)
+
+**All screens in this inventory are included in the release.** This includes CRM screens, shared/empty/loading/error states and API-only screen/flow requirements. Labels such as Beta 2.0, shared or API-only describe implementation grouping only; they are not release exclusions. Every registry entry must remain `required: true` until its real behavior is implemented and verified. Missing source files, routes, host wiring or API contracts are release blockers, not grounds to mark the screen out of scope.
+
+Machine-readable release registry: `mobile/interaction_coverage/screen-registry.json` (39 entries; all 39 required).
