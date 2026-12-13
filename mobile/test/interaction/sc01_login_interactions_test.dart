@@ -154,7 +154,7 @@ void main() {
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'keyboard@example.com');
     await tester.enterText(fields.at(1), 'password');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     expect(submittedEmail, 'keyboard@example.com');
