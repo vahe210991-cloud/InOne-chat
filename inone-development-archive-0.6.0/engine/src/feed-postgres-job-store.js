@@ -52,14 +52,16 @@ export function createFeedPostgresJobStore({
       );
       return rowCount > 0;
     },
-    async reserveUpload({ ownerId, objectKey, byteLength, globalCeilingBytes, ttlMs = 30 * 60_000, reservationId = randomId() }) {
+    async reserveUpload({ ownerId, objectKey, byteLength, globalCeilingBytes, availableBytes, minFreeBytes, ttlMs = 30 * 60_000, reservationId = randomId() }) {
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128) {
         throw new TypeError('Invalid Feed storage owner');
       }
       validateId(objectKey, 'quarantine object ID');
       validateId(reservationId, 'reservation ID');
       if (!Number.isSafeInteger(byteLength) || byteLength <= 0) throw new TypeError('Invalid Feed reservation byte length');
-      if (!Number.isSafeInteger(globalCeilingBytes) || globalCeilingBytes <= 0) {
+      if (!Number.isSafeInteger(globalCeilingBytes) || globalCeilingBytes <= 0
+        || !Number.isSafeInteger(availableBytes) || availableBytes < 0
+        || !Number.isSafeInteger(minFreeBytes) || minFreeBytes <= 0) {
         const error = new Error('Feed global storage ceiling is not configured');
         error.code = 'FEED_STORAGE_NOT_CONFIGURED';
         throw error;
@@ -100,10 +102,19 @@ export function createFeedPostgresJobStore({
           error.code = 'FEED_STORAGE_QUOTA';
           throw error;
         }
-        const global = await client.query(
-          'UPDATE feed_storage_global SET reserved_bytes = reserved_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE AND used_bytes + reserved_bytes + $1 <= $2 RETURNING singleton',
-          [byteLength, globalCeilingBytes],
+        const globalSnapshot = await client.query(
+          'SELECT used_bytes, reserved_bytes FROM feed_storage_global WHERE singleton = TRUE FOR UPDATE',
         );
+        if (globalSnapshot.rowCount !== 1) throw new Error('Feed global storage ledger is not initialized');
+        const globalUsed = Number(globalSnapshot.rows[0].used_bytes);
+        const effectiveCeiling = Math.min(globalCeilingBytes, globalUsed + availableBytes - minFreeBytes);
+        const global = effectiveCeiling >= 0 && globalUsed
+          + Number(globalSnapshot.rows[0].reserved_bytes) + byteLength <= effectiveCeiling
+          ? await client.query(
+            'UPDATE feed_storage_global SET reserved_bytes = reserved_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE RETURNING singleton',
+            [byteLength],
+          )
+          : { rowCount: 0 };
         if (global.rowCount !== 1) {
           const error = new Error('Feed global storage ceiling reached');
           error.code = 'FEED_STORAGE_GLOBAL_LIMIT';
