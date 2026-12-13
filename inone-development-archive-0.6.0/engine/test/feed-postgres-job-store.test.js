@@ -360,3 +360,47 @@ test('Feed storage readiness rejects unaccounted legacy media and undersized glo
     await db.close();
   }
 });
+
+test('Feed reservation idempotency rejects concurrent duplicates and safely reuses released keys', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    const base = {
+      ownerId: '@feed-jobs',
+      byteLength: RECEIPT.byteLength,
+      idempotencyKeyHash: '7'.repeat(64),
+      globalCeilingBytes: 10 * 1024 * 1024 * 1024,
+      availableBytes: 10 * 1024 * 1024 * 1024,
+      minFreeBytes: 1,
+    };
+    const first = await store.reserveUpload({
+      ...base,
+      objectKey: 'a'.repeat(32),
+      reservationId: '8'.repeat(32),
+    });
+    await assert.rejects(store.reserveUpload({
+      ...base,
+      objectKey: 'b'.repeat(32),
+      reservationId: '9'.repeat(32),
+    }), { code: 'FEED_UPLOAD_IN_PROGRESS' });
+    await assert.rejects(store.reserveUpload({
+      ...base,
+      byteLength: RECEIPT.byteLength + 1,
+      objectKey: 'b'.repeat(32),
+      reservationId: 'a'.repeat(32),
+    }), { code: 'FEED_UPLOAD_IDEMPOTENCY_CONFLICT' });
+    assert.equal(await store.releaseUploadReservation(first.reservationId), true);
+    const retry = await store.reserveUpload({
+      ...base,
+      objectKey: 'b'.repeat(32),
+      reservationId: 'c'.repeat(32),
+    });
+    assert.equal(retry.reservationId, first.reservationId);
+    assert.equal(retry.state, 'pending');
+    assert.equal(await store.releaseUploadReservation(retry.reservationId), true);
+    const counters = (await db.pool.query("SELECT reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
+    assert.equal(Number(counters.reserved_bytes), 0);
+  } finally {
+    await db.close();
+  }
+});
