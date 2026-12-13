@@ -511,19 +511,18 @@ export function createFeedWorkerSupervisor(options) {
           try { await dockerControl(spawn, options.dockerPath, ['kill', containerTarget]); } catch {}
           try { await dockerControl(spawn, options.dockerPath, ['rm', '-f', containerTarget]); } catch {}
           let containerAbsent = false;
+          let inspectFailure = null;
           try {
             await dockerControl(spawn, options.dockerPath, ['inspect', containerTarget]);
           } catch (inspectError) {
             containerAbsent = isDockerContainerNotFound(inspectError);
-            if (!containerAbsent) {
-              cleanupErrors.push(new Error(
-                'Docker container removal could not be confirmed: '
-                + (inspectError?.message ?? String(inspectError)),
-              ));
-            }
+            if (!containerAbsent) inspectFailure = inspectError?.message ?? String(inspectError);
           }
           if (!containerAbsent) {
-            cleanupErrors.push(new Error('Docker container removal could not be confirmed'));
+            cleanupErrors.push(new Error(
+              'Docker container removal could not be confirmed'
+              + (inspectFailure ? ': ' + inspectFailure : ''),
+            ));
           }
         }
         if (cleanupErrors.length) {
