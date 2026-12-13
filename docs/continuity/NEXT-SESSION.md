@@ -1,3 +1,102 @@
+# Next-session scope correction — every screen is release-required (2026-12-13)
+
+Owner explicitly confirmed all screens are in the release. Continue with all 39 registry entries marked required. Do not exclude CRM screens, shared state screens or API-only entries because of scope labels. Missing screen source/API/host wiring is a release BLOCKER and must be implemented from approved contracts or escalated to owner; never invent routes. Verify the audit script treats every required entry fail-closed, then complete behavior tests and exact-SHA CI.
+
+# Next-session addendum — interaction coverage acceptance (2026-12-13)
+
+Continue on existing branch qa/mobile-interaction-coverage-2026-12-13 and Draft PR #293. Verify current head before editing.
+
+## Immediate steps
+1. Read development/reports/2026-12-13-mobile-interaction-coverage.md, mobile/interaction_coverage/screen-registry.json, the audit script and workflow.
+2. Query exact-head Actions. Inspect Flutter mobile, Flutter iOS, OpenMLS FRB, exact-SHA acceptance and P0 runs. Do not reuse results from a stale head.
+3. Download/inspect the interaction coverage JSON/Markdown artifact. Confirm 119 callback mappings and 74 tests are reported with actual npm test, flutter analyze and flutter test outcomes.
+4. Fix only compile/analyzer/test/audit failures supported by CI logs. Rerun against the final exact SHA.
+5. Obtain owner decisions/contracts for D06, SC-05, SR-01, GR-01, GR-02 and GR-04. Do not invent API routes or screens.
+6. Resolve active-host integration blockers: ST-01 route, ST-03 route, and OR-01 leave purge gate. Keep each BLOCKED until host/API evidence exists.
+7. Keep PR Draft and do not merge. Update report/session/continuity with exact SHA, run IDs, conclusions and remaining blockers.
+
+## Current facts
+- Registry: 39 entries, 34 required Beta 1.0 screen/flow entries, 119 action contracts, 74 widget tests.
+- Static preflight is not test execution. Local analyze/test/npm test and Node audit have not been run in this environment.
+- Exact-head Actions were queued at last checkpoint. No PASS/acceptance claimed. WBS v1.1 unchanged.
+
+---
+
+# Next-session addendum — interaction gate execution and blocker resolution (2026-12-13)
+
+Continue on existing Draft PR #293. Fetch the live branch head first.
+
+1. Query all Actions runs for the exact current PR head. Ensure Flutter mobile workflow executes the audit, `flutter analyze`, `flutter test`, and Engine B `npm test`; inspect artifacts and job logs.
+2. Fix only failures evidenced by the exact-head run. Rerun all required checks on the final SHA.
+3. Obtain owner decisions for D06, SC-05, SR-01, GR-01, GR-02 and GR-04. Implement approved screens/contracts or record explicit scope exclusions. Do not invent routes.
+4. Wire or formally exclude 13 currently not_wired actions: CH-02 call/project, OR-01 add/edit-cover/remove-member, PR-01 add/avatar/contact-card/settings, SC-00 add/notifications/section actions. Require host-level behavior tests for newly wired actions.
+5. Integrate multi-device purge before enabling SCREEN-195 leave confirmation. Route ST-01 and ST-03 through approved host navigation if required.
+6. Keep PR #293 Draft and task NOT ACCEPTED until all required screens have executed behavior tests, no required actions are blocked/not-wired/uncovered, and exact-SHA CI is green.
+7. Update dated report, SESSION-LOG and continuity files with exact final SHA, run IDs and conclusions. No merge without explicit owner command.
+
+# Next-session addendum — execute and close interaction coverage (2026-12-13)
+
+Continue on `qa/mobile-interaction-coverage-2026-12-13` / PR #293. Fetch current live head before reading Actions.
+
+1. Inspect exact-head Flutter mobile, Flutter iOS, OpenMLS FRB, P0 source and exact-SHA acceptance workflow conclusions. Earlier SHA runs do not count.
+2. Download/read the JSON and Markdown interaction report. Confirm 119/119 callback mapping, D06 BLOCKED, and identify runtime test failures.
+3. Fix analyzer/test/script/Engine failures and rerun all required checks against the final SHA: `flutter analyze lib test integration_test`, `flutter test`, Node audit `--enforce`, Engine B `npm test`.
+4. Add negative/error/loading/retry/double-submit behavior tests where needed. Do not add finder-only checks.
+5. Obtain owner decision for D06 scope and API contract. Do not invent a route. If excluded, record explicit approved exclusion; otherwise add the approved screen/API mapping.
+6. Keep Draft and NOT ACCEPTED until exact-SHA CI is green and there are zero mandatory uncovered actions and zero mandatory blocked screens.
+7. Update dated report, SESSION-LOG and continuity files with exact final SHA and CI run IDs. Do not merge.
+
+# Next-session addendum — interaction coverage stage 3 (2026-12-13)
+
+Continue on existing branch `qa/mobile-interaction-coverage-2026-12-13` / Draft PR #293. Verify live head SHA first.
+
+## Read
+1. `development/reports/2026-12-13-mobile-interaction-coverage.md`.
+2. `mobile/interaction_coverage/screen-registry.json` and `mobile/tool/audit_interaction_coverage.mjs`.
+3. `mobile/API-CONTRACTS-BETA-1.md`.
+4. PR #176 before touching chat/thread/group code.
+
+## Next five slices
+1. CH-02 chat thread behavior, preserving #176 ownership/supersession rules.
+2. OR-01 organization profile, members, owner/admin actions and confirmation dialogs.
+3. PR-01 profile and device revocation behavior.
+4. ST-01–ST-03 notification settings, system status and banners/shared state.
+5. Remaining mandatory workspace/shared screens and explicit review/waiver for any screen without user actions.
+
+## Mandatory validation
+- Check Actions for the exact live head, not an earlier commit.
+- Execute Node audit, `flutter analyze lib test integration_test`, `flutter test`, and Engine B `npm test`.
+- Inspect generated JSON/Markdown artifact and every uncovered-action item. Fix failures and rerun against final exact SHA.
+- Keep PR Draft and task NOT ACCEPTED until exact-SHA CI is green and mandatory uncovered actions are zero. No merge.
+- Update dated report, SESSION-LOG and continuity files with exact final SHA and Actions conclusions.
+
+---
+
+# Next-session addendum — mobile interaction coverage (2026-12-13)
+
+Continue on branch `qa/mobile-interaction-coverage-2026-12-13` after verifying its live head. Do not create a duplicate branch/PR.
+
+## Required reading
+1. `development/reports/2026-12-13-mobile-interaction-coverage.md`.
+2. `mobile/interaction_coverage/screen-registry.json`.
+3. `mobile/tool/audit_interaction_coverage.mjs`.
+4. `mobile/API-CONTRACTS-BETA-1.md` and `docs/product-functionality/04-ui-screen-inventory.md`.
+5. Open PR #176 before changing chat/group screens or their tests.
+
+## Immediate order
+1. Fetch current branch head and all workflow runs for that exact SHA. Inspect Flutter mobile, Flutter iOS, OpenMLS FRB and exact-SHA acceptance jobs. Run outcomes, not just queued statuses, must be recorded.
+2. Complete action discovery and explicit expected-behavior mapping for SC-02–SC-12, RQ-01–RQ-04 and PS-01–PS-03. Do not invent stable IDs or API routes.
+3. Add widget tests that perform the real action and assert resulting callback arguments, state transitions, dialog outcomes, validation, errors and navigation. A finder-only assertion is not coverage.
+4. Cover CH-01/CH-02, groups, organization, profile and settings. Reconcile #176 without modifying its branch or duplicating its unique behavior/tests.
+5. Review the coverage scanner for false positives/negatives; execute it and inspect its JSON/Markdown report. The strict gate must report zero uncovered mandatory actions before any screen can be considered fully covered.
+6. Run `flutter analyze` and `flutter test` in `mobile`, plus `npm test` in `inone-development-archive-0.6.0/engine`. Fix evidenced failures and rerun against the final exact SHA.
+7. Keep the PR Draft and do not merge. Update the report, session log and continuity records with exact SHA, Actions run IDs and job conclusions.
+
+## Current status
+SC-01 and CH-01 have fourteen registered action contracts and six behavior tests. All other mandatory Beta 1.0 action callbacks remain uncovered. The task is NOT ACCEPTED; WBS v1.1 and progress percentages remain unchanged.
+
+---
+
 # Next-session addendum — unified backend source of truth (2026-12-13)
 
 Before backend work, use only `inone-development-archive-0.6.0/engine/` for Node.js runtime, modules, migrations, package scripts and tests. The Flutter-connected Rust MLS client is Engine B at `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`, as resolved by `mobile/rust/Cargo.toml`. Do not run or edit `inone-engine-poc-0.6.0/` as a backend. Its old Node.js server and Engine A Rust crates are retained historical snapshots; archived lockfiles are preserved unchanged and excluded from active RustSec, dependency graph, build, test and dependency-update workflows. Verify current PR #254 Feed work and PR #271 audit before touching Feed files or shared workflows. Do not alter their branches or migration work during backend-source cleanup.
@@ -707,6 +806,39 @@ PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documen
 6. Keep the distinction between macOS OS support and Apple hardware compatibility; Apple's supported Mac models determine whether a device can install a given OS.
 
 Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+
+
+## Next session — mobile interaction coverage
+
+1. Check current PR #293 head and all exact-SHA Actions runs; inspect every job and generated coverage artifact.
+2. Ensure Flutter mobile workflow actually executes Node audit, `flutter analyze`, `flutter test` and Engine B `npm test`; fix only evidenced failures.
+3. Resolve D06 notification-feed scope and API contract with the owner; keep BLOCKED until confirmed.
+4. Add targeted negative/loading/retry/duplicate-submit tests for gaps identified by actual test/audit results.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required checks are green on one exact SHA and no required screen is blocked or uncovered.
+
+Current code checkpoint: `124fe344e3c7bb4546247147f59ac5819fbee97b`; report and continuity updates follow it on the task branch. No merge authorized.
+
+
+## Next session — finish mobile interaction acceptance
+
+1. Inspect exact-head PR #293 Actions for Flutter mobile, iOS, FRB, P0 and exact-SHA gate; retrieve the coverage report artifact.
+2. Fix only evidenced failures, then rerun `flutter analyze`, `flutter test`, Node audit and Engine B `npm test` on one exact SHA.
+3. Obtain owner decisions/contracts for D06 and the remaining blocked integrations: SCREEN-195 purge, ST-01/ST-03 routing, SC-05 provider verification, SR-01 people search, GR-01/02/04 group UI.
+4. Convert the 13 not-wired actions to implemented behavior only when approved contracts exist; add negative/loading/retry/double-submit cases for wired actions.
+5. Keep PR #293 Draft and NOT ACCEPTED until every required screen has tested interactions, all blockers/not-wired actions are resolved, and all exact-SHA checks are green.
+
+Latest code checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; latest docs commits are recorded in the dated report. No merge authorized.
+
+
+## Next session — exact-head interaction coverage validation
+
+1. Inspect exact-head Flutter/iOS/FRB/P0 workflows and exact-SHA gate after the latest documentation commit; retrieve the generated JSON/Markdown report artifact.
+2. Run/fix `flutter analyze`, `flutter test`, Node audit and Engine B `npm test` on one exact SHA; no source-only or static preflight may substitute.
+3. Obtain owner decisions/contracts for D06, SCREEN-195 purge, ST-01/ST-03 routing, SC-05 provider verification, SR-01 people search and GR-01/02/04 group screens.
+4. Resolve the 13 not-wired callbacks under approved scope and add tests for any newly wired actions.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required screens have no blocked/not-wired actions and exact-SHA CI is green.
+
+Latest code checkpoint `feb22411874b24d0a59cfada553a816f51f76eea`; latest audit correction and docs commits are in the dated report. No merge authorized.
 
 
 ## Next session — OpenMLS CI fixture repair
