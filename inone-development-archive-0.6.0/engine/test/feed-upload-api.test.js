@@ -54,6 +54,7 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
         authorization: `Bearer ${s.owner.token}`,
         'content-type': 'application/octet-stream',
         'content-length': String(JPEG.length),
+        'idempotency-key': 'feed-api-upload-key-0001',
       },
       body: JPEG,
     });
@@ -75,6 +76,20 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
     assert.equal(Number(row.rows[0].source_byte_length), JPEG.length);
     assert.equal(row.rows[0].state, 'queued');
     assert.equal((await s.objectStore.get(row.rows[0].quarantine_object_key)).equals(JPEG), true);
+
+    const replay = await fetch(`${s.base}/feed/media`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${s.owner.token}`,
+        'content-type': 'application/octet-stream',
+        'content-length': String(JPEG.length),
+        'idempotency-key': 'feed-api-upload-key-0001',
+      },
+      body: JPEG,
+    });
+    assert.equal(replay.status, 202);
+    assert.equal((await replay.json()).mediaId, accepted.mediaId);
+    assert.equal((await s.db.pool.query('SELECT 1 FROM feed_media WHERE owner_id = $1', [OWNER])).rowCount, 1);
 
     const directObjectRead = await fetch(`${s.base}/objects/${row.rows[0].quarantine_object_key}`, {
       headers: { authorization: `Bearer ${s.owner.token}` },
