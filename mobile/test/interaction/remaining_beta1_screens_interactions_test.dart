@@ -173,6 +173,55 @@ void main() {
     expect(selected, InOneTab.profile);
   });
 
+
+  testWidgets('OR-01 leave confirmation cancellation preserves membership',
+      (tester) async {
+    var leaveCalls = 0;
+    await tester.pumpWidget(_host(InOneLeaveOrganizationScreen(
+      organizationName: 'Acme',
+      locale: 'hy',
+      onBack: () {},
+      onTab: (_) {},
+      onLeave: () async => leaveCalls++,
+      purgeReady: true,
+    )));
+
+    await tester.tap(find.text('Դուրս գալ կազմակերպությունից'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Չեղարկել'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(leaveCalls, 0);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('OR-01 leave confirmation executes the leave operation only after consent',
+      (tester) async {
+    var leaveCalls = 0;
+    await tester.pumpWidget(_host(InOneLeaveOrganizationScreen(
+      organizationName: 'Acme',
+      locale: 'hy',
+      onBack: () {},
+      onTab: (_) {},
+      onLeave: () async => leaveCalls++,
+      purgeReady: true,
+    )));
+
+    await tester.tap(find.text('Դուրս գալ կազմակերպությունից'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Դուրս գալ'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(leaveCalls, 1);
+  });
+
   testWidgets('OR-01 leave operation stays blocked while device purge is not ready',
       (tester) async {
     var leaveCalls = 0;
@@ -290,7 +339,7 @@ void main() {
         InOneProfileMenuItem(
           label: 'Workspace',
           icon: Icons.workspaces_outlined,
-          onTap: () {},
+          onTap: () => workspace++,
         ),
       ],
       onToggleTheme: () => themes++,
@@ -301,36 +350,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Toggle theme'));
     await tester.tap(find.text('Workspace'));
     expect(themes, 1);
-    expect(workspace, 0);
-  });
-
-  testWidgets('PR-01 profile menu callback opens the selected destination',
-      (tester) async {
-    var opened = 0;
-    await tester.pumpWidget(_host(InOneProfileScreen(
-      profile: const InOneUserProfile(
-        name: 'Vahe',
-        handle: '@vahe',
-        myTasks: '2',
-        activity: '8',
-        projects: '3',
-      ),
-      menu: [
-        InOneProfileMenuItem(
-          label: 'Devices and security',
-          icon: Icons.devices_other_outlined,
-          onTap: null,
-        ),
-      ],
-      onToggleTheme: () {},
-      onEditAvatar: null,
-      onTab: (_) {},
-      onOpenMyContactCard: null,
-    )));
-    // The host supplies menu callbacks; this assertion is exercised by the
-    // separate callback-bearing menu item in the test below.
-    expect(find.text('Devices and security'), findsOneWidget);
-    expect(opened, 0);
+    expect(workspace, 1);
   });
 
   testWidgets('PR-01 bottom navigation selects Messages',
