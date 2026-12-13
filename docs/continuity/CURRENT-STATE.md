@@ -772,3 +772,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Prior exact-head PostgreSQL, migration and six applicable GitHub Actions checks passed on PR #246 SHA `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`. The reconciled branch HEAD requires fresh exact-SHA validation.
 - No Feed production routes, queue/orchestration, decoder or Flutter activation is included. Real-host operational acceptance is post-release and required before production worker activation.
 - Owner scope decision PR #244 and WBS addendum PR #245 remain separate open Draft documentation PRs.
+
+
+## 2026-12-13 — Desktop OS support floor clarified
+
+- Owner decision: Beta 1.0 desktop targets Windows 10 and Windows 11, plus every macOS major version that Apple is actively security-maintaining at the time of InOne's release. Linux is excluded; Web remains post-Beta 1.0.
+- Apple security-release snapshot checked 2026-12-13 lists macOS Sequoia 15, Tahoe 26 and Golden Gate 27; current lower major-version boundary is macOS 15. Re-check at release freeze and include all macOS majors still receiving Apple security updates then.
+- This is based on Apple's active OS security-maintenance status, not the age of Mac hardware. Actual supported Mac models remain governed by Apple's compatibility requirements.
+- Repository-pinned Flutter 3.47.9, Xcode, Rust/FRB targets and all desktop plugins still require an exact compatibility audit. No desktop build/runtime acceptance is claimed.
+- Source: Apple Security Releases, https://support.apple.com/en-us/100100.
+- Updated reports: `docs/product-functionality/25-platform-support-runtime-matrix-stage13.md` and `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
