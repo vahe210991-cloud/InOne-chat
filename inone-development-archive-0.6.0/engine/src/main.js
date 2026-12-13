@@ -1,5 +1,6 @@
 // Точка входа сервера: npm start. Настройки — из переменных окружения (см. .env.example).
 import pg from 'pg';
+import { randomBytes } from 'node:crypto';
 import { mkdir, statfs } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
@@ -31,6 +32,15 @@ export async function startServer({ config, logger = createLogger({ level: confi
     const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
     if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
       throw new Error('Feed upload cannot start below the configured low-disk watermark');
+    }
+    const storageProbe = createFsObjectStore(config.filesDir);
+    const probeKey = randomBytes(16).toString('hex');
+    await storageProbe.put(probeKey, Buffer.from('feed-storage-probe'));
+    await storageProbe.remove(probeKey);
+    const remainingProbe = await storageProbe.getStream(probeKey);
+    if (remainingProbe) {
+      remainingProbe.destroy();
+      throw new Error('Feed storage startup probe could not confirm physical deletion');
     }
   }
   const feedCleanupWorker = pool && config.filesDir
