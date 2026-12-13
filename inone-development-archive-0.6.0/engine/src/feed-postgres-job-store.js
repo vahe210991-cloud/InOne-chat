@@ -149,7 +149,7 @@ export function createFeedPostgresJobStore({
         if (!rows[0]) return false;
         const row = rows[0];
         if (row.state === 'released') return true;
-        if (row.state !== 'pending') return false;
+        if (!['pending', 'cleaning'].includes(row.state)) return false;
         const bytes = Number(row.declared_bytes);
         const account = await client.query(
           'UPDATE feed_storage_accounts SET reserved_bytes = reserved_bytes - $2, updated_at = clock_timestamp() WHERE owner_id = $1 AND reserved_bytes >= $2 RETURNING owner_id',
@@ -304,6 +304,175 @@ export function createFeedPostgresJobStore({
       });
     },
 
+    async requeueFailed(jobId) {
+      validateId(jobId, 'job ID');
+      return transaction(pool, async (client) => {
+        const { rows } = await client.query(
+          `SELECT job.media_id, media.quarantine_deleted_at
+             FROM feed_media_jobs job
+             JOIN feed_media media ON media.media_id = job.media_id
+            WHERE job.job_id = $1 AND job.state = 'failed'
+            FOR UPDATE OF job, media`,
+          [jobId],
+        );
+        const row = rows[0];
+        if (!row || row.quarantine_deleted_at) return false;
+        await client.query(
+          `UPDATE feed_media_jobs
+              SET state = 'queued', lease_owner = NULL, lease_expires_at = NULL,
+                  updated_at = clock_timestamp()
+            WHERE job_id = $1`,
+          [jobId],
+        );
+        await client.query(
+          `UPDATE feed_media
+              SET processing_status = 'quarantined', terminal_failed_at = NULL,
+                  retention_expires_at = NULL, cleanup_attempts = 0,
+                  cleanup_next_attempt_at = clock_timestamp(), updated_at = clock_timestamp()
+            WHERE media_id = $1`,
+          [row.media_id],
+        );
+        return true;
+      });
+    },
+
+    async claimExpiredReservations({ limit = 50 } = {}) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new RangeError('Invalid Feed cleanup batch size');
+      return transaction(pool, async (client) => {
+        const { rows } = await client.query(
+          `SELECT reservation_id, object_key
+             FROM feed_upload_reservations
+            WHERE state IN ('pending', 'cleaning')
+              AND expires_at <= clock_timestamp()
+              AND cleanup_next_attempt_at <= clock_timestamp()
+            ORDER BY expires_at, reservation_id
+            LIMIT $1
+            FOR UPDATE SKIP LOCKED`,
+          [limit],
+        );
+        if (!rows.length) return [];
+        await client.query(
+          `UPDATE feed_upload_reservations
+              SET state = 'cleaning', updated_at = clock_timestamp()
+            WHERE reservation_id = ANY($1::text[])`,
+          [rows.map((row) => row.reservation_id)],
+        );
+        return rows.map((row) => Object.freeze({
+          reservationId: row.reservation_id,
+          objectKey: row.object_key,
+        }));
+      });
+    },
+
+    async recordReservationCleanupFailure(reservationId) {
+      validateId(reservationId, 'reservation ID');
+      await pool.query(
+        `UPDATE feed_upload_reservations
+            SET cleanup_attempts = cleanup_attempts + 1,
+                cleanup_next_attempt_at = clock_timestamp()
+                  + (LEAST(3600, 5 * power(2, LEAST(cleanup_attempts, 10))) * interval '1 second'),
+                updated_at = clock_timestamp()
+          WHERE reservation_id = $1 AND state = 'cleaning'`,
+        [reservationId],
+      );
+    },
+
+    async claimQuarantineCleanup({ limit = 50 } = {}) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new RangeError('Invalid Feed cleanup batch size');
+      return transaction(pool, async (client) => {
+        const { rows } = await client.query(
+          `SELECT media.media_id, media.owner_id, media.quarantine_object_key,
+                  media.source_byte_length, job.state AS job_state
+             FROM feed_media media
+             JOIN feed_media_jobs job ON job.media_id = media.media_id
+            WHERE media.quarantine_deleted_at IS NULL
+              AND media.cleanup_next_attempt_at <= clock_timestamp()
+              AND media.processing_status IN ('ready', 'rejected', 'deleting')
+              AND (
+                job.state = 'ready'
+                OR (job.state = 'failed' AND media.retention_expires_at <= clock_timestamp())
+              )
+            ORDER BY COALESCE(media.retention_expires_at, media.ready_at), media.media_id
+            LIMIT $1
+            FOR UPDATE OF media, job SKIP LOCKED`,
+          [limit],
+        );
+        if (!rows.length) return [];
+        await client.query(
+          `UPDATE feed_media SET processing_status = 'deleting', updated_at = clock_timestamp()
+            WHERE media_id = ANY($1::text[])`,
+          [rows.map((row) => row.media_id)],
+        );
+        return rows.map((row) => Object.freeze({
+          mediaId: row.media_id,
+          ownerId: row.owner_id,
+          objectKey: row.quarantine_object_key,
+          byteLength: Number(row.source_byte_length),
+          jobState: row.job_state,
+        }));
+      });
+    },
+
+    async recordQuarantineDeleted({ mediaId, objectKey }) {
+      validateId(mediaId, 'media ID');
+      validateId(objectKey, 'quarantine object ID');
+      return transaction(pool, async (client) => {
+        const { rows } = await client.query(
+          `SELECT media.owner_id, media.quarantine_object_key, media.source_byte_length,
+                  media.quarantine_deleted_at, media.retention_expires_at, job.state AS job_state
+             FROM feed_media media
+             JOIN feed_media_jobs job ON job.media_id = media.media_id
+            WHERE media.media_id = $1
+            FOR UPDATE OF media, job`,
+          [mediaId],
+        );
+        const row = rows[0];
+        if (!row || row.quarantine_object_key !== objectKey) return false;
+        if (row.quarantine_deleted_at) return true;
+        if (!Number.isSafeInteger(Number(row.source_byte_length))) {
+          throw new Error('Feed media is missing its accounted source byte length');
+        }
+        if (row.job_state === 'failed'
+          && (!row.retention_expires_at || new Date(row.retention_expires_at).getTime() > Date.now())) return false;
+        if (!['ready', 'failed'].includes(row.job_state)) return false;
+        const bytes = Number(row.source_byte_length);
+        const account = await client.query(
+          'UPDATE feed_storage_accounts SET used_bytes = used_bytes - $2, updated_at = clock_timestamp() WHERE owner_id = $1 AND used_bytes >= $2 RETURNING owner_id',
+          [row.owner_id, bytes],
+        );
+        const global = await client.query(
+          'UPDATE feed_storage_global SET used_bytes = used_bytes - $1, updated_at = clock_timestamp() WHERE singleton = TRUE AND used_bytes >= $1 RETURNING singleton',
+          [bytes],
+        );
+        if (account.rowCount !== 1 || global.rowCount !== 1) throw new Error('Feed physical storage ledger underflow');
+        await client.query(
+          `UPDATE feed_media
+              SET quarantine_deleted_at = clock_timestamp(),
+                  processing_status = CASE WHEN $2 = 'failed' THEN 'deleted' ELSE 'ready' END,
+                  updated_at = clock_timestamp()
+            WHERE media_id = $1`,
+          [mediaId, row.job_state],
+        );
+        return true;
+      });
+    },
+
+    async recordQuarantineCleanupFailure(mediaId) {
+      validateId(mediaId, 'media ID');
+      await pool.query(
+        `UPDATE feed_media media
+            SET processing_status = CASE
+                  WHEN EXISTS (SELECT 1 FROM feed_media_jobs job WHERE job.media_id = media.media_id AND job.state = 'ready')
+                    THEN 'ready' ELSE 'rejected' END,
+                cleanup_attempts = cleanup_attempts + 1,
+                cleanup_next_attempt_at = clock_timestamp()
+                  + (LEAST(3600, 5 * power(2, LEAST(cleanup_attempts, 10))) * interval '1 second'),
+                updated_at = clock_timestamp()
+          WHERE media_id = $1 AND quarantine_deleted_at IS NULL`,
+        [mediaId],
+      );
+    },
+
     async markFailed({ jobId, ownerId, fencingToken }) {
       validateId(jobId, 'job ID');
       if (typeof ownerId !== 'string' || ownerId.length < 8 || ownerId.length > 128) {
@@ -321,7 +490,12 @@ export function createFeedPostgresJobStore({
         );
         if (rowCount !== 1) return false;
         await client.query(
-          `UPDATE feed_media SET processing_status = 'rejected', updated_at = clock_timestamp()
+          `UPDATE feed_media
+              SET processing_status = 'rejected',
+                  terminal_failed_at = clock_timestamp(),
+                  retention_expires_at = clock_timestamp() + interval '72 hours',
+                  cleanup_next_attempt_at = clock_timestamp(),
+                  updated_at = clock_timestamp()
             WHERE media_id = (SELECT media_id FROM feed_media_jobs WHERE job_id = $1)`,
           [jobId],
         );
