@@ -181,9 +181,19 @@ async function dockerControl(spawn, dockerPath, args, { signal, timeoutMs = 10_0
       clearTimeout(killTimer);
       try { await stdoutPromise; }
       catch (error) { finish(error); return; }
-      if (code !== 0) finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
-      else finish();
-    });;
+      if (code !== 0) {
+        finish(new Error(`Feed worker Docker control failed (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
+        return;
+      }
+      try {
+        if (!await drainProcessGroup(child.pid, killGraceMs)) {
+          throw new Error('Feed worker Docker control process group did not drain');
+        }
+        finish();
+      } catch (error) {
+        finish(error);
+      }
+    });
   });
 }
 
