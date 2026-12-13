@@ -689,3 +689,15 @@ Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audi
 7. Perform real Docker/cgroup, daemon-loss, hard-kill, host tmpfs and worker-image acceptance after release, before production worker activation.
 
 PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documentation PRs; do not represent their records as merged.
+
+
+## Desktop Beta 1.0 — current OS compatibility decision (2026-12-13)
+
+1. Windows targets are Windows 10 and Windows 11.
+2. macOS target rule is dynamic: support every macOS major version actively receiving Apple security updates when Beta 1.0 is released. Snapshot 2026-12-13: macOS Sequoia 15, Tahoe 26 and Golden Gate 27; current minimum major line is 15.
+3. Re-check Apple's Security Releases page at release freeze. Include any macOS major still receiving security updates then; do not freeze today's list as a permanent policy.
+4. Linux is excluded. Web is post-Beta 1.0.
+5. Audit pinned Flutter 3.47.9, Xcode deployment target, Rust/FRB targets and every plugin against the then-current macOS support set. Do not claim compatibility until exact builds and runtime tests exist.
+6. Keep the distinction between macOS OS support and Apple hardware compatibility; Apple's supported Mac models determine whether a device can install a given OS.
+
+Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
