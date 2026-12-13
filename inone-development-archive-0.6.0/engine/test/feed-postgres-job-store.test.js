@@ -131,13 +131,17 @@ test('Feed failure is fenced and moves media out of the processing state', { ski
     assert.equal(await store.markFailed({ ...claim.lease, fencingToken: claim.lease.fencingToken + 1 }), false);
     assert.equal(await store.markFailed(claim.lease), true);
     const rows = await db.pool.query(
-      `SELECT job.state, media.processing_status
+      `SELECT job.state, media.processing_status, media.terminal_failed_at,
+              media.retention_expires_at,
+              EXTRACT(EPOCH FROM (media.retention_expires_at - media.terminal_failed_at)) AS retention_seconds
          FROM feed_media_jobs job JOIN feed_media media ON media.media_id = job.media_id
         WHERE job.job_id = $1`,
       [queued.jobId],
     );
     assert.equal(rows.rows[0].state, 'failed');
     assert.equal(rows.rows[0].processing_status, 'rejected');
+    assert.ok(rows.rows[0].terminal_failed_at);
+    assert.equal(Number(rows.rows[0].retention_seconds), 72 * 60 * 60);
   } finally {
     await db.close();
   }
@@ -206,6 +210,103 @@ test('Feed reservation release is idempotent and does not release committed usag
     counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
     assert.equal(Number(counters.used_bytes), RECEIPT.byteLength);
     assert.equal(Number(counters.reserved_bytes), 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Feed 1 GiB quota accepts the exact boundary and rejects one byte beyond', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    const max = 1024 * 1024 * 1024;
+    const exact = await store.reserveUpload({
+      ownerId: '@feed-jobs', objectKey: 'a'.repeat(32), byteLength: max,
+      globalCeilingBytes: 3 * max, availableBytes: 3 * max, minFreeBytes: 1,
+      reservationId: '1'.repeat(32),
+    });
+    assert.equal(exact.state, 'pending');
+    await assert.rejects(store.reserveUpload({
+      ownerId: '@feed-jobs', objectKey: 'b'.repeat(32), byteLength: max + 1,
+      globalCeilingBytes: 3 * max, availableBytes: 3 * max, minFreeBytes: 1,
+      reservationId: '2'.repeat(32),
+    }), { code: 'FEED_STORAGE_QUOTA' });
+    assert.equal(await store.releaseUploadReservation(exact.reservationId), true);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Feed account quotas are independent while global ceiling is shared', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    await db.pool.query("INSERT INTO accounts (user_id, password_hash) VALUES ('@feed-other', 'test-hash')");
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    const max = 1024 * 1024 * 1024;
+    const args = {
+      byteLength: max,
+      globalCeilingBytes: 3 * max,
+      availableBytes: 3 * max,
+      minFreeBytes: 1,
+    };
+    const a = await store.reserveUpload({ ...args, ownerId: '@feed-jobs', objectKey: 'a'.repeat(32), reservationId: '3'.repeat(32) });
+    const b = await store.reserveUpload({ ...args, ownerId: '@feed-other', objectKey: 'b'.repeat(32), reservationId: '4'.repeat(32) });
+    assert.equal(a.state, 'pending');
+    assert.equal(b.state, 'pending');
+    assert.equal(await store.releaseUploadReservation(a.reservationId), true);
+    assert.equal(await store.releaseUploadReservation(b.reservationId), true);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Feed global ceiling and live low-disk headroom reject reservations atomically', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    await assert.rejects(store.reserveUpload({
+      ownerId: '@feed-jobs', objectKey: 'a'.repeat(32), byteLength: 1024,
+      globalCeilingBytes: 10_000, availableBytes: 1024, minFreeBytes: 1,
+      reservationId: '5'.repeat(32),
+    }), { code: 'FEED_STORAGE_GLOBAL_LIMIT' });
+  } finally {
+    await db.close();
+  }
+});
+
+test('Feed terminal cleanup waits 72 hours, retry resets retention, and deletion releases usage once', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    let id = 20;
+    const store = createFeedPostgresJobStore({ pool: db.pool, randomId: () => (id++).toString(16).padStart(32, '0') });
+    const reservationId = await reserve(store);
+    const queued = await store.enqueue({
+      ownerId: '@feed-jobs',
+      ownerDeviceKey: '@feed-jobs|device-1',
+      receipt: RECEIPT,
+      reservationId,
+    });
+    const claim = await store.claimNextJob({ ownerId: 'worker-instance-retention', leaseDurationMs: 5000 });
+    assert.equal(await store.markFailed(claim.lease), true);
+    assert.deepEqual(await store.claimQuarantineCleanup({ limit: 10 }), []);
+    let media = (await db.pool.query('SELECT terminal_failed_at, retention_expires_at FROM feed_media WHERE media_id = $1', [queued.mediaId])).rows[0];
+    assert.ok(media.terminal_failed_at && media.retention_expires_at);
+    assert.equal(await store.requeueFailed(queued.jobId), true);
+    media = (await db.pool.query('SELECT terminal_failed_at, retention_expires_at FROM feed_media WHERE media_id = $1', [queued.mediaId])).rows[0];
+    assert.equal(media.terminal_failed_at, null);
+    assert.equal(media.retention_expires_at, null);
+    const retry = await store.claimNextJob({ ownerId: 'worker-instance-retention', leaseDurationMs: 5000 });
+    assert.equal(await store.markFailed(retry.lease), true);
+    await db.pool.query("UPDATE feed_media SET retention_expires_at = clock_timestamp() - interval '1 second' WHERE media_id = $1", [queued.mediaId]);
+    const expired = await store.claimQuarantineCleanup({ limit: 10 });
+    assert.equal(expired.length, 1);
+    assert.equal(expired[0].mediaId, queued.mediaId);
+    assert.equal(await store.recordQuarantineDeleted({ mediaId: queued.mediaId, objectKey: RECEIPT.objectKey }), true);
+    assert.equal(await store.recordQuarantineDeleted({ mediaId: queued.mediaId, objectKey: RECEIPT.objectKey }), true);
+    const counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
+    assert.equal(Number(counters.used_bytes), 0);
+    assert.equal(Number(counters.reserved_bytes), 0);
+    assert.equal(await store.requeueFailed(queued.jobId), false);
   } finally {
     await db.close();
   }
