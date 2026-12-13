@@ -1,3 +1,16 @@
+# Current-state addendum — host wiring and API-only blockers (2026-12-13)
+
+- Draft PR #293, branch `qa/mobile-interaction-coverage-2026-12-13`; base SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Registry: 39 entries = 34 existing Flutter source files + 5 required API-only groups. Required Beta 1.0 entries: 34 (29 source-backed + 5 API-only). Five remaining source files are shared/Beta 2.0/reference.
+- 119 callback occurrences / 119 action contracts. Static mapping 119/119, zero unmapped. Dispositions: 94 tested, 13 not_wired, 3 blocked, 9 blocked_route. 74 widget tests across five files; all referenced named tests exist.
+- Required blockers: SC-05, SR-01, GR-01, GR-02, GR-04 have no active Flutter source. D06 lacks an approved notification-feed API contract. SCREEN-195 is purge-gated. ST-01/ST-03 are not routed. 13 host callbacks are not wired.
+- These statuses are not accepted as complete coverage. Strict audit fails until required screens/actions are implemented and tested or explicitly excluded by owner decision.
+- Exact code SHA at last CI checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; mobile/iOS/FRB queued, exact-SHA gate/P0 cancelled before steps. Report/log updates changed the branch head, so query current SHA runs afresh.
+- Local Flutter analyze/test, Node audit and Engine B npm test NOT RUN. No acceptance.
+- Detailed report: [2026-12-13 mobile interaction coverage](../../development/reports/2026-12-13-mobile-interaction-coverage.md). Session log updated.
+
+---
+
 # Current-state addendum — complete callback inventory (2026-12-13)
 
 - Existing branch / PR: `qa/mobile-interaction-coverage-2026-12-13` / Draft PR #293. Base SHA remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
