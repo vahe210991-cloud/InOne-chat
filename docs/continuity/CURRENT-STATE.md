@@ -1,3 +1,16 @@
+# Current-state addendum — mobile interaction coverage (2026-12-13)
+
+- Task branch: `qa/mobile-interaction-coverage-2026-12-13`, created from exact live main SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Initial system slice is published: 34 current Flutter screen-source files are listed in `mobile/interaction_coverage/screen-registry.json`; five SC-01 action contracts and six widget behavior tests exist.
+- Strict source/action/test mapping audit: `mobile/tool/audit_interaction_coverage.mjs`. Flutter CI invokes `--enforce`, writes JSON/Markdown reports and uploads them even after a failure. The Flutter workflow also runs Engine B `npm test`.
+- Current status: IN PROGRESS / NOT ACCEPTED. Only SC-01 is mapped. Other required Beta 1.0 actions remain uncovered by design and must keep the readiness gate closed.
+- Local `flutter analyze`, `flutter test`, Engine B `npm test`, script execution and exact-head Actions: NOT RUN at the initial publication checkpoint. No test result is inferred from source or workflow presence.
+- Related PR #80, #177 and #176 were reviewed; all remain open and untouched. No predecessor was closed or merged.
+- WBS v1.1 and readiness percentages unchanged. Beta 2.0 CRM placeholders remain excluded from Beta 1.0 mandatory coverage.
+- Detailed record: [2026-12-13 mobile interaction coverage report](../../development/reports/2026-12-13-mobile-interaction-coverage.md). Session log updated.
+
+---
+
 # Current backend source-of-truth — 2026-12-13
 
 - Canonical Beta 1.0 backend (Node.js API, server modules, PostgreSQL schema/migrations and Node tests): `inone-development-archive-0.6.0/engine/`.
