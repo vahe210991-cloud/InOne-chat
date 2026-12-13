@@ -313,8 +313,6 @@ jobs:
             mobile/rust/Cargo.lock
             inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
             inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock
-            inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.lock
-            inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.lock
           )
           for lockfile in "${required_lockfiles[@]}"; do
             if [[ ! -f "$lockfile" ]]; then
