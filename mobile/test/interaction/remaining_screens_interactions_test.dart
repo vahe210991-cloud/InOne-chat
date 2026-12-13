@@ -109,6 +109,20 @@ void main() {
     expect(downloaded, 'file-77');
   });
 
+
+  testWidgets('CH-02 keyboard send action dispatches the trimmed message', (tester) async {
+    String? sent;
+    await tester.pumpWidget(_host(InOneChatThreadScreen(
+      header: _threadHeader, items: const [],
+      onSend: (text) async { sent = text; return true; },
+      onBack: () {},
+    )));
+    await tester.enterText(find.byType(TextField), ' keyboard message ');
+    tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(sent, 'keyboard message');
+  });
+
   testWidgets('OR-01 leave action remains disabled until purge is ready', (tester) async {
     var leaves = 0;
     await tester.pumpWidget(_host(InOneLeaveOrganizationScreen(
@@ -214,7 +228,7 @@ void main() {
   });
 
   testWidgets('OR-01 organization profile dispatches header and member actions', (tester) async {
-    var back = 0, more = 0, cover = 0, contact = 0, addMember = 0, removed = 0;
+    var back = 0, more = 0, cover = 0, contact = 0, addMember = 0, removed = 0, add = 0;
     String? changedUser, changedRole;
     InOneTab? tab;
     final profile = InOneOrgProfile(
@@ -227,7 +241,7 @@ void main() {
     await tester.pumpWidget(_host(InOneOrgProfileScreen(
       profile: profile,
       onBack: () => back++, onMore: () => more++, onEditCover: () => cover++,
-      onTab: (value) => tab = value, onAdd: () {},
+      onTab: (value) => tab = value, onAdd: () => add++,
       onAddMember: () => addMember++,
       onChangeMemberRole: (userId, role) { changedUser = userId; changedRole = role; },
       onRemoveMember: (userId) => removed++,
@@ -242,6 +256,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Admin').last);
     await tester.tap(find.byTooltip('Remove member'));
+    await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(back, 1);
     expect(more, 1);
     expect(cover, 1);
@@ -250,31 +266,34 @@ void main() {
     expect(changedUser, 'user-2');
     expect(changedRole, 'admin');
     expect(removed, 1);
-    expect(tab, isNull);
+    expect(add, 1);
+    expect(tab, InOneTab.messages);
   });
 
   testWidgets('PR-01 profile dispatches theme, avatar, contact card and menu actions', (tester) async {
-    var theme = 0, avatar = 0, contact = 0, contactSettings = 0, menuAction = 0;
+    var theme = 0, avatar = 0, contact = 0, contactSettings = 0, menuAction = 0, add = 0;
     InOneTab? tab;
     await tester.pumpWidget(_host(InOneProfileScreen(
       profile: _userProfile,
       menu: [InOneProfileMenuItem(label: 'Organization settings', icon: Icons.settings, onTap: () => menuAction++)],
       onToggleTheme: () => theme++, onEditAvatar: () => avatar++,
-      onTab: (value) => tab = value, onAdd: () {},
+      onTab: (value) => tab = value, onAdd: () => add++,
       onOpenMyContactCard: () => contact++,
       onOpenContactCardSettings: () => contactSettings++,
     )));
     await tester.tap(find.bySemanticsLabel('Toggle theme'));
-    await tester.tap(find.text('Vahe').first);
+    await tester.tap(find.byWidgetPredicate((widget) => widget is GestureDetector && widget.child is SizedBox));
     await tester.tap(find.text('My Contact Card'));
     await tester.tap(find.text('My Contact Card settings'));
     await tester.tap(find.text('Organization settings'));
     await tester.tap(find.bySemanticsLabel('Messages'));
+    await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(theme, 1);
     expect(avatar, 1);
     expect(contact, 1);
     expect(contactSettings, 1);
     expect(menuAction, 1);
+    expect(add, 1);
     expect(tab, InOneTab.messages);
   });
 
