@@ -30,6 +30,8 @@ export function loadConfig(env = process.env) {
     trustedProxyIps: [...new Set(trustedProxyIpsRaw)],
     objectSigningSecret: env.INONE_OBJECT_SIGNING_SECRET ?? '',
     filesDir: env.INONE_FILES_DIR ?? '',
+    // Feed intake remains closed until quota reservation and retention cleanup are operational.
+    feedUploadEnabled: env.INONE_FEED_UPLOAD_ENABLED === 'true',
   docsSecret: env.INONE_DOCS_SECRET ?? '',
   testUi: env.INONE_TEST_UI === '1',
     fileQuotaBytes: env.INONE_FILE_QUOTA_BYTES ? Number(env.INONE_FILE_QUOTA_BYTES) : null,
