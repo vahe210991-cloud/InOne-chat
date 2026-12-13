@@ -28,16 +28,22 @@ The existing API already has durable account rate-limit windows configured at 12
 8. **Observability:** expose aggregate counters and cleanup failures without logging owner identifiers, object keys, media bytes, or credentials.
 9. **No unsafe activation:** the upload route remains disabled by default until reservation, accounting, success cleanup, terminal retention cleanup, and exact-head tests are all operational.
 
-## Current implementation audit
+## Implementation status in PR #273 (work in progress; not release-ready)
 
 - Account rate limits: implemented (12/hour and 40/day).
 - Per-object cap: implemented (100 MiB total; images are additionally capped at 20 MiB).
-- 1 GiB per-account aggregate quota: **not implemented**.
-- Atomic in-flight reservations and reconciliation: **not implemented**.
-- Successful-processing quarantine deletion lifecycle: **not implemented**.
-- 72-hour terminal-failure cleanup and confirmed-deletion accounting: **not implemented**.
-- Server-wide storage ceiling / low-disk protection: **not implemented**.
-- Default-closed route gate: implemented in PR #273. The operator flag `INONE_FEED_UPLOAD_ENABLED=true` is an explicit opt-in, not permission to enable production intake before the missing controls are delivered.
+- Atomic account quota reservation: implemented in PostgreSQL by serialized account-row updates; the 1 GiB budget includes used and in-flight reserved bytes.
+- Global capacity reservation: implemented under a locked global ledger row. The effective disk headroom check subtracts all pending reservations from observed free space, conservatively preventing parallel uploads from oversubscribing the low-disk watermark.
+- Reservation lifecycle: pending, committed, cleaning and released states; object-key idempotency; 30-minute default bounded expiry; ambiguous DB outcomes preserve the reservation/object until a locked lookup resolves them.
+- Physical accounting: account/global used bytes are charged when media/job/reservation commit atomically and released only after object-store removal plus a read-back absence check.
+- Successful processing: orchestration finalizes READY first, removes the quarantine source, confirms absence, then records the accounting release. The cleanup worker also reconciles READY objects left behind by a crash.
+- Terminal failure: PostgreSQL clock sets a durable timestamp and a 72-hour deadline. Retry clears both timestamps. Cleanup claims only expired failed jobs, with bounded SKIP LOCKED batches and exponential retry backoff.
+- Abandoned reservations: cleanup worker removes expired uncommitted objects and releases reserved bytes only after absence is confirmed.
+- Global protection: operator must configure `INONE_FEED_STORAGE_MAX_BYTES` and `INONE_FEED_STORAGE_MIN_FREE_BYTES`; no arbitrary production values are supplied. Uploads fail closed if either is absent, if the disk watermark is reached, or if the global ceiling is reached.
+- Legacy rows without a trusted byte receipt are recorded in `feed_storage_unaccounted_objects` and block new intake until explicitly reconciled. They are not silently counted as zero.
+- Default-closed route gate remains mandatory. `INONE_FEED_UPLOAD_ENABLED=true` alone is insufficient: valid global storage settings and a persistent filesystem object store are also required.
+
+This status is a code-change inventory, not a claim that all acceptance gates have passed. Recheck exact-head CI and PostgreSQL/Docker evidence before changing the release status.
 
 ## Acceptance tests required before enabling intake
 
@@ -54,3 +60,9 @@ The existing API already has durable account rate-limit windows configured at 12
 - All PostgreSQL, isolated worker, and exact-head CI checks pass.
 
 **Release rule:** This PR may document and prepare the policy, but Feed upload intake is not Beta-ready and must remain disabled until every missing lifecycle control and acceptance test above passes.
+
+## Operator configuration and recovery notes
+
+The global ceiling and low-disk watermark are intentionally operator-defined because Beta 1.0 has no approved production-wide numeric limits. Set both as positive integer byte counts in the deployment secret/configuration environment. Leave upload disabled until the values reflect the actual volume capacity and operational reserve.
+
+The 0045 migration backfills known receipt sizes. Any pre-existing Feed media row without `source_byte_length` is placed in `feed_storage_unaccounted_objects`; the reservation path rejects new intake while this table contains rows. Do not delete these rows or reset the global counter to bypass the guard. Reconcile each object against the actual storage volume and preserve its media/job lifecycle before clearing the corresponding ledger entry.
