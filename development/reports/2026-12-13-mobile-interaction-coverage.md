@@ -290,3 +290,27 @@ This section supersedes the earlier provisional counts in sections 9–11.
 3. Wire or formally exclude the 13 `not_wired` callbacks, with owner approval and actual host-level tests.
 4. Complete SC-05, SR-01, GR-01, GR-02 and GR-04 implementation/contracts, or obtain explicit owner-approved scope exclusions.
 5. Integrate the multi-device purge gate and route ST-01/ST-03 where required; keep PR Draft until all required screens are fully covered and exact-SHA CI is green.
+
+
+## 13. Continued work — final audit script correction and latest CI queue (2026-12-13)
+
+- Corrected the Node audit callback matcher to use the intended JavaScript regular-expression word/whitespace tokens and ensured strict enforcement respects API-only, host-integration and action dispositions. The gate now fails unless the generated report status is exactly PASS.
+- Registry/action contracts did not change between code checkpoints `a9347602aa8dc2c6a012364b18f411f3e4343ad0` and `feb22411874b24d0a59cfada553a816f51f76eea`: 119 action contracts remain identical. The earlier static preflight therefore remains applicable to these unchanged contracts: 119/119 source patterns matched exactly one line; 106/106 tested/blocked action mappings resolve to named tests; 13 not-wired actions intentionally have no behavior test.
+- Inventory remains 39 entries / 34 required / 5 non-required; 34 source files plus five API-only entries. Action dispositions: 94 tested, 13 not wired, 3 blocked, 9 blocked-route. Nine required integrations remain BLOCKED.
+- Latest code checkpoint SHA: `feb22411874b24d0a59cfada553a816f51f76eea`; base SHA unchanged. PR #293 remains Draft.
+- Exact-head Actions: Flutter mobile #49140390672, iOS #49140390649, FRB #49140390698 and P0 validation #49140390664 were QUEUED; exact-SHA gate #49140390696 was CANCELLED before job steps. No actual test result is PASS. The current report/session documentation update will create a new PR head and requires fresh exact-SHA Actions.
+- Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN locally. Task remains NOT ACCEPTED; WBS unchanged.
+
+### Five previous tasks
+1. Register all source-backed and API-only screen groups without inventing screens or routes.
+2. Map 119 callback occurrences to explicit tested, not-wired, blocked or blocked-route dispositions.
+3. Add 74 Flutter behavior test sources across five interaction test files.
+4. Preserve nine integration blockers and 13 not-wired actions as readiness failures.
+5. Correct audit regex/disposition handling and verify 119 unique source patterns plus 106 named test mappings.
+
+### Five next tasks
+1. Inspect the new exact-head Flutter/iOS/FRB/P0 runs and generated coverage artifact after the documentation commit.
+2. Fix only CI-reported compile/analyze/test/audit/Engine failures, then rerun all applicable checks on one exact SHA.
+3. Resolve D06 API/scope, SCREEN-195 purge, ST-01/ST-03 host routing, SC-05 provider, SR-01 people search and GR-01/02/04 group UI.
+4. Wire or formally exclude all 13 not-wired actions only with owner-approved scope/contracts; add behavior tests for newly wired actions.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required actions are tested, all blocked/not-wired states are resolved, and exact-SHA CI is green.
