@@ -10,7 +10,6 @@ import 'package:inone_mobile/ui_dart_source/screens/auth/sc09_new_password_scree
 import 'package:inone_mobile/ui_dart_source/screens/auth/sc10_not_you_screen.dart';
 import 'package:inone_mobile/ui_dart_source/screens/auth/sc11_login_waiting_screen.dart';
 import 'package:inone_mobile/ui_dart_source/screens/auth/sc12_logout_screen.dart';
-import 'package:inone_mobile/ui_dart_source/state/inone_state.dart';
 import 'package:inone_mobile/ui_dart_source/theme/inone_theme.dart';
 
 Widget _host(Widget child) => MaterialApp(
