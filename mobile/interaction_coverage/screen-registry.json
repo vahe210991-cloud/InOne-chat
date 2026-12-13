@@ -279,6 +279,13 @@
           "expectedBehavior": "Invoke the host protected-chat creation callback only when that capability is supplied.",
           "testFile": "test/interaction/ch01_messages_interactions_test.dart",
           "testName": "CH-01 add action invokes the protected-chat host callback"
+        },
+        {
+          "id": "CH-01.chat.add.header",
+          "sourcePattern": "semanticLabel: 'New protected chat', onTap: widget.onAdd",
+          "expectedBehavior": "Invoke the same protected-chat creation callback from the header shortcut when enabled.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 add action invokes the protected-chat host callback"
         }
       ]
     },
