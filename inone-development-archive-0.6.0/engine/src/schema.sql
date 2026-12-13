@@ -1111,7 +1111,7 @@ CREATE TABLE IF NOT EXISTS feed_upload_reservations (
   owner_id TEXT NOT NULL REFERENCES accounts (user_id) ON DELETE CASCADE,
   object_key TEXT NOT NULL UNIQUE CHECK (object_key ~ '^[a-f0-9]{32}$'),
   declared_bytes BIGINT NOT NULL CHECK (declared_bytes > 0 AND declared_bytes <= 9007199254740991),
-  idempotency_key_hash TEXT CHECK (idempotency_key_hash IS NULL OR idempotency_key_hash ~ '^[a-f0-9]{64}
+  idempotency_key_hash TEXT CHECK (idempotency_key_hash IS NULL OR idempotency_key_hash ~ '^[a-f0-9]{64}$'),
   state TEXT NOT NULL DEFAULT 'pending'
     CHECK (state IN ('pending', 'committed', 'cleaning', 'released')),
   media_id TEXT UNIQUE REFERENCES feed_media (media_id) ON DELETE RESTRICT,
@@ -1126,25 +1126,6 @@ CREATE TABLE IF NOT EXISTS feed_upload_reservations (
 CREATE UNIQUE INDEX IF NOT EXISTS feed_upload_reservations_idempotency
   ON feed_upload_reservations (owner_id, idempotency_key_hash)
   WHERE idempotency_key_hash IS NOT NULL;
-
-CREATE INDEX IF NOT EXISTS feed_upload_reservations_expiry
-  ON feed_upload_reservations (expires_at, cleanup_next_attempt_at, reservation_id)
-  WHERE state IN ('pending', 'cleaning');
-
-CREATE INDEX IF NOT EXISTS feed_media_terminal_cleanup
-  ON feed_media (retention_expires_at, cleanup_next_attempt_at, media_id)
-  WHERE terminal_failed_at IS NOT NULL AND quarantine_deleted_at IS NULL;
-),
-  state TEXT NOT NULL DEFAULT 'pending'
-    CHECK (state IN ('pending', 'committed', 'cleaning', 'released')),
-  media_id TEXT UNIQUE REFERENCES feed_media (media_id) ON DELETE RESTRICT,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  cleanup_attempts INTEGER NOT NULL DEFAULT 0,
-  cleanup_next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  CHECK ((state = 'committed') = (media_id IS NOT NULL))
-);
 
 CREATE INDEX IF NOT EXISTS feed_upload_reservations_expiry
   ON feed_upload_reservations (expires_at, cleanup_next_attempt_at, reservation_id)
