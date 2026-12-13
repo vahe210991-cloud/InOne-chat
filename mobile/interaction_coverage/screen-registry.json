@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "baseSha": "8be933b0a364a97f5a56df1040187a97fd1b4c42",
+  "status": "IN_PROGRESS",
+  "notes": [
+    "Inventory enumerates the 34 current mobile screen-source files. Stable IDs are taken only from current source/catalog; shared components and Beta 2.0 placeholders are explicitly separated.",
+    "Action contracts are deliberately incomplete until each control's real outcome and an executable behavior test are verified. Missing mappings are CI blockers, not implied passes."
+  ],
+  "screens": [
+    {
+      "screenId": "PS-01",
+      "file": "lib/ui_dart_source/screens/admin/ps01_requests_admin_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "PS-02",
+      "file": "lib/ui_dart_source/screens/admin/ps02_request_admin_details_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "PS-03",
+      "file": "lib/ui_dart_source/screens/admin/ps03_request_decision_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-01",
+      "file": "lib/ui_dart_source/screens/auth/sc01_login_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-01.login.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit",
+          "expectedBehavior": "Validate required email/password; invoke onSubmit with trimmed email and unchanged password; call onSuccess only after successful callback.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 submits validated credentials and reports success"
+        },
+        {
+          "id": "SC-01.provider.google",
+          "sourcePattern": "onPressed: blocked ? null : () => _provider(InOneAuthProvider.google)",
+          "expectedBehavior": "Invoke provider callback with InOneAuthProvider.google; invoke provider-success callback only on success.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 dispatches Google provider selection"
+        },
+        {
+          "id": "SC-01.provider.apple",
+          "sourcePattern": "onPressed: blocked ? null : () => _provider(InOneAuthProvider.apple)",
+          "expectedBehavior": "Invoke provider callback with InOneAuthProvider.apple; invoke provider-success callback only on success.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 dispatches Apple provider selection"
+        },
+        {
+          "id": "SC-01.navigate.register",
+          "sourcePattern": "InOneLink(label: 'Գրանցում', onTap: widget.onRegister)",
+          "expectedBehavior": "Invoke the host's registration navigation callback.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 registration link invokes registration navigation"
+        },
+        {
+          "id": "SC-01.navigate.recovery",
+          "sourcePattern": "InOneLink(label: 'Մոռացել եմ գաղտնաբառը', onTap: widget.onForgotPassword)",
+          "expectedBehavior": "Invoke the host's password-recovery navigation callback.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 recovery link invokes recovery navigation"
+        }
+      ]
+    },
+    {
+      "screenId": "SC-02",
+      "file": "lib/ui_dart_source/screens/auth/sc02_register_email_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-03",
+      "file": "lib/ui_dart_source/screens/auth/sc03_email_code_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-04",
+      "file": "lib/ui_dart_source/screens/auth/sc04_create_account_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-06",
+      "file": "lib/ui_dart_source/screens/auth/sc06_provider_nickname_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-07",
+      "file": "lib/ui_dart_source/screens/auth/sc07_recovery_start_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-08",
+      "file": "lib/ui_dart_source/screens/auth/sc08_recovery_confirm_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-09",
+      "file": "lib/ui_dart_source/screens/auth/sc09_new_password_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-10",
+      "file": "lib/ui_dart_source/screens/auth/sc10_not_you_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-11",
+      "file": "lib/ui_dart_source/screens/auth/sc11_login_waiting_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-12",
+      "file": "lib/ui_dart_source/screens/auth/sc12_logout_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "CH-02",
+      "file": "lib/ui_dart_source/screens/main/inone_chat_thread_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "B2-CRM-DEAL-DETAIL",
+      "file": "lib/ui_dart_source/screens/main/inone_deal_detail_screen.dart",
+      "scope": "beta2",
+      "required": false,
+      "actions": []
+    },
+    {
+      "screenId": "B2-CRM-DEALS-BOARD",
+      "file": "lib/ui_dart_source/screens/main/inone_deals_board_screen.dart",
+      "scope": "beta2",
+      "required": false,
+      "actions": []
+    },
+    {
+      "screenId": "SHARED-EMPTY-STATES",
+      "file": "lib/ui_dart_source/screens/main/inone_empty_states_screen.dart",
+      "scope": "shared",
+      "required": false,
+      "actions": []
+    },
+    {
+      "screenId": "OR-01",
+      "file": "lib/ui_dart_source/screens/main/inone_leave_organization_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SHARED-LOADING-ERROR",
+      "file": "lib/ui_dart_source/screens/main/inone_loading_error_screen.dart",
+      "scope": "shared",
+      "required": false,
+      "actions": []
+    },
+    {
+      "screenId": "OR-01",
+      "file": "lib/ui_dart_source/screens/main/inone_my_organizations_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "ST-01",
+      "file": "lib/ui_dart_source/screens/main/inone_notifications_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "OR-01",
+      "file": "lib/ui_dart_source/screens/main/inone_org_profile_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "PR-01",
+      "file": "lib/ui_dart_source/screens/main/inone_profile_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "SC-00",
+      "file": "lib/ui_dart_source/screens/main/inone_workspace_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "CH-01",
+      "file": "lib/ui_dart_source/screens/main/inone_messages_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "B2-CRM-LEADS",
+      "file": "lib/ui_dart_source/screens/main/inone_leads_screen.dart",
+      "scope": "beta2",
+      "required": false,
+      "actions": []
+    },
+    {
+      "screenId": "RQ-01",
+      "file": "lib/ui_dart_source/screens/organizations/rq01_new_request_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "RQ-02",
+      "file": "lib/ui_dart_source/screens/organizations/rq02_request_documents_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "RQ-03",
+      "file": "lib/ui_dart_source/screens/organizations/rq03_my_requests_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "RQ-04",
+      "file": "lib/ui_dart_source/screens/organizations/rq04_request_details_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "ST-01",
+      "file": "lib/ui_dart_source/screens/settings/st01_notifications_settings_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "ST-02",
+      "file": "lib/ui_dart_source/screens/settings/st02_system_status_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    },
+    {
+      "screenId": "ST-03",
+      "file": "lib/ui_dart_source/screens/settings/st03_banners_states_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": []
+    }
+  ]
+}
