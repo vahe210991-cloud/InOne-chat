@@ -103,9 +103,14 @@ export function createFeedPostgresJobStore({
           throw error;
         }
         const globalSnapshot = await client.query(
-          'SELECT used_bytes, reserved_bytes FROM feed_storage_global WHERE singleton = TRUE FOR UPDATE',
+          'SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE FOR UPDATE',
         );
         if (globalSnapshot.rowCount !== 1) throw new Error('Feed global storage ledger is not initialized');
+        if (Number(globalSnapshot.rows[0].unaccounted_objects) > 0) {
+          const error = new Error('Feed storage contains legacy objects without byte accounting');
+          error.code = 'FEED_STORAGE_RECONCILIATION_REQUIRED';
+          throw error;
+        }
         const globalUsed = Number(globalSnapshot.rows[0].used_bytes);
         const effectiveCeiling = Math.min(globalCeilingBytes, globalUsed + availableBytes - minFreeBytes);
         const global = effectiveCeiling >= 0 && globalUsed
