@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS feed_upload_reservations (
   declared_bytes BIGINT NOT NULL CHECK (declared_bytes > 0 AND declared_bytes <= 9007199254740991),
   state TEXT NOT NULL DEFAULT 'pending'
     CHECK (state IN ('pending', 'committed', 'released')),
-  media_id TEXT UNIQUE REFERENCES feed_media (media_id) ON DELETE SET NULL,
+  media_id TEXT UNIQUE REFERENCES feed_media (media_id) ON DELETE RESTRICT,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
