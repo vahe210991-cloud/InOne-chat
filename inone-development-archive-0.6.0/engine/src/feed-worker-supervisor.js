@@ -282,7 +282,7 @@ export function createFeedWorkerSupervisor(options) {
             try {
               stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
               if (manifestLine === null) {
-                const newline = stdout.indexOf('\\n');
+                const newline = stdout.indexOf('\n');
                 if (newline >= 0) {
                   if (newline !== stdout.length - 1) {
                     throw new Error('Feed worker emitted bytes after its manifest line');
