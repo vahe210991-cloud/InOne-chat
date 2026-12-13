@@ -1,3 +1,23 @@
+# Next-session addendum — interaction coverage acceptance (2026-12-13)
+
+Continue on existing branch qa/mobile-interaction-coverage-2026-12-13 and Draft PR #293. Verify current head before editing.
+
+## Immediate steps
+1. Read development/reports/2026-12-13-mobile-interaction-coverage.md, mobile/interaction_coverage/screen-registry.json, the audit script and workflow.
+2. Query exact-head Actions. Inspect Flutter mobile, Flutter iOS, OpenMLS FRB, exact-SHA acceptance and P0 runs. Do not reuse results from a stale head.
+3. Download/inspect the interaction coverage JSON/Markdown artifact. Confirm 119 callback mappings and 74 tests are reported with actual npm test, flutter analyze and flutter test outcomes.
+4. Fix only compile/analyzer/test/audit failures supported by CI logs. Rerun against the final exact SHA.
+5. Obtain owner decisions/contracts for D06, SC-05, SR-01, GR-01, GR-02 and GR-04. Do not invent API routes or screens.
+6. Resolve active-host integration blockers: ST-01 route, ST-03 route, and OR-01 leave purge gate. Keep each BLOCKED until host/API evidence exists.
+7. Keep PR Draft and do not merge. Update report/session/continuity with exact SHA, run IDs, conclusions and remaining blockers.
+
+## Current facts
+- Registry: 39 entries, 34 required Beta 1.0 screen/flow entries, 119 action contracts, 74 widget tests.
+- Static preflight is not test execution. Local analyze/test/npm test and Node audit have not been run in this environment.
+- Exact-head Actions were queued at last checkpoint. No PASS/acceptance claimed. WBS v1.1 unchanged.
+
+---
+
 # Next-session addendum — interaction gate execution and blocker resolution (2026-12-13)
 
 Continue on existing Draft PR #293. Fetch the live branch head first.
