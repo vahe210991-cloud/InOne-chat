@@ -146,3 +146,26 @@ test('продакшен запрещает фиксированный код п
 test('продакшен требует корректный ключ шифрования push', () => {
   assert.throws(() => loadConfig({ ...GOOD, INONE_PUSH_ENCRYPTION_KEY: 'development-key' }), /INONE_PUSH_ENCRYPTION_KEY must be 32 bytes/);
 });
+
+test('Feed upload remains closed by default and requires operator storage limits when enabled', () => {
+  const base = { NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' };
+  const disabled = loadConfig(base);
+  assert.equal(disabled.feedUploadEnabled, false);
+  assert.equal(disabled.feedStorageMaxBytes, null);
+  assert.equal(disabled.feedStorageMinFreeBytes, null);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_FEED_UPLOAD_ENABLED: 'true',
+    INONE_FILES_DIR: '/var/lib/inone/feed',
+  }), /INONE_FEED_STORAGE_MAX_BYTES/);
+  const enabled = loadConfig({
+    ...base,
+    INONE_FEED_UPLOAD_ENABLED: 'true',
+    INONE_FILES_DIR: '/var/lib/inone/feed',
+    INONE_FEED_STORAGE_MAX_BYTES: String(20 * 1024 * 1024 * 1024),
+    INONE_FEED_STORAGE_MIN_FREE_BYTES: String(2 * 1024 * 1024 * 1024),
+  });
+  assert.equal(enabled.feedUploadEnabled, true);
+  assert.equal(enabled.feedStorageMaxBytes, 20 * 1024 * 1024 * 1024);
+  assert.equal(enabled.feedStorageMinFreeBytes, 2 * 1024 * 1024 * 1024);
+});
