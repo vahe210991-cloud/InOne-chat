@@ -19,7 +19,7 @@ Implemented the first slice of a machine-readable interaction-coverage system:
 - Added canonical Engine B `npm test` to the same Flutter validation workflow, alongside its existing `flutter analyze` and `flutter test` steps.
 - Linked the registry and gate from the current UI inventory.
 
-Current inventory: 34 screen-source files, 29 required Beta 1.0 candidate files, 119 discovered callback occurrences and 119 action contracts mapped to 74 named widget tests. D06 remains explicitly BLOCKED because its approved screen/API contract is missing. The task is not accepted until the Node audit and Flutter/Engine tests execute successfully on one exact SHA and all contract blockers are resolved.
+Current inventory: 39 registry entries, including 34 Flutter source files and five API-only contract entries; 34 are required and five are shared/Beta 2.0 exclusions. Across 29 required source files, 119 callback occurrences have dispositions: 94 tested, 13 explicitly not wired, and 12 blocked. The 74 Flutter widget tests are source artifacts, not executed results. Nine required screens remain integration-blocked. The task is NOT ACCEPTED.
 
 ## 2. Related PR and supersession review
 
@@ -34,14 +34,14 @@ Reviewed live open PRs and complete changed-path inventories:
 
 | Criterion | Status | Evidence / limitation |
 |---|---|---|
-| Register all current agreed Flutter screen-source files | PASS (source-file inventory) | 34 files listed in the machine-readable registry. This does not assert that every file is an approved Beta 1.0 production screen. |
-| Reconcile every screen to a stable screen ID and API contract | BLOCKED / PARTIAL | 29 required source files are listed; source-number IDs 190/195 are distinct from OR-01; D06 remains blocked pending owner-approved API mapping. |
-| Register every button, switch, link and interactive element | PASS (static preflight) / NOT EXECUTED | 119 callback occurrences have 119 explicit contracts across 29 required source files. Static preflight is not runtime acceptance. |
-| Define expected behavior for every action | PASS (registry completeness) / NOT EXECUTED | Each of the 119 action contracts contains an expected behavior and a named widget test; execution is pending. |
+| Register all agreed screens and API-only requirements | PASS (inventory) / BLOCKED (implementation) | 39 entries: 34 source files plus five API-only groups; 34 required, five non-required shared/Beta 2.0 entries. |
+| Reconcile every screen to a stable screen ID and API contract | BLOCKED | Nine required screens are explicitly blocked: SCREEN-195, D06, ST-01, ST-03, SC-05, SR-01, GR-01, GR-02 and GR-04. No route is inferred. |
+| Register every button, switch, link and interactive element | PARTIAL / BLOCKED | 119 callback occurrences have explicit dispositions: 94 tested, 13 not wired, 12 blocked. Static preflight is not runtime acceptance. |
+| Define expected behavior for every action | PARTIAL / BLOCKED | Each of 119 callback occurrences has an expected behavior and a tested/not-wired/blocked disposition. Not-wired and blocked actions prevent readiness. |
 | Add real interaction behavior tests | IN PROGRESS / NOT RUN | 74 widget tests invoke and assert interaction outcomes. Flutter execution is pending. |
-| Integrate into GitHub Actions | IMPLEMENTED / QUEUED | Flutter workflow runs the strict audit, Flutter analyze/test and Engine B npm test; exact-head runs are queued or cancelled, not green. |
+| Integrate into GitHub Actions | IMPLEMENTED / QUEUED | Flutter workflow runs audit, analyze, widget tests and Engine B npm test. Latest exact-head runs are queued; no green result yet. |
 | Produce uncovered/non-working action report | IMPLEMENTED / NOT RUN | JSON/Markdown report generation and artifact upload are configured; no generated artifact is claimed until the workflow executes. |
-| Block full screen readiness without required action coverage | IMPLEMENTED / NOT RUN | `--enforce` fails for unmapped callbacks, missing tests, duplicate screen IDs and explicit contract blockers. Workflow execution remains pending. |
+| Block full screen readiness without required action coverage | IMPLEMENTED / NOT RUN | `--enforce` fails for missing source, API-only blockers, blocked routes, not-wired actions, uncovered callbacks, missing tests and duplicate IDs. Workflow execution pending. |
 
 ## 4. Verification
 
@@ -51,7 +51,7 @@ Reviewed live open PRs and complete changed-path inventories:
 | `flutter test` (mobile) | NOT RUN locally; exact-head GitHub Actions queued |
 | `npm test` (`inone-development-archive-0.6.0/engine`) | NOT RUN locally; exact-head Flutter workflow queued |
 | Interaction coverage audit | NOT RUN; scheduled in queued Flutter workflow |
-| Exact-SHA GitHub Actions | NOT PASS; Flutter/iOS/FRB queued; exact gate and P0 validation cancelled before steps |
+| Exact-SHA GitHub Actions | NOT PASS; latest Flutter/iOS/FRB/P0 queued; exact gate pending |
 | Android/iOS physical-device interaction checks | NOT RUN |
 | `git diff --check` / full local diff review | BLOCKED — repository-native GitHub editing only; no complete local working copy |
 
@@ -218,3 +218,28 @@ The audit now counts each callback occurrence separately, including multiple dis
 3. Inspect iOS and FRB jobs and exact-SHA acceptance; rerun cancelled jobs once GitHub permits.
 4. Add missing negative, loading, retry and duplicate-submit behavior assertions without changing approved screens.
 5. Re-run all applicable checks on one final exact SHA; keep PR #293 Draft and NOT ACCEPTED until green.
+
+
+## 12. Continued work — full screen/API dispositions and readiness blockers (2026-12-13)
+
+- Registry expanded from the 34 current Flutter source files to 39 entries by adding five API-only requirements from the approved screen inventory: SC-05, SR-01, GR-01, GR-02 and GR-04. These entries are required and explicitly BLOCKED because the native provider integration or Flutter screen source is absent. No routes or placeholder screens were invented.
+- Current registry totals: 39 entries; 34 required entries; 34 source files; five API-only entries; five non-required shared/Beta 2.0 entries. The 119 callback occurrences across 29 required source files have 94 `tested`, 13 `not_wired`, three `blocked` and nine `blocked_route` dispositions. Not-wired/blocked dispositions do not count as fully covered.
+- Nine required screen integrations are BLOCKED: SCREEN-195 (multi-device purge gate), D06 (no approved feed API contract), ST-01 and ST-03 (not routed in active host), SC-05 (native provider verification), SR-01 (people-search UI absent), GR-01/GR-02/GR-04 (Flutter screen sources absent).
+- D06 remains required and BLOCKED; the prior inactive/excluded disposition was superseded. The owner must confirm the screen scope and approved API contract or explicitly exclude it.
+- Latest code head at this checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; base `8be933b0a364a97f5a56df1040187a97fd1b4c42`; PR #293 remains Draft.
+- Exact-head Actions: Flutter mobile #49140030232, iOS #49140030126, exact-SHA gate #49140030100, FRB #49140030099 and P0 validation #49140030087 are QUEUED. No tests have passed or completed at this checkpoint.
+- The interaction test source inventory remains 74 widget tests across five files. Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN until the queued workflow starts and completes. Task remains NOT ACCEPTED.
+
+### Five previous tasks
+1. Build the 34-source-file interaction registry and callback audit.
+2. Add auth, request/document and platform-admin behavior tests.
+3. Add chat, organization, profile, workspace and settings behavior tests.
+4. Correct duplicate IDs and prevent false coverage rows for callback occurrences.
+5. Add explicit source-backed dispositions for inactive, not-wired and blocked actions.
+
+### Five next tasks
+1. Inspect the latest exact-head Actions runs and the generated JSON/Markdown coverage artifact.
+2. Fix only actual analyzer, widget-test, audit or Engine npm failures and rerun on a new exact SHA.
+3. Resolve D06 scope/API, SCREEN-195 purge readiness, ST-01/ST-03 host routing, SC-05, SR-01 and GR-01/02/04 with approved contracts/implementation decisions.
+4. Add/retain negative, loading, retry and duplicate-submit tests for the actions that are actually wired.
+5. Keep PR #293 Draft and NOT ACCEPTED until every required screen has tested actions, no blockers/unwired actions remain, and all required exact-SHA CI is green.
