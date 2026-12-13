@@ -419,7 +419,9 @@ export function createFeedPostgresJobStore({
       return transaction(pool, async (client) => {
         const { rows } = await client.query(
           `SELECT media.owner_id, media.quarantine_object_key, media.source_byte_length,
-                  media.quarantine_deleted_at, media.retention_expires_at, job.state AS job_state
+                  media.quarantine_deleted_at, media.retention_expires_at,
+                  (media.retention_expires_at IS NOT NULL AND media.retention_expires_at <= clock_timestamp()) AS retention_due,
+                  job.state AS job_state
              FROM feed_media media
              JOIN feed_media_jobs job ON job.media_id = media.media_id
             WHERE media.media_id = $1
@@ -432,8 +434,7 @@ export function createFeedPostgresJobStore({
         if (!Number.isSafeInteger(Number(row.source_byte_length))) {
           throw new Error('Feed media is missing its accounted source byte length');
         }
-        if (row.job_state === 'failed'
-          && (!row.retention_expires_at || new Date(row.retention_expires_at).getTime() > Date.now())) return false;
+        if (row.job_state === 'failed' && !row.retention_due) return false;
         if (!['ready', 'failed'].includes(row.job_state)) return false;
         const bytes = Number(row.source_byte_length);
         const account = await client.query(
