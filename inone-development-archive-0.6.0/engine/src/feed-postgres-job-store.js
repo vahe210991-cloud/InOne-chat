@@ -402,6 +402,7 @@ export function createFeedPostgresJobStore({
              FROM feed_media media
              JOIN feed_media_jobs job ON job.media_id = media.media_id
             WHERE media.quarantine_deleted_at IS NULL
+              AND media.source_byte_length IS NOT NULL
               AND media.cleanup_next_attempt_at <= clock_timestamp()
               AND media.processing_status IN ('ready', 'rejected', 'deleting')
               AND (
