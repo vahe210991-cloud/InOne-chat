@@ -56,6 +56,39 @@ function assertAbortSignal(signal) {
   }
 }
 
+async function waitForProcessGroupGone(pid, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    try {
+      process.kill(-pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return true;
+      if (error.code !== 'EPERM') throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  } while (Date.now() < deadline);
+  try {
+    process.kill(-pid, 0);
+    return false;
+  } catch (error) {
+    if (error.code === 'ESRCH') return true;
+    if (error.code === 'EPERM') return false;
+    throw error;
+  }
+}
+
+async function drainProcessGroup(pid, graceMs) {
+  if (await waitForProcessGroupGone(pid, Math.min(100, graceMs))) return true;
+  try { process.kill(-pid, 'SIGTERM'); } catch (error) {
+    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
+  }
+  if (await waitForProcessGroupGone(pid, graceMs)) return true;
+  try { process.kill(-pid, 'SIGKILL'); } catch (error) {
+    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
+  }
+  return waitForProcessGroupGone(pid, graceMs);
+}
+
 function boundedAppend(current, chunk, limit, label) {
   const next = current + chunk.toString('utf8');
   if (Buffer.byteLength(next, 'utf8') > limit) {
@@ -399,6 +432,10 @@ export function createFeedWorkerSupervisor(options) {
         if (protocol !== `${protocolLine}\n`) {
           throw new Error('Feed worker protocol changed after its copy acknowledgement');
         }
+        const dockerCliProcessGroupDrained = await drainProcessGroup(child.pid, config.killGraceMs);
+        if (!dockerCliProcessGroupDrained) {
+          throw new Error('Feed worker Docker CLI process group did not drain');
+        }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
           signal: controller.signal,
           timeoutMs: config.timeoutMs,
@@ -408,6 +445,7 @@ export function createFeedWorkerSupervisor(options) {
           manifest,
           scratchDir,
           elapsedMs: Date.now() - startedAt,
+          dockerCliProcessGroupDrained: true,
           cleanup: async () => rm(scratchDir, { recursive: true, force: true }),
         });
       } catch (error) {
