@@ -59,3 +59,12 @@ The API contract also contains screen-specific operation matrices and explicit c
 - Root-level calendar screen files exist but are not in the listed mobile production screen groups. Their provenance, product ownership and Beta 2.0 boundary must be reconciled.
 - The historical HTML/Ui.zip material must not be treated as active production UI without asset-bundle and runtime evidence.
 - For every screen, record entry points, controls, API calls, callbacks, states, errors, role visibility, localization and test coverage.
+
+## Automated interaction registry and coverage gate (2026-12-13)
+
+- Machine-readable screen inventory: [mobile/interaction_coverage/screen-registry.json](../../mobile/interaction_coverage/screen-registry.json).
+- The registry lists all 34 current Flutter screen-source files and separates Beta 1.0 screens, shared state components and Beta 2.0 CRM placeholders. Unknown or unconfirmed stable IDs are not fabricated.
+- `mobile/tool/audit_interaction_coverage.mjs` discovers callback-bearing source lines, checks each mapped action's expected behavior and named executable test, and emits JSON + Markdown coverage reports.
+- `flutter-mobile.yml` runs the audit with `--enforce` and uploads the report even when the gate fails. A required screen cannot be marked covered if an actionable callback is unmapped or has no named behavior test.
+- Initial verified slice: SC-01 login form/provider/navigation callbacks (5 action contracts; 6 widget behavior tests). All remaining Beta 1.0 callback sites remain explicitly uncovered until mapped to behavior tests. This is an initial slice, not complete screen acceptance.
+- The report is expected to remain INCOMPLETE until all required screens and actions have executable behavior coverage. A test that only finds a button is not accepted as behavior coverage.
