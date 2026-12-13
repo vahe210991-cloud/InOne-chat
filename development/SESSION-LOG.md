@@ -1011,3 +1011,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Current code SHA at checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; report follow-up commit: `0d154a975e401e21793c2a226f8542aec45a70e1`. Base SHA remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
 - Exact-head Actions for code SHA: Flutter mobile #49140030232, iOS #49140030126, FRB #49140030099 queued; exact-SHA gate #49140030100 and P0 validation #49140030087 cancelled before steps. Docs update changes the branch head; query fresh runs on the latest head before acceptance.
 - Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN. No PASS/acceptance claimed. Report section 12 has five previous and five next tasks. WBS unchanged.
+
+
+## 2026-12-13 — Interaction coverage stage 6: audit correction and CI status (NOT ACCEPTED)
+
+- Corrected the audit callback matcher and strict gate semantics; `--enforce` now fails unless the report status is exactly PASS.
+- Registry remains 39 entries / 34 required / 5 non-required; 119 action contracts: 94 tested, 13 not wired, 3 blocked, 9 blocked-route. Nine required integrations remain blocked.
+- Source/action contracts are unchanged between code SHAs `a9347602aa8dc2c6a012364b18f411f3e4343ad0` and `feb22411874b24d0a59cfada553a816f51f76eea`. Static preflight: 119/119 source patterns unique; 106/106 tested/blocked actions have named test mappings; 13 not-wired actions intentionally do not.
+- 74 Flutter widget test sources across five files. No Flutter, Node audit or Engine npm test has yet executed in this session.
+- Exact code-head Actions at `feb22411874b24d0a59cfada553a816f51f76eea`: Flutter mobile #49140390672, iOS #49140390649, FRB #49140390698, P0 #49140390664 queued; exact-SHA gate #49140390696 cancelled before steps. No green result.
+- Report commit: `85dd0aa46c0406ee13e7a1dc216d60045c46c432`. PR #293 remains Draft. Current docs update will trigger new exact-head Actions.
+- Status NOT ACCEPTED. WBS percentages unchanged; no merge, deploy, server, paid Codespace or branch deletion.
