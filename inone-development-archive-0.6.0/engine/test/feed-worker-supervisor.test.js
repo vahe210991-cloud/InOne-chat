@@ -155,7 +155,7 @@ test('hard deadline kills the detached Docker CLI process group and releases scr
         "const fs = require('node:fs');",
         `fs.writeFileSync(${JSON.stringify(cidFile)}, ${JSON.stringify(containerId)});`,
         'process.stdin.resume();',
-        `process.stdin.on('end', () => process.stdout.write(${JSON.stringify(JSON.stringify(manifest) + '\\n')}));`,
+        `process.stdin.on('end', () => process.stdout.write(${JSON.stringify(JSON.stringify(manifest) + String.fromCharCode(10))}));`,
         'setInterval(() => {}, 1000);',
       ].join(' ');
       dockerRunChild = nodeSpawn(process.execPath, ['-e', script], options);
