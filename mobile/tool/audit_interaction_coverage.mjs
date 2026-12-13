@@ -40,6 +40,7 @@ for (const screen of registry.screens) {
       continue;
     }
     const { line, index } = matches[0];
+    callbackPattern.lastIndex = 0;
     if (!callbackPattern.test(line)) {
       callbackPattern.lastIndex = 0;
       issues.push(`${action.id}: sourcePattern is not an actionable callback line`);
