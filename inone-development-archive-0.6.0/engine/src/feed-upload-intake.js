@@ -132,6 +132,8 @@ export function createFeedUploadIntake({
           objectKey,
           byteLength: contentLength,
           globalCeilingBytes,
+          availableBytes: freeBytes,
+          minFreeBytes,
           reservationId,
         });
         await objectStore.putStream(objectKey, request, { transform: verifier });
