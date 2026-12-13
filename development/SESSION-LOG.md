@@ -933,3 +933,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - CI-config commit `02cc1f7aba14976cd7decc50425d780d00bb4e60` removes an orphaned duplicate YAML job key discovered after the first push run.
 - Push workflow run [49115231960](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49115231960) failed before job creation due that duplicate key; corrected. It is not a test result. Fresh exact-SHA validation on the updated PR head is required.
 - Status remains NOT ACCEPTED pending green exact-SHA CI. No WBS percentages changed and no PR was merged/closed.
+
+
+## 2026-12-13 — OpenMLS client CI fixture provisioning repair
+
+- Localized failed main run #49124638845 on exact SHA 8be933b0a364a97f5a56df1040187a97fd1b4c42: 61 passed / 4 failed. All four failures panic because INONE_OPENMLS_LEGACY_FIXTURE is absent; job log confirms the required isolated OpenMLS 0.8.1 fixture is not supplied.
+- Confirmed the repository already has development/openmls-legacy-fixture and a working generation/export sequence in .github/workflows/mls-native-validation.yml.
+- Created fix/openmls-client-fixture-2026-12-13 from exact main SHA 8be933b0a364a97f5a56df1040187a97fd1b4c42. Changed only .github/workflows/openmls-client.yml: add pull_request path trigger, include fixture-generator paths, generate and verify the isolated SQLCipher fixture, export INONE_OPENMLS_LEGACY_FIXTURE to cargo test, and cache fixture workspace.
+- Code commit cbdbb9511aaccd4a944477e345d6384c776c71e8; Draft PR #292. No Rust production source, cryptographic behavior, schema or release gate changed.
+- PR-head runs queued at last poll: OpenMLS client #49125356101; recovered P0 #49125356114; exact-SHA gate #49125356139. They have not started/finished; no repaired test PASS claimed. Local Cargo NOT RUN.
+- PR #249 remains untouched; no predecessor was superseded. No merge, force-push, deployment or paid Codespace.
+- Report: development/reports/2026-12-13-openmls-ci-fixture-repair.md. Status IN PROGRESS / NOT ACCEPTED pending exact-head Actions.
