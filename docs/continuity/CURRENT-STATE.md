@@ -1,3 +1,7 @@
+## Feed / CI update — 2026-12-13
+
+OpenMLS client CI on main SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42` failed 61/65: four legacy migration tests lack `INONE_OPENMLS_LEGACY_FIXTURE`; workflow does not provision it. Backend Compose passed. Five workflows still pending at last poll. No Feed code change; Feed.zip missing; NOT ACCEPTED. Details in `development/reports/2026-12-13-feed-zip-integration.md`.
+
 ## Feed branch synchronization checkpoint
 
 Task branch synchronized on live main `8be933b0a364a97f5a56df1040187a97fd1b4c42`. Backend Compose acceptance passed on that SHA; six other workflows were still running. npm test and npm run test:db not evidenced. Feed.zip remains unavailable; NOT ACCEPTED. See `development/reports/2026-12-13-feed-zip-integration.md`.

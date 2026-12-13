@@ -1,3 +1,7 @@
+## Feed next action — 2026-12-13
+
+Feed branch is synchronized with main. Before acceptance, obtain Feed.zip and verify SHA-256; then run `npm test` and `npm run test:db` plus migration checks on exact candidate SHA. Separately, owner should authorize/fix the OpenMLS workflow fixture setup: it invokes cargo tests without setting `INONE_OPENMLS_LEGACY_FIXTURE`, causing four legacy migration tests to fail. Do not fold unrelated OpenMLS repair into Feed scope without approval.
+
 ## Feed branch next steps
 
 On `fix/feed-patch-integration` based on `8be933b0a364a97f5a56df1040187a97fd1b4c42`, review pending workflows, obtain Feed.zip, compute SHA-256, then run `npm test`, `npm run test:db` and migration checks in `inone-development-archive-0.6.0/engine`. Do not accept until exact-SHA CI is green.

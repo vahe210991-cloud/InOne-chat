@@ -95,3 +95,16 @@ The historical green Actions on PR #273 are evidence for that exact PR head only
 - Six other workflows were in progress at inspection: Flutter mobile/iOS, OpenMLS client, FFI generation, Native MLS, recovered P0. No final result yet.
 - `npm test` and `npm run test:db` were not evidenced for this SHA. Feed.zip still unavailable; patch remains BLOCKED / NOT ACCEPTED.
 
+
+## OpenMLS CI failure analysis — exact main SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`
+
+Workflow run [49124638845](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49124638845) failed in job `Rust client + real engine integration tests`. Rust test result: **61 passed, 4 failed**. All four failures are in `legacy_migration` and panic because `INONE_OPENMLS_LEGACY_FIXTURE` is not set:
+
+- `migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store`
+- `migration_transaction_rolls_back_or_commits_after_real_process_termination`
+- `openmls_group_and_room_application_rows_share_one_atomic_transaction`
+- `refuses_unowned_destination_keys_and_orphaned_key_ownership_rows`
+
+The current `.github/workflows/openmls-client.yml` installs Node/Rust and invokes `cargo test`, but does not provision or export `INONE_OPENMLS_LEGACY_FIXTURE`. The immediate observed failure is therefore missing CI fixture setup, not a demonstrated Feed regression. No fixture file was created and no workflow/source change was made, because this is outside the requested Feed patch and the source archive is still unavailable.
+
+Other exact-main-SHA push workflows at last poll remained IN_PROGRESS: Flutter mobile, Flutter iOS, Native MLS, OpenMLS Flutter Rust Bridge generation, and recovered P0 validation. Backend Docker Compose passed. No `npm test` or `npm run test:db` run is evidenced. Overall task remains **BLOCKED / NOT ACCEPTED**.

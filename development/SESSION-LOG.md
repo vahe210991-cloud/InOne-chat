@@ -1,3 +1,9 @@
+## 2026-12-13 — OpenMLS CI failure reviewed
+
+- Exact main SHA `8be933b0a364a97f5a56df1040187a97fd1b4c42`: OpenMLS client run #49124638845 failed, 61 passed / 4 failed. Four legacy migration tests panic because `INONE_OPENMLS_LEGACY_FIXTURE` is absent. Workflow `.github/workflows/openmls-client.yml` does not provision/export this variable before cargo test. This is a CI fixture setup gap; no Feed regression demonstrated. No fix made because outside Feed scope.
+- Backend Compose passed, including PostgreSQL schema/latest migration and API smoke. Five other main workflows were still in progress at latest poll. npm test and npm run test:db are not evidenced.
+- Feed.zip remains unavailable; task remains BLOCKED / NOT ACCEPTED.
+
 ## 2026-12-13 — Feed branch main sync and CI review
 
 - Synchronized documentation checkpoint onto live main `8be933b0a364a97f5a56df1040187a97fd1b4c42` (PR #275); original branch was 1 ahead / 10 behind. No application files changed.
