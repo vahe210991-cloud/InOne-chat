@@ -1,18 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { testDatabase } from './helpers.js';
 import { createFeedPostgresLeaseStore } from '../src/feed-postgres-lease-store.js';
 
-const DATABASE_URL_PRESENT = Boolean(process.env.DATABASE_URL);
+const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_A = 'worker-instance-a';
 const OWNER_B = 'worker-instance-b';
 const LEASE_MS = 5_000;
-const FEED_LEASE_MIGRATION = readFileSync(new URL('../migrations/0040-feed-media-lease-fencing.sql', import.meta.url), 'utf8');
 
 async function feedDatabase() {
   const db = await testDatabase();
-  await db.pool.query(FEED_LEASE_MIGRATION);
   return db;
 }
 
@@ -38,7 +35,7 @@ async function seededJob(pool, suffix = 'a') {
   return { mediaId, jobId };
 }
 
-test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !DATABASE_URL_PRESENT }, async () => {
+test('Feed PostgreSQL lease store serializes duplicate claims', { skip: !DATABASE_URL }, async () => {
   const db = await feedDatabase();
   try {
     const { jobId } = await seededJob(db.pool);

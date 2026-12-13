@@ -716,3 +716,10 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 3. If the four legacy migration tests pass, inspect the remainder of the full Rust client suite and all required recovered-P0/exact-SHA jobs.
 4. If further code changes are required, keep them minimal on fix/openmls-client-fixture-2026-12-13, update the report/log/continuity files, and rerun applicable Actions on the final exact SHA.
 5. Keep PR #292 Draft and unmerged until every required check is green and the owner explicitly authorizes any merge. Feed.zip remains a separate blocked task.
+
+## 2026-12-13 — Feed integration follow-up
+
+- Continue from `integration/feed-main-2026-12-13`; base was exact live main `ac3e0aed12199fba6eb3e38747fcb29a658c373c`.
+- Inspect the PR's final head SHA and every applicable Actions job. Do not reuse checks from PR #273 or the older #272 head.
+- If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
+- Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.

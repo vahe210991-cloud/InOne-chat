@@ -175,5 +175,36 @@ test('lease heartbeat aborts the processing signal immediately after renewal is 
   });
   assert.equal(watch.signal.aborted, true);
   assert.ok(watch.signal.reason instanceof FeedLeaseLostError);
-  watch.stop();
+  await watch.stop();
+});
+
+test('stopping a lease heartbeat waits for an in-flight renewal to settle', async () => {
+  const { store, leases } = setup();
+  const lease = await leases.claim({
+    jobId: JOB_ID, ownerId: OWNER_A, leaseDurationMs: 1_000,
+  });
+
+  let beginRenewal;
+  let finishRenewal;
+  const renewalStarted = new Promise((resolve) => { beginRenewal = resolve; });
+  const renewalPending = new Promise((resolve) => { finishRenewal = resolve; });
+  store.renewLease = async () => {
+    beginRenewal();
+    return renewalPending;
+  };
+
+  const watch = await leases.watch(lease, {
+    leaseDurationMs: 1_000,
+    renewEveryMs: 5,
+  });
+  await renewalStarted;
+
+  let stopSettled = false;
+  const stopPromise = watch.stop().then(() => { stopSettled = true; });
+  await Promise.resolve();
+  assert.equal(stopSettled, false, 'stop must wait while the lease renewal is pending');
+
+  finishRenewal(true);
+  await stopPromise;
+  assert.equal(stopSettled, true);
 });

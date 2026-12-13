@@ -54,3 +54,7 @@ A task is not lifecycle-complete until this record is published in GitHub. PR cl
 
 This policy does not authorize merging, branch deletion, force-push, history rewriting, release-gate changes, or product-scope changes. Exact-SHA CI, security checks, and explicit owner merge approval remain mandatory. Independent review is recommended but may be explicitly waived by the project owner for a named PR or scope; when waived, a documented audit by the implementing executor is acceptable and the owner waiver must be recorded in the PR. A waiver never substitutes for required tests, security checks, or owner merge approval.
 
+
+## 7. Owner-directed predecessor closeout — 2026-12-13
+
+For integrations governed by the owner's 201–700-commit rule, once the successor PR has merged successfully, close every related predecessor PR that has been verified as fully superseded. Before closure, preserve unique artifacts, classify every meaningful change as included/already present/intentionally dropped, and post a factual closeout comment linking the merged successor. Keep unrelated PRs and any predecessor with outstanding unique work open. This owner instruction authorizes closing fully superseded predecessor PRs; it does **not** authorize deleting their branches, tags, commits, or artifacts. Those deletions require a separate explicit instruction.
