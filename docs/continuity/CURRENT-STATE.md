@@ -840,3 +840,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - D06 notification feed remains BLOCKED because the approved Beta 1.0 API/screen contract is missing. No route was invented.
 - Audit now checks duplicate screen IDs and exact callback occurrence coverage. Exact-head CI at code SHA `124fe344e3c7bb4546247147f59ac5819fbee97b`: Flutter/iOS/FRB queued; exact gate and P0 validation cancelled before steps. No tests passed/accepted.
 - Task status: IN PROGRESS / NOT ACCEPTED. WBS percentages unchanged. See `development/reports/2026-12-13-mobile-interaction-coverage.md`.
+
+
+## Mobile interaction coverage — 2026-12-13 latest registry
+
+- Draft PR #293 / branch `qa/mobile-interaction-coverage-2026-12-13`.
+- Registry: 39 entries (34 Flutter source files + 5 API-only groups); 34 required Beta 1.0 entries; five shared/Beta 2.0 exclusions.
+- 119 callback occurrences across 29 required source files: 94 tested, 13 not wired, 12 blocked. 74 widget tests are authored; execution pending.
+- Nine required integrations are BLOCKED: SCREEN-195, D06, ST-01, ST-03, SC-05, SR-01, GR-01, GR-02, GR-04. No missing route/screen has been fabricated.
+- Code checkpoint SHA: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`. Flutter mobile/iOS/FRB/P0 workflows queued; exact-SHA gate queued. No green CI or acceptance.
+- Status: IN PROGRESS / NOT ACCEPTED; WBS percentages unchanged. See `development/reports/2026-12-13-mobile-interaction-coverage.md`.
