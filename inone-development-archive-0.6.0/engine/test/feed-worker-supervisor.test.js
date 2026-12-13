@@ -54,8 +54,8 @@ function fakeDockerSpawn(calls) {
     } else {
       setImmediate(async () => {
         if (args[0] === 'exec' && args[2] === '/bin/sh') {
-          assert.equal(args[4], 'inone-feed-copy');
-          assert.equal(args[5], '/work/preview.webp');
+          assert.equal(args[5], 'inone-feed-copy');
+          assert.equal(args[6], '/work/preview.webp');
           child.stdout.end(bytes);
         }
         if (args[0] === 'exec' && args[2] === '/bin/touch') {
@@ -133,7 +133,7 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
 
   const copies = state.calls.filter((call) => call.args[0] === 'exec' && call.args[2] === '/bin/sh');
   assert.equal(copies.length, 1);
-  assert.equal(copies[0].args[5], '/work/preview.webp');
+  assert.equal(copies[0].args[6], '/work/preview.webp');
   const copyAck = state.calls.find((call) => call.args[0] === 'exec' && call.args[2] === '/bin/touch');
   assert.ok(copyAck, 'supervisor must acknowledge the copied artifacts before worker exit');
   assert.ok(state.calls.indexOf(copies[0]) < state.calls.indexOf(copyAck));
