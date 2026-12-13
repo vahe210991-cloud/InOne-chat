@@ -83,70 +83,276 @@
       "file": "lib/ui_dart_source/screens/auth/sc02_register_email_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-02.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-02 back and existing-account links invoke host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 back and existing-account links invoke host navigation"
+        },
+        {
+          "id": "SC-02.email.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-02 email keyboard action submits registration request. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 email keyboard action submits registration request"
+        },
+        {
+          "id": "SC-02.email.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-02 validates email and submits normalized address. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 validates email and submits normalized address"
+        },
+        {
+          "id": "SC-02.navigate.login",
+          "sourcePattern": "onTap: widget.onHaveAccount",
+          "expectedBehavior": "Verified widget interaction: SC-02 back and existing-account links invoke host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 back and existing-account links invoke host navigation"
+        }
+      ]
     },
     {
       "screenId": "SC-03",
       "file": "lib/ui_dart_source/screens/auth/sc03_email_code_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-03.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-03 resend invokes resend operation and back navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 resend invokes resend operation and back navigation"
+        },
+        {
+          "id": "SC-03.code.keyboard",
+          "sourcePattern": "onSubmitted: _confirm,",
+          "expectedBehavior": "Verified widget interaction: SC-03 code keyboard action confirms code. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 code keyboard action confirms code"
+        },
+        {
+          "id": "SC-03.code.confirm",
+          "sourcePattern": "onPressed: blocked ? null : _confirm,",
+          "expectedBehavior": "Verified widget interaction: SC-03 confirms trimmed code and invokes completion. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 confirms trimmed code and invokes completion"
+        },
+        {
+          "id": "SC-03.code.resend",
+          "sourcePattern": "onPressed: blocked ? null : () => run('resend', widget.onResend),",
+          "expectedBehavior": "Verified widget interaction: SC-03 resend invokes resend operation and back navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 resend invokes resend operation and back navigation"
+        }
+      ]
     },
     {
       "screenId": "SC-04",
       "file": "lib/ui_dart_source/screens/auth/sc04_create_account_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-04.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-04 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-04 back action invokes host navigation"
+        },
+        {
+          "id": "SC-04.phone.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-04 phone keyboard action submits registration fields. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-04 phone keyboard action submits registration fields"
+        },
+        {
+          "id": "SC-04.account.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-04 submits nickname, password and phone with correct normalization. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-04 submits nickname, password and phone with correct normalization"
+        }
+      ]
     },
     {
       "screenId": "SC-06",
       "file": "lib/ui_dart_source/screens/auth/sc06_provider_nickname_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-06.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-06 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-06 back action invokes host navigation"
+        },
+        {
+          "id": "SC-06.nickname.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-06 nickname keyboard action submits provider registration. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-06 nickname keyboard action submits provider registration"
+        },
+        {
+          "id": "SC-06.nickname.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-06 validates and submits provider nickname. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-06 validates and submits provider nickname"
+        }
+      ]
     },
     {
       "screenId": "SC-07",
       "file": "lib/ui_dart_source/screens/auth/sc07_recovery_start_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-07.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-07 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 back action invokes host navigation"
+        },
+        {
+          "id": "SC-07.email.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-07 email keyboard action starts recovery. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 email keyboard action starts recovery"
+        },
+        {
+          "id": "SC-07.recovery.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-07 sends recovery request and reveals privacy-preserving next step. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 sends recovery request and reveals privacy-preserving next step"
+        },
+        {
+          "id": "SC-07.navigate.code",
+          "sourcePattern": "onPressed: widget.onEnterCode,",
+          "expectedBehavior": "Verified widget interaction: SC-07 sends recovery request and reveals privacy-preserving next step. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 sends recovery request and reveals privacy-preserving next step"
+        }
+      ]
     },
     {
       "screenId": "SC-08",
       "file": "lib/ui_dart_source/screens/auth/sc08_recovery_confirm_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-08.recovery.confirm",
+          "sourcePattern": "onPressed: blocked ? null : () => run('confirm', widget.onConfirm, onSuccess: widget.onDone),",
+          "expectedBehavior": "Verified widget interaction: SC-08 confirmation calls endpoint and advances only on success. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-08 confirmation calls endpoint and advances only on success"
+        }
+      ]
     },
     {
       "screenId": "SC-09",
       "file": "lib/ui_dart_source/screens/auth/sc09_new_password_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-09.pin.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-09 PIN keyboard action completes password reset. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-09 PIN keyboard action completes password reset"
+        },
+        {
+          "id": "SC-09.password.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-09 submits recovery code, password and optional PIN. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-09 submits recovery code, password and optional PIN"
+        }
+      ]
     },
     {
       "screenId": "SC-10",
       "file": "lib/ui_dart_source/screens/auth/sc10_not_you_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-10.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-10 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-10 back action invokes host navigation"
+        },
+        {
+          "id": "SC-10.code.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-10 code keyboard action cancels recovery attempt. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-10 code keyboard action cancels recovery attempt"
+        },
+        {
+          "id": "SC-10.recovery.cancel",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-10 submits email and code to cancel an unrecognized recovery. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-10 submits email and code to cancel an unrecognized recovery"
+        }
+      ]
     },
     {
       "screenId": "SC-11",
       "file": "lib/ui_dart_source/screens/auth/sc11_login_waiting_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-11.login.recheck",
+          "sourcePattern": "onPressed: blocked ? null : () => run('recheck', widget.onRecheck, onSuccess: widget.onDone),",
+          "expectedBehavior": "Verified widget interaction: SC-11 rechecks login and invokes success transition. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-11 rechecks login and invokes success transition"
+        },
+        {
+          "id": "SC-11.recovery.not-me",
+          "sourcePattern": "onPressed: widget.onNotMe,",
+          "expectedBehavior": "Verified widget interaction: SC-11 not-me action opens recovery cancellation flow. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-11 not-me action opens recovery cancellation flow"
+        }
+      ]
     },
     {
       "screenId": "SC-12",
       "file": "lib/ui_dart_source/screens/auth/sc12_logout_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SC-12.session.logout",
+          "sourcePattern": "onPressed: blocked ? null : () => run('logout', widget.onLogout, onSuccess: widget.onDone),",
+          "expectedBehavior": "Verified widget interaction: SC-12 logout invokes revocation and success transition. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-12 logout invokes revocation and success transition"
+        },
+        {
+          "id": "SC-12.navigation.cancel",
+          "sourcePattern": "onPressed: widget.onCancel,",
+          "expectedBehavior": "Verified widget interaction: SC-12 cancel preserves session and returns to previous screen. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-12 cancel preserves session and returns to previous screen"
+        }
+      ]
     },
     {
       "screenId": "CH-02",
