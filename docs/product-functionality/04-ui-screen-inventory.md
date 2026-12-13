@@ -72,12 +72,15 @@ The API contract also contains screen-specific operation matrices and explicit c
 
 ### Interaction coverage checkpoint (2026-12-13, continued)
 
-- Registry contains 34 Flutter screen-source files; 29 are mandatory Beta 1.0 candidates and 5 are shared/Beta 2.0 entries.
-- 119 callback occurrences across all 29 mandatory source files have explicit action contracts; 74 widget tests invoke and assert the mapped interactions. Source-to-contract preflight reports zero unmapped callback occurrences.
+- Registry contains 39 entries: 34 Flutter source files plus five API-only screen groups; 34 are required Beta 1.0 entries and five are shared/Beta 2.0 exclusions.
+- 119 callback occurrences across 29 required source files have explicit dispositions: 94 tested, 13 not wired and 12 blocked. The 74 widget tests are authored behavior tests; execution remains pending.
 - `inone_notifications_screen.dart` identifies itself as Screen 06 / D06 but has no matching notification-feed screen/API mapping in `mobile/API-CONTRACTS-BETA-1.md`. It is kept visible as **BLOCKED**, not incorrectly assigned ST-01 (device push settings). Owner must confirm whether D06 is in Beta 1.0 scope and provide its approved screen/API contract or explicitly exclude it.
-- The fail-closed audit treats a required screen with `contractStatus: BLOCKED` as blocked even when all UI callbacks have tests.
+- The fail-closed audit treats required screens with blocked integrations, API-only contracts, not-wired actions or blocked routes as incomplete even when their visible callbacks have tests.
 - Exact-SHA Flutter/Node/Engine CI and actual widget-test execution are still pending; static source/test-name preflight is not acceptance.
 
 
 - Audit integrity follow-up: duplicate screen IDs are now flagged by the Node audit; callback coverage rows use exact callback occurrence offsets. The redundant duplicate interaction test file was removed; the canonical suite remains 74 tests across five files.
 - Exact-head CI checkpoint SHA `124fe344e3c7bb4546247147f59ac5819fbee97b`: Flutter mobile, iOS and FRB workflows queued; exact-SHA gate and P0 validation cancelled before steps. No green CI or test execution is claimed. D06 remains BLOCKED.
+
+
+- Latest interaction registry status: 39 entries / 34 required / 5 shared or Beta 2.0 exclusions; 119 callback dispositions (94 tested, 13 not wired, 12 blocked); 74 authored widget tests. Exact-head CI at code SHA `a9347602aa8dc2c6a012364b18f411f3e4343ad0` is queued (Flutter mobile #49140030232, iOS #49140030126, FRB #49140030099, P0 #49140030087; exact gate #49140030100). No green result or runtime acceptance is claimed.
