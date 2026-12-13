@@ -1,13 +1,13 @@
 # InOne Desktop Beta 1.0 — source evidence and acceptance gap
 
 **Status:** IN PROGRESS — first repository evidence pass  
-**Owner decision:** Desktop is required for Beta 1.0; Web is not required for Beta 1.0.  
+**Owner decision (2026-12-13):** Windows and macOS are required for Beta 1.0. Linux is excluded. Web is not required for Beta 1.0.  
 **Audit branch:** `audit/inone-functionality-catalog-2026-12-11`  
 **Evidence head:** `f95ca45b6ac4391d4c5f99047c0e2f07a815aae2`
 
 ## 1. Executive finding
 
-The owner has explicitly included a desktop version in Beta 1.0. The current repository evidence inspected at this head establishes an Android/iOS Flutter application and native Rust/FRB integration, but does **not** establish a buildable or releasable desktop application.
+The owner has explicitly required **Windows and macOS** desktop versions in Beta 1.0 and explicitly excluded Linux. The current repository evidence inspected at this head establishes an Android/iOS Flutter application and native Rust/FRB integration, but does **not** establish a buildable or releasable desktop application.
 
 This is an implementation and acceptance gap against the approved Beta 1.0 scope. It is separate from Web, which is not a Beta 1.0 release condition.
 
@@ -44,8 +44,8 @@ Do not convert these unknowns into assumed support or assumed impossibility.
 ## 4. Required desktop workstreams
 
 ### DSK-01 — Product target
-- Confirm the supported desktop OS list and minimum OS versions.
-- Decide whether Beta 1.0 requires all listed desktop targets or one initial target.
+- Implement and validate both Windows and macOS targets. Linux is excluded from Beta 1.0.
+- Confirm minimum supported Windows and macOS versions.
 - Define release channels and packaging expectations.
 
 ### DSK-02 — Flutter desktop shell
@@ -56,7 +56,7 @@ Do not convert these unknowns into assumed support or assumed impossibility.
 
 ### DSK-03 — MLS and Rust bridge
 - Add supported Rust target triples and deterministic FRB generation for each desktop OS.
-- Build and package the native MLS library for each target architecture.
+- Build and package the native MLS library for each Windows and macOS target architecture.
 - Prove SQLCipher/OpenSSL/native dependency compatibility and reproducible linking.
 - Add desktop integration tests for login handoff, encrypted send/receive, inbox/outbox, restart and device revocation.
 
@@ -78,7 +78,7 @@ Do not convert these unknowns into assumed support or assumed impossibility.
 - Package artifact inspection and dependency/SBOM checks.
 - Code signing/notarization where required.
 - Installer/update/rollback strategy.
-- Automated UI smoke plus real-machine acceptance on each supported OS.
+- Automated UI smoke plus real-machine acceptance on Windows and macOS.
 
 ## 5. Beta 1.0 desktop acceptance gate
 
@@ -101,10 +101,10 @@ Web is not a Beta 1.0 requirement. Do not hold Beta 1.0 on browser MLS, WebCrypt
 
 ## 7. Owner clarification still needed
 
-The owner has confirmed “Desktop” but has not yet specified which desktop operating systems and minimum versions are required. This is the one product input needed to make the desktop implementation and CI acceptance matrix exact.
+The owner has confirmed Windows and macOS as the Beta 1.0 desktop targets and explicitly excluded Linux. Minimum supported Windows and macOS versions remain to be confirmed.
 
 ## 8. Audit conclusion
 
-**Desktop Beta 1.0: REQUIRED, NOT YET PROVEN IMPLEMENTED.** The current repository's explicit platform generation, FRB configuration, Rust target-specific keyring declarations and workflow inventory are mobile-only in the evidence inspected. The next engineering audit must trace the desktop implementation (if it exists outside these paths) or produce a scoped implementation plan after the owner confirms the OS targets.
+**Windows + macOS Beta 1.0: REQUIRED, NOT YET PROVEN IMPLEMENTED. Linux: EXCLUDED.** The current repository's explicit platform generation, FRB configuration, Rust target-specific keyring declarations and workflow inventory are mobile-only in the evidence inspected. The next engineering audit must trace the desktop implementation (if it exists outside these paths) or produce a scoped implementation plan after the owner confirms the OS targets.
 
 **Web Beta 1.0: NOT REQUIRED.** No Web blocker is raised against Beta 1.0 by this report.
