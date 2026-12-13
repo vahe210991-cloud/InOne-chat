@@ -897,3 +897,16 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR #246's prior exact-head PostgreSQL/migration and exact-SHA checks passed on `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`; the reconciled integration head must receive fresh exact-head checks before merge.
 - Real-host Docker/cgroup and production worker-image acceptance are post-release operational gates, not merge blockers for these isolated foundations. No production Feed routes, queue activation, decoder or mobile integration is enabled.
 - Scope decision/WBS documentation PRs #244 and #245 remain separate open Drafts; this code merge does not activate Feed in production.
+
+
+## 2026-12-13 — PR #260 Contact Card audit reconciliation
+
+- Rebased the audit record logically onto live main without rewriting history: PR #260's original branch was 6 commits ahead / 186 behind, so the update preserves the old head as a parent and merges current main as the second parent.
+- Current main before this update: `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d`; original PR #260 head: `1e9ff79ef700ff722741bba73d19b2b3f2d65189`.
+- Reconciled the historical PR #237 audit with the accepted selective Contact Card integration in PR #270 (`63cc91c2627f86efd5db1cebfd64426f1c8c2f27`).
+- Confirmed the old migration collision was resolved in main: 0038 organization purge, 0039 DirectConversation, 0040 Feed lease fencing, 0041-0043 Contact Card. Schema marker is `0043-contact-card-subject-references`.
+- Corrected the old point-in-time #270 CI note: all 18 check runs on merge SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27` now report completed success, including iOS.
+- No unique Contact Card implementation artifact was identified in #237 outside merged #270; no source port is required. #237 remains open + Draft pending explicit lifecycle disposition; branch retained.
+- PR #261 and #269 are now merged at `1dffb90e814bd21fbcba56e3f334ba9de7715153` and `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d` respectively.
+- Contact Card add-to-contacts remains dependent on canonical Contacts Service; package remains internal-only pending license confirmation. Repository CI does not substitute for physical-device/release acceptance.
+- This update changes audit documentation only; no product code, migration, runtime, API or mobile implementation changed.

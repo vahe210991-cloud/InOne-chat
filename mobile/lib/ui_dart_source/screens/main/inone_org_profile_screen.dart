@@ -19,7 +19,7 @@ class InOneOrgProfileScreen extends StatelessWidget {
     this.onAddMember,
     this.onChangeMemberRole,
     this.onRemoveMember,
-    this.onOpenOrganizationContactCardSettings,
+    this.onOpenOrganizationContactCard,
   });
 
   final InOneOrgProfile profile;
@@ -33,7 +33,7 @@ class InOneOrgProfileScreen extends StatelessWidget {
   final VoidCallback? onAddMember;
   final void Function(String userId, String role)? onChangeMemberRole;
   final ValueChanged<String>? onRemoveMember;
-  final VoidCallback? onOpenOrganizationContactCardSettings;
+  final VoidCallback? onOpenOrganizationContactCard;
 
   @override
   Widget build(BuildContext context) {
@@ -52,10 +52,10 @@ class InOneOrgProfileScreen extends StatelessWidget {
                 children: [
                   InOneIconAction(icon: InOneIcons.back, semanticLabel: 'Back', onTap: onBack, size: 28),
                   InOneIconAction(icon: InOneIcons.more, semanticLabel: 'More', onTap: onMore),
-                  if (profile.canChangeMemberRoles && onOpenOrganizationContactCardSettings != null)
+                  if (profile.canChangeMemberRoles && onOpenOrganizationContactCard != null)
                     IconButton(
                       tooltip: 'Organization Contact Card',
-                      onPressed: onOpenOrganizationContactCardSettings,
+                      onPressed: onOpenOrganizationContactCard,
                       icon: const Icon(Icons.contact_page_outlined),
                     ),
                 ],
