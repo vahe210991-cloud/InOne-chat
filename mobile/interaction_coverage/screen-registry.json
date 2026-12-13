@@ -12,21 +12,101 @@
       "file": "lib/ui_dart_source/screens/admin/ps01_requests_admin_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "PS-01.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: PS-01 menu invokes host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-01 menu invokes host navigation"
+        },
+        {
+          "id": "PS-01.request.open",
+          "sourcePattern": "onTap: () => widget.onOpen(r),",
+          "expectedBehavior": "Verified widget behavior: PS-01 status filter changes the visible request set. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-01 status filter changes the visible request set"
+        },
+        {
+          "id": "PS-01.status.filter",
+          "sourcePattern": "onChanged: (v) => setState(() => _filter = v),",
+          "expectedBehavior": "Verified widget behavior: PS-01 status filter changes the visible request set. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-01 status filter changes the visible request set"
+        }
+      ]
     },
     {
       "screenId": "PS-02",
       "file": "lib/ui_dart_source/screens/admin/ps02_request_admin_details_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "PS-02.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        },
+        {
+          "id": "PS-02.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        },
+        {
+          "id": "PS-02.document.open",
+          "sourcePattern": "onOpen: blocked ? null : () => run(d.id, () => widget.onOpen(d)),",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        },
+        {
+          "id": "PS-02.decision.navigate",
+          "sourcePattern": "onPressed: blocked ? null : widget.onDecide",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        }
+      ]
     },
     {
       "screenId": "PS-03",
       "file": "lib/ui_dart_source/screens/admin/ps03_request_decision_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "PS-03.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: PS-03 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 back and menu invoke host navigation"
+        },
+        {
+          "id": "PS-03.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: PS-03 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 back and menu invoke host navigation"
+        },
+        {
+          "id": "PS-03.decision.approve",
+          "sourcePattern": "onPressed: blocked ? null : () => _decide(InOneDecision.approve),",
+          "expectedBehavior": "Verified widget behavior: PS-03 approval requires confirmation and dispatches approve. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 approval requires confirmation and dispatches approve"
+        },
+        {
+          "id": "PS-03.decision.reject",
+          "sourcePattern": "onPressed: blocked ? null : () => _decide(InOneDecision.reject),",
+          "expectedBehavior": "Verified widget behavior: PS-03 confirmed rejection dispatches reject. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 confirmed rejection dispatches reject"
+        }
+      ]
     },
     {
       "screenId": "SC-01",
@@ -507,28 +587,144 @@
       "file": "lib/ui_dart_source/screens/organizations/rq01_new_request_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "RQ-01.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-01.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-01.name.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 name keyboard action submits the request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 name keyboard action submits the request"
+        },
+        {
+          "id": "RQ-01.request.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 rejects a one-character name and submits a normalized request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 rejects a one-character name and submits a normalized request"
+        }
+      ]
     },
     {
       "screenId": "RQ-02",
       "file": "lib/ui_dart_source/screens/organizations/rq02_request_documents_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "RQ-02.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-02.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-02.document.type",
+          "sourcePattern": "onChanged: (v) => setState(() => _type = v),",
+          "expectedBehavior": "Verified widget behavior: RQ-02 picker, document type and upload dispatch selected type. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 picker, document type and upload dispatch selected type"
+        },
+        {
+          "id": "RQ-02.document.download",
+          "sourcePattern": "onDownload: blocked ? null : () => run(d.id, () => widget.onDownload(d)),",
+          "expectedBehavior": "Verified widget behavior: RQ-02 download action passes the selected document. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 download action passes the selected document"
+        },
+        {
+          "id": "RQ-02.file.pick",
+          "sourcePattern": "onPick: blocked ? null : _pick,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 picker, document type and upload dispatch selected type. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 picker, document type and upload dispatch selected type"
+        },
+        {
+          "id": "RQ-02.document.upload",
+          "sourcePattern": "onPressed: blocked ? null : _upload,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 picker, document type and upload dispatch selected type. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 picker, document type and upload dispatch selected type"
+        }
+      ]
     },
     {
       "screenId": "RQ-03",
       "file": "lib/ui_dart_source/screens/organizations/rq03_my_requests_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "RQ-03.menu",
+          "sourcePattern": "onMenu: onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-03 opens the selected request and starts a new request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-03 opens the selected request and starts a new request"
+        },
+        {
+          "id": "RQ-03.request.open",
+          "sourcePattern": "onTap: () => onOpen(r),",
+          "expectedBehavior": "Verified widget behavior: RQ-03 opens the selected request and starts a new request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-03 opens the selected request and starts a new request"
+        },
+        {
+          "id": "RQ-03.request.new",
+          "sourcePattern": "onPressed: blocked ? null : onNew",
+          "expectedBehavior": "Verified widget behavior: RQ-03 opens the selected request and starts a new request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-03 opens the selected request and starts a new request"
+        }
+      ]
     },
     {
       "screenId": "RQ-04",
       "file": "lib/ui_dart_source/screens/organizations/rq04_request_details_screen.dart",
       "scope": "beta1",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "RQ-04.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: RQ-04 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-04 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-04.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-04 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-04 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-04.document.download",
+          "sourcePattern": "onDownload: blocked ? null : () => run(d.id, () => widget.onDownload(d)),",
+          "expectedBehavior": "Verified widget behavior: RQ-04 downloads the chosen request document. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-04 downloads the chosen request document"
+        }
+      ]
     },
     {
       "screenId": "ST-01",
