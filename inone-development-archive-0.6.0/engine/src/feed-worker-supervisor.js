@@ -261,6 +261,13 @@ export function createFeedWorkerSupervisor(options) {
           env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C' },
         });
 
+        let resolveManifest;
+        let rejectManifest;
+        let manifestLine = null;
+        const manifestPromise = new Promise((resolve, reject) => {
+          resolveManifest = resolve;
+          rejectManifest = reject;
+        });
         const outputPromise = new Promise((resolve, reject) => {
           let stdout = '';
           let stderr = '';
@@ -272,25 +279,53 @@ export function createFeedWorkerSupervisor(options) {
             else resolve(value);
           };
           child.stdout.on('data', (chunk) => {
-            try { stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol'); }
-            catch (error) { child.kill('SIGKILL'); finish(error); }
+            try {
+              stdout = boundedAppend(stdout, chunk, MAX_PROTOCOL_BYTES, 'protocol');
+              if (manifestLine === null) {
+                const newline = stdout.indexOf('\\n');
+                if (newline >= 0) {
+                  if (newline !== stdout.length - 1) {
+                    throw new Error('Feed worker emitted bytes after its manifest line');
+                  }
+                  manifestLine = stdout.slice(0, newline);
+                  resolveManifest(manifestLine);
+                }
+              }
+            } catch (error) {
+              rejectManifest(error);
+              child.kill('SIGKILL');
+              finish(error);
+            }
           });
           child.stderr.on('data', (chunk) => {
             try { stderr = boundedAppend(stderr, chunk, MAX_STDERR_BYTES, 'diagnostics'); }
-            catch (error) { child.kill('SIGKILL'); finish(error); }
+            catch (error) {
+              rejectManifest(error);
+              child.kill('SIGKILL');
+              finish(error);
+            }
           });
-          child.once('error', finish);
+          child.once('error', (error) => {
+            rejectManifest(error);
+            finish(error);
+          });
           child.once('close', (code, exitSignal) => {
+            if (manifestLine === null) {
+              rejectManifest(new Error('Feed worker exited before emitting its manifest'));
+            }
             if (code !== 0) finish(new Error(`Feed worker exited (code=${code}, signal=${exitSignal ?? 'none'}): ${stderr.slice(0, 1000)}`));
             else finish(null, stdout);
           });
         });
+        // The worker remains alive after emitting its manifest until the host
+        // has copied every candidate and acknowledges that copy inside /work.
+        outputPromise.catch(() => {});
 
         const inputPromise = pipeline(input, child.stdin, { signal: controller.signal });
-        const [protocol] = await Promise.all([outputPromise, inputPromise]);
+        const [protocolLine] = await Promise.all([manifestPromise, inputPromise]);
         if (controller.signal.aborted) throw abortReason;
         let manifest;
-        try { manifest = JSON.parse(protocol); }
+        try { manifest = JSON.parse(protocolLine); }
         catch { throw new Error('Feed worker returned invalid JSON protocol'); }
         if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)
           || manifest.version !== 1 || !Array.isArray(manifest.artifacts)
@@ -316,6 +351,17 @@ export function createFeedWorkerSupervisor(options) {
             timeoutMs: config.timeoutMs,
             killGraceMs: config.killGraceMs,
           });
+        }
+        await dockerControl(spawn, options.dockerPath, [
+          'exec', containerId, '/bin/touch', '/work/.inone-feed-copy-complete',
+        ], {
+          signal: controller.signal,
+          timeoutMs: config.timeoutMs,
+          killGraceMs: config.killGraceMs,
+        });
+        const protocol = await outputPromise;
+        if (protocol !== `${protocolLine}\\n`) {
+          throw new Error('Feed worker protocol changed after its copy acknowledgement');
         }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
           signal: controller.signal,
