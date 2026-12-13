@@ -446,8 +446,8 @@
           "sourcePattern": "onTap: widget.onBack,",
           "expectedBehavior": "Return from the active conversation to the Messages list.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 back, room details and attachment controls invoke host actions"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
         },
         {
           "id": "CH-02.call",
@@ -461,16 +461,16 @@
           "sourcePattern": "onTap: widget.onMore)",
           "expectedBehavior": "Open the active MLS room details action.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 back, room details and attachment controls invoke host actions"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
         },
         {
           "id": "CH-02.download.forward",
           "sourcePattern": "onDownloadAttachment: widget.onDownloadAttachment,",
           "expectedBehavior": "Forward the host attachment-download handler to each thread item.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 file attachment tap forwards the exact file identifier"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
         },
         {
           "id": "CH-02.project.view",
@@ -484,32 +484,32 @@
           "sourcePattern": "onTap: widget.onAttach,",
           "expectedBehavior": "Open the native attachment picker and send flow.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 back, room details and attachment controls invoke host actions"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
         },
         {
           "id": "CH-02.send.keyboard",
           "sourcePattern": "onSubmitted: (_) => unawaited(_send()),",
           "expectedBehavior": "Submit trimmed non-empty message text through the send callback when the keyboard action is invoked.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 keyboard send action submits the current message"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 keyboard send action dispatches the trimmed message"
         },
         {
           "id": "CH-02.send.button",
           "sourcePattern": "onTap: () => unawaited(_send()),",
           "expectedBehavior": "Submit trimmed non-empty message text from the Send control and clear only after acceptance.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 send action trims text and clears the composer only on acceptance"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 sends trimmed text, clears only after accepted send"
         },
         {
           "id": "CH-02.download.tap",
           "sourcePattern": "onTap: item.fileId == null || onDownloadAttachment == null",
           "expectedBehavior": "Pass the selected file identifier to the host download callback.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "CH-02 file attachment tap forwards the exact file identifier"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
         }
       ]
     },
@@ -545,8 +545,8 @@
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
           "expectedBehavior": "Cancel the confirmation dialog without invoking the leave operation.",
           "disposition": "blocked",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 leave confirmation cancellation preserves membership",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 cancelling leave confirmation does not invoke purge",
           "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
@@ -554,8 +554,8 @@
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
           "expectedBehavior": "Confirm the leave operation only after explicit user consent.",
           "disposition": "blocked",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 leave confirmation executes the leave operation only after consent",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 leave requires confirmation before invoking purge",
           "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
@@ -563,24 +563,24 @@
           "sourcePattern": "onSelected: widget.onTab,",
           "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 leave screen back and profile navigation invoke host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 back and bottom navigation dispatch selected tab"
         },
         {
           "id": "SCREEN-195.navigation.back",
           "sourcePattern": "onTap: _submitting ? () {} : widget.onBack,",
           "expectedBehavior": "Return to the organization profile when not submitting.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 leave screen back and profile navigation invoke host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 back and bottom navigation dispatch selected tab"
         },
         {
           "id": "SCREEN-195.leave.submit",
           "sourcePattern": "onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,",
           "expectedBehavior": "Keep the leave control disabled until cross-device organization purge is ready; do not invoke leave while blocked.",
           "disposition": "blocked",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 leave operation stays blocked while device purge is not ready",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 leave action remains disabled until purge is ready",
           "reason": "The active host hard-codes _organizationPurgeReady to false; this action cannot be accepted yet."
         }
       ],
@@ -606,24 +606,24 @@
           "sourcePattern": "onSelected: onTab,",
           "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization picker back and profile navigation reach the host"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
         },
         {
           "id": "SCREEN-190.organizations.back",
           "sourcePattern": "onTap: onBack,",
           "expectedBehavior": "Return to the workspace picker parent.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization picker back and profile navigation reach the host"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
         },
         {
           "id": "SCREEN-190.organizations.select",
           "sourcePattern": "onTap: () => onSelect(organization),",
           "expectedBehavior": "Pass the exact selected organization record to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization picker selects the exact organization"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
         }
       ],
       "sourceScreenLabel": "Screen 190"
@@ -693,8 +693,8 @@
           "sourcePattern": "onSelected: onTab,",
           "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile navigation selects the requested tab"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.add-shortcut",
@@ -708,24 +708,24 @@
           "sourcePattern": "onTap: onBack,",
           "expectedBehavior": "Return from the organization profile to the workspace.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization header and contact-card actions invoke host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.more",
           "sourcePattern": "onTap: onMore),",
           "expectedBehavior": "Open organization settings from the More action.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization header and contact-card actions invoke host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.contact-card",
           "sourcePattern": "onPressed: onOpenOrganizationContactCard,",
           "expectedBehavior": "Open the organization contact-card preview when the feature flag and selection permit it.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 organization header and contact-card actions invoke host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.edit-cover.forward",
@@ -739,16 +739,16 @@
           "sourcePattern": "onPressed: onAddMember,",
           "expectedBehavior": "Invoke the host add-member flow when the current user's permissions allow it.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 owner can add a member and change an existing member role"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.change-role",
           "sourcePattern": "onChanged: (role) {",
           "expectedBehavior": "Send the selected role and exact member user ID to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "OR-01 owner can add a member and change an existing member role"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.remove-member",
@@ -778,8 +778,8 @@
           "sourcePattern": "onSelected: onTab,",
           "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "PR-01 bottom navigation selects Messages"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         },
         {
           "id": "PR-01.profile.add-shortcut",
@@ -793,8 +793,8 @@
           "sourcePattern": "onTap: onToggleTheme,",
           "expectedBehavior": "Toggle the active app theme state.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "PR-01 theme toggle and active profile menu dispatch their actions"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         },
         {
           "id": "PR-01.profile.avatar",
@@ -822,8 +822,8 @@
           "sourcePattern": "onTap: item.onTap,",
           "expectedBehavior": "Invoke the selected profile menu item's host navigation/action callback.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "PR-01 theme toggle and active profile menu dispatch their actions"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         }
       ]
     },
@@ -838,8 +838,8 @@
           "sourcePattern": "onSelected: onTab,",
           "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "SC-00 workspace navigation selects the profile tab"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
         },
         {
           "id": "SC-00.workspace.add-shortcut",
@@ -853,8 +853,8 @@
           "sourcePattern": "onTap: onSwitchWorkspace,",
           "expectedBehavior": "Open the organization/workspace picker.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "SC-00 workspace switch and module tile invoke their host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
         },
         {
           "id": "SC-00.workspace.notifications",
@@ -875,8 +875,8 @@
           "sourcePattern": "onTap: m.onTap,",
           "expectedBehavior": "Invoke the selected active workspace module's host navigation callback.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "SC-00 workspace switch and module tile invoke their host callbacks"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
         }
       ]
     },
@@ -1106,8 +1106,8 @@
           "sourcePattern": "onMenu: widget.onMenu,",
           "expectedBehavior": "Return from the push-settings screen to its host navigation destination.",
           "disposition": "blocked_route",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "ST-01 menu action invokes host navigation",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-01 notification setting enables and disables push with FCM provider",
           "reason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
         },
         {
@@ -1115,8 +1115,8 @@
           "sourcePattern": "onChanged: disabled ? null : _toggle,",
           "expectedBehavior": "Register or unregister the current device push token and update switch state only on success.",
           "disposition": "blocked_route",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "ST-01 push setting enables and disables the current device registration",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-01 notification setting enables and disables push with FCM provider",
           "reason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
         }
       ],
@@ -1134,8 +1134,8 @@
           "sourcePattern": "onMenu: onMenu,",
           "expectedBehavior": "Return from system status to the host navigation destination.",
           "disposition": "tested",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "ST-02 menu action returns to the host navigation destination"
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-02 system status menu action is dispatched"
         }
       ]
     },
@@ -1150,8 +1150,6 @@
           "sourcePattern": "onMenu: onMenu,",
           "expectedBehavior": "Reference catalog menu callback; the catalog is not a reachable production route.",
           "disposition": "inactive",
-          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
-          "testName": "ST-03 reference banner catalog exposes its menu callback",
           "reason": "ST-03 is shared state/public configuration in the API contract. This file is a reference catalog and is not routed by the active app shell."
         }
       ],
