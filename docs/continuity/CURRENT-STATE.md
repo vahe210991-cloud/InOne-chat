@@ -831,3 +831,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Repository-pinned Flutter 3.47.9, Xcode, Rust/FRB targets and all desktop plugins still require an exact compatibility audit. No desktop build/runtime acceptance is claimed.
 - Source: Apple Security Releases, https://support.apple.com/en-us/100100.
 - Updated reports: `docs/product-functionality/25-platform-support-runtime-matrix-stage13.md` and `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+
+
+## Mobile interaction coverage — 2026-12-13 checkpoint
+
+- Draft PR #293 / branch `qa/mobile-interaction-coverage-2026-12-13`.
+- Registry: 34 source files, 29 required Beta 1.0 candidate screens, 119 callback/action contracts, 74 widget tests across five files. Duplicate test suite removed; Screen 190/195 identifiers are distinct from OR-01.
+- D06 notification feed remains BLOCKED because the approved Beta 1.0 API/screen contract is missing. No route was invented.
+- Audit now checks duplicate screen IDs and exact callback occurrence coverage. Exact-head CI at code SHA `124fe344e3c7bb4546247147f59ac5819fbee97b`: Flutter/iOS/FRB queued; exact gate and P0 validation cancelled before steps. No tests passed/accepted.
+- Task status: IN PROGRESS / NOT ACCEPTED. WBS percentages unchanged. See `development/reports/2026-12-13-mobile-interaction-coverage.md`.
