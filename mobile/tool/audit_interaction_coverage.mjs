@@ -9,6 +9,7 @@ const enforce = process.argv.includes('--enforce');
 const callbackPattern = /\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\s*:/g;
 
 const results = [];
+const seenScreenIds = new Set();
 for (const screen of registry.screens) {
   const absolute = path.join(root, screen.file);
   let source;
@@ -35,6 +36,8 @@ for (const screen of registry.screens) {
   }
 
   const issues = [];
+  if (seenScreenIds.has(screen.screenId)) issues.push(`Duplicate screen ID: ${screen.screenId}`);
+  seenScreenIds.add(screen.screenId);
   const coveredCallbacks = new Set();
   for (const action of screen.actions ?? []) {
     const matches = lines
@@ -86,7 +89,7 @@ for (const screen of registry.screens) {
     discovered: discovered.length,
     covered: discovered.length - uncovered.length,
     uncovered: uncovered.length,
-    actions: discovered.map(item => ({ ...item, covered: coveredCallbacks.has(`${item.line - 1}:${item.callback}`) })),
+    actions: discovered.map(item => ({ ...item, covered: coveredCallbacks.has(`${item.line - 1}:${item.occurrence}`) })),
     issues: [...issues, ...uncovered.map(item => `Unmapped ${item.callback} at line ${item.line}: ${item.source}`)]
   });
 }
