@@ -257,4 +257,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(decision, InOneDecision.reject);
   });
+
+  testWidgets('RQ-01 name keyboard action submits the request', (tester) async {
+    String? name;
+    await tester.pumpWidget(_host(InOneNewRequestScreen(
+      onSubmit: (value) async { name = value; return null; },
+      onBack: () {}, onMenu: () {},
+    )));
+    await tester.enterText(find.byType(TextField), 'Keyboard Organization');
+    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(name, 'Keyboard Organization');
+  });
+
+  testWidgets('PS-03 back and menu invoke host navigation', (tester) async {
+    var back = 0, menu = 0;
+    await tester.pumpWidget(_host(InOneRequestDecisionScreen(
+      request: _pending,
+      onDecision: (_) async => null,
+      onBack: () => back++, onMenu: () => menu++,
+    )));
+    await tester.tap(find.bySemanticsLabel('Հետ'));
+    await tester.tap(find.bySemanticsLabel('Մենյու'));
+    expect(back, 1);
+    expect(menu, 1);
+  });
 }
