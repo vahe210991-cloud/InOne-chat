@@ -6,14 +6,13 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      -       - "inone-development-archive-0.6.0/engine/**"
+      - "inone-development-archive-0.6.0/engine/**"
       - "development/openmls-legacy-fixture/**"
       - "mobile/rust/**"
       - ".github/workflows/mls-native-validation.yml"
   push:
     branches: [main]
     paths:
-      - "inone-engine-poc-0.6.0/mobile-mls/**"
       - "inone-development-archive-0.6.0/engine/mobile-mls/**"
       - "development/openmls-legacy-fixture/**"
       - "mobile/rust/**"

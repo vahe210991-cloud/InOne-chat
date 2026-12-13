@@ -85,7 +85,7 @@ npm start
 Для создания тестовой учётной записи владельца:
 
 ```sh
-cd /workspace/inone-engine-poc-0.6.0
+cd /workspace/inone-development-archive-0.6.0/engine
 INONE_DEV_EMAIL_CODE=000000 node scripts/dev-create-account.mjs http://127.0.0.1:8080 owner@example.test owner 'Replace-this-test-password'
 ```
 
