@@ -27,8 +27,13 @@ if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isSafeInteger(gid) || gid 
   throw new Error('Acceptance worker UID/GID must be positive non-zero integers');
 }
 
+const stage = (message) => process.stdout.write(`[feed-acceptance] ${new Date().toISOString()} ${message}\\n`);
 const docker = (args, options = {}) => execFileSync(dockerPath, args, {
-  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options,
+  encoding: 'utf8',
+  timeout: 10_000,
+  maxBuffer: 4 * 1024 * 1024,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  ...options,
 }).trim();
 const controllersPath = '/sys/fs/cgroup/cgroup.controllers';
 const controllers = (await readFile(controllersPath, 'utf8')).trim().split(/\s+/u);
@@ -36,6 +41,7 @@ for (const controller of ['cpu', 'memory', 'pids']) {
   if (!controllers.includes(controller)) throw new Error(`Host cgroup v2 controller ${controller} is unavailable`);
 }
 const info = JSON.parse(docker(['info', '--format', '{{json .}}']));
+stage('host Docker/cgroup preflight passed');
 if (String(info.CgroupVersion) !== '2') throw new Error('Docker is not using cgroup v2');
 const scratchStat = await stat(scratchRoot);
 if (!scratchStat.isDirectory() || scratchStat.gid !== gid
@@ -59,6 +65,7 @@ const metadata = {
   uid, gid, scratchRoot,
 };
 await writeFile(path.join(evidenceRoot, 'host.json'), JSON.stringify(metadata, null, 2));
+stage('host evidence recorded; starting normal worker scenario');
 
 const processGroupSnapshot = async (leaderPid) => {
   if (!Number.isSafeInteger(leaderPid) || leaderPid <= 0) return [];
@@ -146,6 +153,7 @@ const supervisorOptions = {
   timeoutMs: 30_000,
   killGraceMs: 500,
   onBeforeArtifactCopy: async (context) => {
+    stage(`collecting pre-copy diagnostics for ${context.jobId}`);
     const inspect = captureDockerDiagnostic(['inspect', context.containerId]);
     const diagnostics = {
       capturedAt: new Date().toISOString(),
@@ -176,6 +184,7 @@ const supervisorOptions = {
       path.join(evidenceRoot, 'before-artifact-copy-' + context.jobId + '.json'),
       JSON.stringify(diagnostics, null, 2),
     );
+    stage(`pre-copy diagnostics recorded for ${context.jobId}`);
   },
   onFailureDiagnostics: async (context) => {
     const target = context.containerId || context.containerName;
@@ -369,6 +378,7 @@ const normalId = jobId();
 const normal = await supervisor.run({
   jobId: normalId, kind: 'image', openInput: () => inputFor('normal'),
 });
+stage(`normal worker completed in ${normal.elapsedMs}ms`);
 let normalError = null;
 let normalDiagnostics;
 try {
@@ -405,7 +415,9 @@ if (normalError) throw normalError;
 if (normalCleanupError) throw normalCleanupError;
 
 for (const mode of ['malformed', 'stdout-overflow', 'stderr-overflow']) {
+  stage(`starting rejection scenario: ${mode}`);
   await assertRejectedAndClean(mode);
+  stage(`rejection scenario passed: ${mode}`);
 }
 const runResourceScenario = async (mode, evidenceName, validate) => {
   const id = jobId();
@@ -444,6 +456,7 @@ const runResourceScenario = async (mode, evidenceName, validate) => {
   if (primaryError) throw primaryError;
   if (cleanupError) throw cleanupError;
 };
+stage('starting OOM resource scenario');
 await runResourceScenario('oom', 'oom', (evidence) => {
   const oomKillCount = Number(evidence.memoryEvents.split(String.fromCharCode(10))
     .map((line) => line.trim().split(' ').filter(Boolean))
@@ -454,6 +467,7 @@ await runResourceScenario('oom', 'oom', (evidence) => {
   }
   return { childSignal: evidence.childSignal, oomKillCount, memoryMax: evidence.memoryMax };
 });
+stage('OOM resource scenario passed; starting PID limit scenario');
 await runResourceScenario('pids', 'pids', (evidence) => {
   const pidsMaxEvent = Number(evidence.pidsEvents.split(String.fromCharCode(10))
     .map((line) => line.trim().split(' ').filter(Boolean))
@@ -474,6 +488,7 @@ await runResourceScenario('pids', 'pids', (evidence) => {
   };
 });
 
+stage('PID limit scenario passed; starting hard-timeout process-tree scenario');
 // Exercise cancellation with a worker and a child process that deliberately ignore TERM.
 const timeoutId = jobId();
 const timeoutName = nameFor(timeoutId);
@@ -487,6 +502,7 @@ const timeoutPromise = timeoutSupervisor.run({
   (error) => ({ ok: false, error }),
 );
 const timeoutRunning = await waitForContainer(timeoutName);
+stage('hard-timeout worker is running; collecting cgroup evidence');
 const timeoutHostPid = timeoutRunning.State.Pid;
 const timeoutCgroupEntry = (await readFile('/proc/' + timeoutHostPid + '/cgroup', 'utf8'))
   .split(String.fromCharCode(10)).find((line) => line.startsWith('0::'));
@@ -549,6 +565,7 @@ await writeFile(path.join(evidenceRoot, 'timeout-after.json'), JSON.stringify({
 const cancelId = jobId();
 const cancelName = nameFor(cancelId);
 const cancelScratchBefore = await snapshotRoot();
+stage('hard-timeout process-tree cleanup passed; starting external cancellation scenario');
 const cancelController = new AbortController();
 const cancelPromise = supervisor.run({
   jobId: cancelId,
@@ -560,6 +577,7 @@ const cancelPromise = supervisor.run({
   (error) => ({ ok: false, error }),
 );
 const running = await waitForContainer(cancelName);
+stage('external-cancellation worker is running; collecting cgroup evidence');
 const hostPid = running.State.Pid;
 if (!Number.isSafeInteger(hostPid) || hostPid <= 0) throw new Error('Docker did not expose a valid container host PID');
 const cgroupEntry = (await readFile(`/proc/${hostPid}/cgroup`, 'utf8')).split('\n').find((line) => line.startsWith('0::'));
@@ -618,6 +636,7 @@ await writeFile(path.join(evidenceRoot, 'cancel-after.json'), JSON.stringify({
   checkedPids: cgroupProcs,
 }, null, 2));
 
+stage('all worker isolation scenarios passed; writing final evidence');
 await writeFile(path.join(evidenceRoot, 'RESULT.json'), JSON.stringify({
   status: 'HARNESS_COMPLETED_REVIEW_REQUIRED',
   completedAt: new Date().toISOString(),
