@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../core/data/inone_device.dart';
 import '../core/data/inone_profile.dart';
@@ -23,8 +24,6 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
-import 'package:inone_contact_card/inone_contact_card.dart';
-
 import '../core/contact_card/app_contact_card_transport.dart';
 import '../core/contact_card/contact_card_profile_settings.dart';
 import '../core/contact_card/inone_my_contact_card_screen.dart';
@@ -3495,7 +3494,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               ? _changeOrganizationMemberRole
               : null,
           onRemoveMember: null,
-          onOpenOrganizationContactCardSettings: _contactCardEnabled
+          onOpenOrganizationContactCard: _contactCardEnabled
               ? () => setState(() => _screen = 'organizationContactCardPreview')
               : null,
         );
