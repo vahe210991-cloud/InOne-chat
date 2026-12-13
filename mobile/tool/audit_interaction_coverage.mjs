@@ -6,20 +6,23 @@ const root = process.cwd();
 const registryPath = path.join(root, 'interaction_coverage', 'screen-registry.json');
 const registry = JSON.parse(await readFile(registryPath, 'utf8'));
 const enforce = process.argv.includes('--enforce');
-const callbackPattern = /\\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\\s*:/g;
+const callbackPattern = /\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\s*:/g;
 
 async function verifyNamedTest(action, issues) {
   if (!action.testFile || !action.testName) {
     issues.push(action.id + ': executable behavior test mapping is missing');
-    return;
+    return false;
   }
   try {
     const testSource = await readFile(path.join(root, action.testFile), 'utf8');
     if (!testSource.includes(action.testName)) {
       issues.push(action.id + ': named behavior test not found in ' + action.testFile);
+      return false;
     }
+    return true;
   } catch {
     issues.push(action.id + ': test file ' + action.testFile + ' is missing');
+    return false;
   }
 }
 
@@ -70,7 +73,7 @@ for (const screen of registry.screens) {
     continue;
   }
 
-  const lines = source.split(/\\r?\\n/);
+  const lines = source.split(/\r?\n/);
   const discovered = [];
   for (let index = 0; index < lines.length; index++) {
     callbackPattern.lastIndex = 0;
@@ -78,7 +81,7 @@ for (const screen of registry.screens) {
     for (const match of matches) {
       discovered.push({
         line: index + 1,
-        callback: match[0].replace(/\\s*:/, ''),
+        callback: match[0].replace(/\s*:/, ''),
         source: lines[index].trim(),
         occurrence: match.index
       });
@@ -111,9 +114,9 @@ for (const screen of registry.screens) {
       continue;
     }
 
-    const callback = sourceCallbacks[0][0].replace(/\\s*:/, '');
+    const callback = sourceCallbacks[0][0].replace(/\s*:/, '');
     const lineCallbacks = [...line.matchAll(callbackPattern)];
-    if (!lineCallbacks.some(match => match[0].replace(/\\s*:/, '') === callback)) {
+    if (!lineCallbacks.some(match => match[0].replace(/\s*:/, '') === callback)) {
       issues.push(action.id + ': callback ' + callback + ' not found on matched source line');
       continue;
     }
@@ -156,8 +159,7 @@ for (const screen of registry.screens) {
       continue;
     }
 
-    testedCallbacks.add(key);
-    await verifyNamedTest(action, issues);
+    if (await verifyNamedTest(action, issues)) testedCallbacks.add(key);
   }
 
   const uncovered = discovered.filter(item => {
@@ -166,13 +168,14 @@ for (const screen of registry.screens) {
   });
   const blockedActions = discovered.filter(item => blockedCallbacks.has((item.line - 1) + ':' + item.occurrence));
   const excludedActions = discovered.filter(item => excludedCallbacks.has((item.line - 1) + ':' + item.occurrence));
-  const integrationBlocked = Boolean(screen.integrationStatus && String(screen.integrationStatus).startsWith('BLOCKED'));
+  const integrationBlocked = Boolean((screen.integrationStatus && String(screen.integrationStatus).startsWith('BLOCKED')) || screen.contractStatus === 'BLOCKED');
 
   if (screen.required && discovered.length === 0 && !integrationBlocked) {
     issues.push('No actionable callbacks discovered; explicit review/waiver is required');
   }
-  if (integrationBlocked && screen.integrationReason) {
-    issues.push('Screen integration blocker: ' + screen.integrationReason);
+  if (integrationBlocked) {
+    const blocker = screen.integrationReason ?? screen.contractReason ?? 'Screen/API contract is marked BLOCKED';
+    issues.push('Screen integration/contract blocker: ' + blocker);
   }
   if (screen.required) {
     issues.push(...blockedActions.map(item => 'Blocked ' + item.callback + ' at line ' + item.line));
@@ -255,13 +258,13 @@ const markdown = [
   ]),
   '',
   'A screen is fully covered only when every discovered callback has one tested behavior contract and an existing named Flutter behavior test. Not-wired, inactive, blocked, blocked-route, missing-source and API-only entries never count as fully covered.'
-].join('\\n');
+].join('\n');
 
 await mkdir(path.join(root, 'build'), { recursive: true });
-await writeFile(path.join(root, 'build', 'interaction-coverage-report.json'), JSON.stringify(report, null, 2) + '\\n');
-await writeFile(path.join(root, 'build', 'interaction-coverage-report.md'), markdown + '\\n');
+await writeFile(path.join(root, 'build', 'interaction-coverage-report.json'), JSON.stringify(report, null, 2) + '\n');
+await writeFile(path.join(root, 'build', 'interaction-coverage-report.md'), markdown + '\n');
 if (process.env.GITHUB_STEP_SUMMARY) {
-  await writeFile(process.env.GITHUB_STEP_SUMMARY, markdown + '\\n', { flag: 'a' });
+  await writeFile(process.env.GITHUB_STEP_SUMMARY, markdown + '\n', { flag: 'a' });
 }
 console.log(markdown);
 console.log('JSON report: build/interaction-coverage-report.json');
