@@ -14,6 +14,7 @@ import 'package:inone_mobile/ui_dart_source/screens/settings/st02_system_status_
 import 'package:inone_mobile/ui_dart_source/screens/settings/st03_banners_states_screen.dart';
 import 'package:inone_mobile/ui_dart_source/theme/inone_theme.dart';
 import 'package:inone_mobile/ui_dart_source/widgets/inone_bottom_nav.dart';
+import 'package:inone_mobile/ui_dart_source/widgets/inone_widgets.dart';
 
 Widget _host(Widget child) => MaterialApp(theme: InOneTheme.light(), home: child);
 
@@ -339,16 +340,16 @@ void main() {
       onDisable: () async { disables++; return null; },
       onMenu: () => menu++,
     )));
-    final sw = find.byType(Switch);
+    final sw = find.byType(InOneSwitch);
     expect(sw, findsOneWidget);
-    await tester.tap(sw);
+    await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
     await tester.pumpAndSettle();
     expect(enabledProviders, [InOnePushProvider.fcm]);
-    expect(tester.widget<Switch>(sw).value, isTrue);
-    await tester.tap(sw);
+    expect(tester.widget<InOneSwitch>(sw).value, isTrue);
+    await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
     await tester.pumpAndSettle();
     expect(disables, 1);
-    expect(tester.widget<Switch>(sw).value, isFalse);
+    expect(tester.widget<InOneSwitch>(sw).value, isFalse);
     await tester.tap(find.bySemanticsLabel('Մենյու'));
     expect(menu, 1);
   });
@@ -361,7 +362,7 @@ void main() {
       onDisable: () async { disables++; return null; },
       onMenu: () {},
     )));
-    final sw = tester.widget<Switch>(find.byType(Switch));
+    final sw = tester.widget<InOneSwitch>(find.byType(InOneSwitch));
     expect(sw.onChanged, isNull);
     expect(enables, 0);
     expect(disables, 0);
