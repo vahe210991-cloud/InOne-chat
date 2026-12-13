@@ -52,13 +52,129 @@ export function createFeedPostgresJobStore({
       );
       return rowCount > 0;
     },
+    async reserveUpload({ ownerId, objectKey, byteLength, globalCeilingBytes, ttlMs = 30 * 60_000, reservationId = randomId() }) {
+      if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128) {
+        throw new TypeError('Invalid Feed storage owner');
+      }
+      validateId(objectKey, 'quarantine object ID');
+      validateId(reservationId, 'reservation ID');
+      if (!Number.isSafeInteger(byteLength) || byteLength <= 0) throw new TypeError('Invalid Feed reservation byte length');
+      if (!Number.isSafeInteger(globalCeilingBytes) || globalCeilingBytes <= 0) {
+        const error = new Error('Feed global storage ceiling is not configured');
+        error.code = 'FEED_STORAGE_NOT_CONFIGURED';
+        throw error;
+      }
+      if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 24 * 60 * 60_000) {
+        throw new RangeError('Invalid Feed reservation lifetime');
+      }
+      if (byteLength > 1024 * 1024 * 1024) {
+        const error = new Error('Feed account storage quota exceeded');
+        error.code = 'FEED_STORAGE_QUOTA';
+        throw error;
+      }
+      return transaction(pool, async (client) => {
+        const existing = await client.query(
+          'SELECT reservation_id, owner_id, declared_bytes, state FROM feed_upload_reservations WHERE object_key = $1 FOR UPDATE',
+          [objectKey],
+        );
+        if (existing.rowCount) {
+          const row = existing.rows[0];
+          if (row.owner_id !== ownerId || Number(row.declared_bytes) !== byteLength) {
+            throw new Error('Feed object key is already reserved for a different upload');
+          }
+          if (row.state === 'pending') return Object.freeze({ reservationId: row.reservation_id, state: row.state });
+          const error = new Error('Feed object key has already been used');
+          error.code = 'FEED_UPLOAD_ALREADY_USED';
+          throw error;
+        }
+        await client.query(
+          'INSERT INTO feed_storage_accounts (owner_id) VALUES ($1) ON CONFLICT (owner_id) DO NOTHING',
+          [ownerId],
+        );
+        const account = await client.query(
+          'UPDATE feed_storage_accounts SET reserved_bytes = reserved_bytes + $2, updated_at = clock_timestamp() WHERE owner_id = $1 AND used_bytes + reserved_bytes + $2 <= $3 RETURNING owner_id',
+          [ownerId, byteLength, 1024 * 1024 * 1024],
+        );
+        if (account.rowCount !== 1) {
+          const error = new Error('Feed account storage quota exceeded');
+          error.code = 'FEED_STORAGE_QUOTA';
+          throw error;
+        }
+        const global = await client.query(
+          'UPDATE feed_storage_global SET reserved_bytes = reserved_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE AND used_bytes + reserved_bytes + $1 <= $2 RETURNING singleton',
+          [byteLength, globalCeilingBytes],
+        );
+        if (global.rowCount !== 1) {
+          const error = new Error('Feed global storage ceiling reached');
+          error.code = 'FEED_STORAGE_GLOBAL_LIMIT';
+          throw error;
+        }
+        await client.query(
+          `INSERT INTO feed_upload_reservations
+            (reservation_id, owner_id, object_key, declared_bytes, expires_at)
+           VALUES ($1, $2, $3, $4,
+                   clock_timestamp() + ($5::bigint * interval '1 millisecond'))`,
+          [reservationId, ownerId, objectKey, byteLength, ttlMs],
+        );
+        return Object.freeze({ reservationId, state: 'pending' });
+      });
+    },
 
-    async enqueue({ ownerId, ownerDeviceKey, receipt, mediaId = randomId(), jobId = randomId() }) {
+    async getUploadReservation(reservationId) {
+      validateId(reservationId, 'reservation ID');
+      return transaction(pool, async (client) => {
+        const { rows } = await client.query(
+          'SELECT reservation_id, owner_id, object_key, declared_bytes, state, media_id FROM feed_upload_reservations WHERE reservation_id = $1 FOR UPDATE',
+          [reservationId],
+        );
+        if (!rows[0]) return null;
+        return Object.freeze({
+          reservationId: rows[0].reservation_id,
+          ownerId: rows[0].owner_id,
+          objectKey: rows[0].object_key,
+          byteLength: Number(rows[0].declared_bytes),
+          state: rows[0].state,
+          mediaId: rows[0].media_id,
+        });
+      });
+    },
+
+    async releaseUploadReservation(reservationId) {
+      validateId(reservationId, 'reservation ID');
+      return transaction(pool, async (client) => {
+        const { rows } = await client.query(
+          'SELECT owner_id, declared_bytes, state FROM feed_upload_reservations WHERE reservation_id = $1 FOR UPDATE',
+          [reservationId],
+        );
+        if (!rows[0]) return false;
+        const row = rows[0];
+        if (row.state === 'released') return true;
+        if (row.state !== 'pending') return false;
+        const bytes = Number(row.declared_bytes);
+        const account = await client.query(
+          'UPDATE feed_storage_accounts SET reserved_bytes = reserved_bytes - $2, updated_at = clock_timestamp() WHERE owner_id = $1 AND reserved_bytes >= $2 RETURNING owner_id',
+          [row.owner_id, bytes],
+        );
+        const global = await client.query(
+          'UPDATE feed_storage_global SET reserved_bytes = reserved_bytes - $1, updated_at = clock_timestamp() WHERE singleton = TRUE AND reserved_bytes >= $1 RETURNING singleton',
+          [bytes],
+        );
+        if (account.rowCount !== 1 || global.rowCount !== 1) throw new Error('Feed reservation ledger underflow');
+        await client.query(
+          "UPDATE feed_upload_reservations SET state = 'released', updated_at = clock_timestamp() WHERE reservation_id = $1",
+          [reservationId],
+        );
+        return true;
+      });
+    },
+
+    async enqueue({ ownerId, ownerDeviceKey, receipt, reservationId, mediaId = randomId(), jobId = randomId() }) {
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128
         || typeof ownerDeviceKey !== 'string' || ownerDeviceKey.length < 1 || ownerDeviceKey.length > 256) {
         throw new TypeError('Invalid Feed media owner');
       }
       validateReceipt(receipt);
+      validateId(reservationId, 'reservation ID');
       validateId(mediaId, 'media ID');
       validateId(jobId, 'job ID');
       if (!ownerDeviceKey.startsWith(`${ownerId}|`) || ownerDeviceKey.length <= ownerId.length + 1) {
@@ -74,6 +190,21 @@ export function createFeedPostgresJobStore({
           error.code = 'FEED_UPLOAD_DEVICE_REVOKED';
           throw error;
         }
+        const reservation = await client.query(
+          `SELECT owner_id, object_key, declared_bytes, state
+             FROM feed_upload_reservations
+            WHERE reservation_id = $1 AND expires_at > clock_timestamp()
+            FOR UPDATE`,
+          [reservationId],
+        );
+        const reserved = reservation.rows[0];
+        if (!reserved || reserved.state !== 'pending' || reserved.owner_id !== ownerId
+          || reserved.object_key !== receipt.objectKey
+          || Number(reserved.declared_bytes) !== receipt.byteLength) {
+          const error = new Error('Feed upload reservation is missing, expired or mismatched');
+          error.code = 'FEED_UPLOAD_RESERVATION_INVALID';
+          throw error;
+        }
         await client.query(
           `INSERT INTO feed_media
             (media_id, owner_id, owner_device_key, kind, quarantine_object_key,
@@ -85,6 +216,22 @@ export function createFeedPostgresJobStore({
         await client.query(
           'INSERT INTO feed_media_jobs (job_id, media_id) VALUES ($1, $2)',
           [jobId, mediaId],
+        );
+        const bytes = receipt.byteLength;
+        const account = await client.query(
+          'UPDATE feed_storage_accounts SET reserved_bytes = reserved_bytes - $2, used_bytes = used_bytes + $2, updated_at = clock_timestamp() WHERE owner_id = $1 AND reserved_bytes >= $2 RETURNING owner_id',
+          [ownerId, bytes],
+        );
+        const global = await client.query(
+          'UPDATE feed_storage_global SET reserved_bytes = reserved_bytes - $1, used_bytes = used_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE AND reserved_bytes >= $1 RETURNING singleton',
+          [bytes],
+        );
+        if (account.rowCount !== 1 || global.rowCount !== 1) throw new Error('Feed reservation ledger underflow');
+        await client.query(
+          `UPDATE feed_upload_reservations
+              SET state = 'committed', media_id = $2, updated_at = clock_timestamp()
+            WHERE reservation_id = $1`,
+          [reservationId, mediaId],
         );
         return Object.freeze({ mediaId, jobId, state: 'queued' });
       });
