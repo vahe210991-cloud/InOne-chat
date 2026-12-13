@@ -90,6 +90,7 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
     assert.equal(replay.status, 202);
     assert.equal((await replay.json()).mediaId, accepted.mediaId);
     assert.equal((await s.db.pool.query('SELECT 1 FROM feed_media WHERE owner_id = $1', [OWNER])).rowCount, 1);
+    assert.equal((await s.db.pool.query('SELECT 1 FROM feed_upload_reservations WHERE owner_id = $1', [OWNER])).rowCount, 1);
 
     const directObjectRead = await fetch(`${s.base}/objects/${row.rows[0].quarantine_object_key}`, {
       headers: { authorization: `Bearer ${s.owner.token}` },
