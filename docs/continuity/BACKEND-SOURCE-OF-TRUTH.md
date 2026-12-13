@@ -8,14 +8,14 @@
 | Component | Canonical path | Scope |
 |---|---|---|
 | InOne Beta 1.0 Node.js backend | `inone-development-archive-0.6.0/engine/` | HTTP API, server runtime, persistence, migrations, backend tests |
-| Persistent Rust MLS client used by Flutter | `inone-engine-poc-0.6.0/mobile-mls/mls-client/` | MLS client and its Rust persistence/security implementation |
+| Persistent Rust MLS client used by Flutter | `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/` | Canonical Engine B MLS client and its Rust persistence/security implementation |
 | Flutter Rust Bridge wrapper | `mobile/rust/` | Flutter-facing FFI boundary |
 
 ## Important naming rule
 
 The npm package in the canonical backend directory is `inone-backend`. The physical directory name `inone-development-archive-0.6.0` is retained for compatibility and provenance; it does not mean that the code is archived or inactive.
 
-The separate `inone-engine-poc-0.6.0/` tree is not the canonical Node.js backend. Its Rust MLS client subdirectory remains canonical for the Flutter-connected persistent MLS client. Do not infer ownership for the entire tree from its top-level name.
+The separate `inone-engine-poc-0.6.0/` tree is a retained historical/experimental snapshot, not an active backend or Flutter MLS dependency. Its Node.js backend and Engine A Rust crates are not used by the Beta 1.0 runtime. Keep the tree for provenance, release snapshots and legacy security inventory; do not edit it as a product source.
 
 ## Developer entry points
 
@@ -42,7 +42,7 @@ npm run test:db
 ## Change boundaries
 
 - Backend routes, stores, migrations and Node tests: edit only the canonical backend path.
-- Flutter-connected Rust MLS client: edit its canonical Rust path after reviewing the relevant mobile/MLS task and tests.
+- Flutter-connected Rust MLS client: edit `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/` after reviewing the relevant mobile/MLS task and tests.
 - Never copy an entire Node backend tree from the POC path over the canonical backend.
 - Do not move or rename the existing backend directory without a separate migration plan covering all CI, scripts, path dependencies, developer environments and historical artifacts.
 - Production readiness and Beta 1.0 acceptance are separate from this source-ownership decision.

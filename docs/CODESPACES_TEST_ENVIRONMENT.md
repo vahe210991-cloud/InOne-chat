@@ -73,7 +73,7 @@ tail -f /tmp/inone-backend.log
 Перезапуск backend:
 
 ```sh
-cd /workspace/inone-engine-poc-0.6.0
+cd /workspace/inone-development-archive-0.6.0/engine
 pkill -f 'node src/main.js' || true
 npm start
 ```
