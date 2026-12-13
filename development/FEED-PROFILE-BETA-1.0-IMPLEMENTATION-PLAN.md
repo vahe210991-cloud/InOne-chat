@@ -585,7 +585,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Тесты:** authenticated own profile, no token, revoked device, response allowlist, malformed response.
 - **Acceptance:** только own profile; closed fields are not leaked to other endpoints.
 - **Релиз:** Beta 1.0.
-- **Статус:** NOT STARTED.
+- **Статус:** IN PROGRESS — PR #297; exact-SHA Actions and merge pending.
 
 ### PROFILE-PRIVACY-001 — Зафиксировать и защитить существующие границы приватности
 
@@ -874,3 +874,12 @@ The source adapter is not production-wired and does not activate any worker or d
 - **Activation gate:** no production decoder/worker activation until required isolation, durable fencing and integrated acceptance evidence pass. Real-host checks remain a pre-activation requirement, not a blocker for these documentation PRs.
 
 The 2026-11-26 scope statements above are retained as historical audit evidence. This dated update supersedes their former unresolved-scope status; it does not rewrite the historical audit snapshot or claim implementation completion.
+
+
+## 27. PROFILE-CORE-001 implementation pass — 2026-12-13
+
+- **PR:** #297 — own-profile identity boundary and privacy-limited search regression coverage.
+- **Changes in this pass:** exact server DTO allowlist assertion for `GET /users/search`; unrelated-account search denial without an approved shared organization or active organization link; `GET /profile` exact response allowlist and proof that caller-supplied `userId` cannot change the authenticated subject; revoked-device denial for `GET /profile`.
+- **Existing client contract:** `InOneProfile.fromJson` already rejects malformed/missing typed fields and unsupported locales; `InOneRepositories.profile()` calls authenticated `GET /profile`.
+- **Policy:** owner-approved privacy variant В is unchanged. No public-profile route, profile-edit route, visibility setting, block or follow semantics are introduced.
+- **Validation:** pending exact-SHA GitHub Actions for PR #297. Do not mark PROFILE-CORE-001 complete until all required checks pass and the PR is merged.
