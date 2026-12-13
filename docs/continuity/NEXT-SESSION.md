@@ -1,3 +1,28 @@
+# Next-session addendum — mobile interaction coverage (2026-12-13)
+
+Continue on branch `qa/mobile-interaction-coverage-2026-12-13` after verifying its live head. Do not create a duplicate branch/PR.
+
+## Required reading
+1. `development/reports/2026-12-13-mobile-interaction-coverage.md`.
+2. `mobile/interaction_coverage/screen-registry.json`.
+3. `mobile/tool/audit_interaction_coverage.mjs`.
+4. `mobile/API-CONTRACTS-BETA-1.md` and `docs/product-functionality/04-ui-screen-inventory.md`.
+5. Open PR #176 before changing chat/group screens or their tests.
+
+## Immediate order
+1. Fetch current branch head and all workflow runs for that exact SHA. Inspect Flutter mobile, Flutter iOS, OpenMLS FRB and exact-SHA acceptance jobs. Run outcomes, not just queued statuses, must be recorded.
+2. Complete action discovery and explicit expected-behavior mapping for SC-02–SC-12, RQ-01–RQ-04 and PS-01–PS-03. Do not invent stable IDs or API routes.
+3. Add widget tests that perform the real action and assert resulting callback arguments, state transitions, dialog outcomes, validation, errors and navigation. A finder-only assertion is not coverage.
+4. Cover CH-01/CH-02, groups, organization, profile and settings. Reconcile #176 without modifying its branch or duplicating its unique behavior/tests.
+5. Review the coverage scanner for false positives/negatives; execute it and inspect its JSON/Markdown report. The strict gate must report zero uncovered mandatory actions before any screen can be considered fully covered.
+6. Run `flutter analyze` and `flutter test` in `mobile`, plus `npm test` in `inone-development-archive-0.6.0/engine`. Fix evidenced failures and rerun against the final exact SHA.
+7. Keep the PR Draft and do not merge. Update the report, session log and continuity records with exact SHA, Actions run IDs and job conclusions.
+
+## Current status
+Only SC-01 has five registered action contracts and six behavior tests. All other mandatory Beta 1.0 action callbacks remain uncovered. The task is NOT ACCEPTED; WBS v1.1 and progress percentages remain unchanged.
+
+---
+
 # Next-session addendum — unified backend source of truth (2026-12-13)
 
 Before backend work, use only `inone-development-archive-0.6.0/engine/` for Node.js runtime, modules, migrations, package scripts and tests. The Flutter-connected Rust MLS client is Engine B at `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`, as resolved by `mobile/rust/Cargo.toml`. Do not run or edit `inone-engine-poc-0.6.0/` as a backend. Its old Node.js server and Engine A Rust crates are retained historical snapshots; archived lockfiles are preserved unchanged and excluded from active RustSec, dependency graph, build, test and dependency-update workflows. Verify current PR #254 Feed work and PR #271 audit before touching Feed files or shared workflows. Do not alter their branches or migration work during backend-source cleanup.
