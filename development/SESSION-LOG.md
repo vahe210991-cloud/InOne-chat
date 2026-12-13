@@ -974,3 +974,15 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Updated `docs/product-functionality/04-ui-screen-inventory.md`, dated report, current-state/next-session continuity docs, and PR #293 body. Dated report contains five prior and five next tasks.
 - Exact current-head CI at checkpoint was queued; earlier run IDs are stale for later commits. Local `flutter analyze`, `flutter test`, Node audit, and Engine B `npm test` remain NOT RUN. No green CI or acceptance claimed.
 - Next: inspect exact-head Actions/report, fix evidenced issues, add negative/loading/retry cases, resolve D06 with owner. Keep Draft and NOT ACCEPTED until exact-SHA CI is green and no required screen is blocked/uncovered.
+
+
+## 2026-12-13 — Interaction coverage stage 4: audit integrity and CI checkpoint (NOT ACCEPTED)
+
+- Continued Draft PR #293 on `qa/mobile-interaction-coverage-2026-12-13`; no main writes, merge, deploy or WBS changes.
+- Removed duplicate `mobile/test/interaction/remaining_beta1_screens_interactions_test.dart`; the existing `remaining_screens_interactions_test.dart` already covers those same scenarios. Canonical test inventory remains 74 widget tests across five files.
+- Replaced duplicate organization screen IDs with source-backed `SCREEN-190` and `SCREEN-195`; OR-01 remains the approved organization profile group. Workspace remains SC-00 per screen inventory.
+- Audit now flags duplicate screen IDs and records callback coverage by exact source occurrence offset. Current registry contains 34 screen entries, 29 required Beta 1.0 candidates, 119 action contracts, and one explicit API blocker: D06 notification feed.
+- Exact current code head before documentation follow-up: `124fe344e3c7bb4546247147f59ac5819fbee97b`; report update commit: `5c467f08d1776b6c1d2cc0d5f8d85a0a5e15fe84`; screen inventory update commit follows in this log entry. PR #293 remains Draft.
+- Exact-head Actions at code checkpoint: Flutter mobile #49139611364, iOS #49139611334 and FRB #49139611462 queued; exact-SHA gate #49139611386 and P0 validation #49139611275 cancelled before steps. No passing test result is claimed.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN; this session lacks a complete local checkout/test runner. Overall task NOT ACCEPTED.
+- Next: inspect latest Actions on the post-documentation head; get Flutter audit/analyze/test/Engine npm to execute; inspect artifact; resolve D06 with owner; add negative/loading/retry/duplicate-submit coverage; retain Draft until exact-SHA green.
