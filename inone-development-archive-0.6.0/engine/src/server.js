@@ -813,6 +813,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             ownerDeviceId: d.deviceId,
             request: req,
             contentLength,
+            idempotencyKey: req.headers['idempotency-key'],
             isOwnerDeviceActive: async (userId, deviceId) => {
               const current = await storage.deviceRecord(key(userId, deviceId));
               return !!current && !current.revoked
@@ -837,7 +838,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             res.setHeader('Connection', 'close');
             return send(res, 403, { error: 'uploading device is revoked' });
           }
-          if (error.code === 'FEED_UPLOAD_RESERVATION_INVALID' || error.code === 'FEED_UPLOAD_ALREADY_USED') {
+          if (error.code === 'FEED_UPLOAD_IDEMPOTENCY_REQUIRED') {
+            res.setHeader('Connection', 'close');
+            return send(res, 400, { error: 'a valid Idempotency-Key header is required' });
+          }
+          if (error.code === 'FEED_UPLOAD_RESERVATION_INVALID' || error.code === 'FEED_UPLOAD_ALREADY_USED'
+            || error.code === 'FEED_UPLOAD_IN_PROGRESS' || error.code === 'FEED_UPLOAD_IDEMPOTENCY_CONFLICT') {
             res.setHeader('Connection', 'close');
             return send(res, 409, { error: 'Feed upload reservation is no longer valid' });
           }
