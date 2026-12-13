@@ -1068,3 +1068,28 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR-head runs queued at last poll: OpenMLS client #49125356101; recovered P0 #49125356114; exact-SHA gate #49125356139. They have not started/finished; no repaired test PASS claimed. Local Cargo NOT RUN.
 - PR #249 remains untouched; no predecessor was superseded. No merge, force-push, deployment or paid Codespace.
 - Report: development/reports/2026-12-13-openmls-ci-fixture-repair.md. Status IN PROGRESS / NOT ACCEPTED pending exact-head Actions.
+
+
+## 2026-12-13 — Flutter interaction CI failure localization and compile repair (IN PROGRESS / NOT ACCEPTED)
+
+- Continued existing Draft PR #293 on `qa/mobile-interaction-coverage-2026-12-13`; starting head `b35708a711a152987ed7d9ada4c960c87e7910ab`, live main `ac3e0aed12199fba6eb3e38747fcb29a658c373c`. Branch was 116 ahead / 0 behind before this fix.
+- Inspected exact-head mobile workflow #49145773643 and OpenMLS FRB workflow #49145773628. Flutter analyzer failed on two undefined identifiers: `InOneMessages` in `remaining_screens_interactions_test.dart` and `InOneRequestLabels` in `requests_admin_interactions_test.dart`. Analyzer also reported an unused `inone_state.dart` import in `auth_flow_interactions_test.dart`. Flutter tests were skipped after analyzer failure. The FRB validation failed on the same Dart analyzer errors.
+- Root cause verified from canonical source: `InOneMessages` is declared in `state/inone_state.dart`; `InOneRequestLabels` is declared in `widgets/inone_request_widgets.dart`. The tests directly imported individual screens and models but omitted the defining library imports.
+- Fixed only test imports: added the state library to the remaining-screens suite, added the request-widgets library to the requests/admin suite, and removed the unused state import from the auth-flow suite. No production behavior, screen text, routes, API contracts, registry dispositions, or release scope changed.
+- Code fix commit: `d5614461d6bcc1d05cf699f1c6aa615982b645a8`. Changed paths: the three interaction test files above. GitHub ref update succeeded with expected-head protection. Post-update comparison: 117 commits ahead / 0 behind live main. PR #293 remains open Draft and unmerged.
+- Fresh exact-SHA Actions for the code-fix SHA: Flutter mobile #49152063760 IN_PROGRESS; OpenMLS FRB #49152063761 IN_PROGRESS; exact-SHA acceptance gate #49152063845 IN_PROGRESS; iOS #49152063770 QUEUED; recovered P0 #49152063764 QUEUED. These are not PASS results. No local Flutter runner was available; local analyze/test remain NOT RUN.
+- Product readiness remains NOT ACCEPTED: the 39-entry registry still has required host/API implementation blockers. No registry item was removed or downgraded. WBS v1.1 percentages unchanged.
+
+### Five previous tasks
+1. Register all 39 required screen/API entries without excluding shared, CRM or contract-only records.
+2. Map the source callback occurrences to explicit test, blocked or host-wiring dispositions.
+3. Add Flutter widget interaction tests for auth, chat, requests/admin, organization/profile/workspace and settings.
+4. Strengthen the audit so failed or skipped exact-SHA test steps cannot pass the CI gate.
+5. Synchronize PR #293 with live main and inspect its exact-head CI failures.
+
+### Five next tasks
+1. Poll all five Actions runs on code-fix SHA `d5614461d6bcc1d05cf699f1c6aa615982b645a8`; inspect jobs and logs.
+2. Confirm `flutter analyze` now passes; then inspect and fix any actual `flutter test` failures rather than weakening assertions.
+3. Inspect generated interaction-coverage JSON/Markdown artifact and Engine B npm test outcome on the same exact SHA.
+4. Continue resolving required screen integration blockers only against verified source/API contracts; do not invent routes or mark blocked entries covered.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required screens and exact-SHA acceptance criteria pass; no merge without explicit owner approval.

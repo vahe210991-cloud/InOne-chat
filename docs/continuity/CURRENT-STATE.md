@@ -904,3 +904,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Confirmed failure on main 8be933b0a364a97f5a56df1040187a97fd1b4c42: four legacy migration tests fail only because OpenMLS 0.8.1 SQLCipher fixture env var is not provisioned by openmls-client.yml.
 - Repair branch fix/openmls-client-fixture-2026-12-13, code commit cbdbb9511aaccd4a944477e345d6384c776c71e8; Draft PR #292. Workflow now generates the existing fixture and exports INONE_OPENMLS_LEGACY_FIXTURE. Only one workflow file changed.
 - Exact PR-head validation runs #49125356101 (OpenMLS), #49125356114 (recovered P0), and #49125356139 (exact-SHA gate) were queued at last inspection. Acceptance remains NOT ACCEPTED until terminal green checks on final SHA.
+
+
+## 2026-12-13 — Latest CI failure repair checkpoint
+
+- Current code-fix commit: `d5614461d6bcc1d05cf699f1c6aa615982b645a8` on `qa/mobile-interaction-coverage-2026-12-13`.
+- Fixed three test-source import issues found in exact-head CI: imported the library that defines `InOneMessages`, imported the library that defines `InOneRequestLabels`, and removed one unused import. Production code and screen registry were not changed.
+- Fresh exact-SHA Actions: Flutter mobile #49152063760 and OpenMLS FRB #49152063761 IN_PROGRESS; exact-SHA gate #49152063845 IN_PROGRESS; iOS #49152063770 and P0 #49152063764 QUEUED. No PASS is claimed yet.
+- PR #293 remains open Draft and unmerged. Branch is 117 commits ahead / 0 behind main.
+- All 39 registry entries remain release-required. Existing API/host wiring blockers remain; task NOT ACCEPTED. WBS unchanged.

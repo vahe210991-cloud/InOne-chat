@@ -369,3 +369,38 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 - Registry re-fetched from branch: 39 entries, all 39 required. No WBS or release-scope changes.
 - Exact new-head Actions run: OpenMLS Flutter Rust Bridge generation `#49145672488`, status QUEUED; its only job `generate-and-validate` is QUEUED with no steps executed. Flutter analyze/test, Engine B npm test and interaction audit are NOT RUN on this merge SHA. No PASS is claimed.
 - Status remains IN PROGRESS / NOT ACCEPTED. Do not merge; resolve the outstanding required-screen integration blockers and obtain green exact-SHA checks.
+
+
+## 14. Exact-head CI failure repair — Dart test imports (2026-12-13)
+
+### Failure evidence and root cause
+- On prior head `b35708a711a152987ed7d9ada4c960c87e7910ab`, Flutter mobile workflow #49145773643 failed at Dart analysis. The compiler reported undefined `InOneMessages` in `test/interaction/remaining_screens_interactions_test.dart:386` and undefined `InOneRequestLabels` in `test/interaction/requests_admin_interactions_test.dart:171`. It also reported one unused import in `auth_flow_interactions_test.dart:13`. Flutter widget tests were skipped after analyzer failure.
+- OpenMLS FRB validation #49145773628 failed on the same analyzer errors.
+- Source inspection confirmed `InOneMessages` is declared in `lib/ui_dart_source/state/inone_state.dart`; `InOneRequestLabels` is declared in `lib/ui_dart_source/widgets/inone_request_widgets.dart`. The tests had omitted those direct imports.
+
+### Change made
+- Commit: `d5614461d6bcc1d05cf699f1c6aa615982b645a8`.
+- `mobile/test/interaction/remaining_screens_interactions_test.dart`: added direct import of `state/inone_state.dart`.
+- `mobile/test/interaction/requests_admin_interactions_test.dart`: added direct import of `widgets/inone_request_widgets.dart`.
+- `mobile/test/interaction/auth_flow_interactions_test.dart`: removed unused import of `state/inone_state.dart`.
+- No production UI, API, route, registry, coverage disposition or release-scope change.
+
+### Verification status on the fix SHA
+- GitHub ref update succeeded; exact code SHA is retrievable from branch. Branch comparison: 117 ahead / 0 behind live main.
+- Fresh exact-SHA Actions at report creation: Flutter mobile #49152063760 IN_PROGRESS; OpenMLS FRB #49152063761 IN_PROGRESS; exact-SHA acceptance gate #49152063845 IN_PROGRESS; iOS #49152063770 QUEUED; recovered P0 #49152063764 QUEUED.
+- Local Flutter analyze/test: NOT RUN. The new GitHub Actions results must be inspected before declaring the import repair verified.
+- Overall task remains IN PROGRESS / NOT ACCEPTED. All 39 registry entries remain required; known API/host wiring blockers remain. WBS v1.1 unchanged.
+
+### Five previous tasks
+1. Establish the 39-entry required screen registry and strict callback audit.
+2. Add and map widget tests across auth, requests/admin, chat, organization, profile, workspace and settings.
+3. Reconcile API-only and host-routing blockers without inventing screens or routes.
+4. Synchronize PR #293 with current main and run exact-SHA CI.
+5. Inspect analyzer/FRB failures and trace each missing symbol to its defining Dart library.
+
+### Five next tasks
+1. Poll all five exact-SHA workflows and inspect each job/step on `d5614461d6bcc1d05cf699f1c6aa615982b645a8`.
+2. Confirm Flutter analyzer succeeds, then diagnose and repair any widget-test failures.
+3. Inspect coverage report artifact and verify Engine B npm test, Node audit and FRB outcomes.
+4. Continue implementation of required blocked screens/routes only when source and approved API contracts support the work.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required screen behaviors and exact-SHA checks pass; do not merge without owner approval.

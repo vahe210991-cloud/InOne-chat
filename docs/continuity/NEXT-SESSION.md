@@ -857,3 +857,14 @@ Latest code checkpoint `feb22411874b24d0a59cfada553a816f51f76eea`; latest audit 
 3. If the four legacy migration tests pass, inspect the remainder of the full Rust client suite and all required recovered-P0/exact-SHA jobs.
 4. If further code changes are required, keep them minimal on fix/openmls-client-fixture-2026-12-13, update the report/log/continuity files, and rerun applicable Actions on the final exact SHA.
 5. Keep PR #292 Draft and unmerged until every required check is green and the owner explicitly authorizes any merge. Feed.zip remains a separate blocked task.
+
+
+## Next actions — repair and validate Flutter interaction CI (2026-12-13)
+
+1. Poll exact-head runs #49152063760 (Flutter mobile), #49152063761 (OpenMLS FRB), #49152063845 (acceptance gate), #49152063770 (iOS), and #49152063764 (P0) for commit `d5614461d6bcc1d05cf699f1c6aa615982b645a8`.
+2. Confirm the missing Dart library imports resolve analyzer errors; inspect and fix any remaining compile or widget-test failures from logs.
+3. Retrieve the coverage artifact and inspect every required screen's JSON disposition. Keep blocked/unwired/API-only entries as blockers.
+4. Verify Engine B `npm test`, Flutter analyze/test, Node audit and FRB checks on one exact SHA.
+5. Keep PR #293 Draft and NOT ACCEPTED until all 39 required entries and exact-SHA CI criteria pass. Never merge without explicit owner approval.
+
+Current repair commit: `d5614461d6bcc1d05cf699f1c6aa615982b645a8`. PR #293 remains open Draft. No merge authorized.
