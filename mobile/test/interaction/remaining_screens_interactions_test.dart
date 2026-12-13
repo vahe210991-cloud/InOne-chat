@@ -306,7 +306,7 @@ void main() {
         name: 'Acme Workspace', activeProjects: 2, tasksDue: 3,
         teamMembers: 4, activeGroups: 1, hasUnread: true,
       ),
-      modules: [InOneModuleTile(label: 'Tasks', icon: Icons.task, onTap: () => module++)],
+      modules: [InOneModuleTile(label: 'Tasks', icon: Icons.check_box, onTap: () => module++)],
       activity: const [InOneActivityItem(title: 'Recent', subtitle: 'Updated', time: 'now', icon: Icons.update)],
       onSwitchWorkspace: () => switchWorkspace++,
       onNotifications: () => notifications++,
