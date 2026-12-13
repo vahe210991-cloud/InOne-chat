@@ -314,3 +314,32 @@ This section supersedes the earlier provisional counts in sections 9–11.
 3. Resolve D06 API/scope, SCREEN-195 purge, ST-01/ST-03 host routing, SC-05 provider, SR-01 people search and GR-01/02/04 group UI.
 4. Wire or formally exclude all 13 not-wired actions only with owner-approved scope/contracts; add behavior tests for newly wired actions.
 5. Keep PR #293 Draft and NOT ACCEPTED until all required actions are tested, all blocked/not-wired states are resolved, and exact-SHA CI is green.
+
+
+## 11. Contract reconciliation and fail-closed blockers (2026-12-13)
+
+### Registry shape
+- The registry now contains 39 records: all 34 current Flutter screen-source files plus five contract-only entries.
+- 34 required Beta 1.0 screen/flow entries comprise 29 required source files plus five contract-only entries. The five non-required source files are the three Beta 2.0 CRM placeholders and two shared UI-state components.
+- The five contract-only blockers are SC-05 (native provider verification), SR-01 (people search), GR-01 (group search/join), GR-02 (group create/manage), and GR-04 (group permissions). They have no current Flutter screen source; no routes or placeholder screens were invented.
+
+### Explicit product/integration blockers
+- D06: the current source identifies Screen 06 / D06 and its component interactions are behavior-tested, but the approved API contract contains no notification-feed screen/route contract. Owner decision and contract are required.
+- ST-01: push-settings widget behavior is tested, but `InOneNotificationsSettingsScreen` is not routed from the active app shell.
+- ST-03: shared-state/banner catalog component is tested, but no active app-shell route exists.
+- OR-01 leave flow: the active host keeps `_organizationPurgeReady = false`; the primary leave action is disabled and the confirmation dialog cannot be reached from the host. Isolated confirmation/cancel behavior is tested, but the active flow remains blocked.
+- Several optional callbacks on CH-02, OR-01, PR-01 and SC-00 are passed as null by the active host. They are explicitly marked not-wired and must not be counted as available features or as fully covered screens.
+
+### Gate integrity
+- The Node audit now uses one callback occurrence offset per action, detects duplicate screen IDs and duplicate callback mappings, honors `contractStatus: BLOCKED`, distinguishes tested/mapped callbacks from blocked and not-wired callbacks, and only reports PASS when all required screens are mapped and the exact CI outcomes for Engine B `npm test`, `flutter analyze` and `flutter test` are successful.
+- The Flutter workflow passes those three step outcomes into the audit. A test-name mapping is not treated as test execution; skipped, failed or unrun checks keep the report INCOMPLETE.
+- Registry static preflight: 119 callback occurrences / 119 action contracts; 119 named-test mappings; 74 widget tests across five files. This remains static preflight, not executed-test evidence.
+
+### Latest verification checkpoint
+- Base SHA: `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Task branch: `qa/mobile-interaction-coverage-2026-12-13`.
+- Latest implementation checkpoint before this report update: `1b48d7e780aa4d9177161a9ffa2642a78dae5b22`.
+- Exact-SHA Actions at that checkpoint: Flutter mobile, Flutter iOS, OpenMLS FRB generation, exact-SHA acceptance gate and P0 validation were QUEUED. No green conclusion or test execution is claimed.
+- Local `flutter analyze`, `flutter test`, Engine B `npm test` and Node audit execution remain NOT RUN because no complete local checkout/runner is available in this session.
+- Overall status remains **IN PROGRESS / NOT ACCEPTED**. Keep PR #293 Draft. Do not merge, change WBS percentages or weaken the strict gate to make the PR pass.
+
