@@ -837,6 +837,10 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             res.setHeader('Connection', 'close');
             return send(res, 403, { error: 'uploading device is revoked' });
           }
+          if (error.code === 'FEED_UPLOAD_RESERVATION_INVALID' || error.code === 'FEED_UPLOAD_ALREADY_USED') {
+            res.setHeader('Connection', 'close');
+            return send(res, 409, { error: 'Feed upload reservation is no longer valid' });
+          }
           if (error.code === 'FEED_STORAGE_QUOTA' || error.code === 'FEED_STORAGE_GLOBAL_LIMIT') {
             res.setHeader('Connection', 'close');
             return send(res, 507, { error: 'Feed temporary storage capacity is exhausted' });
