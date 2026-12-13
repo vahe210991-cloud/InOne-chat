@@ -6,7 +6,7 @@ const root = process.cwd();
 const registryPath = path.join(root, 'interaction_coverage', 'screen-registry.json');
 const registry = JSON.parse(await readFile(registryPath, 'utf8'));
 const enforce = process.argv.includes('--enforce');
-const callbackPattern = /\\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\\s*:/g;
+const callbackPattern = /\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|onSubmitted|onBack|onMenu|onSearch|onOpenChat|onTab|onDecision|onDone|onResend|onProvider|onAttach|onDownloadAttachment|onCall|onMore|onAdd|onRetry|onEdit|onSwitchWorkspace|onToggleTheme|onEditAvatar|onSettings|onOpenMyContactCard|onOpenContactCardSettings|onAddMember|onRemoveMember|onDownload|onUpload|onPick|onOpen|onNew|onDecide)\s*:/g;
 
 const results = [];
 for (const screen of registry.screens) {
@@ -27,7 +27,7 @@ for (const screen of registry.screens) {
     for (const match of matches) {
       discovered.push({
         line: index + 1,
-        callback: match[0].replace(/\\s*:/, ''),
+        callback: match[0].replace(/\s*:/, ''),
         source: lines[index].trim(),
         occurrence: match.index
       });
@@ -51,9 +51,9 @@ for (const screen of registry.screens) {
       issues.push(`${action.id}: sourcePattern must identify exactly one callback property`);
       continue;
     }
-    const callback = sourceCallbacks[0][0].replace(/\\s*:/, '');
+    const callback = sourceCallbacks[0][0].replace(/\s*:/, '');
     callbackPattern.lastIndex = 0;
-    if (![...line.matchAll(callbackPattern)].some(match => match[0].replace(/\\s*:/, '') === callback)) {
+    if (![...line.matchAll(callbackPattern)].some(match => match[0].replace(/\s*:/, '') === callback)) {
       issues.push(`${action.id}: callback ${callback} not found on matched source line`);
       continue;
     }
