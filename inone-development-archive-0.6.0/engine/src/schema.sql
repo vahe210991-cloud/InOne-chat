@@ -1098,7 +1098,6 @@ SELECT media_id, owner_id, quarantine_object_key
   FROM feed_media
  WHERE source_byte_length IS NULL
    AND quarantine_deleted_at IS NULL
-   AND processing_status <> 'deleted'
 ON CONFLICT (media_id) DO NOTHING;
 
 UPDATE feed_storage_global
