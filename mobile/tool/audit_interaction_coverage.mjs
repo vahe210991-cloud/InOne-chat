@@ -11,15 +11,18 @@ const callbackPattern = /\b(?:onPressed|onTap|onChanged|onSelected|onLongPress|o
 async function verifyNamedTest(action, issues) {
   if (!action.testFile || !action.testName) {
     issues.push(action.id + ': executable behavior test mapping is missing');
-    return;
+    return false;
   }
   try {
     const testSource = await readFile(path.join(root, action.testFile), 'utf8');
     if (!testSource.includes(action.testName)) {
       issues.push(action.id + ': named behavior test not found in ' + action.testFile);
+      return false;
     }
+    return true;
   } catch {
     issues.push(action.id + ': test file ' + action.testFile + ' is missing');
+    return false;
   }
 }
 
@@ -36,7 +39,7 @@ for (const screen of registry.screens) {
       integrationStatus: screen.integrationStatus ?? null,
       status,
       discovered: 0,
-      tested: 0,
+      mapped: 0,
       blocked: 0,
       excluded: 0,
       uncovered: 0,
@@ -148,8 +151,7 @@ for (const screen of registry.screens) {
       continue;
     }
 
-    testedCallbacks.add(key);
-    await verifyNamedTest(action, issues);
+    if (await verifyNamedTest(action, issues)) testedCallbacks.add(key);
   }
 
   const uncovered = discovered.filter(item => {
@@ -193,7 +195,7 @@ for (const screen of registry.screens) {
     integrationStatus: screen.integrationStatus ?? null,
     status,
     discovered: discovered.length,
-    tested: discovered.length - blockedActions.length - excludedActions.length - uncovered.length,
+    mapped: testedCallbacks.size,
     blocked: blockedActions.length,
     excluded: excludedActions.length,
     uncovered: uncovered.length,
@@ -218,7 +220,7 @@ const totals = {
   blockedScreens: required.filter(item => item.status === 'BLOCKED').length,
   incompleteScreens: required.filter(item => item.status !== 'COVERED' && item.status !== 'COVERED_WITH_EXCLUSIONS').length,
   discoveredActions: required.reduce((sum, item) => sum + item.discovered, 0),
-  testedActions: required.reduce((sum, item) => sum + item.tested, 0),
+  mappedActions: required.reduce((sum, item) => sum + item.mapped, 0),
   blockedActions: required.reduce((sum, item) => sum + item.blocked, 0),
   excludedActions: required.reduce((sum, item) => sum + item.excluded, 0),
   uncoveredActions: required.reduce((sum, item) => sum + item.uncovered, 0)
@@ -236,14 +238,14 @@ const markdown = [
   '',
   '**Status:** ' + report.status,
   '**Required screens:** ' + totals.coveredScreens + '/' + totals.requiredScreens + ' covered',
-  '**Actions:** ' + totals.testedActions + ' tested / ' + totals.discoveredActions + ' discovered',
+  '**Actions:** ' + totals.mappedActions + ' mapped to named behavior tests / ' + totals.discoveredActions + ' discovered',
   '**Blocked actions:** ' + totals.blockedActions,
   '**Explicitly not wired/inactive actions:** ' + totals.excludedActions,
   '**Unmapped actions:** ' + totals.uncoveredActions,
   '',
-  '| Screen | Scope | Status | Tested / discovered | Blocked | Excluded |',
+  '| Screen | Scope | Status | Mapped / discovered | Blocked | Excluded |',
   '|---|---|---|---:|---:|---:|',
-  ...results.map(item => '| ' + (item.screenId ?? item.sourceId ?? 'UNMAPPED') + ' | ' + item.scope + ' | ' + item.status + ' | ' + item.tested + '/' + item.discovered + ' | ' + item.blocked + ' | ' + item.excluded + ' |'),
+  ...results.map(item => '| ' + (item.screenId ?? item.sourceId ?? 'UNMAPPED') + ' | ' + item.scope + ' | ' + item.status + ' | ' + item.mapped + '/' + item.discovered + ' | ' + item.blocked + ' | ' + item.excluded + ' |'),
   '',
   '## Blocked screens and actions',
   '',
@@ -266,7 +268,7 @@ const markdown = [
     ...item.issues.filter(issue => issue.startsWith('Unmapped') || issue.includes('sourcePattern') || issue.includes('test')).map(issue => '- ' + issue)
   ]),
   '',
-  'A screen is covered only when every active required callback has an explicit expected behavior and an existing named Flutter behavior test. Explicitly unwired optional callbacks are listed separately. Blocked host routes, unavailable APIs and absent approved screen sources remain blockers. CI must execute the tests; source/button presence alone never counts.'
+  'A screen is mapped only when every active required callback has an explicit expected behavior and an existing named Flutter behavior test. Flutter test execution is a separate mandatory CI result. Explicitly unwired optional callbacks are listed separately. Blocked host routes, unavailable APIs and absent approved screen sources remain blockers. CI must execute the tests; source/button presence alone never counts.'
 ].join('\n');
 
 await mkdir(path.join(root, 'build'), { recursive: true });
