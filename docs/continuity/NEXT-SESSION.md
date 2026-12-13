@@ -770,3 +770,14 @@ PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documen
 6. Keep the distinction between macOS OS support and Apple hardware compatibility; Apple's supported Mac models determine whether a device can install a given OS.
 
 Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/product-functionality/27-desktop-beta1-source-evidence-and-acceptance-gap.md`.
+
+
+## Next session — mobile interaction coverage
+
+1. Check current PR #293 head and all exact-SHA Actions runs; inspect every job and generated coverage artifact.
+2. Ensure Flutter mobile workflow actually executes Node audit, `flutter analyze`, `flutter test` and Engine B `npm test`; fix only evidenced failures.
+3. Resolve D06 notification-feed scope and API contract with the owner; keep BLOCKED until confirmed.
+4. Add targeted negative/loading/retry/duplicate-submit tests for gaps identified by actual test/audit results.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required checks are green on one exact SHA and no required screen is blocked or uncovered.
+
+Current code checkpoint: `124fe344e3c7bb4546247147f59ac5819fbee97b`; report and continuity updates follow it on the task branch. No merge authorized.
