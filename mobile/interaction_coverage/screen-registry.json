@@ -35,7 +35,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "PS-01 status filter changes the visible request set"
         }
-      ]
+      ],
+      "apiContractId": "PS-01"
     },
     {
       "screenId": "PS-02",
@@ -71,7 +72,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "PS-02 owner can open documents and navigate to decision"
         }
-      ]
+      ],
+      "apiContractId": "PS-02"
     },
     {
       "screenId": "PS-03",
@@ -107,7 +109,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "PS-03 confirmed rejection dispatches reject"
         }
-      ]
+      ],
+      "apiContractId": "PS-03"
     },
     {
       "screenId": "SC-01",
@@ -157,7 +160,8 @@
           "testFile": "test/interaction/sc01_login_interactions_test.dart",
           "testName": "SC-01 password keyboard action submits the login form"
         }
-      ]
+      ],
+      "apiContractId": "SC-01"
     },
     {
       "screenId": "SC-02",
@@ -193,7 +197,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-02 back and existing-account links invoke host navigation"
         }
-      ]
+      ],
+      "apiContractId": "SC-02"
     },
     {
       "screenId": "SC-03",
@@ -229,7 +234,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-03 resend invokes resend operation and back navigation"
         }
-      ]
+      ],
+      "apiContractId": "SC-03"
     },
     {
       "screenId": "SC-04",
@@ -258,7 +264,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-04 submits nickname, password and phone with correct normalization"
         }
-      ]
+      ],
+      "apiContractId": "SC-04"
     },
     {
       "screenId": "SC-06",
@@ -287,7 +294,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-06 validates and submits provider nickname"
         }
-      ]
+      ],
+      "apiContractId": "SC-06"
     },
     {
       "screenId": "SC-07",
@@ -323,7 +331,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-07 sends recovery request and reveals privacy-preserving next step"
         }
-      ]
+      ],
+      "apiContractId": "SC-07"
     },
     {
       "screenId": "SC-08",
@@ -338,7 +347,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-08 confirmation calls endpoint and advances only on success"
         }
-      ]
+      ],
+      "apiContractId": "SC-08"
     },
     {
       "screenId": "SC-09",
@@ -360,7 +370,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-09 submits recovery code, password and optional PIN"
         }
-      ]
+      ],
+      "apiContractId": "SC-09"
     },
     {
       "screenId": "SC-10",
@@ -389,7 +400,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-10 submits email and code to cancel an unrecognized recovery"
         }
-      ]
+      ],
+      "apiContractId": "SC-10"
     },
     {
       "screenId": "SC-11",
@@ -411,7 +423,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-11 not-me action opens recovery cancellation flow"
         }
-      ]
+      ],
+      "apiContractId": "SC-11"
     },
     {
       "screenId": "SC-12",
@@ -433,7 +446,8 @@
           "testFile": "test/interaction/auth_flow_interactions_test.dart",
           "testName": "SC-12 cancel preserves session and returns to previous screen"
         }
-      ]
+      ],
+      "apiContractId": "SC-12"
     },
     {
       "screenId": "CH-02",
@@ -515,7 +529,8 @@
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
         }
-      ]
+      ],
+      "apiContractId": "CH-02"
     },
     {
       "screenId": "B2-CRM-DEAL-DETAIL",
@@ -590,7 +605,8 @@
       ],
       "integrationStatus": "BLOCKED_PURGE_GATE",
       "integrationReason": "InOneMobileApp sets _organizationPurgeReady = false. The primary leave button is disabled, so the confirmation flow is unreachable in the active host until full multi-device purge is integrated.",
-      "sourceScreenLabel": "Screen 195"
+      "sourceScreenLabel": "Screen 195",
+      "apiContractId": "OR-01"
     },
     {
       "screenId": "SHARED-LOADING-ERROR",
@@ -630,7 +646,8 @@
           "testName": "OR-01 organization picker selects the chosen organization"
         }
       ],
-      "sourceScreenLabel": "Screen 190"
+      "sourceScreenLabel": "Screen 190",
+      "apiContractId": "OR-01"
     },
     {
       "screenId": "D06",
@@ -790,7 +807,8 @@
           "reason": "InOneMobileApp passes onEditCover: null."
         }
       ],
-      "designReference": "Screen 02 / D02"
+      "designReference": "Screen 02 / D02",
+      "apiContractId": "OR-01"
     },
     {
       "screenId": "PR-01",
@@ -858,7 +876,8 @@
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         }
-      ]
+      ],
+      "apiContractId": "PR-01"
     },
     {
       "screenId": "SC-00",
@@ -917,7 +936,8 @@
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
         }
-      ]
+      ],
+      "apiContractId": "SC-00"
     },
     {
       "screenId": "CH-01",
@@ -981,7 +1001,8 @@
           "testFile": "test/interaction/ch01_messages_interactions_test.dart",
           "testName": "CH-01 header filter action toggles the visible unread chat list"
         }
-      ]
+      ],
+      "apiContractId": "CH-01"
     },
     {
       "screenId": "B2-CRM-LEADS",
@@ -1024,7 +1045,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "RQ-01 rejects a one-character name and submits a normalized request"
         }
-      ]
+      ],
+      "apiContractId": "RQ-01"
     },
     {
       "screenId": "RQ-02",
@@ -1074,7 +1096,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "RQ-02 picker, document type and upload dispatch selected type"
         }
-      ]
+      ],
+      "apiContractId": "RQ-02"
     },
     {
       "screenId": "RQ-03",
@@ -1103,7 +1126,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "RQ-03 opens the selected request and starts a new request"
         }
-      ]
+      ],
+      "apiContractId": "RQ-03"
     },
     {
       "screenId": "RQ-04",
@@ -1132,7 +1156,8 @@
           "testFile": "test/interaction/requests_admin_interactions_test.dart",
           "testName": "RQ-04 downloads the chosen request document"
         }
-      ]
+      ],
+      "apiContractId": "RQ-04"
     },
     {
       "screenId": "ST-01",
@@ -1160,7 +1185,8 @@
         }
       ],
       "integrationStatus": "BLOCKED_NOT_ROUTED",
-      "integrationReason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
+      "integrationReason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app.",
+      "apiContractId": "ST-01"
     },
     {
       "screenId": "ST-02",
@@ -1176,7 +1202,8 @@
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "ST-02 system status menu action is dispatched"
         }
-      ]
+      ],
+      "apiContractId": "ST-02"
     },
     {
       "screenId": "ST-03",
@@ -1195,7 +1222,8 @@
         }
       ],
       "integrationReason": "ST-03 is an agreed shared-state/public-configuration screen group, but this reference catalog is not routed by the active app shell. Component menu behavior is tested; host reachability remains blocked.",
-      "integrationStatus": "BLOCKED_NOT_ROUTED"
+      "integrationStatus": "BLOCKED_NOT_ROUTED",
+      "apiContractId": "ST-03"
     },
     {
       "screenId": "SC-05",
@@ -1205,7 +1233,8 @@
       "required": true,
       "integrationStatus": "BLOCKED_NATIVE_PROVIDER",
       "integrationReason": "API contract SC-05 requires native provider nonce/verify integration. No dedicated Flutter screen source exists; do not invent a route.",
-      "actions": []
+      "actions": [],
+      "apiContractId": "SC-05"
     },
     {
       "screenId": "SR-01",
@@ -1215,7 +1244,8 @@
       "required": true,
       "integrationStatus": "BLOCKED_UI_NOT_IMPLEMENTED",
       "integrationReason": "GET /users/search exists, but no active Flutter people-search screen exists in the 34-file production UI source set.",
-      "actions": []
+      "actions": [],
+      "apiContractId": "SR-01"
     },
     {
       "screenId": "GR-01",
@@ -1225,7 +1255,8 @@
       "required": true,
       "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
       "integrationReason": "Approved screen group GR-01 has no current Flutter screen source in the production mobile UI tree.",
-      "actions": []
+      "actions": [],
+      "apiContractId": "GR-01"
     },
     {
       "screenId": "GR-02",
@@ -1235,7 +1266,8 @@
       "required": true,
       "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
       "integrationReason": "Approved screen group GR-02 has no current Flutter screen source in the production mobile UI tree.",
-      "actions": []
+      "actions": [],
+      "apiContractId": "GR-02"
     },
     {
       "screenId": "GR-04",
@@ -1245,7 +1277,8 @@
       "required": true,
       "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
       "integrationReason": "Approved screen group GR-04 has no current Flutter screen source in the production mobile UI tree.",
-      "actions": []
+      "actions": [],
+      "apiContractId": "GR-04"
     }
   ]
 }
