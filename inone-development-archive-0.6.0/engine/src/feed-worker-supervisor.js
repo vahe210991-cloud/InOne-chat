@@ -360,7 +360,7 @@ export function createFeedWorkerSupervisor(options) {
           killGraceMs: config.killGraceMs,
         });
         const protocol = await outputPromise;
-        if (protocol !== `${protocolLine}\\n`) {
+        if (protocol !== `${protocolLine}\n`) {
           throw new Error('Feed worker protocol changed after its copy acknowledgement');
         }
         await dockerControl(spawn, options.dockerPath, ['rm', containerId], {
