@@ -19,7 +19,7 @@ Continue on branch `qa/mobile-interaction-coverage-2026-12-13` after verifying i
 7. Keep the PR Draft and do not merge. Update the report, session log and continuity records with exact SHA, Actions run IDs and job conclusions.
 
 ## Current status
-Only SC-01 has five registered action contracts and six behavior tests. All other mandatory Beta 1.0 action callbacks remain uncovered. The task is NOT ACCEPTED; WBS v1.1 and progress percentages remain unchanged.
+Only SC-01 has six registered action contracts and six behavior tests. All other mandatory Beta 1.0 action callbacks remain uncovered. The task is NOT ACCEPTED; WBS v1.1 and progress percentages remain unchanged.
 
 ---
 
