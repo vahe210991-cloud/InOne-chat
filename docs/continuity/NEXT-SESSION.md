@@ -1,3 +1,11 @@
+# Next-session instructions — 2026-12-13
+
+1. Continue from live `main` at `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`.
+2. Feed integration closeout is complete: PRs #294 and #295 merged with all 8 applicable exact-SHA Actions green on their respective final heads. Superseded PRs #251, #254, #259 and #272 are closed; #255 and #273 are merged.
+3. Do not activate Feed worker/decoder or claim Feed Beta 1.0 acceptance.
+4. Proceed with canonical plan Gate 1: PROFILE-CORE-001 (own-profile contract and negative tests), then PROFILE-PRIVACY-001 and FEED-SEC-001. Keep approved privacy variant В unchanged. Do not invent public-profile visibility, block or follow rules.
+5. Before new implementation, inspect the current canonical server/store/Dart contracts and exact test coverage. Add server-side negative tests before any new Feed endpoints. Run relevant tests and exact-head Actions.
+
 # Next-session addendum — unified backend source of truth (2026-12-13)
 
 Before backend work, use only `inone-development-archive-0.6.0/engine/` for Node.js runtime, modules, migrations, package scripts and tests. The Flutter-connected Rust MLS client is Engine B at `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/`, as resolved by `mobile/rust/Cargo.toml`. Do not run or edit `inone-engine-poc-0.6.0/` as a backend. Its old Node.js server and Engine A Rust crates are retained historical snapshots; archived lockfiles are preserved unchanged and excluded from active RustSec, dependency graph, build, test and dependency-update workflows. Verify current PR #254 Feed work and PR #271 audit before touching Feed files or shared workflows. Do not alter their branches or migration work during backend-source cleanup.

@@ -1,3 +1,11 @@
+# Current-state update — 2026-12-13 Feed integration closeout
+
+- PR #294 merged: `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`; all 8 applicable exact-head Actions passed on `80d0e99708e2fac5f5662f9842579d53fcc574d5`.
+- PR #295 merged: `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`; all 8 applicable exact-head Actions passed on `b95e6fe719b2f3f3cb65bd4b5fcde04126348659`.
+- Closed superseded PRs #251, #254, #259 and #272. PR #255 and #273 are merged. Historical PR records remain visible; old source branches were not deleted.
+- Feed Docker cleanup requires confirmed ChildProcess close and confirmed empty process group. Worker/decoder activation remains disabled.
+- Feed Beta 1.0 remains NOT ACCEPTED. The next implementation gate is PROFILE-CORE-001 followed by PROFILE-PRIVACY-001 / FEED-SEC-001, using the existing approved privacy model only.
+
 # Current backend source-of-truth — 2026-12-13
 
 - Canonical Beta 1.0 backend (Node.js API, server modules, PostgreSQL schema/migrations and Node tests): `inone-development-archive-0.6.0/engine/`.
