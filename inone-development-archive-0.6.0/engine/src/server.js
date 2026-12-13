@@ -781,7 +781,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (pathOnly.startsWith('/objects/')) return handleObjectRequest(req, res);
       if (pathOnly === '/feed/media') {
         if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
-        if (!feedUploadIntake) return send(res, 503, { error: 'Feed upload is not configured' });
+        if (!feedUploadEnabled || !feedUploadIntake) return send(res, 503, { error: 'Feed upload is disabled until storage quotas and retention are enabled' });
         const d = await authed(req);
         if (!d) {
           res.setHeader('Connection', 'close');
