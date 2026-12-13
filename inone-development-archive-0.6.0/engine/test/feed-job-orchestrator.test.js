@@ -24,6 +24,7 @@ function harness({ abort = false, failProcessing = false, processingError = null
       events.push(['failed', value.fencingToken]);
       return true;
     },
+    async recordQuarantineDeleted() { events.push('account-delete'); return true; },
   };
   const leaseCoordinator = {
     async watch(value, options) {
@@ -62,6 +63,10 @@ function harness({ abort = false, failProcessing = false, processingError = null
       };
     },
   };
+  const quarantineStore = {
+    async remove(objectId) { assert.equal(objectId, 'c'.repeat(32)); events.push('remove-source'); },
+    async getStream() { return null; },
+  };
   const finalizer = {
     async finalizeReady(input) {
       assert.equal(input.lease, lease);
@@ -73,7 +78,7 @@ function harness({ abort = false, failProcessing = false, processingError = null
   return {
     events,
     orchestrator: createFeedJobOrchestrator({
-      jobStore, leaseCoordinator, processorAdapter, finalizer,
+      jobStore, leaseCoordinator, processorAdapter, finalizer, quarantineStore,
     }),
   };
 }
@@ -82,7 +87,7 @@ test('Feed orchestrator passes heartbeat AbortSignal and publishes only through 
   const h = harness();
   assert.equal(await h.orchestrator.runOne({ ownerId: lease.ownerId }), true);
   assert.deepEqual(h.events, [
-    'claim', 'watch', 'process', 'assert-current', 'ready', 'watch-stop', 'release',
+    'claim', 'watch', 'process', 'assert-current', 'ready', 'remove-source', 'account-delete', 'watch-stop', 'release',
   ]);
 });
 
@@ -155,8 +160,9 @@ test('Feed orchestrator propagates host shutdown and releases without marking th
     },
   };
   const finalizer = { async finalizeReady() { events.push('ready'); } };
+  const quarantineStore = { async remove() { events.push('remove-source'); }, async getStream() { return null; } };
   const orchestrator = createFeedJobOrchestrator({
-    jobStore, leaseCoordinator, processorAdapter, finalizer,
+    jobStore, leaseCoordinator, processorAdapter, finalizer, quarantineStore,
   });
   await assert.rejects(
     orchestrator.runOne({ ownerId: lease.ownerId, signal: shutdown.signal }),
