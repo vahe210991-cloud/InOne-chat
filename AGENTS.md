@@ -47,3 +47,8 @@ The repository is the shared source of truth so that every agent can retrieve th
 ## Mandatory pull-request lifecycle and supersession rule (owner instruction 2026-12-10)
 
 Every agent, developer and automation must follow [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation/replacement PR, its author must inspect related open PRs, preserve or explicitly disposition every predecessor change and unique artifact, comment with evidence and close only predecessors that are fully superseded. Do not leave replaced PRs open by default. Do not close partially outstanding or unrelated PRs. PR closure never authorizes merge or branch deletion. Verify and report final GitHub states. Read the full policy before creating or updating PRs.
+
+
+## Owner decision: enabled-by-default feature integration (2026-12-09)
+
+Every in-scope InOne feature must be wired end-to-end and enabled in development/CI by default. Do not silently hide incomplete functionality behind default-off flags. Any intentional opt-out must be explicit, documented, and have an owner-approved reason and re-enable/acceptance condition. Security/privacy/legal/release-gated capabilities must still be fully wired and exercised in CI while their production gate remains in place. Read and follow development/FEATURE-INTEGRATION-DEFAULTS.md for the complete rule and Contact Card settings.

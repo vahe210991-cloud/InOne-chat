@@ -104,3 +104,38 @@ Branch: `docs/contact-card-main-sync-audit-2026-12-10`
 - PR #237: no remaining unique implementation identified; lifecycle closeout is pending and no close/delete action was taken.
 - Further Contact Card source port: NOT REQUIRED based on the path and patch comparison above.
 - Final post-merge CI acceptance: PENDING iOS job completion.
+
+
+## Final reconciliation — 2026-12-13 (after PR #261 and #269)
+
+The historical 2026-12-10 findings above remain valid for the refs and date recorded there, but their integration disposition and CI snapshot have since been superseded by the following repository evidence.
+
+### Contact Card implementation disposition
+
+- PR #270 is the accepted mainline integration of Contact Card. Merge commit: `63cc91c2627f86efd5db1cebfd64426f1c8c2f27`.
+- The selective-port report on current main is `development/reports/2026-12-10-contact-card-selective-port.md`; it records the main-first port, migration remapping and validation history.
+- Current main contains the Contact Card implementation, including backend API/services/stores/runtime, OpenAPI contract, Flutter integration and tests, and package sources. The migration sequence is 0038 organization purge, 0039 DirectConversation, 0040 Feed media lease fencing, 0041 Contact Card shares, 0042 Contact Card owner publication, 0043 Contact Card subject references. Schema marker: `0043-contact-card-subject-references`.
+- The prior complete comparison recorded 84 shared paths between #237 and #270: 73 normalized patches identical, 11 substantive differences reconciled in #270; four #237-only paths were obsolete migration names, not missing behavior. No unique Contact Card product behavior or implementation artifact remained outside #270.
+- Accordingly, no source-code port from #237 is required by this audit. Do not revive the old migration numbering or copy the old branch wholesale.
+
+### CI correction
+
+- The earlier note that the iOS check was still running on #270's merge SHA was a point-in-time snapshot and is superseded.
+- Re-query of commit `63cc91c2627f86efd5db1cebfd64426f1c8c2f27` on 2026-12-13 shows all 18 check runs completed successfully, including iOS, Flutter, backend, PostgreSQL, OpenMLS, Rust bridge, RustSec, SBOM and exact-SHA acceptance.
+- PR #261 was subsequently merged at `1dffb90e814bd21fbcba56e3f334ba9de7715153`; PR #269 was merged at `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d`.
+- Current main at this reconciliation is `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d`.
+
+### Remaining lifecycle state and limitations
+
+- PR #237 remains OPEN + Draft at the time of this check. Its branch is retained; no branch deletion or PR closure is performed by this report.
+- PR #260 is an audit/documentation record only. It does not carry product implementation, and merging it is not required to use the Contact Card implementation already present in main.
+- Contact Card package license status remains internal integration/review only. Do not publish to pub.dev or redistribute the package/third-party SDK until license status is confirmed.
+- Contact Card "add to contacts" remains unavailable until the canonical Contacts Service is integrated. Do not claim that this action is implemented.
+- No claim is made that every platform-level or physical-device release acceptance item is complete merely because repository CI passed.
+
+### Disposition
+
+- Contact Card implementation: MERGED via PR #270.
+- Historical source PR #237: no unique implementation identified beyond #270; remains open for explicit lifecycle disposition.
+- Audit PR #260: documentation-only, update prepared against current main; no product source changes.
+- No additional Contact Card code port or migration rewrite is warranted from the evidence reviewed here.

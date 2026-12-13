@@ -1,16 +1,3 @@
-# Next session — Contact Card main-first integration (2026-12-10)
-
-1. Re-fetch live main and PR #237 refs; do not rely on checkpoint SHAs if refs moved.
-2. Obtain an authorized complete clone/Codespace/runner. Do not create a paid sandbox without explicit approval.
-3. Read the latest Contact Card audit report on branch `docs/contact-card-main-sync-audit-2026-12-10`.
-4. Inventory every PR #237 patch and classify it against current main and all relevant merged/open PRs.
-5. Port only missing behavior to a unique branch from exact live main. Preserve main's 0038 cleanup and 0039 DirectConversation migration/schema/marker; place Contact Card migrations sequentially after 0039.
-6. Review schema.sql, migrate.js, migration SQL, API/OpenAPI, runtime startup, authorization, Flutter session transport, package and tests as a coherent set.
-7. Run all applicable CI/tests on one exact final SHA; inspect all jobs/logs. Keep Draft and do not merge without owner approval.
-8. Follow PR lifecycle/supersession policy before opening a continuation or closing any predecessor.
-
-Current blockers: no authorized complete working copy/test runner in the prior session; PR #237 head had no Actions runs/statuses. No source code was changed in the audit stage.
-
 # Next-session addendum — PR lifecycle policy (2026-12-10)
 
 Before creating or updating any PR, read [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](../../development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation PR, inspect all predecessor PRs, compare complete diffs/ancestry against live main, preserve or explicitly disposition every unique change/artifact, comment with evidence and successor links, close only fully superseded predecessors, and verify/report final states. Keep partial/unrelated PRs open. Never merge or delete branches as part of cleanup.
@@ -690,3 +677,15 @@ Active work is [Draft PR #159](https://github.com/vahe210991-cloud/InOne-chat/pu
 8. Keep PR #159 Draft. No merge, deployment, main mutation, repository settings/secrets changes, dependency auto-upgrades, issue closure or native MLS enablement without owner approval. WBS v1.1 remains unchanged.
 
 Source documents: `development/reports/2026-11-25-beta1-stage5-supply-chain-audit.md` and `development/runbooks/beta1-production-operations-runbook.md`.
+
+## Feed PostgreSQL adapter — next actions after migration reconciliation
+
+1. Verify PR #246 branch has migration 0040 only; confirm no duplicate 0038/0039 identifiers remain in Feed migration references.
+2. Confirm `migrate.js` markers and `SCHEMA_VERSION` match the sorted migration files, and `schema.sql` contains both the main 0038/0039 schema and Feed 0040 baseline.
+3. Confirm the main `package.json` test:db list is preserved and includes `feed-postgres-lease-store.test.js`.
+4. Poll all applicable workflows on the reconciled exact PR #246 HEAD, including PostgreSQL integration and exact-SHA acceptance. Fix only evidenced failures.
+5. Merge PR #246 into main only after GitHub reports mergeable and all exact-head checks pass.
+6. Keep production Feed routes, queue activation, heartbeat orchestration, decoder and Flutter work behind the approved scope/WBS and authorization/privacy implementation.
+7. Perform real Docker/cgroup, daemon-loss, hard-kill, host tmpfs and worker-image acceptance after release, before production worker activation.
+
+PR #241 and #242 are merged. PR #244 and #245 remain separate open Draft documentation PRs; do not represent their records as merged.

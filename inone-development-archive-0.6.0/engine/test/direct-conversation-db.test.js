@@ -34,8 +34,14 @@ test('DirectConversation backing bind serializes with owner membership deactivat
     revokerOpen = true;
     await revoker.query("SET LOCAL lock_timeout = '5s'");
 
-    const revoke = revoker.query(
-      "UPDATE direct_conversation_members SET state = 'removed', removed_at = 2 WHERE conversation_id = 'dc_0123456789abcdef' AND user_id = '@dc-owner'",
+    // Attach the rejection assertion immediately. The trigger may reject while the
+    // binder still holds its transaction, and a late handler is reported as an
+    // unhandled rejection by Node's test runner.
+    const revoke = assert.rejects(
+      revoker.query(
+        "UPDATE direct_conversation_members SET state = 'removed', removed_at = 2 WHERE conversation_id = 'dc_0123456789abcdef' AND user_id = '@dc-owner'",
+      ),
+      (error) => error.code === '23514',
     );
 
     let blockedOnLock = false;
@@ -53,7 +59,7 @@ test('DirectConversation backing bind serializes with owner membership deactivat
 
     await binder.query('COMMIT');
     binderOpen = false;
-    await assert.rejects(revoke, (error) => error.code === '23514');
+    await revoke;
     await revoker.query('ROLLBACK');
     revokerOpen = false;
 

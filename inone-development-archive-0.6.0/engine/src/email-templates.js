@@ -92,6 +92,7 @@ const STEPUP_ACTION_LABELS = {
     'remove-backup-email': 'պահուստային էլ․ փոստի հեռացում',
     'enable-biometric': 'Face ID կամ Touch ID հաստատման միացում',
     'disable-biometric': 'Face ID կամ Touch ID հաստատման անջատում',
+    'enroll-cleanup-key': 'սարքի անվտանգ ջնջման բանալիի գրանցում',
   },
   ru: {
     'link-provider': 'подключение аккаунта Google или Apple',
@@ -100,6 +101,7 @@ const STEPUP_ACTION_LABELS = {
     'remove-backup-email': 'удаление резервной почты',
     'enable-biometric': 'включение подтверждения Face ID или Touch ID',
     'disable-biometric': 'отключение подтверждения Face ID или Touch ID',
+    'enroll-cleanup-key': 'регистрация ключа безопасного удаления устройства',
   },
   en: {
     'link-provider': 'linking a Google or Apple account',
@@ -108,6 +110,7 @@ const STEPUP_ACTION_LABELS = {
     'remove-backup-email': 'removing the backup email',
     'enable-biometric': 'enabling Face ID or Touch ID confirmation',
     'disable-biometric': 'disabling Face ID or Touch ID confirmation',
+    'enroll-cleanup-key': 'registering the secure device-erasure key',
   },
 };
 

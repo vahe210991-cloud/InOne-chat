@@ -13,6 +13,21 @@ import 'api_exception.dart';
 /// Rust is the single owner of refresh-token rotation.
 typedef AccessTokenProvider = FutureOr<String?> Function();
 
+/// HTTP response that preserves status and headers for feature transports.
+/// HTTP error statuses are values, not exceptions; only transport failures throw.
+class ApiHttpResponse {
+  const ApiHttpResponse({
+    required this.statusCode,
+    required this.headers,
+    this.json,
+  });
+
+  final int statusCode;
+  final Map<String, String> headers;
+  final Object? json;
+}
+
+
 class ApiClient {
   ApiClient({
     required String baseUrl,
@@ -78,6 +93,78 @@ class ApiClient {
     bool authenticated = true,
   }) =>
       request('POST', path, body: body, authenticated: authenticated);
+
+
+  /// Sends a request while preserving HTTP status, JSON body and response headers.
+  ///
+  /// This is intended for feature-specific transports that need to interpret
+  /// documented 4xx responses (for example 404/409/429) themselves. It does not
+  /// retry requests and never follows redirects. Extra headers must not include
+  /// Authorization: authentication is controlled exclusively by [authenticated].
+  Future<ApiHttpResponse> requestRaw(
+    String method,
+    String path, {
+    Map<String, String> query = const <String, String>{},
+    Object? body,
+    Map<String, String> headers = const <String, String>{},
+    bool authenticated = true,
+  }) async {
+    if (headers.keys.any((key) => key.toLowerCase() == 'authorization')) {
+      throw ArgumentError.value(headers.keys, 'headers',
+          'Authorization is controlled by ApiClient');
+    }
+    final base = _resolve(path);
+    final uri = query.isEmpty
+        ? base
+        : base.replace(queryParameters: <String, String>{
+            ...base.queryParameters,
+            ...query,
+          });
+    final requestHeaders = <String, String>{
+      'accept': 'application/json',
+      ...headers,
+    };
+    if (body != null) requestHeaders['content-type'] = 'application/json';
+
+    if (authenticated) {
+      final token = await _accessTokenProvider();
+      if (token == null || token.isEmpty) {
+        throw const ApiException(
+          code: 'unauthenticated',
+          statusCode: 401,
+          retryable: false,
+        );
+      }
+      requestHeaders['authorization'] = 'Bearer $token';
+    }
+
+    final request = http.Request(method.toUpperCase(), uri)
+      ..followRedirects = false
+      ..headers.addAll(requestHeaders);
+    if (body != null) request.body = _encodeBody(body);
+
+    try {
+      final streamed = await _http.send(request).timeout(timeout);
+      final response = await http.Response.fromStream(streamed).timeout(timeout);
+      final text = utf8.decode(response.bodyBytes);
+      final payload = _decodePayload(text);
+      return ApiHttpResponse(
+        statusCode: response.statusCode,
+        headers: Map<String, String>.unmodifiable(response.headers),
+        json: payload,
+      );
+    } on TimeoutException {
+      throw const ApiException(code: 'request_timeout', retryable: true);
+    } on SocketException {
+      throw const ApiException(code: 'network_unavailable', retryable: true);
+    } on http.ClientException {
+      throw const ApiException(code: 'network_unavailable', retryable: true);
+    } on FormatException {
+      throw const ApiException(code: 'invalid_response', retryable: false);
+    } finally {
+      _clearRequestSecrets(request, requestHeaders);
+    }
+  }
 
   /// Downloads an authenticated binary resource only when the server marks it as a
   /// private attachment and supplies the security headers required by the API contract.

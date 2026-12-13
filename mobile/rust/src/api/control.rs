@@ -1937,6 +1937,12 @@ pub(crate) trait ControlKeyStore: Send + Sync {
         database_path: &str,
     ) -> Result<(), String>;
     fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String>;
+    fn load_cleanup_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String>;
+    fn save_cleanup_signing_identity(
+        &self,
+        identity: &str,
+        private_key: &[u8],
+    ) -> Result<(), String>;
 }
 
 impl ControlKeyStore for PlatformKeyStore {
@@ -1963,6 +1969,18 @@ impl ControlKeyStore for PlatformKeyStore {
     fn has_organization_database_key(&self, storage_id: &str) -> Result<bool, String> {
         let alias = format!("org-db-v1-{storage_id}");
         mls_client::KeyStore::has_database_key(self, &alias)
+    }
+
+    fn load_cleanup_signing_identity(&self, identity: &str) -> Result<Option<Vec<u8>>, String> {
+        PlatformKeyStore::load_cleanup_signing_identity(self, identity)
+    }
+
+    fn save_cleanup_signing_identity(
+        &self,
+        identity: &str,
+        private_key: &[u8],
+    ) -> Result<(), String> {
+        PlatformKeyStore::save_cleanup_signing_identity(self, identity, private_key)
     }
 }
 
@@ -2092,6 +2110,21 @@ mod tests {
 
         fn has_organization_database_key(&self, _storage_id: &str) -> Result<bool, String> {
             Ok(false)
+        }
+
+        fn load_cleanup_signing_identity(
+            &self,
+            _identity: &str,
+        ) -> Result<Option<Vec<u8>>, String> {
+            Ok(None)
+        }
+
+        fn save_cleanup_signing_identity(
+            &self,
+            _identity: &str,
+            _private_key: &[u8],
+        ) -> Result<(), String> {
+            Err("unexpected cleanup signing identity write".to_string())
         }
     }
 

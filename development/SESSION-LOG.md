@@ -888,36 +888,25 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Next validation: exact-head PR GitHub Actions, including Flutter analyze/test/build and native MLS/FRB workflows where configured. No claim of successful tests until exact-head results are retrieved.
 - Merge to `main` is not authorized by this test request.
 
-## 2026-12-10 — Contact Card main-first re-audit (PR #237)
+## 2026-12-12 — Feed supervisor and lease persistence merge sequence
 
-- Audit base: live `main` = `802ada9325a0fd39a0d309747ad419ef9f10c671`; source PR #237 head = `426b419ed8ab54c11d511869c8944f63ffc3c26a`.
-- PR #237 remains OPEN + Draft, unmerged. Exact-head Actions query for `426b419...` returned zero pull_request runs; combined status returned zero statuses. No CI acceptance is claimed.
-- Compare `main...PR #237`: diverged, 73 commits ahead / 44 behind, merge base `334068b5f4078f1a41f887ce343e337593679f22`. PR patch reports 88 changed paths. Do not merge/rebase wholesale.
-- Live main contains migrations through `0039-direct-conversations.sql`; `SCHEMA_VERSION` is `0039-direct-conversations`; `migrate.js` has cleanup marker `0038-org-purge-cleanup-challenges` and DirectConversation marker `0039-direct-conversations`. The current main migration directory ends at 0039.
-- PR #237 adds Contact Card migrations as 0038/0039/0040 and renames cleanup to 0041, which collides with main's accepted 0038/0039 history. Contact Card schema/migrate integration therefore requires a reviewed sequence after 0039, not file copying.
-- Relevant current open PR inventory was checked. PR #237 is the sole Contact Card workstream in the returned open-PR set; unrelated DirectConversation/Feed/security PRs remain untouched.
-- No product files, source branches, PRs, or main were changed. No branch was force-updated or deleted.
-- Working mode: GitHub repository-native audit/documentation only. A complete clone/Codespace or authorized runner is not available in this session. Broad multi-file code port, migration regeneration, local diff checks, and tests are BLOCKED. No paid Vercel sandbox was created.
-- WBS mapping: Beta 1.0 Backend/API and data; Frontend Flutter; API↔UI integration. No WBS percentage changed because no new implementation or verification acceptance occurred.
+- PR #241 merged into `main` at `3a86036f81888851ddd60724dc0e470f55cf6ad4`; its exact-head Flutter, iOS, OpenMLS FRB, Native MLS and exact-SHA checks passed.
+- PR #242 merged into `main` at `51d00f0805451417b9b577e9318e539cda89de00`; its lease/fencing contract and exact-SHA checks passed.
+- Final audit of PR #246 found migration-number collisions: `main` already owns 0038 for organization purge and 0039 for Direct Conversations. Feed persistence has therefore been resequenced to migration 0040.
+- Preserved the current `main` DirectConversation schema, organization purge migration markers, test lists and continuity updates while porting the Feed PostgreSQL adapter.
+- PR #246's prior exact-head PostgreSQL/migration and exact-SHA checks passed on `e4c7db3591618cfca1130fe2f2ee2e64ffbe8f85`; the reconciled integration head must receive fresh exact-head checks before merge.
+- Real-host Docker/cgroup and production worker-image acceptance are post-release operational gates, not merge blockers for these isolated foundations. No production Feed routes, queue activation, decoder or mobile integration is enabled.
+- Scope decision/WBS documentation PRs #244 and #245 remain separate open Drafts; this code merge does not activate Feed in production.
 
-### Five previous tasks
-1. Establish live main SHA and inspect PR #237 head.
-2. Recheck exact-head Actions and combined status.
-3. Compare ancestry, changed paths, and migration history.
-4. Read current integration and PR lifecycle policies.
-5. Inspect current main migration/schema integration points.
 
-### Five next tasks
-1. Obtain an authorized complete Git clone/Codespace/runner without creating a paid resource absent approval.
-2. Build a file-by-file disposition matrix for all PR #237 paths against live main and related accepted PRs.
-3. Port only still-missing Contact Card backend/runtime/API contract behavior onto a fresh branch from the then-live main SHA.
-4. Reconcile migration numbering after 0039, preserve DirectConversation schema and markers, and add migration regression coverage.
-5. Port Flutter/package changes selectively, run applicable checks on one exact final SHA, then update PR lifecycle/reporting without merging absent owner approval.
+## 2026-12-13 — PR #260 Contact Card audit reconciliation
 
-### Acceptance
-- Audit/reporting: PASS (repository evidence recorded in this branch).
-- Contact Card code integration: BLOCKED (requires complete working copy and test runner).
-- Exact-SHA CI acceptance: NOT RUN (no runs/statuses on PR #237 head).
-- PR #237: remains OPEN + Draft; no merge requested or performed.
-
-Branch: `docs/contact-card-main-sync-audit-2026-12-10` (based on `802ada9325a0fd39a0d309747ad419ef9f10c671`).
+- Rebased the audit record logically onto live main without rewriting history: PR #260's original branch was 6 commits ahead / 186 behind, so the update preserves the old head as a parent and merges current main as the second parent.
+- Current main before this update: `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d`; original PR #260 head: `1e9ff79ef700ff722741bba73d19b2b3f2d65189`.
+- Reconciled the historical PR #237 audit with the accepted selective Contact Card integration in PR #270 (`63cc91c2627f86efd5db1cebfd64426f1c8c2f27`).
+- Confirmed the old migration collision was resolved in main: 0038 organization purge, 0039 DirectConversation, 0040 Feed lease fencing, 0041-0043 Contact Card. Schema marker is `0043-contact-card-subject-references`.
+- Corrected the old point-in-time #270 CI note: all 18 check runs on merge SHA `63cc91c2627f86efd5db1cebfd64426f1c8c2f27` now report completed success, including iOS.
+- No unique Contact Card implementation artifact was identified in #237 outside merged #270; no source port is required. #237 remains open + Draft pending explicit lifecycle disposition; branch retained.
+- PR #261 and #269 are now merged at `1dffb90e814bd21fbcba56e3f334ba9de7715153` and `8a4849ac00f4fc8a7dc247bf83a762bb9a00cb0d` respectively.
+- Contact Card add-to-contacts remains dependent on canonical Contacts Service; package remains internal-only pending license confirmation. Repository CI does not substitute for physical-device/release acceptance.
+- This update changes audit documentation only; no product code, migration, runtime, API or mobile implementation changed.

@@ -7,3 +7,49 @@
 
 # Rust build artifacts (including the mobile Flutter/Rust bridge crate).
 target/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+!.env.*.example
+!**/.env.*.example
+*.local
+
+# Private keys, signing material and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+
+# Local credentials and cloud configuration
+.npmrc
+.pypirc
+.netrc
+.aws/
+.azure/
+.gcloud/
+.kube/
+.docker/
+.vercel/
+.firebase/
+
+# Terraform state and local overrides
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Runtime/build artifacts
+node_modules/
+coverage/
+.nyc_output/
+*.log
+.DS_Store
+Thumbs.db

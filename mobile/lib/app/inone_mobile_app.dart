@@ -23,6 +23,10 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import '../core/contact_card/app_contact_card_transport.dart';
+import '../core/contact_card/contact_card_profile_settings.dart';
+import '../core/contact_card/inone_contact_card_settings_screen.dart';
+import '../core/contact_card/inone_organization_contact_card_settings_screen.dart';
 import '../core/organization/inone_organization_purge_coordinator.dart';
 import '../core/session/inone_push_lifecycle.dart';
 import '../core/session/inone_push_receive_lifecycle.dart';
@@ -30,11 +34,52 @@ import '../core/session/recovery_deep_link.dart';
 import '../ui_dart_source/inone.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('INONE_API_BASE_URL');
+const _contactCardEnabled = bool.fromEnvironment('INONE_CONTACT_CARD_ENABLED', defaultValue: true);
 // Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
 // still required before treating this build as release-ready.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
   defaultValue: true,
+);
+
+const _contactCardStrings = ContactCardSettingsStrings(
+  title: 'Contact Card settings',
+  loading: 'Loading settings…',
+  loadFailed: 'Could not load Contact Card settings.',
+  retry: 'Retry',
+  save: 'Save changes',
+  saved: 'Contact Card settings saved.',
+  publicId: 'Public InOne ID',
+  copy: 'Copy',
+  displayName: 'Display name',
+  shareDisplayName: 'Show my name on the Contact Card',
+  shareInoneId: 'Show my public InOne ID',
+  headline: 'Headline',
+  shareHeadline: 'Show headline',
+  organizationName: 'Organization name',
+  shareOrganizationName: 'Show organization name',
+  description: 'Description',
+  shareDescription: 'Show description',
+  methods: 'Contact methods',
+  addMethod: 'Add contact method',
+  noMethods: 'No contact methods added yet.',
+  phone: 'Phone',
+  email: 'Email',
+  website: 'Website',
+  telegram: 'Telegram',
+  address: 'Address',
+  work: 'Work',
+  general: 'General',
+  personal: 'Personal',
+  methodValue: 'Value',
+  methodLabel: 'Label',
+  publishMethod: 'Show on Contact Card',
+  add: 'Add',
+  cancel: 'Cancel',
+  delete: 'Delete',
+  privateLabel: 'Private',
+  publishedLabel: 'Published',
+  saveFailed: 'Could not save changes. Please try again.',
 );
 
 class InOneMobileApp extends StatefulWidget {
@@ -51,6 +96,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   bool _organizationPurgeBlocked = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final InOneSession _session;
+  late final ContactCardProfileSettingsRepository _contactCardSettingsRepository =
+      AppContactCardProfileSettingsRepository(AppContactCardTransport(_session));
   late final InOneRepositories _repositories;
   late final InOneOrganizationPurgeCoordinator _organizationPurgeCoordinator;
   late final InOneEncryptedDocumentStore _documentStore;
@@ -60,6 +107,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _volatileDocumentPurgeOwner;
   bool _documentViewerHandOffActive = false;
   Future<void>? _revocationCleanupInFlight;
+  Future<void>? _organizationLifecycleBarrierInFlight;
   InOnePushLifecycle? _pushLifecycle;
   InOnePushReceiveLifecycle? _pushReceiveLifecycle;
   final InOnePushRouteQueue _pendingPushRoutes = InOnePushRouteQueue();
@@ -153,7 +201,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       }
       if (!mounted) return;
       setState(() => _initializing = false);
-      if (_session.isAuthenticated) await _loadAuthenticatedData();
+      if (_session.isAuthenticated) {
+        await _loadAuthenticatedData();
+      } else if (_session.hasNativeMlsSession) {
+        await _handleUnauthorizedSession();
+      }
     } finally {
       if (!_initializationComplete.isCompleted) {
         _initializationComplete.complete();
@@ -183,19 +235,71 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
     }
     if (_session.hasNativeMlsSession) {
-      unawaited(_resumeNativeMlsAfterPurgeBarrier());
+      if (_session.isAuthenticated) {
+        unawaited(_resumeNativeMlsAfterPurgeBarrier());
+      } else {
+        unawaited(_handleUnauthorizedSession());
+      }
     }
+  }
+
+  Future<void> _runOrganizationLifecycleBarrier() {
+    if (!_session.hasNativeMlsSession || !_session.isAuthenticated) {
+      return Future<void>.value();
+    }
+    final active = _organizationLifecycleBarrierInFlight;
+    if (active != null) return active;
+    final actorUserId = _session.userId;
+    if (actorUserId == null) {
+      return Future<void>.error(
+        StateError('Authenticated native MLS session has no user identity'),
+      );
+    }
+
+    late final Future<void> tracked;
+    tracked = () async {
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = true;
+          _mlsChats = const [];
+          _activeMlsRoomId = null;
+          _activeMlsRoomName = '';
+          _activeMlsThread = const [];
+          _messagesLoading = false;
+          _messagesError = 'Доступ к данным организации заблокирован до проверки очистки.';
+          _screen = 'loadError';
+        });
+      }
+      try {
+        await _runTargetDeviceOrganizationPurges();
+        await _organizationPurgeCoordinator.processInitiated(
+          actorUserId: actorUserId,
+        );
+        await _organizationPurgeCoordinator.processDelegated();
+      } catch (_) {
+        // Keep the deny barrier and the empty in-memory organization view active.
+        rethrow;
+      }
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = false;
+          _messagesError = null;
+          _screen = 'messages';
+        });
+      }
+    }().whenComplete(() {
+      if (identical(_organizationLifecycleBarrierInFlight, tracked)) {
+        _organizationLifecycleBarrierInFlight = null;
+      }
+    });
+    _organizationLifecycleBarrierInFlight = tracked;
+    return tracked;
   }
 
   Future<void> _runTargetDeviceOrganizationPurges() async {
     if (!_session.hasNativeMlsSession) return;
     final staged = await _session.stagePendingOrganizationPurges();
-    if (staged.isEmpty) {
-      if (mounted && _organizationPurgeBlocked) {
-        setState(() => _organizationPurgeBlocked = false);
-      }
-      return;
-    }
+    if (staged.isEmpty) return;
 
     // Hide cached room content immediately. The native executor keeps this
     // barrier active until legacy rows, isolated databases, sidecars and keys
@@ -221,20 +325,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         'Native organization purge executor did not complete every staged operation',
       );
     }
-    if (mounted) {
-      setState(() => _organizationPurgeBlocked = false);
-    }
   }
 
   Future<void> _resumeNativeMlsAfterPurgeBarrier() async {
     final actorUserId = _session.userId;
     if (!_session.isAuthenticated || actorUserId == null) return;
     try {
-      await _runTargetDeviceOrganizationPurges();
-      await _organizationPurgeCoordinator.processInitiated(
-        actorUserId: actorUserId,
-      );
-      await _organizationPurgeCoordinator.processDelegated();
+      await _runOrganizationLifecycleBarrier();
       if (!mounted || !_session.hasNativeMlsSession) return;
       // Resume retries durable Engine B outbox work only after initiated and
       // delegated organization MLS purge work has been processed or left pending.
@@ -242,6 +339,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         await _refreshActiveMlsChat();
       } else {
         await _loadMlsRooms();
+      }
+      if (_pendingPushRoutes.next != null) {
+        unawaited(_processPendingPushRoute());
       }
     } catch (error) {
       if (mounted) {
@@ -272,7 +372,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     if (_manualLogoutInProgress) return;
     final owner = _documentOwnerId ?? _profile?.userId ?? _session.userId;
     _documentOwnerId = null;
-    if (owner != null) unawaited(_handleUnauthorizedSession(owner));
+    if (owner != null || _session.hasNativeMlsSession) {
+      unawaited(_handleUnauthorizedSession(owner));
+    }
   }
 
   Future<void> _handleUnauthorizedSession([String? requestedOwnerUserId]) {
@@ -289,6 +391,75 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _handleUnauthorizedSessionOnce(String? requestedOwnerUserId) async {
     final ownerUserId = requestedOwnerUserId ?? _documentOwnerId ?? _profile?.userId ?? _session.userId;
+
+    // A revoked device must use its enrolled proof-of-possession key before
+    // logout can destroy the native session and its protected cleanup identity.
+    Object? revokedCleanupFailure;
+    var revokedCleanupKeyUnavailable = false;
+    if (_session.hasNativeMlsSession) {
+      try {
+        final keyId = await _session.cleanupSigningKeyIdForCurrentDevice();
+        if (keyId == null) {
+          // No key means the cleanup-only channel cannot authenticate this device.
+          // Do not imply organization erasure: its immutable server assignment,
+          // if any, must remain pending/unverified.
+          revokedCleanupKeyUnavailable = true;
+        } else {
+          final staged = await _session.stageRevokedDeviceOrganizationPurges(keyId);
+          if (staged.isNotEmpty) {
+            if (staged.toSet().length != staged.length) {
+              throw StateError('Revoked-device cleanup returned duplicate operation IDs');
+            }
+
+            // The native executor sends the signed server ACK only after its
+            // MLS/database erasure. Flutter-owned organization documents and
+            // exported previews must also be gone before that ACK is allowed.
+            // This is intentionally before ACK: a crash leaves the durable
+            // native tombstone in place, so startup/resume retries the purge.
+            if (ownerUserId == null) {
+              throw StateError(
+                'Cannot verify revoked-device document cleanup without the account owner',
+              );
+            }
+            await _documentStore.purgeAccountWithRetry(ownerUserId);
+            await _clearDocumentPreviewCache();
+
+            final completed = await _session.acknowledgeRevokedDeviceOrganizationPurges(
+              staged,
+              keyId,
+            );
+            final completedSet = completed.toSet();
+            if (completed.length != staged.length ||
+                !staged.every(completedSet.contains)) {
+              throw StateError(
+                'Signed revoked-device cleanup did not complete every assigned operation',
+              );
+            }
+          }
+        }
+      } catch (error) {
+        revokedCleanupFailure = error;
+      }
+    }
+    if (revokedCleanupFailure != null) {
+      if (mounted) {
+        setState(() {
+          _organizationPurgeBlocked = true;
+          _mlsChats = const [];
+          _activeMlsRoomId = null;
+          _activeMlsRoomName = '';
+          _activeMlsThread = const [];
+          _messagesLoading = false;
+          _messagesError = 'Очистка отозванного устройства не завершена. Данные организации заблокированы.';
+          _screen = 'loadError';
+        });
+        _notice(
+          'Безопасная очистка не завершена. Сессия и защищённый ключ сохранены для повторной попытки: ${_toFailure(revokedCleanupFailure).message}',
+        );
+      }
+      return;
+    }
+
     Object? cleanupFailure;
     try {
       if (ownerUserId != null) {
@@ -319,7 +490,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       });
       if (cleanupFailure == null) {
         _volatileDocumentPurgeOwner = null;
-        _notice('Сессия отозвана. Локальные документы и ключи очищены. Войдите снова.');
+        if (revokedCleanupKeyUnavailable) {
+          _notice('Сессия отозвана. Локальные документы очищены, но удаление данных организации не подтверждено: ключ очистки не зарегистрирован. Если для устройства назначена очистка организации, она остаётся pending/unverified.');
+        } else {
+          _notice('Сессия отозвана. Локальные документы очищены; подтверждение удаления данных организации учитывается отдельно.');
+        }
       } else {
         _notice('Сессия отозвана, но локальная очистка документов не завершена. Вход заблокирован до успешного повтора очистки.');
       }
@@ -491,12 +666,26 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Войдите в InOne, чтобы открыть новое сообщение.');
       return;
     }
+    try {
+      await _runOrganizationLifecycleBarrier();
+    } catch (_) {
+      if (mounted) {
+        _notice('Данные организации пока заблокированы до завершения безопасной проверки.');
+      }
+      return;
+    }
     await _processPendingPushRoute();
   }
 
   Future<void> _processPendingPushRoute() async {
     final route = _pendingPushRoutes.next;
-    if (route == null || _pushRouteInFlight || !_session.isAuthenticated) return;
+    if (route == null ||
+        _pushRouteInFlight ||
+        _organizationPurgeBlocked ||
+        _organizationLifecycleBarrierInFlight != null ||
+        !_session.isAuthenticated) {
+      return;
+    }
     _pushRouteInFlight = true;
     try {
       final history = await _session.request(
@@ -651,19 +840,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     setState(() => _screen = 'loading');
     try {
-      if (_session.hasNativeMlsSession) {
-        final actorUserId = _session.userId;
-        if (actorUserId == null) {
-          throw StateError('Authenticated native MLS session has no user identity');
-        }
-        // Execute target-device tombstones before any organization data or
-        // room navigation is restored. Any failure keeps the app on loadError.
-        await _runTargetDeviceOrganizationPurges();
-        await _organizationPurgeCoordinator.processInitiated(
-          actorUserId: actorUserId,
-        );
-        await _organizationPurgeCoordinator.processDelegated();
-      }
+      // One serialized barrier protects startup, resume and push navigation.
+      // No organization data is restored while target-device or coordinator
+      // purge work is being resolved.
+      await _runOrganizationLifecycleBarrier();
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
@@ -3054,6 +3234,25 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
 
     switch (_screen) {
+      case 'contactCardSettings':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        return InOneContactCardSettingsScreen(
+          repository: _contactCardSettingsRepository,
+          strings: _contactCardStrings,
+          onClose: () => setState(() => _screen = 'profile'),
+        );
+      case 'organizationContactCardSettings':
+        if (!_contactCardEnabled) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        final organization = _selectedOrganization;
+        if (organization == null) {
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'profile'));
+        }
+        return InOneOrganizationContactCardSettingsScreen(
+          organizationId: organization.orgId,
+          repository: _contactCardSettingsRepository,
+          strings: _contactCardStrings,
+          onClose: () => setState(() => _screen = 'organization'),
+        );
       case 'login':
         return InOneLoginScreen(
           onSubmit: _login,
@@ -3282,6 +3481,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               icon: Icons.business_outlined,
               onTap: _openOrganization,
             ),
+            if (_contactCardEnabled && _selectedOrganization != null)
+              InOneProfileMenuItem(
+                label: 'Карточка организации',
+                icon: Icons.contact_page_outlined,
+                onTap: () => setState(() => _screen = 'organizationContactCardSettings'),
+              ),
             if (_profile?.canViewPlatformRequests == true)
               InOneProfileMenuItem(
                 label: 'Заявки платформы',
@@ -3314,6 +3519,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onEditAvatar: null,
           onTab: _selectTab,
           onAdd: null,
+          onOpenContactCardSettings: _contactCardEnabled
+              ? () => setState(() => _screen = 'contactCardSettings')
+              : null,
         );
       default:
         return InOneLoginScreen(

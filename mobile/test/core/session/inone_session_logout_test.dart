@@ -36,6 +36,13 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   Future<String> accessTokenSnapshot() async => 'access-token';
 
   @override
+  Future<String> cleanupSigningPublicKeyJson() async =>
+      '{"kty":"EC","crv":"P-256","x":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","y":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}';
+
+  @override
+  Future<String> signCleanupChallenge(String message) async => 'test-signature';
+
+  @override
   Future<String> refreshSession() async {
     if (failRefresh) throw StateError('401 unauthorized');
     return 'access-token';

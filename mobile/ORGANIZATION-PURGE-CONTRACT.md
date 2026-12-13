@@ -1,6 +1,6 @@
 # Organization purge protocol API (Beta 1)
 
-**Status:** Backend protocol foundation with an initial server-side room authorization barrier. Not approved for production use until the native membership flow is wired into app lifecycle and UI, per-organization cryptographic local erasure, startup/resume barrier, and validation are complete.
+**Mainline status (2026-12-12):** Native revoked-device cleanup key enrollment, signed cleanup-only transport, local purge orchestration, and the startup/resume/push-open barrier are integrated into `main` by PR #267 (`424a27479b575b9bd266c0a61fb1d151ea2f5f23`). The leave-organization UI remains hard-disabled (`_organizationPurgeReady = false`). This protocol is not production/release-approved: physical Android/iOS acceptance and the residual erasure boundaries listed below remain open.
 
 ## Initiating a removal
 
@@ -58,16 +58,18 @@ Every challenge is short-lived, stored by hash, single-use, and bound to the key
 
 The list purpose is essential for offline recovery: a revoked device can discover assigned work without a bearer token, push notification, or pre-known operation ID. It returns an empty list when no assignments are pending.
 
-## Current implementation boundary and critical gaps
+## Historical backend-foundation snapshot (superseded by the mainline update below)
 
-Implemented in this branch:
+The following lists describe the earlier backend-foundation stage and are retained as historical context. They are not the current implementation inventory.
+
+Implemented at that historical stage:
 - PostgreSQL migration for durable operation and per-device ACK tables.
 - PostgreSQL and in-memory store operations for operation creation, idempotency, active-operation conflict handling, MLS metadata verification, per-device delivery, and ACK aggregation.
 - HTTP routes for initiating leave/removal, resuming initiator work, device-specific pending operations, MLS-completion verification, and device-specific ACK.
 - A cleanup-only revoked-device channel with step-up enrollment of a separate P-256 key, signed offline assignment discovery, per-operation fetch and ACK challenges, expiry/replay protection, proof rate limits, and revoked-device/assignment binding. PostgreSQL migration 0038 and in-memory parity are included.
 - Existing direct membership deletion routes no longer directly delete membership; they start the workflow and return 202.\n- While an operation is active, server-side room-scoped access, normal MLS reads/messages, room history/assets, file lifecycle routes, and signed object upload/download are denied for the target. The normal room list hides rooms in that organization. A narrowly constrained MLS Commit that removes the target from a snapshotted room remains available during `awaiting_mls`.
 
-Not yet implemented:
+Items still outstanding at that historical stage:
 - The Flutter repository now exposes typed operation creation, initiated/pending polling, MLS-completion and device-ACK methods. It does not yet coordinate the actual native calls or persist/recover a room-by-room MLS workflow.
 - Native cleanup-key generation/enrollment, protected private-key persistence, signed challenge/list/fetch/ACK integration, and revoked-device local organization erasure before ACK. The backend channel is implemented, but this client path is not yet wired.
 - Validation and continued audit of the initial organization-scoped authorization barrier. The allowed MLS epoch/Commit reads are membership metadata and encrypted MLS Commits only; room events remain blocked. The barrier is now wired into current room/history/assets/MLS/file/object routes, but tests have not been run and newly introduced endpoints must be covered before release. Ensure the MLS exception remains limited to self-removal Commits for snapshotted rooms.
@@ -76,4 +78,19 @@ Not yet implemented:
 - Startup/resume barrier that blocks all organization data until server authorization and purge completion.
 - Physical-device evidence and full security tests.
 
-Do not enable the UI, claim deletion success, or merge this work until every gap is closed. In particular, a server-side device ACK endpoint is only a receipt mechanism; it does not itself perform or prove local deletion.
+Historical gate from the backend-foundation stage: a server-side device ACK endpoint is only a receipt mechanism; it does not itself perform or prove local deletion. The current release gate is stated in the mainline status section below.
+
+
+## Implementation status update (2026-12-11)
+
+The earlier “Not yet implemented” list above is a historical planning snapshot. The implementation merged into main by PR #267 adds the native cleanup-key enrollment/signing bridge, revoked-device challenge/list/fetch/ACK transport, durable native tombstones, SQLCipher organization-store cleanup checks, Flutter-owned account-document/preview cleanup before signed ACK, and a coalesced startup/resume/push-open lifecycle barrier. The leave-organization UI remains hard-disabled by `_organizationPurgeReady = false`.
+
+The following are still explicit acceptance limits and must not be represented as verified erasure:
+
+- Physical Android Keystore and iOS Keychain/Secure Enclave behavior, process-kill recovery, and filesystem deletion semantics have not been demonstrated on real devices by CI.
+- User-selected attachment exports outside app-private storage cannot be enumerated or deleted by the app. SQLCipher attachment metadata/outbox rows are covered by room-scoped purge; arbitrary exported files are not.
+- OS notification-center entries and platform-owned notification/cache copies are outside the app's current deletion proof.
+- Direct UI/background callbacks beyond the startup/resume/push-open barrier have not all been independently proven to serialize against purge.
+- A device with no enrolled cleanup key cannot use the cleanup-only protocol. It remains pending/unverified; there is no fallback to a device ID, bearer token, email code, or biometric key. The mobile app now reports this state explicitly rather than implying organization-data erasure.
+
+CI can validate source, PostgreSQL, Rust/MLS, Flutter and build workflows on one SHA. It cannot substitute for physical-device acceptance. Keep production release and any claim of complete device erasure blocked until the listed device-level limits are resolved or explicitly accepted by the product/security owner.

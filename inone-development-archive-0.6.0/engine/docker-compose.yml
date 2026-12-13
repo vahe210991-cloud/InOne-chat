@@ -25,7 +25,7 @@ services:
       PORT: 8080
       DATABASE_URL: postgresql://${POSTGRES_USER:-inone}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-inone}
       INONE_PIN_PEPPER: ${INONE_PIN_PEPPER:-dev-only-pepper-do-not-use-in-production-000000}
-      INONE_PUBLIC_URL: ${INONE_PUBLIC_URL:-http://localhost:8080}
+      INONE_PUBLIC_URL: ${INONE_PUBLIC_URL:-https://inone.test}
       INONE_REGISTRATION_MODE: verified
       INONE_TRUST_PROXY: "false"
       INONE_RUN_MIGRATIONS: "true"

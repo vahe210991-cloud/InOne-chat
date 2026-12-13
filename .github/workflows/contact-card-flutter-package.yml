@@ -1,0 +1,45 @@
+name: Contact Card Flutter package validation
+
+on:
+  push:
+    branches:
+      - integration/contact-card-main-first-2026-12-10
+    paths:
+      - 'packages/inone_contact_card/**'
+      - '.github/workflows/contact-card-flutter-package.yml'
+  pull_request:
+    paths:
+      - 'packages/inone_contact_card/**'
+      - '.github/workflows/contact-card-flutter-package.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contact-card-flutter-package-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/inone_contact_card
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze lib test
+      - run: flutter test
