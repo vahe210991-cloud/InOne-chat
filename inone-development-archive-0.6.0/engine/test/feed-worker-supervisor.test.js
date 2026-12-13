@@ -148,8 +148,10 @@ test('hard deadline kills the detached Docker CLI process group and releases scr
   const state = await fixture(t);
   let dockerRunChild;
   let scratchDir;
+  let containerPresent = false;
   const spawn = (_executable, args, options) => {
     if (args[0] === 'run') {
+      containerPresent = true;
       const cidFile = args[args.indexOf('--cidfile') + 1];
       const script = [
         "const fs = require('node:fs');",
@@ -173,6 +175,14 @@ test('hard deadline kills the detached Docker CLI process group and releases scr
       return true;
     };
     setImmediate(() => {
+      if (args[0] === 'rm') containerPresent = false;
+      if (args[0] === 'inspect' && !containerPresent) {
+        child.stdout.end();
+        child.stderr.end('Error: No such object: ' + args[1] + '\\n');
+        child.exitCode = 1;
+        child.emit('close', 1, null);
+        return;
+      }
       if (args[0] === 'exec' && args[2] === '/bin/sh') child.stdout.end(bytes);
       else child.stdout.end();
       child.stderr.end();
