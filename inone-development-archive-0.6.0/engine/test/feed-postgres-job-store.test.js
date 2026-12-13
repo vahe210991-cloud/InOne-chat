@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { testDatabase } from './helpers.js';
 import { createFeedPostgresJobStore } from '../src/feed-postgres-job-store.js';
@@ -27,6 +28,7 @@ async function reserve(store, receipt = RECEIPT, ownerId = '@feed-jobs', reserva
     ownerId,
     objectKey: receipt.objectKey,
     byteLength: receipt.byteLength,
+    idempotencyKeyHash: createHash('sha256').update(reservationId).digest('hex'),
     globalCeilingBytes: 10 * 1024 * 1024 * 1024,
     availableBytes: 10 * 1024 * 1024 * 1024,
     minFreeBytes: 1,
@@ -181,8 +183,8 @@ test('Feed reservation serializes concurrent uploads and charges bytes only once
     const first = { ...RECEIPT, objectKey: 'c'.repeat(32), byteLength: 600 * 1024 * 1024 };
     const second = { ...RECEIPT, objectKey: 'd'.repeat(32), byteLength: 500 * 1024 * 1024 };
     const results = await Promise.allSettled([
-      store.reserveUpload({ ownerId: '@feed-jobs', objectKey: first.objectKey, byteLength: first.byteLength, globalCeilingBytes: 10 * 1024 * 1024 * 1024, availableBytes: 10 * 1024 * 1024 * 1024, minFreeBytes: 1, reservationId: '7'.repeat(32) }),
-      store.reserveUpload({ ownerId: '@feed-jobs', objectKey: second.objectKey, byteLength: second.byteLength, globalCeilingBytes: 10 * 1024 * 1024 * 1024, availableBytes: 10 * 1024 * 1024 * 1024, minFreeBytes: 1, reservationId: '8'.repeat(32) }),
+      store.reserveUpload({ ownerId: '@feed-jobs', objectKey: first.objectKey, byteLength: first.byteLength, idempotencyKeyHash: 'a'.repeat(64), globalCeilingBytes: 10 * 1024 * 1024 * 1024, availableBytes: 10 * 1024 * 1024 * 1024, minFreeBytes: 1, reservationId: '7'.repeat(32) }),
+      store.reserveUpload({ ownerId: '@feed-jobs', objectKey: second.objectKey, byteLength: second.byteLength, idempotencyKeyHash: 'b'.repeat(64), globalCeilingBytes: 10 * 1024 * 1024 * 1024, availableBytes: 10 * 1024 * 1024 * 1024, minFreeBytes: 1, reservationId: '8'.repeat(32) }),
     ]);
     assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
     assert.equal(results.filter((result) => result.status === 'rejected' && result.reason.code === 'FEED_STORAGE_QUOTA').length, 1);
@@ -204,7 +206,7 @@ test('Feed reservation release is idempotent and does not release committed usag
     let counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
     assert.equal(Number(counters.reserved_bytes), 0);
     const nextReservationId = '9'.repeat(32);
-    await store.reserveUpload({ ownerId: '@feed-jobs', objectKey: 'e'.repeat(32), byteLength: RECEIPT.byteLength, globalCeilingBytes: 10 * 1024 * 1024 * 1024, availableBytes: 10 * 1024 * 1024 * 1024, minFreeBytes: 1, reservationId: nextReservationId });
+    await store.reserveUpload({ ownerId: '@feed-jobs', objectKey: 'e'.repeat(32), byteLength: RECEIPT.byteLength, idempotencyKeyHash: '9'.repeat(64), globalCeilingBytes: 10 * 1024 * 1024 * 1024, availableBytes: 10 * 1024 * 1024 * 1024, minFreeBytes: 1, reservationId: nextReservationId });
     await store.enqueue({ ownerId: '@feed-jobs', ownerDeviceKey: '@feed-jobs|device-1', receipt: { ...RECEIPT, objectKey: 'e'.repeat(32) }, reservationId: nextReservationId });
     assert.equal(await store.releaseUploadReservation(nextReservationId), false);
     counters = (await db.pool.query("SELECT used_bytes, reserved_bytes FROM feed_storage_accounts WHERE owner_id = '@feed-jobs'")).rows[0];
@@ -222,12 +224,14 @@ test('Feed 1 GiB quota accepts the exact boundary and rejects one byte beyond', 
     const max = 1024 * 1024 * 1024;
     const exact = await store.reserveUpload({
       ownerId: '@feed-jobs', objectKey: 'a'.repeat(32), byteLength: max,
+      idempotencyKeyHash: 'c'.repeat(64),
       globalCeilingBytes: 3 * max, availableBytes: 3 * max, minFreeBytes: 1,
       reservationId: '1'.repeat(32),
     });
     assert.equal(exact.state, 'pending');
     await assert.rejects(store.reserveUpload({
       ownerId: '@feed-jobs', objectKey: 'b'.repeat(32), byteLength: max + 1,
+      idempotencyKeyHash: 'd'.repeat(64),
       globalCeilingBytes: 3 * max, availableBytes: 3 * max, minFreeBytes: 1,
       reservationId: '2'.repeat(32),
     }), { code: 'FEED_STORAGE_QUOTA' });
@@ -245,6 +249,7 @@ test('Feed account quotas are independent while global ceiling is shared', { ski
     const max = 1024 * 1024 * 1024;
     const args = {
       byteLength: max,
+      idempotencyKeyHash: 'e'.repeat(64),
       globalCeilingBytes: 3 * max,
       availableBytes: 3 * max,
       minFreeBytes: 1,
@@ -266,6 +271,7 @@ test('Feed global ceiling and live low-disk headroom reject reservations atomica
     const store = createFeedPostgresJobStore({ pool: db.pool });
     await assert.rejects(store.reserveUpload({
       ownerId: '@feed-jobs', objectKey: 'a'.repeat(32), byteLength: 1024,
+      idempotencyKeyHash: 'f'.repeat(64),
       globalCeilingBytes: 10_000, availableBytes: 1024, minFreeBytes: 1,
       reservationId: '5'.repeat(32),
     }), { code: 'FEED_STORAGE_GLOBAL_LIMIT' });
