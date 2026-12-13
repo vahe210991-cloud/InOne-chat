@@ -84,6 +84,9 @@ jobs:
           npm ls qrcode
           node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
         working-directory: inone-development-archive-0.6.0/engine
+      - name: Run canonical Engine B Node regression suite
+        run: npm test
+        working-directory: inone-development-archive-0.6.0/engine
 
       - name: Install Flutter Rust Bridge code generator
         run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
