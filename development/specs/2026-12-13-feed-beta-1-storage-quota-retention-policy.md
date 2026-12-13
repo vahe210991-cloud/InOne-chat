@@ -66,3 +66,7 @@ This status is a code-change inventory, not a claim that all acceptance gates ha
 The global ceiling and low-disk watermark are intentionally operator-defined because Beta 1.0 has no approved production-wide numeric limits. Set both as positive integer byte counts in the deployment secret/configuration environment. Leave upload disabled until the values reflect the actual volume capacity and operational reserve.
 
 The 0045 migration backfills known receipt sizes. Any pre-existing Feed media row without `source_byte_length` is placed in `feed_storage_unaccounted_objects`; the reservation path rejects new intake while this table contains rows. Do not delete these rows or reset the global counter to bypass the guard. Reconcile each object against the actual storage volume and preserve its media/job lifecycle before clearing the corresponding ledger entry.
+
+## Upload idempotency contract
+
+`POST /feed/media` requires an `Idempotency-Key` header containing 16–128 characters from `A-Z a-z 0-9 . _ ~ -`. The server persists only its SHA-256 hash, scoped to the authenticated owner. Replaying a committed key with the same declared length returns the existing media/job and does not reserve or store bytes again. Reusing the key with a different declared length returns 409. A concurrent request while the first upload is pending returns 409 and does not touch the in-flight object. An abandoned reservation can be retried with the same key only after cleanup confirms the old object absent and releases the reservation.
