@@ -441,67 +441,74 @@
       "required": true,
       "actions": [
         {
-          "id": "CH-02.header.back",
-          "sourcePattern": "onTap: widget.onBack",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+          "id": "CH-02.back",
+          "sourcePattern": "onTap: widget.onBack,",
+          "expectedBehavior": "Return from the active conversation to the Messages list.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 back, room details and attachment controls invoke host actions"
         },
         {
-          "id": "CH-02.header.call",
-          "sourcePattern": "onTap: widget.onCall",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+          "id": "CH-02.call",
+          "sourcePattern": "onTap: widget.onCall)",
+          "expectedBehavior": "Call action is not rendered in the active host because onCall is null.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp does not pass onCall to InOneChatThreadScreen; no Call control is available."
         },
         {
-          "id": "CH-02.header.more",
-          "sourcePattern": "onTap: widget.onMore",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+          "id": "CH-02.more",
+          "sourcePattern": "onTap: widget.onMore)",
+          "expectedBehavior": "Open the active MLS room details action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 back, room details and attachment controls invoke host actions"
         },
         {
-          "id": "CH-02.project.open",
-          "sourcePattern": "onTap: widget.onViewProject",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
-        },
-        {
-          "id": "CH-02.attachment.pick",
-          "sourcePattern": "onTap: widget.onAttach",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
-        },
-        {
-          "id": "CH-02.message.keyboard-send",
-          "sourcePattern": "onSubmitted: (_) => unawaited(_send()),",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 keyboard send action dispatches the trimmed message.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 keyboard send action dispatches the trimmed message"
-        },
-        {
-          "id": "CH-02.message.send",
-          "sourcePattern": "onTap: () => unawaited(_send()),",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 sends trimmed text, clears only after accepted send.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 sends trimmed text, clears only after accepted send"
-        },
-        {
-          "id": "CH-02.attachment.callback-forward",
+          "id": "CH-02.download.forward",
           "sourcePattern": "onDownloadAttachment: widget.onDownloadAttachment,",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+          "expectedBehavior": "Forward the host attachment-download handler to each thread item.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 file attachment tap forwards the exact file identifier"
         },
         {
-          "id": "CH-02.attachment.download",
+          "id": "CH-02.project.view",
+          "sourcePattern": "onTap: widget.onViewProject,",
+          "expectedBehavior": "Project banner action is not available in the active host because onViewProject is null.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp does not pass onViewProject; the View gesture has no active action."
+        },
+        {
+          "id": "CH-02.attach",
+          "sourcePattern": "onTap: widget.onAttach,",
+          "expectedBehavior": "Open the native attachment picker and send flow.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 back, room details and attachment controls invoke host actions"
+        },
+        {
+          "id": "CH-02.send.keyboard",
+          "sourcePattern": "onSubmitted: (_) => unawaited(_send()),",
+          "expectedBehavior": "Submit trimmed non-empty message text through the send callback when the keyboard action is invoked.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 keyboard send action submits the current message"
+        },
+        {
+          "id": "CH-02.send.button",
+          "sourcePattern": "onTap: () => unawaited(_send()),",
+          "expectedBehavior": "Submit trimmed non-empty message text from the Send control and clear only after acceptance.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 send action trims text and clears the composer only on acceptance"
+        },
+        {
+          "id": "CH-02.download.tap",
           "sourcePattern": "onTap: item.fileId == null || onDownloadAttachment == null",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: CH-02 header, attachment, project and file actions dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+          "expectedBehavior": "Pass the selected file identifier to the host download callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "CH-02 file attachment tap forwards the exact file identifier"
         }
       ]
     },
@@ -535,39 +542,49 @@
         {
           "id": "OR-01.leave.dialog.cancel",
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 cancelling leave confirmation does not invoke purge.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 cancelling leave confirmation does not invoke purge"
+          "expectedBehavior": "Cancel the confirmation dialog without invoking the leave operation.",
+          "disposition": "blocked",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 leave confirmation cancellation preserves membership",
+          "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
           "id": "OR-01.leave.dialog.confirm",
           "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 leave requires confirmation before invoking purge.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 leave requires confirmation before invoking purge"
+          "expectedBehavior": "Confirm the leave operation only after explicit user consent.",
+          "disposition": "blocked",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 leave confirmation executes the leave operation only after consent",
+          "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
         },
         {
-          "id": "OR-01.leave.tab",
+          "id": "OR-01.navigation.tab",
           "sourcePattern": "onSelected: widget.onTab,",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 back and bottom navigation dispatch selected tab.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 back and bottom navigation dispatch selected tab"
+          "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 leave screen back and profile navigation invoke host callbacks"
         },
         {
-          "id": "OR-01.leave.back",
+          "id": "OR-01.navigation.back",
           "sourcePattern": "onTap: _submitting ? () {} : widget.onBack,",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 back and bottom navigation dispatch selected tab.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 back and bottom navigation dispatch selected tab"
+          "expectedBehavior": "Return to the organization profile when not submitting.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 leave screen back and profile navigation invoke host callbacks"
         },
         {
           "id": "OR-01.leave.submit",
           "sourcePattern": "onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 leave requires confirmation before invoking purge.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 leave requires confirmation before invoking purge"
+          "expectedBehavior": "Keep the leave control disabled until cross-device organization purge is ready; do not invoke leave while blocked.",
+          "disposition": "blocked",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 leave operation stays blocked while device purge is not ready",
+          "reason": "The active host hard-codes _organizationPurgeReady to false; this action cannot be accepted yet."
         }
-      ]
+      ],
+      "integrationStatus": "BLOCKED_PURGE_GATE",
+      "integrationReason": "InOneMobileApp sets _organizationPurgeReady = false. The primary leave button is disabled, so the confirmation flow is unreachable in the active host until full multi-device purge is integrated."
     },
     {
       "screenId": "SHARED-LOADING-ERROR",
@@ -583,79 +600,84 @@
       "required": true,
       "actions": [
         {
-          "id": "OR-01.picker.tab",
+          "id": "OR-01.organizations.tab",
           "sourcePattern": "onSelected: onTab,",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization picker selects the chosen organization.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization picker selects the chosen organization"
+          "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker back and profile navigation reach the host"
         },
         {
-          "id": "OR-01.picker.back",
+          "id": "OR-01.organizations.back",
           "sourcePattern": "onTap: onBack,",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization picker selects the chosen organization.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization picker selects the chosen organization"
+          "expectedBehavior": "Return to the workspace picker parent.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker back and profile navigation reach the host"
         },
         {
-          "id": "OR-01.picker.select",
+          "id": "OR-01.organizations.select",
           "sourcePattern": "onTap: () => onSelect(organization),",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization picker selects the chosen organization.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization picker selects the chosen organization"
+          "expectedBehavior": "Pass the exact selected organization record to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the exact organization"
         }
       ]
     },
     {
-      "screenId": "D06",
+      "screenId": null,
       "file": "lib/ui_dart_source/screens/main/inone_notifications_screen.dart",
-      "scope": "unmapped_contract",
-      "required": true,
+      "scope": "inactive",
+      "required": false,
       "actions": [
         {
-          "id": "D06.feed.tab",
+          "id": "INACTIVE.notifications.tab",
           "sourcePattern": "onSelected: widget.onTab",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification navigation and add action dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification navigation and add action dispatch callbacks"
+          "expectedBehavior": "The inactive notification-center component has no active navigation entry.",
+          "disposition": "inactive",
+          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
         },
         {
-          "id": "D06.feed.add",
+          "id": "INACTIVE.notifications.add",
           "sourcePattern": "onAdd: widget.onAdd",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification navigation and add action dispatch callbacks.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification navigation and add action dispatch callbacks"
+          "expectedBehavior": "The inactive notification-center component has no active create action.",
+          "disposition": "inactive",
+          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
         },
         {
-          "id": "D06.feed.settings",
+          "id": "INACTIVE.notifications.settings",
           "sourcePattern": "onTap: widget.onSettings",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item"
+          "expectedBehavior": "The inactive notification-center component has no active settings entry.",
+          "disposition": "inactive",
+          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
         },
         {
-          "id": "D06.feed.filter",
-          "sourcePattern": "onChanged: (i) => setState(() => _filter = i)",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item"
+          "id": "INACTIVE.notifications.filter",
+          "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
+          "expectedBehavior": "Filter state belongs to an inactive notification-center component.",
+          "disposition": "inactive",
+          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
         },
         {
-          "id": "D06.feed.open",
-          "sourcePattern": "onTap: () => widget.onOpen(items[i])",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item"
+          "id": "INACTIVE.notifications.open",
+          "sourcePattern": "onTap: () => widget.onOpen(items[i]),",
+          "expectedBehavior": "Open-notification callback belongs to an inactive notification-center component.",
+          "disposition": "inactive",
+          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
         },
         {
-          "id": "D06.feed.row.forward",
-          "sourcePattern": "onTap: onTap",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: D06 notification feed filters unread and opens selected item.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item"
+          "id": "INACTIVE.notifications.row.forward",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Forward notification row taps within an inactive component.",
+          "disposition": "inactive",
+          "reason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
         }
       ],
       "contractStatus": "BLOCKED",
-      "contractBlocker": "Source labels this as Screen 06 / D06, but the approved Beta 1.0 API contract has no notification-feed screen mapping; ST-01 is device push settings, not this feed. Owner must confirm scope/contract."
+      "contractBlocker": "Source labels this as Screen 06 / D06, but the approved Beta 1.0 API contract has no notification-feed screen mapping; ST-01 is device push settings, not this feed. Owner must confirm scope/contract.",
+      "sourceId": "inactive-notification-center",
+      "integrationReason": "This notification-center screen file is not referenced by the active InOneMobileApp shell. It is not a reachable Beta 1.0 screen."
     },
     {
       "screenId": "OR-01",
@@ -665,73 +687,79 @@
       "actions": [
         {
           "id": "OR-01.profile.tab",
-          "sourcePattern": "onSelected: onTab",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile navigation selects the requested tab"
         },
         {
-          "id": "OR-01.profile.add-action",
+          "id": "OR-01.profile.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "expectedBehavior": "The active host passes null; no bottom-navigation add action is available.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onAdd: null to InOneOrgProfileScreen."
         },
         {
           "id": "OR-01.profile.back",
-          "sourcePattern": "onTap: onBack",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "sourcePattern": "onTap: onBack,",
+          "expectedBehavior": "Return from the organization profile to the workspace.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization header and contact-card actions invoke host callbacks"
         },
         {
           "id": "OR-01.profile.more",
-          "sourcePattern": "onTap: onMore",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "sourcePattern": "onTap: onMore),",
+          "expectedBehavior": "Open organization settings from the More action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization header and contact-card actions invoke host callbacks"
         },
         {
           "id": "OR-01.profile.contact-card",
-          "sourcePattern": "onPressed: onOpenOrganizationContactCard",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "sourcePattern": "onPressed: onOpenOrganizationContactCard,",
+          "expectedBehavior": "Open the organization contact-card preview when the feature flag and selection permit it.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 organization header and contact-card actions invoke host callbacks"
         },
         {
-          "id": "OR-01.profile.cover-prop",
+          "id": "OR-01.profile.edit-cover.forward",
           "sourcePattern": "onEdit: onEditCover",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "expectedBehavior": "The active host passes null; cover editing is not available.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onEditCover: null."
         },
         {
-          "id": "OR-01.profile.member.add",
-          "sourcePattern": "onPressed: onAddMember",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "id": "OR-01.profile.add-member",
+          "sourcePattern": "onPressed: onAddMember,",
+          "expectedBehavior": "Invoke the host add-member flow when the current user's permissions allow it.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 owner can add a member and change an existing member role"
         },
         {
-          "id": "OR-01.profile.member.role",
-          "sourcePattern": "onChanged: (role)",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "id": "OR-01.profile.change-role",
+          "sourcePattern": "onChanged: (role) {",
+          "expectedBehavior": "Send the selected role and exact member user ID to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "OR-01 owner can add a member and change an existing member role"
         },
         {
-          "id": "OR-01.profile.member.remove",
-          "sourcePattern": "onPressed: () => onRemoveMember!(member.userId)",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "id": "OR-01.profile.remove-member",
+          "sourcePattern": "onPressed: () => onRemoveMember!(member.userId),",
+          "expectedBehavior": "The active host passes null; member removal is not exposed from this screen.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onRemoveMember: null."
         },
         {
-          "id": "OR-01.profile.cover.tap",
-          "sourcePattern": "onTap: onEdit",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: OR-01 organization profile dispatches header and member actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions"
+          "id": "OR-01.profile.edit-cover.tap",
+          "sourcePattern": "onTap: onEdit,",
+          "expectedBehavior": "The active host passes null to the cover editor; no edit gesture is available.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onEditCover: null."
         }
       ]
     },
@@ -743,52 +771,55 @@
       "actions": [
         {
           "id": "PR-01.profile.tab",
-          "sourcePattern": "onSelected: onTab",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "PR-01 bottom navigation selects Messages"
         },
         {
-          "id": "PR-01.profile.add-action",
+          "id": "PR-01.profile.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "expectedBehavior": "The active host leaves the add action unset; no add control is available.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp does not pass onAdd to InOneProfileScreen."
         },
         {
           "id": "PR-01.profile.theme",
-          "sourcePattern": "onTap: onToggleTheme",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "sourcePattern": "onTap: onToggleTheme,",
+          "expectedBehavior": "Toggle the active app theme state.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "PR-01 theme toggle and active profile menu dispatch their actions"
         },
         {
           "id": "PR-01.profile.avatar",
-          "sourcePattern": "onTap: onEditAvatar",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "sourcePattern": "onTap: onEditAvatar,",
+          "expectedBehavior": "Avatar editing is not available because the active host passes null.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onEditAvatar: null."
         },
         {
           "id": "PR-01.profile.contact-card",
-          "sourcePattern": "onTap: onOpenMyContactCard",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "sourcePattern": "onTap: onOpenMyContactCard,",
+          "expectedBehavior": "Direct contact-card action is not exposed by the active host.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp does not pass onOpenMyContactCard."
         },
         {
           "id": "PR-01.profile.contact-settings",
-          "sourcePattern": "onTap: onOpenContactCardSettings",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "sourcePattern": "onTap: onOpenContactCardSettings,",
+          "expectedBehavior": "Direct contact-card settings action is not exposed by the active host.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp does not pass onOpenContactCardSettings."
         },
         {
-          "id": "PR-01.profile.menu",
-          "sourcePattern": "onTap: item.onTap",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: PR-01 profile dispatches theme, avatar, contact card and menu actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+          "id": "PR-01.profile.menu-item",
+          "sourcePattern": "onTap: item.onTap,",
+          "expectedBehavior": "Invoke the selected profile menu item's host navigation/action callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "PR-01 theme toggle and active profile menu dispatch their actions"
         }
       ]
     },
@@ -800,45 +831,48 @@
       "actions": [
         {
           "id": "SC-00.workspace.tab",
-          "sourcePattern": "onSelected: onTab",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "SC-00 workspace navigation selects the profile tab"
         },
         {
-          "id": "SC-00.workspace.add-action",
+          "id": "SC-00.workspace.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+          "expectedBehavior": "The active host passes null; the bottom-navigation add action is not available.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onAdd: null to InOneWorkspaceScreen."
         },
         {
           "id": "SC-00.workspace.switch",
-          "sourcePattern": "onTap: onSwitchWorkspace",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+          "sourcePattern": "onTap: onSwitchWorkspace,",
+          "expectedBehavior": "Open the organization/workspace picker.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "SC-00 workspace switch and module tile invoke their host callbacks"
         },
         {
           "id": "SC-00.workspace.notifications",
-          "sourcePattern": "onTap: onNotifications",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+          "sourcePattern": "onTap: onNotifications,",
+          "expectedBehavior": "Notification shortcut is not available because the active host passes null.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onNotifications: null."
         },
         {
           "id": "SC-00.workspace.section-action",
-          "sourcePattern": "onTap: onAction",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+          "sourcePattern": "onTap: onAction,",
+          "expectedBehavior": "Customize/See all actions are not available because the active host passes null for both callbacks.",
+          "disposition": "not_wired",
+          "reason": "InOneMobileApp passes onCustomize: null and onSeeAll: null."
         },
         {
           "id": "SC-00.workspace.module",
-          "sourcePattern": "onTap: m.onTap",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: SC-00 workspace dispatches switch, notifications, module and section actions.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+          "sourcePattern": "onTap: m.onTap,",
+          "expectedBehavior": "Invoke the selected active workspace module's host navigation callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "SC-00 workspace switch and module tile invoke their host callbacks"
         }
       ]
     },
@@ -1065,19 +1099,25 @@
       "actions": [
         {
           "id": "ST-01.push.menu",
-          "sourcePattern": "onMenu: widget.onMenu",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-01 notification setting enables and disables push with FCM provider.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-01 notification setting enables and disables push with FCM provider"
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Return from the push-settings screen to its host navigation destination.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "ST-01 menu action invokes host navigation",
+          "reason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
         },
         {
           "id": "ST-01.push.toggle",
-          "sourcePattern": "onChanged: disabled ? null : _toggle",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-01 notification setting enables and disables push with FCM provider.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-01 notification setting enables and disables push with FCM provider"
+          "sourcePattern": "onChanged: disabled ? null : _toggle,",
+          "expectedBehavior": "Register or unregister the current device push token and update switch state only on success.",
+          "disposition": "blocked_route",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "ST-01 push setting enables and disables the current device registration",
+          "reason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
         }
-      ]
+      ],
+      "integrationStatus": "BLOCKED_NOT_ROUTED",
+      "integrationReason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
     },
     {
       "screenId": "ST-02",
@@ -1086,28 +1126,82 @@
       "required": true,
       "actions": [
         {
-          "id": "ST-02.status.menu",
-          "sourcePattern": "onMenu: onMenu",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-02 system status menu action is dispatched.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-02 system status menu action is dispatched"
+          "id": "ST-02.system.menu",
+          "sourcePattern": "onMenu: onMenu,",
+          "expectedBehavior": "Return from system status to the host navigation destination.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "ST-02 menu action returns to the host navigation destination"
         }
       ]
     },
     {
       "screenId": "ST-03",
       "file": "lib/ui_dart_source/screens/settings/st03_banners_states_screen.dart",
-      "scope": "beta1",
-      "required": true,
+      "scope": "reference",
+      "required": false,
       "actions": [
         {
-          "id": "ST-03.banners.menu",
-          "sourcePattern": "onMenu: onMenu",
-          "expectedBehavior": "Behavior test executes this callback and verifies the described payload/state/navigation: ST-03 banner catalog menu action is dispatched.",
-          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-03 banner catalog menu action is dispatched"
+          "id": "ST-03.reference.menu",
+          "sourcePattern": "onMenu: onMenu,",
+          "expectedBehavior": "Reference catalog menu callback; the catalog is not a reachable production route.",
+          "disposition": "inactive",
+          "testFile": "test/interaction/remaining_beta1_screens_interactions_test.dart",
+          "testName": "ST-03 reference banner catalog exposes its menu callback",
+          "reason": "ST-03 is shared state/public configuration in the API contract. This file is a reference catalog and is not routed by the active app shell."
         }
-      ]
+      ],
+      "integrationReason": "ST-03 is shared state/public configuration in the API contract. This file is a reference catalog and is not routed by the active app shell."
+    },
+    {
+      "screenId": "SC-05",
+      "sourceId": "native-provider-verification",
+      "file": null,
+      "scope": "api_only",
+      "required": true,
+      "integrationStatus": "BLOCKED_NATIVE_PROVIDER",
+      "integrationReason": "API contract SC-05 requires native provider nonce/verify integration. No dedicated Flutter screen source exists; do not invent a route.",
+      "actions": []
+    },
+    {
+      "screenId": "SR-01",
+      "sourceId": "people-search",
+      "file": null,
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "BLOCKED_UI_NOT_IMPLEMENTED",
+      "integrationReason": "GET /users/search exists, but no active Flutter people-search screen exists in the 34-file production UI source set.",
+      "actions": []
+    },
+    {
+      "screenId": "GR-01",
+      "sourceId": "group-search-and-join",
+      "file": null,
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
+      "integrationReason": "Approved screen group GR-01 has no current Flutter screen source in the production mobile UI tree.",
+      "actions": []
+    },
+    {
+      "screenId": "GR-02",
+      "sourceId": "group-create-and-manage",
+      "file": null,
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
+      "integrationReason": "Approved screen group GR-02 has no current Flutter screen source in the production mobile UI tree.",
+      "actions": []
+    },
+    {
+      "screenId": "GR-04",
+      "sourceId": "group-permissions",
+      "file": null,
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
+      "integrationReason": "Approved screen group GR-04 has no current Flutter screen source in the production mobile UI tree.",
+      "actions": []
     }
   ]
 }
