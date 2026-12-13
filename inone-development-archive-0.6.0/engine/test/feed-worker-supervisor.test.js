@@ -1,8 +1,9 @@
 import { test } from 'node:test';
+import { spawn as nodeSpawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, mkdir, chmod, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, chmod, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Readable, Writable } from 'node:stream';
@@ -140,6 +141,68 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
   const copied = path.join(result.scratchDir, 'preview.webp');
   assert.deepEqual(await readFile(copied), bytes);
   await result.cleanup();
+});
+
+
+test('hard deadline kills the detached Docker CLI process group and releases scratch state', async (t) => {
+  const state = await fixture(t);
+  let dockerRunChild;
+  let scratchDir;
+  const spawn = (_executable, args, options) => {
+    if (args[0] === 'run') {
+      const cidFile = args[args.indexOf('--cidfile') + 1];
+      const script = [
+        "const fs = require('node:fs');",
+        `fs.writeFileSync(${JSON.stringify(cidFile)}, ${JSON.stringify(containerId)});`,
+        'process.stdin.resume();',
+        `process.stdin.on('end', () => process.stdout.write(${JSON.stringify(JSON.stringify(manifest) + '\\n')}));`,
+        'setInterval(() => {}, 1000);',
+      ].join(' ');
+      dockerRunChild = nodeSpawn(process.execPath, ['-e', script], options);
+      return dockerRunChild;
+    }
+
+    const child = new EventEmitter();
+    child.pid = 99_999_999;
+    child.exitCode = null;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = (signalName) => {
+      child.exitCode = 137;
+      setImmediate(() => child.emit('close', null, signalName ?? 'SIGKILL'));
+      return true;
+    };
+    setImmediate(() => {
+      if (args[0] === 'exec' && args[2] === '/bin/sh') child.stdout.end(bytes);
+      else child.stdout.end();
+      child.stderr.end();
+      child.exitCode = 0;
+      child.emit('close', 0, null);
+    });
+    return child;
+  };
+
+  const supervisor = createFeedWorkerSupervisor({
+    ...state.config,
+    timeoutMs: 2_000,
+    spawn,
+    onBeforeArtifactCopy: async (context) => { scratchDir = context.scratchDir; },
+  });
+  const startedAt = Date.now();
+  await assert.rejects(
+    () => supervisor.run({
+      jobId: 'f'.repeat(32),
+      kind: 'image',
+      openInput: async () => Readable.from([Buffer.from('untrusted-source')]),
+    }),
+    /hard deadline exceeded/u,
+  );
+
+  assert.ok(dockerRunChild, 'Docker run process must have been spawned');
+  assert.ok(dockerRunChild.signalCode, 'hard deadline must terminate the attached Docker CLI process');
+  assert.ok(scratchDir, 'worker must have reached the artifact-copy handshake before timing out');
+  await assert.rejects(() => stat(scratchDir), { code: 'ENOENT' });
+  assert.ok(Date.now() - startedAt < 8_000, 'hard-timeout cleanup must remain bounded');
 });
 
 test('Docker supervisor refuses a host without required cgroup v2 controllers before spawning Docker', async (t) => {
