@@ -537,21 +537,108 @@
       "file": "lib/ui_dart_source/screens/main/inone_deal_detail_screen.dart",
       "scope": "beta2",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "B2-CRM-DEAL-DETAIL.back",
+          "sourcePattern": "onTap: onBack,",
+          "expectedBehavior": "Dispatch the deal-detail back navigation callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.more",
+          "sourcePattern": "onTap: onMore),",
+          "expectedBehavior": "Dispatch the deal-detail overflow menu callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.add-note",
+          "sourcePattern": "onPressed: onAddNote),",
+          "expectedBehavior": "Invoke the add-note action for the current deal.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.move-stage",
+          "sourcePattern": "onPressed: onMoveStage)),",
+          "expectedBehavior": "Invoke the move-stage action for the current deal.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.contact-action",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Dispatch the selected contact action (call or email).",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        }
+      ]
     },
     {
       "screenId": "B2-CRM-DEALS-BOARD",
       "file": "lib/ui_dart_source/screens/main/inone_deals_board_screen.dart",
       "scope": "beta2",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "B2-CRM-DEALS-BOARD.back",
+          "sourcePattern": "onTap: onBack, size: 28),",
+          "expectedBehavior": "Dispatch navigation back from the deals board.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEALS-BOARD.search",
+          "sourcePattern": "onTap: onSearch),",
+          "expectedBehavior": "Open the deals-board search action.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEALS-BOARD.filter",
+          "sourcePattern": "onTap: onFilter),",
+          "expectedBehavior": "Open the deals-board filter action.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEALS-BOARD.open-deal",
+          "sourcePattern": "onTap: () => onOpenDeal(card),",
+          "expectedBehavior": "Pass the selected deal card to the host navigation callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        }
+      ]
     },
     {
       "screenId": "SHARED-EMPTY-STATES",
       "file": "lib/ui_dart_source/screens/main/inone_empty_states_screen.dart",
       "scope": "shared",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SHARED-EMPTY-STATES.start-chat",
+          "sourcePattern": "onTap: onStartChat)]",
+          "expectedBehavior": "Invoke navigation to start a new chat from the empty state.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks"
+        },
+        {
+          "id": "SHARED-EMPTY-STATES.clear-search",
+          "sourcePattern": "onTap: onClearSearch, style:",
+          "expectedBehavior": "Clear the active search/filter state from the empty state.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks"
+        },
+        {
+          "id": "SHARED-EMPTY-STATES.view-all",
+          "sourcePattern": "onTap: onViewAllChats, style:",
+          "expectedBehavior": "Navigate to the complete chat list from the empty state.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks"
+        }
+      ]
     },
     {
       "screenId": "SCREEN-195",
@@ -613,7 +700,15 @@
       "file": "lib/ui_dart_source/screens/main/inone_loading_error_screen.dart",
       "scope": "shared",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "SHARED-LOADING-ERROR.retry",
+          "sourcePattern": "onTap: onRetry)]",
+          "expectedBehavior": "Invoke the host retry callback after a connection error.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-LOADING-ERROR retry action dispatches callback"
+        }
+      ]
     },
     {
       "screenId": "SCREEN-190",
@@ -1009,7 +1104,50 @@
       "file": "lib/ui_dart_source/screens/main/inone_leads_screen.dart",
       "scope": "beta2",
       "required": true,
-      "actions": []
+      "actions": [
+        {
+          "id": "B2-CRM-LEADS.back",
+          "sourcePattern": "onTap: widget.onBack, size: 28),",
+          "expectedBehavior": "Navigate back from the Leads screen.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.filter",
+          "sourcePattern": "onTap: widget.onFilter),",
+          "expectedBehavior": "Invoke the host filter action for the Leads screen.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.filter-chips",
+          "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
+          "expectedBehavior": "Update the selected lead-status filter and the visible lead list.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.open-lead",
+          "sourcePattern": "onTap: () => widget.onOpenLead(leads[i])),",
+          "expectedBehavior": "Pass the selected lead record to the host navigation callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.add-lead",
+          "sourcePattern": "onPressed: widget.onAddLead,",
+          "expectedBehavior": "Invoke the host add-lead action.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.card-tap",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Dispatch the lead-card tap to its configured open-lead callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        }
+      ]
     },
     {
       "screenId": "RQ-01",
