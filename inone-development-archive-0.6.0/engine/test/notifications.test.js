@@ -173,7 +173,7 @@ test('D06 stops exposing a notification after the recipient leaves its room', as
       (error) => error.status === 404,
       'removed member cannot act on a stale notification',
     );
-    assert.match(sent.event_id, /^\\$\\d+$/);
+    assert.match(sent.event_id, /^\$\d+$/);
   } finally {
     await s.stop();
   }
