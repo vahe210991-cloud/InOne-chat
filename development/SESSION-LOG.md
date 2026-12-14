@@ -1,3 +1,14 @@
+## 2026-12-14 — Owner-directed GitHub App-only repository workflow
+
+- Owner clarified that the installed GitHub App is the only authorized interface for all repository development and repository operations.
+- Live `main` base SHA: `ddd9005cf7e9df3034928270129fcefbe54a25af`.
+- Created isolated branch `docs/github-app-only-workflow-2026-12-14` from that exact SHA.
+- Updated `development/WORKING-RULES.md`, root `AGENTS.md`, `development/README.md` and `development/AI-AGENT-MANDATE.md` to remove clone/Codespaces/local-CLI instructions and define GitHub App for repository operations plus GitHub Actions runners for commands/builds/tests.
+- File update commits: `7d3aa123b338544eae0b6760575d5c59f21d59ec`, `4b844847e1dcef5b931f18cd314ea27e9aa03350`, `da0f83004c7a7462ca19050b8893dd6d500213ab`, `c93f7667fb36977b56243744ecb774e313a4bc8c`, `466c14016e5cda8986a7db4ab1a974c758b8b9d4`.
+- Report: `development/reports/2026-12-14-github-app-only-workflow.md`.
+- Re-fetch/diff verification and exact-SHA Actions are pending. No merge or product-code change was performed.
+- Main mobile task remains PR #293, branch `qa/mobile-interaction-coverage-2026-12-13`, current head at last inspection `9899771025c349328138e7ccbfeca3308bf2dc46`; exact-head Flutter/iOS/FRB/exact-SHA runs were in progress and P0 validation had succeeded. Re-fetch before acting.
+
 ## 2026-12-13 — Feed integration closeout and next implementation gate
 
 - PR #294 merged into `main` as `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`. Its final head `80d0e99708e2fac5f5662f9842579d53fcc574d5` passed all 8 applicable GitHub Actions workflows.
