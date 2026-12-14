@@ -111,7 +111,7 @@ void main() {
         joinedRoom = roomId;
         return 'requested';
       },
-      onJoined: () async => refreshed++,
+      onJoined: () async { refreshed++; },
     )));
 
     await tester.enterText(find.byKey(const ValueKey('inone-field-query')), 'approval');
