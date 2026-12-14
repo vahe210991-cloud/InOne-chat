@@ -92,6 +92,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('group-join-policy')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('По заявке').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Сохранить изменения'),
+      160,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Сохранить изменения'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Продолжить'));
