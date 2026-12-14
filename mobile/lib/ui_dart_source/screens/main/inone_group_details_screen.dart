@@ -288,7 +288,7 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
         if (_canInvite && widget.nativeMlsAvailable)
           InOneButton(
             label: 'Пригласить участника',
-            kind: InOneButtonKind.secondary,
+            kind: InOneButtonKind.outline,
             onPressed: _saving ? null : () async {
               setState(() => _saving = true);
               try {
@@ -304,7 +304,7 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
         if (_canInvite)
           InOneButton(
             label: 'Заявки на вступление',
-            kind: InOneButtonKind.secondary,
+            kind: InOneButtonKind.outline,
             onPressed: _saving ? null : () async {
               setState(() => _saving = true);
               try {
