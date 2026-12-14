@@ -123,6 +123,15 @@ jobs:
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "$bom_url" --output "$bom"
           grep -Fq '<artifactId>kotlin-gradle-plugins-bom</artifactId>' "$bom"
           sha256sum "$bom"
+          for coordinate in \
+            "com/google/code/gson/gson/2.11.0/gson-2.11.0.pom" \
+            "org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.pom"; do
+            artifact="$RUNNER_TEMP/$(basename "$coordinate")"
+            curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "https://maven-central.storage-download.googleapis.com/maven2/$coordinate" --output "$artifact"
+            test -s "$artifact"
+            echo "Verified Maven Central mirror artifact: $coordinate"
+            sha256sum "$artifact"
+          done
       - name: Verify Gradle Kotlin DSL plugin marker availability
         shell: bash
         run: |

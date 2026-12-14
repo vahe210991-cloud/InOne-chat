@@ -12,6 +12,8 @@ gradle.beforeSettings { settings ->
             content {
                 includeGroup("org.jetbrains.kotlin")
                 includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
             }
         }
         gradlePluginPortal()
