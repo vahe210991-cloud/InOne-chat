@@ -179,3 +179,11 @@ Backend должен предоставить OpenAPI/типизированны
 - Pagination carries the active filter into every subsequent request. Filter changes invalidate older in-flight page requests; account initialization/logout also invalidates stale requests and clears filter state.
 - The screen exposes a loading state while the server filter is being applied. Widget coverage asserts the filter callback is forwarded to the host; repository tests already assert the encoded filter/cursor query.
 - Exact-head Flutter/backend workflows for the current branch revision are pending. This is implementation evidence, not a test-pass claim.
+
+
+## 13. Per-account notification rate limit — 2026-12-14
+
+- Added `notificationsPerAccount` to the shared backend rate-limit policy: 120 requests/minute and 3000/hour by default.
+- All three authenticated D06 operations consume the same per-account bucket and return HTTP 429 with `code: rate_limited` and `retryAt` when exceeded.
+- Added a backend integration test with an injected one-request limit to prove 429 behavior and isolation between authenticated accounts.
+- This does not replace infrastructure-level abuse controls; deployment still needs the platform/global ingress limits already required by the backend security baseline.
