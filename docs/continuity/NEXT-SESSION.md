@@ -753,3 +753,12 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 4. Add a host-level Contact Card navigation test if the authenticated InOneMobileApp test harness can initialize with valid test dependencies; do not replace production repositories with fake success paths.
 5. Continue resolving required screen blockers against approved API contracts only. D06 requires owner-approved notification contract; SCREEN-195 requires real multi-device purge readiness; ST-01/ST-03 need active-shell routes; SC-05/SR-01/GR-01/02/04 require documented contract/source integration.
 6. Keep PR #293 Draft and unmerged. Do not alter WBS v1.1 or mark product coverage accepted until every required screen/action is verified on one exact SHA.
+
+
+## Next session — ST-03 and push settings integration (2026-12-14)
+
+1. Verify exact-SHA Actions and coverage artifact for the ST-03 host-routing commit.
+2. Confirm ST-03 is no longer BLOCKED and inspect resulting coverage totals.
+3. Implement ST-01 only with durable opt-out preference, current-device registration status from the existing typed `GET /devices/mine` contract, and lifecycle behavior that does not re-register after explicit disable.
+4. Add host navigation and push lifecycle tests; retain logout cleanup and APNs permission gating.
+5. Continue D06/SCREEN-195/SC-05/SR-01/GR-01/02/04 blockers against approved contracts. Keep PR #293 Draft and unmerged.

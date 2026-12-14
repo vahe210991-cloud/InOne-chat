@@ -3465,6 +3465,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
             InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
             InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
+            InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
           ],
           activity: const [],
           onSwitchWorkspace: _chooseOrganization,
@@ -3508,6 +3509,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         }
         return InOneSystemStatusScreen(
           status: _systemStatus!,
+          onMenu: () => setState(() => _screen = 'workspace'),
+        );
+      case 'bannersStates':
+        return InOneBannersStatesScreen(
           onMenu: () => setState(() => _screen = 'workspace'),
         );
       case 'messages':

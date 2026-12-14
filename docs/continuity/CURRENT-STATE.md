@@ -832,3 +832,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - PR #293 branch `qa/mobile-interaction-coverage-2026-12-13` was audited against the active Flutter host. Two PR-01 Contact Card actions were falsely classified as not wired; the host actually passes both callbacks under the default-enabled Contact Card feature gate and routes to the corresponding screens.
 - Their registry dispositions are corrected to `tested` using the existing named callback-dispatch test. SC-00, CH-02 and OR-01 exclusions were reviewed and retained where the active host genuinely passes null.
 - Resulting exact-SHA CI and regenerated coverage artifact are pending. Product acceptance remains NOT ACCEPTED; PR #293 remains Draft/open/unmerged. No WBS changes.
+
+
+## 2026-12-14 — ST-03 connected to active app shell
+
+- The existing ST-03 Banners and states catalog is now reachable from Workspace and returns through its menu callback. Registry status is CONNECTED; its existing menu behavior test is mapped as tested.
+- Prior SHA a3a42a8 passed all six required workflows and reported 26/39 covered, 9 blocked, 13 incomplete, 115/138 mapped, 11 excluded, 0 audit errors. The new ST-03 commit requires fresh exact-SHA verification.
+- Product coverage remains INCOMPLETE; PR #293 remains Draft and unmerged.

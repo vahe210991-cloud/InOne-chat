@@ -1149,3 +1149,10 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Corrected the two stale `not_wired` dispositions in PR-01 to `tested`, matching the existing named widget callback-dispatch assertions. No production code or API behavior changed.
 - SC-00 notification/customize/see-all, CH-02 call/project, and OR-01 cover/member-removal exclusions were rechecked and remain genuinely unconnected in the active host; no routes were invented.
 - Exact-SHA Flutter/Engine B/audit CI and regenerated coverage artifact are pending for the resulting commit. Product coverage remains NOT ACCEPTED; PR #293 remains Draft/open/unmerged.
+
+
+## 2026-12-14 — ST-03 host routing
+
+- Added a Workspace module entry for the existing Banners and states reference catalog and connected the menu callback back to Workspace.
+- Updated ST-03 registry integration to CONNECTED and its existing named widget behavior test disposition to tested. No catalog content, API contract or release scope changed.
+- Exact-SHA CI and regenerated coverage artifact pending. PR #293 remains Draft/open/unmerged; product acceptance remains pending.

@@ -445,3 +445,25 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 3. Add or extend a production-host navigation test for personal Contact Card preview/settings if the authenticated host test harness can initialize without weakening production dependencies.
 4. Continue source-versus-registry audit for remaining exclusions and blocked screens, starting with SC-00 and host-routed settings.
 5. Resolve real API/host blockers only against approved contracts; keep PR #293 Draft and do not merge.
+
+
+## 2026-12-14 — ST-03 host routing
+
+- Connected the existing shared-state/public-configuration reference catalog to the active app shell. Workspace now exposes a “Banners and states” module that opens `InOneBannersStatesScreen`; its menu callback returns to Workspace.
+- Updated ST-03 registry integration status from `BLOCKED_NOT_ROUTED` to `CONNECTED` and mapped its existing named menu-dispatch widget test as `tested`. The screen content and system-state examples were not changed; no API routes were added.
+- This resolves the previously reported ST-03 host-reachability blocker. Exact-SHA Flutter analyze/test, Engine B npm test, interaction audit and all required Actions for the resulting commit remain pending.
+- Baseline at parent SHA `a3a42a863acfe56735e3eca0d9a2aea3b79b44fd`: 39 required screens, 26 fully covered, 9 blocked, 13 incomplete; 115/138 mapped, 12 blocked, 11 excluded, 0 uncovered; audit gate PASS. This is prior-SHA evidence only.
+
+### Five previous tasks
+1. Preserve all 39 Beta 1.0 screen/contract entries as required.
+2. Correct false not-wired PR-01 Contact Card mappings against active host callbacks.
+3. Verify the new exact-SHA CI and coverage artifact: all six workflows passed, audit PASS, coverage INCOMPLETE.
+4. Recheck SC-00, CH-02 and OR-01 exclusions against active host wiring; retain genuine null callbacks.
+5. Identify ST-01 and ST-03 as existing screens not reachable through the active host.
+
+### Five next tasks
+1. Verify all exact-SHA workflows and regenerated report for the ST-03 routing commit.
+2. Add a host-level navigation assertion for Workspace → ST-03 → Workspace if the app test harness supports authenticated host setup without bypassing real session initialization.
+3. Integrate ST-01 notification settings with persisted user preference and the current-device push registration status; do not let resume/login auto-registration override an explicit user opt-out.
+4. Resolve remaining blocked screens only against approved source/contracts: D06, SCREEN-195, SC-05, SR-01, GR-01, GR-02 and GR-04.
+5. Keep PR #293 Draft/open/unmerged; no release acceptance until all 39 required entries are verified on one exact SHA.

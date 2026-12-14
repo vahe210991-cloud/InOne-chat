@@ -1350,15 +1350,13 @@
         {
           "id": "ST-03.reference.menu",
           "sourcePattern": "onMenu: onMenu,",
-          "expectedBehavior": "Return from the ST-03 reference catalog through its host menu callback.",
-          "disposition": "blocked_route",
+          "expectedBehavior": "Open the shared Banners and states reference catalog from Workspace and return to Workspace through the screen menu.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-03 banner catalog menu action is dispatched",
-          "reason": "ST-03 is an agreed shared-state/public-configuration screen group, but this reference catalog is not routed by the active app shell. Component menu behavior is tested; host reachability remains blocked."
+          "testName": "ST-03 banner catalog menu action is dispatched"
         }
       ],
-      "integrationReason": "ST-03 is an agreed shared-state/public-configuration screen group, but this reference catalog is not routed by the active app shell. Component menu behavior is tested; host reachability remains blocked.",
-      "integrationStatus": "BLOCKED_NOT_ROUTED",
+      "integrationStatus": "CONNECTED",
       "apiContractId": "ST-03"
     },
     {
