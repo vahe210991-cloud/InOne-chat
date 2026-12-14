@@ -1,7 +1,7 @@
 # GitHub App-only repository workflow update
 
 **Date:** 2026-12-14
-**Status:** IMPLEMENTED ON TASK BRANCH / PR AND EXACT-SHA CHECKS PENDING
+**Status:** MERGED INTO MAIN / POLICY EFFECTIVE
 **Repository:** `vahe210991-cloud/InOne-chat`
 **Owner decision:** the installed GitHub App is the only authorized interface for repository work.
 **Base:** `main` / `ddd9005cf7e9df3034928270129fcefbe54a25af`
@@ -43,9 +43,9 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 - GitHub App branch creation: PASS.
 - GitHub App file updates: PASS; each write returned a commit SHA.
 - Full re-fetch of all eleven changed paths: PASS; each file is retrievable from the task branch and its returned blob SHA was recorded.
-- GitHub compare against base: 15 commits ahead / 0 behind; merge base equals the exact base SHA. Nine changed paths are limited to instruction files, handover checklist, session log, continuity records and this report.
-- `git diff --check` is not independently exposed by the documentation PR's workflow. GitHub Actions exact-SHA acceptance gate run `49202564700` completed SUCCESS on `018cc13cd1dc7019a8c90cfa00a69d415d5a18e2`. P0 validation run `49202564710` also completed SUCCESS on the same SHA. A later workflow/documentation commit requires fresh exact-SHA verification. The new repository-integrity workflow must pass on the latest PR head, and the exact-SHA acceptance gate now waits for it unconditionally.
-- Merge: not performed. No product code, release gate, WBS weights or readiness percentages changed.
+- GitHub compare at merge: 33 commits ahead / 0 behind; merge base equals the exact base SHA. Eleven changed paths cover the instruction files, handover checklist, integrity workflows, session/continuity records and this report.
+- `git diff --check` and clean Actions workspace: PASS in repository-integrity run `49204494021` on PR head `894110e9eb51bcd7cae2b78717ab8ad4b6e0a0f2`. Exact-SHA acceptance gate run `49204494020`: SUCCESS on the same head. P0 validation run `49204494023`: SUCCESS on the same head. The exact-SHA acceptance gate now waits for repository integrity unconditionally.
+- PR #298 merged into `main` by squash as `c68e22634096f9a56dc625cd956f7e56aa269577`. No product code, release gate, WBS weights or readiness percentages changed.
 
 ## 5. Five previous steps
 
@@ -57,12 +57,12 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 
 ## 6. Five next steps
 
-1. Re-fetch every changed file and verify the resulting branch head and full diff.
-2. Open a Draft PR and inspect all applicable exact-SHA GitHub Actions checks.
-3. Resolve any documentation/workflow validation failures without using local or alternate repository channels.
-4. Reconcile this policy update into active task branches, especially PR #293, without overwriting their newer session/continuity records.
-5. Continue PR #293 mobile interaction test diagnosis and required-screen integration work; keep it Draft and NOT ACCEPTED until its gates pass.
+1. Keep the GitHub App-only rule effective and ensure all agents follow the updated root instructions.
+2. Continue PR #293 from its synchronized exact head; verify all applicable workflows on that SHA.
+3. Fix the remaining mobile interaction tests without weakening the audit.
+4. Resolve the 9 blocked screens and 13 not-wired actions; keep all 39 required screens in scope.
+5. Keep PR #293 Draft and NOT ACCEPTED until all 39 required screens have complete executable coverage and all exact-SHA checks pass.
 
 ## 7. Acceptance
 
-The owner decision is recorded on the task branch, but the policy update is not merged or considered published to `main`. Exact-SHA Actions validation and owner-controlled PR lifecycle remain pending.
+The owner decision is published and effective on `main` through merged PR #298. The repository-integrity workflow and exact-SHA acceptance gate are now mandatory for every PR.

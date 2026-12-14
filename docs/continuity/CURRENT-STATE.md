@@ -1,8 +1,15 @@
-## Owner decision — GitHub App-only repository workflow (2026-12-14)
+## Owner decision — GitHub App-only repository workflow (effective 2026-12-14)
 
-The installed GitHub App is the only authorized interface for repository reads, branch operations, file changes, commits, PRs and Actions evidence inspection. Full clones, local worktrees, Codespaces, local Git CLI and external repository-write channels are prohibited. GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks.
+The installed GitHub App is the only authorized interface for repository reads, branch operations, file changes, commits, PRs and Actions evidence inspection. Full clones, agent-managed local worktrees, Codespaces, local Git CLI and external repository-write channels are prohibited. GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks. `actions/checkout` inside Actions runners is explicitly permitted.
 
-Canonical rules were updated on task branch `docs/github-app-only-workflow-2026-12-14`, based on `main` SHA `ddd9005cf7e9df3034928270129fcefbe54a25af`: `AGENTS.md`, `development/README.md`, `development/WORKING-RULES.md`, and `development/AI-AGENT-MANDATE.md`. Report: `development/reports/2026-12-14-github-app-only-workflow.md`. This branch is not merged; do not treat the rule as published to `main` until its PR lifecycle completes.
+Canonical rules are effective on `main` at `c68e22634096f9a56dc625cd956f7e56aa269577` (PR #298 merged). `.github/workflows/repository-change-integrity.yml` checks exact PR SHAs, workspace cleanliness, commit history, changed-file summary and `git diff --check`; `.github/workflows/inone-acceptance.yml` requires it for every PR.
+
+PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) was synchronized from this `main` via merge commit `e7fbc6ae364aaadfaba9645b7dcb09d392539892`. Latest verified branch head at this checkpoint: `0200d517038f53289fb89f4272d91458d950ae3a`, 149 commits ahead / 0 behind. Re-fetch the live ref before acting.
+
+Current PR #293 checks: repository integrity `49206559698` SUCCESS; exact-SHA gate `49206559844` pending; Flutter mobile `49206559686`, iOS `49206559674`, OpenMLS FRB `49206559712` and P0 `49206559846` queued. Results from any earlier SHA are not transferable.
+
+Mobile interaction coverage remains INCOMPLETE and NOT ACCEPTED: 39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens. PR #293 remains Draft.
+
 # Current-state update — 2026-12-13 Feed integration closeout
 
 - PR #294 merged: `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`; all 8 applicable exact-head Actions passed on `80d0e99708e2fac5f5662f9842579d53fcc574d5`.
@@ -190,9 +197,9 @@ New implementation branch: `feature/beta1-screen-api-integration-2026-11-12`.
 > **ИТОГОВЫЙ СТАТУС — 08.11.2026:** этап P0 (backend / Rust / OpenMLS) ЗАКРЫТ. PR [#25](https://github.com/vahe210991-cloud/InOne-chat/pull/25) объединён в `main`, merge commit: `97024ab03ce9583e298ee946f3679565007405ca`. Все 6 обязательных CI-проверок прошли на PR head `addd47da245b6452c9f700c7e10b8d0585aad295`, [запуск #124](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42496739362). Оригинальный бандл постоянно хранится в ветке `artifacts/p0-bundles`; см. [правила хранения](../../development/ARTIFACT-RETENTION.md) и [отчёт о закрытии P0](../../development/recovered-source/P0-CLOSURE-2026-11-08.md). Постслиянийная проверка main завершилась успешно: [CI run #134](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42503694744), все 6/6 jobs PASS. Последующие изменения `main` после merge — только документация закрытия P0. Нативная интеграция Flutter Beta 1.0 — отдельный следующий этап. Исторические записи ниже сохранены для хронологии.
 
 
-**Срез:** 2026-11-08 08:25 (UTC+3)  
-**Репозиторий:** `vahe210991-cloud/InOne-chat`  
-**Default branch:** `main`  
+**Срез:** 2026-11-08 08:25 (UTC+3)
+**Репозиторий:** `vahe210991-cloud/InOne-chat`
+**Default branch:** `main`
 **Документ — снимок состояния, а не обещание готовности к релизу.**
 
 ## 1. Краткий статус

@@ -1,11 +1,15 @@
-## 2026-12-14 — GitHub App-only workflow and active mobile task
+## 2026-12-14 — After policy publication and PR #293 synchronization
 
-1. Review Draft PR for `docs/github-app-only-workflow-2026-12-14`; re-fetch all changed paths and verify the exact branch head and Actions results.
-2. Keep the owner decision: GitHub App is the only repository interface; GitHub Actions runners execute Git commands, builds and tests. No clone, Codespaces, local Git CLI or alternate write channel.
-3. Reconcile the policy update into active task branches without overwriting concurrent documentation changes.
-4. Continue PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) from its live exact head. Poll Flutter mobile, Flutter iOS, OpenMLS FRB, exact-SHA acceptance and P0 validation for that exact SHA.
-5. Diagnose failures from job logs, fix the root cause through GitHub App commits on the task branch, and repeat all applicable checks on the new exact SHA. Keep all 39 registry entries required and do not count blocked/unwired actions as covered.
-6. Keep PR #293 Draft and NOT ACCEPTED until required screen behaviors and exact-SHA checks satisfy the acceptance rules. Do not merge without the required owner authorization.
+1. Use the live `main` at `c68e22634096f9a56dc625cd956f7e56aa269577` as the current base; the GitHub App-only rule is effective. Do not use local clones, Codespaces or alternate repository-write channels.
+2. Re-fetch PR #293 branch `qa/mobile-interaction-coverage-2026-12-13`. Its latest verified head at this checkpoint is `0200d517038f53289fb89f4272d91458d950ae3a`, 149 ahead / 0 behind; sync merge commit is `e7fbc6ae364aaadfaba9645b7dcb09d392539892`.
+3. Poll exact-SHA runs for the live PR head: repository integrity `49206559698` passed; exact gate `49206559844` pending; Flutter mobile `49206559686`, iOS `49206559674`, FRB `49206559712` and P0 `49206559846` queued. Re-check IDs and head SHA before relying on results.
+4. Confirm the OR-01 test-order repair and SC-09 recovery-form hit-testing repair on a complete Flutter test run. Inspect the generated coverage report and audit logs.
+5. Keep all 39 registry entries required. Resolve the 9 blocked screens and 13 not-wired actions; do not mark coverage complete while any remain.
+6. Continue ST-01 push-settings and ST-03 banners/states integration. Keep SCREEN-195 leave disabled until multi-device MLS and local-device purge/acknowledgement are proven end-to-end.
+7. Do not invent a D06 notification-feed API contract. Ask the owner to confirm the screen scope and approved backend contract before wiring it.
+8. Implement SC-05 native provider verification, SR-01 people search and GR-01/GR-02/GR-04 group flows only against verified API contracts and actual host routes.
+9. Keep PR #293 Draft and NOT ACCEPTED until all 39 required screens have complete executable coverage and all applicable exact-SHA workflows are green. Do not merge without required owner authorization.
+
 # Next-session instructions — 2026-12-13
 
 1. Continue from live `main` at `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`.
@@ -62,10 +66,10 @@ Start by fetching the live main ref. Calls architecture archive is published at 
 
 ## Current acceptance status
 
-Architecture docs: published.  
-Implementation: NOT STARTED by this archive.  
-Tests/builds/device verification: NOT RUN.  
-External agents: none assigned; current mandate names ChatGPT as sole executor.  
+Architecture docs: published.
+Implementation: NOT STARTED by this archive.
+Tests/builds/device verification: NOT RUN.
+External agents: none assigned; current mandate names ChatGPT as sole executor.
 No merge or product-code change authorized by this documentation task.
 
 ---

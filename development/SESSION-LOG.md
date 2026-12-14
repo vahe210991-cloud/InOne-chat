@@ -1,3 +1,12 @@
+## 2026-12-14 — GitHub App-only policy published and PR #293 synchronized
+
+- PR #298 merged into `main` as `c68e22634096f9a56dc625cd956f7e56aa269577` after its exact-SHA acceptance gate, repository-integrity workflow and P0 validation all succeeded on validated head `894110e9eb51bcd7cae2b78717ab8ad4b6e0a0f2`.
+- Exact evidence: acceptance gate `49204494020` SUCCESS; repository change integrity `49204494021` SUCCESS, including `git diff --check` and clean workspace; P0 validation `49204494023` SUCCESS.
+- The GitHub App-only rule is now effective on `main`. The installed GitHub App is the only repository interface. GitHub Actions runners execute Git commands, builds, tests, code generation and checks. `actions/checkout` inside Actions is permitted.
+- PR #293 branch `qa/mobile-interaction-coverage-2026-12-13` was 136 ahead / 1 behind after the policy merge and was synchronized under the owner rule for branches up to 200 commits behind. Sync merge commit: `e7fbc6ae364aaadfaba9645b7dcb09d392539892`.
+- Latest verified PR #293 head at this log checkpoint: `0200d517038f53289fb89f4272d91458d950ae3a`; compare 149 ahead / 0 behind. Repository integrity run `49206559698` SUCCESS. Exact-SHA gate `49206559844` pending; Flutter mobile `49206559686`, iOS `49206559674`, FRB `49206559712` and P0 `49206559846` queued.
+- PR #293 remains Draft / NOT ACCEPTED. Previous audit: 39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens. Coverage remains INCOMPLETE.
+
 ## 2026-12-14 — Owner-directed GitHub App-only repository workflow
 
 - Owner clarified that the installed GitHub App is the only authorized interface for all repository development and repository operations.
@@ -73,7 +82,7 @@
 - #10 is retired as superseded historical archived-engine CI. Historical run #42395014895 passed Node 369/369, PostgreSQL 43/43 and Rust MLS client/bridge checks/tests, but failed rustfmt. Current exact-SHA, published-P0, native MLS, Compose and email/PostgreSQL workflows supersede its validation scope.
 - #47, #42 and #10 were closed without merge, with evidence-based closeout comments. Their exact head branches were confirmed present and retained; no branch/tag/commit/artifact was deleted.
 - #236, #239 and #252 were not touched. No product code, migrations, deployments or release gates changed. Tests not run (documentation/lifecycle-only audit).
- 
+
 ## 2026-12-10 — Mandatory PR lifecycle/supersession policy published
 
 - Owner instructed that agents/developers must close old PRs they supersede when opening a continuation PR.
