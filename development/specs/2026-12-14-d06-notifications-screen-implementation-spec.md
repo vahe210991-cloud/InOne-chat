@@ -135,3 +135,13 @@ Backend должен предоставить OpenAPI/типизированны
 - Нет утечки данных между аккаунтами/организациями.
 - Flutter analyze/tests, backend tests, интеграционные тесты и все обязательные exact-SHA workflows проходят.
 - Только после этого шесть D06 actions переводятся в `tested`; PR #293 остаётся Draft до отдельного решения о приёмке и слиянии.
+
+
+## 9. Implementation checkpoint — 2026-12-14
+
+- Added an explicit `mention` property to the UI notification model. It defaults to false; CRM category alone is no longer interpreted as a mention.
+- Updated the D06 Mentions filter to use the explicit flag.
+- Expanded the widget interaction test with a CRM notification that is not a mention, proving that it is excluded from Mentions. This is source-level/widget coverage only; the test has not yet been confirmed by an exact-SHA CI run.
+- Added `mobile/NOTIFICATIONS-FEED-CONTRACT-PROPOSAL.md` with a proposed DTO, feed/read/unread operations, privacy/ACL semantics and required backend tests. The proposal is NOT APPROVED and its route names are not implemented.
+- D06 is still not reachable from the production host. No notification-feed repository/API is connected; the current ST-01 screen is device push settings, not an in-app notification feed.
+- All six D06 registry actions therefore remain `blocked_route`. Do not convert them to `tested` until backend contract approval, real data integration, host routing and exact-SHA tests are complete.
