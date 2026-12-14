@@ -868,3 +868,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - All 39 registry entries remain required. Product coverage remains INCOMPLETE/NOT ACCEPTED pending regenerated artifact and all remaining blockers. PR #293 remains Draft/open/unmerged. No merge, deployment or WBS v1.1 percentage change.
 
 Report: [SR-01 People Search and repository repair](../../development/reports/2026-12-14-sr01-people-search-and-repository-repair.md).
+
+
+# Current-state update — SR-01 approved UI alignment (2026-12-14)
+
+- SR-01 now uses the shared InOne Flutter design-system widgets and matches the approved HTML reference hierarchy/visible Russian copy. Its result action is disabled without native MLS; a named widget regression test covers that state.
+- UI alignment commit: `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673`. The prior `0b5f11be...` commit repairs the malformed repository class and restores `myRooms()`.
+- Run exact-SHA workflows on the current branch head before treating this screen as verified. Overall coverage remains NOT ACCEPTED until all 39 required records and all checks pass.

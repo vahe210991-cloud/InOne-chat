@@ -1188,3 +1188,10 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact-head repository integrity run `49281129534` SUCCESS. Recovered P0 run `49281129624`: Node suite, SBOM, Rust format, P0 room-list regression, lockfile generation and Rust bridge check/test had succeeded at last inspection; PostgreSQL, OpenMLS and RustSec were in progress. Flutter mobile `49281129511`, FRB `49281129490`, iOS `49281129679` and exact-SHA acceptance gate `49281129491` were still running. No final acceptance claimed.
 - Branch comparison at repair head: 170 ahead / 0 behind `main` (`4cfea42b997424593972171d7c5dcc1434875360`). PR #293 remains Draft/open/unmerged; all 39 registry entries remain required; WBS v1.1 unchanged.
 - Detailed report: `development/reports/2026-12-14-sr01-people-search-and-repository-repair.md`.
+
+
+## 2026-12-14 — SR-01 approved UI alignment
+
+- Refactored the SR-01 screen onto the shared InOne UI system (`InOneScreen.bar`, `InOneField`, `InOneButton`, `InOneNote`) while preserving the approved HTML screen hierarchy and Russian visible labels.
+- Added an explicit widget test that the Write action is disabled when no native MLS host callback is available. Code commit `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673`; repository class-structure repair remains in parent commit `0b5f11be1458679d8b48078a7721edb8f2213549`.
+- Exact-SHA CI is required on the final report/documentation head; no prior result transfers.

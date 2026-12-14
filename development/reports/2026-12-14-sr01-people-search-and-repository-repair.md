@@ -41,3 +41,12 @@
 - Overall mobile coverage remains NOT ACCEPTED until all 39 required entries have complete executable behavior coverage and all applicable exact-SHA workflows pass.
 - PR #293 remains Draft, open and unmerged. No merge, deployment or WBS v1.1 percentage change.
 - Next: finish exact-SHA CI, inspect the regenerated interaction-coverage artifact, then choose the next actionable required blocker without inventing missing API contracts or enabling unsafe organization purge.
+
+
+## Approved UI alignment follow-up — 2026-12-14
+
+- Reworked SR-01 from generic Material widgets to the shared InOne screen system: `InOneScreen.bar`, `InOneField`, `InOneButton`, and `InOneNote`.
+- Preserved the approved HTML reference hierarchy and exact visible Russian labels: title, nickname field, Find action, matching user card with verification level and Write action, plus not-found state. Search errors are rendered through the shared screen banner.
+- Added a named widget test proving the Write action remains disabled when the host does not provide an active native-MLS callback.
+- Code commit: `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673`. The repository repair remains in its parent commit `0b5f11be1458679d8b48078a7721edb8f2213549`.
+- Exact-SHA workflows must be rechecked on the final documentation head; previous run results are not transferable.

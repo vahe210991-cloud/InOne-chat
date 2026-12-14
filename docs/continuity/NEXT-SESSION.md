@@ -797,3 +797,11 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 5. Keep PR #293 Draft/open/unmerged until all 39 required entries have complete executable behavior coverage and all applicable exact-SHA workflows pass. No merge without separate explicit owner instruction.
 
 Report: [SR-01 People Search and repository repair](../../development/reports/2026-12-14-sr01-people-search-and-repository-repair.md).
+
+
+## 2026-12-14 — SR-01 approved UI alignment follow-up
+
+1. Re-fetch current PR #293 head and live `main`; current code checkpoint is `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673` before this documentation update.
+2. Verify exact-SHA Flutter analyze/tests, coverage artifact, Android build/runtime, iOS, FRB, P0 and acceptance gate after the latest code changes.
+3. Inspect the regenerated 39-screen coverage artifact and continue with the next actionable contract-backed blocker.
+4. Keep all 39 entries required and PR #293 Draft/open/unmerged; do not merge without explicit owner instruction.
