@@ -39,6 +39,7 @@ export 'screens/main/inone_messages_screen.dart';
 export 'screens/main/inone_people_search_screen.dart';
 export 'screens/main/inone_group_search_screen.dart';
 export 'screens/main/inone_group_create_screen.dart';
+export 'screens/main/inone_group_details_screen.dart';
 export 'screens/main/inone_notifications_screen.dart';
 export 'screens/main/inone_leads_screen.dart';
 export 'screens/main/inone_deals_board_screen.dart';
