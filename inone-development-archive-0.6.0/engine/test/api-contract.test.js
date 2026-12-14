@@ -38,7 +38,7 @@ const routeEvidence = new Map([
   ['GET /users/search', /req\.method === 'GET' && p === '\/users\/search'/],
   ['GET /notifications', /req\.method === 'GET' && p === '\/notifications'/],
   ['GET /notifications/unread-count', /req\.method === 'GET' && p === '\/notifications\/unread-count'/],
-  ['POST /notifications/:notificationId/read', /notificationReadRoute && req\.method === 'POST'/],
+  ['POST /notifications/:notificationId/read', /req\.method === 'POST' && notificationReadRoute/],
   ['PUT /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['DELETE /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['GET /config/public', /req\.method === 'GET' && p === '\/config\/public'/],
@@ -104,7 +104,7 @@ test('organization and room role gates remain backend-owned', () => {
 
 
 test('D06 notification routes are backed by account-scoped durable inbox storage, not push_deliveries', () => {
-  assert.match(server, /notificationReadRoute && req\.method === 'POST'/u);
+  assert.match(server, /req\.method === 'POST' && notificationReadRoute/u);
   assert.match(server, /storage\.notificationList\(d\.userId/u);
   assert.match(server, /storage\.notificationUnreadCount\(d\.userId\)/u);
   assert.match(server, /storage\.notificationMarkRead\(d\.userId, notificationId/u);
