@@ -77,8 +77,10 @@ void main() {
     )));
 
     await tester.tap(find.byKey(const ValueKey('group-visibility')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Приватная').last);
     await tester.tap(find.byKey(const ValueKey('group-join-policy')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('По заявке').last);
     await tester.tap(find.text('Сохранить изменения'));
     await tester.pumpAndSettle();
@@ -97,6 +99,7 @@ void main() {
     )));
 
     await tester.tap(find.byKey(const ValueKey('group-visibility')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Приватная').last);
     await tester.tap(find.text('Сохранить изменения'));
     await tester.pumpAndSettle();
@@ -117,6 +120,8 @@ void main() {
       },
     )));
 
+    await tester.ensureVisible(find.byKey(const ValueKey('group-member-admin')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Изменить роль').first);
     await tester.tap(find.text('Участник').last);
     await tester.pumpAndSettle();
@@ -136,6 +141,8 @@ void main() {
       },
     )));
 
+    await tester.ensureVisible(find.byKey(const ValueKey('group-member-admin')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Изменить права участника').first);
     await tester.pumpAndSettle();
 
@@ -150,6 +157,8 @@ void main() {
       onRemove: (id) async { removed = id; },
     )));
 
+    await tester.ensureVisible(find.byKey(const ValueKey('group-member-admin')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Удалить участника из MLS-группы').first);
     await tester.pumpAndSettle();
 
