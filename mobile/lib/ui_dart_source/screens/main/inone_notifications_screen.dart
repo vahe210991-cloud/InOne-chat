@@ -18,6 +18,8 @@ class InOneNotificationsScreen extends StatefulWidget {
     this.onLoadMore,
     this.hasMore = false,
     this.loadingMore = false,
+    this.onFilterChanged,
+    this.filterLoading = false,
   });
 
   final List<InOneNotificationItem> items;
@@ -28,6 +30,8 @@ class InOneNotificationsScreen extends StatefulWidget {
   final VoidCallback? onLoadMore;
   final bool hasMore;
   final bool loadingMore;
+  final ValueChanged<int>? onFilterChanged;
+  final bool filterLoading;
 
   @override
   State<InOneNotificationsScreen> createState() => _InOneNotificationsScreenState();
@@ -79,11 +83,16 @@ class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
             InOneFilterChips(
               labels: const ['All', 'Unread', 'Mentions'],
               selectedIndex: _filter,
-              onChanged: (i) => setState(() => _filter = i),
+              onChanged: (i) {
+                setState(() => _filter = i);
+                widget.onFilterChanged?.call(i);
+              },
             ),
             const SizedBox(height: 14),
             Expanded(
-              child: ListView.separated(
+              child: widget.filterLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView.separated(
                 itemCount: items.length + (widget.hasMore ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
                 itemBuilder: (context, i) {
