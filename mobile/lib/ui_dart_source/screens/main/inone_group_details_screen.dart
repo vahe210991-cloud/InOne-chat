@@ -163,7 +163,9 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
           : 'Участник';
 
   bool _canRemove(String memberId) {
-    if (memberId == _details.owner || memberId == widget.currentUserId) return false;
+    if (!widget.nativeMlsAvailable ||
+        memberId == _details.owner ||
+        memberId == widget.currentUserId) return false;
     return _isOwner ||
         (_myCapabilities.contains('remove_members') &&
             !_details.admins.contains(memberId));
