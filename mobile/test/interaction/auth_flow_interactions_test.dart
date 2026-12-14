@@ -202,7 +202,9 @@ void main() {
       onSubmit: (c, p, value) async { code = c; password = p; pin = value; return null; },
       onDone: () => done++,
     )));
-    await tester.tap(find.text('Պահպանել'));
+    final saveButton = find.text('Պահպանել');
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(code, isNull);
     await _enter(tester, [
@@ -210,7 +212,8 @@ void main() {
       find.byKey(const ValueKey('inone-field-newPassword')),
       find.byKey(const ValueKey('inone-field-pin')),
     ], ['  654321 ', ' new-secret ', ' 2468 ']);
-    await tester.tap(find.text('Պահպանել'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(code, '654321');
     expect(password, ' new-secret ');
