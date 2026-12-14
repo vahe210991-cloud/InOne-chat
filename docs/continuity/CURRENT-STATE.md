@@ -1,3 +1,11 @@
+# Current-state addendum — Flutter interaction test repair checkpoint (2026-12-14)
+
+- PR #293 remains Draft/open/unmerged on `qa/mobile-interaction-coverage-2026-12-13`.
+- Current recorded code repair: `2daabca16e8380f6e9635b176232280c36cafce8`; latest report/session note commit: `a602a5b0a6248623be145a87576e510007bfc5b9`.
+- Branch is synchronized with main `ddd9005cf7e9df3034928270129fcefbe54a25af`; compare at checkpoint: 124 ahead / 0 behind.
+- Prior exact-SHA Flutter run had 21 failed / 210 passed. Fixed awaited keyboard dispatch, actual rendered-control selectors, duplicate PS-01 label targeting, and SC-09 named input targeting.
+- No Actions run or combined status exists for the latest exact SHA. Flutter/Dart are not installed in the local container, and network DNS blocks a checkout. Runtime verification is pending, not PASS. Required screen/API/host blockers remain; task NOT ACCEPTED.
+
 # Current-state addendum — main synchronization for mobile interaction coverage (2026-12-13)
 
 - PR #293 branch `qa/mobile-interaction-coverage-2026-12-13` synchronized with live main `ac3e0aed12199fba6eb3e38747fcb29a658c373c` by two-parent merge commit `9ad4c982c1fbf9d24e17d114620782a1550306a7`.
