@@ -170,3 +170,12 @@ Backend должен предоставить OpenAPI/типизированны
 - D06.row.forward remains blocked pending a defined product action. No retention period is approved; retention/cleanup policy remains a production-readiness gate.
 - OR-01 physical-device acceptance remains separate and unpassed. _organizationPurgeReady remains false.
 - PR #293 remains Draft and unmerged. No deployment or merge was performed.
+
+
+## 12. Server-side filter/pagination correction — 2026-12-14
+
+- The first host implementation filtered only the currently loaded page. That was incomplete for a paginated feed: Unread/Mentions could omit matching records on later pages.
+- D06 filter changes now request the selected server filter (`all`, `unread`, `mentions`), reset the cursor, and replace the page only when the latest request for the same authenticated account completes.
+- Pagination carries the active filter into every subsequent request. Filter changes invalidate older in-flight page requests; account initialization/logout also invalidates stale requests and clears filter state.
+- The screen exposes a loading state while the server filter is being applied. Widget coverage asserts the filter callback is forwarded to the host; repository tests already assert the encoded filter/cursor query.
+- Exact-head Flutter/backend workflows for the current branch revision are pending. This is implementation evidence, not a test-pass claim.
