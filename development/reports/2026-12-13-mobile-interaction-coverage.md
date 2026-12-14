@@ -1,11 +1,11 @@
 # Mobile interaction coverage system — staged implementation
 
-**Date:** 2026-12-13  
-**Status:** IN PROGRESS / NOT ACCEPTED  
-**Repository:** `vahe210991-cloud/InOne-chat`  
-**WBS:** Beta 1.0 — QA, CI and E2E (10% weight); no WBS percentage or weight changed  
-**Screen/API mapping:** current screen groups in `docs/product-functionality/04-ui-screen-inventory.md`; API contracts in `mobile/API-CONTRACTS-BETA-1.md`  
-**Base:** `main` / `8be933b0a364a97f5a56df1040187a97fd1b4c42`  
+**Date:** 2026-12-13\
+**Status:** IN PROGRESS / NOT ACCEPTED\
+**Repository:** `vahe210991-cloud/InOne-chat`\
+**WBS:** Beta 1.0 — QA, CI and E2E (10% weight); no WBS percentage or weight changed\
+**Screen/API mapping:** current screen groups in `docs/product-functionality/04-ui-screen-inventory.md`; API contracts in `mobile/API-CONTRACTS-BETA-1.md`\
+**Base:** `main` / `8be933b0a364a97f5a56df1040187a97fd1b4c42`\
 **Task branch:** `qa/mobile-interaction-coverage-2026-12-13`
 
 ## 1. Actual result
@@ -109,7 +109,7 @@ WBS v1.1 remains unchanged. No implementation or verification percentage is rais
 
 ## 9. Continued work — authentication, applicant requests and platform-admin interactions
 
-**Checkpoint:** 2026-12-13  
+**Checkpoint:** 2026-12-13\
 **Scope expanded:** SC-01–SC-04, SC-06–SC-12; RQ-01–RQ-04; PS-01–PS-03; CH-01 existing mapped slice.
 
 ### Added behavior-test coverage
