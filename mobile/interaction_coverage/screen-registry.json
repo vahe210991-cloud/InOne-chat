@@ -1410,12 +1410,44 @@
     {
       "screenId": "GR-01",
       "sourceId": "group-search-and-join",
-      "file": null,
+      "file": "lib/ui_dart_source/screens/main/inone_group_search_screen.dart",
       "scope": "beta1",
       "required": true,
-      "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
-      "integrationReason": "Approved screen group GR-01 has no current Flutter screen source in the production mobile UI tree.",
-      "actions": [],
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "GR-01.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return from public group discovery to Messages.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 screen back callback is available"
+        },
+        {
+          "id": "GR-01.search.button",
+          "sourcePattern": "onPressed: _loading ? null : _search,",
+          "expectedBehavior": "Validate a 2–50 character query and render the server-filtered public group results.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 search validates the query and renders public groups"
+        },
+        {
+          "id": "GR-01.search.keyboard",
+          "sourcePattern": "onSubmitted: _search,",
+          "expectedBehavior": "Submit the same normalized query from the keyboard search action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 keyboard search submits the normalized query"
+        },
+        {
+          "id": "GR-01.join.open-or-request",
+          "sourcePattern": "onPressed: _joiningRoomId.isNotEmpty",
+          "expectedBehavior": "Dispatch the exact selected room ID; distinguish joined from approval-requested and refresh rooms only after an open join.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 open join dispatches the exact room and refreshes rooms"
+        }
+      ],
       "apiContractId": "GR-01"
     },
     {
