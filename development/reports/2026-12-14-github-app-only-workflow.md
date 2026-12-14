@@ -40,9 +40,9 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 
 - GitHub App branch creation: PASS.
 - GitHub App file updates: PASS; each write returned a commit SHA.
-- Full re-fetch of all eight changed paths: PASS; each file is retrievable from the task branch and its returned blob SHA was recorded.
-- GitHub compare against base: 9 commits ahead / 0 behind; merge base equals the exact base SHA. Eight changed paths are limited to the four instruction files, handover checklist, session log, continuity records and this report.
-- `git diff --check` and repository validation in GitHub Actions: pending PR event. The exact-SHA gate's current policy has no heavyweight product workflow for this documentation-only path set; its PR result still must be inspected.
+- Full re-fetch of all nine changed paths: PASS; each file is retrievable from the task branch and its returned blob SHA was recorded.
+- GitHub compare against base: 15 commits ahead / 0 behind; merge base equals the exact base SHA. Nine changed paths are limited to instruction files, handover checklist, session log, continuity records and this report.
+- `git diff --check` is not independently exposed by the documentation PR's workflow. GitHub Actions exact-SHA acceptance gate run `49202564700` completed SUCCESS on `018cc13cd1dc7019a8c90cfa00a69d415d5a18e2`. P0 validation run `49202564710` also completed SUCCESS on the same SHA. A later report-only commit will require fresh exact-SHA verification.
 - Merge: not performed. No product code, release gate, WBS weights or readiness percentages changed.
 
 ## 5. Five previous steps
