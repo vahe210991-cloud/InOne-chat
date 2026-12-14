@@ -2586,7 +2586,7 @@ async mlsPendingRemovalsFor(userId) {
         `SELECT n.notification_id, n.type, n.title, n.body, n.created_at, n.read_at, n.mention, n.target_type, n.target_id
            FROM notifications n
            JOIN rooms r ON r.room_id = n.target_id
-           JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id
+           JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id AND n.source_event_seq > m.joined_seq
            JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
           WHERE n.recipient_id = $1
             AND NOT EXISTS (
@@ -2680,7 +2680,7 @@ async mlsPendingRemovalsFor(userId) {
           WHERE recipient_id = $1 AND notification_id = $2
             AND EXISTS (
               SELECT 1 FROM rooms r
-              JOIN room_members m ON m.room_id = r.room_id AND m.user_id = notifications.recipient_id
+              JOIN room_members m ON m.room_id = r.room_id AND m.user_id = notifications.recipient_id AND notifications.source_event_seq > m.joined_seq
               JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
              WHERE r.room_id = notifications.target_id
                AND NOT EXISTS (
