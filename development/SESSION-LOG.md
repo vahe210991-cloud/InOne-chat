@@ -1,3 +1,11 @@
+## 2026-12-14 — Flutter interaction test repair checkpoint (NOT ACCEPTED)
+
+- Live main: `ddd9005cf7e9df3034928270129fcefbe54a25af`. Branch was synchronized by merge commit `6e9b3396680bc70ed4c58157b3a222040da3f6cc`; current compare at this checkpoint was 124 ahead / 0 behind.
+- Code repair commits: `a57be6a5d491024319fcdd569bcbb5824e083402` (await keyboard input Futures and repair UI selectors) and `2daabca16e8380f6e9635b176232280c36cafce8` (disambiguate PS-01 status chip; use stable SC-09 field keys and add those keys to InOneField).
+- Exact prior failure evidence: on `75149236e2b0fa80d5db4f6896762873c65b922c`, Flutter tests had 21 failures / 210 passes. All known `receiveAction` calls in the five affected interaction test files are now awaited. The remaining root causes were corrected in tests and a shared input widget, not by weakening assertions.
+- Report update commit: `a602a5b0a6248623be145a87576e510007bfc5b9`. No Actions runs or status checks are currently attached to that exact SHA; local Flutter/Dart are unavailable and container network DNS prevents cloning. Therefore the fixes are committed but not yet runtime-verified. Do not claim PASS.
+- PR #293 remains Draft/open/unmerged. All 39 registry entries remain required. Integration/API blockers remain. WBS v1.1 unchanged.
+
 ## 2026-12-13 — synchronized mobile interaction coverage branch with main (NOT ACCEPTED)
 
 - Live main SHA: `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; previous branch HEAD: `ceeb91009833341f5890178938e3bb9770426f5b`.
