@@ -17,23 +17,7 @@ void main() {
     expect(back, 1);
   });
 
-  testWidgets('GR-02 validates invitee before native MLS creation', (tester) async {
-    var creates = 0;
-    await tester.pumpWidget(_host(InOneGroupCreateScreen(
-      onBack: () {},
-      onCreate: (_) async {
-        creates++;
-        return false;
-      },
-    )));
-
-    await tester.tap(find.text('Создать группу и пригласить'));
-    await tester.pump();
-    expect(creates, 0);
-    expect(find.text('Введите корректный ID участника (до 255 символов).'), findsOneWidget);
-  });
-
-  testWidgets('GR-02 dispatches the trimmed invitee to the native MLS host', (tester) async {
+  testWidgets('GR-02 validates invitee and dispatches valid ID to native MLS host', (tester) async {
     String? invitee;
     await tester.pumpWidget(_host(InOneGroupCreateScreen(
       onBack: () {},
@@ -42,6 +26,11 @@ void main() {
         return false;
       },
     )));
+
+    await tester.tap(find.text('Создать группу и пригласить'));
+    await tester.pump();
+    expect(invitee, isNull);
+    expect(find.text('Введите корректный ID участника (до 255 символов).'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('inone-field-invitee')), '  @member:inone.test  ');
     await tester.tap(find.text('Создать группу и пригласить'));
