@@ -18,6 +18,18 @@ InOnePublicRoom _room({
     );
 
 void main() {
+  testWidgets('GR-01 screen back callback is available', (tester) async {
+    var back = 0;
+    await tester.pumpWidget(_host(InOneGroupSearchScreen(
+      onBack: () => back++,
+      onSearch: (_) async => const [],
+      onJoin: (_) async => 'joined',
+    )));
+
+    await tester.tap(find.bySemanticsLabel('Հետ'));
+    expect(back, 1);
+  });
+
   testWidgets('GR-01 search validates the query and renders public groups', (tester) async {
     var searches = 0;
     String? submitted;
@@ -75,7 +87,7 @@ void main() {
         joinedRoom = roomId;
         return 'joined';
       },
-      onJoined: () async => refreshed++,
+      onJoined: () async { refreshed++; },
     )));
 
     await tester.enterText(find.byKey(const ValueKey('inone-field-query')), 'open');
