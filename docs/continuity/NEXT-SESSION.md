@@ -1,14 +1,14 @@
-## 2026-12-14 — After policy publication and PR #293 synchronization
+## 2026-12-14 — After synchronization-threshold publication
 
-1. Use the live `main` at `c68e22634096f9a56dc625cd956f7e56aa269577` as the current base; the GitHub App-only rule is effective. Do not use local clones, Codespaces or alternate repository-write channels.
-2. Re-fetch PR #293 branch `qa/mobile-interaction-coverage-2026-12-13`. Its latest verified head at this checkpoint is `0200d517038f53289fb89f4272d91458d950ae3a`, 149 ahead / 0 behind; sync merge commit is `e7fbc6ae364aaadfaba9645b7dcb09d392539892`.
-3. Poll exact-SHA runs for the live PR head: repository integrity `49206559698` passed; exact gate `49206559844` pending; Flutter mobile `49206559686`, iOS `49206559674`, FRB `49206559712` and P0 `49206559846` queued. Re-check IDs and head SHA before relying on results.
-4. Confirm the OR-01 test-order repair and SC-09 recovery-form hit-testing repair on a complete Flutter test run. Inspect the generated coverage report and audit logs.
+1. Re-fetch live `main` before work; latest SHA at this checkpoint is `047f328e50f84267ad5d42da7b29ac3674382a7f`. The GitHub App-only rule and 200/700 synchronization thresholds are effective.
+2. Re-fetch PR #293 branch `qa/mobile-interaction-coverage-2026-12-13`; latest verified sync merge commit is `7553c06652a82ae92627686b649731a92cef04d7`, with 151 commits ahead / 0 behind at this checkpoint.
+3. Poll and verify every applicable Actions workflow on the live PR head. Do not reuse results from previous SHAs.
+4. Confirm the OR-01 member-removal/role-dropdown test repair and SC-09 recovery-form hit-testing repair with a complete Flutter test run and inspect the coverage artifact.
 5. Keep all 39 registry entries required. Resolve the 9 blocked screens and 13 not-wired actions; do not mark coverage complete while any remain.
 6. Continue ST-01 push-settings and ST-03 banners/states integration. Keep SCREEN-195 leave disabled until multi-device MLS and local-device purge/acknowledgement are proven end-to-end.
 7. Do not invent a D06 notification-feed API contract. Ask the owner to confirm the screen scope and approved backend contract before wiring it.
 8. Implement SC-05 native provider verification, SR-01 people search and GR-01/GR-02/GR-04 group flows only against verified API contracts and actual host routes.
-9. Keep PR #293 Draft and NOT ACCEPTED until all 39 required screens have complete executable coverage and all applicable exact-SHA workflows are green. Do not merge without required owner authorization.
+9. Keep PR #293 Draft and NOT ACCEPTED until all 39 required screens have complete executable coverage and all applicable exact-SHA workflows are green.
 
 # Next-session instructions — 2026-12-13
 

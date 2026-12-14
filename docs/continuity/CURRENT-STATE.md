@@ -1,14 +1,14 @@
-## Owner decision — GitHub App-only repository workflow (effective 2026-12-14)
+## Owner decision — GitHub App-only repository workflow and synchronization thresholds (effective 2026-12-14)
 
-The installed GitHub App is the only authorized interface for repository reads, branch operations, file changes, commits, PRs and Actions evidence inspection. Full clones, agent-managed local worktrees, Codespaces, local Git CLI and external repository-write channels are prohibited. GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks. `actions/checkout` inside Actions runners is explicitly permitted.
+The installed GitHub App is the only authorized repository interface. GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks. Agent-managed clones, local worktrees, Codespaces and alternate repository-write channels are prohibited; `actions/checkout` inside Actions runners is permitted.
 
-Canonical rules are effective on `main` at `c68e22634096f9a56dc625cd956f7e56aa269577` (PR #298 merged). `.github/workflows/repository-change-integrity.yml` checks exact PR SHAs, workspace cleanliness, commit history, changed-file summary and `git diff --check`; `.github/workflows/inone-acceptance.yml` requires it for every PR.
+The policy is effective on `main`. The 200/700 commit-lag thresholds are now published in `development/WORKING-RULES.md` section 8.2: up to 200 commits behind, auto-sync without asking; 201–700, separate integration branch from current `main`, test and integrate; over 700, stop and ask the owner.
 
-PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) was synchronized from this `main` via merge commit `e7fbc6ae364aaadfaba9645b7dcb09d392539892`. Latest verified branch head at this checkpoint: `0200d517038f53289fb89f4272d91458d950ae3a`, 149 commits ahead / 0 behind. Re-fetch the live ref before acting.
+Latest main SHA at this checkpoint: `047f328e50f84267ad5d42da7b29ac3674382a7f`.
 
-Current PR #293 checks: repository integrity `49206559698` SUCCESS; exact-SHA gate `49206559844` pending; Flutter mobile `49206559686`, iOS `49206559674`, OpenMLS FRB `49206559712` and P0 `49206559846` queued. Results from any earlier SHA are not transferable.
+PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) was synchronized from this main commit via merge commit `7553c06652a82ae92627686b649731a92cef04d7`. Latest verified compare at this checkpoint: 151 commits ahead / 0 behind. Re-fetch the live branch head before any action.
 
-Mobile interaction coverage remains INCOMPLETE and NOT ACCEPTED: 39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens. PR #293 remains Draft.
+PR #293 remains Draft and NOT ACCEPTED. Mobile interaction coverage remains INCOMPLETE: 39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens. No release readiness is implied.
 
 # Current-state update — 2026-12-13 Feed integration closeout
 

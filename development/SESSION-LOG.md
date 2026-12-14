@@ -1,3 +1,11 @@
+## 2026-12-14 — Approved synchronization thresholds published and PR #293 re-synced
+
+- Added the owner-approved 200/700 commit-lag policy to `development/WORKING-RULES.md` section 8.2. Up to 200 commits behind: synchronize automatically; 201–700: use a separate integration branch from current `main`, test, then integrate; over 700: stop and ask the owner.
+- Published this rule to `main` in commit `047f328e50f84267ad5d42da7b29ac3674382a7f` through the installed GitHub App.
+- PR #293 was synchronized from that `main` through two-parent merge commit `7553c06652a82ae92627686b649731a92cef04d7` (parent 1: `047f328e50f84267ad5d42da7b29ac3674382a7f`; parent 2: `4b12c9e9be119feb8b72edcdfb3aa983372a3dd4`). Compare after sync: 151 ahead / 0 behind.
+- The branch remains Draft / NOT ACCEPTED. Its current head is the latest branch ref; re-fetch it before relying on any workflow result. All earlier exact-SHA results are stale for the new head.
+- Mobile coverage remains INCOMPLETE: 39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens.
+
 ## 2026-12-14 — GitHub App-only policy published and PR #293 synchronized
 
 - PR #298 merged into `main` as `c68e22634096f9a56dc625cd956f7e56aa269577` after its exact-SHA acceptance gate, repository-integrity workflow and P0 validation all succeeded on validated head `894110e9eb51bcd7cae2b78717ab8ad4b6e0a0f2`.
