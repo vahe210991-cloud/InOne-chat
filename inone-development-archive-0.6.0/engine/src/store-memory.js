@@ -76,9 +76,11 @@ export function createMemoryStore({ pinPepper }) {
   const mlsCommits = [];
   const mlsWelcomes = [];
   const deviceRemovals = [];
-  function canAccessNotificationRoom(userId, roomId) {
+  function canAccessNotificationRoom(userId, roomId, sourceEventSeq) {
     const room = rooms.get(roomId);
     if (!room || !room.members.has(userId)) return false;
+    const joinedSeq = room.joinedSeq.get(userId);
+    if (joinedSeq === undefined || sourceEventSeq <= joinedSeq) return false;
     const org = organizations.get(room.orgId);
     if (!org || org.status !== 'approved') return false;
     if ([...orgPurgeOperations.values()].some((operation) =>
@@ -1664,7 +1666,7 @@ export function createMemoryStore({ pinPepper }) {
       return (r ? r.events : []).filter((e) => e.seq > sinceSeq).map((e) => structuredClone(e));
     },
     notificationList(userId, { filter = 'all', cursor = null, limit = 30 } = {}) {
-      const canAccess = (n) => canAccessNotificationRoom(userId, n.target.id);
+      const canAccess = (n) => canAccessNotificationRoom(userId, n.target.id, n.sourceEventSeq);
       const unreadCount = notifications.filter((n) => n.recipientId === userId && n.readAt === null && canAccess(n)).length;
       const rows = notifications.filter((n) => n.recipientId === userId && canAccess(n)
         && (filter === 'all' || (filter === 'unread' && n.readAt === null) || (filter === 'mentions' && n.mention))
