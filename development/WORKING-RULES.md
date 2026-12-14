@@ -90,7 +90,7 @@ The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested
 
 ## 8. GitHub App-only work and concurrent agents
 
-**Owner clarification — effective 2026-11-11.** The goal of the workflow is that the latest authoritative files are always available in this GitHub repository and that multiple agents can work without overwriting one another. A full local clone is the preferred method for broad/code changes, but it is not an absolute prerequisite for every task.
+**Owner decision — effective 2026-12-14.** The installed GitHub App is the only authorized repository interface. Every agent must use it for repository inspection and content changes, while GitHub Actions runners execute all Git commands, builds, tests, code generation and automated checks. Local clones, working copies, Codespaces and alternate repository-write channels are prohibited.
 
 ### 8.1. Единственный интерфейс работы с репозиторием: GitHub App
 
