@@ -901,6 +901,21 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
 
+      // Режим обслуживания: записи отключены; чтение, выход, обновление сессии и операторские маршруты работают.
+      if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(p) && (await currentFlags())['maintenance.enabled']) {
+        return send(res, 503, { error: 'maintenance', code: 'maintenance' });
+      }
+      // Токен доступа истёк: клиент получает отдельный ответ и обновит токен по токену обновления.
+      const PUBLIC_PATHS = ['/register', '/login', '/token/refresh'];
+      if (!PUBLIC_PATHS.includes(p) && req.headers.authorization) {
+        const raw = String(req.headers.authorization).replace('Bearer ', '');
+        if ((await storage.accessTokenState(raw, now())) === 'expired') return send(res, 401, { error: 'token expired', code: 'token_expired' });
+      }
+      // Окно восстановления: устройства только читают. Исключения: чтение чужих ключей и отмена (её право проверяет маршрут, D8).
+      if (req.method !== 'GET' && !WINDOW_POST_OK.has(p) && (await inRecoveryWindow(req))) {
+        return send(res, 403, { error: 'device is restricted during the recovery window' });
+      }
+
       // D06 notification feed: cursor is opaque, signed and bound to both account and filter.
       if (req.method === 'GET' && p === '/notifications/unread-count') {
         const d = await authed(req);
@@ -955,21 +970,6 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             })()
           : null;
         return send(res, 200, { items: page.items, nextCursor, unreadCount: page.unreadCount });
-      }
-
-      // Режим обслуживания: записи отключены; чтение, выход, обновление сессии и операторские маршруты работают.
-      if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(p) && (await currentFlags())['maintenance.enabled']) {
-        return send(res, 503, { error: 'maintenance', code: 'maintenance' });
-      }
-      // Токен доступа истёк: клиент получает отдельный ответ и обновит токен по токену обновления.
-      const PUBLIC_PATHS = ['/register', '/login', '/token/refresh'];
-      if (!PUBLIC_PATHS.includes(p) && req.headers.authorization) {
-        const raw = String(req.headers.authorization).replace('Bearer ', '');
-        if ((await storage.accessTokenState(raw, now())) === 'expired') return send(res, 401, { error: 'token expired', code: 'token_expired' });
-      }
-      // Окно восстановления: устройства только читают. Исключения: чтение чужих ключей и отмена (её право проверяет маршрут, D8).
-      if (req.method !== 'GET' && !WINDOW_POST_OK.has(p) && (await inRecoveryWindow(req))) {
-        return send(res, 403, { error: 'device is restricted during the recovery window' });
       }
 
       // Contact Card has its own adapter because public token resolution is unauthenticated.
