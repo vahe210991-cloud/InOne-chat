@@ -190,6 +190,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneChatPreview> _mlsChats = const [];
   List<InOneNotificationRecord> _notificationRecords = const [];
   String? _notificationCursor;
+  String _notificationFilter = 'all';
+  int _notificationRequestGeneration = 0;
+  bool _notificationsFilterLoading = false;
   int _notificationUnreadCount = 0;
   bool _notificationsLoadingMore = false;
   String? _activeMlsRoomId;
@@ -939,6 +942,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _notificationUnreadCount = notificationUnreadCount;
         _notificationRecords = const [];
         _notificationCursor = null;
+        _notificationFilter = 'all';
+        _notificationRequestGeneration++;
+        _notificationsFilterLoading = false;
         _notificationsLoadingMore = false;
         _organizationMemberCount = null;
         _organizationMembers = const [];
@@ -1271,6 +1277,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _mlsChats = const [];
       _notificationRecords = const [];
       _notificationCursor = null;
+      _notificationFilter = 'all';
+      _notificationRequestGeneration++;
+      _notificationsFilterLoading = false;
       _notificationUnreadCount = 0;
       _notificationsLoadingMore = false;
       _messagesLoading = false;
@@ -2170,10 +2179,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void> _openNotifications() async {
     if (!_session.isAuthenticated) return;
     final ownerUserId = _session.userId;
-    setState(() => _screen = 'notificationsLoading');
+    final generation = ++_notificationRequestGeneration;
+    setState(() {
+      _screen = 'notificationsLoading';
+      _notificationFilter = 'all';
+      _notificationsFilterLoading = false;
+    });
     try {
-      final page = await _repositories.notifications();
-      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      final page = await _repositories.notifications(filter: 'all');
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
       setState(() {
         _notificationRecords = page.items;
         _notificationCursor = page.nextCursor;
@@ -2182,20 +2197,56 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _screen = 'notifications';
       });
     } catch (error) {
-      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
       setState(() => _screen = 'notificationsError');
       _notice(_toFailure(error).message ?? 'Не удалось загрузить уведомления.');
+    }
+  }
+
+  Future<void> _changeNotificationFilter(int index) async {
+    const filters = ['all', 'unread', 'mentions'];
+    if (index < 0 || index >= filters.length || !_session.isAuthenticated) return;
+    final filter = filters[index];
+    if (filter == _notificationFilter) return;
+    final ownerUserId = _session.userId;
+    final generation = ++_notificationRequestGeneration;
+    setState(() {
+      _notificationFilter = filter;
+      _notificationCursor = null;
+      _notificationsFilterLoading = true;
+      _notificationsLoadingMore = false;
+    });
+    try {
+      final page = await _repositories.notifications(filter: filter);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() {
+        _notificationRecords = page.items;
+        _notificationCursor = page.nextCursor;
+        _notificationUnreadCount = page.unreadCount;
+        _notificationsFilterLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() => _notificationsFilterLoading = false);
+      _notice(_toFailure(error).message ?? 'Не удалось применить фильтр уведомлений.');
     }
   }
 
   Future<void> _loadMoreNotifications() async {
     final cursor = _notificationCursor;
     final ownerUserId = _session.userId;
-    if (!_session.isAuthenticated || cursor == null || _notificationsLoadingMore) return;
+    final generation = _notificationRequestGeneration;
+    final filter = _notificationFilter;
+    if (!_session.isAuthenticated || cursor == null || _notificationsLoadingMore
+        || _notificationsFilterLoading) return;
     setState(() => _notificationsLoadingMore = true);
     try {
-      final page = await _repositories.notifications(cursor: cursor);
-      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      final page = await _repositories.notifications(filter: filter, cursor: cursor);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration || filter != _notificationFilter) return;
       setState(() {
         _notificationRecords = [..._notificationRecords, ...page.items];
         _notificationCursor = page.nextCursor;
@@ -2203,7 +2254,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _notificationsLoadingMore = false;
       });
     } catch (error) {
-      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
       setState(() => _notificationsLoadingMore = false);
       _notice(_toFailure(error).message ?? 'Не удалось загрузить следующие уведомления.');
     }
@@ -3554,6 +3606,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
           onLoadMore: () => unawaited(_loadMoreNotifications()),
+          onFilterChanged: (index) => unawaited(_changeNotificationFilter(index)),
+          filterLoading: _notificationsFilterLoading,
           hasMore: _notificationCursor != null,
           loadingMore: _notificationsLoadingMore,
         );
