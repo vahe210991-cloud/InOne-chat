@@ -1361,34 +1361,47 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Нативная MLS-сессия недоступна.');
       return;
     }
-    final invitee = await _promptMlsInvitee();
-    if (invitee == null || invitee.isEmpty) return;
-    await _createMlsRoomAndInviteUser(invitee);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => InOneGroupCreateScreen(
+          onBack: () => Navigator.of(context).pop(),
+          onCreate: _createMlsRoomForInvitee,
+          errorMessage: (error) => _toFailure(error).message ??
+              'Не удалось создать защищённую группу. Повторите попытку.',
+        ),
+      ),
+    );
   }
 
-  Future<void> _createMlsRoomAndInviteUser(String invitee) async {
+  Future<bool> _createMlsRoomForInvitee(String invitee) async {
     if (!_session.hasNativeMlsSession) {
-      _notice('Нативная MLS-сессия недоступна.');
-      return;
+      throw StateError('Нативная MLS-сессия недоступна.');
     }
-    if (invitee.trim().isEmpty) return;
+    final normalizedInvitee = invitee.trim();
+    if (normalizedInvitee.isEmpty || normalizedInvitee.length > 255) {
+      throw ArgumentError.value(invitee, 'invitee');
+    }
+    await _session.ensureMlsKeyPackages(10);
+    final random = math.Random.secure();
+    final suffix = List<int>.generate(16, (_) => random.nextInt(256))
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final roomId = '!$suffix:inone.test';
+    await _session.createMlsRoom(roomId);
     try {
-      await _session.ensureMlsKeyPackages(10);
-      final random = math.Random.secure();
-      final suffix = List<int>.generate(16, (_) => random.nextInt(256))
-          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-          .join();
-      final roomId = '!$suffix:inone.test';
-      await _session.createMlsRoom(roomId);
-      await _session.inviteMlsMember(roomId, invitee);
+      await _session.inviteMlsMember(roomId, normalizedInvitee);
+    } catch (error) {
       await _loadMlsRooms();
       if (mounted) {
-        setState(() => _screen = 'messages');
-        _notice('Защищённая комната создана. MLS-приглашение отправлено.');
+        _notice('Защищённая группа создана, но приглашение не отправлено: $error. Откройте параметры группы, чтобы повторить приглашение.');
       }
-    } catch (error) {
-      _notice('Не удалось создать защищённую комнату: $error');
+      return true;
     }
+    await _loadMlsRooms();
+    if (mounted) {
+      _notice('Защищённая группа создана. MLS-приглашение отправлено.');
+    }
+    return true;
   }
 
   Future<void> _loadMlsRooms({bool synchronize = true}) async {
