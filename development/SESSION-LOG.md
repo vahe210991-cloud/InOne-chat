@@ -1177,3 +1177,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Prior SHA `05495c5068331c77263cb717e76cf2d631d4cd64` had a single Flutter analysis error on nullable actor ID; P0, PostgreSQL, OpenMLS client (64 tests), Rust bridge, RustSec, SBOM, Node suite and repository integrity passed on that prior SHA. Those results are not acceptance evidence for this final commit.
 - Exact-SHA Flutter analyze/test, iOS/Android, OpenMLS FRB, interaction artifact and acceptance gate: pending final commit. PR #293 remains Draft/open/unmerged. Product coverage remains NOT ACCEPTED; WBS v1.1 unchanged.
 - Detailed report: `development/reports/2026-12-14-mobile-add-shortcut-integration.md`.
+
+
+## 2026-12-14 — SR-01 People Search and repository repair
+
+- Integrated the contract-backed SR-01 people search: typed result model/repository, active Flutter screen, Workspace navigation, loading/error/not-found/rate-limit states, and protected native MLS result action. Added repository and named interaction tests.
+- Exact API contract is authenticated `GET /users/search?nickname=...`; the server returns only `userId`, `nickname`, `verificationLevel`, conceals out-of-scope users as 404, and rate-limits searches. No API route or field was invented.
+- Diagnosed Flutter analyze failure on `a4ed211ea1a02a5386d3214840e72f05d8822de7`: malformed trailing duplicate `searchUsers` fragment and premature class close in `mobile/lib/core/data/inone_repositories.dart` placed `myRooms()` outside `InOneRepositories` and caused cascading Dart errors.
+- Repaired the class structure and retained the typed search method in `0b5f11be1458679d8b48078a7721edb8f2213549`.
+- Exact-head repository integrity run `49281129534` SUCCESS. Recovered P0 run `49281129624`: Node suite, SBOM, Rust format, P0 room-list regression, lockfile generation and Rust bridge check/test had succeeded at last inspection; PostgreSQL, OpenMLS and RustSec were in progress. Flutter mobile `49281129511`, FRB `49281129490`, iOS `49281129679` and exact-SHA acceptance gate `49281129491` were still running. No final acceptance claimed.
+- Branch comparison at repair head: 170 ahead / 0 behind `main` (`4cfea42b997424593972171d7c5dcc1434875360`). PR #293 remains Draft/open/unmerged; all 39 registry entries remain required; WBS v1.1 unchanged.
+- Detailed report: `development/reports/2026-12-14-sr01-people-search-and-repository-repair.md`.

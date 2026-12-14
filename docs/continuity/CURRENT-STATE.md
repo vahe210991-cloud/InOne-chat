@@ -857,3 +857,14 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Workspace (SC-00), Organization Profile (OR-01), Profile (PR-01) and Messages now share one native-MLS-gated add callback to the existing protected room-creation/invite flow. No route or API contract was added.
 - Registry mappings for the three formerly not-wired add shortcuts now reference existing named widget behavior tests. Exact-SHA Actions and coverage artifact are pending on the final commit. PR #293 remains Draft/open/unmerged; product coverage NOT ACCEPTED. WBS v1.1 unchanged.
 - Report: [2026-12-14 mobile add shortcut integration](../../development/reports/2026-12-14-mobile-add-shortcut-integration.md).
+
+
+# Current-state update — SR-01 People Search integration (2026-12-14)
+
+- PR #293 branch `qa/mobile-interaction-coverage-2026-12-13`; repair head `0b5f11be1458679d8b48078a7721edb8f2213549`; compare to `main` `4cfea42b997424593972171d7c5dcc1434875360`: 170 ahead / 0 behind.
+- SR-01 now has a typed Flutter repository/result model, active People Search screen, Workspace route, loading/error/not-found/rate-limit handling, and native-MLS-gated protected room/invite callback. Server contract remains `GET /users/search?nickname=...` and returns only userId/nickname/verificationLevel.
+- Repaired malformed `inone_repositories.dart` structure discovered by exact-SHA `flutter analyze`; `myRooms()` is restored inside the repository class. Repair commit `0b5f11be...`.
+- Repository change integrity `49281129534` passed. Flutter mobile, iOS, FRB, P0 and exact-SHA acceptance were pending at last inspection; do not claim acceptance until all terminate successfully on the exact head.
+- All 39 registry entries remain required. Product coverage remains INCOMPLETE/NOT ACCEPTED pending regenerated artifact and all remaining blockers. PR #293 remains Draft/open/unmerged. No merge, deployment or WBS v1.1 percentage change.
+
+Report: [SR-01 People Search and repository repair](../../development/reports/2026-12-14-sr01-people-search-and-repository-repair.md).

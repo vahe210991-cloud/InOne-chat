@@ -786,3 +786,14 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 5. Continue with the next genuinely resolvable required screen blocker; D06, SCREEN-195, SC-05, SR-01 and GR-02 remain contract/implementation blockers until verified.
 
 6. Confirm persisted opt-out cleanup retries are covered by the lifecycle tests and no automatic PUT occurs while disabled.
+
+
+## 2026-12-14 — Next actions after SR-01 integration and repository repair
+
+1. Fetch the live PR #293 head and compare to live `main`; current repair checkpoint is `0b5f11be1458679d8b48078a7721edb8f2213549`, 170 ahead / 0 behind.
+2. Finish and inspect exact-SHA workflows: Flutter mobile (analyze, tests, coverage artifact, Android build/runtime), iOS, OpenMLS FRB, recovered P0 and exact-SHA acceptance gate. Repair failures directly and rerun on the resulting SHA.
+3. Download and inspect the regenerated 39-screen interaction artifact; keep every registry entry required and distinguish audit-gate success from product acceptance.
+4. Continue with the next actionable source/contract-backed blocker. Do not invent D06 notification-feed API, SC-05 native provider verification, GR-01/GR-02/GR-04 group screen sources/routes. Keep SCREEN-195 leave disabled until the multi-device purge gate is proven.
+5. Keep PR #293 Draft/open/unmerged until all 39 required entries have complete executable behavior coverage and all applicable exact-SHA workflows pass. No merge without separate explicit owner instruction.
+
+Report: [SR-01 People Search and repository repair](../../development/reports/2026-12-14-sr01-people-search-and-repository-repair.md).
