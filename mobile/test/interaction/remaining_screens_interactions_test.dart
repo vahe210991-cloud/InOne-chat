@@ -245,6 +245,36 @@ void main() {
     expect(add, 1);
   });
 
+
+
+  testWidgets('D06 cursor pagination dispatches load-more and disables while loading', (tester) async {
+    var loads = 0;
+    await tester.pumpWidget(_host(InOneNotificationsScreen(
+      items: const [_noticeUnread],
+      onOpen: (_) {},
+      onSettings: () {},
+      onTab: (_) {},
+      onAdd: () {},
+      onLoadMore: () => loads++,
+      hasMore: true,
+    )));
+    await tester.tap(find.text('Load more'));
+    expect(loads, 1);
+    await tester.pumpWidget(_host(InOneNotificationsScreen(
+      items: const [_noticeUnread],
+      onOpen: (_) {},
+      onSettings: () {},
+      onTab: (_) {},
+      onAdd: () {},
+      onLoadMore: () => loads++,
+      hasMore: true,
+      loadingMore: true,
+    )));
+    expect(tester.widget<TextButton>(find.byType(TextButton)).onPressed, isNull);
+    expect(find.text('Loading…'), findsOneWidget);
+    expect(loads, 1);
+  });
+
   testWidgets('OR-01 organization profile dispatches header and member actions', (tester) async {
     var back = 0, more = 0, cover = 0, contact = 0, addMember = 0, add = 0;
     String? removedUser;
