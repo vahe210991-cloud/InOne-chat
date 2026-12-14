@@ -6,7 +6,7 @@
 import { channelNameKey } from './room-names.js';
 import { MLS_REGULAR_MAX_AGE_MS, MLS_LAST_RESORT_MAX_AGE_MS } from './mls-rules.js';
 import { DEFAULT_ADMIN_CAPABILITIES, DEFAULT_MEMBER_CAPABILITIES } from './room-permissions.js';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { decideLogin } from './login-throttle.js';
 import { freshRecovery } from './recovery-rules.js';
 import { freshPhone } from './phone-rules.js';
@@ -22,6 +22,7 @@ export function createMemoryStore({ pinPepper }) {
   const refreshes = new Map();
   const files = new Map();
   const pushTokens = new Map(); // ключ устройства -> { provider, token, updatedAt }
+  const notifications = []; // durable-in-process analogue of the account notification inbox
   const flagValues = new Map();
   const flagUpdated = new Map();
   const flagLog = new Map();
@@ -1626,13 +1627,47 @@ export function createMemoryStore({ pinPepper }) {
       if (!direct && !linked) return { state: 'org_not_member' };
       if (!r.members.has(sender)) return { state: 'not_member' };
       const seq = ++counters.eventSeq;
-      r.events.push({ event_id: `$${seq}`, seq, room_id: roomId, sender, origin_server_ts: nowMs, type, content: structuredClone(content ?? null) });
+      r.events.push({ event_id: `${seq}`, seq, room_id: roomId, sender, origin_server_ts: nowMs, type, content: structuredClone(content ?? null) });
+      if (type === 'm.room.encrypted') {
+        for (const recipientId of r.members) {
+          if (recipientId === sender) continue;
+          notifications.push({
+            id: randomUUID(), recipientId, type: 'room_message', title: 'New message',
+            body: 'A room has a new message', createdAt: nowMs, readAt: null,
+            mention: false, target: { type: 'room', id: roomId }, sourceEventSeq: seq,
+          });
+        }
+      }
       if (afterAppend) return Promise.resolve(afterAppend(null, { seq, roomId, eventId: `$${seq}` })).then(() => seq);
       return seq;
     },
     roomEventRows(roomId, sinceSeq) {
       const r = rooms.get(roomId);
       return (r ? r.events : []).filter((e) => e.seq > sinceSeq).map((e) => structuredClone(e));
+    },
+    notificationList(userId, { filter = 'all', cursor = null, limit = 30 } = {}) {
+      const unreadCount = notifications.filter((n) => n.recipientId === userId && n.readAt === null).length;
+      const rows = notifications.filter((n) => n.recipientId === userId
+        && (filter === 'all' || (filter === 'unread' && n.readAt === null) || (filter === 'mentions' && n.mention))
+        && (!cursor || n.createdAt < Date.parse(cursor.createdAt)
+          || (n.createdAt === Date.parse(cursor.createdAt) && n.id < cursor.id)))
+        .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+      const hasMore = rows.length > limit;
+      const items = rows.slice(0, limit).map((n) => ({
+        id: n.id, type: n.type, title: n.title, body: n.body,
+        createdAt: new Date(n.createdAt).toISOString(), readAt: n.readAt === null ? null : new Date(n.readAt).toISOString(),
+        mention: n.mention, target: structuredClone(n.target), display: { icon: 'message' },
+      }));
+      return { items, hasMore, unreadCount };
+    },
+    notificationUnreadCount(userId) {
+      return notifications.filter((n) => n.recipientId === userId && n.readAt === null).length;
+    },
+    notificationMarkRead(userId, notificationId, nowMs) {
+      const item = notifications.find((n) => n.recipientId === userId && n.id === notificationId);
+      if (!item) return null;
+      item.readAt ??= nowMs;
+      return new Date(item.readAt).toISOString();
     },
 
     /** Всё, что сервер хранит по беседам и очереди. Нужно тестам: проверить, что открытого текста нет. */
