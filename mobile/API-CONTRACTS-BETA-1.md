@@ -239,7 +239,7 @@ The product owner approved the three-operation baseline below on 2026-12-14. Thi
 
 All three operations require an authenticated bearer session. The server scopes every query and mutation to the authenticated account and current access rules. A typed target is re-authorized when opened. Logout/account switch clears the local feed cache; responses from requests that finish after the account changes are discarded.
 
-Preserve the standard API error envelope and HTTP status/code. Required cases: 401 unauthenticated, non-enumerating 404 for missing/inaccessible notification, and retryable 5xx/transport failures. Invalid filters/cursors return a documented 400 error. A 429 may be returned only if a shared/global rate limiter is enabled for these operations; no D06-specific 429 guarantee is made. No client-provided recipient ID is accepted.
+Preserve the standard API error envelope and HTTP status/code. Required cases: 401 unauthenticated, non-enumerating 404 for missing/inaccessible notification, 429 rate-limited with `code: rate_limited` and `retryAt`, and retryable 5xx/transport failures. Invalid filters/cursors return a documented 400 error. The three operations share the per-account `notificationsPerAccount` limiter (120/minute and 3000/hour by default). No client-provided recipient ID is accepted.
 
 ### Implementation boundary
 
