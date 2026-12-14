@@ -35,15 +35,14 @@ This file is referenced by the repository-root `AGENTS.md`. It records the curre
 ## 3. Required workflow for every task
 
 1. Read `AGENTS.md`, this mandate, `development/WORKING-RULES.md`, the approved baseline/WBS, and current continuity documents.
-2. Fetch the live repository state and record the exact base and starting SHA.
-3. Work in a uniquely named task branch. Check for concurrent changes before editing.
-4. Make the smallest coherent change set. Add or update regression tests for behavior changes.
-5. Review the complete diff and inspect all changed files. Never remove or overwrite unreviewed content.
-6. Execute the relevant test/build/security matrix when an authorized runner is available.
-7. If tests cannot run, mark them BLOCKED or NOT RUN and record the exact missing capability. Never label the task accepted.
-8. Fetch the written files again from GitHub and verify the remote branch, commit SHA and content.
-9. Update `development/SESSION-LOG.md`, `docs/continuity/CURRENT-STATE.md`, `docs/continuity/NEXT-SESSION.md`, and the dated report in `development/reports/`.
-10. Do not merge without owner approval.
+2. Use the installed GitHub App as the only repository interface. Read the live repository, record the exact base SHA, inspect relevant PRs/branches/files, and create a unique task branch from the exact base SHA.
+3. Do not clone the repository, create a local working copy, use Codespaces, local Git CLI or any external repository-write channel. `actions/checkout` within a GitHub Actions runner is permitted and required for runner-side verification.
+4. Make the smallest coherent change set through GitHub App commits on the task branch. Re-fetch every changed file and verify the resulting branch and commit SHA.
+5. Review the complete changed-file list and diff through GitHub App. Preserve concurrent changes and current canonical architecture.
+6. Execute Git commands, builds, tests, code generation and security checks only in GitHub Actions runners. Use configured workflow events and verify every required result on the exact candidate SHA. The repository-change-integrity workflow must also pass for every PR.
+7. If a required test cannot run, mark it BLOCKED or NOT RUN and record the exact missing trigger, runner or capability. Never label the task accepted.
+8. Update the required report, `development/SESSION-LOG.md`, `docs/continuity/CURRENT-STATE.md` and `docs/continuity/NEXT-SESSION.md` through the GitHub App, preserving concurrent updates.
+9. Do not merge without the owner authorization required by the applicable policy.
 
 ## 4. Current execution ownership
 

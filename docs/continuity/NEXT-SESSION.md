@@ -1,3 +1,11 @@
+## 2026-12-14 — GitHub App-only workflow and active mobile task
+
+1. Review Draft PR for `docs/github-app-only-workflow-2026-12-14`; re-fetch all changed paths and verify the exact branch head and Actions results.
+2. Keep the owner decision: GitHub App is the only repository interface; GitHub Actions runners execute Git commands, builds and tests. No clone, Codespaces, local Git CLI or alternate write channel.
+3. Reconcile the policy update into active task branches without overwriting concurrent documentation changes.
+4. Continue PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) from its live exact head. Poll Flutter mobile, Flutter iOS, OpenMLS FRB, exact-SHA acceptance and P0 validation for that exact SHA.
+5. Diagnose failures from job logs, fix the root cause through GitHub App commits on the task branch, and repeat all applicable checks on the new exact SHA. Keep all 39 registry entries required and do not count blocked/unwired actions as covered.
+6. Keep PR #293 Draft and NOT ACCEPTED until required screen behaviors and exact-SHA checks satisfy the acceptance rules. Do not merge without the required owner authorization.
 # Next-session instructions — 2026-12-13
 
 1. Continue from live `main` at `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`.

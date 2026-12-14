@@ -10,30 +10,36 @@ These rules apply to every human developer, AI agent, automation, and future Cha
 4. Never say a file is saved unless its commit is visible in GitHub. Report the branch, commit SHA, and PR/URL.
 5. Do not store credentials, access tokens, private keys, production secrets, customer data, or real verification codes in GitHub. Use documented secret-management mechanisms and placeholders.
 
-## 2. Start every session from a complete repository copy
+## 2. Работа через GitHub App и GitHub Actions
 
-Before editing anything:
+Перед началом каждой задачи:
 
-1. Read `AGENTS.md`, `development/AI-AGENT-MANDATE.md`, `development/README.md`, `WORKING-RULES.md`, `BASELINE-2026-11-08.md`, `HANDOVER-CHECKLIST.md`, `SESSION-LOG.md`, then `docs/continuity/README.md` and the current-state/decisions/source-of-truth documents.
-2. Fetch the latest remote refs. Record the exact starting commit SHA and current branch.
-3. Make a **complete clone or complete working copy of the repository**, not a hand-picked subset. Preserve all branches/refs needed for the task, commit history, tags, submodules, and Git LFS objects where applicable.
-4. Verify the copy: `git status`, `git log`, `git remote -v`, `git submodule status`, and LFS status if used. If the environment cannot obtain a complete copy, stop and document precisely what is missing. Never silently work from an old or partial snapshot.
-5. Use a dedicated task branch created from the latest intended base. Never edit a shared branch directly unless the owner has explicitly authorized a documentation-only direct commit.
+1. Прочитать `AGENTS.md`, `development/AI-AGENT-MANDATE.md`, `development/README.md`, этот документ, `BASELINE-2026-11-08.md`, `HANDOVER-CHECKLIST.md`, `SESSION-LOG.md`, затем `docs/continuity/README.md` и актуальные документы состояния, решений и source-of-truth.
+2. Получить актуальный SHA целевой ветки и проверить историю, связанные PR, изменяемые файлы и параллельные изменения через установленный GitHub App.
+3. Использовать GitHub App как единственный разрешённый интерфейс для чтения и изменения репозитория: просмотр файлов/дерева/коммитов/веток, создание изолированной ветки, создание коммитов и PR, комментарии, а также чтение статусов и результатов GitHub Actions.
+4. Не выполнять полный clone репозитория и не создавать локальную рабочую копию в среде агента; не использовать Codespaces, локальный Git CLI или сторонние инструменты для доступа к репозиторию и изменения его содержимого. Запрет не распространяется на `actions/checkout` внутри GitHub Actions runner: checkout там разрешён и необходим для проверок.
+5. Все изменения файлов выполнять через GitHub App в отдельной рабочей ветке от точного актуального SHA. Для обновления существующего файла использовать его текущий blob SHA; после записи повторно получать файл и проверять содержимое, commit SHA и ветку.
+6. Не изменять `main` напрямую. Исключение возможно только при отдельном явном разрешении владельца на конкретное изменение документации; такое разрешение не распространяется на продуктовый код, force-push, слияние PR или удаление веток.
+7. Команды Git, сборки, тесты, генерация артефактов и проверки безопасности выполняются только внутри GitHub Actions runner. Запускать проверки через предусмотренные события `push`/`pull_request` и другие доступные workflow-триггеры; не считать наличие workflow-файла доказательством его выполнения.
+8. Если GitHub App не поддерживает конкретную операцию или ни один настроенный триггер не запускает обязательную проверку, остановиться по затронутой операции со статусом `BLOCKED`, указать точную недостающую возможность и не искать обходной канал.
 
-## 3. Work locally, return the complete change set to GitHub
+## 3. Обязательная проверка изменений через GitHub Actions
 
-1. The local working copy is temporary. The remote repository is the durable result.
-2. Keep the complete repository tree intact. Do not replace the remote repository with a partial export or a directory containing only selected files.
-3. Before hand-back, inspect **all** changed, added, deleted, renamed, ignored, and untracked files:
-   - `git status --short --branch`
-   - `git diff --stat`
-   - `git diff --check`
-   - `git ls-files --others --exclude-standard`
-   - `git diff --name-status`
-4. Include every intended source, test, migration, configuration, asset, and documentation file in commits. Do not leave necessary files only on the local machine. Do not accidentally commit build output, caches, secrets, or generated junk.
-5. Commit all coherent work. Push the branch to GitHub. Open/update a PR with purpose, scope, exact base/head SHAs, tests run, test results, and known limitations.
-6. If a file is too large or a binary cannot be uploaded with the available GitHub mechanism, do not pretend it was saved. Use a supported Git transport, Git LFS, or an approved release/artifact route; then verify the resulting GitHub URL and checksum. Until then, mark it BLOCKED and keep its checksum and provenance in the baseline.
-7. After push, fetch the remote branch again and verify that the remote HEAD equals the intended local commit. A successful local commit is not a successful hand-back.
+1. Проверить точный исходный и конечный SHA, историю коммитов и принадлежность изменений целевой ветке через GitHub App.
+2. Получить полный перечень изменённых, добавленных, удалённых и переименованных файлов; проверить полный diff каждого файла через GitHub App.
+3. Выполнить `git status --short --branch`, `git log`, `git diff --stat`, `git diff --name-status` и `git diff --check` внутри GitHub Actions runner. Не заменять эти команды локальным Git или предположениями по API-ответу. Обязательный workflow `.github/workflows/repository-change-integrity.yml` должен завершиться успешно на точном SHA каждого PR.
+4. Проверить отсутствие случайно добавленных файлов, секретов, временных данных, артефактов сборки и незакоммиченных изменений средствами workflow.
+5. Запустить все обязательные автоматические тесты и проверки проекта на точном SHA кандидата. Проверить завершение каждого применимого job, включая skipped, cancelled, queued, timed out и failed.
+6. Зафиксировать результаты, ссылки на запуски Actions, проверенные SHA и обнаруженные проблемы в GitHub. После любого нового коммита повторить проверки на новом точном SHA.
+
+Запрещено:
+- проверять устаревший SHA и выдавать это за актуальную проверку;
+- считать написанный, но не запущенный тест успешным;
+- подменять обязательные проверки ручным просмотром файлов или GitHub API-метаданными;
+- использовать локальный clone, Codespaces, локальные сборки/тесты или сторонний интерфейс для изменения репозитория;
+- сливать изменения при красных, отсутствующих или не завершившихся обязательных проверках.
+
+Если операция недоступна, зафиксировать `BLOCKED` и точное ограничение. GitHub App остаётся единственным разрешённым каналом работы с репозиторием.
 
 ## 4. Preserve history and protect the repository
 
@@ -82,30 +88,33 @@ Do not ask the owner to resend an artifact already in GitHub or the shared proje
 The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested again as a routine session prerequisite. Its permanent copy is in branch `artifacts/p0-bundles`, path `bundles/owner-upload-2026-11-08/InOne-P0-snapshot-2026-11-08.bundle`, SHA-256 `e76fdd39e2e9698d7f32061e3fd4fb3dbc52ef981bb075c6c252a7cce11f391e`. Read `development/ARTIFACT-RETENTION.md` and retrieve the bundle from GitHub when needed. Never say it is saved unless the branch/path is checked live.
 
 
-## 8. Owner-approved repository-native work and concurrent agents
+## 8. GitHub App-only work and concurrent agents
 
-**Owner clarification — effective 2026-11-11.** The goal of the workflow is that the latest authoritative files are always available in this GitHub repository and that multiple agents can work without overwriting one another. A full local clone is the preferred method for broad/code changes, but it is not an absolute prerequisite for every task.
+**Owner decision — effective 2026-12-14.** The installed GitHub App is the only authorized repository interface. Every agent must use it for repository inspection and content changes, while GitHub Actions runners execute all Git commands, builds, tests, code generation and automated checks. Local clones, working copies, Codespaces and alternate repository-write channels are prohibited.
 
-### 8.1 Choose the working mode by task
+### 8.1. Единственный интерфейс работы с репозиторием: GitHub App
 
-1. **Repository-native editing is allowed** when the available GitHub tools can safely read and update the exact files involved. This includes focused documentation changes, small text/config changes, and reviewed file additions/deletions.
-2. **Use a complete clone or Codespace** for broad refactors, multi-file code changes, builds, test execution, generated assets, binary files, Git history operations, submodules, LFS, or whenever the available repository API cannot inspect the full required context.
-3. If a full clone is unavailable, do not stop automatically. First determine whether the task can be completed safely with repository-native operations. If yes, proceed in an isolated task branch and state which checks cannot be run. If not, record the exact blocker and leave source untouched.
-4. A local working copy is a temporary editing environment, not the authoritative destination. Return every approved change to GitHub promptly. No required or latest version may remain only on an agent's machine, in an untracked folder, or in chat.
+1. GitHub App является единственным разрешённым интерфейсом для чтения и изменения репозитория InOne.
+2. Через GitHub App разрешены и ожидаются: чтение файлов и дерева, проверка SHA/истории/веток/PR, создание рабочих веток, добавление и обновление файлов, создание коммитов и PR, комментарии и получение результатов GitHub Actions.
+3. Все записи выполняются в отдельной задаче/ветке, созданной от точного актуального SHA. Запись в `main` запрещена, кроме конкретного изменения документации, на которое владелец дал отдельное явное разрешение.
+4. Полный clone, локальная рабочая копия, Codespaces, Git CLI вне GitHub Actions и сторонние каналы доступа/записи запрещены.
+5. GitHub Actions runner является единственной средой для команд Git, сборок, тестов, генерации и технических проверок. GitHub App используется для управления репозиторием и запуска событийных workflow через поддерживаемые GitHub события.
+6. Не предполагать наличие `workflow_dispatch` или иной операции запуска. Использовать только реально доступные триггеры workflow. Если обязательную проверку невозможно запустить предусмотренным способом, указать `BLOCKED` и конкретную недостающую операцию.
+7. Запрещено обходить ограничение через локальный clone, GitHub API вне установленного GitHub App, браузерную ручную запись, сторонние среды или альтернативные инструменты.
 
 ### 8.2 Canonical files and hand-back
 
-1. GitHub `main` and approved branches are the shared durable repository. Before editing, fetch the latest target branch and exact file/blob SHA.
-2. Make edits against the latest file content, not an old downloaded copy. For API-based edits, use the current blob SHA as the update precondition; after each successful write, use the newly returned SHA for any subsequent update to that same file.
-3. After writing, fetch the file again from GitHub and verify its contents, commit SHA, and branch. Report the exact URL and SHA.
+1. GitHub `main` and approved branches are the shared durable repository. Before editing, use GitHub App to fetch the latest target branch and exact file/blob SHA.
+2. Make edits against the latest file content. For GitHub App updates, use the current blob SHA as the update precondition; after each successful write, re-fetch before any subsequent update to the same file.
+3. After writing, fetch the file again through GitHub App and verify its contents, commit SHA and branch. Report the exact URL and SHA.
 4. Never tell the owner that a change is available until it is retrievable from GitHub.
-5. For changes prepared locally, commit and push the complete coherent change set to GitHub before hand-back. Do not leave the only current version locally.
+5. All repository content changes are authored and committed through GitHub App. No local-prepared changes or alternate upload/push channel is permitted.
 
 ### 8.3 Multiple agents and collision prevention
 
 1. Every independent task or agent must use its own uniquely named task branch/worktree, created from the latest intended base. Do not have two agents edit the same branch or worktree concurrently.
 2. Before editing a file, check whether another open PR/branch is changing that path. If so, coordinate: either wait, split ownership by file, or rebase/reconcile in a separate task branch. Never overwrite another agent's newer work.
-3. Use file SHA / expected-head checks for repository-native writes. If GitHub reports a SHA conflict, re-fetch and review the new content; do not retry by forcing the old content.
+3. Use file SHA / expected-head checks for GitHub App writes. If GitHub reports a SHA conflict, re-fetch and review the new content; do not retry by forcing the old content.
 4. Keep commits small and logically scoped. One task should not bundle unrelated cleanup, feature work, and security fixes.
 5. Integrate through reviewable PRs by default. Direct commits to `main` are permitted only for narrowly scoped documentation/rule corrections when the owner explicitly authorizes direct-main documentation changes. This owner clarification grants that authorization for this rule update only; it is not blanket permission for future direct-main product-code changes.
 6. Never merge a PR, delete a shared branch, force-update a ref, or overwrite another agent's work without explicit owner approval for that operation.
@@ -121,7 +130,7 @@ The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested
 ### 8.5 Required hand-back format
 
 Every agent reports:
-- working mode (clone/Codespace or repository-native);
+- repository interaction channel (GitHub App);
 - base branch and exact starting SHA;
 - task branch and resulting commit SHA(s);
 - exact paths changed/added/deleted;
@@ -130,7 +139,7 @@ Every agent reports:
 - exact GitHub links to the resulting files/commit/PR;
 - confirmation that no local-only required changes remain.
 
-These rules supersede the earlier blanket stop condition in section 2.4 only to the extent that safe repository-native work is possible. All other source-integrity, review, security, and no-merge safeguards remain in force.
+This section replaces the 2026-11-11 repository-native/clone workflow. GitHub App is the only repository interface; GitHub Actions is the only execution environment for Git commands and automated checks. All other source-integrity, review, security, concurrency and no-merge safeguards remain in force.
 
 
 ## 10. Screen API integration and backend receipt evidence

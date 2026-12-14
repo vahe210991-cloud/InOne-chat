@@ -1,3 +1,20 @@
+## 2026-12-14 — Owner-directed GitHub App-only repository workflow
+
+- Owner clarified that the installed GitHub App is the only authorized interface for all repository development and repository operations.
+- Live `main` base SHA: `ddd9005cf7e9df3034928270129fcefbe54a25af`.
+- Created isolated branch `docs/github-app-only-workflow-2026-12-14` from that exact SHA.
+- Updated `development/WORKING-RULES.md`, root `AGENTS.md`, `development/README.md` and `development/AI-AGENT-MANDATE.md` to remove clone/Codespaces/local-CLI instructions and define GitHub App for repository operations plus GitHub Actions runners for commands/builds/tests.
+- File update commits: `7d3aa123b338544eae0b6760575d5c59f21d59ec`, `4b844847e1dcef5b931f18cd314ea27e9aa03350`, `da0f83004c7a7462ca19050b8893dd6d500213ab`, `c93f7667fb36977b56243744ecb774e313a4bc8c`, `466c14016e5cda8986a7db4ab1a974c758b8b9d4`.
+- Additional consistency repairs: `WORKING-RULES.md` `016f31d8055c2b6810f2a83b65ce6271a53b25b0` and `3820985ee05e7bbda4c0fd3abfa678a6f916713c`; `AGENTS.md` `93804d9b342c70ddaf39540afb2f25a6c8169a52`; `HANDOVER-CHECKLIST.md` `f2305057f56e6895a241b1a0340a066eb24fe183`.
+- Re-fetched all nine changed paths successfully. GitHub compare at PR creation: 15 commits ahead / 0 behind; merge base equals the exact base SHA.
+- Draft PR #298 opened. Exact-SHA acceptance gate run `49202564700` and P0 validation run `49202564710` both completed SUCCESS on PR head `018cc13cd1dc7019a8c90cfa00a69d415d5a18e2`. Subsequent report/session-log commits require fresh exact-SHA validation.
+- Report: `development/reports/2026-12-14-github-app-only-workflow.md`.
+- Added `.github/workflows/repository-change-integrity.yml` to enforce exact-SHA, status/log/diff inspection and `git diff --check` for every PR. The rule now explicitly requires this workflow to pass.
+- Updated `.github/workflows/inone-acceptance.yml` so the exact-SHA gate waits for `Repository change integrity` on every PR, not only when the workflow file itself changes.
+- Clarified that the no-clone restriction applies to agent-managed environments; `actions/checkout` inside GitHub Actions runners is explicitly permitted.
+- File re-fetch and compare verification passed. Exact-SHA gate and P0 checks passed on the initial PR head. No merge or product-code change was performed.
+- Main mobile task remains PR #293, branch `qa/mobile-interaction-coverage-2026-12-13`, current head at last inspection `dd17029e747a3ce2aa85e964233bff9c152df827`; Flutter mobile, iOS, FRB and exact-SHA gate runs for that exact SHA were in progress; P0 validation for that SHA was queued. Re-fetch before acting.
+
 ## 2026-12-13 — Feed integration closeout and next implementation gate
 
 - PR #294 merged into `main` as `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`. Its final head `80d0e99708e2fac5f5662f9842579d53fcc574d5` passed all 8 applicable GitHub Actions workflows.

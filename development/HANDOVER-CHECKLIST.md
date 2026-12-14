@@ -18,7 +18,7 @@ Do not reopen P0 or ask the owner to re-upload the bundle unless a concrete regr
 - [ ] Read `development/README.md` and every linked mandatory instruction.
 - [ ] Read project continuity index, current state, decisions, source-of-truth, and next-session.
 - [ ] Fetch latest GitHub refs; record base SHA and branch.
-- [ ] Make a complete clone/copy; verify history, refs, submodules and LFS if applicable.
+- [ ] Use GitHub App to fetch the live target branch SHA, inspect required refs/history/files and verify the exact task branch. Do not clone/copy the repository or use Codespaces/local Git. Run required Git commands and checks only in GitHub Actions.
 - [ ] Confirm source baseline is the correct one for the task; compare hashes/ancestry before patching.
 - [ ] Create a dedicated task branch; keep main and other shared branches untouched.
 

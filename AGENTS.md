@@ -13,8 +13,8 @@ Non-negotiable requirements:
 - Do not implement unverified endpoints. Missing contract = BLOCKED and ask owner; never invent routes or silently mock production behavior.
 - Never use chat text as a substitute for GitHub reporting.
 - Never merge until all required checks are green on the exact proposed SHA and the owner explicitly authorizes merge.
-- Never start any server, deploy, expose a backend/database, or create paid Codespaces resources without explicit owner permission.
-- Use GitHub Actions and Codespaces where available and authorized; report what was actually used.
+- Never start any server, deploy, expose a backend/database, or create paid infrastructure resources without explicit owner permission.
+- Use the installed GitHub App as the only authorized interface for repository reads, branches, file changes, commits and PRs. Use GitHub Actions runners as the only execution environment for Git commands, builds, tests and checks. Full clones, local worktrees, Codespaces and external repository-write channels are prohibited.
 - Commit and push every completed deliverable; verify it is retrievable from GitHub.
 
 UI integration rules:
@@ -33,17 +33,18 @@ Every agent and automation must follow `development/AI-AGENT-GIT-INTEGRATION-POL
 
 For G2/PR #90, preserve Engine B, Firebase Push, stable-ID messaging/attachment retries, authorization, SQLCipher, and native MLS disabled-by-default. PR #90 must remain open and unmerged unless the owner explicitly changes that instruction. The policy document contains the complete procedure and safeguards.
 
-## Owner-approved repository-native workflow (2026-11-11)
+## Owner-approved GitHub App-only workflow (2026-12-14)
 
-The repository is the shared source of truth so that every agent can retrieve the latest files and concurrent work does not overwrite another agent.
+The installed GitHub App is the only authorized repository interface for every agent and automation.
 
-- Read `development/WORKING-RULES.md` for the full workflow. Its repository-native mode is explicitly allowed when the available GitHub interface can safely inspect and update the exact files involved.
-- A complete clone/Codespace remains preferred for broad code changes, builds, tests, binaries, Git history, submodules, and LFS. It is not a blanket prerequisite for focused documentation or other safely reviewable repository-native edits.
-- Do not stop merely because a local clone is unavailable. Assess whether the task can be completed safely through GitHub in an isolated task branch. If not, state the exact missing capability and leave risky files untouched.
-- Each concurrent agent uses a unique task branch/worktree. Check the latest branch/file SHA before editing; never have agents write to the same branch concurrently. Resolve SHA conflicts by re-fetching and reviewing, never by overwriting.
-- Keep all required/current files in GitHub. Local copies are temporary; publish complete coherent changes and verify remote SHA before hand-back.
-- Direct commits to `main` remain limited to narrowly scoped documentation/rule corrections explicitly authorized by the owner. This owner authorization covers the 2026-11-11 workflow-rule clarification only; it does not authorize direct product-code changes, PR merges, force updates, or branch deletion.
-
+- Use the App to inspect the live repository, read files and history, create isolated branches, commit file changes, open/update PRs, and inspect Actions runs and artifacts.
+- Do not clone the repository, create a local working copy, use Codespaces, or use Git CLI or another interface to read/write repository content. This prohibition applies to agent-managed environments; `actions/checkout` inside GitHub Actions runners is explicitly permitted.
+- Run Git commands, builds, tests, code generation and security checks only inside GitHub Actions runners.
+- Every PR must pass `.github/workflows/repository-change-integrity.yml`, which verifies the exact head/base SHA, workspace state, commit history, changed-file summary and `git diff --check`.
+- Use configured `push`/`pull_request` or other existing workflow triggers. Never claim that a workflow ran until its exact-SHA run and jobs are verified.
+- If the App or configured Actions workflows cannot perform a required operation, report `BLOCKED` with the precise missing capability. Do not bypass the App-only rule.
+- All writes must target a unique task branch from the exact current base SHA. Do not write to `main` or merge product PRs without the owner's explicit authorization.
+- Read `development/WORKING-RULES.md` for the complete procedure and synchronization thresholds.
 ## Mandatory pull-request lifecycle and supersession rule (owner instruction 2026-12-10)
 
 Every agent, developer and automation must follow [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md). When opening a continuation/replacement PR, its author must inspect related open PRs, preserve or explicitly disposition every predecessor change and unique artifact, comment with evidence and close only predecessors that are fully superseded. Do not leave replaced PRs open by default. Do not close partially outstanding or unrelated PRs. PR closure never authorizes merge or branch deletion. Verify and report final GitHub states. Read the full policy before creating or updating PRs.
