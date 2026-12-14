@@ -886,11 +886,11 @@
         {
           "id": "OR-01.profile.remove-member",
           "sourcePattern": "onPressed: () => onRemoveMember!(member.userId),",
-          "expectedBehavior": "The active host passes null; member removal is not exposed.",
-          "disposition": "not_wired",
+          "expectedBehavior": "Owner/admin can confirm member removal through the typed DELETE repository; the server and MLS purge coordinator verify room membership before the roster changes, and target devices must complete local purge.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "OR-01 organization profile dispatches header and member actions",
-          "reason": "InOneMobileApp passes onRemoveMember: null."
+          "reason": null
         },
         {
           "id": "OR-01.profile.edit-cover.tap",

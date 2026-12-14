@@ -235,7 +235,8 @@ void main() {
   });
 
   testWidgets('OR-01 organization profile dispatches header and member actions', (tester) async {
-    var back = 0, more = 0, cover = 0, contact = 0, addMember = 0, removed = 0, add = 0;
+    var back = 0, more = 0, cover = 0, contact = 0, addMember = 0, add = 0;
+    String? removedUser;
     String? changedUser, changedRole;
     InOneTab? tab;
     final profile = InOneOrgProfile(
@@ -251,7 +252,7 @@ void main() {
       onTab: (value) => tab = value, onAdd: () => add++,
       onAddMember: () => addMember++,
       onChangeMemberRole: (userId, role) { changedUser = userId; changedRole = role; },
-      onRemoveMember: (userId) => removed++,
+      onRemoveMember: (userId) => removedUser = userId,
       onOpenOrganizationContactCard: () => contact++,
     )));
     await tester.tap(find.bySemanticsLabel('Back'));
@@ -285,7 +286,7 @@ void main() {
     expect(addMember, 1);
     expect(changedUser, 'user-2');
     expect(changedRole, 'admin');
-    expect(removed, 1);
+    expect(removedUser, 'user-2');
     expect(add, 1);
     expect(tab, InOneTab.messages);
   });

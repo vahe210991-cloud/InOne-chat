@@ -2641,6 +2641,74 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _removeOrganizationMember(String userId) async {
+    final org = _selectedOrganization;
+    if (org == null || (org.role != 'owner' && org.role != 'admin') ||
+        userId == _session.userId) {
+      return;
+    }
+    InOneOrganizationMember? target;
+    for (final member in _organizationMembers) {
+      if (member.userId == userId) {
+        target = member;
+        break;
+      }
+    }
+    if (target == null || target.role == 'owner' ||
+        (org.role == 'admin' && target.role != 'member')) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить участника?'),
+        content: Text(
+          'Для пользователя $userId будет запущено защищённое удаление: '
+          'сначала сервер проверит MLS-состав комнат, затем устройства участника '
+          'должны завершить локальную очистку. До подтверждения MLS участник '
+          'останется в списке организации.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Начать удаление'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      final operation = await _repositories.removeOrganizationMember(org.orgId, userId);
+      var mlsVerified = false;
+      try {
+        final advanced = await _organizationPurgeCoordinator.processInitiated(
+          actorUserId: _session.userId,
+        );
+        mlsVerified = advanced.any((item) => item.operationId == operation.operationId);
+      } catch (_) {
+        // The durable operation remains pending and is retried by the existing
+        // authenticated startup/resume purge lifecycle.
+      }
+      if (mlsVerified) await _refreshOrganizationMemberCount(org);
+      if (!mounted) return;
+      _notice(
+        mlsVerified
+            ? 'MLS-проверка завершена. Ожидается подтверждение очистки устройств участника.'
+            : 'Запрос создан. Удаление ожидает координации MLS и очистки устройств.',
+      );
+    } catch (error) {
+      if (mounted) {
+        _notice('Не удалось запустить удаление участника: ${_toFailure(error).message}');
+      }
+    }
+  }
+
   Future<void> _changeOrganizationMemberRole(String userId, String role) async {
     final org = _selectedOrganization;
     if (org == null || org.role != 'owner') return;
@@ -3589,7 +3657,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onChangeMemberRole: _organizationProfile.canChangeMemberRoles
               ? _changeOrganizationMemberRole
               : null,
-          onRemoveMember: null,
+          onRemoveMember: _organizationProfile.removableMemberIds.isEmpty
+              ? null
+              : _removeOrganizationMember,
           onOpenOrganizationContactCard: _contactCardEnabled
               ? () => setState(() => _screen = 'organizationContactCardPreview')
               : null,

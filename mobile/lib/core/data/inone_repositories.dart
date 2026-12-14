@@ -220,6 +220,22 @@ class InOneRepositories {
     }
   }
 
+  /// Starts the server-authoritative multi-device purge for an organization member.
+  /// HTTP 202 means the purge is pending, not that membership or device data is erased.
+  Future<InOneOrganizationPurgeOperation> removeOrganizationMember(
+    String orgId,
+    String userId,
+  ) async {
+    if (orgId.trim().isEmpty || userId.trim().isEmpty) {
+      throw ArgumentError('Organization and member IDs are required');
+    }
+    final response = await session.request(
+      'DELETE',
+      '/orgs/${Uri.encodeComponent(orgId)}/members/${Uri.encodeComponent(userId)}',
+    );
+    return InOneOrganizationPurgeOperation.fromJson(response);
+  }
+
   Future<void> updateOrganizationMemberRole(
     String orgId,
     String userId,
