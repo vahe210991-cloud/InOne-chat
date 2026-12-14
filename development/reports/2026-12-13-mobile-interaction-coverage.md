@@ -411,3 +411,37 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 - Follow-up code repair: `2daabca16e8380f6e9635b176232280c36cafce8`. PS-01 now asserts the duplicated pending label and targets the filter chip specifically. SC-09 enters recovery code, password and optional PIN through stable named-field keys; the shared field widget now exposes those keys.
 - The prior exact-SHA CI failure on `75149236e2b0fa80d5db4f6896762873c65b922c` was diagnostic only: 210 widget tests passed and 21 failed. Analyzer, Engine B `npm test`, Flutter iOS and recovered-P0 validation passed on that earlier SHA.
 - Verification of the repaired code on the synchronized final SHA is pending. Do not treat earlier green checks as current acceptance evidence. All 39 registry entries remain required; integration and API blockers remain unresolved. PR #293 stays Draft/open/unmerged; WBS v1.1 unchanged.
+
+
+## 2026-12-14 — PR-01 Contact Card disposition correction
+
+### Finding and correction
+- Re-audited the active host and registry for PR-01. The registry incorrectly marked `PR-01.profile.contact-card` and `PR-01.profile.contact-settings` as `not_wired` and claimed the host did not pass their callbacks.
+- The production host passes both callbacks when `INONE_CONTACT_CARD_ENABLED` is enabled; the compile-time default is `true`. The callbacks navigate to `contactCardPreview` and `contactCardSettings`, and both routes render their typed Contact Card screens/repositories.
+- The existing named widget behavior test `PR-01 profile dispatches theme, avatar, contact card and menu actions` invokes and asserts both callbacks. Registry dispositions are corrected to `tested`; stale not-wired reasons are removed. No production code or API behavior changed.
+- This is registry/source reconciliation plus component callback test evidence, not a new host-level navigation test. Full Contact Card host journey remains subject to its dedicated feature tests and exact-SHA CI.
+
+### Other exclusions reviewed
+- SC-00 notification/customize/see-all callbacks remain genuinely null in the active host; Beta 1.0 contract exposes only connected workspace modules and does not authorize inventing those flows. Add shortcut is also unset in this host.
+- CH-02 call and project callbacks remain genuinely unpassed by the active host; no connected call/project action contract was identified in the reviewed source.
+- OR-01 edit-cover and remove-member callbacks remain genuinely null; these are not false-positive exclusions.
+- No screen scope, required flag, API route, feature gate, WBS weight or release criterion was weakened.
+
+### Verification and acceptance
+- Source/registry review completed against branch parent `4d273363e44a4854b6a240ea6b2cd1b14d802d42`; current branch was verified unchanged before commit.
+- Flutter analyze/test, Engine B `npm test`, coverage audit and all exact-SHA Actions for the resulting commit: pending execution. Prior-SHA results do not transfer.
+- Product coverage remains **NOT ACCEPTED** until the newly generated exact-SHA report and all required checks are reviewed. PR #293 remains Draft/open/unmerged.
+
+### Five previous tasks
+1. Establish all 39 required screen/contract records.
+2. Map active callback occurrences to explicit behavior, blocked or not-wired dispositions.
+3. Add named Flutter behavior tests for profile, workspace, organization and chat components.
+4. Verify active host callback wiring and identify genuine null callbacks.
+5. Separate green CI audit infrastructure from actual screen/product acceptance.
+
+### Five next tasks
+1. Inspect every exact-SHA Actions run triggered by this registry/report correction and download the regenerated coverage artifact.
+2. Confirm the generated report recognizes both PR-01 Contact Card callbacks as mapped and recomputes totals without audit errors.
+3. Add or extend a production-host navigation test for personal Contact Card preview/settings if the authenticated host test harness can initialize without weakening production dependencies.
+4. Continue source-versus-registry audit for remaining exclusions and blocked screens, starting with SC-00 and host-routed settings.
+5. Resolve real API/host blockers only against approved contracts; keep PR #293 Draft and do not merge.

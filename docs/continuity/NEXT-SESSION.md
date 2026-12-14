@@ -743,3 +743,13 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - Inspect the PR's final head SHA and every applicable Actions job. Do not reuse checks from PR #273 or the older #272 head.
 - If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
+
+
+## Next session — PR #293 interaction coverage continuation (2026-12-14)
+
+1. Fetch latest PR #293 head and live `main`; verify compare is still 0 commits behind before any further update.
+2. Inspect all Actions runs on latest exact head, including Flutter mobile, iOS, OpenMLS FRB, P0 validation, repository integrity and exact-SHA acceptance.
+3. Download latest mobile interaction coverage artifact. Verify the two PR-01 Contact Card actions are counted as tested and inspect every remaining blocked/excluded/incomplete record.
+4. Add a host-level Contact Card navigation test if the authenticated InOneMobileApp test harness can initialize with valid test dependencies; do not replace production repositories with fake success paths.
+5. Continue resolving required screen blockers against approved API contracts only. D06 requires owner-approved notification contract; SCREEN-195 requires real multi-device purge readiness; ST-01/ST-03 need active-shell routes; SC-05/SR-01/GR-01/02/04 require documented contract/source integration.
+6. Keep PR #293 Draft and unmerged. Do not alter WBS v1.1 or mark product coverage accepted until every required screen/action is verified on one exact SHA.

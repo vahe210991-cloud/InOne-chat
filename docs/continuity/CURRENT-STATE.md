@@ -825,3 +825,10 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Owner-directed synchronization thresholds are canonical in `development/AI-AGENT-GIT-INTEGRATION-POLICY.md`: direct sync through 200 commits; isolated main-based integration for 201–700; owner decision above 700.
 - PR #273 is already merged. Remaining Feed reconciliation is tracked on `integration/feed-main-2026-12-13`, based on `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; exact-SHA validation and merge status must be checked on its final head.
 - Feed product acceptance remains separate from infrastructure/worker integration and is not implied by green CI.
+
+
+## 2026-12-14 — Mobile interaction registry correction
+
+- PR #293 branch `qa/mobile-interaction-coverage-2026-12-13` was audited against the active Flutter host. Two PR-01 Contact Card actions were falsely classified as not wired; the host actually passes both callbacks under the default-enabled Contact Card feature gate and routes to the corresponding screens.
+- Their registry dispositions are corrected to `tested` using the existing named callback-dispatch test. SC-00, CH-02 and OR-01 exclusions were reviewed and retained where the active host genuinely passes null.
+- Resulting exact-SHA CI and regenerated coverage artifact are pending. Product acceptance remains NOT ACCEPTED; PR #293 remains Draft/open/unmerged. No WBS changes.

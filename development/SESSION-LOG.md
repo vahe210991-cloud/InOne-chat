@@ -1141,3 +1141,11 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR-head runs queued at last poll: OpenMLS client #49125356101; recovered P0 #49125356114; exact-SHA gate #49125356139. They have not started/finished; no repaired test PASS claimed. Local Cargo NOT RUN.
 - PR #249 remains untouched; no predecessor was superseded. No merge, force-push, deployment or paid Codespace.
 - Report: development/reports/2026-12-13-openmls-ci-fixture-repair.md. Status IN PROGRESS / NOT ACCEPTED pending exact-head Actions.
+
+
+## 2026-12-14 — PR-01 Contact Card registry correction
+
+- Rechecked active Flutter host wiring against the interaction registry. Both personal Contact Card callbacks are passed by `InOneMobileApp` when `INONE_CONTACT_CARD_ENABLED` is enabled; the default is `true`, and the host routes to the preview/settings screens.
+- Corrected the two stale `not_wired` dispositions in PR-01 to `tested`, matching the existing named widget callback-dispatch assertions. No production code or API behavior changed.
+- SC-00 notification/customize/see-all, CH-02 call/project, and OR-01 cover/member-removal exclusions were rechecked and remain genuinely unconnected in the active host; no routes were invented.
+- Exact-SHA Flutter/Engine B/audit CI and regenerated coverage artifact are pending for the resulting commit. Product coverage remains NOT ACCEPTED; PR #293 remains Draft/open/unmerged.

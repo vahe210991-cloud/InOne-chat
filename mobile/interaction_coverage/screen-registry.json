@@ -948,20 +948,18 @@
         {
           "id": "PR-01.profile.contact-card",
           "sourcePattern": "onTap: onOpenMyContactCard,",
-          "expectedBehavior": "Direct contact-card action is not exposed by the active host.",
-          "disposition": "not_wired",
+          "expectedBehavior": "When Contact Card is enabled (default true), navigate to the personal Contact Card preview.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
-          "reason": "InOneMobileApp does not pass onOpenMyContactCard."
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         },
         {
           "id": "PR-01.profile.contact-settings",
           "sourcePattern": "onTap: onOpenContactCardSettings,",
-          "expectedBehavior": "Direct contact-card settings action is not exposed by the active host.",
-          "disposition": "not_wired",
+          "expectedBehavior": "When Contact Card is enabled (default true), navigate to personal Contact Card settings.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
-          "reason": "InOneMobileApp does not pass onOpenContactCardSettings."
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         },
         {
           "id": "PR-01.profile.menu-item",
