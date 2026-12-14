@@ -89,6 +89,23 @@ void main() {
     expect(joinPolicy, 'approval');
   });
 
+  testWidgets('GR-04 owner can cancel a visibility change', (tester) async {
+    var saves = 0;
+    await tester.pumpWidget(_host(_screen(
+      onBack: () {},
+      onSave: (name, visibility, joinPolicy) async { saves++; },
+    )));
+
+    await tester.tap(find.byKey(const ValueKey('group-visibility')));
+    await tester.tap(find.text('Приватная').last);
+    await tester.tap(find.text('Сохранить изменения'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+
+    expect(saves, 0);
+  });
+
   testWidgets('GR-04 owner changes a member role through the host callback', (tester) async {
     String? memberId;
     String? role;
