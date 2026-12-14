@@ -15,6 +15,9 @@ class InOneNotificationsScreen extends StatefulWidget {
     required this.onSettings,
     required this.onTab,
     required this.onAdd,
+    this.onLoadMore,
+    this.hasMore = false,
+    this.loadingMore = false,
   });
 
   final List<InOneNotificationItem> items;
@@ -22,6 +25,9 @@ class InOneNotificationsScreen extends StatefulWidget {
   final VoidCallback onSettings;
   final ValueChanged<InOneTab> onTab;
   final VoidCallback onAdd;
+  final VoidCallback? onLoadMore;
+  final bool hasMore;
+  final bool loadingMore;
 
   @override
   State<InOneNotificationsScreen> createState() => _InOneNotificationsScreenState();
@@ -78,12 +84,22 @@ class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
             const SizedBox(height: 14),
             Expanded(
               child: ListView.separated(
-                itemCount: items.length,
+                itemCount: items.length + (widget.hasMore ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
-                itemBuilder: (context, i) => _NotificationRow(
-                  item: items[i],
-                  onTap: () => widget.onOpen(items[i]),
-                ),
+                itemBuilder: (context, i) {
+                  if (i >= items.length) {
+                    return Center(
+                      child: TextButton(
+                        onPressed: widget.loadingMore ? null : widget.onLoadMore,
+                        child: Text(widget.loadingMore ? 'Loading…' : 'Load more'),
+                      ),
+                    );
+                  }
+                  return _NotificationRow(
+                    item: items[i],
+                    onTap: () => widget.onOpen(items[i]),
+                  );
+                },
               ),
             ),
           ],
