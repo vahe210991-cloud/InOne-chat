@@ -27,7 +27,7 @@ These rules apply to every human developer, AI agent, automation, and future Cha
 
 1. Проверить точный исходный и конечный SHA, историю коммитов и принадлежность изменений целевой ветке через GitHub App.
 2. Получить полный перечень изменённых, добавленных, удалённых и переименованных файлов; проверить полный diff каждого файла через GitHub App.
-3. Выполнить `git status --short --branch`, `git log`, `git diff --stat`, `git diff --name-status` и `git diff --check` внутри GitHub Actions runner. Не заменять эти команды локальным Git или предположениями по API-ответу.
+3. Выполнить `git status --short --branch`, `git log`, `git diff --stat`, `git diff --name-status` и `git diff --check` внутри GitHub Actions runner. Не заменять эти команды локальным Git или предположениями по API-ответу. Обязательный workflow `.github/workflows/repository-change-integrity.yml` должен завершиться успешно на точном SHA каждого PR.
 4. Проверить отсутствие случайно добавленных файлов, секретов, временных данных, артефактов сборки и незакоммиченных изменений средствами workflow.
 5. Запустить все обязательные автоматические тесты и проверки проекта на точном SHA кандидата. Проверить завершение каждого применимого job, включая skipped, cancelled, queued, timed out и failed.
 6. Зафиксировать результаты, ссылки на запуски Actions, проверенные SHA и обнаруженные проблемы в GitHub. После любого нового коммита повторить проверки на новом точном SHA.
