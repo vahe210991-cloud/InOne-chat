@@ -14,11 +14,11 @@ const BOB = '@bob:inone.test';
 const CAROL = '@carol:inone.test';
 const enc = encodeURIComponent;
 
-async function setup() {
+async function setup({ rateLimits } = {}) {
   const db = await storeForTest(PEPPER);
   const srv = createServer({
     defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false,
-    pinPepper: PEPPER, store: db?.store,
+    pinPepper: PEPPER, store: db?.store, rateLimits,
   });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
@@ -131,6 +131,22 @@ test('D06 cursor pages are bounded and tokens are bound to the account and filte
       (error) => error.status === 400,
       'tampered cursor is rejected',
     );
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('D06 rate limits notification operations per authenticated account', async () => {
+  const s = await setup({ rateLimits: { notificationsPerAccount: [{ windowMs: 60_000, limit: 1 }] } });
+  try {
+    assert.equal((await s.bob.raw('GET', '/notifications')).items.length, 0);
+    await assert.rejects(
+      s.bob.raw('GET', '/notifications/unread-count'),
+      (error) => error.status === 429,
+    );
+    assert.equal((await s.carol.raw('GET', '/notifications/unread-count')).unreadCount, 0,
+      'rate limits are isolated per authenticated account');
   } finally {
     await s.stop();
   }
