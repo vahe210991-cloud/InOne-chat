@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../core/data/inone_repositories.dart';
 import '../../../core/data/inone_user_search.dart';
 import '../../../core/network/api_exception.dart';
+import '../../theme/inone_theme.dart';
+import '../../widgets/inone_widgets.dart';
 
 /// SR-01 · People search. Uses only the approved nickname-search contract.
 class InOnePeopleSearchScreen extends StatefulWidget {
@@ -22,7 +24,10 @@ class InOnePeopleSearchScreen extends StatefulWidget {
 }
 
 class _InOnePeopleSearchScreenState extends State<InOnePeopleSearchScreen> {
-  final _nicknameController = TextEditingController();
+  final _form = InOneFormController(
+    required: const ['nickname'],
+    minLength: const {'nickname': 3},
+  );
   InOneUserSearchResult? _result;
   bool _loading = false;
   bool _notFound = false;
@@ -30,20 +35,23 @@ class _InOnePeopleSearchScreenState extends State<InOnePeopleSearchScreen> {
 
   @override
   void dispose() {
-    _nicknameController.dispose();
+    _form.dispose();
     super.dispose();
   }
 
   Future<void> _search() async {
-    final nickname = _nicknameController.text.trim();
-    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9._]{2,19}$').hasMatch(nickname) ||
-        nickname.contains('..') ||
-        nickname.endsWith('.') ||
-        nickname.endsWith('_')) {
+    final nickname = _form.value('nickname').trim();
+    final valid = _form.validate() &&
+        RegExp(r'^[a-zA-Z][a-zA-Z0-9._]{2,19}$').hasMatch(nickname) &&
+        !nickname.contains('..') &&
+        !nickname.endsWith('.') &&
+        !nickname.endsWith('_');
+    if (!valid) {
       setState(() {
         _result = null;
         _notFound = false;
-        _errorMessage = 'Проверьте ник: от 3 до 20 символов, латинские буквы, цифры, точка или подчёркивание.';
+        _errorMessage =
+            'Проверьте ник: от 3 до 20 символов, латинские буквы, цифры, точка или подчёркивание.';
       });
       return;
     }
@@ -87,83 +95,61 @@ class _InOnePeopleSearchScreenState extends State<InOnePeopleSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Меню',
-          onPressed: widget.onBack,
-          icon: const Icon(Icons.menu),
+    final c = context.inone;
+    final result = _result;
+    return InOneScreen.bar(
+      title: 'Поиск людей',
+      onMenu: widget.onBack,
+      banner: _errorMessage,
+      top: [
+        InOneField(
+          form: _form,
+          name: 'nickname',
+          label: 'Ник',
+          maxLength: 20,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _search,
         ),
-        title: const Text('Поиск людей'),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            TextField(
-              controller: _nicknameController,
-              autofocus: false,
-              autocorrect: false,
-              enableSuggestions: false,
-              textCapitalization: TextCapitalization.none,
-              textInputAction: TextInputAction.search,
-              maxLength: 20,
-              decoration: const InputDecoration(
-                labelText: 'Ник',
-                border: OutlineInputBorder(),
-                counterText: '',
-              ),
-              onSubmitted: (_) => _search(),
+        if (_notFound) const InOneNote('Пользователь не найден'),
+        if (result != null) ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border.all(color: c.line),
+              borderRadius: BorderRadius.circular(16),
             ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _loading ? null : _search,
-              child: const Text('Найти'),
-            ),
-            if (_loading) ...[
-              const SizedBox(height: 24),
-              const Center(child: CircularProgressIndicator()),
-            ],
-            if (_notFound) ...[
-              const SizedBox(height: 20),
-              const Text('Пользователь не найден'),
-            ],
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 20),
-              Text(
-                _errorMessage!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            if (_result case final result?) ...[
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        result.nickname,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 6),
-                      Text('Уровень подтверждения ${result.verificationLevel}'),
-                      const SizedBox(height: 14),
-                      FilledButton(
-                        onPressed: widget.onOpenChat == null
-                            ? null
-                            : () => widget.onOpenChat!(result.userId),
-                        child: const Text('Написать'),
-                      ),
-                    ],
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  result.nickname,
+                  style: InOneText.style(16, FontWeight.w700, c.text),
                 ),
-              ),
-            ],
-          ],
+                const SizedBox(height: 6),
+                Text(
+                  'Уровень подтверждения ${result.verificationLevel}',
+                  style: InOneText.style(13, FontWeight.w400, c.text2),
+                ),
+                const SizedBox(height: 14),
+                InOneButton(
+                  label: 'Написать',
+                  onPressed: widget.onOpenChat == null
+                      ? null
+                      : () => widget.onOpenChat!(result.userId),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+      dock: [
+        InOneButton(
+          label: 'Найти',
+          loading: _loading,
+          onPressed: _loading ? null : _search,
         ),
-      ),
+      ],
     );
   }
 }

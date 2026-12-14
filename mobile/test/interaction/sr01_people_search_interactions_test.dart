@@ -7,6 +7,7 @@ import 'package:inone_mobile/core/network/api_exception.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
 import 'package:inone_mobile/ui_dart_source/screens/main/inone_people_search_screen.dart';
 import 'package:inone_mobile/ui_dart_source/theme/inone_theme.dart';
+import 'package:inone_mobile/ui_dart_source/widgets/inone_widgets.dart';
 
 Widget _host(Widget child) => MaterialApp(theme: InOneTheme.light(), home: child);
 
@@ -29,7 +30,7 @@ void main() {
       repository: repository,
       onBack: () => back++,
     )));
-    await tester.tap(find.byTooltip('Меню'));
+    await tester.tap(find.bySemanticsLabel('Մենյու'));
     expect(back, 1);
   });
 
@@ -72,6 +73,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Написать'));
     expect(openedUserId, '@mariam:inone.test');
+  });
+
+  testWidgets('SR-01 keeps the write action disabled without a native MLS host callback', (tester) async {
+    await tester.pumpWidget(_host(InOnePeopleSearchScreen(
+      repository: repository,
+      onBack: () {},
+    )));
+    await tester.enterText(find.byType(TextField), 'mariam');
+    await tester.tap(find.text('Найти'));
+    await tester.pumpAndSettle();
+
+    final writeAction = tester.widget<InOneButton>(
+      find.ancestor(
+        of: find.text('Написать'),
+        matching: find.byType(InOneButton),
+      ),
+    );
+    expect(writeAction.onPressed, isNull);
   });
 
   testWidgets('SR-01 shows not-found without exposing whether scope access was denied', (tester) async {
