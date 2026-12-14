@@ -146,6 +146,7 @@ class InOnePushLifecycle {
     _started = true;
     _wasAuthenticated = _session.isAuthenticated;
     _preferenceReady = _loadPreference();
+    unawaited(_preferenceReady.catchError((Object _) {}));
     _session.addListener(_onSessionChanged);
     _registeredSubscription = _messaging.onRegistered.listen(
       _onRegistered,
@@ -208,13 +209,17 @@ class InOnePushLifecycle {
   /// Explicit user opt-in. Returns false when OS permission or APNs readiness
   /// prevents a server registration; the saved preference remains true so the
   /// user can retry without losing their choice.
-  Future<bool> enableNotifications() => _enqueue(() async {
-        await _preferenceReady;
-        await _preferenceStore.writeEnabled(true);
-        _pushEnabled = true;
-        if (!_started || !_session.isAuthenticated || _suspending) return false;
-        return _refreshRegistration();
-      });
+  Future<bool> enableNotifications() async {
+    var registered = false;
+    await _enqueue(() async {
+      await _preferenceReady;
+      await _preferenceStore.writeEnabled(true);
+      _pushEnabled = true;
+      if (!_started || !_session.isAuthenticated || _suspending) return;
+      registered = await _refreshRegistration();
+    });
+    return registered;
+  }
 
   /// Persist opt-out before unregistering. Delayed FID events, login and resume
   /// all consult the durable preference and therefore cannot re-enable push.

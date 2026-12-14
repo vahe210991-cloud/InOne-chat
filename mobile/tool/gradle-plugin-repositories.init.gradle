@@ -1,7 +1,7 @@
-// Resolve Kotlin Gradle plugin artifacts from Google's read-only Maven Central
-// mirror before the Plugin Portal, which redirects these artifacts to Maven Central
-// and can be rate-limited (HTTP 429). Keep the mirror scoped to the canonical Kotlin
-// group so plugin marker resolution still falls through to the Plugin Portal.
+// Resolve Kotlin Gradle plugin artifacts and selected transitive runtime groups
+// from Google's read-only Maven Central mirror before the Plugin Portal, which can
+// redirect requests to rate-limited Maven Central (HTTP 429). Keep the mirror scoped
+// to verified dependency groups so plugin marker resolution falls through to Portal.
 // Flutter's included Gradle build has independent pluginManagement repositories,
 // so the app's generated settings.gradle.kts alone is not sufficient.
 gradle.beforeSettings { settings ->
