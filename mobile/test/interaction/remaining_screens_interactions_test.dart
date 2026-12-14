@@ -3,6 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_organization.dart';
 import 'package:inone_mobile/ui_dart_source/models/inone_models.dart';
 import 'package:inone_mobile/ui_dart_source/screens/main/inone_chat_thread_screen.dart';
+import 'package:inone_mobile/ui_dart_source/screens/main/inone_deal_detail_screen.dart';
+import 'package:inone_mobile/ui_dart_source/screens/main/inone_deals_board_screen.dart';
+import 'package:inone_mobile/ui_dart_source/screens/main/inone_empty_states_screen.dart';
+import 'package:inone_mobile/ui_dart_source/screens/main/inone_leads_screen.dart';
+import 'package:inone_mobile/ui_dart_source/screens/main/inone_loading_error_screen.dart';
 import 'package:inone_mobile/ui_dart_source/screens/main/inone_leave_organization_screen.dart';
 import 'package:inone_mobile/ui_dart_source/screens/main/inone_my_organizations_screen.dart';
 import 'package:inone_mobile/ui_dart_source/screens/main/inone_notifications_screen.dart';
@@ -414,5 +419,112 @@ void main() {
     expect(find.text(InOneMessages.offline), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Մենյու'));
     expect(menu, 1);
+  });
+  testWidgets('B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks', (tester) async {
+    var back = 0, filter = 0, add = 0;
+    String? openedLead;
+    const leads = [
+      InOneLead(id: 'lead-1', name: 'Fresh lead', source: 'Referral', status: InOneLeadStatus.fresh, statusLabel: 'New', timeAgo: '2m', initials: 'FL'),
+      InOneLead(id: 'lead-2', name: 'Contacted lead', source: 'Website', status: InOneLeadStatus.contacted, statusLabel: 'Active', timeAgo: '5m', initials: 'CL'),
+    ];
+    await tester.pumpWidget(_host(InOneLeadsScreen(
+      stats: const InOneLeadStats(newCount: 1, qualifiedCount: 0, wonThisMonth: 0),
+      leads: leads,
+      onOpenLead: (lead) => openedLead = lead.id,
+      onAddLead: () => add++,
+      onBack: () => back++,
+      onFilter: () => filter++,
+    )));
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.bySemanticsLabel('Filter'));
+    await tester.tap(find.text('Contacted'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh lead'), findsNothing);
+    expect(find.text('Contacted lead'), findsOneWidget);
+    await tester.tap(find.text('Contacted lead'));
+    final addLead = find.text('Add lead');
+    await tester.ensureVisible(addLead);
+    await tester.tap(addLead);
+    expect(back, 1);
+    expect(filter, 1);
+    expect(openedLead, 'lead-2');
+    expect(add, 1);
+  });
+
+  testWidgets('B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks', (tester) async {
+    var back = 0, search = 0, filter = 0;
+    String? openedDeal;
+    const deal = InOneDealCard(id: 'deal-1', title: 'Acme renewal', company: 'Acme', amount: r'$12,000', ownerInitials: 'AC');
+    await tester.pumpWidget(_host(InOneDealsBoardScreen(
+      pipelineLabel: 'Project pipeline',
+      countLabel: '1 deal',
+      columns: const [InOneKanbanColumn(title: 'New', color: Colors.blue, cards: [deal])],
+      onOpenDeal: (value) => openedDeal = value.id,
+      onBack: () => back++,
+      onSearch: () => search++,
+      onFilter: () => filter++,
+    )));
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.bySemanticsLabel('Search'));
+    await tester.tap(find.bySemanticsLabel('Filter'));
+    await tester.tap(find.text('Acme renewal'));
+    expect(back, 1);
+    expect(search, 1);
+    expect(filter, 1);
+    expect(openedDeal, 'deal-1');
+  });
+
+  testWidgets('B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks', (tester) async {
+    var back = 0, more = 0, call = 0, mail = 0, note = 0, move = 0;
+    await tester.pumpWidget(_host(InOneDealDetailScreen(
+      deal: const InOneDealDetail(
+        id: 'deal-1', statusLabel: 'Negotiation', title: 'Acme renewal', amount: r'$12,000',
+        probability: '70%', closeDate: 'Dec 20', age: '12 days', contactName: 'Mariam',
+        contactInfo: 'mariam@example.com', contactInitials: 'MA',
+        stages: ['New', 'Qualified', 'Negotiation', 'Won'], stageIndex: 2,
+        activities: [InOneDealActivity(title: 'Call scheduled', time: 'Today', icon: Icons.call)],
+      ),
+      onBack: () => back++, onMore: () => more++, onCall: () => call++, onMail: () => mail++,
+      onAddNote: () => note++, onMoveStage: () => move++,
+    )));
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.bySemanticsLabel('More'));
+    await tester.tap(find.bySemanticsLabel('Call'));
+    await tester.tap(find.bySemanticsLabel('Email'));
+    await tester.tap(find.text('Add note'));
+    await tester.tap(find.text('Move stage'));
+    expect(back, 1);
+    expect(more, 1);
+    expect(call, 1);
+    expect(mail, 1);
+    expect(note, 1);
+    expect(move, 1);
+  });
+
+  testWidgets('SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks', (tester) async {
+    var start = 0, clear = 0, viewAll = 0;
+    await tester.pumpWidget(_host(InOneEmptyStatesScreen(
+      onStartChat: () => start++,
+      onClearSearch: () => clear++,
+      onViewAllChats: () => viewAll++,
+    )));
+    for (final label in ['Start a chat', 'Clear search', 'View all chats']) {
+      final action = find.text(label);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+    expect(start, 1);
+    expect(clear, 1);
+    expect(viewAll, 1);
+  });
+
+  testWidgets('SHARED-LOADING-ERROR retry action dispatches callback', (tester) async {
+    var retries = 0;
+    await tester.pumpWidget(_host(InOneLoadingErrorScreen(onRetry: () => retries++)));
+    final retry = find.text('Retry');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    expect(retries, 1);
   });
 }
