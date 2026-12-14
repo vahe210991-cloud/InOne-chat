@@ -2009,7 +2009,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [seq, roomId, sender, nowMs, type, JSON.stringify(content ?? null)],
         );
         if (type === 'm.room.encrypted') await insertRoomNotifications(c, roomId, sender, seq, nowMs);
-        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `${seq}` });
+        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `$${seq}` });
 
         // A deterministic fault-injection seam used only by PostgreSQL tests.
         // It runs before the idempotency row is completed, inside the transaction.
@@ -2565,7 +2565,7 @@ async mlsPendingRemovalsFor(userId) {
           [seq, roomId, sender, nowMs, type, JSON.stringify(content ?? null)],
         );
         if (type === 'm.room.encrypted') await insertRoomNotifications(c, roomId, sender, seq, nowMs);
-        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `${seq}` });
+        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `$${seq}` });
         return seq;
       });
     },
@@ -2576,7 +2576,7 @@ async mlsPendingRemovalsFor(userId) {
         [roomId, sinceSeq],
       );
       return rows.map((r) => ({
-        event_id: `${r.seq}`, seq: Number(r.seq), room_id: r.room_id, sender: r.sender,
+        event_id: `$${r.seq}`, seq: Number(r.seq), room_id: r.room_id, sender: r.sender,
         origin_server_ts: Number(r.origin_ts), type: r.type, content: r.content,
       }));
     },
