@@ -273,8 +273,7 @@ void main() {
     await tester.ensureVisible(adminOption);
     await tester.tap(adminOption);
     await tester.pumpAndSettle();
-    final messagesTab = find.bySemanticsLabel(InOneBottomNav.messagesLabel);
-    await tester.ensureVisible(messagesTab);
+    final messagesTab = find.text(InOneBottomNav.messagesLabel);
     await tester.tap(messagesTab);
     final addButton = find.bySemanticsLabel(InOneBottomNav.addLabel);
     await tester.ensureVisible(addButton);
