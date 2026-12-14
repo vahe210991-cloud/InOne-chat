@@ -1518,6 +1518,22 @@
           "testName": "GR-04 owner updates visibility and join policy settings"
         },
         {
+          "id": "GR-04.settings.visibility.cancel",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
+          "expectedBehavior": "Cancel a visibility transition without sending a settings mutation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner can cancel a visibility change"
+        },
+        {
+          "id": "GR-04.settings.visibility.confirm",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
+          "expectedBehavior": "Confirm a visibility transition before submitting the settings mutation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner updates visibility and join policy settings"
+        },
+        {
           "id": "GR-04.settings.join-policy",
           "sourcePattern": "onChanged: _saving ? null : _changeJoinPolicy,",
           "expectedBehavior": "Stage the open-versus-approval join policy and persist it through the capability-checked settings repository.",
