@@ -156,6 +156,41 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
     }
   }
 
+  Future<void> _editCapabilities(String memberId) => _memberAction(
+        memberId,
+        () => widget.onEditCapabilities(
+          memberId,
+          _details.capabilities[memberId] ?? const [],
+        ),
+      );
+
+  Future<void> _removeMember(String memberId) =>
+      _memberAction(memberId, () => widget.onRemoveMember(memberId));
+
+  Future<void> _inviteMember() async {
+    setState(() => _saving = true);
+    try {
+      await widget.onInviteMember();
+      await _reload();
+    } catch (error) {
+      if (mounted) setState(() => _error = _failure(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openJoinRequests() async {
+    setState(() => _saving = true);
+    try {
+      await widget.onJoinRequests();
+      await _reload();
+    } catch (error) {
+      if (mounted) setState(() => _error = _failure(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   String _roleLabel(String memberId) => memberId == _details.owner
       ? 'Владелец'
       : _details.admins.contains(memberId)
@@ -262,22 +297,13 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
                               IconButton(
                                 tooltip: 'Изменить права участника',
                                 icon: const Icon(Icons.tune),
-                                onPressed: _saving ? null : () => _memberAction(
-                                  memberId,
-                                  () => widget.onEditCapabilities(
-                                    memberId,
-                                    _details.capabilities[memberId] ?? const [],
-                                  ),
-                                ),
+                                onPressed: _saving ? null : () => _editCapabilities(memberId),
                               ),
                             if (_canRemove(memberId))
                               IconButton(
                                 tooltip: 'Удалить участника из MLS-группы',
                                 icon: const Icon(Icons.person_remove_alt_1),
-                                onPressed: _saving ? null : () => _memberAction(
-                                  memberId,
-                                  () => widget.onRemoveMember(memberId),
-                                ),
+                                onPressed: _saving ? null : () => _removeMember(memberId),
                               ),
                           ],
                         ),
@@ -291,33 +317,13 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
           InOneButton(
             label: 'Пригласить участника',
             kind: InOneButtonKind.outline,
-            onPressed: _saving ? null : () async {
-              setState(() => _saving = true);
-              try {
-                await widget.onInviteMember();
-                await _reload();
-              } catch (error) {
-                if (mounted) setState(() => _error = _failure(error));
-              } finally {
-                if (mounted) setState(() => _saving = false);
-              }
-            },
+            onPressed: _saving ? null : _inviteMember,
           ),
         if (_canInvite)
           InOneButton(
             label: 'Заявки на вступление',
             kind: InOneButtonKind.outline,
-            onPressed: _saving ? null : () async {
-              setState(() => _saving = true);
-              try {
-                await widget.onJoinRequests();
-                await _reload();
-              } catch (error) {
-                if (mounted) setState(() => _error = _failure(error));
-              } finally {
-                if (mounted) setState(() => _saving = false);
-              }
-            },
+            onPressed: _saving ? null : _openJoinRequests,
           ),
         if (_canRename || _canEditSettings)
           InOneButton(
