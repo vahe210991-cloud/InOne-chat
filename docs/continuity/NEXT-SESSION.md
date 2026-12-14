@@ -1,6 +1,6 @@
 # Next-session instructions — after policy merge and PR #293 synchronization (2026-12-14)
 
-1. Re-fetch `main` and `qa/mobile-interaction-coverage-2026-12-13`; verify main is `c68e22634096f9a56dc625cd956f7e56aa269577`, the branch is 0 commits behind, and record the exact merge head.
+1. Re-fetch `main` and `qa/mobile-interaction-coverage-2026-12-13`; verify main is `c68e22634096f9a56dc625cd956f7e56aa269577`, branch merge commit is `e7fbc6ae364aaadfaba9645b7dcb09d392539892`, and the branch is 0 commits behind.
 2. Poll Flutter mobile, Flutter iOS, OpenMLS FRB, P0 and the exact-SHA acceptance gate for the synchronized head. Never reuse results from pre-sync SHA `3e770475b3e591c8278a955df947f73efc4e1676`.
 3. Confirm the OR-01 dropdown-settle fix and SC-09 recovery-form fix with a complete Flutter test run. Inspect the coverage artifact and audit logs.
 4. Keep all 39 registry entries required. Resolve the 9 blocked screens and 13 not-wired actions; do not mark coverage complete while any remain.
