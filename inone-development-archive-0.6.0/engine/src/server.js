@@ -907,7 +907,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
         return send(res, 200, { unreadCount: await storage.notificationUnreadCount(d.userId) });
       }
-      const notificationReadRoute = p.match(/^\\/notifications\\/([^/]+)\\/read$/);
+      const notificationReadRoute = p.match(/^\/notifications\/([^/]+)\/read$/);
       if (req.method === 'POST' && notificationReadRoute) {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
