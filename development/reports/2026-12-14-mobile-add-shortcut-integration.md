@@ -1,11 +1,11 @@
 # Mobile interaction coverage — shared add-action integration
 
-**Date:** 2026-12-14  
-**Task:** OR-01 member-removal CI repair and shared protected chat-creation shortcut integration.  
-**WBS:** Beta 1.0 Frontend Flutter/UI and API ↔ UI integration. WBS v1.1 weights and percentages unchanged.  
-**Branch:** `qa/mobile-interaction-coverage-2026-12-13`  
-**Starting SHA:** `445eea91ca3455315fc02b93d1d270f57faad33e`  
-**PR:** [#293](https://github.com/vahe210991-cloud/InOne-chat/pull/293), Draft/open/unmerged.  
+**Date:** 2026-12-14
+**Task:** OR-01 member-removal CI repair and shared protected chat-creation shortcut integration.
+**WBS:** Beta 1.0 Frontend Flutter/UI and API ↔ UI integration. WBS v1.1 weights and percentages unchanged.
+**Branch:** `qa/mobile-interaction-coverage-2026-12-13`
+**Starting SHA:** `445eea91ca3455315fc02b93d1d270f57faad33e`
+**PR:** [#293](https://github.com/vahe210991-cloud/InOne-chat/pull/293), Draft/open/unmerged.
 **Live main at start:** `4cfea42b997424593972171d7c5dcc1434875360`; branch was 163 ahead / 0 behind before this stage.
 
 ## Actual changes
