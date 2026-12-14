@@ -66,7 +66,9 @@ test('D06 inbox creates account-scoped room activity, filters it, and marks it r
     assert.equal((await s.bob.raw('GET', '/notifications?filter=mentions')).items.length, 0);
 
     assert.equal((await s.alice.raw('GET', '/notifications')).items.length, 0, 'sender does not notify themselves');
+    assert.equal((await s.alice.raw('GET', '/notifications/unread-count')).unreadCount, 0);
     assert.equal((await s.carol.raw('GET', '/notifications')).items.length, 0, 'another account cannot see the recipient feed');
+    assert.equal((await s.carol.raw('GET', '/notifications/unread-count')).unreadCount, 0);
     await assert.rejects(
       s.carol.raw('POST', `/notifications/${enc(item.id)}/read`),
       (error) => error.status === 404,
