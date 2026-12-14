@@ -303,6 +303,7 @@ void main() {
       onBack: () {}, onHaveAccount: () {},
     )));
     await tester.enterText(_fields(tester, 1).single, 'keyboard@example.com');
+    // Await the platform text-input action before pumping the resulting widget state.
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(email, 'keyboard@example.com');
