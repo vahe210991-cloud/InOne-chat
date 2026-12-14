@@ -134,6 +134,7 @@ class InOnePushLifecycle {
   bool _suspending = false;
   bool _unregisteringFirebase = false;
   bool _preferenceLoaded = false;
+  bool _refreshQueuedBeforePreferenceReady = false;
   bool _pushEnabled = false;
   late bool _wasAuthenticated;
 
@@ -162,7 +163,9 @@ class InOnePushLifecycle {
     final saved = await _preferenceStore.readEnabled();
     _pushEnabled = saved ?? true;
     _preferenceLoaded = true;
-    if (_started && _session.isAuthenticated) {
+    final refreshAlreadyQueued = _refreshQueuedBeforePreferenceReady;
+    _refreshQueuedBeforePreferenceReady = false;
+    if (_started && _session.isAuthenticated && !refreshAlreadyQueued) {
       unawaited(refreshRegistration().catchError((Object _) {}));
     }
   }
@@ -200,6 +203,7 @@ class InOnePushLifecycle {
     if (!_started || _suspending || !_session.isAuthenticated) {
       return Future<void>.value();
     }
+    if (!_preferenceLoaded) _refreshQueuedBeforePreferenceReady = true;
     return _enqueue(() async {
       await _preferenceReady;
       if (_canRegister) {
