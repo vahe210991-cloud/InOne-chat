@@ -96,7 +96,7 @@ for (const screen of registry.screens) {
     for (const match of matches) {
       // A literal null callback is a disabled/non-interactive control, not an available action.
       const callbackValue = lines[index].slice(match.index + match[0].length);
-      if (/^\\s*null\\b/.test(callbackValue)) continue;
+      if (/^\s*null\b/.test(callbackValue)) continue;
       discovered.push({
         line: index + 1,
         callback: match[0].replace(/\s*:/, ''),
