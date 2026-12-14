@@ -36,7 +36,7 @@ class InOneNotificationsScreen extends StatefulWidget {
 class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
   int _filter = 0;
 
-  /// «Mentions» = упоминания в CRM-комментариях.
+  /// «Mentions» is driven only by the explicit server-derived mention flag.
   List<InOneNotificationItem> get _visible {
     switch (_filter) {
       case 1:
