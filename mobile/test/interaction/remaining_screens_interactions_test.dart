@@ -261,6 +261,10 @@ void main() {
     final addMemberButton = find.text('Add member');
     await tester.ensureVisible(addMemberButton);
     await tester.tap(addMemberButton);
+    final removeMemberButton = find.byTooltip('Remove member');
+    await tester.ensureVisible(removeMemberButton);
+    await tester.tap(removeMemberButton);
+    await tester.pumpAndSettle();
     final roleDropdown = find.byType(DropdownButton<String>);
     await tester.ensureVisible(roleDropdown);
     await tester.tap(roleDropdown);
@@ -269,9 +273,6 @@ void main() {
     await tester.ensureVisible(adminOption);
     await tester.tap(adminOption);
     await tester.pumpAndSettle();
-    final removeMemberButton = find.byIcon(Icons.person_remove_alt_1);
-    await tester.ensureVisible(removeMemberButton);
-    await tester.tap(removeMemberButton);
     final messagesTab = find.bySemanticsLabel(InOneBottomNav.messagesLabel);
     await tester.ensureVisible(messagesTab);
     await tester.tap(messagesTab);
