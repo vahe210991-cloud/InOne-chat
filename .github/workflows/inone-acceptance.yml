@@ -54,6 +54,8 @@ jobs:
             core.info(`Changed paths computed against live base ${baseRef} from merge base ${comparison.data.merge_base_commit.sha}.`);
             const starts = prefix => paths.some(path => path.startsWith(prefix));
             const expected = new Set();
+            // Repository integrity is mandatory for every PR, regardless of changed paths.
+            expected.add("Repository change integrity");
 
             const workflowChanged = file => paths.includes(".github/workflows/" + file);
             const engine = "inone-development-archive-0.6.0/engine/";
