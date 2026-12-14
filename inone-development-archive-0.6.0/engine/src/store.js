@@ -2585,8 +2585,27 @@ async mlsPendingRemovalsFor(userId) {
       const { rows } = await pool.query(
         `SELECT n.notification_id, n.type, n.title, n.body, n.created_at, n.read_at, n.mention, n.target_type, n.target_id
            FROM notifications n
+           JOIN rooms r ON r.room_id = n.target_id
            JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
           WHERE n.recipient_id = $1
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations po
+               WHERE po.org_id = r.org_id AND po.target_user_id = n.recipient_id
+                 AND po.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = r.org_id AND om.user_id = n.recipient_id)
+              OR EXISTS (
+                SELECT 1
+                  FROM org_links l
+                  JOIN org_members lm ON lm.org_id = CASE WHEN l.org_a = r.org_id THEN l.org_b ELSE l.org_a END
+                  JOIN organizations lo ON lo.org_id = lm.org_id AND lo.status = 'approved'
+                 WHERE l.status = 'active'
+                   AND (l.org_a = r.org_id OR l.org_b = r.org_id)
+                   AND lm.user_id = n.recipient_id
+              )
+            )
             AND ($2::text = 'all' OR ($2 = 'unread' AND n.read_at IS NULL) OR ($2 = 'mentions' AND n.mention = TRUE))
             AND ($3::timestamptz IS NULL OR (n.created_at, n.notification_id) < ($3::timestamptz, $4::text))
           ORDER BY n.created_at DESC, n.notification_id DESC
@@ -2601,7 +2620,27 @@ async mlsPendingRemovalsFor(userId) {
         display: { icon: 'message' },
       }));
       const { rows: counts } = await pool.query(
-        'SELECT COUNT(*)::bigint AS count FROM notifications n JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id WHERE n.recipient_id = $1 AND n.read_at IS NULL',
+        `SELECT COUNT(*)::bigint AS count
+           FROM notifications n
+           JOIN rooms r ON r.room_id = n.target_id
+           JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+          WHERE n.recipient_id = $1 AND n.read_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations po
+               WHERE po.org_id = r.org_id AND po.target_user_id = n.recipient_id
+                 AND po.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = r.org_id AND om.user_id = n.recipient_id)
+              OR EXISTS (
+                SELECT 1 FROM org_links l
+                JOIN org_members lm ON lm.org_id = CASE WHEN l.org_a = r.org_id THEN l.org_b ELSE l.org_a END
+                JOIN organizations lo ON lo.org_id = lm.org_id AND lo.status = 'approved'
+                WHERE l.status = 'active' AND (l.org_a = r.org_id OR l.org_b = r.org_id)
+                  AND lm.user_id = n.recipient_id
+              )
+            )`,
         [userId],
       );
       return { items: page, hasMore, unreadCount: Number(counts[0].count) };
@@ -2619,7 +2658,27 @@ async mlsPendingRemovalsFor(userId) {
       const { rows } = await pool.query(
         `UPDATE notifications SET read_at = COALESCE(read_at, to_timestamp($3 / 1000.0))
           WHERE recipient_id = $1 AND notification_id = $2
-            AND EXISTS (SELECT 1 FROM room_members WHERE room_id = notifications.target_id AND user_id = notifications.recipient_id)
+            AND EXISTS (
+              SELECT 1 FROM rooms r
+              JOIN room_members m ON m.room_id = r.room_id AND m.user_id = notifications.recipient_id
+              JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+             WHERE r.room_id = notifications.target_id
+               AND NOT EXISTS (
+                 SELECT 1 FROM org_purge_operations po
+                  WHERE po.org_id = r.org_id AND po.target_user_id = notifications.recipient_id
+                    AND po.state IN ('awaiting_mls', 'awaiting_device_purge')
+               )
+               AND (
+                 EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = r.org_id AND om.user_id = notifications.recipient_id)
+                 OR EXISTS (
+                   SELECT 1 FROM org_links l
+                   JOIN org_members lm ON lm.org_id = CASE WHEN l.org_a = r.org_id THEN l.org_b ELSE l.org_a END
+                   JOIN organizations lo ON lo.org_id = lm.org_id AND lo.status = 'approved'
+                   WHERE l.status = 'active' AND (l.org_a = r.org_id OR l.org_b = r.org_id)
+                     AND lm.user_id = notifications.recipient_id
+                 )
+               )
+            )
           RETURNING read_at`,
         [userId, notificationId, nowMs],
       );
