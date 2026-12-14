@@ -44,7 +44,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(session.requests.single['path'], '/users/search?nickname=mariam');
-    expect(find.text('mariam'), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is Text && widget.data == 'mariam'), findsOneWidget);
     expect(find.text('Уровень подтверждения 2'), findsOneWidget);
   });
 
@@ -58,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(session.requests.single['path'], '/users/search?nickname=mariam');
-    expect(find.text('mariam'), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is Text && widget.data == 'mariam'), findsOneWidget);
   });
 
   testWidgets('SR-01 result action forwards the exact user ID to the MLS host callback', (tester) async {
@@ -159,7 +159,7 @@ void main() {
       'verificationLevel': 1,
     });
     await tester.pumpAndSettle();
-    expect(find.text('mariam'), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is Text && widget.data == 'mariam'), findsOneWidget);
   });
 }
 
