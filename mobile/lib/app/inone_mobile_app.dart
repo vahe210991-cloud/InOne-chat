@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../core/data/inone_device.dart';
+import '../core/data/inone_notification.dart';
 import '../core/data/inone_profile.dart';
 import '../core/data/inone_room.dart';
 import '../core/data/inone_push_repository.dart' show InOnePushRepository;
@@ -187,6 +188,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneOrgRequest> _adminRequests = const [];
   List<InOneDocument> _adminDocuments = const [];
   List<InOneChatPreview> _mlsChats = const [];
+  List<InOneNotificationRecord> _notificationRecords = const [];
+  String? _notificationCursor;
+  int _notificationUnreadCount = 0;
   String? _activeMlsRoomId;
   String _activeMlsRoomName = '';
   List<InOneThreadItem> _activeMlsThread = const [];
@@ -1273,6 +1277,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         activeGroups: _messagesLoading || _messagesError != null
             ? null
             : _mlsChats.where((chat) => chat.kind == InOneChatKind.group).length,
+        hasUnread: _notificationUnreadCount > 0,
         projectsCaption: '',
       );
 
@@ -2132,6 +2137,102 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     } catch (error) {
       _notice('Синхронизация MLS не выполнена: $error');
     }
+  }
+
+  Future<void> _openNotifications() async {
+    setState(() => _screen = 'notificationsLoading');
+    try {
+      final page = await _repositories.notifications();
+      if (!mounted) return;
+      setState(() {
+        _notificationRecords = page.items;
+        _notificationCursor = page.nextCursor;
+        _notificationUnreadCount = page.unreadCount;
+        _screen = 'notifications';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _screen = 'notificationsError');
+      _notice(_toFailure(error).message ?? 'Не удалось загрузить уведомления.');
+    }
+  }
+
+  String _notificationTimeAgo(DateTime createdAt) {
+    final elapsed = DateTime.now().toUtc().difference(createdAt.toUtc());
+    if (elapsed.isNegative || elapsed.inMinutes < 1) return 'now';
+    if (elapsed.inMinutes < 60) return '${elapsed.inMinutes}m ago';
+    if (elapsed.inHours < 24) return '${elapsed.inHours}h ago';
+    if (elapsed.inDays < 7) return '${elapsed.inDays}d ago';
+    return '${createdAt.day.toString().padLeft(2, '0')}.${createdAt.month.toString().padLeft(2, '0')}.${createdAt.year}';
+  }
+
+  List<InOneNotificationItem> get _notificationItems =>
+      _notificationRecords.map((record) => InOneNotificationItem(
+        id: record.id,
+        title: record.title,
+        body: record.body,
+        timeAgo: _notificationTimeAgo(record.createdAt),
+        kind: InOneNotificationKind.message,
+        unread: record.unread,
+        mention: record.mention,
+      )).toList(growable: false);
+
+  Future<void> _openNotification(InOneNotificationItem item) async {
+    InOneNotificationRecord? record;
+    for (final candidate in _notificationRecords) {
+      if (candidate.id == item.id) {
+        record = candidate;
+        break;
+      }
+    }
+    if (record == null) return;
+
+    try {
+      final readAt = await _repositories.markNotificationRead(record.id);
+      if (mounted) {
+        setState(() {
+          _notificationUnreadCount = _notificationUnreadCount > 0
+              ? _notificationUnreadCount - (record!.unread ? 1 : 0)
+              : 0;
+          _notificationRecords = _notificationRecords.map((candidate) =>
+            candidate.id != record!.id
+                ? candidate
+                : InOneNotificationRecord(
+                    id: candidate.id,
+                    type: candidate.type,
+                    title: candidate.title,
+                    body: candidate.body,
+                    createdAt: candidate.createdAt,
+                    readAt: DateTime.parse(readAt).toUtc(),
+                    mention: candidate.mention,
+                    target: candidate.target,
+                    icon: candidate.icon,
+                  )).toList(growable: false);
+        });
+      }
+    } catch (error) {
+      _notice('Не удалось отметить уведомление прочитанным: ${_toFailure(error).message}');
+    }
+
+    if (record.target.type != 'room') {
+      _notice('Этот тип уведомления пока не поддерживает переход.');
+      return;
+    }
+    if (!_session.hasNativeMlsSession) {
+      _notice('Для безопасного открытия комнаты требуется активная нативная MLS-сессия.');
+      return;
+    }
+    var chat = _mlsChats.where((candidate) => candidate.id == record!.target.id).firstOrNull;
+    if (chat == null) {
+      await _loadMlsRooms(synchronize: false);
+      if (!mounted) return;
+      chat = _mlsChats.where((candidate) => candidate.id == record!.target.id).firstOrNull;
+    }
+    if (chat == null) {
+      _notice('Комната больше недоступна или не входит в список ваших комнат.');
+      return;
+    }
+    await _openMlsChat(chat);
   }
 
   Future<void> _openPushSettings() async {
@@ -3324,12 +3425,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
             InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
             InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
+            InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openNotifications())),
             if (_pushLifecycle != null)
-              InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openPushSettings())),
+              InOneModuleTile(label: 'Push settings', icon: Icons.notifications_active_outlined, onTap: () => unawaited(_openPushSettings())),
           ],
           activity: const [],
           onSwitchWorkspace: _chooseOrganization,
-          onNotifications: null,
+          onNotifications: () => unawaited(_openNotifications()),
           onCustomize: null,
           onSeeAll: null,
           onTab: _selectTab,
@@ -3376,6 +3478,18 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       case 'bannersStates':
         return InOneBannersStatesScreen(
           onMenu: () => setState(() => _screen = 'workspace'),
+        );
+      case 'notificationsLoading':
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      case 'notificationsError':
+        return InOneLoadingErrorScreen(onRetry: () => unawaited(_openNotifications()));
+      case 'notifications':
+        return InOneNotificationsScreen(
+          items: _notificationItems,
+          onOpen: (item) => unawaited(_openNotification(item)),
+          onSettings: () => unawaited(_openPushSettings()),
+          onTab: _selectTab,
+          onAdd: _createMlsRoomAction,
         );
       case 'pushSettingsLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
