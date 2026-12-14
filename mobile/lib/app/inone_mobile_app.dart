@@ -709,7 +709,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     if (_session.isAuthenticated) unawaited(_loadAuthenticatedData());
   }
 
+  Future<void> _refreshNotificationUnreadCount() async {
+    if (!_session.isAuthenticated) return;
+    final ownerUserId = _session.userId;
+    try {
+      final count = await _repositories.notificationUnreadCount();
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      setState(() => _notificationUnreadCount = count);
+    } catch (_) {
+      // Badge refresh is best-effort and must not interrupt message delivery.
+    }
+  }
+
   void _showForegroundPush(InOnePushRoute route) {
+    unawaited(_refreshNotificationUnreadCount());
     _messengerKey.currentState?.showSnackBar(
       SnackBar(
         content: const Text('Новое сообщение'),
