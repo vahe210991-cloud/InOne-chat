@@ -80,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Приватная').last);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -240));
+    await tester.ensureVisible(find.byKey(const ValueKey('group-join-policy')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('group-join-policy')));
     await tester.pumpAndSettle();
@@ -124,9 +124,17 @@ void main() {
       },
     )));
 
-    await tester.drag(find.byType(ListView), const Offset(0, -360));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('group-member-admin')),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Изменить роль').first);
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('group-member-admin')),
+      matching: find.byTooltip('Изменить роль'),
+    ));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Участник').last);
     await tester.pumpAndSettle();
 
