@@ -2643,8 +2643,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _removeOrganizationMember(String userId) async {
     final org = _selectedOrganization;
-    if (org == null || (org.role != 'owner' && org.role != 'admin') ||
-        userId == _session.userId) {
+    final actorUserId = _session.userId;
+    if (org == null || actorUserId == null ||
+        (org.role != 'owner' && org.role != 'admin') ||
+        userId == actorUserId) {
       return;
     }
     InOneOrganizationMember? target;
@@ -2688,7 +2690,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       var mlsVerified = false;
       try {
         final advanced = await _organizationPurgeCoordinator.processInitiated(
-          actorUserId: _session.userId,
+          actorUserId: actorUserId,
         );
         mlsVerified = advanced.any((item) => item.operationId == operation.operationId);
       } catch (_) {
