@@ -89,8 +89,13 @@ async function put(s, client, body) {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-async function sendMessage(s, text) {
-  return s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, { message: mlsMessageAt(ROOM, 1, text), kind: 'text', forwarded: false });
+async function sendMessage(s, text, clientMessageId) {
+  return s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, {
+    message: mlsMessageAt(ROOM, 1, text),
+    kind: 'text',
+    forwarded: false,
+    ...(clientMessageId === undefined ? {} : { clientMessageId }),
+  });
 }
 
 test('регистрация FID: провайдер и форма проверяются; устройство видит, что push зарегистрирован', async () => {
@@ -186,8 +191,10 @@ test('D06: encrypted room events create an account-scoped inbox, read state is i
     return { status: response.status, json: await response.json().catch(() => ({})) };
   };
   try {
-    const sent = await sendMessage(s, 'secret must never appear in the inbox');
+    const sent = await sendMessage(s, 'secret must never appear in the inbox', 'notification-feed-idempotency');
+    const replay = await sendMessage(s, 'secret must never appear in the inbox', 'notification-feed-idempotency');
     assert.ok(sent.event_id);
+    assert.equal(replay.event_id, sent.event_id);
 
     const bobFeed = await request(s.bob, 'GET', '/notifications');
     assert.equal(bobFeed.status, 200);
