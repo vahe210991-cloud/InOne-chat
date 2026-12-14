@@ -1,6 +1,6 @@
-# D06 Notifications Feed — API contract proposal (NOT APPROVED)
+# D06 Notifications Feed — approved Beta 1.0 API contract
 
-**Purpose:** backend decision document for the D06 implementation. This is a proposal only. No route in this document is an existing or approved API route, and clients must not call it until the backend owner approves the contract and adds it to `mobile/API-CONTRACTS-BETA-1.md` / canonical OpenAPI.
+**Status:** owner-approved baseline, 2026-12-14. The owner approved the three operations and baseline semantics in this document. The canonical contract is recorded in `mobile/API-CONTRACTS-BETA-1.md`. The routes are not yet implemented; clients must not call them until backend handlers and tests are present.
 
 ## 1. Proposed resource model
 
@@ -107,14 +107,15 @@ Backend must publish canonical error codes and status mapping for:
 - Rate limit and transient error behavior.
 - No sensitive content in push payload, feed DTO, logs or analytics.
 
-## 8. Approval record required before implementation
+## 8. Approval record and remaining implementation gates
 
-Backend owner must approve:
-1. Resource ownership and retention policy.
-2. Route names/methods and response/error schemas.
-3. Supported event taxonomy and target types.
-4. Mention semantics and producer source of truth.
-5. ACL/tenant isolation strategy and target-open authorization.
-6. Cursor and unread-count consistency semantics.
+Owner approval recorded 2026-12-14 for the three operations, resource ownership by authenticated account, filter semantics, typed targets, explicit mention semantics, account-scoped ACL checks, cursor pagination and unread-count response. The canonical contract is updated in `mobile/API-CONTRACTS-BETA-1.md`.
 
-Until that approval is recorded and the canonical API contract is updated, D06 remains unreachable in the production host and all six registry actions remain `blocked_route`. UI-only tests validate widget behavior only; they do not establish backend or host integration.
+Remaining implementation gates (not waived by route approval):
+1. Implement durable inbox persistence, retention policy and migrations.
+2. Implement the initial room-message event producer with transactional/durable deduplication; CRM/task/calendar producers remain out of scope until their source modules and event contracts are approved.
+3. Implement account/room ACL isolation, target reauthorization, bounded cursor pagination and idempotent mark-read.
+4. Add backend unit, integration and database isolation tests.
+5. Add typed Flutter repositories, loading/error/empty states and cache clearing; wire only after backend handlers exist.
+
+Until these gates are complete, D06 remains unreachable from the production host and all six registry actions remain `blocked_route`. UI-only tests validate widget behavior only; they do not establish backend or host integration.
