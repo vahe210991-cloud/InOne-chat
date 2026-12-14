@@ -65,6 +65,30 @@ void main() {
     expect(savedName, 'Renamed team');
   });
 
+  testWidgets('GR-04 owner updates visibility and join policy settings', (tester) async {
+    String? visibility;
+    String? joinPolicy;
+    await tester.pumpWidget(_host(_screen(
+      onBack: () {},
+      onSave: (name, nextVisibility, nextJoinPolicy) async {
+        visibility = nextVisibility;
+        joinPolicy = nextJoinPolicy;
+      },
+    )));
+
+    await tester.tap(find.byKey(const ValueKey('group-visibility')));
+    await tester.tap(find.text('Приватная').last);
+    await tester.tap(find.byKey(const ValueKey('group-join-policy')));
+    await tester.tap(find.text('По заявке').last);
+    await tester.tap(find.text('Сохранить изменения'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+
+    expect(visibility, 'private');
+    expect(joinPolicy, 'approval');
+  });
+
   testWidgets('GR-04 owner changes a member role through the host callback', (tester) async {
     String? memberId;
     String? role;
