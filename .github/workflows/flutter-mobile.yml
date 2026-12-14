@@ -125,7 +125,8 @@ jobs:
           sha256sum "$bom"
           for coordinate in \
             "com/google/code/gson/gson/2.11.0/gson-2.11.0.pom" \
-            "org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.pom"; do
+            "org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.pom" \
+            "com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0.pom"; do
             artifact="$RUNNER_TEMP/$(basename "$coordinate")"
             curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "https://maven-central.storage-download.googleapis.com/maven2/$coordinate" --output "$artifact"
             test -s "$artifact"

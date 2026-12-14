@@ -107,6 +107,16 @@ jobs:
           test -n "$flutter_sdk"
           echo "Flutter included-build settings:"
           sed -n '1,80p' "$flutter_sdk/packages/flutter_tools/gradle/settings.gradle.kts"
+      - name: Verify Maven Central mirror availability for Android plugin dependencies
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          coordinate="com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0.pom"
+          artifact="$RUNNER_TEMP/$(basename "$coordinate")"
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "https://maven-central.storage-download.googleapis.com/maven2/$coordinate" --output "$artifact"
+          grep -Fq '<artifactId>error_prone_annotations</artifactId>' "$artifact"
+          sha256sum "$artifact"
 
       - name: Register iOS recovery deep-link scheme
         working-directory: mobile
