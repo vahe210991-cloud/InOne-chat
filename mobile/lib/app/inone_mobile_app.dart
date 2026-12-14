@@ -910,6 +910,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
+      var notificationUnreadCount = 0;
+      try {
+        notificationUnreadCount = await _repositories.notificationUnreadCount();
+      } catch (_) {
+        // Notification availability must not block an otherwise valid sign-in.
+      }
       if (!mounted) return;
       setState(() {
         _profile = profile;
@@ -917,6 +923,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _wasAuthenticated = true;
         _organizations = organizations;
         _selectedOrganization = organizations.isEmpty ? null : organizations.first;
+        _notificationUnreadCount = notificationUnreadCount;
+        _notificationRecords = const [];
+        _notificationCursor = null;
         _organizationMemberCount = null;
         _organizationMembers = const [];
         _screen = 'messages';
@@ -1246,6 +1255,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _activeMlsRoomName = '';
       _activeMlsThread = const [];
       _mlsChats = const [];
+      _notificationRecords = const [];
+      _notificationCursor = null;
+      _notificationUnreadCount = 0;
+      _notificationsLoadingMore = false;
       _messagesLoading = false;
       _messagesError = null;
       _screen = 'login';
