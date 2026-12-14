@@ -1,0 +1,77 @@
+name: Repository change integrity
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: repository-change-integrity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrity:
+    name: Exact-SHA diff and workspace integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head with history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact source and base SHAs
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_head="$(git rev-parse HEAD)"
+          test "$actual_head" = "$EXPECTED_HEAD_SHA" || {
+            echo "::error::Checked out $actual_head, expected $EXPECTED_HEAD_SHA"
+            exit 1
+          }
+          git cat-file -e "${EXPECTED_BASE_SHA}^{commit}"
+          merge_base="$(git merge-base "$EXPECTED_BASE_SHA" "$EXPECTED_HEAD_SHA")"
+          test -n "$merge_base"
+          echo "Verified head SHA: $actual_head"
+          echo "Base SHA: $EXPECTED_BASE_SHA"
+          echo "Merge base: $merge_base"
+          echo "MERGE_BASE=$merge_base" >> "$GITHUB_ENV"
+
+      - name: Inspect workspace state and commit history
+        shell: bash
+        run: |
+          set -euo pipefail
+          git status --short --branch
+          git log --oneline --decorate -n 30
+
+      - name: Inspect complete changed-file summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --stat "$MERGE_BASE" HEAD
+          git diff --name-status "$MERGE_BASE" HEAD
+
+      - name: Enforce whitespace and patch integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check "$MERGE_BASE" HEAD
+
+      - name: Require a clean Actions workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          git status --short --branch
+          if test -n "$(git status --porcelain)"; then
+            echo "::error::Actions workspace is not clean after checkout and integrity checks"
+            git status --short
+            exit 1
+          fi
