@@ -55,6 +55,30 @@ class InOneScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.inone;
     final bottomSafe = MediaQuery.of(context).padding.bottom;
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_bar) _buildBar(context) else _buildNav(context),
+          if (!_bar) _buildTitle(context),
+          ...top,
+          const Spacer(),
+          Container(
+            color: c.bg,
+            padding: EdgeInsets.only(top: 12, bottom: bottomSafe + 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (banner != null) InOneBanner.error(banner!),
+                ...dock,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: c.bg,
       body: SafeArea(
@@ -67,30 +91,16 @@ class InOneScreen extends StatelessWidget {
               slivers: [
                 SliverFillRemaining(
                   hasScrollBody: true,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_bar) _buildBar(context) else _buildNav(context),
-                        if (!_bar) _buildTitle(context),
-                        ...top,
-                        const Spacer(),
-                        Container(
-                          color: c.bg,
-                          padding: EdgeInsets.only(top: 12, bottom: bottomSafe + 24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (banner != null) InOneBanner.error(banner!),
-                              ...dock,
-                            ],
+                  child: _bar
+                      ? content
+                      : LayoutBuilder(
+                          builder: (context, constraints) => SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                              child: IntrinsicHeight(child: content),
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             ),
