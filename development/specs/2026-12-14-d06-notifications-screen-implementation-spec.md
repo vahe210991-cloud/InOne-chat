@@ -159,3 +159,14 @@ Backend должен предоставить OpenAPI/типизированны
 - Added typed Flutter notification DTOs and repository methods. The app shell now opens the in-app feed from Workspace, loads unread count for the badge, supports cursor paging, marks items read, and only opens room targets through the existing authenticated/native MLS room path. The D06 settings action remains the existing device push-settings screen.
 - This checkpoint records source changes, not passing test evidence. No exact-head CI result has yet been found. The D06 Mentions filter remains based on the explicit server-derived boolean; the initial room-message producer always sets it false. CRM/task/calendar notification producers are out of scope.
 - Do not mark all six D06 actions tested yet: the exact-SHA backend/mobile workflows and real target-open integration must be verified first. `D06.row.forward` remains blocked until its product behavior is defined and implemented; no forwarding action was inferred from a notification tap.
+
+
+## 11. Final source checkpoint — 2026-12-14
+
+- Feed listing, unread count and mark-read now enforce the same access boundary: current room membership, latest room-join sequence, approved organization, direct/active-linked organization membership, and no pending organization purge. A previous membership period cannot make old notifications reappear after rejoining.
+- Account-switch/logout guards discard stale feed responses and clear in-memory notification state. Foreground push refreshes the unread badge best-effort.
+- Backend tests cover normal and idempotent message producer paths, sender/non-member isolation, safe generic payload, read idempotency, cursor pagination and account/filter cursor binding. Flutter repository and screen pagination tests are added.
+- Exact-head CI is not yet accepted. Runs observed on superseded heads were cancelled by workflow concurrency; the current head must complete its own Backend Node, PostgreSQL, Flutter, iOS and exact-SHA acceptance workflows before any D06 registry action is moved to tested.
+- D06.row.forward remains blocked pending a defined product action. No retention period is approved; retention/cleanup policy remains a production-readiness gate.
+- OR-01 physical-device acceptance remains separate and unpassed. _organizationPurgeReady remains false.
+- PR #293 remains Draft and unmerged. No deployment or merge was performed.
