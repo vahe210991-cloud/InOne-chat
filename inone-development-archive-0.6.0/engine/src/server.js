@@ -920,26 +920,26 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'GET' && p === '/notifications/unread-count') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
-      const notificationRate = await checkRate('notificationsPerAccount', d.userId);
-      if (!notificationRate.allowed) {
-        return send(res, 429, {
-          error: 'too many notification requests', code: 'rate_limited',
-          retryAt: new Date(notificationRate.retryAt).toISOString(),
-        });
-      }
+        const notificationRate = await checkRate('notificationsPerAccount', d.userId);
+        if (!notificationRate.allowed) {
+          return send(res, 429, {
+            error: 'too many notification requests', code: 'rate_limited',
+            retryAt: new Date(notificationRate.retryAt).toISOString(),
+          });
+        }
         return send(res, 200, { unreadCount: await storage.notificationUnreadCount(d.userId) });
       }
       const notificationReadRoute = p.match(/^\/notifications\/([^/]+)\/read$/);
       if (req.method === 'POST' && notificationReadRoute) {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
-      const notificationRate = await checkRate('notificationsPerAccount', d.userId);
-      if (!notificationRate.allowed) {
-        return send(res, 429, {
-          error: 'too many notification requests', code: 'rate_limited',
-          retryAt: new Date(notificationRate.retryAt).toISOString(),
-        });
-      }
+        const notificationRate = await checkRate('notificationsPerAccount', d.userId);
+        if (!notificationRate.allowed) {
+          return send(res, 429, {
+            error: 'too many notification requests', code: 'rate_limited',
+            retryAt: new Date(notificationRate.retryAt).toISOString(),
+          });
+        }
         let notificationId;
         try { notificationId = decodeURIComponent(notificationReadRoute[1]); }
         catch { return send(res, 400, { error: 'invalid notification id', code: 'invalid_notification_id' }); }
@@ -951,13 +951,13 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'GET' && p === '/notifications') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
-      const notificationRate = await checkRate('notificationsPerAccount', d.userId);
-      if (!notificationRate.allowed) {
-        return send(res, 429, {
-          error: 'too many notification requests', code: 'rate_limited',
-          retryAt: new Date(notificationRate.retryAt).toISOString(),
-        });
-      }
+        const notificationRate = await checkRate('notificationsPerAccount', d.userId);
+        if (!notificationRate.allowed) {
+          return send(res, 429, {
+            error: 'too many notification requests', code: 'rate_limited',
+            retryAt: new Date(notificationRate.retryAt).toISOString(),
+          });
+        }
         const filter = url.searchParams.get('filter') ?? 'all';
         if (!['all', 'unread', 'mentions'].includes(filter)) {
           return send(res, 400, { error: 'filter must be all, unread or mentions', code: 'invalid_filter' });
