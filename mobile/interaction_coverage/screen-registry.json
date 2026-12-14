@@ -1510,6 +1510,22 @@
           "testName": "GR-04 owner saves the permitted group name"
         },
         {
+          "id": "GR-04.settings.visibility",
+          "sourcePattern": "onChanged: _saving ? null : _changeVisibility,",
+          "expectedBehavior": "Stage a visibility change in local screen state and require confirmation before saving it to the server.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner updates visibility and join policy settings"
+        },
+        {
+          "id": "GR-04.settings.join-policy",
+          "sourcePattern": "onChanged: _saving ? null : _changeJoinPolicy,",
+          "expectedBehavior": "Stage the open-versus-approval join policy and persist it through the capability-checked settings repository.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner updates visibility and join policy settings"
+        },
+        {
           "id": "GR-04.member.role",
           "sourcePattern": "onSelected: (role) => _memberAction(",
           "expectedBehavior": "Dispatch owner-authorized member role changes to the host and reload server state.",
