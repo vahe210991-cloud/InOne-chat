@@ -357,6 +357,7 @@ class _InOneFieldState extends State<InOneField> {
                 child: SizedBox(
                   height: 52,
                   child: TextField(
+                    key: ValueKey('inone-field-${widget.name}'),
                     controller: widget.form.controller(widget.name),
                     focusNode: _focus,
                     enabled: widget.enabled,

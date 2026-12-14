@@ -205,7 +205,11 @@ void main() {
     await tester.tap(find.text('Պահպանել'));
     await tester.pumpAndSettle();
     expect(code, isNull);
-    await _enter(tester, _fields(tester, 3), ['  654321 ', ' new-secret ', ' 2468 ']);
+    await _enter(tester, [
+      find.byKey(const ValueKey('inone-field-code')),
+      find.byKey(const ValueKey('inone-field-newPassword')),
+      find.byKey(const ValueKey('inone-field-pin')),
+    ], ['  654321 ', ' new-secret ', ' 2468 ']);
     await tester.tap(find.text('Պահպանել'));
     await tester.pumpAndSettle();
     expect(code, '654321');

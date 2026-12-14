@@ -168,7 +168,8 @@ void main() {
     )));
     expect(find.text('Acme Organization'), findsOneWidget);
     expect(find.text('Beta Organization'), findsOneWidget);
-    await tester.tap(find.text(InOneRequestLabels.pending));
+    expect(find.text(InOneRequestLabels.pending), findsNWidgets(2));
+    await tester.tap(find.text(InOneRequestLabels.pending).last);
     await tester.pumpAndSettle();
     expect(find.text('Acme Organization'), findsOneWidget);
     expect(find.text('Beta Organization'), findsNothing);
