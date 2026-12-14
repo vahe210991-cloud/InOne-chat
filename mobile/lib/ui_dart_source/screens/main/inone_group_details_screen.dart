@@ -86,6 +86,14 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
   String? _failure(Object error) =>
       widget.errorMessage?.call(error) ?? 'Не удалось выполнить действие. Повторите попытку.';
 
+  void _changeVisibility(String? value) {
+    if (value != null) setState(() => _visibility = value);
+  }
+
+  void _changeJoinPolicy(String? value) {
+    if (value != null) setState(() => _joinPolicy = value);
+  }
+
   Future<void> _saveSettings() async {
     final name = _nameController.text.trim();
     final nameChanged = _canRename && name != (_details.name ?? '');
@@ -242,9 +250,7 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
                     DropdownMenuItem(value: 'public', child: Text('Публичная')),
                     DropdownMenuItem(value: 'private', child: Text('Приватная')),
                   ],
-                  onChanged: _saving ? null : (value) {
-                    if (value != null) setState(() => _visibility = value);
-                  },
+                  onChanged: _saving ? null : _changeVisibility,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -255,9 +261,7 @@ class _InOneGroupDetailsScreenState extends State<InOneGroupDetailsScreen> {
                     DropdownMenuItem(value: 'open', child: Text('Свободное')),
                     DropdownMenuItem(value: 'approval', child: Text('По заявке')),
                   ],
-                  onChanged: _saving ? null : (value) {
-                    if (value != null) setState(() => _joinPolicy = value);
-                  },
+                  onChanged: _saving ? null : _changeJoinPolicy,
                 ),
               ] else ...[
                 Text('Видимость: ${_details.visibility == 'public' ? 'публичная' : 'приватная'}'),
