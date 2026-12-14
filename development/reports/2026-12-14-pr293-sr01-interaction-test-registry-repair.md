@@ -1,9 +1,9 @@
 # PR #293 — SR-01 interaction test and registry repair
 
-**Date:** 2026-12-14  
-**Branch:** `qa/mobile-interaction-coverage-2026-12-13`  
-**Code checkpoint:** `84211b3752b36cefe0b4af9337f0754041852627`  
-**PR:** https://github.com/vahe210991-cloud/InOne-chat/pull/293  
+**Date:** 2026-12-14
+**Branch:** `qa/mobile-interaction-coverage-2026-12-13`
+**Code checkpoint:** `84211b3752b36cefe0b4af9337f0754041852627`
+**PR:** https://github.com/vahe210991-cloud/InOne-chat/pull/293
 **Status:** IN PROGRESS / NOT ACCEPTED
 
 ## Findings from exact-SHA CI
