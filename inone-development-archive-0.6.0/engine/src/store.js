@@ -2564,7 +2564,8 @@ async mlsPendingRemovalsFor(userId) {
           'INSERT INTO room_events (seq, room_id, sender, origin_ts, type, content) VALUES ($1, $2, $3, $4, $5, $6::jsonb)',
           [seq, roomId, sender, nowMs, type, JSON.stringify(content ?? null)],
         );
-        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `$${seq}` });
+        if (type === 'm.room.encrypted') await insertRoomNotifications(c, roomId, sender, seq, nowMs);
+        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `${seq}` });
         return seq;
       });
     },
