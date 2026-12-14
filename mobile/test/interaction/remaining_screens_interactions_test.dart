@@ -207,11 +207,13 @@ void main() {
   testWidgets('D06 notification feed filters unread and opens selected item', (tester) async {
     InOneNotificationItem? opened;
     var settings = 0;
+    final selectedFilters = <int>[];
     await tester.pumpWidget(_host(InOneNotificationsScreen(
       items: const [_noticeUnread, _noticeMention, _noticeCrmWithoutMention],
       onOpen: (item) => opened = item,
       onSettings: () => settings++,
       onTab: (_) {}, onAdd: () {},
+      onFilterChanged: selectedFilters.add,
     )));
     expect(find.text('Task due'), findsOneWidget);
     expect(find.text('CRM mention'), findsOneWidget);
@@ -230,6 +232,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Notification settings'));
     expect(opened, _noticeUnread);
     expect(settings, 1);
+    expect(selectedFilters, [1, 2, 0]);
   });
 
   testWidgets('D06 notification navigation and add action dispatch callbacks', (tester) async {
