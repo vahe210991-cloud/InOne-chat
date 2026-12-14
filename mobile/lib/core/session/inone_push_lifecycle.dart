@@ -162,7 +162,7 @@ class InOnePushLifecycle {
     final saved = await _preferenceStore.readEnabled();
     _pushEnabled = saved ?? true;
     _preferenceLoaded = true;
-    if (_started && _session.isAuthenticated && _pushEnabled) {
+    if (_started && _session.isAuthenticated) {
       unawaited(refreshRegistration().catchError((Object _) {}));
     }
   }
@@ -202,7 +202,14 @@ class InOnePushLifecycle {
     }
     return _enqueue(() async {
       await _preferenceReady;
-      if (_canRegister) await _refreshRegistration();
+      if (_canRegister) {
+        await _refreshRegistration();
+      } else if (_started && !_suspending && _preferenceLoaded &&
+          !_pushEnabled && _session.isAuthenticated) {
+        // Retry server/Firebase cleanup after a prior opt-out whose remote
+        // DELETE failed. Never replace this path with registration.
+        await _removeRegistration();
+      }
     });
   }
 

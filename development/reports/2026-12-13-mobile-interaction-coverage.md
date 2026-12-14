@@ -476,3 +476,5 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 - Added lifecycle regression tests for persisted opt-out, login/resume/FID suppression and explicit opt-in. These tests are authored but await exact-SHA GitHub Actions execution.
 - ST-01 registry is marked CONNECTED with action tests mapped; this is implementation status, not acceptance. Exact-SHA `flutter analyze`, `flutter test`, Android/iOS builds and coverage artifact remain pending.
 - Branch: `qa/mobile-interaction-coverage-2026-12-13`; starting SHA: `87ae5ff91b568e4cca183ab4fa7829caef86b7e5`. PR #293 remains Draft/open/unmerged.
+
+- Follow-up hardening: when a persisted opt-out is loaded or the authenticated session resumes, the lifecycle retries server/Firebase unregister cleanup instead of silently leaving a stale server registration. This cleanup path never registers while disabled.

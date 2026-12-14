@@ -1165,3 +1165,5 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Connected the ST-01 screen from Workspace and Profile. Its toggle reflects the saved preference; server registration status is separately read from the current device entry in `GET /devices/mine`.
 - Added lifecycle tests for opt-out persistence, re-login/resume/FID suppression and explicit re-enable. Execution is pending exact-SHA Actions.
 - PR #293 remains Draft/open/unmerged. Product coverage remains NOT ACCEPTED pending exact-SHA CI and all 39 required screen records.
+
+- Follow-up hardening on `0efbac9` workstream: authenticated startup/login/resume now retries idempotent unregister cleanup when opt-out is persisted, covering a prior transient DELETE failure without re-registering.

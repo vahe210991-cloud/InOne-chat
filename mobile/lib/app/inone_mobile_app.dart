@@ -2493,6 +2493,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<InOneFailure?> _enablePushNotifications(InOnePushProvider provider) async {
+    if (provider != InOnePushProvider.fcm) {
+      return const InOneFailure(
+        InOneScreenState.error,
+        message: 'Этот поставщик уведомлений не поддерживается.',
+      );
+    }
     final lifecycle = _pushLifecycle;
     if (lifecycle == null) {
       return const InOneFailure(

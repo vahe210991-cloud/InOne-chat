@@ -135,7 +135,9 @@ void main() {
     messaging.emitInstallationId('zyxwvutsrqponmlkjihgfe');
     await lifecycle.waitForPendingOperations();
 
-    expect(session.requests, hasLength(requestsAfterDisable));
+    expect(session.requests.length, greaterThan(requestsAfterDisable));
+    expect(session.requests.where((request) => request['method'] == 'PUT'), hasLength(1));
+    expect(session.requests.last['method'], 'DELETE');
     expect(messaging.registrationRequests, 1);
   });
 
@@ -156,7 +158,8 @@ void main() {
     expect(lifecycle.notificationsEnabled, isFalse);
     expect(messaging.permissionRequests, 0);
     expect(messaging.registrationRequests, 0);
-    expect(session.requests, isEmpty);
+    expect(session.requests, hasLength(1));
+    expect(session.requests.single['method'], 'DELETE');
   });
 
   test('explicit opt-in persists true and registers after a prior opt-out', () async {

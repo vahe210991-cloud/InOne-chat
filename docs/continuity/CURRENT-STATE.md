@@ -847,3 +847,5 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - User opt-out is stored in Flutter Secure Storage and checked before every automatic registration path; explicit enable persists opt-in and uses the existing authenticated push repository.
 - Current-device registration is displayed from the existing typed `GET /devices/mine` contract, matching the session device ID and `pushRegistered` value. No API route was added.
 - Regression tests were added; exact-SHA execution is pending. ST-01 implementation is connected but not accepted.
+
+- Persisted opt-out also retries idempotent server/Firebase unregister cleanup on authenticated startup and resume if an earlier DELETE failed; registration remains blocked while disabled.

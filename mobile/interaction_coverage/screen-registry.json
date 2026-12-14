@@ -1312,7 +1312,7 @@
         {
           "id": "ST-01.push.toggle",
           "sourcePattern": "onChanged: disabled ? null : _toggle,",
-          "expectedBehavior": "Register or unregister the current device push token and update switch state only on success.",
+          "expectedBehavior": "Persist the user's opt-out before unregistering, retry server cleanup after login/resume, and never auto-register while disabled.",
           "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
           "testName": "ST-01 notification setting enables and disables push with FCM provider"

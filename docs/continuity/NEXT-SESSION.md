@@ -771,3 +771,5 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 3. Fix any compile/test/audit failures before proceeding. Keep PR #293 Draft and unmerged.
 4. Repair the Android Gradle dependency resolution failure only from verified runner diagnostics; do not weaken native build checks.
 5. Continue with the next genuinely resolvable required screen blocker; D06, SCREEN-195, SC-05, SR-01 and GR-02 remain contract/implementation blockers until verified.
+
+6. Confirm persisted opt-out cleanup retries are covered by the lifecycle tests and no automatic PUT occurs while disabled.
