@@ -24,6 +24,7 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 - `AGENTS.md` — removed the obsolete repository-native/clone preference and made the GitHub App-only rule mandatory for all agents.
 - `development/README.md` — replaced the old repository-native workflow guidance.
 - `development/AI-AGENT-MANDATE.md` — updated the mandatory execution sequence.
+- `development/HANDOVER-CHECKLIST.md` — replaced the complete-clone prerequisite with GitHub App/Actions checks.
 
 ## 3. GitHub evidence
 
@@ -39,8 +40,9 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 
 - GitHub App branch creation: PASS.
 - GitHub App file updates: PASS; each write returned a commit SHA.
-- Full re-fetch of all updated files and complete diff review: pending.
-- `git diff --check` and repository validation in GitHub Actions: pending; no test result is claimed.
+- Full re-fetch of all eight changed paths: PASS; each file is retrievable from the task branch and its returned blob SHA was recorded.
+- GitHub compare against base: 9 commits ahead / 0 behind; merge base equals the exact base SHA. Eight changed paths are limited to the four instruction files, handover checklist, session log, continuity records and this report.
+- `git diff --check` and repository validation in GitHub Actions: pending PR event. The exact-SHA gate's current policy has no heavyweight product workflow for this documentation-only path set; its PR result still must be inspected.
 - Merge: not performed. No product code, release gate, WBS weights or readiness percentages changed.
 
 ## 5. Five previous steps
