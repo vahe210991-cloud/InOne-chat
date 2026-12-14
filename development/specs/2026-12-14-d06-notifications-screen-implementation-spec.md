@@ -137,7 +137,9 @@ Backend должен предоставить OpenAPI/типизированны
 - Только после этого шесть D06 actions переводятся в `tested`; PR #293 остаётся Draft до отдельного решения о приёмке и слиянии.
 
 
-## 9. Implementation checkpoint — 2026-12-14
+## 9. Historical pre-approval checkpoint — 2026-12-14
+
+> This checkpoint records the state before the owner approved the API baseline. Its statements that D06 is unreachable and the proposal is not approved were superseded by section 10.
 
 - Added an explicit `mention` property to the UI notification model. It defaults to false; CRM category alone is no longer interpreted as a mention.
 - Updated the D06 Mentions filter to use the explicit flag.
