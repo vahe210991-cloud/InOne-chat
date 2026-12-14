@@ -13,7 +13,7 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 
 - GitHub App is the only channel for repository reads, branch creation, file writes, commits, PRs and inspection of Actions evidence.
 - Full clone, local worktree, Codespaces, local Git CLI and external repository-write channels are prohibited.
-- GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks.
+- GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks. The no-clone rule applies to agent-managed environments; `actions/checkout` inside Actions runners is explicitly permitted.
 - Writes are made on a unique task branch from the exact live base SHA and verified by re-fetching the resulting content and commit.
 - Workflow execution uses configured GitHub events; no unavailable dispatch capability or alternate channel may be assumed.
 - Missing capabilities are reported as `BLOCKED`, with the exact operation identified.
