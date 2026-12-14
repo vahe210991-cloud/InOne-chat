@@ -1475,20 +1475,12 @@
           "testName": "GR-02 screen back callback is available"
         },
         {
-          "id": "GR-02.invitee.validate",
-          "sourcePattern": "if (invitee.isEmpty || invitee.length > 255)",
-          "expectedBehavior": "Reject an empty or overlong invitee identifier before native MLS side effects.",
-          "disposition": "tested",
-          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
-          "testName": "GR-02 validates invitee before native MLS creation"
-        },
-        {
           "id": "GR-02.create.submit",
           "sourcePattern": "onPressed: _submitting ? null : _create,",
-          "expectedBehavior": "Dispatch the trimmed invitee to the native MLS host and close only after successful creation.",
+          "expectedBehavior": "Validate the initial invitee ID before dispatching personal-only native MLS group creation.",
           "disposition": "tested",
           "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
-          "testName": "GR-02 dispatches the trimmed invitee to the native MLS host"
+          "testName": "GR-02 validates invitee and dispatches valid ID to native MLS host"
         },
         {
           "id": "GR-02.create.keyboard",
@@ -1535,7 +1527,7 @@
         },
         {
           "id": "GR-04.member.capabilities",
-          "sourcePattern": "tooltip: 'Изменить права участника',",
+          "sourcePattern": "onPressed: _saving ? null : () => _editCapabilities(memberId),",
           "expectedBehavior": "Open owner-only capability editing for the exact member and refresh server state afterward.",
           "disposition": "tested",
           "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
@@ -1543,7 +1535,7 @@
         },
         {
           "id": "GR-04.member.remove",
-          "sourcePattern": "tooltip: 'Удалить участника из MLS-группы',",
+          "sourcePattern": "onPressed: _saving ? null : () => _removeMember(memberId),",
           "expectedBehavior": "Request member removal through the native MLS host flow, never a direct server-only delete.",
           "disposition": "tested",
           "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
@@ -1551,7 +1543,7 @@
         },
         {
           "id": "GR-04.member.invite",
-          "sourcePattern": "label: 'Пригласить участника',",
+          "sourcePattern": "onPressed: _saving ? null : _inviteMember,",
           "expectedBehavior": "Expose invitation only to members with invite_members and an active native MLS session.",
           "disposition": "tested",
           "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
@@ -1559,7 +1551,7 @@
         },
         {
           "id": "GR-04.join-requests",
-          "sourcePattern": "label: 'Заявки на вступление',",
+          "sourcePattern": "onPressed: _saving ? null : _openJoinRequests,",
           "expectedBehavior": "Open the server-authorized join-request queue only for members with invite_members.",
           "disposition": "tested",
           "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
