@@ -875,3 +875,14 @@ Report: [SR-01 People Search and repository repair](../../development/reports/20
 - SR-01 now uses the shared InOne Flutter design-system widgets and matches the approved HTML reference hierarchy/visible Russian copy. Its result action is disabled without native MLS; a named widget regression test covers that state.
 - UI alignment commit: `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673`. The prior `0b5f11be...` commit repairs the malformed repository class and restores `myRooms()`.
 - Run exact-SHA workflows on the current branch head before treating this screen as verified. Overall coverage remains NOT ACCEPTED until all 39 required records and all checks pass.
+
+
+
+
+## 2026-12-14 — PR #293 SR-01 interaction test and registry repair
+
+- Removed the duplicated repository method tail in `eb167cd06e5207fb3c8b4a63dbbff69c641427fb`; re-fetch/occurrence scan confirms the 17 inspected methods each occur once. Repository integrity and recovered P0 workflow passed on that SHA.
+- Exact-SHA Flutter run on that prior SHA found three test-only finder ambiguities (editable nickname plus result label both matched) and two stale SR-01 registry patterns. Updated test assertions and corrected mappings to the active `onMenu: widget.onBack` and `onSubmitted: _search` wiring.
+- Latest head `84211b3752b36cefe0b4af9337f0754041852627`; fresh mobile `49287495205`, iOS `49287495261`, FRB `49287495338` were queued at last poll. Latest-head acceptance and coverage artifact not yet verified.
+- PR #293 remains Draft/open/unmerged; all 39 screen records remain required. Product acceptance NOT ACCEPTED. WBS v1.1 unchanged.
+- Report: [PR #293 SR-01 interaction test and registry repair](../../development/reports/2026-12-14-pr293-sr01-interaction-test-registry-repair.md).
