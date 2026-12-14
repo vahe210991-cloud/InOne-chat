@@ -40,6 +40,7 @@ The installed GitHub App is the only authorized repository interface for every a
 - Use the App to inspect the live repository, read files and history, create isolated branches, commit file changes, open/update PRs, and inspect Actions runs and artifacts.
 - Do not clone the repository, create a local working copy, use Codespaces, or use Git CLI or another interface to read/write repository content.
 - Run Git commands, builds, tests, code generation and security checks only inside GitHub Actions runners.
+- Every PR must pass `.github/workflows/repository-change-integrity.yml`, which verifies the exact head/base SHA, workspace state, commit history, changed-file summary and `git diff --check`.
 - Use configured `push`/`pull_request` or other existing workflow triggers. Never claim that a workflow ran until its exact-SHA run and jobs are verified.
 - If the App or configured Actions workflows cannot perform a required operation, report `BLOCKED` with the precise missing capability. Do not bypass the App-only rule.
 - All writes must target a unique task branch from the exact current base SHA. Do not write to `main` or merge product PRs without the owner's explicit authorization.
