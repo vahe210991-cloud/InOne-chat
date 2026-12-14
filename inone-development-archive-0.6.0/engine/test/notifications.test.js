@@ -50,7 +50,7 @@ test('D06 inbox creates account-scoped room activity, filters it, and marks it r
   try {
     const sent = await s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, {
       message: mlsMessageAt(ROOM, 1, 'encrypted payload is never copied to notification'),
-      kind: 'text',
+      kind: 'text', clientMessageId: 'notification-dedup-01',
     });
     assert.match(sent.event_id, /^\$\d+$/);
 
@@ -93,6 +93,42 @@ test('D06 rejects invalid filters and unauthenticated requests', async () => {
     );
     const response = await fetch(`${s.base}/notifications`);
     assert.equal(response.status, 401);
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('D06 cursor pages are bounded and tokens are bound to the account and filter', async () => {
+  const s = await setup();
+  try {
+    for (let i = 0; i < 31; i++) {
+      await s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, {
+        message: mlsMessageAt(ROOM, 1, `page fixture ${i}`), kind: 'text',
+      });
+    }
+    const first = await s.bob.raw('GET', '/notifications?filter=all');
+    assert.equal(first.items.length, 30);
+    assert.equal(typeof first.nextCursor, 'string');
+    const second = await s.bob.raw('GET', `/notifications?filter=all&cursor=${encodeURIComponent(first.nextCursor)}`);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    await assert.rejects(
+      s.bob.raw('GET', `/notifications?filter=unread&cursor=${encodeURIComponent(first.nextCursor)}`),
+      (error) => error.status === 400,
+      'cursor cannot be reused with a different filter',
+    );
+    await assert.rejects(
+      s.carol.raw('GET', `/notifications?filter=all&cursor=${encodeURIComponent(first.nextCursor)}`),
+      (error) => error.status === 400,
+      'cursor cannot be reused by another account',
+    );
+    const tampered = first.nextCursor.slice(0, -1) + (first.nextCursor.endsWith('a') ? 'b' : 'a');
+    await assert.rejects(
+      s.bob.raw('GET', `/notifications?filter=all&cursor=${encodeURIComponent(tampered)}`),
+      (error) => error.status === 400,
+      'tampered cursor is rejected',
+    );
   } finally {
     await s.stop();
   }
