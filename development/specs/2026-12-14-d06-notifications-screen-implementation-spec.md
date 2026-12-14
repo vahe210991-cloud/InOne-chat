@@ -145,3 +145,15 @@ Backend должен предоставить OpenAPI/типизированны
 - Added `mobile/NOTIFICATIONS-FEED-CONTRACT-PROPOSAL.md` with a proposed DTO, feed/read/unread operations, privacy/ACL semantics and required backend tests. The proposal is NOT APPROVED and its route names are not implemented.
 - D06 is still not reachable from the production host. No notification-feed repository/API is connected; the current ST-01 screen is device push settings, not an in-app notification feed.
 - All six D06 registry actions therefore remain `blocked_route`. Do not convert them to `tested` until backend contract approval, real data integration, host routing and exact-SHA tests are complete.
+
+
+## 10. Owner approval and backend/client implementation checkpoint — 2026-12-14
+
+- The owner approved the three Beta 1.0 operations: `GET /notifications`, `POST /notifications/:notificationId/read`, and `GET /notifications/unread-count`. The canonical contract and initial producer boundary are recorded in `mobile/API-CONTRACTS-BETA-1.md`.
+- Added migration `0046-notifications-inbox.sql` and included the inbox table/indexes in fresh `schema.sql`; migration version/legacy marker now advance to 0046.
+- PostgreSQL and in-memory stores create account-scoped inbox rows for encrypted room events, excluding the sender. The PostgreSQL insert is in the same transaction as the source room event and deduplicates by recipient/event. Push delivery remains separate.
+- Added authenticated list, unread-count and idempotent mark-read handlers. List cursors are signed and bound to account/filter. Maintenance and recovery-window gates apply before these routes.
+- Added backend integration coverage for recipient isolation, sender exclusion, non-member exclusion, plaintext absence, unread count, idempotent read, cross-account non-enumeration, filter validation and forged-cursor rejection. Added static contract/migration evidence checks.
+- Added typed Flutter notification DTOs and repository methods. The app shell now opens the in-app feed from Workspace, loads unread count for the badge, supports cursor paging, marks items read, and only opens room targets through the existing authenticated/native MLS room path. The D06 settings action remains the existing device push-settings screen.
+- This checkpoint records source changes, not passing test evidence. No exact-head CI result has yet been found. The D06 Mentions filter remains based on the explicit server-derived boolean; the initial room-message producer always sets it false. CRM/task/calendar notification producers are out of scope.
+- Do not mark all six D06 actions tested yet: the exact-SHA backend/mobile workflows and real target-open integration must be verified first. `D06.row.forward` remains blocked until its product behavior is defined and implemented; no forwarding action was inferred from a notification tap.
