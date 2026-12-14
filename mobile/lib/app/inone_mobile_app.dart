@@ -939,6 +939,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _notificationUnreadCount = notificationUnreadCount;
         _notificationRecords = const [];
         _notificationCursor = null;
+        _notificationsLoadingMore = false;
         _organizationMemberCount = null;
         _organizationMembers = const [];
         _screen = 'messages';
@@ -2287,7 +2288,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     var chat = findTargetChat();
     if (chat == null) {
       await _loadMlsRooms(synchronize: false);
-      if (!mounted) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       chat = findTargetChat();
     }
     if (chat == null) {
