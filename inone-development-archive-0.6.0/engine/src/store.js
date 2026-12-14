@@ -2648,7 +2648,27 @@ async mlsPendingRemovalsFor(userId) {
 
     async notificationUnreadCount(userId) {
       const { rows } = await pool.query(
-        'SELECT COUNT(*)::bigint AS count FROM notifications n JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id WHERE n.recipient_id = $1 AND n.read_at IS NULL',
+        `SELECT COUNT(*)::bigint AS count
+           FROM notifications n
+           JOIN rooms r ON r.room_id = n.target_id
+           JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+          WHERE n.recipient_id = $1 AND n.read_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations po
+               WHERE po.org_id = r.org_id AND po.target_user_id = n.recipient_id
+                 AND po.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = r.org_id AND om.user_id = n.recipient_id)
+              OR EXISTS (
+                SELECT 1 FROM org_links l
+                JOIN org_members lm ON lm.org_id = CASE WHEN l.org_a = r.org_id THEN l.org_b ELSE l.org_a END
+                JOIN organizations lo ON lo.org_id = lm.org_id AND lo.status = 'approved'
+                WHERE l.status = 'active' AND (l.org_a = r.org_id OR l.org_b = r.org_id)
+                  AND lm.user_id = n.recipient_id
+              )
+            )`,
         [userId],
       );
       return Number(rows[0].count);
