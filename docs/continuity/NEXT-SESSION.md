@@ -1,3 +1,11 @@
+# Next-session instructions — verify repaired Flutter interaction suite (2026-12-14)
+
+1. Re-fetch the PR #293 head and main refs before any edit. Current code repair is `2daabca16e8380f6e9635b176232280c36cafce8`; latest report note is `a602a5b0a6248623be145a87576e510007bfc5b9`.
+2. Inspect GitHub Actions on the exact latest head. No runs/status checks were attached at the last poll. Trigger the repository's Flutter mobile, iOS, FRB, exact-SHA gate and P0 workflows through an authorized Actions runner/UI, then inspect exact-SHA logs and the uploaded coverage artifact.
+3. Verify SC-09 code/password/PIN fields are actually captured by the named field keys; verify PS-01 targets the filter chip; inspect every new test selector and all awaited `receiveAction` calls. Fix any new runtime failures immediately.
+4. Do not count prior-SHA green analyzer/npm/iOS/P0 results as acceptance. Keep all 39 entries required and preserve API/host blockers as BLOCKED.
+5. Keep PR #293 Draft and unmerged. Update this log/report only with exact-SHA evidence. WBS v1.1 unchanged.
+
 # Next-session instruction — continue from synchronized mobile interaction branch (2026-12-13)
 
 - Start at branch `qa/mobile-interaction-coverage-2026-12-13`, exact HEAD `9ad4c982c1fbf9d24e17d114620782a1550306a7`; current main parent is `ac3e0aed12199fba6eb3e38747fcb29a658c373c`. Recheck live refs before editing.
