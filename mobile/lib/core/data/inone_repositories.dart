@@ -274,7 +274,18 @@ class InOneRepositories {
   /// covers both an unknown nickname and users outside the caller's allowed scope.
   Future<InOneUserSearchResult> searchUsers(String nickname) async {
     final normalized = nickname.trim();
-    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9._]{2,19}  /// Searches only public rooms; the backend enforces the 2–50 character range.
+    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9._]{2,19}$').hasMatch(normalized) ||
+        normalized.contains('..') ||
+        normalized.endsWith('.') ||
+        normalized.endsWith('_')) {
+      throw ArgumentError.value(nickname, 'nickname', 'Invalid nickname format');
+    }
+    final response = await session.request(
+      'GET', '/users/search?nickname=${Uri.encodeQueryComponent(normalized)}',
+    );
+    return InOneUserSearchResult.fromJson(response);
+  }
+  /// Searches only public rooms; the backend enforces the 2–50 character range.
   Future<List<InOnePublicRoom>> searchPublicRooms(String query) async {
     final normalized = query.trim();
     if (normalized.length < 2 || normalized.length > 50) {
