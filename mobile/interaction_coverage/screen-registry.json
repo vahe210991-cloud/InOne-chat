@@ -1424,6 +1424,14 @@
           "testName": "GR-01 screen back callback is available"
         },
         {
+          "id": "GR-01.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return from public group discovery to Messages.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 screen back callback is available"
+        },
+        {
           "id": "GR-01.search.button",
           "sourcePattern": "onPressed: _loading ? null : _search,",
           "expectedBehavior": "Validate a 2–50 character query and render the server-filtered public group results.",
