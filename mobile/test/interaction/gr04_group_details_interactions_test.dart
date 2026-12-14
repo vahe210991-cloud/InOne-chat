@@ -55,7 +55,7 @@ void main() {
     String? savedName;
     await tester.pumpWidget(_host(_screen(
       onBack: () {},
-      onSave: (name, visibility, joinPolicy) async => savedName = name,
+      onSave: (name, visibility, joinPolicy) async { savedName = name; },
     )));
 
     await tester.enterText(find.byKey(const ValueKey('group-name')), 'Renamed team');
@@ -106,7 +106,7 @@ void main() {
     String? removed;
     await tester.pumpWidget(_host(_screen(
       onBack: () {},
-      onRemove: (id) async => removed = id,
+      onRemove: (id) async { removed = id; },
     )));
 
     await tester.tap(find.byTooltip('Удалить участника из MLS-группы').first);
