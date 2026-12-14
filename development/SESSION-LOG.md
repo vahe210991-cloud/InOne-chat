@@ -214,7 +214,7 @@
 - #10 is retired as superseded historical archived-engine CI. Historical run #42395014895 passed Node 369/369, PostgreSQL 43/43 and Rust MLS client/bridge checks/tests, but failed rustfmt. Current exact-SHA, published-P0, native MLS, Compose and email/PostgreSQL workflows supersede its validation scope.
 - #47, #42 and #10 were closed without merge, with evidence-based closeout comments. Their exact head branches were confirmed present and retained; no branch/tag/commit/artifact was deleted.
 - #236, #239 and #252 were not touched. No product code, migrations, deployments or release gates changed. Tests not run (documentation/lifecycle-only audit).
- 
+
 ## 2026-12-10 — Mandatory PR lifecycle/supersession policy published
 
 - Owner instructed that agents/developers must close old PRs they supersede when opening a continuation PR.
@@ -1117,4 +1117,3 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR-head runs queued at last poll: OpenMLS client #49125356101; recovered P0 #49125356114; exact-SHA gate #49125356139. They have not started/finished; no repaired test PASS claimed. Local Cargo NOT RUN.
 - PR #249 remains untouched; no predecessor was superseded. No merge, force-push, deployment or paid Codespace.
 - Report: development/reports/2026-12-13-openmls-ci-fixture-repair.md. Status IN PROGRESS / NOT ACCEPTED pending exact-head Actions.
-
