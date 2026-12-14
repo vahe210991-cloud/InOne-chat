@@ -1461,12 +1461,44 @@
     {
       "screenId": "GR-02",
       "sourceId": "group-create-and-manage",
-      "file": null,
+      "file": "lib/ui_dart_source/screens/main/inone_group_create_screen.dart",
       "scope": "beta1",
       "required": true,
-      "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
-      "integrationReason": "Approved screen group GR-02 has no current Flutter screen source in the production mobile UI tree.",
-      "actions": [],
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "GR-02.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return to Messages without creating a group.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 screen back callback is available"
+        },
+        {
+          "id": "GR-02.invitee.validate",
+          "sourcePattern": "if (invitee.isEmpty || invitee.length > 255)",
+          "expectedBehavior": "Reject an empty or overlong invitee identifier before native MLS side effects.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 validates invitee before native MLS creation"
+        },
+        {
+          "id": "GR-02.create.submit",
+          "sourcePattern": "onPressed: _submitting ? null : _create,",
+          "expectedBehavior": "Dispatch the trimmed invitee to the native MLS host and close only after successful creation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 dispatches the trimmed invitee to the native MLS host"
+        },
+        {
+          "id": "GR-02.create.keyboard",
+          "sourcePattern": "onSubmitted: _create,",
+          "expectedBehavior": "Run the same validated native MLS creation action from the keyboard Done action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 keyboard action dispatches the same create callback"
+        }
+      ],
       "apiContractId": "GR-02"
     },
     {
