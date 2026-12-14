@@ -1,5 +1,6 @@
 name: Flutter iOS validation
 # Revalidate the latest PR head after D06 notification feed integration and typed mobile wiring.
+# Final source checkpoint includes backend inbox ACL, cursor and Flutter account-switch guards.
 # Exact-SHA acceptance: keep this workflow self-triggering when its validation definition changes.
 
 on:
