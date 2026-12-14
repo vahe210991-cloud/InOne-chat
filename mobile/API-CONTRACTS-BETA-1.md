@@ -232,7 +232,7 @@ The product owner approved the three-operation baseline below on 2026-12-14. Thi
 - `mention` is false for the initial generic room-message producer. It may be true only after a supported producer explicitly identifies the current recipient as mentioned. CRM/task/calendar UI fixtures do not authorize those producers; those modules are not part of this initial producer scope.
 - No message plaintext, MLS ciphertext, document contents, arbitrary URL/path, access token, device token, cleanup proof or private organization metadata is returned in a feed item or push payload.
 - The backend must deduplicate producer retries and couple feed insertion to the source event transaction or a durable outbox. Listing is deterministically ordered by creation sequence/time and stable ID. Cursors are opaque, account-bound and filter-bound; page size is bounded.
-- Unread count is account-scoped and counts retained records with `readAt == null`. It is returned in the list response and by the dedicated count operation.
+- Unread count is account-scoped and counts retained unread records that still pass the current room/organization access checks (`readAt == null`). It is returned in the list response and by the dedicated count operation.
 - Mark-read is account-scoped and idempotent. Cross-account or inaccessible IDs must not disclose existence.
 
 ### Authorization, errors and lifecycle
