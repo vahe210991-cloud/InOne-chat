@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
 import { storeForTest } from './helpers.js';
-import { createIdentity, parseKeyPackage, createGroupState, addMember } from './mls-reference-client.mjs';
+import { createIdentity, parseKeyPackage, createGroupState, addMember, removeMember } from './mls-reference-client.mjs';
 import { mlsMessageAt } from './group-message-helper.mjs';
 
 const PEPPER = randomBytes(24).toString('hex');
@@ -37,7 +37,7 @@ async function setup({ rateLimits } = {}) {
     welcomes: [{ userId: BOB, deviceId: 'B_PHONE', welcome: added.welcomeB64 }],
   });
   return {
-    alice, bob, carol, base,
+    alice, bob, carol, base, aliceState: added.newState,
     stop: async () => {
       await new Promise((resolve) => srv.server.close(resolve));
       await db?.close();
@@ -147,6 +147,33 @@ test('D06 rate limits notification operations per authenticated account', async 
     );
     assert.equal((await s.carol.raw('GET', '/notifications/unread-count')).unreadCount, 0,
       'rate limits are isolated per authenticated account');
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('D06 stops exposing a notification after the recipient leaves its room', async () => {
+  const s = await setup();
+  try {
+    const sent = await s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, {
+      message: mlsMessageAt(ROOM, 1, 'room activity before removal'), kind: 'text',
+    });
+    const beforeRemoval = await s.bob.raw('GET', '/notifications');
+    assert.equal(beforeRemoval.items.length, 1);
+    const removed = await removeMember(s.aliceState, 1);
+    await s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/commits`, {
+      epoch: 1, commit: removed.commitB64,
+      changes: { adds: [], removes: [BOB] },
+    });
+    assert.equal((await s.bob.raw('GET', '/notifications')).items.length, 0);
+    assert.equal((await s.bob.raw('GET', '/notifications/unread-count')).unreadCount, 0);
+    await assert.rejects(
+      s.bob.raw('POST', `/notifications/${enc(beforeRemoval.items[0].id)}/read`),
+      (error) => error.status === 404,
+      'removed member cannot act on a stale notification',
+    );
+    assert.match(sent.event_id, /^\\$\\d+$/);
   } finally {
     await s.stop();
   }
