@@ -1356,6 +1356,18 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     return () => unawaited(_createMlsRoomAndInvite());
   }
 
+  Future<void> _createMlsRoomAndInviteUser(String userId) async {
+    try {
+      await _createMlsRoomForInvitee(userId);
+    } catch (error) {
+      if (!mounted) return;
+      _notice(
+        _toFailure(error).message ??
+            'Не удалось открыть защищённый чат. Повторите попытку.',
+      );
+    }
+  }
+
   Future<void> _createMlsRoomAndInvite() async {
     if (!_session.hasNativeMlsSession) {
       _notice('Нативная MLS-сессия недоступна.');
