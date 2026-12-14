@@ -1,8 +1,12 @@
-## Owner decision — GitHub App-only repository workflow (2026-12-14)
+# Current-state addendum — 2026-12-14 policy publication and PR #293 synchronization
 
-The installed GitHub App is the only authorized interface for repository reads, branch operations, file changes, commits, PRs and Actions evidence inspection. Full clones, local worktrees, Codespaces, local Git CLI and external repository-write channels are prohibited. GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks.
+- The GitHub App-only repository workflow is effective on `main` at `c68e22634096f9a56dc625cd956f7e56aa269577` (PR #298 merged).
+- `.github/workflows/repository-change-integrity.yml` now checks exact PR head/base SHAs, workspace cleanliness, commit history, changed-file summary and `git diff --check`; `.github/workflows/inone-acceptance.yml` requires it on every PR.
+- PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) was 136 commits ahead and 1 behind after the policy merge. It was synchronized automatically under the owner rule for branches up to 200 commits behind.
+- PR #293's pre-sync head was `3e770475b3e591c8278a955df947f73efc4e1676`; its new merge head is the latest commit on the branch. Re-fetch before any action and do not treat prior-head checks as current.
+- The previous audit showed 39/39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens. Overall coverage remains INCOMPLETE; PR #293 is not accepted or merged.
+- The OR-01 dropdown test was fixed by settling the menu route before subsequent member actions. The next exact-SHA Actions run must confirm this fix.
 
-Canonical rules were updated on task branch `docs/github-app-only-workflow-2026-12-14`, based on `main` SHA `ddd9005cf7e9df3034928270129fcefbe54a25af`: `AGENTS.md`, `development/README.md`, `development/WORKING-RULES.md`, and `development/AI-AGENT-MANDATE.md`. Report: `development/reports/2026-12-14-github-app-only-workflow.md`. This branch is not merged; do not treat the rule as published to `main` until its PR lifecycle completes.
 # Current-state update — 2026-12-13 Feed integration closeout
 
 - PR #294 merged: `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`; all 8 applicable exact-head Actions passed on `80d0e99708e2fac5f5662f9842579d53fcc574d5`.
@@ -818,3 +822,4 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Owner-directed synchronization thresholds are canonical in `development/AI-AGENT-GIT-INTEGRATION-POLICY.md`: direct sync through 200 commits; isolated main-based integration for 201–700; owner decision above 700.
 - PR #273 is already merged. Remaining Feed reconciliation is tracked on `integration/feed-main-2026-12-13`, based on `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; exact-SHA validation and merge status must be checked on its final head.
 - Feed product acceptance remains separate from infrastructure/worker integration and is not implied by green CI.
+

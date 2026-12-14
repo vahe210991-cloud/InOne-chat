@@ -1,11 +1,14 @@
-## 2026-12-14 — GitHub App-only workflow and active mobile task
+# Next-session instructions — after policy merge and PR #293 synchronization (2026-12-14)
 
-1. Review Draft PR for `docs/github-app-only-workflow-2026-12-14`; re-fetch all changed paths and verify the exact branch head and Actions results.
-2. Keep the owner decision: GitHub App is the only repository interface; GitHub Actions runners execute Git commands, builds and tests. No clone, Codespaces, local Git CLI or alternate write channel.
-3. Reconcile the policy update into active task branches without overwriting concurrent documentation changes.
-4. Continue PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) from its live exact head. Poll Flutter mobile, Flutter iOS, OpenMLS FRB, exact-SHA acceptance and P0 validation for that exact SHA.
-5. Diagnose failures from job logs, fix the root cause through GitHub App commits on the task branch, and repeat all applicable checks on the new exact SHA. Keep all 39 registry entries required and do not count blocked/unwired actions as covered.
-6. Keep PR #293 Draft and NOT ACCEPTED until required screen behaviors and exact-SHA checks satisfy the acceptance rules. Do not merge without the required owner authorization.
+1. Re-fetch `main` and `qa/mobile-interaction-coverage-2026-12-13`; verify main is `c68e22634096f9a56dc625cd956f7e56aa269577`, the branch is 0 commits behind, and record the exact merge head.
+2. Poll Flutter mobile, Flutter iOS, OpenMLS FRB, P0 and the exact-SHA acceptance gate for the synchronized head. Never reuse results from pre-sync SHA `3e770475b3e591c8278a955df947f73efc4e1676`.
+3. Confirm the OR-01 dropdown-settle fix and SC-09 recovery-form fix with a complete Flutter test run. Inspect the coverage artifact and audit logs.
+4. Keep all 39 registry entries required. Resolve the 9 blocked screens and 13 not-wired actions; do not mark coverage complete while any remain.
+5. Continue integration work on ST-01 push settings and ST-03 banners/states routing. Keep SCREEN-195 leave disabled until multi-device MLS and local-device purge/acknowledgement are proven end-to-end.
+6. Do not invent a D06 notification-feed API contract. Ask the owner to confirm the screen scope and approved backend contract before wiring it.
+7. Implement SC-05 native provider verification, SR-01 people search, and GR-01/GR-02/GR-04 group flows only against verified API contracts and actual host routes.
+8. Keep PR #293 Draft and NOT ACCEPTED until all 39 required screens have complete executable coverage and every applicable exact-SHA workflow is green. Do not merge without the required owner authorization.
+
 # Next-session instructions — 2026-12-13
 
 1. Continue from live `main` at `18105224b24d15d12fcc99f34eb5ac7c9e9752a5`.
@@ -739,3 +742,4 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - Inspect the PR's final head SHA and every applicable Actions job. Do not reuse checks from PR #273 or the older #272 head.
 - If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
+
