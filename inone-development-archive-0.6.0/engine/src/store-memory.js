@@ -76,6 +76,24 @@ export function createMemoryStore({ pinPepper }) {
   const mlsCommits = [];
   const mlsWelcomes = [];
   const deviceRemovals = [];
+  function canAccessNotificationRoom(userId, roomId) {
+    const room = rooms.get(roomId);
+    if (!room || !room.members.has(userId)) return false;
+    const org = organizations.get(room.orgId);
+    if (!org || org.status !== 'approved') return false;
+    if ([...orgPurgeOperations.values()].some((operation) =>
+      operation.orgId === room.orgId && operation.targetUserId === userId
+      && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state))) return false;
+    if (orgMembers.get(room.orgId)?.has(userId)) return true;
+    return [...orgLinks.values()].some((link) => {
+      if (link.status !== 'active') return false;
+      const memberOrg = link.orgA === room.orgId ? link.orgB
+        : link.orgB === room.orgId ? link.orgA : null;
+      return memberOrg !== null
+        && organizations.get(memberOrg)?.status === 'approved'
+        && (orgMembers.get(memberOrg)?.has(userId) ?? false);
+    });
+  }
   const clientMessages = [];         // беседа -> { owner, admins, members, joinedSeq, events }
   const counters = { eventSeq: 0, inboxSeq: 0 };
   const approvals = new Map();     // идентификатор -> запрос подтверждения входа
@@ -1646,7 +1664,7 @@ export function createMemoryStore({ pinPepper }) {
       return (r ? r.events : []).filter((e) => e.seq > sinceSeq).map((e) => structuredClone(e));
     },
     notificationList(userId, { filter = 'all', cursor = null, limit = 30 } = {}) {
-      const canAccess = (n) => rooms.get(n.target.id)?.members.has(userId) ?? false;
+      const canAccess = (n) => canAccessNotificationRoom(userId, n.target.id);
       const unreadCount = notifications.filter((n) => n.recipientId === userId && n.readAt === null && canAccess(n)).length;
       const rows = notifications.filter((n) => n.recipientId === userId && canAccess(n)
         && (filter === 'all' || (filter === 'unread' && n.readAt === null) || (filter === 'mentions' && n.mention))
@@ -1663,11 +1681,11 @@ export function createMemoryStore({ pinPepper }) {
     },
     notificationUnreadCount(userId) {
       return notifications.filter((n) => n.recipientId === userId && n.readAt === null
-        && (rooms.get(n.target.id)?.members.has(userId) ?? false)).length;
+        && canAccessNotificationRoom(userId, n.target.id)).length;
     },
     notificationMarkRead(userId, notificationId, nowMs) {
       const item = notifications.find((n) => n.recipientId === userId && n.id === notificationId
-        && (rooms.get(n.target.id)?.members.has(userId) ?? false));
+        && canAccessNotificationRoom(userId, n.target.id));
       if (!item) return null;
       item.readAt ??= nowMs;
       return new Date(item.readAt).toISOString();
