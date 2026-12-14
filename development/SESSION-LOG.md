@@ -10,6 +10,7 @@
 - Draft PR #298 opened. Exact-SHA acceptance gate run `49202564700` and P0 validation run `49202564710` both completed SUCCESS on PR head `018cc13cd1dc7019a8c90cfa00a69d415d5a18e2`. Subsequent report/session-log commits require fresh exact-SHA validation.
 - Report: `development/reports/2026-12-14-github-app-only-workflow.md`.
 - Added `.github/workflows/repository-change-integrity.yml` to enforce exact-SHA, status/log/diff inspection and `git diff --check` for every PR. The rule now explicitly requires this workflow to pass.
+- Updated `.github/workflows/inone-acceptance.yml` so the exact-SHA gate waits for `Repository change integrity` on every PR, not only when the workflow file itself changes.
 - File re-fetch and compare verification passed. Exact-SHA gate and P0 checks passed on the initial PR head. No merge or product-code change was performed.
 - Main mobile task remains PR #293, branch `qa/mobile-interaction-coverage-2026-12-13`, current head at last inspection `dd17029e747a3ce2aa85e964233bff9c152df827`; Flutter mobile, iOS, FRB and exact-SHA gate runs for that exact SHA were in progress; P0 validation for that SHA was queued. Re-fetch before acting.
 
