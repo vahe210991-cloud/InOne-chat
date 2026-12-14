@@ -65,10 +65,10 @@ Start by fetching the live main ref. Calls architecture archive is published at 
 
 ## Current acceptance status
 
-Architecture docs: published.  
-Implementation: NOT STARTED by this archive.  
-Tests/builds/device verification: NOT RUN.  
-External agents: none assigned; current mandate names ChatGPT as sole executor.  
+Architecture docs: published.\
+Implementation: NOT STARTED by this archive.\
+Tests/builds/device verification: NOT RUN.\
+External agents: none assigned; current mandate names ChatGPT as sole executor.\
 No merge or product-code change authorized by this documentation task.
 
 ---
@@ -742,4 +742,3 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - Inspect the PR's final head SHA and every applicable Actions job. Do not reuse checks from PR #273 or the older #272 head.
 - If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
-
