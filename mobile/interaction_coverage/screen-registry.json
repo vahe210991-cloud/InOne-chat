@@ -1374,7 +1374,7 @@
       "actions": [
         {
           "id": "SR-01.navigation.back",
-          "sourcePattern": "onPressed: widget.onBack,",
+          "sourcePattern": "onMenu: widget.onBack,",
           "expectedBehavior": "Return to the active Workspace screen.",
           "disposition": "tested",
           "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
@@ -1390,7 +1390,7 @@
         },
         {
           "id": "SR-01.search.keyboard",
-          "sourcePattern": "onSubmitted: (_) => _search(),",
+          "sourcePattern": "onSubmitted: _search,",
           "expectedBehavior": "Submit the same validated nickname when the keyboard search action is used.",
           "disposition": "tested",
           "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
