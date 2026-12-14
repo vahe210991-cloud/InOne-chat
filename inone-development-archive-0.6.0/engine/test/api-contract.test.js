@@ -118,5 +118,6 @@ test('D06 notification routes are backed by account-scoped durable inbox storage
   assert.match(store, /ON CONFLICT \(recipient_id, source_event_seq\) DO NOTHING/u);
   assert.match(store, /JOIN organizations o ON o\.org_id = r\.org_id AND o\.status = 'approved'/u);
   assert.match(store, /org_purge_operations/u);
+  assert.match(store, /source_event_seq > m\\.joined_seq/u);
   assert.match(server, /parsed\.userId !== d\.userId \|\| parsed\.filter !== filter/u);
 });
