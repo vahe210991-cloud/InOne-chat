@@ -900,6 +900,63 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       } catch { return send(res, 400, { error: 'bad json' }); }
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
+
+      // D06 notification feed: cursor is opaque, signed and bound to both account and filter.
+      if (req.method === 'GET' && p === '/notifications/unread-count') {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        return send(res, 200, { unreadCount: await storage.notificationUnreadCount(d.userId) });
+      }
+      const notificationReadRoute = p.match(/^\\/notifications\\/([^/]+)\\/read$/);
+      if (req.method === 'POST' && notificationReadRoute) {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        let notificationId;
+        try { notificationId = decodeURIComponent(notificationReadRoute[1]); }
+        catch { return send(res, 400, { error: 'invalid notification id', code: 'invalid_notification_id' }); }
+        if (!notificationId || notificationId.length > 128) return send(res, 400, { error: 'invalid notification id', code: 'invalid_notification_id' });
+        const readAt = await storage.notificationMarkRead(d.userId, notificationId, now());
+        if (!readAt) return send(res, 404, { error: 'notification not found', code: 'not_found' });
+        return send(res, 200, { ok: true, readAt });
+      }
+      if (req.method === 'GET' && p === '/notifications') {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const filter = url.searchParams.get('filter') ?? 'all';
+        if (!['all', 'unread', 'mentions'].includes(filter)) {
+          return send(res, 400, { error: 'filter must be all, unread or mentions', code: 'invalid_filter' });
+        }
+        let cursor = null;
+        const cursorToken = url.searchParams.get('cursor');
+        if (cursorToken !== null) {
+          try {
+            const parts = cursorToken.split('.');
+            if (parts.length !== 2) throw new Error('parts');
+            const [payload, signature] = parts;
+            const expected = keyedHash(pinPepper, 'notification-cursor', payload);
+            if (!sameHex(signature, expected)) throw new Error('signature');
+            const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+            if (parsed.userId !== d.userId || parsed.filter !== filter
+              || typeof parsed.createdAt !== 'string' || !Number.isFinite(Date.parse(parsed.createdAt))
+              || typeof parsed.id !== 'string' || parsed.id.length === 0) throw new Error('scope');
+            cursor = { createdAt: parsed.createdAt, id: parsed.id };
+          } catch {
+            return send(res, 400, { error: 'invalid notification cursor', code: 'invalid_cursor' });
+          }
+        }
+        const page = await storage.notificationList(d.userId, { filter, cursor, limit: 30 });
+        const last = page.items.at(-1);
+        const nextCursor = page.hasMore && last
+          ? (() => {
+              const payload = Buffer.from(JSON.stringify({
+                userId: d.userId, filter, createdAt: last.createdAt, id: last.id,
+              })).toString('base64url');
+              return payload + '.' + keyedHash(pinPepper, 'notification-cursor', payload);
+            })()
+          : null;
+        return send(res, 200, { items: page.items, nextCursor, unreadCount: page.unreadCount });
+      }
+
       // Режим обслуживания: записи отключены; чтение, выход, обновление сессии и операторские маршруты работают.
       if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(p) && (await currentFlags())['maintenance.enabled']) {
         return send(res, 503, { error: 'maintenance', code: 'maintenance' });
