@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../network/api_exception.dart';
 import '../session/inone_session.dart';
 import 'inone_device.dart';
+import 'inone_notification.dart';
 import 'inone_organization.dart';
 import 'inone_profile.dart';
 import 'inone_room.dart';
@@ -464,6 +465,46 @@ class InOneRepositories {
         '/org-requests/${Uri.encodeComponent(requestId)}/decision',
         body: {'decision': decision},
       );
+  Future<InOneNotificationPage> notifications({
+    String filter = 'all',
+    String? cursor,
+  }) async {
+    if (!const {'all', 'unread', 'mentions'}.contains(filter)) {
+      throw ArgumentError.value(filter, 'filter');
+    }
+    final query = Uri(queryParameters: {
+      'filter': filter,
+      if (cursor != null) 'cursor': cursor,
+    }).query;
+    return InOneNotificationPage.fromJson(
+      await session.request('GET', '/notifications?$query'),
+    );
+  }
+
+  Future<String> markNotificationRead(String notificationId) async {
+    if (notificationId.trim().isEmpty) {
+      throw ArgumentError.value(notificationId, 'notificationId');
+    }
+    final response = await session.request(
+      'POST',
+      '/notifications/${Uri.encodeComponent(notificationId)}/read',
+      body: const <String, dynamic>{},
+    );
+    if (response['ok'] != true || response['readAt'] is! String) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return response['readAt'] as String;
+  }
+
+  Future<int> notificationUnreadCount() async {
+    final response = await session.request('GET', '/notifications/unread-count');
+    final count = response['unreadCount'];
+    if (count is! int || count < 0) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return count;
+  }
+
   Future<Map<String, dynamic>> publicConfig() =>
       session.request('GET', '/config/public', authenticated: false);
 
