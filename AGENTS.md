@@ -13,7 +13,7 @@ Non-negotiable requirements:
 - Do not implement unverified endpoints. Missing contract = BLOCKED and ask owner; never invent routes or silently mock production behavior.
 - Never use chat text as a substitute for GitHub reporting.
 - Never merge until all required checks are green on the exact proposed SHA and the owner explicitly authorizes merge.
-- Never start any server, deploy, expose a backend/database, or create paid Codespaces resources without explicit owner permission.
+- Never start any server, deploy, expose a backend/database, or create paid infrastructure resources without explicit owner permission.
 - Use the installed GitHub App as the only authorized interface for repository reads, branches, file changes, commits and PRs. Use GitHub Actions runners as the only execution environment for Git commands, builds, tests and checks. Full clones, local worktrees, Codespaces and external repository-write channels are prohibited.
 - Commit and push every completed deliverable; verify it is retrievable from GitHub.
 
