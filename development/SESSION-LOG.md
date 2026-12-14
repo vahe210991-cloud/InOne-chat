@@ -1195,3 +1195,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Refactored the SR-01 screen onto the shared InOne UI system (`InOneScreen.bar`, `InOneField`, `InOneButton`, `InOneNote`) while preserving the approved HTML screen hierarchy and Russian visible labels.
 - Added an explicit widget test that the Write action is disabled when no native MLS host callback is available. Code commit `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673`; repository class-structure repair remains in parent commit `0b5f11be1458679d8b48078a7721edb8f2213549`.
 - Exact-SHA CI is required on the final report/documentation head; no prior result transfers.
+
+
+## 2026-12-14 — PR #293 SR-01 interaction test and registry repair
+
+- Exact-SHA CI on `eb167cd06e5207fb3c8b4a63dbbff69c641427fb` confirmed the repository duplicate-method repair: 17 inspected methods occur once, repository integrity PASS, recovered P0 workflow PASS, Flutter analyze PASS.
+- Flutter test suite reported 251 passed / 3 failed. All three failures were test finder ambiguity: `find.text('mariam')` matched both the editable nickname field and the result label. No production search behavior failure was shown.
+- Interaction audit also identified two stale SR-01 source mappings: back callback is `onMenu: widget.onBack`, keyboard callback is `onSubmitted: _search`. Corrected registry patterns and changed the three test assertions to select the result `Text` widget.
+- Commits: code repair `eb167cd06e5207fb3c8b4a63dbbff69c641427fb`; SR-01 test/registry repair `8e503a202e12a2220f2b473e2121fba662cff4e5` and `84211b3752b36cefe0b4af9337f0754041852627`; report commit `0f014a6e4518b0ad64c6aa8e8abc87dad0ae1ce3`.
+- Latest PR head at last poll: `84211b3752b36cefe0b4af9337f0754041852627`. Fresh Flutter mobile `49287495205`, iOS `49287495261`, and OpenMLS FRB `49287495338` were queued. Exact-SHA gate, recovered P0 and regenerated coverage artifact for this head remain pending.
+- Prior SHA exact-SHA acceptance gate failed because Flutter and FRB workflows failed; do not transfer prior results to the new head. PR #293 remains Draft/open/unmerged. Product acceptance NOT ACCEPTED. WBS v1.1 unchanged.
+- Detailed report: `development/reports/2026-12-14-pr293-sr01-interaction-test-registry-repair.md`.
