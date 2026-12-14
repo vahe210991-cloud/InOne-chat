@@ -122,7 +122,7 @@ void main() {
     expect(advanced, hasLength(1));
   });
 
-  test('delegated purge rejects duplicate or out-of-snapshot coordinator assignments', () async {
+  test('delegated purge rejects duplicate coordinator assignments', () async {
     final repositories = _FakeRepositories(
       delegated: [
         _operation(
@@ -136,6 +136,31 @@ void main() {
     final session = _FakeSession(
       localRooms: const {'room-1'},
       members: {'room-1': ['user-2/device-a']},
+    );
+    final coordinator = InOneOrganizationPurgeCoordinator(
+      repositories: repositories,
+      session: session,
+    );
+
+    await expectLater(coordinator.processDelegated(), throwsA(isA<StateError>()));
+    expect(session.removals, isEmpty);
+    expect(repositories.confirmedOperationIds, isEmpty);
+  });
+
+  test('delegated purge rejects coordinator rooms outside the immutable snapshot', () async {
+    final repositories = _FakeRepositories(
+      delegated: [
+        _operation(
+          action: 'member_remove',
+          targetUserId: 'user-2',
+          roomIds: const ['room-1'],
+          coordinatorRoomIds: const ['room-2'],
+        ),
+      ],
+    );
+    final session = _FakeSession(
+      localRooms: const {'room-1', 'room-2'},
+      members: {'room-2': ['user-2/device-a']},
     );
     final coordinator = InOneOrganizationPurgeCoordinator(
       repositories: repositories,
