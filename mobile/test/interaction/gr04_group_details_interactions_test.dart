@@ -86,7 +86,7 @@ void main() {
       scrollable: find.descendant(
         of: find.byType(ListView),
         matching: find.byType(Scrollable),
-      ),
+      ).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('group-join-policy')));
@@ -137,7 +137,7 @@ void main() {
       scrollable: find.descendant(
         of: find.byType(ListView),
         matching: find.byType(Scrollable),
-      ),
+      ).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(
