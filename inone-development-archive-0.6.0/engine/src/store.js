@@ -14,6 +14,20 @@ import { freshRecovery } from './recovery-rules.js';
 import { freshPhone } from './phone-rules.js';
 import { applyHit } from './rate-limit.js';
 
+
+async function insertRoomNotifications(client, roomId, senderId, eventSeq, nowMs) {
+  await client.query(
+    `INSERT INTO notifications
+       (recipient_id, type, title, body, created_at, mention, target_type, target_id, source_event_seq)
+     SELECT user_id, 'room_message', 'New message', 'A room has a new message',
+            to_timestamp($4 / 1000.0), FALSE, 'room', $1, $3
+       FROM room_members
+      WHERE room_id = $1 AND user_id <> $2
+     ON CONFLICT (recipient_id, source_event_seq) DO NOTHING`,
+    [roomId, senderId, eventSeq, nowMs],
+  );
+}
+
 const SEND_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // повтор отправки с тем же номером отбрасывается 7 дней (C-05)
 
 /** Ключевой хэш: без секретного перца значение из базы не проверить и не подобрать. */
@@ -1994,7 +2008,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           'INSERT INTO room_events (seq, room_id, sender, origin_ts, type, content) VALUES ($1, $2, $3, $4, $5, $6::jsonb)',
           [seq, roomId, sender, nowMs, type, JSON.stringify(content ?? null)],
         );
-        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `$${seq}` });
+        if (type === 'm.room.encrypted') await insertRoomNotifications(c, roomId, sender, seq, nowMs);
+        if (afterAppend) await afterAppend(c, { seq, roomId, eventId: `${seq}` });
 
         // A deterministic fault-injection seam used only by PostgreSQL tests.
         // It runs before the idempotency row is completed, inside the transaction.
@@ -2560,9 +2575,51 @@ async mlsPendingRemovalsFor(userId) {
         [roomId, sinceSeq],
       );
       return rows.map((r) => ({
-        event_id: `$${r.seq}`, seq: Number(r.seq), room_id: r.room_id, sender: r.sender,
+        event_id: `${r.seq}`, seq: Number(r.seq), room_id: r.room_id, sender: r.sender,
         origin_server_ts: Number(r.origin_ts), type: r.type, content: r.content,
       }));
+    },
+
+    async notificationList(userId, { filter = 'all', cursor = null, limit = 30 } = {}) {
+      const { rows } = await pool.query(
+        `SELECT notification_id, type, title, body, created_at, read_at, mention, target_type, target_id
+           FROM notifications
+          WHERE recipient_id = $1
+            AND ($2::text = 'all' OR ($2 = 'unread' AND read_at IS NULL) OR ($2 = 'mentions' AND mention = TRUE))
+            AND ($3::timestamptz IS NULL OR (created_at, notification_id) < ($3::timestamptz, $4::text))
+          ORDER BY created_at DESC, notification_id DESC
+          LIMIT $5`,
+        [userId, filter, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
+      );
+      const hasMore = rows.length > limit;
+      const page = rows.slice(0, limit).map((row) => ({
+        id: row.notification_id, type: row.type, title: row.title, body: row.body,
+        createdAt: row.created_at.toISOString(), readAt: row.read_at?.toISOString() ?? null,
+        mention: row.mention, target: { type: row.target_type, id: row.target_id },
+        display: { icon: 'message' },
+      }));
+      const { rows: counts } = await pool.query(
+        'SELECT COUNT(*)::bigint AS count FROM notifications WHERE recipient_id = $1 AND read_at IS NULL',
+        [userId],
+      );
+      return { items: page, hasMore, unreadCount: Number(counts[0].count) };
+    },
+
+    async notificationUnreadCount(userId) {
+      const { rows } = await pool.query(
+        'SELECT COUNT(*)::bigint AS count FROM notifications WHERE recipient_id = $1 AND read_at IS NULL',
+        [userId],
+      );
+      return Number(rows[0].count);
+    },
+
+    async notificationMarkRead(userId, notificationId, nowMs) {
+      const { rows } = await pool.query(
+        `UPDATE notifications SET read_at = COALESCE(read_at, to_timestamp($3 / 1000.0))
+          WHERE recipient_id = $1 AND notification_id = $2 RETURNING read_at`,
+        [userId, notificationId, nowMs],
+      );
+      return rows[0]?.read_at?.toISOString() ?? null;
     },
 
     /** Всё, что сервер хранит по беседам и очереди. Нужно тестам: проверить, что открытого текста нет. */
