@@ -297,7 +297,7 @@ class InOneRepositories {
     }
     return status as String;
   }
-  
+
   Future<InOneRoomDetails> roomDetails(String roomId) async =>
       InOneRoomDetails.fromJson(await session.request(
         'GET', '/rooms/${Uri.encodeComponent(roomId)}/members',
@@ -501,7 +501,7 @@ class InOneRepositories {
     }
     return status as String;
   }
-  
+
   Future<InOneRoomDetails> roomDetails(String roomId) async =>
       InOneRoomDetails.fromJson(await session.request(
         'GET', '/rooms/${Uri.encodeComponent(roomId)}/members',
