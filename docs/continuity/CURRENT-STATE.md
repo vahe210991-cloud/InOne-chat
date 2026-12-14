@@ -1,3 +1,8 @@
+## Owner decision — GitHub App-only repository workflow (2026-12-14)
+
+The installed GitHub App is the only authorized interface for repository reads, branch operations, file changes, commits, PRs and Actions evidence inspection. Full clones, local worktrees, Codespaces, local Git CLI and external repository-write channels are prohibited. GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks.
+
+Canonical rules were updated on task branch `docs/github-app-only-workflow-2026-12-14`, based on `main` SHA `ddd9005cf7e9df3034928270129fcefbe54a25af`: `AGENTS.md`, `development/README.md`, `development/WORKING-RULES.md`, and `development/AI-AGENT-MANDATE.md`. Report: `development/reports/2026-12-14-github-app-only-workflow.md`. This branch is not merged; do not treat the rule as published to `main` until its PR lifecycle completes.
 # Current-state update — 2026-12-13 Feed integration closeout
 
 - PR #294 merged: `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`; all 8 applicable exact-head Actions passed on `80d0e99708e2fac5f5662f9842579d53fcc574d5`.
