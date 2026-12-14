@@ -235,6 +235,19 @@ void main() {
     expect(selectedFilters, [1, 2, 0]);
   });
 
+  testWidgets('D06 shows a loading state while the host applies a server filter', (tester) async {
+    await tester.pumpWidget(_host(InOneNotificationsScreen(
+      items: const [_noticeUnread],
+      onOpen: (_) {},
+      onSettings: () {},
+      onTab: (_) {},
+      onAdd: () {},
+      filterLoading: true,
+    )));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Task due'), findsNothing);
+  });
+
   testWidgets('D06 notification navigation and add action dispatch callbacks', (tester) async {
     InOneTab? tab;
     var add = 0;
