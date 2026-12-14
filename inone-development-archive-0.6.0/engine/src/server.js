@@ -944,6 +944,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         let cursor = null;
         const cursorToken = url.searchParams.get('cursor');
         if (cursorToken !== null) {
+          if (cursorToken.length > 1024) {
+            return send(res, 400, { error: 'invalid notification cursor', code: 'invalid_cursor' });
+          }
           try {
             const parts = cursorToken.split('.');
             if (parts.length !== 2) throw new Error('parts');
