@@ -404,3 +404,10 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 3. Inspect coverage report artifact and verify Engine B npm test, Node audit and FRB outcomes.
 4. Continue implementation of required blocked screens/routes only when source and approved API contracts support the work.
 5. Keep PR #293 Draft and NOT ACCEPTED until all required screen behaviors and exact-SHA checks pass; do not merge without owner approval.
+## 2026-12-14 — Flutter interaction CI repair and main synchronization (NOT ACCEPTED)
+
+- Reconciled the task branch with live main `ddd9005cf7e9df3034928270129fcefbe54a25af` using two-parent merge commit `6e9b3396680bc70ed4c58157b3a222040da3f6cc`; compare is 123 ahead / 0 behind, merge base equals live main.
+- First test repair commit: `a57be6a5d491024319fcdd569bcbb5824e083402`. Awaited all previously un-awaited `TestTextInput.receiveAction` calls in the affected widget suites and replaced selectors that did not resolve against the actual rendered controls.
+- Follow-up code repair: `2daabca16e8380f6e9635b176232280c36cafce8`. PS-01 now asserts the duplicated pending label and targets the filter chip specifically. SC-09 enters recovery code, password and optional PIN through stable named-field keys; the shared field widget now exposes those keys.
+- The prior exact-SHA CI failure on `75149236e2b0fa80d5db4f6896762873c65b922c` was diagnostic only: 210 widget tests passed and 21 failed. Analyzer, Engine B `npm test`, Flutter iOS and recovered-P0 validation passed on that earlier SHA.
+- Verification of the repaired code on the synchronized final SHA is pending. Do not treat earlier green checks as current acceptance evidence. All 39 registry entries remain required; integration and API blockers remain unresolved. PR #293 stays Draft/open/unmerged; WBS v1.1 unchanged.
