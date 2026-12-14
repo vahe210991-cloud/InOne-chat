@@ -227,3 +227,34 @@ test('D06: encrypted room events create an account-scoped inbox, read state is i
     await s.stop();
   }
 });
+
+
+test('D06: notification cursors are stable and bound to account and filter', async () => {
+  const s = await start(recorder());
+  const request = async (client, path) => {
+    const response = await fetch(s.base + path, {
+      headers: { authorization: `Bearer ${client.token}` },
+    });
+    return { status: response.status, json: await response.json().catch(() => ({})) };
+  };
+  try {
+    for (let index = 0; index < 31; index += 1) {
+      await sendMessage(s, `cursor-message-${index}`);
+    }
+    const first = await request(s.bob, '/notifications');
+    assert.equal(first.status, 200);
+    assert.equal(first.json.items.length, 30);
+    assert.equal(typeof first.json.nextCursor, 'string');
+    const second = await request(s.bob, `/notifications?cursor=${encodeURIComponent(first.json.nextCursor)}`);
+    assert.equal(second.status, 200);
+    assert.equal(second.json.items.length, 1);
+    const firstIds = new Set(first.json.items.map((item) => item.id));
+    assert.equal(firstIds.has(second.json.items[0].id), false);
+    const wrongFilter = await request(s.bob, `/notifications?filter=unread&cursor=${encodeURIComponent(first.json.nextCursor)}`);
+    assert.equal(wrongFilter.status, 400);
+    const wrongAccount = await request(s.alice, `/notifications?cursor=${encodeURIComponent(first.json.nextCursor)}`);
+    assert.equal(wrongAccount.status, 400);
+  } finally {
+    await s.stop();
+  }
+});
