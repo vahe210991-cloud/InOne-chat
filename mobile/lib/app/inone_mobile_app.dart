@@ -13,7 +13,7 @@ import 'package:inone_contact_card/inone_contact_card.dart';
 import '../core/data/inone_device.dart';
 import '../core/data/inone_profile.dart';
 import '../core/data/inone_room.dart';
-import '../core/data/inone_push_repository.dart';
+import '../core/data/inone_push_repository.dart' show InOnePushRepository;
 import '../core/data/inone_public_config.dart';
 import '../core/data/inone_organization.dart';
 import '../core/data/inone_chat_preview_mapper.dart';
@@ -166,6 +166,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void>? _organizationLifecycleBarrierInFlight;
   InOnePushLifecycle? _pushLifecycle;
   InOnePushReceiveLifecycle? _pushReceiveLifecycle;
+  bool _pushSettingsEnabled = true;
+  bool? _pushSettingsRegistered;
   final InOnePushRouteQueue _pendingPushRoutes = InOnePushRouteQueue();
   bool _pushRouteInFlight = false;
   String _screen = 'login';
@@ -2446,6 +2448,91 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _openPushSettings() async {
+    final lifecycle = _pushLifecycle;
+    if (lifecycle == null) {
+      _notice('Настройки push-уведомлений доступны на Android и iOS.');
+      return;
+    }
+    setState(() => _screen = 'pushSettingsLoading');
+    try {
+      await lifecycle.waitForPreferenceReady();
+      final devices = await _repositories.myDevices();
+      final deviceId = _session.deviceId;
+      InOneDevice? current;
+      for (final device in devices) {
+        if (device.deviceId == deviceId && !device.revoked) {
+          current = device;
+          break;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _pushSettingsEnabled = lifecycle.notificationsEnabled;
+        _pushSettingsRegistered = current?.pushRegistered;
+        _screen = 'pushSettings';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _screen = 'pushSettingsError');
+      _notice(_toFailure(error).message ?? 'Не удалось загрузить настройки уведомлений.');
+    }
+  }
+
+  Future<void> _refreshPushSettingsRegistration() async {
+    final devices = await _repositories.myDevices();
+    final deviceId = _session.deviceId;
+    InOneDevice? current;
+    for (final device in devices) {
+      if (device.deviceId == deviceId && !device.revoked) {
+        current = device;
+        break;
+      }
+    }
+    if (mounted) setState(() => _pushSettingsRegistered = current?.pushRegistered);
+  }
+
+  Future<InOneFailure?> _enablePushNotifications(InOnePushProvider provider) async {
+    final lifecycle = _pushLifecycle;
+    if (lifecycle == null) {
+      return const InOneFailure(
+        InOneScreenState.error,
+        message: 'Push-уведомления недоступны на этой платформе.',
+      );
+    }
+    try {
+      final registered = await lifecycle.enableNotifications();
+      await _refreshPushSettingsRegistration();
+      if (!registered) {
+        return const InOneFailure(
+          InOneScreenState.error,
+          message: 'Разрешите уведомления в настройках устройства и повторите попытку.',
+        );
+      }
+      return null;
+    } catch (error) {
+      return _toFailure(error);
+    }
+  }
+
+  Future<InOneFailure?> _disablePushNotifications() async {
+    final lifecycle = _pushLifecycle;
+    if (lifecycle == null) return const InOneFailure(InOneScreenState.error);
+    try {
+      await lifecycle.disableNotifications();
+      await _refreshPushSettingsRegistration();
+      return null;
+    } catch (error) {
+      // The durable opt-out is written before remote cleanup. Keep the UI off
+      // even when the server is temporarily unavailable.
+      _pushSettingsEnabled = false;
+      try {
+        await _refreshPushSettingsRegistration();
+      } catch (_) {}
+      return _toFailure(error);
+    }
+  }
+
   Future<void> _loadSystemStatus() async {
     setState(() => _screen = 'systemStatusLoading');
     try {
@@ -3466,6 +3553,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
             InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
             InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
+            if (_pushLifecycle != null)
+              InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openPushSettings())),
           ],
           activity: const [],
           onSwitchWorkspace: _chooseOrganization,
@@ -3513,6 +3602,22 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         );
       case 'bannersStates':
         return InOneBannersStatesScreen(
+          onMenu: () => setState(() => _screen = 'workspace'),
+        );
+      case 'pushSettingsLoading':
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      case 'pushSettingsError':
+        return InOneLoadingErrorScreen(onRetry: () => unawaited(_openPushSettings()));
+      case 'pushSettings':
+        return InOneNotificationsSettingsScreen(
+          initiallyEnabled: _pushSettingsEnabled,
+          registrationStatusText: _pushSettingsRegistered == null
+              ? 'Статус регистрации этого устройства пока не определён.'
+              : _pushSettingsRegistered!
+                  ? 'Это устройство зарегистрировано для push-уведомлений.'
+                  : 'Это устройство не зарегистрировано для push-уведомлений.',
+          onEnable: _enablePushNotifications,
+          onDisable: _disablePushNotifications,
           onMenu: () => setState(() => _screen = 'workspace'),
         );
       case 'messages':
@@ -3580,6 +3685,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                 label: 'Заявки платформы',
                 icon: Icons.admin_panel_settings_outlined,
                 onTap: () => unawaited(_openAdminRequests()),
+              ),
+            if (_pushLifecycle != null)
+              InOneProfileMenuItem(
+                label: 'Настройки уведомлений',
+                icon: Icons.notifications_outlined,
+                onTap: () => unawaited(_openPushSettings()),
               ),
             InOneProfileMenuItem(
               label: 'Язык приложения · ${_session.locale.toUpperCase()}',

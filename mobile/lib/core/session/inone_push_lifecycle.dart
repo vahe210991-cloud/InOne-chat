@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../data/inone_push_repository.dart';
 import 'inone_session.dart';
@@ -51,8 +52,7 @@ class FirebaseInOnePushMessagingClient implements InOnePushMessagingClient {
       AuthorizationStatus.denied => InOnePushAuthorizationStatus.denied,
       AuthorizationStatus.deniedPermanently =>
         InOnePushAuthorizationStatus.deniedPermanently,
-      AuthorizationStatus.notDetermined =>
-        InOnePushAuthorizationStatus.notDetermined,
+      AuthorizationStatus.notDetermined => InOnePushAuthorizationStatus.notDetermined,
     };
   }
 
@@ -66,18 +66,47 @@ class FirebaseInOnePushMessagingClient implements InOnePushMessagingClient {
   Future<String?> getApnsToken() => messaging.getAPNSToken();
 }
 
+/// Durable per-installation user choice. A missing value preserves the
+/// existing default-on behavior; an explicit false is never inferred away.
+abstract interface class InOnePushPreferenceStore {
+  Future<bool?> readEnabled();
+  Future<void> writeEnabled(bool enabled);
+}
+
+class SecureInOnePushPreferenceStore implements InOnePushPreferenceStore {
+  SecureInOnePushPreferenceStore({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  static const _key = 'inone.push_notifications_enabled.v1';
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<bool?> readEnabled() async {
+    final value = await _storage.read(key: _key);
+    if (value == null) return null;
+    if (value == 'true') return true;
+    if (value == 'false') return false;
+    throw StateError('Stored push notification preference is invalid');
+  }
+
+  @override
+  Future<void> writeEnabled(bool enabled) =>
+      _storage.write(key: _key, value: enabled ? 'true' : 'false');
+}
+
 /// Registers a Firebase Installation ID only after this device has an
-/// authenticated InOne session and notification permission. FIDs are held in
-/// memory only and sent through the authenticated current-device API.
+/// authenticated InOne session, durable user opt-in and notification permission.
 class InOnePushLifecycle {
   InOnePushLifecycle({
     required InOneSession session,
     required InOnePushRepository repository,
     required InOnePushMessagingClient messaging,
+    InOnePushPreferenceStore? preferenceStore,
     bool? isApplePlatform,
   })  : _session = session,
         _repository = repository,
         _messaging = messaging,
+        _preferenceStore = preferenceStore ?? SecureInOnePushPreferenceStore(),
         _isApplePlatform = isApplePlatform ?? Platform.isIOS;
 
   factory InOnePushLifecycle.firebase({
@@ -93,21 +122,30 @@ class InOnePushLifecycle {
   final InOneSession _session;
   final InOnePushRepository _repository;
   final InOnePushMessagingClient _messaging;
+  final InOnePushPreferenceStore _preferenceStore;
   final bool _isApplePlatform;
 
   StreamSubscription<String>? _registeredSubscription;
   StreamSubscription<String>? _unregisteredSubscription;
   Completer<String>? _registrationWaiter;
   Future<void> _pending = Future<void>.value();
+  Future<void> _preferenceReady = Future<void>.value();
   bool _started = false;
   bool _suspending = false;
   bool _unregisteringFirebase = false;
+  bool _preferenceLoaded = false;
+  bool _pushEnabled = false;
   late bool _wasAuthenticated;
+
+  bool get notificationsEnabled => _preferenceLoaded && _pushEnabled;
+
+  Future<void> waitForPreferenceReady() => _preferenceReady;
 
   void start() {
     if (_started) return;
     _started = true;
     _wasAuthenticated = _session.isAuthenticated;
+    _preferenceReady = _loadPreference();
     _session.addListener(_onSessionChanged);
     _registeredSubscription = _messaging.onRegistered.listen(
       _onRegistered,
@@ -117,7 +155,13 @@ class InOnePushLifecycle {
       _onUnregistered,
       onError: (Object _) {},
     );
-    if (_wasAuthenticated) {
+  }
+
+  Future<void> _loadPreference() async {
+    final saved = await _preferenceStore.readEnabled();
+    _pushEnabled = saved ?? true;
+    _preferenceLoaded = true;
+    if (_started && _session.isAuthenticated && _pushEnabled) {
       unawaited(refreshRegistration().catchError((Object _) {}));
     }
   }
@@ -155,25 +199,53 @@ class InOnePushLifecycle {
     if (!_started || _suspending || !_session.isAuthenticated) {
       return Future<void>.value();
     }
-    return _enqueue(_refreshRegistration);
+    return _enqueue(() async {
+      await _preferenceReady;
+      if (_canRegister) await _refreshRegistration();
+    });
   }
 
-  Future<void> _refreshRegistration() async {
-    if (!_canRegister) return;
+  /// Explicit user opt-in. Returns false when OS permission or APNs readiness
+  /// prevents a server registration; the saved preference remains true so the
+  /// user can retry without losing their choice.
+  Future<bool> enableNotifications() => _enqueue(() async {
+        await _preferenceReady;
+        await _preferenceStore.writeEnabled(true);
+        _pushEnabled = true;
+        if (!_started || !_session.isAuthenticated || _suspending) return false;
+        return _refreshRegistration();
+      });
+
+  /// Persist opt-out before unregistering. Delayed FID events, login and resume
+  /// all consult the durable preference and therefore cannot re-enable push.
+  Future<void> disableNotifications() => _enqueue(() async {
+        await _preferenceReady;
+        await _preferenceStore.writeEnabled(false);
+        _pushEnabled = false;
+        if (_session.isAuthenticated) {
+          await _removeRegistration();
+        } else {
+          await _unregisterFirebase();
+        }
+      });
+
+  Future<bool> _refreshRegistration() async {
+    if (!_canRegister) return false;
     final permission = await _messaging.requestPermission();
-    if (!_canRegister) return;
+    if (!_canRegister) return false;
     if (!_isPermitted(permission)) {
       await _removeRegistration();
-      return;
+      return false;
     }
-    if (_isApplePlatform && await _messaging.getApnsToken() == null) return;
-    if (!_canRegister) return;
+    if (_isApplePlatform && await _messaging.getApnsToken() == null) return false;
+    if (!_canRegister) return false;
     final installationId = await _requestInstallationId();
-    if (!_canRegister) return;
+    if (!_canRegister) return false;
     await _repository.register(
       provider: InOnePushProvider.fcm,
       token: installationId,
     );
+    return true;
   }
 
   Future<void> _register(String installationId) async {
@@ -209,7 +281,8 @@ class InOnePushLifecycle {
       status == InOnePushAuthorizationStatus.authorized ||
       status == InOnePushAuthorizationStatus.provisional;
 
-  bool get _canRegister => _started && !_suspending && _session.isAuthenticated;
+  bool get _canRegister =>
+      _started && _preferenceLoaded && _pushEnabled && !_suspending && _session.isAuthenticated;
 
   Future<void> _unregisterFirebase() async {
     if (_unregisteringFirebase) return;
@@ -242,7 +315,7 @@ class InOnePushLifecycle {
   }
 
   /// Removes the server association and FCM registration before logout while
-  /// the bearer session is still valid. Server logout remains a cleanup fallback.
+  /// the bearer session is still valid. The user's saved preference is retained.
   Future<void> unregisterBeforeLogout() {
     if (!_started) return Future<void>.value();
     _suspending = true;

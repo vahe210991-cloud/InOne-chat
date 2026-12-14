@@ -467,3 +467,12 @@ The owner explicitly confirmed: **all screens are included in the release**. The
 3. Integrate ST-01 notification settings with persisted user preference and the current-device push registration status; do not let resume/login auto-registration override an explicit user opt-out.
 4. Resolve remaining blocked screens only against approved source/contracts: D06, SCREEN-195, SC-05, SR-01, GR-01, GR-02 and GR-04.
 5. Keep PR #293 Draft/open/unmerged; no release acceptance until all 39 required entries are verified on one exact SHA.
+
+
+## 2026-12-14 — ST-01 push preference and host integration
+
+- Added a secure-storage-backed push preference. Missing preference preserves existing default-on behavior; explicit opt-out is persisted before unregistering and is checked before login, resume, refresh and delayed FID events.
+- Connected the existing ST-01 screen to Workspace and Profile navigation. The switch reflects the saved user preference; a separate status note is populated from the current device's existing typed `GET /devices/mine` result and `pushRegistered` field.
+- Added lifecycle regression tests for persisted opt-out, login/resume/FID suppression and explicit opt-in. These tests are authored but await exact-SHA GitHub Actions execution.
+- ST-01 registry is marked CONNECTED with action tests mapped; this is implementation status, not acceptance. Exact-SHA `flutter analyze`, `flutter test`, Android/iOS builds and coverage artifact remain pending.
+- Branch: `qa/mobile-interaction-coverage-2026-12-13`; starting SHA: `87ae5ff91b568e4cca183ab4fa7829caef86b7e5`. PR #293 remains Draft/open/unmerged.

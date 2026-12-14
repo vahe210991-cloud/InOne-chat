@@ -13,6 +13,7 @@ class InOneNotificationsSettingsScreen extends StatefulWidget {
     required this.onEnable,
     required this.onDisable,
     required this.onMenu,
+    this.registrationStatusText,
     this.isTestEnvironment = false,
   });
 
@@ -24,6 +25,7 @@ class InOneNotificationsSettingsScreen extends StatefulWidget {
   /// DELETE /devices/me/push. `null` — успех.
   final Future<InOneFailure?> Function() onDisable;
   final VoidCallback onMenu;
+  final String? registrationStatusText;
 
   /// В тестовом окружении переключатель недоступен.
   final bool isTestEnvironment;
@@ -41,7 +43,9 @@ class _InOneNotificationsSettingsScreenState extends State<InOneNotificationsSet
     if (on) {
       run('toggle', () => widget.onEnable(_provider), onSuccess: () => setState(() => _enabled = true));
     } else {
-      run('toggle', widget.onDisable, onSuccess: () => setState(() => _enabled = false));
+      // Persisted opt-out takes effect before remote cleanup can complete.
+      setState(() => _enabled = false);
+      run('toggle', widget.onDisable);
     }
   }
 
@@ -58,6 +62,8 @@ class _InOneNotificationsSettingsScreenState extends State<InOneNotificationsSet
           value: _enabled,
           onChanged: disabled ? null : _toggle,
         ),
+        if (widget.registrationStatusText != null)
+          InOneNote(widget.registrationStatusText!),
         if (_enabled) ...[
           const InOneLabel('Մատակարար'),
           const InOneNote('FCM · Android և iOS (iOS delivery через APNs)'),

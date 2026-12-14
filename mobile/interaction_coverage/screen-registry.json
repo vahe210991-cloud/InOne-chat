@@ -1305,23 +1305,20 @@
           "id": "ST-01.push.menu",
           "sourcePattern": "onMenu: widget.onMenu,",
           "expectedBehavior": "Return from the push-settings screen to its host navigation destination.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-01 notification setting enables and disables push with FCM provider",
-          "reason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
+          "testName": "ST-01 notification setting enables and disables push with FCM provider"
         },
         {
           "id": "ST-01.push.toggle",
           "sourcePattern": "onChanged: disabled ? null : _toggle,",
           "expectedBehavior": "Register or unregister the current device push token and update switch state only on success.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "ST-01 notification setting enables and disables push with FCM provider",
-          "reason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app."
+          "testName": "ST-01 notification setting enables and disables push with FCM provider"
         }
       ],
-      "integrationStatus": "BLOCKED_NOT_ROUTED",
-      "integrationReason": "No InOneNotificationsSettingsScreen reference exists in the active InOneMobileApp host. Component behavior is tested, but the Beta 1.0 push-settings screen is not reachable from the app.",
+      "integrationStatus": "CONNECTED",
       "apiContractId": "ST-01"
     },
     {

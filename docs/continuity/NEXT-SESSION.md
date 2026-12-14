@@ -762,3 +762,12 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 3. Implement ST-01 only with durable opt-out preference, current-device registration status from the existing typed `GET /devices/mine` contract, and lifecycle behavior that does not re-register after explicit disable.
 4. Add host navigation and push lifecycle tests; retain logout cleanup and APNs permission gating.
 5. Continue D06/SCREEN-195/SC-05/SR-01/GR-01/02/04 blockers against approved contracts. Keep PR #293 Draft and unmerged.
+
+
+## Next step — ST-01 verification and remaining coverage (2026-12-14)
+
+1. Verify the ST-01 lifecycle tests, full Flutter suite and static analysis on the exact new PR #293 head SHA.
+2. Inspect the generated coverage artifact; confirm ST-01 no longer reports a blocked route and that all action counts remain accurate.
+3. Fix any compile/test/audit failures before proceeding. Keep PR #293 Draft and unmerged.
+4. Repair the Android Gradle dependency resolution failure only from verified runner diagnostics; do not weaken native build checks.
+5. Continue with the next genuinely resolvable required screen blocker; D06, SCREEN-195, SC-05, SR-01 and GR-02 remain contract/implementation blockers until verified.

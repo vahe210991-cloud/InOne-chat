@@ -839,3 +839,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - The existing ST-03 Banners and states catalog is now reachable from Workspace and returns through its menu callback. Registry status is CONNECTED; its existing menu behavior test is mapped as tested.
 - Prior SHA a3a42a8 passed all six required workflows and reported 26/39 covered, 9 blocked, 13 incomplete, 115/138 mapped, 11 excluded, 0 audit errors. The new ST-03 commit requires fresh exact-SHA verification.
 - Product coverage remains INCOMPLETE; PR #293 remains Draft and unmerged.
+
+
+## 2026-12-14 — ST-01 push settings connected
+
+- The existing notification settings screen is reachable from Workspace and Profile on Android/iOS.
+- User opt-out is stored in Flutter Secure Storage and checked before every automatic registration path; explicit enable persists opt-in and uses the existing authenticated push repository.
+- Current-device registration is displayed from the existing typed `GET /devices/mine` contract, matching the session device ID and `pushRegistered` value. No API route was added.
+- Regression tests were added; exact-SHA execution is pending. ST-01 implementation is connected but not accepted.

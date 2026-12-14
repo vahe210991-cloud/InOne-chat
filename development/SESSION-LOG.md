@@ -1156,3 +1156,12 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Added a Workspace module entry for the existing Banners and states reference catalog and connected the menu callback back to Workspace.
 - Updated ST-03 registry integration to CONNECTED and its existing named widget behavior test disposition to tested. No catalog content, API contract or release scope changed.
 - Exact-SHA CI and regenerated coverage artifact pending. PR #293 remains Draft/open/unmerged; product acceptance remains pending.
+
+
+## 2026-12-14 — ST-01 durable push preference and navigation
+
+- Added `SecureInOnePushPreferenceStore` using Flutter Secure Storage; missing key defaults to the previous enabled behavior, while explicit false survives app restart.
+- Push lifecycle now waits for preference loading and suppresses auto-registration when opted out, including auth changes, resume refresh and delayed FID events. Logout cleanup preserves the saved user choice.
+- Connected the ST-01 screen from Workspace and Profile. Its toggle reflects the saved preference; server registration status is separately read from the current device entry in `GET /devices/mine`.
+- Added lifecycle tests for opt-out persistence, re-login/resume/FID suppression and explicit re-enable. Execution is pending exact-SHA Actions.
+- PR #293 remains Draft/open/unmerged. Product coverage remains NOT ACCEPTED pending exact-SHA CI and all 39 required screen records.

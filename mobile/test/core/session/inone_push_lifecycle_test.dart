@@ -8,15 +8,18 @@ import 'package:inone_mobile/core/session/inone_session.dart';
 void main() {
   late _PushTestSession session;
   late _FakeMessaging messaging;
+  late _FakePushPreferenceStore preferenceStore;
   late InOnePushLifecycle lifecycle;
 
   setUp(() {
     session = _PushTestSession();
     messaging = _FakeMessaging();
+    preferenceStore = _FakePushPreferenceStore();
     lifecycle = InOnePushLifecycle(
       session: session,
       repository: InOnePushRepository(session),
       messaging: messaging,
+      preferenceStore: preferenceStore,
       isApplePlatform: false,
     )..start();
   });
@@ -107,6 +110,7 @@ void main() {
       session: session,
       repository: InOnePushRepository(session),
       messaging: messaging,
+      preferenceStore: preferenceStore,
       isApplePlatform: true,
     )..start();
     messaging.apnsToken = null;
@@ -116,6 +120,58 @@ void main() {
     expect(messaging.apnsTokenRequests, 1);
     expect(messaging.registrationRequests, 0);
     expect(session.requests, isEmpty);
+  });
+
+  test('persists opt-out and blocks registration after login, resume and delayed FID', () async {
+    session.setAuthenticated(true);
+    await lifecycle.waitForPendingOperations();
+    await lifecycle.disableNotifications();
+    expect(preferenceStore.enabled, isFalse);
+    final requestsAfterDisable = session.requests.length;
+
+    session.setAuthenticated(false);
+    session.setAuthenticated(true);
+    await lifecycle.refreshRegistration();
+    messaging.emitInstallationId('zyxwvutsrqponmlkjihgfe');
+    await lifecycle.waitForPendingOperations();
+
+    expect(session.requests, hasLength(requestsAfterDisable));
+    expect(messaging.registrationRequests, 1);
+  });
+
+  test('restores a persisted opt-out before authenticated startup can register', () async {
+    lifecycle.dispose();
+    preferenceStore.enabled = false;
+    lifecycle = InOnePushLifecycle(
+      session: session,
+      repository: InOnePushRepository(session),
+      messaging: messaging,
+      preferenceStore: preferenceStore,
+      isApplePlatform: false,
+    )..start();
+    session.setAuthenticated(true);
+    await lifecycle.waitForPreferenceReady();
+    await lifecycle.waitForPendingOperations();
+
+    expect(lifecycle.notificationsEnabled, isFalse);
+    expect(messaging.permissionRequests, 0);
+    expect(messaging.registrationRequests, 0);
+    expect(session.requests, isEmpty);
+  });
+
+  test('explicit opt-in persists true and registers after a prior opt-out', () async {
+    session.setAuthenticated(true);
+    await lifecycle.waitForPendingOperations();
+    await lifecycle.disableNotifications();
+    expect(preferenceStore.enabled, isFalse);
+
+    final registered = await lifecycle.enableNotifications();
+    await lifecycle.waitForPendingOperations();
+
+    expect(registered, isTrue);
+    expect(preferenceStore.enabled, isTrue);
+    expect(lifecycle.notificationsEnabled, isTrue);
+    expect(session.requests.last['method'], 'PUT');
   });
 
   test('removes an old server registration when notification permission is denied', () async {
@@ -158,6 +214,16 @@ class _PushTestSession extends InOneSession {
     });
     return {'registered': method == 'PUT'};
   }
+}
+
+class _FakePushPreferenceStore implements InOnePushPreferenceStore {
+  bool? enabled;
+
+  @override
+  Future<bool?> readEnabled() async => enabled;
+
+  @override
+  Future<void> writeEnabled(bool value) async => enabled = value;
 }
 
 class _FakeMessaging implements InOnePushMessagingClient {
