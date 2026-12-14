@@ -102,7 +102,19 @@ The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested
 6. Не предполагать наличие `workflow_dispatch` или иной операции запуска. Использовать только реально доступные триггеры workflow. Если обязательную проверку невозможно запустить предусмотренным способом, указать `BLOCKED` и конкретную недостающую операцию.
 7. Запрещено обходить ограничение через локальный clone, GitHub API вне установленного GitHub App, браузерную ручную запись, сторонние среды или альтернативные инструменты.
 
-### 8.2 Canonical files and hand-back
+### 8.2. Проверка целостности и синхронизация изменений
+
+1. Перед началом работы установить актуальный SHA целевой ветки и проверить историю коммитов через GitHub App.
+2. Перед публикацией изменений проверить, что рабочая ветка не получила новых коммитов, которые могут сделать результат устаревшим.
+3. Если ветка отстаёт от актуального `main` не более чем на 200 коммитов включительно, синхронизировать её с актуальным `main` автоматически, без дополнительного согласования с владельцем.
+4. Если отставание составляет от 201 до 700 коммитов включительно, использовать отдельную интеграционную ветку, созданную от актуального `main`. Перенести в неё необходимые изменения, выполнить автоматические проверки и только после их успешного завершения интегрировать результат в `main`.
+5. Если отставание превышает 700 коммитов, остановиться и запросить отдельное решение владельца проекта.
+6. При конфликтах определить их причины, устранить конфликты, повторно выполнить все проверки и не терять существующие изменения.
+7. После синхронизации повторно проверить полный diff, историю коммитов, `git status` и `git diff --check` внутри GitHub Actions runner.
+8. Устаревшие PR, полностью заменённые новой интеграцией, закрывать с указанием причины и ссылки на актуальный PR. Не удалять исходные ветки без отдельного разрешения владельца.
+9. Нельзя считать синхронизацию завершённой, пока GitHub Actions не подтвердили успешное выполнение обязательных проверок на итоговом точном SHA.
+
+### 8.3. Canonical files and hand-back
 
 1. GitHub `main` and approved branches are the shared durable repository. Before editing, use GitHub App to fetch the latest target branch and exact file/blob SHA.
 2. Make edits against the latest file content. For GitHub App updates, use the current blob SHA as the update precondition; after each successful write, re-fetch before any subsequent update to the same file.
@@ -110,16 +122,16 @@ The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested
 4. Never tell the owner that a change is available until it is retrievable from GitHub.
 5. All repository content changes are authored and committed through GitHub App. No local-prepared changes or alternate upload/push channel is permitted.
 
-### 8.3 Multiple agents and collision prevention
+### 8.4 Multiple agents and collision prevention
 
-1. Every independent task or agent must use its own uniquely named task branch/worktree, created from the latest intended base. Do not have two agents edit the same branch or worktree concurrently.
+1. Every independent task or agent must use its own uniquely named task branch, created from the latest intended base. Do not have two agents edit the same branch concurrently.
 2. Before editing a file, check whether another open PR/branch is changing that path. If so, coordinate: either wait, split ownership by file, or rebase/reconcile in a separate task branch. Never overwrite another agent's newer work.
 3. Use file SHA / expected-head checks for GitHub App writes. If GitHub reports a SHA conflict, re-fetch and review the new content; do not retry by forcing the old content.
 4. Keep commits small and logically scoped. One task should not bundle unrelated cleanup, feature work, and security fixes.
 5. Integrate through reviewable PRs by default. Direct commits to `main` are permitted only for narrowly scoped documentation/rule corrections when the owner explicitly authorizes direct-main documentation changes. This owner clarification grants that authorization for this rule update only; it is not blanket permission for future direct-main product-code changes.
 6. Never merge a PR, delete a shared branch, force-update a ref, or overwrite another agent's work without explicit owner approval for that operation.
 
-### 8.4 File cleanup and deletion
+### 8.5 File cleanup and deletion
 
 1. Do not delete files based only on age, filename, apparent duplication, or absence of recent references.
 2. Before deleting, inspect the file's content, Git history/provenance where available, references from code/tests/workflows/docs, and whether it is an intentionally retained archive or source-of-truth artifact.
@@ -127,7 +139,7 @@ The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested
 4. Prefer a dedicated cleanup branch/PR with a manifest of every deletion and its reason. Verify all references and run applicable tests before requesting merge.
 5. If the repository interface cannot inspect the complete tree or history needed to prove a deletion safe, do not delete that file. Continue with independently verifiable candidates and list uncertain files as retained.
 
-### 8.5 Required hand-back format
+### 8.6 Required hand-back format
 
 Every agent reports:
 - repository interaction channel (GitHub App);
