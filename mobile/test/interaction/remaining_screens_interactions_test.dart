@@ -319,14 +319,17 @@ void main() {
   });
 
   testWidgets('SC-00 workspace dispatches switch, notifications, module and section actions', (tester) async {
-    var switchWorkspace = 0, notifications = 0, customize = 0, seeAll = 0, module = 0, add = 0;
+    var switchWorkspace = 0, notifications = 0, customize = 0, seeAll = 0, module = 0, peopleSearch = 0, add = 0;
     InOneTab? tab;
     await tester.pumpWidget(_host(InOneWorkspaceScreen(
       summary: const InOneWorkspaceSummary(
         name: 'Acme Workspace', activeProjects: 2, tasksDue: 3,
         teamMembers: 4, activeGroups: 1, hasUnread: true,
       ),
-      modules: [InOneModuleTile(label: 'Tasks', icon: Icons.check_box, onTap: () => module++)],
+      modules: [
+        InOneModuleTile(label: 'Tasks', icon: Icons.check_box, onTap: () => module++),
+        InOneModuleTile(label: 'People search', icon: Icons.person_search_outlined, onTap: () => peopleSearch++),
+      ],
       activity: const [InOneActivityItem(title: 'Recent', subtitle: 'Updated', time: 'now', icon: Icons.update)],
       onSwitchWorkspace: () => switchWorkspace++,
       onNotifications: () => notifications++,
@@ -338,6 +341,7 @@ void main() {
     await tester.tap(find.text('Acme Workspace'));
     await tester.tap(find.bySemanticsLabel('Notifications'));
     await tester.tap(find.text('Tasks'));
+    await tester.tap(find.text('People search'));
     await tester.tap(find.text('Customize'));
     await tester.tap(find.text('See all'));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
@@ -345,6 +349,7 @@ void main() {
     expect(switchWorkspace, 1);
     expect(notifications, 1);
     expect(module, 1);
+    expect(peopleSearch, 1);
     expect(customize, 1);
     expect(seeAll, 1);
     expect(add, 1);

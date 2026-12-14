@@ -1367,12 +1367,44 @@
     {
       "screenId": "SR-01",
       "sourceId": "people-search",
-      "file": null,
+      "file": "lib/ui_dart_source/screens/main/inone_people_search_screen.dart",
       "scope": "beta1",
       "required": true,
-      "integrationStatus": "BLOCKED_UI_NOT_IMPLEMENTED",
-      "integrationReason": "GET /users/search exists, but no active Flutter people-search screen exists in the 34-file production UI source set.",
-      "actions": [],
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "SR-01.navigation.back",
+          "sourcePattern": "onPressed: widget.onBack,",
+          "expectedBehavior": "Return to the active Workspace screen.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 back action returns to workspace"
+        },
+        {
+          "id": "SR-01.search.submit",
+          "sourcePattern": "onPressed: _loading ? null : _search,",
+          "expectedBehavior": "Submit the validated nickname to the typed GET /users/search repository and render the matching result or documented state.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 search button submits a nickname and renders the matching user"
+        },
+        {
+          "id": "SR-01.search.keyboard",
+          "sourcePattern": "onSubmitted: (_) => _search(),",
+          "expectedBehavior": "Submit the same validated nickname when the keyboard search action is used.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 keyboard submit runs the same nickname search"
+        },
+        {
+          "id": "SR-01.result.open-chat",
+          "sourcePattern": "onPressed: widget.onOpenChat == null",
+          "expectedBehavior": "When native MLS is active, forward the exact matched user ID to the existing protected-room creation/invite flow; otherwise keep the action disabled.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 result action forwards the exact user ID to the MLS host callback"
+        }
+      ],
       "apiContractId": "SR-01"
     },
     {

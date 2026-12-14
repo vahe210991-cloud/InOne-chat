@@ -1511,6 +1511,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     final invitee = await _promptMlsInvitee();
     if (invitee == null || invitee.isEmpty) return;
+    await _createMlsRoomAndInviteUser(invitee);
+  }
+
+  Future<void> _createMlsRoomAndInviteUser(String invitee) async {
+    if (!_session.hasNativeMlsSession) {
+      _notice('Нативная MLS-сессия недоступна.');
+      return;
+    }
+    if (invitee.trim().isEmpty) return;
     try {
       await _session.ensureMlsKeyPackages(10);
       final random = math.Random.secure();
@@ -1521,7 +1530,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _session.createMlsRoom(roomId);
       await _session.inviteMlsMember(roomId, invitee);
       await _loadMlsRooms();
-      if (mounted) _notice('Защищённая комната создана. MLS-приглашение отправлено.');
+      if (mounted) {
+        setState(() => _screen = 'messages');
+        _notice('Защищённая комната создана. MLS-приглашение отправлено.');
+      }
     } catch (error) {
       _notice('Не удалось создать защищённую комнату: $error');
     }
@@ -3625,11 +3637,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onLeave: _leaveOrganization,
           purgeReady: _organizationPurgeReady,
         );
+      case 'peopleSearch':
+        return InOnePeopleSearchScreen(
+          repository: _repositories,
+          onBack: () => setState(() => _screen = 'workspace'),
+          onOpenChat: _session.hasNativeMlsSession
+              ? (userId) => unawaited(_createMlsRoomAndInviteUser(userId))
+              : null,
+        );
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
           modules: [
             InOneModuleTile(label: 'Messages', icon: Icons.forum_outlined, onTap: () => setState(() => _screen = 'messages')),
+            InOneModuleTile(label: 'People search', icon: Icons.person_search_outlined, onTap: () => setState(() => _screen = 'peopleSearch')),
             InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
             InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
             InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),

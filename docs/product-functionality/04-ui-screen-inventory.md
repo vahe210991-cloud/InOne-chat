@@ -5,7 +5,7 @@
 
 ## Current Flutter UI source paths
 
-The source tree contains 45 Dart files under `mobile/lib/ui_dart_source/`: 34 screen files and 11 shared model/theme/widget/entry-point files. The active app shell/wiring is in `mobile/lib/app/inone_mobile_app.dart`.
+The source tree contains 46 Dart files under `mobile/lib/ui_dart_source/`: 35 screen files and 11 shared model/theme/widget/entry-point files. The active app shell/wiring is in `mobile/lib/app/inone_mobile_app.dart`.
 
 ### Stable screen groups from the current API contract
 
@@ -15,7 +15,7 @@ The source tree contains 45 Dart files under `mobile/lib/ui_dart_source/`: 34 sc
 | Authentication | SC-01–SC-12 | Login, registration, provider identity, recovery, new-device approval, logout | PARTIAL |
 | Organization requests | RQ-01–RQ-04 | Submit request, upload docs, list/details | PARTIAL |
 | Platform administration | PS-01–PS-03 | Review queue, request details, owner decision | PARTIAL |
-| People search | SR-01 | Search users by nickname | API_ONLY / UI pending per contract |
+| People search | SR-01 | Search users by nickname | ACTIVE Flutter screen; typed API integration connected |
 | Notifications/system | ST-01–ST-03 | Push settings, system status, global banners/states | PARTIAL |
 | Chats | CH-01–CH-02 | Room/chat list, conversation history and encrypted messaging | PARTIAL / MLS gated |
 | Groups | GR-01, GR-02, GR-04 | Search/join/create/manage group and permissions | PARTIAL |
@@ -28,13 +28,13 @@ The API contract also contains screen-specific operation matrices and explicit c
 
 - Admin: `ps01_requests_admin_screen.dart`, `ps02_request_admin_details_screen.dart`, `ps03_request_decision_screen.dart`
 - Auth: `sc01_login_screen.dart`, `sc02_register_email_screen.dart`, `sc03_email_code_screen.dart`, `sc04_create_account_screen.dart`, `sc06_provider_nickname_screen.dart`, `sc07_recovery_start_screen.dart`, `sc08_recovery_confirm_screen.dart`, `sc09_new_password_screen.dart`, `sc10_not_you_screen.dart`, `sc11_login_waiting_screen.dart`, `sc12_logout_screen.dart`
-- Main: `inone_chat_thread_screen.dart`, `inone_deal_detail_screen.dart`, `inone_deals_board_screen.dart`, `inone_empty_states_screen.dart`, `inone_leads_screen.dart`, `inone_leave_organization_screen.dart`, `inone_loading_error_screen.dart`, `inone_messages_screen.dart`, `inone_my_organizations_screen.dart`, `inone_notifications_screen.dart`, `inone_org_profile_screen.dart`, `inone_profile_screen.dart`, `inone_workspace_screen.dart`
+- Main: `inone_people_search_screen.dart`, `inone_chat_thread_screen.dart`, `inone_deal_detail_screen.dart`, `inone_deals_board_screen.dart`, `inone_empty_states_screen.dart`, `inone_leads_screen.dart`, `inone_leave_organization_screen.dart`, `inone_loading_error_screen.dart`, `inone_messages_screen.dart`, `inone_my_organizations_screen.dart`, `inone_notifications_screen.dart`, `inone_org_profile_screen.dart`, `inone_profile_screen.dart`, `inone_workspace_screen.dart`
 - Organization requests: `rq01_new_request_screen.dart`, `rq02_request_documents_screen.dart`, `rq03_my_requests_screen.dart`, `rq04_request_details_screen.dart`
 - Settings: `st01_notifications_settings_screen.dart`, `st02_system_status_screen.dart`, `st03_banners_states_screen.dart`
 
 ## Active UI gaps confirmed in the current source pass
 
-- **People search:** backend `GET /users/search` exists; the `SR-01` search screen is present in the legacy HTML archive, but no matching active Flutter screen was found in the current 34-screen source set. The active Messages screen's Search callback opens public-room discovery, not people search.
+- **People search:** SR-01 is now an active Flutter screen reachable from the Workspace module grid. It uses the typed `GET /users/search?nickname=...` contract, validates the exact public result fields, and renders loading/found/not-found/rate-limit/error states. The result action reuses the existing native MLS room/invite flow and is disabled when native MLS is unavailable. The Messages search callback remains public-room discovery.
 - **First-contact Accept/Block:** no contact acceptance or user-block controls were found in the active messages screen, chat-thread screen or app shell. The owner-defined behavior remains a missing API + UI workflow.
 - **Google/Apple login:** backend provider-auth routes exist, but the active app shell explicitly displays that Google/Apple login is blocked because native provider verification is not connected.
 - **DirectConversation:** the active chat UI is backed by rooms/MLS in the current app flow; the Add action creates a server room and invites a user through native MLS. The dedicated DirectConversation schema has no confirmed active service/API integration in the first pass.
@@ -63,7 +63,7 @@ The API contract also contains screen-specific operation matrices and explicit c
 ## Automated interaction registry and coverage gate (2026-12-13)
 
 - Machine-readable screen inventory: [mobile/interaction_coverage/screen-registry.json](../../mobile/interaction_coverage/screen-registry.json).
-- The registry lists all 34 current Flutter screen-source files and five contract-only screen/flow entries. It separates required Beta 1.0 screens, shared state components, Beta 2.0 CRM placeholders and explicit no-source blockers. Unknown or unconfirmed stable IDs are not fabricated.
+- The registry lists all 35 current Flutter screen-source files and four remaining contract-only screen/flow entries. It separates required Beta 1.0 screens, shared state components, Beta 2.0 CRM placeholders and explicit no-source blockers. Unknown or unconfirmed stable IDs are not fabricated.
 - `mobile/tool/audit_interaction_coverage.mjs` discovers callback-bearing source lines, checks each mapped action's expected behavior and named executable test, and emits JSON + Markdown coverage reports.
 - `flutter-mobile.yml` runs the audit with `--enforce` and uploads the report even when the gate fails. A required screen cannot be marked covered if an actionable callback is unmapped or has no named behavior test.
 - Current registry has 39 records: 34 source files plus five contract-only entries. It has 34 required Beta 1.0 screen/flow entries (29 required source files plus five no-source blockers) and five out-of-scope shared/Beta 2.0 source entries. It maps 119 callback occurrences across the 29 required source files to 119 action contracts and 74 widget behavior tests across five test files. This is static mapping evidence only; execution remains pending.
