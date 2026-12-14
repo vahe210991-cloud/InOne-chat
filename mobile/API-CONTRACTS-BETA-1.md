@@ -226,6 +226,7 @@ The product owner approved the three-operation baseline below on 2026-12-14. Thi
 `Notification` contains `id` (opaque stable identifier), `type` (allowlisted event type), `title`, `body` (safe generic display copy), `createdAt` (UTC ISO-8601), `readAt` (UTC ISO-8601 or null), `mention` (server-derived boolean), `target` (typed object reference or null), and `display` (allowlisted presentation metadata only).
 
 - Recipient identity is always derived from the authenticated session.
+- Feed listing, unread count and mark-read require current room membership, an approved organization, direct or active linked organization membership, and no pending organization purge. A stale notification cannot preserve access after room/org removal.
 - Initial Beta 1.0 producer scope is room-message activity only, and only where a recipient is a room member other than the sender. The feed record is separate from push delivery; the existing encrypted `push_deliveries` outbox is not an inbox and must not be queried as one.
 - The initial room event uses a typed room target. Opening it must re-check current room membership and then use the existing native MLS room flow. The notification does not grant access.
 - `mention` is false for the initial generic room-message producer. It may be true only after a supported producer explicitly identifies the current recipient as mentioned. CRM/task/calendar UI fixtures do not authorize those producers; those modules are not part of this initial producer scope.
@@ -242,7 +243,7 @@ Preserve the standard API error envelope and HTTP status/code. Required cases: 4
 
 ### Implementation boundary
 
-This is the approved API contract, not implementation evidence. Backend persistence, migration, route handlers and isolation/deduplication tests must land before the client calls these routes. The Flutter screen remains unreachable from the production shell until those handlers and typed client integration are complete. No OpenAPI document currently exists in this repository's Beta 1.0 canonical contract path; this section is the canonical source until a generated OpenAPI artifact is introduced.
+This is the approved API contract. Source implementation is now present on PR #293: durable persistence/migration, PostgreSQL and in-memory store operations, authenticated handlers, account/org/room ACL checks, typed Flutter DTO/repository methods, and Workspace host wiring. The app client now calls these routes. Exact-SHA CI, PostgreSQL migration execution against the target deployment, release deployment, retention policy approval and physical Android/iOS target-open acceptance remain outstanding. No OpenAPI document currently exists in this repository's Beta 1.0 canonical contract path; this section is the canonical source until a generated OpenAPI artifact is introduced.
 
 
 ### D06 source implementation checkpoint — 2026-12-14
