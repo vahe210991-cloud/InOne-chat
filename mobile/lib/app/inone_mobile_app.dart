@@ -2229,13 +2229,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       )).toList(growable: false);
 
   Future<void> _openNotification(InOneNotificationItem item) async {
-    InOneNotificationRecord? record;
+    InOneNotificationRecord? found;
     for (final candidate in _notificationRecords) {
       if (candidate.id == item.id) {
-        record = candidate;
+        found = candidate;
         break;
       }
     }
+    final record = found;
     if (record == null || !_session.isAuthenticated) return;
     final ownerUserId = _session.userId;
 
@@ -2245,10 +2246,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       if (mounted) {
         setState(() {
           _notificationUnreadCount = _notificationUnreadCount > 0
-              ? _notificationUnreadCount - (record!.unread ? 1 : 0)
+              ? _notificationUnreadCount - (record.unread ? 1 : 0)
               : 0;
           _notificationRecords = _notificationRecords.map((candidate) =>
-            candidate.id != record!.id
+            candidate.id != record.id
                 ? candidate
                 : InOneNotificationRecord(
                     id: candidate.id,
@@ -2279,7 +2280,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     InOneChatPreview? findTargetChat() {
       for (final candidate in _mlsChats) {
-        if (candidate.id == record!.target.id) return candidate;
+        if (candidate.id == record.target.id) return candidate;
       }
       return null;
     }
