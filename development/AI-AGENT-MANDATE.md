@@ -36,7 +36,7 @@ This file is referenced by the repository-root `AGENTS.md`. It records the curre
 
 1. Read `AGENTS.md`, this mandate, `development/WORKING-RULES.md`, the approved baseline/WBS, and current continuity documents.
 2. Use the installed GitHub App as the only repository interface. Read the live repository, record the exact base SHA, inspect relevant PRs/branches/files, and create a unique task branch from the exact base SHA.
-3. Do not clone the repository, create a local working copy, use Codespaces, local Git CLI or any external repository-write channel.
+3. Do not clone the repository, create a local working copy, use Codespaces, local Git CLI or any external repository-write channel. `actions/checkout` within a GitHub Actions runner is permitted and required for runner-side verification.
 4. Make the smallest coherent change set through GitHub App commits on the task branch. Re-fetch every changed file and verify the resulting branch and commit SHA.
 5. Review the complete changed-file list and diff through GitHub App. Preserve concurrent changes and current canonical architecture.
 6. Execute Git commands, builds, tests, code generation and security checks only in GitHub Actions runners. Use configured workflow events and verify every required result on the exact candidate SHA. The repository-change-integrity workflow must also pass for every PR.
