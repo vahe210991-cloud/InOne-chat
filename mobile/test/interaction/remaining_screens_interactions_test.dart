@@ -268,10 +268,10 @@ void main() {
     final adminOption = find.text('Admin').last;
     await tester.ensureVisible(adminOption);
     await tester.tap(adminOption);
-    final removeMemberButton = find.byTooltip('Remove member');
+    final removeMemberButton = find.byIcon(Icons.person_remove_alt_1);
     await tester.ensureVisible(removeMemberButton);
     await tester.tap(removeMemberButton);
-    final messagesTab = find.text(InOneBottomNav.messagesLabel);
+    final messagesTab = find.bySemanticsLabel(InOneBottomNav.messagesLabel);
     await tester.ensureVisible(messagesTab);
     await tester.tap(messagesTab);
     final addButton = find.bySemanticsLabel(InOneBottomNav.addLabel);
