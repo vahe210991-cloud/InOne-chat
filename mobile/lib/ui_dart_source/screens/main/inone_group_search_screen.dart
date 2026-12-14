@@ -84,6 +84,7 @@ class _InOneGroupSearchScreenState extends State<InOneGroupSearchScreen> {
       if (!mounted) return;
       if (error.statusCode == 409) {
         setState(() => _statuses[room.roomId] = 'already_member');
+        await widget.onJoined?.call();
       } else {
         setState(() => _error = widget.errorMessage?.call(error) ??
             'Не удалось вступить в группу. Повторите попытку.');
