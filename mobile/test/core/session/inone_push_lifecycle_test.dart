@@ -223,7 +223,9 @@ class _FakePushPreferenceStore implements InOnePushPreferenceStore {
   Future<bool?> readEnabled() async => enabled;
 
   @override
-  Future<void> writeEnabled(bool value) async => enabled = value;
+  Future<void> writeEnabled(bool value) async {
+    enabled = value;
+  }
 }
 
 class _FakeMessaging implements InOnePushMessagingClient {
