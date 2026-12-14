@@ -80,7 +80,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Приватная').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('group-join-policy')));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('group-join-policy')),
+      160,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('group-join-policy')));
     await tester.pumpAndSettle();
@@ -127,7 +134,10 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('group-member-admin')),
       240,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(
