@@ -585,7 +585,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Тесты:** authenticated own profile, no token, revoked device, response allowlist, malformed response.
 - **Acceptance:** только own profile; closed fields are not leaked to other endpoints.
 - **Релиз:** Beta 1.0.
-- **Статус:** NOT STARTED.
+- **Статус:** IN PROGRESS — PR #297; exact-SHA Actions and merge pending.
 
 ### PROFILE-PRIVACY-001 — Зафиксировать и защитить существующие границы приватности
 
@@ -883,3 +883,11 @@ The 2026-11-26 scope statements above are retained as historical audit evidence.
 - **Predecessors:** #251, #254, #259 and #272 closed as superseded with evidence-based comments; #255 and #273 were already merged. PR history remains; source branches were preserved.
 - **Worker state:** stronger Docker CLI close/process-group cleanup is integrated, but Feed worker/decoder activation remains disabled. This infrastructure work does not close FEED-SEC-001, FEED-CORE-001 or Feed Beta 1.0 acceptance.
 - **Next gate:** PROFILE-CORE-001, followed by PROFILE-PRIVACY-001 and FEED-SEC-001. Existing privacy variant В remains unchanged; no new public/private, block or follow semantics may be inferred.
+
+## 27. PROFILE-CORE-001 implementation pass — 2026-12-13
+
+- **PR:** #297 — own-profile identity boundary and privacy-limited search regression coverage.
+- **Changes in this pass:** exact server DTO allowlist assertion for `GET /users/search`; unrelated-account search denial without an approved shared organization or active organization link; `GET /profile` exact response allowlist and proof that caller-supplied `userId` cannot change the authenticated subject; revoked-device denial for `GET /profile`.
+- **Existing client contract:** `InOneProfile.fromJson` already rejects malformed/missing typed fields and unsupported locales; `InOneRepositories.profile()` calls authenticated `GET /profile`.
+- **Policy:** owner-approved privacy variant В is unchanged. No public-profile route, profile-edit route, visibility setting, block or follow semantics are introduced.
+- **Validation:** pending exact-SHA GitHub Actions for PR #297. Do not mark PROFILE-CORE-001 complete until all required checks pass and the PR is merged.

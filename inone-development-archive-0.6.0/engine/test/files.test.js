@@ -92,6 +92,8 @@ test('ссылка скачивания привязана к активному
     await s.bob.raw('DELETE', `/devices/${enc('B_OLD')}`);
     assert.equal((await http(oldDeviceUrl.origin, 'GET', oldDeviceUrl.pathname + oldDeviceUrl.search, { token: bobOld.token })).status, 401,
       'revocation immediately invalidates an already-issued URL');
+    assert.equal((await http(s.base, 'GET', '/profile', { token: bobOld.token })).status, 401,
+      'revoked device cannot read the own-profile endpoint either');
 
     const currentDeviceLink = (await http(s.base, 'GET', `/files/${enc(fileId)}/url`, { token: s.bob.token })).json;
     const currentDeviceUrl = new URL(currentDeviceLink.downloadUrl);
