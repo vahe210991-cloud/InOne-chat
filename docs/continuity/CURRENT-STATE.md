@@ -3,7 +3,8 @@
 - The GitHub App-only repository workflow is effective on `main` at `c68e22634096f9a56dc625cd956f7e56aa269577` (PR #298 merged).
 - `.github/workflows/repository-change-integrity.yml` now checks exact PR head/base SHAs, workspace cleanliness, commit history, changed-file summary and `git diff --check`; `.github/workflows/inone-acceptance.yml` requires it on every PR.
 - PR #293 (`qa/mobile-interaction-coverage-2026-12-13`) was 136 commits ahead and 1 behind after the policy merge. It was synchronized automatically under the owner rule for branches up to 200 commits behind.
-- PR #293's pre-sync head was `3e770475b3e591c8278a955df947f73efc4e1676`; its new merge head is the latest commit on the branch. Re-fetch before any action and do not treat prior-head checks as current.
+- Synchronization merge commit: `e7fbc6ae364aaadfaba9645b7dcb09d392539892` (parents `c68e22634096f9a56dc625cd956f7e56aa269577` and `3e770475b3e591c8278a955df947f73efc4e1676`). Current compare: 137 ahead / 0 behind.
+- PR #293's pre-sync head was `3e770475b3e591c8278a955df947f73efc4e1676`; its new merge head is `e7fbc6ae364aaadfaba9645b7dcb09d392539892`. Re-fetch before any action and do not treat prior-head checks as current.
 - The previous audit showed 39/39 required screens, 138 discovered actions, 113 mapped, 0 uncovered, 12 blocked actions, 13 not-wired actions and 9 blocked screens. Overall coverage remains INCOMPLETE; PR #293 is not accepted or merged.
 - The OR-01 dropdown test was fixed by settling the menu route before subsequent member actions. The next exact-SHA Actions run must confirm this fix.
 
