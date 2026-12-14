@@ -25,6 +25,7 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 - `development/README.md` — replaced the old repository-native workflow guidance.
 - `development/AI-AGENT-MANDATE.md` — updated the mandatory execution sequence.
 - `development/HANDOVER-CHECKLIST.md` — replaced the complete-clone prerequisite with GitHub App/Actions checks.
+- `.github/workflows/repository-change-integrity.yml` — added an automatic PR check for exact head/base SHAs, `git status`, `git log`, `git diff --stat`, `git diff --name-status`, `git diff --check` and a clean Actions workspace.
 
 ## 3. GitHub evidence
 
@@ -40,9 +41,9 @@ Replaced the contradictory clone/Codespaces/repository-native guidance with one 
 
 - GitHub App branch creation: PASS.
 - GitHub App file updates: PASS; each write returned a commit SHA.
-- Full re-fetch of all nine changed paths: PASS; each file is retrievable from the task branch and its returned blob SHA was recorded.
+- Full re-fetch of all ten changed paths: PASS; each file is retrievable from the task branch and its returned blob SHA was recorded.
 - GitHub compare against base: 15 commits ahead / 0 behind; merge base equals the exact base SHA. Nine changed paths are limited to instruction files, handover checklist, session log, continuity records and this report.
-- `git diff --check` is not independently exposed by the documentation PR's workflow. GitHub Actions exact-SHA acceptance gate run `49202564700` completed SUCCESS on `018cc13cd1dc7019a8c90cfa00a69d415d5a18e2`. P0 validation run `49202564710` also completed SUCCESS on the same SHA. A later report-only commit will require fresh exact-SHA verification.
+- `git diff --check` is not independently exposed by the documentation PR's workflow. GitHub Actions exact-SHA acceptance gate run `49202564700` completed SUCCESS on `018cc13cd1dc7019a8c90cfa00a69d415d5a18e2`. P0 validation run `49202564710` also completed SUCCESS on the same SHA. A later workflow/documentation commit requires fresh exact-SHA verification. The new repository-integrity workflow must pass on the latest PR head.
 - Merge: not performed. No product code, release gate, WBS weights or readiness percentages changed.
 
 ## 5. Five previous steps
