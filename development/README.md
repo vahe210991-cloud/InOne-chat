@@ -30,7 +30,7 @@ Every AI agent and automation must follow [AI-AGENT-GIT-INTEGRATION-POLICY.md](A
 
 Owner decision (2026-12-14): the installed GitHub App is the only authorized interface for repository work. Agents use it to inspect files/history/branches/PRs, create isolated task branches, commit changes, open PRs and inspect Actions results.
 
-- Full clones, local working copies, Codespaces, local Git CLI and external repository-write channels are prohibited.
+- Full clones, local working copies, Codespaces, local Git CLI and external repository-write channels are prohibited. This ban applies to agent-managed environments; `actions/checkout` inside GitHub Actions runners is permitted.
 - GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks.
 - Every PR also runs `.github/workflows/repository-change-integrity.yml` to verify exact SHAs, clean runner state, changed files and `git diff --check`.
 - Every task uses a unique branch from the exact live base SHA; file writes use current blob SHAs and are verified by fetching the result again.
