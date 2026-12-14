@@ -51,7 +51,11 @@ const _noticeUnread = InOneNotificationItem(
 );
 const _noticeMention = InOneNotificationItem(
   id: 'n-2', title: 'CRM mention', body: 'You were mentioned',
-  timeAgo: '5m', kind: InOneNotificationKind.crm, unread: false,
+  timeAgo: '5m', kind: InOneNotificationKind.crm, unread: false, mention: true,
+);
+const _noticeCrmWithoutMention = InOneNotificationItem(
+  id: 'n-3', title: 'CRM update', body: 'A record changed',
+  timeAgo: '8m', kind: InOneNotificationKind.crm, unread: false,
 );
 
 const _userProfile = InOneUserProfile(
@@ -204,7 +208,7 @@ void main() {
     InOneNotificationItem? opened;
     var settings = 0;
     await tester.pumpWidget(_host(InOneNotificationsScreen(
-      items: const [_noticeUnread, _noticeMention],
+      items: const [_noticeUnread, _noticeMention, _noticeCrmWithoutMention],
       onOpen: (item) => opened = item,
       onSettings: () => settings++,
       onTab: (_) {}, onAdd: () {},
@@ -215,6 +219,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Task due'), findsOneWidget);
     expect(find.text('CRM mention'), findsNothing);
+    await tester.tap(find.text('Mentions'));
+    await tester.pumpAndSettle();
+    expect(find.text('CRM mention'), findsOneWidget);
+    expect(find.text('CRM update'), findsNothing);
+    expect(find.text('Task due'), findsNothing);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Task due'));
     await tester.tap(find.bySemanticsLabel('Notification settings'));
     expect(opened, _noticeUnread);
