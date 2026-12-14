@@ -39,7 +39,7 @@ This file is referenced by the repository-root `AGENTS.md`. It records the curre
 3. Do not clone the repository, create a local working copy, use Codespaces, local Git CLI or any external repository-write channel.
 4. Make the smallest coherent change set through GitHub App commits on the task branch. Re-fetch every changed file and verify the resulting branch and commit SHA.
 5. Review the complete changed-file list and diff through GitHub App. Preserve concurrent changes and current canonical architecture.
-6. Execute Git commands, builds, tests, code generation and security checks only in GitHub Actions runners. Use configured workflow events and verify every required result on the exact candidate SHA.
+6. Execute Git commands, builds, tests, code generation and security checks only in GitHub Actions runners. Use configured workflow events and verify every required result on the exact candidate SHA. The repository-change-integrity workflow must also pass for every PR.
 7. If a required test cannot run, mark it BLOCKED or NOT RUN and record the exact missing trigger, runner or capability. Never label the task accepted.
 8. Update the required report, `development/SESSION-LOG.md`, `docs/continuity/CURRENT-STATE.md` and `docs/continuity/NEXT-SESSION.md` through the GitHub App, preserving concurrent updates.
 9. Do not merge without the owner authorization required by the applicable policy.
