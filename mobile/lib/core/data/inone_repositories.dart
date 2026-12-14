@@ -472,20 +472,6 @@ class InOneRepositories {
     bool authenticated = true,
   }) =>
       session.request('GET', path, authenticated: authenticated);
-}
-).hasMatch(normalized) ||
-        normalized.contains('..') ||
-        normalized.endsWith('.') ||
-        normalized.endsWith('_')) {
-      throw ArgumentError.value(nickname, 'nickname', 'Invalid nickname format');
-    }
-    final response = await session.request(
-      'GET',
-      '/users/search?nickname=${Uri.encodeQueryComponent(normalized)}',
-    );
-    return InOneUserSearchResult.fromJson(response);
-  }
-
   /// Returns the validated room-list DTO for the authenticated account.
   Future<InOneRoomList> myRooms() async =>
       InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
