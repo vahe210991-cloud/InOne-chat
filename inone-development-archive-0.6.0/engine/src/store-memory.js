@@ -1646,8 +1646,9 @@ export function createMemoryStore({ pinPepper }) {
       return (r ? r.events : []).filter((e) => e.seq > sinceSeq).map((e) => structuredClone(e));
     },
     notificationList(userId, { filter = 'all', cursor = null, limit = 30 } = {}) {
-      const unreadCount = notifications.filter((n) => n.recipientId === userId && n.readAt === null).length;
-      const rows = notifications.filter((n) => n.recipientId === userId
+      const canAccess = (n) => rooms.get(n.target.id)?.members.has(userId) ?? false;
+      const unreadCount = notifications.filter((n) => n.recipientId === userId && n.readAt === null && canAccess(n)).length;
+      const rows = notifications.filter((n) => n.recipientId === userId && canAccess(n)
         && (filter === 'all' || (filter === 'unread' && n.readAt === null) || (filter === 'mentions' && n.mention))
         && (!cursor || n.createdAt < Date.parse(cursor.createdAt)
           || (n.createdAt === Date.parse(cursor.createdAt) && n.id < cursor.id)))
@@ -1661,10 +1662,12 @@ export function createMemoryStore({ pinPepper }) {
       return { items, hasMore, unreadCount };
     },
     notificationUnreadCount(userId) {
-      return notifications.filter((n) => n.recipientId === userId && n.readAt === null).length;
+      return notifications.filter((n) => n.recipientId === userId && n.readAt === null
+        && (rooms.get(n.target.id)?.members.has(userId) ?? false)).length;
     },
     notificationMarkRead(userId, notificationId, nowMs) {
-      const item = notifications.find((n) => n.recipientId === userId && n.id === notificationId);
+      const item = notifications.find((n) => n.recipientId === userId && n.id === notificationId
+        && (rooms.get(n.target.id)?.members.has(userId) ?? false));
       if (!item) return null;
       item.readAt ??= nowMs;
       return new Date(item.readAt).toISOString();
