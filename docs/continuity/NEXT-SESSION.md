@@ -1,3 +1,16 @@
+## 2026-12-14 — Next actions after shared add shortcut integration
+
+1. Fetch the final PR #293 branch SHA and live `main`; verify 0 commits behind and record ahead count.
+2. Inspect every exact-SHA Actions workflow: repository integrity, Flutter mobile, Flutter iOS, OpenMLS FRB, recovered P0 and exact-SHA acceptance gate. Fix all failures before any new feature work.
+3. Download and inspect the exact-SHA mobile interaction coverage artifact. Confirm the SC-00, OR-01 and PR-01 add shortcuts are counted as tested; list every remaining blocked/incomplete action.
+4. Continue only with source/contract-backed blockers. Do not invent D06 notification-feed, SC-05 provider verification, SR-01 people-search or GR-01/02/04 group routes. SCREEN-195 remains protected by the multi-device purge gate.
+5. Add a host-level test for the shared add action only if the existing authenticated app harness can initialize real session dependencies safely.
+6. Keep all 39 registry entries required; PR #293 stays Draft/open/unmerged until all exact-SHA checks and product coverage are accepted. No merge without separate owner instruction.
+
+Report: [2026-12-14 mobile add shortcut integration](../../development/reports/2026-12-14-mobile-add-shortcut-integration.md).
+
+---
+
 ## 2026-12-14 — After synchronization-threshold publication
 
 1. Re-fetch live `main` before work; latest SHA at this checkpoint is `047f328e50f84267ad5d42da7b29ac3674382a7f`. The GitHub App-only rule and 200/700 synchronization thresholds are effective.

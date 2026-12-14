@@ -1499,6 +1499,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  VoidCallback? get _createMlsRoomAction {
+    if (!_session.hasNativeMlsSession) return null;
+    return () => unawaited(_createMlsRoomAndInvite());
+  }
+
   Future<void> _createMlsRoomAndInvite() async {
     if (!_session.hasNativeMlsSession) {
       _notice('Нативная MLS-сессия недоступна.');
@@ -3638,7 +3643,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onCustomize: null,
           onSeeAll: null,
           onTab: _selectTab,
-          onAdd: null,
+          onAdd: _createMlsRoomAction,
         );
       case 'organizationLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -3654,7 +3659,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onMore: () => unawaited(_showOrganizationSettings()),
           onEditCover: null,
           onTab: _selectTab,
-          onAdd: null,
+          onAdd: _createMlsRoomAction,
           onAddMember: _organizationProfile.canAddMembers ? _addOrganizationMember : null,
           onChangeMemberRole: _organizationProfile.canChangeMemberRoles
               ? _changeOrganizationMemberRole
@@ -3711,9 +3716,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onOpenChat: _openMlsChat,
           onSearch: () => unawaited(_discoverPublicRooms()),
           onTab: _selectTab,
-          onAdd: _session.hasNativeMlsSession
-              ? () => unawaited(_createMlsRoomAndInvite())
-              : null,
+          onAdd: _createMlsRoomAction,
         );
       case 'chatThread':
         return InOneChatThreadScreen(
@@ -3795,7 +3798,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onToggleTheme: () => setState(() => _darkMode = !_darkMode),
           onEditAvatar: null,
           onTab: _selectTab,
-          onAdd: null,
+          onAdd: _createMlsRoomAction,
           onOpenMyContactCard: _contactCardEnabled
               ? () => setState(() => _screen = 'contactCardPreview')
               : null,

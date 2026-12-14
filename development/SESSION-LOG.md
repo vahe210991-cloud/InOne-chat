@@ -1167,3 +1167,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR #293 remains Draft/open/unmerged. Product coverage remains NOT ACCEPTED pending exact-SHA CI and all 39 required screen records.
 
 - Follow-up hardening on `0efbac9` workstream: authenticated startup/login/resume now retries idempotent unregister cleanup when opt-out is persisted, covering a prior transient DELETE failure without re-registering.
+
+## 2026-12-14 — OR-01 purge guard and shared protected add shortcut
+
+- Fixed Flutter analysis failure introduced in OR-01 member removal: capture `_session.userId` once, fail closed if it is null, and pass the promoted actor ID to `InOneOrganizationPurgeCoordinator`.
+- Added a single `_createMlsRoomAction` host callback guarded by `hasNativeMlsSession`; it reuses the existing `_createMlsRoomAndInvite()` protected native MLS path.
+- Connected the same add shortcut on Workspace (SC-00), Organization Profile (OR-01), Profile (PR-01), and Messages. The shortcut remains unavailable without a native MLS session.
+- Updated the three screen-registry add-shortcut dispositions to `tested`, mapped to the existing named widget callback-dispatch tests. No API route, endpoint, visual redesign or WBS change.
+- Prior SHA `05495c5068331c77263cb717e76cf2d631d4cd64` had a single Flutter analysis error on nullable actor ID; P0, PostgreSQL, OpenMLS client (64 tests), Rust bridge, RustSec, SBOM, Node suite and repository integrity passed on that prior SHA. Those results are not acceptance evidence for this final commit.
+- Exact-SHA Flutter analyze/test, iOS/Android, OpenMLS FRB, interaction artifact and acceptance gate: pending final commit. PR #293 remains Draft/open/unmerged. Product coverage remains NOT ACCEPTED; WBS v1.1 unchanged.
+- Detailed report: `development/reports/2026-12-14-mobile-add-shortcut-integration.md`.

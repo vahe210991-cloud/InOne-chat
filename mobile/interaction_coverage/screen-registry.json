@@ -828,11 +828,10 @@
         {
           "id": "OR-01.profile.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "The active host passes null; no bottom-navigation add action is available.",
-          "disposition": "not_wired",
+          "expectedBehavior": "The active host supplies the shared protected MLS room-creation action when a native MLS session is available; otherwise the shortcut is hidden.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "OR-01 organization profile dispatches header and member actions",
-          "reason": "InOneMobileApp passes onAdd: null."
+          "testName": "OR-01 organization profile dispatches header and member actions"
         },
         {
           "id": "OR-01.profile.back",
@@ -922,11 +921,10 @@
         {
           "id": "PR-01.profile.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "The active host leaves the add action unset.",
-          "disposition": "not_wired",
+          "expectedBehavior": "The active host supplies the shared protected MLS room-creation action when a native MLS session is available; otherwise the shortcut is hidden.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
-          "reason": "InOneMobileApp does not pass onAdd."
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
         },
         {
           "id": "PR-01.profile.theme",
@@ -989,11 +987,10 @@
         {
           "id": "SC-00.workspace.add-shortcut",
           "sourcePattern": "onAdd: onAdd",
-          "expectedBehavior": "The active host passes null; the add action is not available.",
-          "disposition": "not_wired",
+          "expectedBehavior": "The active host supplies the shared protected MLS room-creation action when a native MLS session is available; otherwise the shortcut is hidden.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions",
-          "reason": "InOneMobileApp passes onAdd: null."
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
         },
         {
           "id": "SC-00.workspace.switch",

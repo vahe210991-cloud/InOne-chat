@@ -849,3 +849,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Regression tests were added; exact-SHA execution is pending. ST-01 implementation is connected but not accepted.
 
 - Persisted opt-out also retries idempotent server/Firebase unregister cleanup on authenticated startup and resume if an earlier DELETE failed; registration remains blocked while disabled.
+
+
+## 2026-12-14 — OR-01 purge guard and shared add shortcut
+
+- The OR-01 member-removal handler now guards nullable authenticated actor identity before invoking the existing durable MLS purge coordinator.
+- Workspace (SC-00), Organization Profile (OR-01), Profile (PR-01) and Messages now share one native-MLS-gated add callback to the existing protected room-creation/invite flow. No route or API contract was added.
+- Registry mappings for the three formerly not-wired add shortcuts now reference existing named widget behavior tests. Exact-SHA Actions and coverage artifact are pending on the final commit. PR #293 remains Draft/open/unmerged; product coverage NOT ACCEPTED. WBS v1.1 unchanged.
+- Report: [2026-12-14 mobile add shortcut integration](../../development/reports/2026-12-14-mobile-add-shortcut-integration.md).
