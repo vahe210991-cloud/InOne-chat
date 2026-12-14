@@ -195,9 +195,9 @@ New implementation branch: `feature/beta1-screen-api-integration-2026-11-12`.
 > **ИТОГОВЫЙ СТАТУС — 08.11.2026:** этап P0 (backend / Rust / OpenMLS) ЗАКРЫТ. PR [#25](https://github.com/vahe210991-cloud/InOne-chat/pull/25) объединён в `main`, merge commit: `97024ab03ce9583e298ee946f3679565007405ca`. Все 6 обязательных CI-проверок прошли на PR head `addd47da245b6452c9f700c7e10b8d0585aad295`, [запуск #124](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42496739362). Оригинальный бандл постоянно хранится в ветке `artifacts/p0-bundles`; см. [правила хранения](../../development/ARTIFACT-RETENTION.md) и [отчёт о закрытии P0](../../development/recovered-source/P0-CLOSURE-2026-11-08.md). Постслиянийная проверка main завершилась успешно: [CI run #134](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42503694744), все 6/6 jobs PASS. Последующие изменения `main` после merge — только документация закрытия P0. Нативная интеграция Flutter Beta 1.0 — отдельный следующий этап. Исторические записи ниже сохранены для хронологии.
 
 
-**Срез:** 2026-11-08 08:25 (UTC+3)  
-**Репозиторий:** `vahe210991-cloud/InOne-chat`  
-**Default branch:** `main`  
+**Срез:** 2026-11-08 08:25 (UTC+3)\
+**Репозиторий:** `vahe210991-cloud/InOne-chat`\
+**Default branch:** `main`\
 **Документ — снимок состояния, а не обещание готовности к релизу.**
 
 ## 1. Краткий статус
@@ -823,4 +823,3 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Owner-directed synchronization thresholds are canonical in `development/AI-AGENT-GIT-INTEGRATION-POLICY.md`: direct sync through 200 commits; isolated main-based integration for 201–700; owner decision above 700.
 - PR #273 is already merged. Remaining Feed reconciliation is tracked on `integration/feed-main-2026-12-13`, based on `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; exact-SHA validation and merge status must be checked on its final head.
 - Feed product acceptance remains separate from infrastructure/worker integration and is not implied by green CI.
-
