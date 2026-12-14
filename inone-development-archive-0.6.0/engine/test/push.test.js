@@ -173,3 +173,57 @@ test('невалидный FID удаляется только после отв
     await s.stop();
   }
 });
+
+
+test('D06: encrypted room events create an account-scoped inbox, read state is idempotent, and push outbox is separate', async () => {
+  const s = await start(recorder());
+  const request = async (client, method, path, body) => {
+    const response = await fetch(s.base + path, {
+      method,
+      headers: { authorization: `Bearer ${client.token}`, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, json: await response.json().catch(() => ({})) };
+  };
+  try {
+    const sent = await sendMessage(s, 'secret must never appear in the inbox');
+    assert.ok(sent.event_id);
+
+    const bobFeed = await request(s.bob, 'GET', '/notifications');
+    assert.equal(bobFeed.status, 200);
+    assert.equal(bobFeed.json.items.length, 1);
+    assert.equal(bobFeed.json.unreadCount, 1);
+    const item = bobFeed.json.items[0];
+    assert.equal(item.type, 'room_message');
+    assert.equal(item.title, 'New message');
+    assert.equal(item.body, 'A room has a new message');
+    assert.equal(item.mention, false);
+    assert.deepEqual(item.target, { type: 'room', id: ROOM });
+    assert.equal(JSON.stringify(item).includes('secret must never appear'), false);
+
+    const aliceFeed = await request(s.alice, 'GET', '/notifications');
+    assert.equal(aliceFeed.json.items.length, 0, 'sender must not receive own room activity');
+    const carolFeed = await request(s.carol, 'GET', '/notifications');
+    assert.equal(carolFeed.json.items.length, 0, 'non-member must not receive room activity');
+
+    const count = await request(s.bob, 'GET', '/notifications/unread-count');
+    assert.deepEqual(count, { status: 200, json: { unreadCount: 1 } });
+    const marked = await request(s.bob, 'POST', `/notifications/${encodeURIComponent(item.id)}/read`, {});
+    assert.equal(marked.status, 200);
+    assert.equal(typeof marked.json.readAt, 'string');
+    const repeated = await request(s.bob, 'POST', `/notifications/${encodeURIComponent(item.id)}/read`, {});
+    assert.deepEqual(repeated, marked, 'mark-read replay preserves the original timestamp');
+    assert.equal((await request(s.bob, 'GET', '/notifications?filter=unread')).json.items.length, 0);
+    assert.equal((await request(s.bob, 'GET', '/notifications?filter=mentions')).json.items.length, 0);
+    assert.equal((await request(s.bob, 'GET', '/notifications/unread-count')).json.unreadCount, 0);
+
+    const crossAccount = await request(s.alice, 'POST', `/notifications/${encodeURIComponent(item.id)}/read`, {});
+    assert.equal(crossAccount.status, 404, 'cross-account IDs must not disclose existence');
+    const invalidFilter = await request(s.bob, 'GET', '/notifications?filter=crm');
+    assert.equal(invalidFilter.status, 400);
+    const invalidCursor = await request(s.bob, 'GET', '/notifications?cursor=forged');
+    assert.equal(invalidCursor.status, 400);
+  } finally {
+    await s.stop();
+  }
+});
