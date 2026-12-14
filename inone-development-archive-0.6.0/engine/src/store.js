@@ -2590,7 +2590,7 @@ async mlsPendingRemovalsFor(userId) {
             AND ($2::text = 'all' OR ($2 = 'unread' AND n.read_at IS NULL) OR ($2 = 'mentions' AND n.mention = TRUE))
             AND ($3::timestamptz IS NULL OR (n.created_at, n.notification_id) < ($3::timestamptz, $4::text))
           ORDER BY n.created_at DESC, n.notification_id DESC
-          LIMIT $5`
+          LIMIT $5`,
         [userId, filter, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
       );
       const hasMore = rows.length > limit;
@@ -2609,7 +2609,7 @@ async mlsPendingRemovalsFor(userId) {
 
     async notificationUnreadCount(userId) {
       const { rows } = await pool.query(
-        'SELECT COUNT(*)::bigint AS count FROM notifications WHERE recipient_id = $1 AND read_at IS NULL',
+        'SELECT COUNT(*)::bigint AS count FROM notifications n JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id WHERE n.recipient_id = $1 AND n.read_at IS NULL',
         [userId],
       );
       return Number(rows[0].count);
