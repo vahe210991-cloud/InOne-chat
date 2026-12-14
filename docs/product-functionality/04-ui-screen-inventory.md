@@ -59,3 +59,48 @@ The API contract also contains screen-specific operation matrices and explicit c
 - Root-level calendar screen files exist but are not in the listed mobile production screen groups. Their provenance, product ownership and Beta 2.0 boundary must be reconciled.
 - The historical HTML/Ui.zip material must not be treated as active production UI without asset-bundle and runtime evidence.
 - For every screen, record entry points, controls, API calls, callbacks, states, errors, role visibility, localization and test coverage.
+
+## Automated interaction registry and coverage gate (2026-12-13)
+
+- Machine-readable screen inventory: [mobile/interaction_coverage/screen-registry.json](../../mobile/interaction_coverage/screen-registry.json).
+- The registry lists all 34 current Flutter screen-source files and five contract-only screen/flow entries. It separates required Beta 1.0 screens, shared state components, Beta 2.0 CRM placeholders and explicit no-source blockers. Unknown or unconfirmed stable IDs are not fabricated.
+- `mobile/tool/audit_interaction_coverage.mjs` discovers callback-bearing source lines, checks each mapped action's expected behavior and named executable test, and emits JSON + Markdown coverage reports.
+- `flutter-mobile.yml` runs the audit with `--enforce` and uploads the report even when the gate fails. A required screen cannot be marked covered if an actionable callback is unmapped or has no named behavior test.
+- Current registry has 39 records: 34 source files plus five contract-only entries. It has 34 required Beta 1.0 screen/flow entries (29 required source files plus five no-source blockers) and five out-of-scope shared/Beta 2.0 source entries. It maps 119 callback occurrences across the 29 required source files to 119 action contracts and 74 widget behavior tests across five test files. This is static mapping evidence only; execution remains pending.
+- The report is expected to remain INCOMPLETE until all required screens and actions have executable behavior coverage. A test that only finds a button is not accepted as behavior coverage.
+
+
+### Interaction coverage checkpoint (2026-12-13, continued)
+
+- **Contract-only blockers:** SC-05 native provider verification, SR-01 people search, GR-01 group search/join, GR-02 group create/manage and GR-04 group permissions have no current Flutter screen source. They remain required and BLOCKED; do not add speculative routes.
+- **Host integration blockers:** D06 has no approved notification-feed API contract; ST-01 push settings and ST-03 banner catalog are not routed from the active app shell; OR-01 leave remains disabled because full multi-device purge is not ready. These states are explicit in the registry and prevent full acceptance.
+- Optional callbacks passed as null by the active host are recorded as not wired and do not count as available features.
+
+
+- Registry contains 39 entries: 34 Flutter source files plus five API-only screen groups; 34 are required Beta 1.0 entries and five are shared/Beta 2.0 exclusions.
+- 119 callback occurrences across 29 required source files have explicit dispositions: 94 tested, 13 not wired and 12 blocked. The 74 widget tests are authored behavior tests; execution remains pending.
+- `inone_notifications_screen.dart` identifies itself as Screen 06 / D06 but has no matching notification-feed screen/API mapping in `mobile/API-CONTRACTS-BETA-1.md`. It is kept visible as **BLOCKED**, not incorrectly assigned ST-01 (device push settings). Owner must confirm whether D06 is in Beta 1.0 scope and provide its approved screen/API contract or explicitly exclude it.
+- The fail-closed audit treats required screens with blocked integrations, API-only contracts, not-wired actions or blocked routes as incomplete even when their visible callbacks have tests.
+- Exact-SHA Flutter/Node/Engine CI and actual widget-test execution are still pending; static source/test-name preflight is not acceptance.
+
+
+- Audit integrity follow-up: duplicate screen IDs are now flagged by the Node audit; callback coverage rows use exact callback occurrence offsets. The redundant duplicate interaction test file was removed; the canonical suite remains 74 tests across five files.
+- Exact-head CI checkpoint SHA `124fe344e3c7bb4546247147f59ac5819fbee97b`: Flutter mobile, iOS and FRB workflows queued; exact-SHA gate and P0 validation cancelled before steps. No green CI or test execution is claimed. D06 remains BLOCKED.
+
+
+- Latest interaction registry status: 39 entries / 34 required / 5 shared or Beta 2.0 exclusions; 119 callback dispositions (94 tested, 13 not wired, 12 blocked); 74 authored widget tests. Exact-head CI at code SHA `a9347602aa8dc2c6a012364b18f411f3e4343ad0` is queued (Flutter mobile #49140030232, iOS #49140030126, FRB #49140030099, P0 #49140030087; exact gate #49140030100). No green result or runtime acceptance is claimed.
+
+
+### Active-host reachability and API-only blockers (2026-12-13)
+
+- Registry now has 39 entries: 34 current Flutter source files plus 5 required API-only screen groups. Required Beta 1.0 entries total 34: 29 source-backed screens and 5 API-only groups. Five shared/Beta 2.0/reference files are non-required.
+- 119 callback occurrences have 119 action contracts: 94 tested, 13 not wired in the active host, 3 blocked by the organization purge gate, and 9 blocked by missing host route/API contract. 74 widget behavior tests exist; every referenced named test is present.
+- API-only blockers: SC-05 native provider verification; SR-01 people search; GR-01 group search/join; GR-02 group create/manage; GR-04 group permissions. These require implementation or explicit owner-approved exclusion; no route is invented.
+- D06 notification feed is BLOCKED_NO_API_CONTRACT. SCREEN-195 leave organization is BLOCKED_PURGE_GATE. ST-01 and ST-03 are BLOCKED_NOT_ROUTED. Thirteen callbacks are not wired in InOneMobileApp. These dispositions fail full-screen readiness.
+- Source callback mapping preflight is 119/119 with zero unmapped occurrences; this is not executed test evidence. Exact-SHA CI and test execution remain pending.
+
+## Release scope clarification — owner decision (2026-12-13)
+
+**All screens in this inventory are included in the release.** This includes CRM screens, shared/empty/loading/error states and API-only screen/flow requirements. Labels such as Beta 2.0, shared or API-only describe implementation grouping only; they are not release exclusions. Every registry entry must remain `required: true` until its real behavior is implemented and verified. Missing source files, routes, host wiring or API contracts are release blockers, not grounds to mark the screen out of scope.
+
+Machine-readable release registry: `mobile/interaction_coverage/screen-registry.json` (39 entries; all 39 required).

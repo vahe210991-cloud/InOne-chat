@@ -1,13 +1,13 @@
 # OpenMLS client CI fixture provisioning repair
 
-**Date:** 2026-12-13 (UTC+4)  
-**Status:** IN PROGRESS / NOT ACCEPTED  
-**Repository:** `vahe210991-cloud/InOne-chat`  
-**Base:** `main` at `8be933b0a364a97f5a56df1040187a97fd1b4c42`  
-**Branch:** `fix/openmls-client-fixture-2026-12-13`  
-**Code commit:** `cbdbb9511aaccd4a944477e345d6384c776c71e8`  
-**Draft PR:** [#292](https://github.com/vahe210991-cloud/InOne-chat/pull/292)  
-**WBS:** Beta 1.0 MLS/mobile security/storage (20%); QA/CI/E2E (10%).  
+**Date:** 2026-12-13 (UTC+4)\
+**Status:** IN PROGRESS / NOT ACCEPTED\
+**Repository:** `vahe210991-cloud/InOne-chat`\
+**Base:** `main` at `8be933b0a364a97f5a56df1040187a97fd1b4c42`\
+**Branch:** `fix/openmls-client-fixture-2026-12-13`\
+**Code commit:** `cbdbb9511aaccd4a944477e345d6384c776c71e8`\
+**Draft PR:** [#292](https://github.com/vahe210991-cloud/InOne-chat/pull/292)\
+**WBS:** Beta 1.0 MLS/mobile security/storage (20%); QA/CI/E2E (10%).\
 **Screen/API contract:** N/A, CI workflow-only repair; no app endpoint or screen behavior changed.
 
 ## Confirmed failure and root cause
