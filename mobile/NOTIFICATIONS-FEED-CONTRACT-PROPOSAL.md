@@ -1,6 +1,6 @@
 # D06 Notifications Feed — approved Beta 1.0 API contract
 
-**Status:** owner-approved baseline, 2026-12-14. The owner approved the three operations and baseline semantics in this document. The canonical contract is recorded in `mobile/API-CONTRACTS-BETA-1.md`. The routes are not yet implemented; clients must not call them until backend handlers and tests are present.
+**Status:** owner-approved baseline, 2026-12-14. The owner approved the three operations and baseline semantics in this document. The canonical contract is recorded in `mobile/API-CONTRACTS-BETA-1.md`. Backend route handlers, migration, store operations and Flutter typed repository methods have now been added on the PR branch. They are source changes awaiting exact-SHA test/CI verification; do not infer deployment or production acceptance.
 
 ## 1. Proposed resource model
 
@@ -107,15 +107,14 @@ Backend must publish canonical error codes and status mapping for:
 - Rate limit and transient error behavior.
 - No sensitive content in push payload, feed DTO, logs or analytics.
 
-## 8. Approval record and remaining implementation gates
+## 8. Approval record and remaining verification gates
 
 Owner approval recorded 2026-12-14 for the three operations, resource ownership by authenticated account, filter semantics, typed targets, explicit mention semantics, account-scoped ACL checks, cursor pagination and unread-count response. The canonical contract is updated in `mobile/API-CONTRACTS-BETA-1.md`.
 
 Remaining implementation gates (not waived by route approval):
-1. Implement durable inbox persistence, retention policy and migrations.
-2. Implement the initial room-message event producer with transactional/durable deduplication; CRM/task/calendar producers remain out of scope until their source modules and event contracts are approved.
-3. Implement account/room ACL isolation, target reauthorization, bounded cursor pagination and idempotent mark-read.
-4. Add backend unit, integration and database isolation tests.
-5. Add typed Flutter repositories, loading/error/empty states and cache clearing; wire only after backend handlers exist.
+1. Confirm exact-SHA backend unit/integration and PostgreSQL migration/isolation tests pass.
+2. Verify physical end-to-end room-target opening on Android/iOS with native MLS active; notification existence must not bypass target ACL.
+3. Confirm retention policy and cleanup operation are documented before enabling long-term production accumulation.
+4. Complete the remaining D06 row-forward action only after its intended product behavior is approved.
 
-Until these gates are complete, D06 remains unreachable from the production host and all six registry actions remain `blocked_route`. UI-only tests validate widget behavior only; they do not establish backend or host integration.
+Until verification and target-open acceptance are complete, D06 must not be marked fully accepted. Registry actions remain blocked until each action has exact test evidence; row-forward is still undefined. UI-only tests validate widget behavior only; they do not establish backend or host integration.
