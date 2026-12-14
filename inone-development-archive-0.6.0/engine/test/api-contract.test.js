@@ -36,6 +36,9 @@ const routeEvidence = new Map([
   ['POST /org-requests/:id/decision', /const orgReqDecision = p\.match/u],
   ['GET /users/search?nickname=…', /req\.method === 'GET' && p === '\/users\/search'/],
   ['GET /users/search', /req\.method === 'GET' && p === '\/users\/search'/],
+  ['GET /notifications', /req\.method === 'GET' && p === '\/notifications'/],
+  ['GET /notifications/unread-count', /req\.method === 'GET' && p === '\/notifications\/unread-count'/],
+  ['POST /notifications/:notificationId/read', /notificationReadRoute && req\.method === 'POST'/],
   ['PUT /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['DELETE /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['GET /config/public', /req\.method === 'GET' && p === '\/config\/public'/],
@@ -97,4 +100,21 @@ test('organization and room role gates remain backend-owned', () => {
   assert.match(server, /missing capability: send_messages/u);
   assert.match(server, /org_not_member/u);
   assert.match(server, /org_role_required/u);
+});
+
+
+test('D06 notification routes are backed by account-scoped durable inbox storage, not push_deliveries', () => {
+  assert.match(server, /notificationReadRoute && req\.method === 'POST'/u);
+  assert.match(server, /storage\.notificationList\(d\.userId/u);
+  assert.match(server, /storage\.notificationUnreadCount\(d\.userId\)/u);
+  assert.match(server, /storage\.notificationMarkRead\(d\.userId, notificationId/u);
+  const schema = read('../src/schema.sql');
+  const migration = read('../migrations/0046-notifications-inbox.sql');
+  const store = read('../src/store.js');
+  assert.match(schema, /CREATE TABLE notifications/u);
+  assert.match(migration, /UNIQUE \(recipient_id, source_event_seq\)/u);
+  assert.match(store, /INSERT INTO notifications/u);
+  assert.match(store, /WHERE recipient_id = \$1/u);
+  assert.match(store, /ON CONFLICT \(recipient_id, source_event_seq\) DO NOTHING/u);
+  assert.match(server, /parsed\.userId !== d\.userId \|\| parsed\.filter !== filter/u);
 });
