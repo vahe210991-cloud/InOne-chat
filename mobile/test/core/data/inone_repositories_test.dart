@@ -196,6 +196,89 @@ void main() {
     );
     session.dispose();
   });
+
+  test('loads typed notification feed with encoded filter and opaque cursor', () async {
+    final session = _ProfileSession({
+      'items': [
+        {
+          'id': 'notification-1',
+          'type': 'room_message',
+          'title': 'New message',
+          'body': 'A room has a new message',
+          'createdAt': '2026-12-14T10:00:00Z',
+          'readAt': null,
+          'mention': false,
+          'target': {'type': 'room', 'id': 'room-1'},
+          'display': {'icon': 'message'},
+        },
+      ],
+      'nextCursor': 'opaque+cursor',
+      'unreadCount': 1,
+    });
+
+    final page = await InOneRepositories(session).notifications(
+      filter: 'unread',
+      cursor: 'cursor+value',
+    );
+
+    expect(session.method, 'GET');
+    expect(session.path, '/notifications?filter=unread&cursor=cursor%2Bvalue');
+    expect(session.authenticated, isTrue);
+    expect(page.items, hasLength(1));
+    expect(page.items.single.id, 'notification-1');
+    expect(page.items.single.unread, isTrue);
+    expect(page.items.single.target.type, 'room');
+    expect(page.nextCursor, 'opaque+cursor');
+    expect(page.unreadCount, 1);
+    session.dispose();
+  });
+
+  test('marks an owned notification read through its encoded id route', () async {
+    final session = _ProfileSession({
+      'ok': true,
+      'readAt': '2026-12-14T10:01:00Z',
+    });
+
+    final readAt = await InOneRepositories(session).markNotificationRead('notice/one');
+
+    expect(session.method, 'POST');
+    expect(session.path, '/notifications/notice%2Fone/read');
+    expect(session.authenticated, isTrue);
+    expect(session.body, isA<Map<String, dynamic>>());
+    expect(readAt, '2026-12-14T10:01:00Z');
+    session.dispose();
+  });
+
+  test('loads account-scoped notification unread count', () async {
+    final session = _ProfileSession({'unreadCount': 7});
+
+    final count = await InOneRepositories(session).notificationUnreadCount();
+
+    expect(session.method, 'GET');
+    expect(session.path, '/notifications/unread-count');
+    expect(session.authenticated, isTrue);
+    expect(count, 7);
+    session.dispose();
+  });
+
+  test('rejects malformed notification feed DTOs', () async {
+    final session = _ProfileSession({
+      'items': [{'id': 'missing-required-fields'}],
+      'nextCursor': null,
+      'unreadCount': 0,
+    });
+
+    await expectLater(
+      InOneRepositories(session).notifications(),
+      throwsA(isA<ApiException>().having(
+        (error) => error.code,
+        'code',
+        'invalid_response',
+      )),
+    );
+    session.dispose();
+  });
+
 }
 
 class _ProfileSession extends InOneSession {
