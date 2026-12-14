@@ -209,3 +209,37 @@ The fixes are independently implemented against the committed repository source.
 - The server checks the pending request and organization gate only after checking the exact-operation receipt. This ordering is required: after a successful commit the request row is consumed, but an exact retry must still return the accepted receipt.
 - PostgreSQL locks and consumes the request atomically with room membership, epoch, Welcome, KeyPackage claim and idempotency receipt. The old direct-approval endpoint remains fail-closed.
 - The UI reports success only after native membership commit ACK, local merge and room sync complete. A missing KeyPackage or network failure leaves the request pending and the durable intent retryable.
+
+
+## D06 — authenticated in-app notifications feed (owner-approved Beta 1.0 baseline, 2026-12-14)
+
+The product owner approved the three-operation baseline below on 2026-12-14. This approval authorizes implementation of the contract; it does not assert that the routes are already deployed or that the D06 screen is host-wired.
+
+### Operations
+
+- `GET /notifications?filter=all|unread|mentions&cursor=<opaque>` — list the authenticated account's feed. `filter` is optional and defaults to `all`. Page size is server-bounded. The response is `{items: Notification[], nextCursor: string|null, unreadCount: integer}`.
+- `POST /notifications/:notificationId/read` — idempotently mark one notification owned by the authenticated account as read. No recipient/account ID is accepted from the client. Successful response: `{ok:true, readAt:string}`.
+- `GET /notifications/unread-count` — return `{unreadCount: integer}` for the authenticated account.
+
+### Notification resource and semantics
+
+`Notification` contains `id` (opaque stable identifier), `type` (allowlisted event type), `title`, `body` (safe generic display copy), `createdAt` (UTC ISO-8601), `readAt` (UTC ISO-8601 or null), `mention` (server-derived boolean), `target` (typed object reference or null), and `display` (allowlisted presentation metadata only).
+
+- Recipient identity is always derived from the authenticated session.
+- Initial Beta 1.0 producer scope is room-message activity only, and only where a recipient is a room member other than the sender. The feed record is separate from push delivery; the existing encrypted `push_deliveries` outbox is not an inbox and must not be queried as one.
+- The initial room event uses a typed room target. Opening it must re-check current room membership and then use the existing native MLS room flow. The notification does not grant access.
+- `mention` is false for the initial generic room-message producer. It may be true only after a supported producer explicitly identifies the current recipient as mentioned. CRM/task/calendar UI fixtures do not authorize those producers; those modules are not part of this initial producer scope.
+- No message plaintext, MLS ciphertext, document contents, arbitrary URL/path, access token, device token, cleanup proof or private organization metadata is returned in a feed item or push payload.
+- The backend must deduplicate producer retries and couple feed insertion to the source event transaction or a durable outbox. Listing is deterministically ordered by creation sequence/time and stable ID. Cursors are opaque, account-bound and filter-bound; page size is bounded.
+- Unread count is account-scoped and counts retained records with `readAt == null`. It is returned in the list response and by the dedicated count operation.
+- Mark-read is account-scoped and idempotent. Cross-account or inaccessible IDs must not disclose existence.
+
+### Authorization, errors and lifecycle
+
+All three operations require an authenticated bearer session. The server scopes every query and mutation to the authenticated account and current access rules. A typed target is re-authorized when opened. Logout/account switch clears the local feed cache and cancels pending requests.
+
+Preserve the standard API error envelope and HTTP status/code. Required cases: 401 unauthenticated, non-enumerating 404 for missing/inaccessible notification, 429 rate limited, and retryable 5xx/transport failures. Invalid filters/cursors return a documented 400 error. No client-provided recipient ID is accepted.
+
+### Implementation boundary
+
+This is the approved API contract, not implementation evidence. Backend persistence, migration, route handlers and isolation/deduplication tests must land before the client calls these routes. The Flutter screen remains unreachable from the production shell until those handlers and typed client integration are complete. No OpenAPI document currently exists in this repository's Beta 1.0 canonical contract path; this section is the canonical source until a generated OpenAPI artifact is introduced.
