@@ -2154,10 +2154,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<void> _openNotifications() async {
+    if (!_session.isAuthenticated) return;
+    final ownerUserId = _session.userId;
     setState(() => _screen = 'notificationsLoading');
     try {
       final page = await _repositories.notifications();
-      if (!mounted) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       setState(() {
         _notificationRecords = page.items;
         _notificationCursor = page.nextCursor;
@@ -2174,11 +2176,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _loadMoreNotifications() async {
     final cursor = _notificationCursor;
-    if (cursor == null || _notificationsLoadingMore) return;
+    final ownerUserId = _session.userId;
+    if (!_session.isAuthenticated || cursor == null || _notificationsLoadingMore) return;
     setState(() => _notificationsLoadingMore = true);
     try {
       final page = await _repositories.notifications(cursor: cursor);
-      if (!mounted) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       setState(() {
         _notificationRecords = [..._notificationRecords, ...page.items];
         _notificationCursor = page.nextCursor;
@@ -2220,10 +2223,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         break;
       }
     }
-    if (record == null) return;
+    if (record == null || !_session.isAuthenticated) return;
+    final ownerUserId = _session.userId;
 
     try {
       final readAt = await _repositories.markNotificationRead(record.id);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       if (mounted) {
         setState(() {
           _notificationUnreadCount = _notificationUnreadCount > 0
@@ -2249,6 +2254,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Не удалось отметить уведомление прочитанным: ${_toFailure(error).message}');
     }
 
+    if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
     if (record.target.type != 'room') {
       _notice('Этот тип уведомления пока не поддерживает переход.');
       return;
