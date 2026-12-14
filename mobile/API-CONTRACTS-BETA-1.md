@@ -243,3 +243,8 @@ Preserve the standard API error envelope and HTTP status/code. Required cases: 4
 ### Implementation boundary
 
 This is the approved API contract, not implementation evidence. Backend persistence, migration, route handlers and isolation/deduplication tests must land before the client calls these routes. The Flutter screen remains unreachable from the production shell until those handlers and typed client integration are complete. No OpenAPI document currently exists in this repository's Beta 1.0 canonical contract path; this section is the canonical source until a generated OpenAPI artifact is introduced.
+
+
+### D06 source implementation checkpoint — 2026-12-14
+
+The approved operations now have source handlers in the canonical Engine backend tree under `inone-development-archive-0.6.0/engine/src/server.js`, with durable storage migration `0046-notifications-inbox.sql`, PostgreSQL/in-memory store methods and backend tests. Encrypted room-message events create generic inbox records for other current room members in the same source-event transaction; sender is excluded and no message content is exposed. Push outbox remains separate. Flutter typed DTO/repository methods and authenticated Workspace feed routing are present. This is source-level implementation only: exact-SHA workflows, PostgreSQL migration execution, deployment and physical Android/iOS target-open acceptance remain unverified.
