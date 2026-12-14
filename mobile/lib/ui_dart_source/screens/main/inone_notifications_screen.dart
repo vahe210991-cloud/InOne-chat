@@ -36,7 +36,7 @@ class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
       case 1:
         return widget.items.where((n) => n.unread).toList();
       case 2:
-        return widget.items.where((n) => n.kind == InOneNotificationKind.crm).toList();
+        return widget.items.where((n) => n.mention).toList();
       default:
         return widget.items;
     }
