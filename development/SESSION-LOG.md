@@ -1,3 +1,143 @@
+## 2026-12-13 — synchronized mobile interaction coverage branch with main (NOT ACCEPTED)
+
+- Live main SHA: `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; previous branch HEAD: `ceeb91009833341f5890178938e3bb9770426f5b`.
+- Reviewed compare metadata and all 13 task-branch changed paths. Main's only newer commit was the merged OpenMLS CI fixture repair (#292), with related session/continuity documentation.
+- Created two-parent merge commit `9ad4c982c1fbf9d24e17d114620782a1550306a7` (parents: main then previous task head). Preserved main's OpenMLS workflow repair and merged the non-overlapping documentation additions into SESSION-LOG, CURRENT-STATE and NEXT-SESSION.
+- Verified branch ref update and GitHub compare: 115 ahead / 0 behind; merge base is live main. PR #293 remains Draft/open/unmerged.
+- Registry re-fetch: 39/39 entries required. Exact-head run #49145672488 (OpenMLS Flutter Rust Bridge generation) is queued; job queued, no steps. Flutter analyze/test, Engine B npm test and interaction audit are NOT RUN on this SHA. No acceptance or merge.
+
+## 2026-12-13 — owner clarified release scope for interaction coverage
+
+- Owner explicitly confirmed every screen is included in the release.
+- Updated `mobile/interaction_coverage/screen-registry.json`: all 39 entries now have `required: true`, including CRM screens, shared UI state screens and API-only contract entries. No screen is excluded by scope classification.
+- Registry commit: `803741885e907decd0d39164d20bbe2181fd085f`.
+- Updated `development/reports/2026-12-13-mobile-interaction-coverage.md` to reflect all-screen release scope (commit `24838b59ec79410e9e06ce4bab708b7d590443f3`).
+- Continuity current/next-session records updated. Missing source/API/host wiring remains BLOCKED, not accepted as exclusion. Task NOT ACCEPTED pending executable behavior coverage and green exact-SHA CI. WBS unchanged; no merge.
+
+## 2026-12-13 — Mobile interaction coverage system (initial slice; NOT ACCEPTED)
+
+- WBS: Beta 1.0 QA, CI and E2E (10% weight). Stable screen/API mapping is governed by `docs/product-functionality/04-ui-screen-inventory.md` and `mobile/API-CONTRACTS-BETA-1.md`. WBS v1.1 weights and readiness percentages unchanged.
+- Live main base SHA: `8be933b0a364a97f5a56df1040187a97fd1b4c42`. Created unique branch `qa/mobile-interaction-coverage-2026-12-13` from that exact SHA.
+- Reviewed open PRs #80, #177 and #176 including changed paths. #80/#177 are documentation-only and non-overlapping. #176 owns chat/group source and Messages widget tests; its app shell/Messages/test paths were not edited. All three PRs remain open; no supersession closure or merge was performed.
+- Added `mobile/interaction_coverage/screen-registry.json` with all 34 current Flutter screen-source files, separating Beta 1.0, shared components and Beta 2.0 CRM placeholders. Added 42 action contracts across SC-01–SC-04, SC-06–SC-12 and CH-01, with 39 widget behavior tests across 12 screens.
+- Added `mobile/tool/audit_interaction_coverage.mjs`: source callback discovery, explicit expected-behavior/test mapping validation, JSON/Markdown report generation and strict `--enforce` exit. Linked the registry from `docs/product-functionality/04-ui-screen-inventory.md`.
+- Updated `.github/workflows/flutter-mobile.yml` to run the strict coverage audit, upload its report even on failure, and run canonical Engine B `npm test` in addition to existing Flutter analyze/test.
+- Commits: registry `f5e7694dda9daf91fa4c7a362b142e5d1d9b6e85`; SC-01 tests `b12cc4810da8611e8db614ba766d2dfe621961d8`, `84938e1a9cdcc1caebd1fb9697c81570c2e6f5b6`; keyboard-submit contract `15054e5aaa718495a8598327ca31fc4bad02844c`; test text-input API correction `72b578a527b2844904ffd80b7b8b522162c2a858`; CH-01 behavior tests `015d510557ca48b0908f50597bfffab4d2e27557`; CH-01 registry `13609d9da03bea0350edb7579d0d27f0d5a32606` / `ae85bb9ac9d5b348a331b9b612bf6f9b6b3ea941` / `8fdc3ef2b3e15158f6bbbe242d33851d5a3814a1`; SC-02–SC-12 behavior tests `b46ad6747805e95f1150f271efd957371f17a317` / `ed84acbb5bb5941448b644a12d6e78fc08203a12`; CH-01 header filter test `94ae1a1a4b8234a9fb1c0d32e6486e8e0e94fd6a`; audit script `f35180adfd34615f328dcdfd833bd9f90b389299`, callback matcher reset fix `a822ec2893dcf9efc746bad927d446af55dc8e31`; coverage workflow `2bed1ebb7c9e80db7e470c65389d1311b56987fd`; npm test workflow `11805bcb635169cd99a585d8597216d0398818c3`; inventory docs `ec6046a46c90b5b801d33282309309458bfc248e`; report `8aee5e9b4c0a6026f61ae80c7aa629097035c3ed`.
+- Exact verification: `flutter analyze`, `flutter test`, `npm test`, audit execution and exact-SHA Actions were NOT RUN at this checkpoint. The current tool session did not provide a complete local checkout or Flutter runner. The CI workflow is configured to run them; no PASS is claimed.
+- Coverage is intentionally incomplete: only SC-01 is mapped; other Beta 1.0 actions must remain uncovered and fail the strict gate. The task is IN PROGRESS / NOT ACCEPTED. Full report: `development/reports/2026-12-13-mobile-interaction-coverage.md` (latest coverage report commit `1a040a8e4f11ae06a8cf351e3b152c062e50b859`).
+- No merge, deployment, server start, paid Codespace, release-gate change, WBS change, or branch deletion. Next: complete remaining Beta 1.0 action mappings/tests, inspect exact-SHA Actions and resolve all failures before requesting review.
+
+## 2026-12-13 — Interaction coverage stage 2: auth + requests/admin (NOT ACCEPTED)
+
+- Continued on existing Draft PR #293 / branch `qa/mobile-interaction-coverage-2026-12-13`; no new branch and no main writes.
+- Expanded behavior tests and explicit action contracts for SC-01–SC-04 and SC-06–SC-12 (SC-05 remains a documented contract blocker: native provider nonce/verify host integration is pending and no separate approved screen exists). Auth group now has 34 mapped callback sites and 32 widget tests.
+- Added RQ-01–RQ-04 and PS-01–PS-03 action mappings: 27 callback sites and 17 widget tests. Coverage exercises validation and payload normalization, keyboard submission, picker/type/upload/download behavior, list filtering/navigation, owner-only decision navigation and confirm/cancel/approve/reject outcomes.
+- CH-01 existing slice retained: 8 callback sites, 7 widget tests.
+- Combined: 34 screen-source files, 29 required Beta 1.0 screens, 19 currently mapped screens, 69 action contracts and 56 widget tests. Static source-to-contract preflight passed for all mapped screens: each discovered callback line matched exactly one registry pattern and each mapped action had a named test in its test file. This preflight is NOT execution of Flutter tests or the Node audit.
+- Extended scanner callback discovery for document open/download/pick/upload and request/admin actions; fixed RegExp global-state reset before each action match.
+- CI for an earlier exact head was still queued at last poll. Latest changes have since changed the branch head, so earlier run statuses cannot be used to accept the new SHA. Must query latest head and wait for its own runs.
+- Exact local `flutter analyze`, `flutter test`, Engine B `npm test`, and Node audit remain NOT RUN in this environment. No green result claimed.
+- Detailed report: `development/reports/2026-12-13-mobile-interaction-coverage.md`. Current-state and next-session continuity records updated in the same branch.
+- Next: CH-02, OR-01, PR-01, ST-01–ST-03 and remaining required shared/workspace screens. Do not alter PR #176's owned chat/thread files without supersession review. Draft only; no merge, deployment, server, paid Codespace or WBS percentage changes.
+
+## 2026-12-13 — Interaction coverage stage 3: all mandatory callback inventory (NOT ACCEPTED)
+
+- Continued existing Draft PR #293. No new branch, no main writes, no merge.
+- Completed action contracts for CH-02; OR-01 leave/picker/org-profile; PR-01; SC-00; D06 notification feed; ST-01–ST-03. Existing SC/auth, CH-01, RQ and PS mappings retained.
+- Registry now includes all 34 current Flutter screen-source files; 29 mandatory Beta 1.0 candidates and 5 shared/Beta 2.0 entries. 119 callback occurrences have 119 explicit action contracts. Five interaction test files contain 74 widget tests; all 119 registry actions reference an existing named test.
+- Reworked audit to count individual callback occurrences rather than one line at a time. Multiple callbacks on a single line (for example bottom-nav onSelected + onAdd) are separate coverage obligations. Each action mapping must identify exactly one callback property and source substring. ContractStatus BLOCKED is preserved as BLOCKED even when callback tests exist.
+- Static source-to-contract preflight across all 29 mandatory source files: 119 discovered / 119 mapped, zero uncovered callback occurrences. Registry-to-test-name preflight: 119/119 named tests present. These are static preflights, not execution of the Node audit or Flutter tests.
+- D06 blocker identified and recorded: source says Screen 06 / D06, but Beta 1.0 API contract has no notification-feed screen/API mapping. ST-01 is push settings, not notification feed. D06 remains required and BLOCKED pending owner decision; no route invented.
+- Updated `docs/product-functionality/04-ui-screen-inventory.md`, dated report, current-state/next-session continuity docs, and PR #293 body. Dated report contains five prior and five next tasks.
+- Exact current-head CI at checkpoint was queued; earlier run IDs are stale for later commits. Local `flutter analyze`, `flutter test`, Node audit, and Engine B `npm test` remain NOT RUN. No green CI or acceptance claimed.
+- Next: inspect exact-head Actions/report, fix evidenced issues, add negative/loading/retry cases, resolve D06 with owner. Keep Draft and NOT ACCEPTED until exact-SHA CI is green and no required screen is blocked/uncovered.
+
+## 2026-12-13 — Interaction coverage stage 4: audit integrity and CI checkpoint (NOT ACCEPTED)
+
+- Continued Draft PR #293 on `qa/mobile-interaction-coverage-2026-12-13`; no main writes, merge, deploy or WBS changes.
+- Removed duplicate `mobile/test/interaction/remaining_beta1_screens_interactions_test.dart`; the existing `remaining_screens_interactions_test.dart` already covers those same scenarios. Canonical test inventory remains 74 widget tests across five files.
+- Replaced duplicate organization screen IDs with source-backed `SCREEN-190` and `SCREEN-195`; OR-01 remains the approved organization profile group. Workspace remains SC-00 per screen inventory.
+- Audit now flags duplicate screen IDs and records callback coverage by exact source occurrence offset. Current registry contains 34 screen entries, 29 required Beta 1.0 candidates, 119 action contracts, and one explicit API blocker: D06 notification feed.
+- Exact current code head before documentation follow-up: `124fe344e3c7bb4546247147f59ac5819fbee97b`; report update commit: `5c467f08d1776b6c1d2cc0d5f8d85a0a5e15fe84`; screen inventory update commit follows in this log entry. PR #293 remains Draft.
+- Exact-head Actions at code checkpoint: Flutter mobile #49139611364, iOS #49139611334 and FRB #49139611462 queued; exact-SHA gate #49139611386 and P0 validation #49139611275 cancelled before steps. No passing test result is claimed.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN; this session lacks a complete local checkout/test runner. Overall task NOT ACCEPTED.
+- Next: inspect latest Actions on the post-documentation head; get Flutter audit/analyze/test/Engine npm to execute; inspect artifact; resolve D06 with owner; add negative/loading/retry/duplicate-submit coverage; retain Draft until exact-SHA green.
+
+## 2026-12-13 — Interaction coverage stage 5: API-only screen inventory and explicit blockers (NOT ACCEPTED)
+
+- Expanded the machine-readable registry to 39 entries: 34 Flutter source files and five API-only requirements. 34 entries are required Beta 1.0 screens/groups; five are non-required shared/Beta 2.0 references.
+- Added explicit required API-only blockers: SC-05 (native provider verification), SR-01 (people search), GR-01 (group search/join), GR-02 (group create/manage), GR-04 (group permissions). No Flutter screen or route was fabricated.
+- D06 remains required and BLOCKED for missing approved notification-feed API contract. Nine required integrations are blocked: SCREEN-195, D06, ST-01, ST-03, SC-05, SR-01, GR-01, GR-02, GR-04.
+- Current callback disposition inventory: 119 across 29 required source files; 94 tested, 13 explicitly not wired, 12 blocked. 74 Flutter widget tests remain authored across five files. Not-wired/blocked dispositions do not count as ready.
+- Latest code head at checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; report commit `37595b2001de6d4d46c218d56ea8cea686909b64`; UI inventory commit `ec6a676f3a98b605094bfb811fa7f3761d73595a`. PR #293 remains Draft.
+- Exact-head Actions at code checkpoint: Flutter mobile #49140030232, iOS #49140030126, exact-SHA gate #49140030100, FRB #49140030099 and P0 validation #49140030087 queued. No tests have passed or completed. Current post-doc head will have its own Actions runs; do not reuse older results.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN. Task remains NOT ACCEPTED; WBS percentages unchanged.
+- Next: inspect latest Actions and artifacts; resolve D06, purge, host routing, native provider, people search and group screen blockers; add negative/loading/retry cases only after actual CI results.
+
+## 2026-12-13 — Interaction coverage stage 5: host wiring and API-only blockers (NOT ACCEPTED)
+
+- Reconciled the registry with active app-host wiring rather than component-only capability. Registry now has 39 entries: 34 existing Flutter source files and 5 required API-only groups. Required Beta 1.0 entries: 34 total (29 source-backed + 5 API-only); 5 source files remain shared/Beta 2.0/reference scope.
+- Stable source IDs: SCREEN-190 organization picker, SCREEN-195 leave organization, OR-01 organization profile. Duplicate group IDs removed.
+- 119 callback occurrences have 119 action contracts: 94 tested, 13 not_wired, 3 blocked by purge gate, 9 blocked_route. Static source mapping 119/119, zero unmapped. All action test references resolve to named tests; 74 widget tests across five canonical files.
+- Five required API-only groups are explicitly BLOCKED: SC-05 native provider verification, SR-01 people search, GR-01 group search/join, GR-02 group create/manage, GR-04 group permissions. No active Flutter source exists; no routes invented.
+- D06 is BLOCKED_NO_API_CONTRACT; ST-01/ST-03 BLOCKED_NOT_ROUTED; SCREEN-195 BLOCKED_PURGE_GATE; 13 callback actions remain not wired in active host. These cannot be counted as fully covered.
+- Updated audit to handle null source files, action dispositions, test mapping, callback occurrence offsets and duplicate IDs. Missing/unwired/blocked screens fail the strict readiness gate.
+- Current code SHA at checkpoint: `a9347602aa8dc2c6a012364b18f411f3e4343ad0`; report follow-up commit: `0d154a975e401e21793c2a226f8542aec45a70e1`. Base SHA remains `8be933b0a364a97f5a56df1040187a97fd1b4c42`.
+- Exact-head Actions for code SHA: Flutter mobile #49140030232, iOS #49140030126, FRB #49140030099 queued; exact-SHA gate #49140030100 and P0 validation #49140030087 cancelled before steps. Docs update changes the branch head; query fresh runs on the latest head before acceptance.
+- Local Flutter analyze/test, Node audit and Engine B npm test remain NOT RUN. No PASS/acceptance claimed. Report section 12 has five previous and five next tasks. WBS unchanged.
+
+## 2026-12-13 — Interaction coverage stage 6: audit correction and CI status (NOT ACCEPTED)
+
+- Corrected the audit callback matcher and strict gate semantics; `--enforce` now fails unless the report status is exactly PASS.
+- Registry remains 39 entries / 34 required / 5 non-required; 119 action contracts: 94 tested, 13 not wired, 3 blocked, 9 blocked-route. Nine required integrations remain blocked.
+- Source/action contracts are unchanged between code SHAs `a9347602aa8dc2c6a012364b18f411f3e4343ad0` and `feb22411874b24d0a59cfada553a816f51f76eea`. Static preflight: 119/119 source patterns unique; 106/106 tested/blocked actions have named test mappings; 13 not-wired actions intentionally do not.
+- 74 Flutter widget test sources across five files. No Flutter, Node audit or Engine npm test has yet executed in this session.
+- Exact code-head Actions at `feb22411874b24d0a59cfada553a816f51f76eea`: Flutter mobile #49140390672, iOS #49140390649, FRB #49140390698, P0 #49140390664 queued; exact-SHA gate #49140390696 cancelled before steps. No green result.
+- Report commit: `85dd0aa46c0406ee13e7a1dc216d60045c46c432`. PR #293 remains Draft. Current docs update will trigger new exact-head Actions.
+- Status NOT ACCEPTED. WBS percentages unchanged; no merge, deploy, server, paid Codespace or branch deletion.
+
+## 2026-12-13 — Final coverage-registry and CI-gate integrity pass (NOT ACCEPTED)
+
+- Registry reconciled to 39 records: 34 current Flutter screen-source files plus five contract-only entries. There are 34 required Beta 1.0 screen/flow entries (29 source files + five no-source contract blockers) and five out-of-scope source entries (three CRM Beta 2.0 placeholders, two shared UI-state components).
+- Required no-source blockers: SC-05 native provider verification, SR-01 people search, GR-01 group search/join, GR-02 group create/manage, GR-04 group permissions. No speculative screen or route added.
+- Source/host blockers are explicit: D06 has no approved notification-feed API contract; ST-01 push settings and ST-03 banner catalog are not routed in the active app shell; OR-01 leave remains disabled because _organizationPurgeReady is false. Optional null callbacks are recorded as not wired.
+- Final static inventory at this checkpoint: 119 callback occurrences, 119 action contracts, 74 widget tests across five test files, no duplicate screen IDs. Source/test-name preflight passed. This is not Flutter test execution.
+- Reworked mobile/tool/audit_interaction_coverage.mjs: corrected escaped regex/newline literals, maps callback occurrence offsets independently, detects duplicate IDs/mappings, honors contractStatus BLOCKED, distinguishes mapped/blocked/not-wired actions, and separates CI audit-gate PASS from product-coverage PASS: exact test success plus valid mappings can pass CI while any blocked/unwired screen remains not fully covered.
+- Updated .github/workflows/flutter-mobile.yml with explicit step IDs and passes exact outcomes into the coverage audit. Report artifact upload remains if: always().
+- Updated screen inventory and dated report with contract-only records and host blockers. WBS v1.1 weights and readiness percentages remain unchanged.
+- Base SHA 8be933b0a364a97f5a56df1040187a97fd1b4c42; branch qa/mobile-interaction-coverage-2026-12-13. Latest implementation checkpoint before this report update: 1b48d7e780aa4d9177161a9ffa2642a78dae5b22. D06/ST-03 registry reconciliation commit: fdc4203275c14d47d792fb495163637c34209b70.
+- At the implementation checkpoint before the latest documentation commits, exact-SHA Flutter mobile, iOS, FRB, acceptance and P0 Actions were queued. No green CI is claimed. Local Flutter analyze/test, Engine B npm test and Node audit execution remain NOT RUN because a complete local checkout/runner is unavailable.
+- PR #293 remains Draft. Task is IN PROGRESS / NOT ACCEPTED. Next: query Actions for the latest branch head, inspect the coverage artifact and test results, fix only evidenced failures, and request owner decisions for D06/SC05/SR01/GR01/GR02/GR04 plus the blocked host routes before any acceptance.
+
+
+### CI audit-gate semantics
+- Audit gate PASS means registry/source/test mappings are valid and Engine B npm test, Flutter analyze and Flutter test all succeeded on the exact SHA.
+- Coverage status PASS is stricter: every required screen must be fully covered. BLOCKED, not-wired, inactive, contract-only and not-routed screens remain not ready even when the automation CI itself is green.
+
+## 2026-12-13 — Flutter interaction CI failure localization and compile repair (IN PROGRESS / NOT ACCEPTED)
+
+- Continued existing Draft PR #293 on `qa/mobile-interaction-coverage-2026-12-13`; starting head `b35708a711a152987ed7d9ada4c960c87e7910ab`, live main `ac3e0aed12199fba6eb3e38747fcb29a658c373c`. Branch was 116 ahead / 0 behind before this fix.
+- Inspected exact-head mobile workflow #49145773643 and OpenMLS FRB workflow #49145773628. Flutter analyzer failed on two undefined identifiers: `InOneMessages` in `remaining_screens_interactions_test.dart` and `InOneRequestLabels` in `requests_admin_interactions_test.dart`. Analyzer also reported an unused `inone_state.dart` import in `auth_flow_interactions_test.dart`. Flutter tests were skipped after analyzer failure. The FRB validation failed on the same Dart analyzer errors.
+- Root cause verified from canonical source: `InOneMessages` is declared in `state/inone_state.dart`; `InOneRequestLabels` is declared in `widgets/inone_request_widgets.dart`. The tests directly imported individual screens and models but omitted the defining library imports.
+- Fixed only test imports: added the state library to the remaining-screens suite, added the request-widgets library to the requests/admin suite, and removed the unused state import from the auth-flow suite. No production behavior, screen text, routes, API contracts, registry dispositions, or release scope changed.
+- Code fix commit: `d5614461d6bcc1d05cf699f1c6aa615982b645a8`. Changed paths: the three interaction test files above. GitHub ref update succeeded with expected-head protection. Post-update comparison: 117 commits ahead / 0 behind live main. PR #293 remains open Draft and unmerged.
+- Fresh exact-SHA Actions for the code-fix SHA: Flutter mobile #49152063760 IN_PROGRESS; OpenMLS FRB #49152063761 IN_PROGRESS; exact-SHA acceptance gate #49152063845 IN_PROGRESS; iOS #49152063770 QUEUED; recovered P0 #49152063764 QUEUED. These are not PASS results. No local Flutter runner was available; local analyze/test remain NOT RUN.
+- Product readiness remains NOT ACCEPTED: the 39-entry registry still has required host/API implementation blockers. No registry item was removed or downgraded. WBS v1.1 percentages unchanged.
+
+### Five previous tasks
+1. Register all 39 required screen/API entries without excluding shared, CRM or contract-only records.
+2. Map the source callback occurrences to explicit test, blocked or host-wiring dispositions.
+3. Add Flutter widget interaction tests for auth, chat, requests/admin, organization/profile/workspace and settings.
+4. Strengthen the audit so failed or skipped exact-SHA test steps cannot pass the CI gate.
+5. Synchronize PR #293 with live main and inspect its exact-head CI failures.
+
+### Five next tasks
+1. Poll all five Actions runs on code-fix SHA `d5614461d6bcc1d05cf699f1c6aa615982b645a8`; inspect jobs and logs.
+2. Confirm `flutter analyze` now passes; then inspect and fix any actual `flutter test` failures rather than weakening assertions.
+3. Inspect generated interaction-coverage JSON/Markdown artifact and Engine B npm test outcome on the same exact SHA.
+4. Continue resolving required screen integration blockers only against verified source/API contracts; do not invent routes or mark blocked entries covered.
+5. Keep PR #293 Draft and NOT ACCEPTED until all required screens and exact-SHA acceptance criteria pass; no merge without explicit owner approval.
+
 ## 2026-12-13 — Feed integration closeout and next implementation gate
 
 - PR #294 merged into `main` as `ddf700972fe4f32bf9c52bc10a8be9b7638753f2`. Its final head `80d0e99708e2fac5f5662f9842579d53fcc574d5` passed all 8 applicable GitHub Actions workflows.
@@ -959,3 +1099,4 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR-head runs queued at last poll: OpenMLS client #49125356101; recovered P0 #49125356114; exact-SHA gate #49125356139. They have not started/finished; no repaired test PASS claimed. Local Cargo NOT RUN.
 - PR #249 remains untouched; no predecessor was superseded. No merge, force-push, deployment or paid Codespace.
 - Report: development/reports/2026-12-13-openmls-ci-fixture-repair.md. Status IN PROGRESS / NOT ACCEPTED pending exact-head Actions.
+

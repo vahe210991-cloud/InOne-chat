@@ -84,6 +84,10 @@ jobs:
           npm ls qrcode
           node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
         working-directory: inone-development-archive-0.6.0/engine
+      - name: Run canonical Engine B Node regression suite
+        id: engine_npm_test
+        run: npm test
+        working-directory: inone-development-archive-0.6.0/engine
 
       - name: Install Flutter Rust Bridge code generator
         run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
@@ -189,8 +193,29 @@ jobs:
         run: |
           cargo check --locked --all-targets --manifest-path rust/Cargo.toml
           cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml
-      - run: flutter analyze lib test integration_test
-      - run: flutter test
+      - name: Analyze Flutter sources
+        id: flutter_analyze
+        run: flutter analyze lib test integration_test
+      - name: Run Flutter widget and integration tests
+        id: flutter_test
+        run: flutter test
+      - name: Audit mandatory screen interaction coverage
+        if: always()
+        env:
+          ENGINE_NPM_TEST_OUTCOME: ${{ steps.engine_npm_test.outcome }}
+          FLUTTER_ANALYZE_OUTCOME: ${{ steps.flutter_analyze.outcome }}
+          FLUTTER_TEST_OUTCOME: ${{ steps.flutter_test.outcome }}
+        run: node tool/audit_interaction_coverage.mjs --enforce
+      - name: Upload screen interaction coverage report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: inone-mobile-interaction-coverage-${{ github.run_id }}
+          path: |
+            mobile/build/interaction-coverage-report.json
+            mobile/build/interaction-coverage-report.md
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build Android preview APK
         shell: bash
         env:
