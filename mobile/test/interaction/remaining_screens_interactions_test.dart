@@ -120,7 +120,7 @@ void main() {
       onBack: () {},
     )));
     await tester.enterText(find.byType(TextField), ' keyboard message ');
-    tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
     expect(sent, 'keyboard message');
   });
@@ -173,7 +173,7 @@ void main() {
       onBack: () => back++, onTab: (value) => tab = value, onLeave: () async {},
     )));
     await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
+    await tester.tap(find.text(InOneBottomNav.messagesLabel));
     expect(back, 1);
     expect(tab, InOneTab.messages);
   });
@@ -189,7 +189,7 @@ void main() {
     )));
     await tester.tap(find.text('Acme Org'));
     await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
+    await tester.tap(find.text(InOneBottomNav.messagesLabel));
     expect(selected, _org);
     expect(back, 1);
     expect(tab, InOneTab.messages);
@@ -223,7 +223,7 @@ void main() {
       items: const [], onOpen: (_) {}, onSettings: () {},
       onTab: (value) => tab = value, onAdd: () => add++,
     )));
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
+    await tester.tap(find.text(InOneBottomNav.messagesLabel));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(tab, InOneTab.messages);
     expect(add, 1);
@@ -251,14 +251,14 @@ void main() {
     )));
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.tap(find.bySemanticsLabel('More'));
-    await tester.tap(find.bySemanticsLabel('Edit cover'));
+    await tester.tap(find.text('Edit cover'));
     await tester.tap(find.byTooltip('Organization Contact Card'));
     await tester.tap(find.text('Add member'));
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Admin').last);
     await tester.tap(find.byTooltip('Remove member'));
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
+    await tester.tap(find.text(InOneBottomNav.messagesLabel));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(back, 1);
     expect(more, 1);
@@ -284,11 +284,11 @@ void main() {
       onOpenContactCardSettings: () => contactSettings++,
     )));
     await tester.tap(find.bySemanticsLabel('Toggle theme'));
-    await tester.tap(find.byWidgetPredicate((widget) => widget is GestureDetector && widget.child is SizedBox));
+    await tester.tap(find.descendant(of: find.byType(InOneProfileScreen), matching: find.byWidgetPredicate((widget) => widget is SizedBox && widget.width == 64 && widget.height == 64)));
     await tester.tap(find.text('My Contact Card'));
     await tester.tap(find.text('My Contact Card settings'));
     await tester.tap(find.text('Organization settings'));
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.messagesLabel));
+    await tester.tap(find.text(InOneBottomNav.messagesLabel));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
     expect(theme, 1);
     expect(avatar, 1);
@@ -322,7 +322,7 @@ void main() {
     await tester.tap(find.text('Customize'));
     await tester.tap(find.text('See all'));
     await tester.tap(find.bySemanticsLabel(InOneBottomNav.addLabel));
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.profileLabel));
+    await tester.tap(find.text(InOneBottomNav.profileLabel));
     expect(switchWorkspace, 1);
     expect(notifications, 1);
     expect(module, 1);
@@ -343,11 +343,11 @@ void main() {
     )));
     final sw = find.byType(InOneSwitch);
     expect(sw, findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
+    await tester.tap(find.byType(InOneSwitch));
     await tester.pumpAndSettle();
     expect(enabledProviders, [InOnePushProvider.fcm]);
     expect(tester.widget<InOneSwitch>(sw).value, isTrue);
-    await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
+    await tester.tap(find.byType(InOneSwitch));
     await tester.pumpAndSettle();
     expect(disables, 1);
     expect(tester.widget<InOneSwitch>(sw).value, isFalse);

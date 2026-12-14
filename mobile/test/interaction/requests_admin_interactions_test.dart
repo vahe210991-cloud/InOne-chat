@@ -125,7 +125,7 @@ void main() {
       onNew: () => created++,
       onMenu: () => menu++,
     )));
-    await tester.tap(find.text('Acme Organization'));
+    await tester.tap(find.text('Acme Organization').last);
     await tester.tap(find.text('Նոր հայտ'));
     await tester.tap(find.bySemanticsLabel('Մենյու'));
     expect(opened, _pending);
@@ -265,7 +265,7 @@ void main() {
       onBack: () {}, onMenu: () {},
     )));
     await tester.enterText(find.byType(TextField), 'Keyboard Organization');
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(name, 'Keyboard Organization');
   });

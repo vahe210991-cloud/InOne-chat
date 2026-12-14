@@ -296,7 +296,7 @@ void main() {
       onBack: () {}, onHaveAccount: () {},
     )));
     await tester.enterText(_fields(tester, 1).single, 'keyboard@example.com');
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(email, 'keyboard@example.com');
   });
@@ -308,7 +308,7 @@ void main() {
       onResend: () async => null, onBack: () {},
     )));
     await tester.enterText(_fields(tester, 1).single, '778899');
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(code, '778899');
   });
@@ -320,7 +320,7 @@ void main() {
       onBack: () {},
     )));
     await _enter(tester, _fields(tester, 3), ['KeyboardUser', 'password', '090000000']);
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(nickname, 'KeyboardUser');
   });
@@ -332,7 +332,7 @@ void main() {
       onBack: () {},
     )));
     await tester.enterText(_fields(tester, 1).single, 'ProviderKeyboard');
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(nickname, 'ProviderKeyboard');
   });
@@ -344,7 +344,7 @@ void main() {
       onBack: () {}, onEnterCode: () {},
     )));
     await tester.enterText(_fields(tester, 1).single, 'recover@example.com');
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(email, 'recover@example.com');
   });
@@ -355,7 +355,7 @@ void main() {
       onSubmit: (c, _, __) async { code = c; return null; },
     )));
     await _enter(tester, _fields(tester, 3), ['909090', 'new-password', '1234']);
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(code, '909090');
   });
@@ -367,7 +367,7 @@ void main() {
       onBack: () {},
     )));
     await _enter(tester, _fields(tester, 2), ['cancel@example.com', '112244']);
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(email, 'cancel@example.com');
   });

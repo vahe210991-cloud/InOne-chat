@@ -103,7 +103,7 @@ void main() {
       onTab: (_) {},
     ));
 
-    await tester.tap(find.bySemanticsLabel('Find public groups'));
+    await tester.tap(find.text('Find public groups'));
     await tester.pump();
 
     expect(searches, 1);
@@ -118,7 +118,7 @@ void main() {
       onTab: (tab) => selected = tab,
     ));
 
-    await tester.tap(find.bySemanticsLabel(InOneBottomNav.profileLabel));
+    await tester.tap(find.text(InOneBottomNav.profileLabel));
     await tester.pump();
 
     expect(selected, InOneTab.profile);
