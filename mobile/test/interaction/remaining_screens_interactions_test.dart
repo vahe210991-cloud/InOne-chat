@@ -268,6 +268,7 @@ void main() {
     final adminOption = find.text('Admin').last;
     await tester.ensureVisible(adminOption);
     await tester.tap(adminOption);
+    await tester.pumpAndSettle();
     final removeMemberButton = find.byIcon(Icons.person_remove_alt_1);
     await tester.ensureVisible(removeMemberButton);
     await tester.tap(removeMemberButton);
