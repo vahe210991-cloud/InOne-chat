@@ -32,6 +32,7 @@ Owner decision (2026-12-14): the installed GitHub App is the only authorized int
 
 - Full clones, local working copies, Codespaces, local Git CLI and external repository-write channels are prohibited.
 - GitHub Actions runners are the only execution environment for Git commands, builds, tests, code generation and security checks.
+- Every PR also runs `.github/workflows/repository-change-integrity.yml` to verify exact SHAs, clean runner state, changed files and `git diff --check`.
 - Every task uses a unique branch from the exact live base SHA; file writes use current blob SHAs and are verified by fetching the result again.
 - Use configured GitHub workflow events to trigger checks. Verify every applicable run/job on the exact candidate SHA; an absent or queued check is not PASS.
 - If a required operation is unavailable through the App or configured Actions, mark it BLOCKED and state the exact missing capability. Do not use an alternate channel.
