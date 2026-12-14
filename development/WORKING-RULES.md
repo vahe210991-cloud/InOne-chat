@@ -92,12 +92,15 @@ The owner-uploaded `InOne-P0-snapshot-2026-11-08.bundle` must never be requested
 
 **Owner clarification — effective 2026-11-11.** The goal of the workflow is that the latest authoritative files are always available in this GitHub repository and that multiple agents can work without overwriting one another. A full local clone is the preferred method for broad/code changes, but it is not an absolute prerequisite for every task.
 
-### 8.1 Choose the working mode by task
+### 8.1. Единственный интерфейс работы с репозиторием: GitHub App
 
-1. **Repository-native editing is allowed** when the available GitHub tools can safely read and update the exact files involved. This includes focused documentation changes, small text/config changes, and reviewed file additions/deletions.
-2. **Use a complete clone or Codespace** for broad refactors, multi-file code changes, builds, test execution, generated assets, binary files, Git history operations, submodules, LFS, or whenever the available repository API cannot inspect the full required context.
-3. If a full clone is unavailable, do not stop automatically. First determine whether the task can be completed safely with repository-native operations. If yes, proceed in an isolated task branch and state which checks cannot be run. If not, record the exact blocker and leave source untouched.
-4. A local working copy is a temporary editing environment, not the authoritative destination. Return every approved change to GitHub promptly. No required or latest version may remain only on an agent's machine, in an untracked folder, or in chat.
+1. GitHub App является единственным разрешённым интерфейсом для чтения и изменения репозитория InOne.
+2. Через GitHub App разрешены и ожидаются: чтение файлов и дерева, проверка SHA/истории/веток/PR, создание рабочих веток, добавление и обновление файлов, создание коммитов и PR, комментарии и получение результатов GitHub Actions.
+3. Все записи выполняются в отдельной задаче/ветке, созданной от точного актуального SHA. Запись в `main` запрещена, кроме конкретного изменения документации, на которое владелец дал отдельное явное разрешение.
+4. Полный clone, локальная рабочая копия, Codespaces, Git CLI вне GitHub Actions и сторонние каналы доступа/записи запрещены.
+5. GitHub Actions runner является единственной средой для команд Git, сборок, тестов, генерации и технических проверок. GitHub App используется для управления репозиторием и запуска событийных workflow через поддерживаемые GitHub события.
+6. Не предполагать наличие `workflow_dispatch` или иной операции запуска. Использовать только реально доступные триггеры workflow. Если обязательную проверку невозможно запустить предусмотренным способом, указать `BLOCKED` и конкретную недостающую операцию.
+7. Запрещено обходить ограничение через локальный clone, GitHub API вне установленного GitHub App, браузерную ручную запись, сторонние среды или альтернативные инструменты.
 
 ### 8.2 Canonical files and hand-back
 
