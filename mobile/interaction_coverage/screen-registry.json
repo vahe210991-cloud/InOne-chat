@@ -1504,12 +1504,68 @@
     {
       "screenId": "GR-04",
       "sourceId": "group-permissions",
-      "file": null,
+      "file": "lib/ui_dart_source/screens/main/inone_group_details_screen.dart",
       "scope": "beta1",
       "required": true,
-      "integrationStatus": "BLOCKED_NO_FLUTTER_SCREEN_SOURCE",
-      "integrationReason": "Approved screen group GR-04 has no current Flutter screen source in the production mobile UI tree.",
-      "actions": [],
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "GR-04.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return from group settings to the protected conversation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 screen back callback is available"
+        },
+        {
+          "id": "GR-04.settings.save",
+          "sourcePattern": "onPressed: _saving ? null : _saveSettings,",
+          "expectedBehavior": "Save only the changed name/settings permitted by the current member capabilities.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner saves the permitted group name"
+        },
+        {
+          "id": "GR-04.member.role",
+          "sourcePattern": "onSelected: (role) => _memberAction(",
+          "expectedBehavior": "Dispatch owner-authorized member role changes to the host and reload server state.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner changes a member role through the host callback"
+        },
+        {
+          "id": "GR-04.member.capabilities",
+          "sourcePattern": "tooltip: 'Изменить права участника',",
+          "expectedBehavior": "Open owner-only capability editing for the exact member and refresh server state afterward.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner opens member capability editing"
+        },
+        {
+          "id": "GR-04.member.remove",
+          "sourcePattern": "tooltip: 'Удалить участника из MLS-группы',",
+          "expectedBehavior": "Request member removal through the native MLS host flow, never a direct server-only delete.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner invokes MLS member removal callback"
+        },
+        {
+          "id": "GR-04.member.invite",
+          "sourcePattern": "label: 'Пригласить участника',",
+          "expectedBehavior": "Expose invitation only to members with invite_members and an active native MLS session.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 invite and join-request actions are shown to authorized members"
+        },
+        {
+          "id": "GR-04.join-requests",
+          "sourcePattern": "label: 'Заявки на вступление',",
+          "expectedBehavior": "Open the server-authorized join-request queue only for members with invite_members.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 invite and join-request actions are shown to authorized members"
+        }
+      ],
       "apiContractId": "GR-04"
     }
   ],
