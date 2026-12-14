@@ -191,6 +191,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneNotificationRecord> _notificationRecords = const [];
   String? _notificationCursor;
   int _notificationUnreadCount = 0;
+  bool _notificationsLoadingMore = false;
   String? _activeMlsRoomId;
   String _activeMlsRoomName = '';
   List<InOneThreadItem> _activeMlsThread = const [];
@@ -2148,12 +2149,33 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _notificationRecords = page.items;
         _notificationCursor = page.nextCursor;
         _notificationUnreadCount = page.unreadCount;
+        _notificationsLoadingMore = false;
         _screen = 'notifications';
       });
     } catch (error) {
       if (!mounted) return;
       setState(() => _screen = 'notificationsError');
       _notice(_toFailure(error).message ?? 'Не удалось загрузить уведомления.');
+    }
+  }
+
+  Future<void> _loadMoreNotifications() async {
+    final cursor = _notificationCursor;
+    if (cursor == null || _notificationsLoadingMore) return;
+    setState(() => _notificationsLoadingMore = true);
+    try {
+      final page = await _repositories.notifications(cursor: cursor);
+      if (!mounted) return;
+      setState(() {
+        _notificationRecords = [..._notificationRecords, ...page.items];
+        _notificationCursor = page.nextCursor;
+        _notificationUnreadCount = page.unreadCount;
+        _notificationsLoadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _notificationsLoadingMore = false);
+      _notice(_toFailure(error).message ?? 'Не удалось загрузить следующие уведомления.');
     }
   }
 
@@ -2222,11 +2244,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Для безопасного открытия комнаты требуется активная нативная MLS-сессия.');
       return;
     }
-    var chat = _mlsChats.where((candidate) => candidate.id == record!.target.id).firstOrNull;
+    InOneChatPreview? findTargetChat() {
+      for (final candidate in _mlsChats) {
+        if (candidate.id == record!.target.id) return candidate;
+      }
+      return null;
+    }
+    var chat = findTargetChat();
     if (chat == null) {
       await _loadMlsRooms(synchronize: false);
       if (!mounted) return;
-      chat = _mlsChats.where((candidate) => candidate.id == record!.target.id).firstOrNull;
+      chat = findTargetChat();
     }
     if (chat == null) {
       _notice('Комната больше недоступна или не входит в список ваших комнат.');
@@ -3490,6 +3518,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onSettings: () => unawaited(_openPushSettings()),
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
+          onLoadMore: () => unawaited(_loadMoreNotifications()),
+          hasMore: _notificationCursor != null,
+          loadingMore: _notificationsLoadingMore,
         );
       case 'pushSettingsLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
