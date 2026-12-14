@@ -33,7 +33,7 @@ class InOneBannersStatesScreen extends StatelessWidget {
               caption('503 առանց կոդի'),
               const InOneBanner.error(InOneMessages.rateLimited, bottom: 8),
               caption('429'),
-              const InOneBanner.error('Տեքստը ERROR_TEXT կատալогից', bottom: 8),
+              const InOneBanner.error('Տեքստը ERROR_TEXT каталога', bottom: 8),
               caption('401՝ token_expired, refresh_expired, refresh_reused, refresh_unknown, device_revoked։ Անցում SC-01-ին'),
             ],
           ),
