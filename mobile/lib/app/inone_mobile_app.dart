@@ -1765,7 +1765,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _repositories.updateRoomMemberRole(roomId, userId: memberId, role: role);
       if (!mounted) return;
       _notice('Роль участника обновлена на сервере.');
-      await _showMlsRoomDetails();
     } catch (error) {
       if (mounted) _notice('Не удалось изменить роль: ${_toFailure(error).message}');
     }
@@ -1791,7 +1790,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _session.approveMlsJoinRequest(roomId, userId);
       if (!mounted) return;
       _notice('Заявка одобрена: MLS Commit подтверждён, Welcome поставлен на доставку.');
-      await _showMlsRoomDetails();
     } catch (error) {
       if (mounted) _notice('Не удалось одобрить заявку: ${_toFailure(error).message}');
     }
@@ -1872,7 +1870,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         ),
       ),
     );
-    if (mounted) await _showMlsRoomDetails();
   }
 
   Future<void> _editRoomMemberCapabilities(String roomId, String memberId, List<String> currentCapabilities) async {
@@ -1949,7 +1946,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     );
     if (saved == true && mounted) {
       _notice('Права участника обновлены на сервере.');
-      await _showMlsRoomDetails();
     }
   }
 
@@ -1979,12 +1975,58 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _session.removeMlsMember(roomId, memberId);
       if (!mounted) return;
       _notice('Участник удалён из защищённой группы. MLS Commit подтверждён.');
-      await _showMlsRoomDetails();
     } catch (error) {
       if (mounted) {
         _notice('Не удалось удалить участника: ${_toFailure(error).message}');
       }
     }
+  }
+
+  Future<void> _inviteMlsRoomMember(String roomId) async {
+    if (!_session.hasNativeMlsSession) {
+      throw StateError('Нативная MLS-сессия недоступна.');
+    }
+    final invitee = await _promptMlsInvitee(
+      title: 'Пригласить в группу',
+      actionLabel: 'Пригласить',
+    );
+    if (invitee == null || invitee.trim().isEmpty) return;
+    await _session.inviteMlsMember(roomId, invitee.trim());
+    await _refreshActiveMlsChat();
+    if (mounted) {
+      _notice('MLS-приглашение отправлено. Новый участник получит доступ после обработки защищённого приглашения.');
+    }
+  }
+
+  Future<void> _saveMlsRoomSettings(
+    String roomId,
+    String? name,
+    String? visibility,
+    String? joinPolicy,
+  ) async {
+    await _repositories.updateRoomSettings(
+      roomId,
+      name: name,
+      visibility: visibility,
+      joinPolicy: joinPolicy,
+    );
+    if (name != null && mounted) {
+      setState(() {
+        _activeMlsRoomName = name;
+        _mlsChats = _mlsChats.map((chat) => chat.id == roomId
+            ? InOneChatPreview(
+                id: chat.id,
+                name: name,
+                lastMessage: chat.lastMessage,
+                time: chat.time,
+                kind: chat.kind,
+                unread: chat.unread,
+                initials: chat.initials,
+              )
+            : chat).toList(growable: false);
+      });
+    }
+    if (mounted) _notice('Настройки группы обновлены на сервере.');
   }
 
   Future<void> _showMlsRoomDetails() async {
@@ -1993,283 +2035,33 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     try {
       final details = await _repositories.roomDetails(roomId);
       if (!mounted) return;
-      final currentUserId = _session.userId;
-      final canRename = currentUserId != null &&
-          (details.capabilities[currentUserId]?.contains('edit_group_name') ?? false);
-      final canEditSettings = currentUserId != null &&
-          (details.capabilities[currentUserId]?.contains('edit_group_settings') ?? false);
-      var visibility = details.visibility;
-      var joinPolicy = details.joinPolicy;
-      final controller = TextEditingController(text: details.name ?? _activeMlsRoomName);
-      var saving = false;
-      String? errorMessage;
-      try {
-        await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => StatefulBuilder(
-            builder: (context, setDialogState) => AlertDialog(
-              title: const Text('Параметры группы'),
-              content: SizedBox(
-                width: 420,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (canEditSettings) ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: visibility,
-                        decoration: const InputDecoration(labelText: 'Видимость'),
-                        items: const [
-                          DropdownMenuItem(value: 'public', child: Text('Публичная')),
-                          DropdownMenuItem(value: 'private', child: Text('Приватная')),
-                        ],
-                        onChanged: saving ? null : (value) {
-                          if (value != null) setDialogState(() => visibility = value);
-                        },
-                      ),
-                      DropdownButtonFormField<String>(
-                        initialValue: joinPolicy,
-                        decoration: const InputDecoration(labelText: 'Правило вступления'),
-                        items: const [
-                          DropdownMenuItem(value: 'open', child: Text('Свободное')),
-                          DropdownMenuItem(value: 'approval', child: Text('По заявке')),
-                        ],
-                        onChanged: saving ? null : (value) {
-                          if (value != null) setDialogState(() => joinPolicy = value);
-                        },
-                      ),
-                    ] else ...[
-                      Text('Видимость: ${details.visibility == 'public' ? 'публичная' : 'приватная'}'),
-                      Text('Вступление: ${details.joinPolicy == 'open' ? 'свободное' : 'по заявке'}'),
-                    ],
-                    const SizedBox(height: 12),
-                    const Text('Участники', style: TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 240,
-                      child: ListView(
-                        children: [
-                          for (final memberId in details.members)
-                            ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(memberId, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(
-                                '${memberId == details.owner
-                                    ? 'Владелец'
-                                    : details.admins.contains(memberId)
-                                        ? 'Администратор'
-                                        : 'Участник'} · ${details.readUpTo[memberId] == null ? 'Нет отметки прочтения' : 'Прочитано до ${details.readUpTo[memberId]}'}',
-                              ),
-                              trailing: currentUserId != null &&
-                                      memberId != details.owner &&
-                                      memberId != currentUserId &&
-                                      (currentUserId == details.owner ||
-                                          ((details.capabilities[currentUserId]?.contains('remove_members') ?? false) &&
-                                              !details.admins.contains(memberId)))
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (currentUserId == details.owner)
-                                          PopupMenuButton<String>(
-                                          tooltip: 'Изменить роль',
-                                          enabled: !saving,
-                                          onSelected: (role) async {
-                                            Navigator.of(dialogContext).pop();
-                                            await _changeRoomMemberRole(roomId, memberId, role);
-                                          },
-                                          itemBuilder: (context) => [
-                                            PopupMenuItem(
-                                              value: 'member',
-                                              child: Row(children: [
-                                                const Text('Участник'),
-                                                if (!details.admins.contains(memberId)) ...[
-                                                  const Spacer(),
-                                                  const Icon(Icons.check, size: 18),
-                                                ],
-                                              ]),
-                                            ),
-                                            PopupMenuItem(
-                                              value: 'admin',
-                                              child: Row(children: [
-                                                const Text('Администратор'),
-                                                if (details.admins.contains(memberId)) ...[
-                                                  const Spacer(),
-                                                  const Icon(Icons.check, size: 18),
-                                                ],
-                                              ]),
-                                            ),
-                                          ],
-                                        ),
-                                        if (currentUserId == details.owner)
-                                          IconButton(
-                                            tooltip: 'Изменить права участника',
-                                            icon: const Icon(Icons.tune),
-                                            onPressed: saving ? null : () async {
-                                              Navigator.of(dialogContext).pop();
-                                              await _editRoomMemberCapabilities(
-                                                roomId, memberId, details.capabilities[memberId] ?? const [],
-                                              );
-                                            },
-                                          ),
-                                        IconButton(
-                                          tooltip: 'Удалить участника из MLS-группы',
-                                          icon: const Icon(Icons.person_remove_alt_1),
-                                          onPressed: saving ? null : () async {
-                                            Navigator.of(dialogContext).pop();
-                                            await _removeMlsRoomMember(roomId, memberId);
-                                          },
-                                        ),
-                                      ],
-                                    )
-                                  : null,
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (canRename) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: controller,
-                        maxLength: 100,
-                        decoration: const InputDecoration(labelText: 'Название группы'),
-                      ),
-                    ],
-                    if (errorMessage != null)
-                      Text(errorMessage!, style: const TextStyle(color: Colors.red)),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Закрыть'),
-                ),
-                if (currentUserId != null &&
-                    (details.capabilities[currentUserId]?.contains('invite_members') ?? false))
-                  TextButton(
-                    onPressed: saving ? null : () async {
-                      Navigator.of(dialogContext).pop();
-                      await _showRoomJoinRequests(roomId);
-                    },
-                    child: const Text('Заявки'),
-                  ),
-                if (currentUserId != null &&
-                    (details.capabilities[currentUserId]?.contains('invite_members') ?? false) &&
-                    _session.hasNativeMlsSession)
-                  TextButton(
-                    onPressed: saving ? null : () async {
-                      final invitee = await _promptMlsInvitee(
-                        title: 'Пригласить в группу',
-                        actionLabel: 'Пригласить',
-                      );
-                      if (invitee == null || invitee.trim().isEmpty || !mounted) return;
-                      try {
-                        await _session.inviteMlsMember(roomId, invitee.trim());
-                        if (!mounted || !dialogContext.mounted) return;
-                        Navigator.of(dialogContext).pop();
-                        await _refreshActiveMlsChat();
-                        _notice('MLS-приглашение отправлено. Новый участник получит доступ после обработки защищённого приглашения.');
-                      } catch (error) {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => errorMessage = _toFailure(error).message);
-                        }
-                      }
-                    },
-                    child: const Text('Пригласить участника'),
-                  ),
-                if (canRename || canEditSettings)
-                  FilledButton(
-                    onPressed: saving ? null : () async {
-                      final newName = canRename ? controller.text.trim() : null;
-                      if (canRename && (newName == null || newName.isEmpty || newName.length > 100)) {
-                        setDialogState(() => errorMessage = 'Название должно содержать от 1 до 100 символов.');
-                        return;
-                      }
-                      final nameChanged = canRename &&
-                          newName != (details.name ?? _activeMlsRoomName);
-                      final visibilityChanged = canEditSettings && visibility != details.visibility;
-                      final joinPolicyChanged = canEditSettings && joinPolicy != details.joinPolicy;
-                      if (!nameChanged && !visibilityChanged && !joinPolicyChanged) {
-                        setDialogState(() => errorMessage = 'Изменений нет.');
-                        return;
-                      }
-                      if (visibilityChanged) {
-                        final makingPrivate = visibility == 'private';
-                        final confirmed = await showDialog<bool>(
-                          context: dialogContext,
-                          builder: (confirmContext) => AlertDialog(
-                            title: Text(makingPrivate
-                                ? 'Сделать группу приватной?'
-                                : 'Сделать группу публичной?'),
-                            content: Text(makingPrivate
-                                ? 'Сервер удалит ожидающие заявки на вступление.'
-                                : 'Группа станет доступна в публичном поиске.'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(confirmContext).pop(false),
-                                child: const Text('Отмена'),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.of(confirmContext).pop(true),
-                                child: const Text('Продолжить'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed != true || !dialogContext.mounted) return;
-                      }
-                      setDialogState(() {
-                        saving = true;
-                        errorMessage = null;
-                      });
-                      try {
-                        await _repositories.updateRoomSettings(
-                          roomId,
-                          name: nameChanged ? newName : null,
-                          visibility: visibilityChanged ? visibility : null,
-                          joinPolicy: joinPolicyChanged ? joinPolicy : null,
-                        );
-                        if (!mounted || !dialogContext.mounted) return;
-                        if (nameChanged) {
-                          setState(() {
-                            _activeMlsRoomName = newName!;
-                            _mlsChats = _mlsChats.map((chat) => chat.id == roomId
-                                ? InOneChatPreview(
-                                    id: chat.id,
-                                    name: newName,
-                                    lastMessage: chat.lastMessage,
-                                    time: chat.time,
-                                    kind: chat.kind,
-                                    unread: chat.unread,
-                                    initials: chat.initials,
-                                  )
-                                : chat).toList(growable: false);
-                          });
-                        }
-                        Navigator.of(dialogContext).pop();
-                        _notice('Настройки группы обновлены на сервере.');
-                      } catch (error) {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => errorMessage = _toFailure(error).message);
-                        }
-                      } finally {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => saving = false);
-                        }
-                      }
-                    },
-                    child: const Text('Сохранить'),
-                  ),
-              ],
-            ),
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => InOneGroupDetailsScreen(
+            details: details,
+            currentUserId: _session.userId,
+            nativeMlsAvailable: _session.hasNativeMlsSession,
+            onBack: () => Navigator.of(context).pop(),
+            onReload: () => _repositories.roomDetails(roomId),
+            onSaveSettings: (name, visibility, joinPolicy) =>
+                _saveMlsRoomSettings(roomId, name, visibility, joinPolicy),
+            onChangeRole: (memberId, role) =>
+                _changeRoomMemberRole(roomId, memberId, role),
+            onEditCapabilities: (memberId, capabilities) =>
+                _editRoomMemberCapabilities(roomId, memberId, capabilities),
+            onRemoveMember: (memberId) =>
+                _removeMlsRoomMember(roomId, memberId),
+            onInviteMember: () => _inviteMlsRoomMember(roomId),
+            onJoinRequests: () => _showRoomJoinRequests(roomId),
+            errorMessage: (error) => _toFailure(error).message ??
+                'Не удалось выполнить операцию. Повторите попытку.',
           ),
-        );
-      } finally {
-        controller.dispose();
-      }
+        ),
+      );
     } catch (error) {
-      _notice('Не удалось загрузить параметры группы: ${_toFailure(error).message}');
+      if (mounted) {
+        _notice('Не удалось загрузить параметры группы: ${_toFailure(error).message}');
+      }
     }
   }
 
