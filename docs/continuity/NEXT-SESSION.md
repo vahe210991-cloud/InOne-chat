@@ -805,3 +805,17 @@ Report: [SR-01 People Search and repository repair](../../development/reports/20
 2. Verify exact-SHA Flutter analyze/tests, coverage artifact, Android build/runtime, iOS, FRB, P0 and acceptance gate after the latest code changes.
 3. Inspect the regenerated 39-screen coverage artifact and continue with the next actionable contract-backed blocker.
 4. Keep all 39 entries required and PR #293 Draft/open/unmerged; do not merge without explicit owner instruction.
+
+
+
+
+## 2026-12-14 — PR #293 exact-head verification after SR-01 test/registry repair
+
+1. Fetch current PR #293 head and confirm it remains `84211b3752b36cefe0b4af9337f0754041852627` or record the newer exact SHA.
+2. Poll mobile run `49287495205`, iOS `49287495261`, and FRB `49287495338`; discover and inspect recovered P0, repository integrity, and exact-SHA acceptance runs for that same head.
+3. Confirm all three SR-01 widget tests pass and the audit no longer reports the two stale callback patterns. Download and inspect the coverage artifact; retain all 39 required records and distinguish blocked/incomplete product coverage from CI audit success.
+4. If any check fails, inspect full job logs, fix only verified causes, and rerun applicable workflows on the resulting exact SHA.
+5. Continue contract-backed screen work only. Do not invent D06 notification, SC-05 provider, or GR-01/02/04 group routes; keep SCREEN-195 leave disabled until the full multi-device purge flow is proven.
+6. Keep PR #293 Draft/open/unmerged. No merge, release-gate change, or WBS v1.1 adjustment without explicit owner authorization.
+
+Report: [PR #293 SR-01 interaction test and registry repair](../../development/reports/2026-12-14-pr293-sr01-interaction-test-registry-repair.md).
