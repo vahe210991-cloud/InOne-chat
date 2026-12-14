@@ -2168,7 +2168,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _screen = 'notifications';
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       setState(() => _screen = 'notificationsError');
       _notice(_toFailure(error).message ?? 'Не удалось загрузить уведомления.');
     }
@@ -2189,7 +2189,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _notificationsLoadingMore = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       setState(() => _notificationsLoadingMore = false);
       _notice(_toFailure(error).message ?? 'Не удалось загрузить следующие уведомления.');
     }
@@ -2251,6 +2251,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         });
       }
     } catch (error) {
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
       _notice('Не удалось отметить уведомление прочитанным: ${_toFailure(error).message}');
     }
 
