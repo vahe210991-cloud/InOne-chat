@@ -6,19 +6,22 @@ class InOneOrganization {
     required this.name,
     required this.status,
     required this.role,
+    this.coverAssetId,
   });
 
   final String orgId;
   final String name;
   final String status;
   final String role;
+  final String? coverAssetId;
 
   factory InOneOrganization.fromJson(Map<String, dynamic> json) {
     final orgId = json['orgId'];
     final name = json['name'];
     final status = json['status'];
     final role = json['role'];
-    if (orgId is! String || orgId.isEmpty || name is! String || status is! String || role is! String) {
+    final coverAssetId = json['coverAssetId'];
+    if (orgId is! String || orgId.isEmpty || name is! String || status is! String || role is! String || (coverAssetId != null && (coverAssetId is! String || coverAssetId.isEmpty))) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     return InOneOrganization(
@@ -26,6 +29,7 @@ class InOneOrganization {
       name: name,
       status: status,
       role: role,
+      coverAssetId: coverAssetId as String?,
     );
   }
 }
