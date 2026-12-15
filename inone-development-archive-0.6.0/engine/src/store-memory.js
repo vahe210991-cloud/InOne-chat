@@ -742,8 +742,21 @@ export function createMemoryStore({ pinPepper }) {
       for (const r of rooms.values()) if (r.orgId === orgId && r.owner === userId) n += 1;
       return n;
     },
-    removeOrgMember(orgId, userId) {
-      for (const r of rooms.values()) if (r.orgId === orgId) { r.members.delete(userId); r.admins.delete(userId); }
+    removeOrgMember(orgId, userId, at = Date.now()) {
+      for (const r of rooms.values()) {
+        if (r.orgId !== orgId) continue;
+        for (const [callId, call] of calls) {
+          if (call.roomId !== r.id || (call.callerId !== userId && call.calleeId !== userId) ||
+              !['ringing', 'connecting'].includes(call.state)) continue;
+          call.state = 'ended';
+          call.endedAt = at;
+          activeCallParticipants.delete(call.callerId);
+          activeCallParticipants.delete(call.calleeId);
+          callSignals.delete(callId);
+        }
+        r.members.delete(userId);
+        r.admins.delete(userId);
+      }
       orgMembers.get(orgId)?.delete(userId);
     },
     purgeRejectedOrgRequests(cutoffMs) {
