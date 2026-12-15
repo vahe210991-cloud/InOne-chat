@@ -1840,7 +1840,7 @@ if (req.method === 'POST' && roomProjectRoute) {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const roomId = decodeURIComponent(roomProjectRoute[1]);
   const projectId = body.projectId;
-  if (typeof projectId !== 'string' || projectId.trim().isEmpty) return send(res, 400, { error: 'projectId is required' });
+  if (typeof projectId !== 'string' || projectId.trim().length === 0) return send(res, 400, { error: 'projectId is required' });
   const result = await storage.projectLinkRoom({ roomId, projectId, actorId: d.userId, linkedAt: now() });
   if (result === 'project_not_found') return send(res, 404, { error: 'project not found' });
   if (result === 'not_member') return send(res, 403, { error: 'room membership required' });
