@@ -42,9 +42,21 @@ fi
 if [[ ",$platforms," == *",ios,"* ]]; then
   plist="$app_root/ios/Runner/Info.plist"
   test -s "$plist" || { echo "Generated iOS Info.plist is missing" >&2; exit 1; }
-  if ! /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$plist" >/dev/null 2>&1; then
-    /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string InOne uses the microphone for audio calls.' "$plist"
-  fi
+  # Use Python's plistlib so this scaffold step works on both Linux CI and macOS.
+  python3 - "$plist" <<'PY'
+import plistlib
+import sys
+
+plist_path = sys.argv[1]
+with open(plist_path, "rb") as source:
+    document = plistlib.load(source)
+document.setdefault(
+    "NSMicrophoneUsageDescription",
+    "InOne uses the microphone for audio calls.",
+)
+with open(plist_path, "wb") as target:
+    plistlib.dump(document, target, fmt=plistlib.FMT_XML, sort_keys=False)
+PY
 fi
 
 # Install only the checked-in, validated Firebase client config for each requested
