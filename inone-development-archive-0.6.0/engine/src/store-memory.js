@@ -2041,9 +2041,27 @@ mlsPendingRemovalsFor(userId) {
     },
     activityList(userId, before, limit) {
       const list = activityEvents.get(userId) ?? [];
+      const targetIsVisible = (item) => {
+        if (item.targetType == null) return true;
+        if (item.targetType === 'room') {
+          const room = rooms.get(item.targetId);
+          return Boolean(room && room.members.has(userId) && !this.orgPurgeForRoom(item.targetId, userId)
+            && (!room.orgId || organizations.get(room.orgId)?.status === 'approved'));
+        }
+        if (item.targetType === 'organization') {
+          return Boolean(organizations.get(item.targetId)?.status === 'approved'
+            && orgMembers.get(item.targetId)?.has(userId) && !this.orgPurgeForMember(item.targetId, userId));
+        }
+        if (item.targetType === 'project') {
+          const project = projects.get(item.targetId);
+          return Boolean(project && organizations.get(project.orgId)?.status === 'approved'
+            && orgMembers.get(project.orgId)?.has(userId) && !this.orgPurgeForMember(project.orgId, userId));
+        }
+        return false;
+      };
       return list
-        .filter((item) => !before || item.createdAt < before.createdAt ||
-          (item.createdAt === before.createdAt && item.eventId.localeCompare(before.eventId) < 0))
+        .filter((item) => targetIsVisible(item) && (!before || item.createdAt < before.createdAt ||
+          (item.createdAt === before.createdAt && item.eventId.localeCompare(before.eventId) < 0)))
         .sort((a, b) => b.createdAt - a.createdAt || b.eventId.localeCompare(a.eventId))
         .slice(0, limit)
         .map((item) => ({
