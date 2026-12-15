@@ -1818,6 +1818,109 @@ if ((req.method === 'PUT' || req.method === 'DELETE') && p === '/devices/me/push
   await storage.setPushToken(deviceKey, 'fcm', registration, now());
   return send(res, 200, { registered: true });
 }
+const callRoute = p.match(/^\/calls\/([^/]+)(?:\/(answer|decline|end|signals))?$/);
+if (req.method === 'POST' && p === '/calls') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const { roomId, media, clientCallId } = body;
+  if (typeof roomId !== 'string' || !roomId.trim() || media !== 'audio' ||
+      typeof clientCallId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(clientCallId)) {
+    return send(res, 400, { error: 'roomId, media=audio and clientCallId are required' });
+  }
+  const callId = randomBytes(16).toString('hex');
+  const createdAt = now();
+  const expiresAt = createdAt + 45_000;
+  const result = await storage.callCreate({ callId, roomId, callerId: d.userId, clientCallId, createdAt, expiresAt });
+  if (!result.ok) {
+    if (result.reason === 'not_direct_room') return send(res, 400, { error: 'audio calls require a conversation with exactly two active members' });
+    if (result.reason === 'not_member') return send(res, 403, { error: 'current conversation membership is required' });
+    return send(res, 409, { error: 'one of the participants is already in a call', code: 'participant_busy' });
+  }
+  await notifyCallDevices(result.call, result.call.state);
+  return send(res, result.replayed ? 200 : 201, {
+    ...result.call,
+    iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
+  });
+}
+if (callRoute && req.method === 'GET' && !callRoute[2]) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+  }
+  const call = await storage.callGetForUser(callId, d.userId);
+  if (!call) return send(res, 404, { error: 'call not found' });
+  return send(res, 200, { call });
+}
+if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'signals') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+    return send(res, 410, { error: 'call expired', code: 'call_expired' });
+  }
+  const action = callRoute[2];
+  const result = await storage.callTransition(callId, d.userId, action, now());
+  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call state does not allow this action' });
+  await notifyCallDevices(result.call, result.call.state);
+  if (result.call.state === 'declined') {
+    await recordCallActivity(result.call, 'call_missed', 'Missed call', 'An audio call was declined');
+  } else if (result.call.state === 'ended') {
+    await recordCallActivity(result.call, 'call_ended', 'Audio call ended', 'An audio call ended');
+  }
+  return send(res, 200, { call: result.call });
+}
+if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+    return send(res, 410, { error: 'call expired', code: 'call_expired' });
+  }
+  const signal = body.signal;
+  if (signal === null || typeof signal !== 'object' || Array.isArray(signal) ||
+      !['offer', 'answer', 'ice'].includes(signal.type) || Buffer.byteLength(JSON.stringify(signal), 'utf8') > 16 * 1024) {
+    return send(res, 400, { error: 'invalid WebRTC signal', code: 'invalid_call_signal' });
+  }
+  if (['offer', 'answer'].includes(signal.type)) {
+    if (typeof signal.sdp !== 'string' || signal.sdp.length < 1 || signal.sdp.length > 12_000) {
+      return send(res, 400, { error: 'SDP must be 1..12000 characters' });
+    }
+  } else if (typeof signal.candidate !== 'string' || signal.candidate.length < 1 || signal.candidate.length > 4096 ||
+      signal.sdpMid !== undefined && (typeof signal.sdpMid !== 'string' || signal.sdpMid.length > 256) ||
+      signal.sdpMLineIndex !== undefined && (!Number.isInteger(signal.sdpMLineIndex) || signal.sdpMLineIndex < 0 || signal.sdpMLineIndex > 65535)) {
+    return send(res, 400, { error: 'invalid ICE candidate' });
+  }
+  const result = await storage.callSignalAppend(callId, d.userId, signal, now());
+  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call is no longer active' });
+  const call = await storage.callGetForUser(callId, d.userId);
+  await notifyCallDevices(call, 'signal', result.sequence);
+  return send(res, 200, { sequence: result.sequence });
+}
+if (callRoute && req.method === 'GET' && callRoute[2] === 'signals') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const afterRaw = url.searchParams.get('after') ?? '0';
+  if (!/^\d{1,12}$/.test(afterRaw) || Number(afterRaw) > Number.MAX_SAFE_INTEGER) return send(res, 400, { error: 'after must be a non-negative sequence' });
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+  }
+  const result = await storage.callSignalsFor(callId, d.userId, Number(afterRaw));
+  if (!result) return send(res, 404, { error: 'call not found' });
+  return send(res, 200, result);
+}
 const WORKSPACE_MODULES = ['messages', 'organization', 'profile', 'system_status'];
 if (req.method === 'GET' && p === '/workspace/preferences') {
   const d = await authed(req);
