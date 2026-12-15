@@ -1003,11 +1003,10 @@
         {
           "id": "SC-00.workspace.notifications",
           "sourcePattern": "onTap: onNotifications,",
-          "expectedBehavior": "Notification shortcut is not available because the active host passes null.",
-          "disposition": "not_wired",
+          "expectedBehavior": "Open the authenticated in-app notifications feed through InOneMobileApp._openNotifications; the host callback is connected and the widget dispatch test verifies the notification tap.",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions",
-          "reason": "InOneMobileApp passes onNotifications: null."
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
         },
         {
           "id": "SC-00.workspace.section-action",
