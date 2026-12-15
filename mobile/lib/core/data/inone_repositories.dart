@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../network/api_exception.dart';
 import '../session/inone_session.dart';
-import 'inone_beta1_flows.dart';
+import 'inone_beta1_flows.dart' as beta1;
 import 'inone_device.dart';
 import 'inone_organization.dart';
 import 'inone_profile.dart';
@@ -106,10 +106,10 @@ class InOneRepositories {
     );
   }
 
-  Future<InOneWorkspacePreferences> workspacePreferences() async =>
-      InOneWorkspacePreferences.fromJson(await session.request('GET', '/workspace/preferences'));
+  Future<beta1.InOneWorkspacePreferences> workspacePreferences() async =>
+      beta1.InOneWorkspacePreferences.fromJson(await session.request('GET', '/workspace/preferences'));
 
-  Future<InOneWorkspacePreferences> updateWorkspacePreferences({
+  Future<beta1.InOneWorkspacePreferences> updateWorkspacePreferences({
     required List<String> moduleOrder,
     required List<String> hiddenModuleIds,
   }) async {
@@ -117,20 +117,20 @@ class InOneRepositories {
       'moduleOrder': moduleOrder,
       'hiddenModuleIds': hiddenModuleIds,
     });
-    return InOneWorkspacePreferences.fromJson(response);
+    return beta1.InOneWorkspacePreferences.fromJson(response);
   }
 
-  Future<InOneProject> project(String projectId) async {
+  Future<beta1.InOneProject> project(String projectId) async {
     if (projectId.trim().isEmpty) throw ArgumentError.value(projectId, 'projectId');
     final response = await session.request('GET', '/projects/' + Uri.encodeComponent(projectId));
     final raw = response['project'];
     if (raw is! Map) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
-    return InOneProject.fromJson(Map<String, dynamic>.from(raw));
+    return beta1.InOneProject.fromJson(Map<String, dynamic>.from(raw));
   }
 
-  Future<InOneProject?> linkedProjectForRoom(String roomId) async {
+  Future<beta1.InOneProject?> linkedProjectForRoom(String roomId) async {
     if (roomId.trim().isEmpty) throw ArgumentError.value(roomId, 'roomId');
     final response = await session.requestRaw(
       'GET', '/rooms/' + Uri.encodeComponent(roomId) + '/project',
@@ -147,20 +147,20 @@ class InOneRepositories {
     if (raw is! Map) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
-    return InOneProject.fromJson(Map<String, dynamic>.from(raw));
+    return beta1.InOneProject.fromJson(Map<String, dynamic>.from(raw));
   }
 
-  Future<List<InOneAudioCall>> incomingAudioCalls() async {
+  Future<List<beta1.InOneAudioCall>> incomingAudioCalls() async {
     final response = await session.request('GET', '/calls/incoming');
     final raw = response['calls'];
     if (raw is! List || raw.any((item) => item is! Map)) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
-    return List<InOneAudioCall>.unmodifiable(raw.map((item) =>
-      InOneAudioCall.fromJson(Map<String, dynamic>.from(item as Map))));
+    return List<beta1.InOneAudioCall>.unmodifiable(raw.map((item) =>
+      beta1.InOneAudioCall.fromJson(Map<String, dynamic>.from(item as Map))));
   }
 
-  Future<InOneAudioCall> startAudioCall(String roomId, String clientCallId) async {
+  Future<beta1.InOneAudioCall> startAudioCall(String roomId, String clientCallId) async {
     if (roomId.trim().isEmpty ||
         !RegExp(r'^[A-Za-z0-9_-]{16,64}$').hasMatch(clientCallId)) {
       throw ArgumentError('Invalid audio call request');
@@ -168,19 +168,19 @@ class InOneRepositories {
     final response = await session.request('POST', '/calls', body: {
       'roomId': roomId, 'media': 'audio', 'clientCallId': clientCallId,
     });
-    return InOneAudioCall.fromJson(response);
+    return beta1.InOneAudioCall.fromJson(response);
   }
 
-  Future<InOneAudioCall> audioCall(String callId) async {
+  Future<beta1.InOneAudioCall> audioCall(String callId) async {
     final response = await session.request('GET', '/calls/' + Uri.encodeComponent(callId));
     final raw = response['call'];
     if (raw is! Map) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
-    return InOneAudioCall.fromJson(Map<String, dynamic>.from(raw));
+    return beta1.InOneAudioCall.fromJson(Map<String, dynamic>.from(raw));
   }
 
-  Future<InOneAudioCall> transitionAudioCall(String callId, String action) async {
+  Future<beta1.InOneAudioCall> transitionAudioCall(String callId, String action) async {
     if (!const {'answer', 'decline', 'end'}.contains(action)) {
       throw ArgumentError.value(action, 'action');
     }
@@ -193,7 +193,7 @@ class InOneRepositories {
     if (raw is! Map) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
-    return InOneAudioCall.fromJson(Map<String, dynamic>.from(raw));
+    return beta1.InOneAudioCall.fromJson(Map<String, dynamic>.from(raw));
   }
 
   Future<int> sendAudioCallSignal(String callId, Map<String, dynamic> signal) async {
@@ -209,7 +209,7 @@ class InOneRepositories {
     return sequence;
   }
 
-  Future<InOneCallSignalPage> audioCallSignals(String callId, {int after = 0}) async {
+  Future<beta1.InOneCallSignalPage> audioCallSignals(String callId, {int after = 0}) async {
     if (after < 0) throw ArgumentError.value(after, 'after');
     final response = await session.requestRaw(
       'GET',
@@ -223,10 +223,10 @@ class InOneRepositories {
         retryable: response.statusCode >= 500 || response.statusCode == 429,
       );
     }
-    return InOneCallSignalPage.fromJson(Map<String, dynamic>.from(response.json as Map));
+    return beta1.InOneCallSignalPage.fromJson(Map<String, dynamic>.from(response.json as Map));
   }
 
-  Future<InOneActivityPage> activity({String? cursor, int limit = 20}) async {
+  Future<beta1.InOneActivityPage> activity({String? cursor, int limit = 20}) async {
     if (limit < 1 || limit > 50) throw ArgumentError.value(limit, 'limit');
     final query = <String, String>{'limit': limit.toString()};
     if (cursor != null) {
@@ -245,7 +245,7 @@ class InOneRepositories {
     if (payload is! Map<String, dynamic>) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
-    return InOneActivityPage.fromJson(payload);
+    return beta1.InOneActivityPage.fromJson(payload);
   }
 
   Future<Map<String, dynamic>> myOrganizations() =>
