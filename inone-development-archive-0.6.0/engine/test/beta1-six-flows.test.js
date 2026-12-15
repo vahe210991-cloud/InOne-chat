@@ -170,6 +170,17 @@ test('activity feed stops exposing organization events after membership revocati
   const s = await start();
   try {
     await s.store.activityInsert({
+      eventId: 'evt-general-visible',
+      userId: MEMBER,
+      eventType: 'room_message',
+      title: 'General activity',
+      summary: 'Safe metadata only',
+      targetType: null,
+      targetId: null,
+      dedupeKey: 'general-visible',
+      createdAt: 400,
+    });
+    await s.store.activityInsert({
       eventId: 'evt-org-revocation',
       userId: MEMBER,
       eventType: 'organization_profile_changed',
@@ -182,12 +193,14 @@ test('activity feed stops exposing organization events after membership revocati
     });
     const before = await call(s.base, 'GET', '/activity', s.member.token);
     assert.equal(before.status, 200);
-    assert.equal(before.json.items.length, 1);
+    assert.equal(before.json.items.length, 2);
 
     await s.store.removeOrgMember(ORG, MEMBER);
-    const after = await call(s.base, 'GET', '/activity', s.member.token);
+    const after = await call(s.base, 'GET', '/activity?limit=1', s.member.token);
     assert.equal(after.status, 200);
-    assert.equal(after.json.items.length, 0);
+    assert.equal(after.json.items.length, 1, 'revoked target is filtered before applying the page limit');
+    assert.equal(after.json.items[0].id, 'evt-general-visible');
+    assert.equal(after.json.nextCursor, null);
   } finally {
     await s.stop();
   }
