@@ -60,3 +60,27 @@ test('DirectConversation schema keeps public aggregate and private backing separ
   assert.ok(migrateSource.includes('direct_conversation_backing_room_guard'));
   assert.ok(migrateSource.includes('direct_conversation_room_immutable_guard'));
 });
+
+test('Beta 1.0 approved social and Workspace migration is registered and represented in canonical schema', () => {
+  const migration = readFileSync(path.join(root, 'migrations', '0046-beta1-social-workspace-flows.sql'), 'utf8');
+  const schema = readFileSync(path.join(root, 'src', 'schema.sql'), 'utf8');
+  const migrateSource = readFileSync(path.join(root, 'src', 'migrate.js'), 'utf8');
+  for (const source of [migration, schema]) {
+    for (const fragment of [
+      'avatar_file_id',
+      'cover_file_id',
+      'workspace_preferences',
+      'module_order',
+      'hidden_module_ids',
+      'CREATE TABLE IF NOT EXISTS projects',
+      'project_id',
+      'CREATE TABLE IF NOT EXISTS activity_events',
+      'CREATE TABLE IF NOT EXISTS call_sessions',
+      'CREATE TABLE IF NOT EXISTS call_signals',
+      'call_sessions_one_active_per_user',
+      'call_sessions_one_active_per_callee',
+      'files_org_scope_kind_guard',
+    ]) assert.ok(source.includes(fragment), `Beta 1.0 schema is missing: ${fragment}`);
+  }
+  assert.ok(migrateSource.includes("'0046-beta1-social-workspace-flows':"));
+});
