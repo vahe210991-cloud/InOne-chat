@@ -3101,6 +3101,12 @@ async mlsPendingRemovalsFor(userId) {
     async callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
       try {
         return await inTransaction(async (client) => {
+          const { rows: expired } = await client.query("SELECT call_id FROM calls WHERE state IN ('ringing','connecting') AND expires_at <= $1 FOR UPDATE", [createdAt]);
+          for (const row of expired) {
+            await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [row.call_id, createdAt]);
+            await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [row.call_id]);
+            await client.query('DELETE FROM call_signals WHERE call_id = $1', [row.call_id]);
+          }
           const { rows: existing } = await client.query(
             'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2',
             [callerId, clientCallId],
@@ -3217,6 +3223,7 @@ async mlsPendingRemovalsFor(userId) {
         if (signal.type === 'offer' && call.caller_id !== userId || signal.type === 'answer' && call.callee_id !== userId) return { ok: false, reason: 'invalid_role' };
         const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
         const sequence = Number(seqRows[0].sequence) + 1;
+        if (sequence > 128) return { ok: false, reason: 'signal_limit' };
         await client.query(
           'INSERT INTO call_signals (call_id, sequence, sender_id, signal, created_at) VALUES ($1,$2,$3,$4::jsonb,$5)',
           [callId, sequence, userId, JSON.stringify(signal), createdAt],
