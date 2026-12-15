@@ -2196,6 +2196,9 @@ async mlsPendingRemovalsFor(userId) {
 
     async removeRoomMember(roomId, userId, at = Date.now()) {
       await inTransaction(async (client) => {
+        // Use the same organization/room/membership lock order as call creation,
+        // transitions and signaling before locking active call rows.
+        await lockRoomWriteAccess(client, roomId, userId);
         await client.query(
           'SELECT user_id FROM room_members WHERE room_id = $1 AND user_id = $2 FOR UPDATE',
           [roomId, userId],
@@ -3169,6 +3172,8 @@ async mlsPendingRemovalsFor(userId) {
             if (replayAccess) return { ok: false, reason: 'not_member' };
             return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
           }
+          const callerAccess = await lockRoomWriteAccess(client, roomId, callerId);
+          if (callerAccess) return { ok: false, reason: 'not_member' };
           const { rows: participants } = await client.query(
             'SELECT user_id FROM room_members WHERE room_id = $1 ORDER BY user_id FOR SHARE',
             [roomId],
@@ -3176,9 +3181,8 @@ async mlsPendingRemovalsFor(userId) {
           if (participants.length !== 2 || !participants.some((p) => p.user_id === callerId)) return { ok: false, reason: 'not_direct_room' };
           const calleeId = participants.find((p) => p.user_id !== callerId)?.user_id;
           if (!calleeId) return { ok: false, reason: 'not_direct_room' };
-          const callerAccess = await lockRoomWriteAccess(client, roomId, callerId);
           const calleeAccess = await lockRoomWriteAccess(client, roomId, calleeId);
-          if (callerAccess || calleeAccess) return { ok: false, reason: 'not_member' };
+          if (calleeAccess) return { ok: false, reason: 'not_member' };
           await client.query(
             "INSERT INTO calls (call_id, room_id, caller_id, callee_id, media, state, client_call_id, created_at, expires_at) VALUES ($1,$2,$3,$4,'audio','ringing',$5,$6,$7)",
             [callId, roomId, callerId, calleeId, clientCallId, createdAt, expiresAt],
@@ -3247,11 +3251,17 @@ async mlsPendingRemovalsFor(userId) {
 
     async callTransition(callId, userId, action, at) {
       return inTransaction(async (client) => {
+        const { rows: initialRows } = await client.query(
+          'SELECT room_id, caller_id, callee_id FROM calls WHERE call_id = $1',
+          [callId],
+        );
+        const initial = initialRows[0];
+        if (!initial || (initial.caller_id !== userId && initial.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        const access = await lockRoomWriteAccess(client, initial.room_id, userId);
+        if (access) return { ok: false, reason: 'not_found' };
         const { rows } = await client.query('SELECT * FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
-        if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
-        const access = await lockRoomWriteAccess(client, call.room_id, userId);
-        if (access) return { ok: false, reason: 'not_found' };
+        if (!call || call.room_id !== initial.room_id || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
         if (action === 'answer' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
         if (action === 'decline' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
         if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
@@ -3268,11 +3278,17 @@ async mlsPendingRemovalsFor(userId) {
 
     async callSignalAppend(callId, userId, signal, createdAt) {
       return inTransaction(async (client) => {
+        const { rows: initialRows } = await client.query(
+          'SELECT room_id, caller_id, callee_id FROM calls WHERE call_id = $1',
+          [callId],
+        );
+        const initial = initialRows[0];
+        if (!initial || (initial.caller_id !== userId && initial.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        const access = await lockRoomWriteAccess(client, initial.room_id, userId);
+        if (access) return { ok: false, reason: 'not_found' };
         const { rows } = await client.query('SELECT caller_id, callee_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
         if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
-        const access = await lockRoomWriteAccess(client, call.room_id, userId);
-        if (access) return { ok: false, reason: 'not_found' };
         if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
         if (signal.type === 'offer' && call.caller_id !== userId || signal.type === 'answer' && call.callee_id !== userId) return { ok: false, reason: 'invalid_role' };
         const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
