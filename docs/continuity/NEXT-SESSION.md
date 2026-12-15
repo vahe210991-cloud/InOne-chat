@@ -780,3 +780,17 @@ The owner approved all six decisions in the API contract proposal. Do not ask fo
 5. Add activity producers only from durable source events; never store message bodies or MLS ciphertext/plaintext in activity.
 6. Implement typed Flutter models/repositories, connect screen callbacks and build real workspace customization/activity list/project overview/call UI.
 7. Run exact-SHA backend, PostgreSQL, Flutter analyze/tests, Android/iOS builds and runtime checks. Keep PR Draft / NOT ACCEPTED until all checks and owner final acceptance.
+
+## 2026-12-15 — Next actions for six approved Beta 1.0 mobile flows
+
+Branch: `feat/beta1-six-missing-flows-2026-12-15`  
+Draft PR: #299  
+Checkpoint head: `79a683ce0f664290e0959846aa96f43d21980495`
+
+1. Poll exact-SHA GitHub Actions for the current PR head; inspect Backend Node suite, PostgreSQL integration, Compose migration smoke, Flutter, iOS, lockfile generation and repository integrity.
+2. Fix all CI failures on this branch only; after each fix, re-check the PR head and wait for fresh exact-SHA workflows.
+3. Verify migration 0046 against fresh PostgreSQL and existing upgrade paths; verify SQL/in-memory parity for uploads, project links, activity cursors and calls.
+4. Run Flutter analyze/tests and resolve any Flutter WebRTC plugin API or native scaffold permission issues.
+5. Perform physical Android/iOS audio-call acceptance: microphone prompt, outgoing/incoming, STUN negotiation, mute, hang-up, timeout and permission denial. No TURN service is provisioned.
+6. Test avatar and organization cover upload/download across owner/admin/member/outsider roles; test Workspace persistence across app restart; test activity cursor isolation and target access revalidation.
+7. Keep PR #299 Draft / NOT ACCEPTED. Do not merge or deploy. Owner retains final product acceptance.
