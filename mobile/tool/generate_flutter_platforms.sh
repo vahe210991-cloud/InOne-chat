@@ -36,8 +36,8 @@ done
 if [[ ",$platforms," == *",android,"* ]]; then
   manifest="$app_root/android/app/src/main/AndroidManifest.xml"
   test -s "$manifest" || { echo "Generated Android manifest is missing" >&2; exit 1; }
-  grep -q 'android.permission.RECORD_AUDIO' "$manifest" || sed -i '/<manifest[^>]*>/a\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' "$manifest"
-  grep -q 'android.permission.MODIFY_AUDIO_SETTINGS' "$manifest" || sed -i '/<manifest[^>]*>/a\\    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' "$manifest"
+  grep -q 'android.permission.RECORD_AUDIO' "$manifest" || sed -i '/<manifest[^>]*>/a\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' "$manifest"
+  grep -q 'android.permission.MODIFY_AUDIO_SETTINGS' "$manifest" || sed -i '/<manifest[^>]*>/a\    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' "$manifest"
 fi
 if [[ ",$platforms," == *",ios,"* ]]; then
   plist="$app_root/ios/Runner/Info.plist"
