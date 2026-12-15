@@ -10,7 +10,7 @@ ALTER TABLE files
   ADD COLUMN IF NOT EXISTS org_id TEXT REFERENCES organizations(org_id) ON DELETE CASCADE,
   ADD COLUMN IF NOT EXISTS content_type TEXT;
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -23,7 +23,7 @@ BEGIN
         OR (room_id IS NULL AND org_id IS NOT NULL AND kind = 'org_cover')
       );
   END IF;
-END $;
+END $$;
 
 CREATE INDEX IF NOT EXISTS files_org_scope ON files(org_id, status, created_at)
   WHERE org_id IS NOT NULL;
