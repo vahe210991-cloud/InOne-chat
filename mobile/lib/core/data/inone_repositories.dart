@@ -562,7 +562,11 @@ class InOneRepositories {
         retryable: response.statusCode >= 500 || response.statusCode == 429,
       );
     }
-    return InOneActivityPage.fromJson(response.jsonBody);
+    final payload = response.json;
+    if (payload is! Map<String, dynamic>) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return InOneActivityPage.fromJson(payload);
   }
 
   Future<Map<String, dynamic>> myOrganizations() =>
