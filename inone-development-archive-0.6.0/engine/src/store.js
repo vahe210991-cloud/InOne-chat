@@ -2807,6 +2807,18 @@ async mlsPendingRemovalsFor(userId) {
           await client.query('UPDATE mls_device_removals SET done_at = $3 WHERE room_id = $1 AND device_id = $2 AND done_at IS NULL', [roomId, deviceId, nowMs]);
         }
         for (const userId of changes.removes) {
+          const { rows: activeCalls } = await client.query(
+            "SELECT call_id FROM calls WHERE room_id = $1 AND (caller_id = $2 OR callee_id = $2) AND state IN ('ringing','connecting') FOR UPDATE",
+            [roomId, userId],
+          );
+          for (const call of activeCalls) {
+            await client.query(
+              "UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1",
+              [call.call_id, nowMs],
+            );
+            await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+            await client.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+          }
           await client.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, userId]);
         }
         for (const userId of changes.adds) {
