@@ -3134,6 +3134,9 @@ async mlsPendingRemovalsFor(userId) {
           );
           if (existing[0]) {
             const row = existing[0];
+            if (row.room_id !== roomId) return { ok: false, reason: 'idempotency_conflict' };
+            const replayAccess = await lockRoomWriteAccess(client, row.room_id, callerId);
+            if (replayAccess) return { ok: false, reason: 'not_member' };
             return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
           }
           const { rows: participants } = await client.query(
