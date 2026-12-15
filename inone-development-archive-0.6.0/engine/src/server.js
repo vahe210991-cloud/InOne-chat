@@ -691,6 +691,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         if (file.roomId) {
           const room = await storage.getRoom(file.roomId);
           if (!room || !room.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+        } else if (file.orgId) {
+          if (!(await storage.orgRoleOf(file.orgId, d.userId))) return send(res, 404, { error: 'not found' });
         } else if (file.ownerId !== d.userId) {
           return send(res, 403, { error: 'not the owner' });
         }
