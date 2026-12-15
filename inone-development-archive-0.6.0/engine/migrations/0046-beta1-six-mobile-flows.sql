@@ -10,13 +10,20 @@ ALTER TABLE files
   ADD COLUMN IF NOT EXISTS org_id TEXT REFERENCES organizations(org_id) ON DELETE CASCADE,
   ADD COLUMN IF NOT EXISTS content_type TEXT;
 
-ALTER TABLE files
-  ADD CONSTRAINT files_scope_check
-  CHECK (
-    (room_id IS NULL AND org_id IS NULL)
-    OR (room_id IS NOT NULL AND org_id IS NULL)
-    OR (room_id IS NULL AND org_id IS NOT NULL)
-  );
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'files_scope_check' AND conrelid = 'files'::regclass
+  ) THEN
+    ALTER TABLE files ADD CONSTRAINT files_scope_check
+      CHECK (
+        (room_id IS NULL AND org_id IS NULL)
+        OR (room_id IS NOT NULL AND org_id IS NULL)
+        OR (room_id IS NULL AND org_id IS NOT NULL AND kind = 'org_cover')
+      );
+  END IF;
+END $;
 
 CREATE INDEX IF NOT EXISTS files_org_scope ON files(org_id, status, created_at)
   WHERE org_id IS NOT NULL;
@@ -25,7 +32,12 @@ CREATE TABLE IF NOT EXISTS workspace_preferences (
   user_id TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE,
   module_order TEXT[] NOT NULL DEFAULT ARRAY['messages','organization','profile','system_status']::TEXT[],
   hidden_module_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  CHECK (cardinality(module_order) = 4),
+  CHECK (module_order @> ARRAY['messages','organization','profile','system_status']::TEXT[]),
+  CHECK (module_order <@ ARRAY['messages','organization','profile','system_status']::TEXT[]),
+  CHECK (hidden_module_ids <@ ARRAY['organization','system_status']::TEXT[]),
+  CHECK (cardinality(hidden_module_ids) <= 2)
 );
 
 CREATE TABLE IF NOT EXISTS projects (
