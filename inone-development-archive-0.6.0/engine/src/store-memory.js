@@ -1963,6 +1963,7 @@ mlsPendingRemovalsFor(userId) {
     callExpire(callId, at) {
       const call = calls.get(callId);
       if (!call || !['ringing', 'connecting'].includes(call.state) || call.expiresAt > at) return null;
+      call.expiredFromState = call.state;
       call.state = 'expired';
       call.endedAt = at;
       activeCallParticipants.delete(call.callerId);
