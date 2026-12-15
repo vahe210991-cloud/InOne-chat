@@ -1005,3 +1005,9 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Added `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` (commit `117db5ae10b576b4480ac9e816a6a6d65028510b`) and report `development/reports/2026-12-15-six-missing-mobile-flows-contract-proposal.md` (commit `f93189e0a3adc4561c13e178e3533f12b6389cef`).
 - Contract status: PROPOSED / NOT APPROVED. Owner scope confirmation does not approve endpoint shapes, project data model, audio-only call scope, role permissions or activity taxonomy. No product source, schema, migration, workflow or release gate changed. No tests run.
 - Next: owner review of proposal section 8. After approval, implement backend contracts/data/authorization first, then typed Flutter integration and full exact-SHA CI. Do not provision TURN/paid infrastructure or start/deploy services without explicit permission.
+
+## 2026-12-15 — PR #299 documentation CI repair
+
+- Exact PR head `4335f6b00c09951a132df74297f0958a0ea49794`: repository change integrity failed because the two new Markdown documents had trailing spaces; exact-SHA acceptance gate failed after detecting that failed mandatory workflow.
+- Retrieved exact job logs. P0 room-list regression passed; other applicable backend/Rust/PostgreSQL/Flutter/iOS/FRB/dependency jobs were still running.
+- Removed trailing whitespace from `development/reports/2026-12-15-six-missing-mobile-flows-contract-proposal.md` and `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` using sequential GitHub App updates. New head requires fresh exact-SHA CI. No source code changed.
