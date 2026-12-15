@@ -1077,6 +1077,38 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _openActivityEvent(InOneActivityEvent event) async {
+    final targetId = event.targetId;
+    final targetType = event.targetType;
+    if (targetId == null || targetType == null) return;
+    if (targetType == 'room') {
+      final matches = _mlsChats.where((chat) => chat.id == targetId).toList(growable: false);
+      if (matches.isNotEmpty) {
+        await _openMlsChat(matches.first);
+      } else {
+        _notice('Переписка больше недоступна.');
+      }
+      return;
+    }
+    if (targetType == 'project') {
+      try {
+        final project = await _repositories.project(targetId);
+        if (!mounted) return;
+        setState(() {
+          _activeProject = project;
+          _screen = 'project';
+        });
+      } catch (error) {
+        _notice('Проект больше недоступен: ${_toFailure(error).message}');
+      }
+      return;
+    }
+    if (targetType == 'organization') {
+      final matches = _organizations.where((org) => org.orgId == targetId).toList(growable: false);
+      if (matches.isNotEmpty) await _openOrganization(matches.first);
+    }
+  }
+
   Future<void> _openActivity() async {
     setState(() => _screen = 'activity');
     if (_activityEvents.isEmpty) await _loadActivityPage(reset: true);
@@ -3898,6 +3930,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onBack: () => setState(() => _screen = 'workspace'),
           onLoadMore: () => unawaited(_loadActivityPage()),
           onTab: _selectTab,
+          onOpenEvent: (event) => unawaited(_openActivityEvent(event)),
         );
       case 'call':
         return InOneAudioCallScreen(
