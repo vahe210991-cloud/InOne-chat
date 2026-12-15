@@ -1329,14 +1329,14 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         }
         if (orgId && orgQuotaBytes !== null) {
           const { rows } = await c.query(
-            "SELECT COALESCE(SUM(f.size), 0)::bigint AS n FROM files f JOIN rooms r ON r.room_id = f.room_id WHERE r.org_id = $1 AND f.status IN ('pending', 'uploading', 'uploaded', 'ready', 'deleting')",
+            "SELECT COALESCE(SUM(f.size), 0)::bigint AS n FROM files f LEFT JOIN rooms r ON r.room_id = f.room_id WHERE (f.org_id = $1 OR r.org_id = $1) AND f.status IN ('pending', 'uploading', 'uploaded', 'ready', 'deleting')",
             [orgId],
           );
           if (Number(rows[0].n) + size > orgQuotaBytes) return { ok: false, reason: 'org_quota' };
         }
         await c.query(
-          'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-          [fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, 'pending', createdAt],
+          'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+          [fileId, ownerId, ownerDeviceId, roomId, orgId, kind, size, sha256, 'pending', createdAt],
         );
         return { ok: true };
       });
@@ -1345,10 +1345,10 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       await pool.query('INSERT INTO files (file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, 'pending', createdAt]);
     },
     async getFile(fileId) {
-      const { rows } = await pool.query('SELECT file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at, completed_at FROM files WHERE file_id = $1', [fileId]);
+      const { rows } = await pool.query('SELECT file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at, completed_at FROM files WHERE file_id = $1', [fileId]);
       const r = rows[0];
       if (!r) return null;
-      return { fileId: r.file_id, ownerId: r.owner_id, ownerDeviceId: r.owner_device_id, roomId: r.room_id, kind: r.kind, size: Number(r.size), sha256: r.sha256, status: r.status, createdAt: Number(r.created_at), completedAt: r.completed_at === null ? null : Number(r.completed_at) };
+      return { fileId: r.file_id, ownerId: r.owner_id, ownerDeviceId: r.owner_device_id, roomId: r.room_id, orgId: r.org_id ?? null, kind: r.kind, size: Number(r.size), sha256: r.sha256, status: r.status, createdAt: Number(r.created_at), completedAt: r.completed_at === null ? null : Number(r.completed_at) };
     },
     async claimFileUpload(fileId, ownerId, ownerDeviceId) {
       const { rowCount } = await pool.query(
@@ -1364,7 +1364,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async markFileReady(fileId, nowMs, ownerId, ownerDeviceId) {
       return inTransaction(async (c) => {
         const { rows: files } = await c.query(
-          "SELECT owner_id, owner_device_id, room_id FROM files WHERE file_id = $1 AND status = 'uploaded' FOR UPDATE",
+          "SELECT owner_id, owner_device_id, room_id, org_id FROM files WHERE file_id = $1 AND status = 'uploaded' FOR UPDATE",
           [fileId],
         );
         const file = files[0];
@@ -1374,6 +1374,12 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [ownerId, ownerDeviceId],
         );
         if (!devices[0] || devices[0].revoked) return false;
+        if (file.org_id) {
+          const { rows: orgs } = await c.query("SELECT status FROM organizations WHERE org_id = $1 FOR SHARE", [file.org_id]);
+          const { rows: members } = await c.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE", [file.org_id, ownerId]);
+          const { rows: purges } = await c.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [file.org_id, ownerId]);
+          if (!orgs[0] || orgs[0].status !== 'approved' || !members[0] || !['owner', 'admin'].includes(members[0].role) || purges.length) return false;
+        }
         if (file.room_id) {
           const access = await lockRoomWriteAccess(c, file.room_id, ownerId);
           if (access) return false;
