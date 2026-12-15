@@ -51,7 +51,7 @@ async function start({ quotaBytes = null, objectStore = null } = {}) {
 }
 
 async function announce(s, token, bytes, { roomId = ROOM, kind = 'file', declaredSize = bytes.length, declaredSha = sha(bytes) } = {}) {
-  const body = { kind, size: declaredSize, sha256: declaredSha };
+  const body = { kind, size: declaredSize, sha256: declaredSha, ...(kind === 'avatar' ? { contentType: 'image/png' } : {}) };
   if (roomId !== undefined) body.roomId = roomId;
   return http(s.base, 'POST', '/files', { token, body: jsonBody(body), headers: JSON_HEADERS });
 }
@@ -242,7 +242,8 @@ test('к сообщению прикрепляется только готовы
     const events = (await s.alice.raw('GET', `/rooms/${enc(ROOM)}/events`)).events;
     const event = events.find((e) => e.event_id === sent.json.event_id);
     assert.equal(event.content.file, fileId, 'в ленте есть ссылка на файл');
-    const otherRoomFile = await uploadReady(s, s.bob.token, randomBytes(80), { roomId: undefined, kind: 'avatar' });
+    const avatarBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...randomBytes(72)]);
+    const otherRoomFile = await uploadReady(s, s.bob.token, avatarBytes, { roomId: undefined, kind: 'avatar' });
     const foreign = await http(s.base, 'POST', `/mls/groups/${enc(ROOM)}/messages`, { token: s.alice.token, body: jsonBody({ message: mlsMessageAt(ROOM, 1, 'чужой'), kind: 'text', forwarded: false, fileId: otherRoomFile }), headers: JSON_HEADERS });
     assert.equal(foreign.status, 400, 'чужой файл не прикрепляется');
   } finally {
