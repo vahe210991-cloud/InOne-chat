@@ -1369,9 +1369,18 @@ export function createMemoryStore({ pinPepper }) {
       if (!r) return;
       r.capabilities.set(userId, [...list]);
     },
-    removeRoomMember(roomId, userId) {
+    removeRoomMember(roomId, userId, at = Date.now()) {
       const r = rooms.get(roomId);
       if (!r) return;
+      for (const [callId, call] of calls) {
+        if (call.roomId !== roomId || (call.callerId !== userId && call.calleeId !== userId) ||
+            !['ringing', 'connecting'].includes(call.state)) continue;
+        call.state = 'ended';
+        call.endedAt = at;
+        activeCallParticipants.delete(call.callerId);
+        activeCallParticipants.delete(call.calleeId);
+        callSignals.delete(callId);
+      }
       r.members.delete(userId);
       r.admins.delete(userId);
       r.joinedSeq.delete(userId); // при повторном добавлении история начинается заново
