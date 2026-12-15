@@ -99,7 +99,7 @@ test('organization cover is owner/admin-only and readable only by organization m
     const link = await call(s.base, 'GET', `/files/${fileId}/url`, s.member.token);
     assert.equal(link.status, 200);
     const outsider = await call(s.base, 'GET', `/files/${fileId}/url`, s.other.token);
-    assert.equal(outsider.status, 404);
+    assert.equal(outsider.status, 403);
     const memberMutation = await call(s.base, 'PATCH', `/orgs/${ORG}/appearance`, s.member.token, { coverAssetId: null });
     assert.equal(memberMutation.status, 403);
   } finally {
