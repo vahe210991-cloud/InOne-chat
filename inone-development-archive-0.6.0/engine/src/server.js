@@ -533,14 +533,14 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     };
     const absoluteUrl = (req, path) => {
       const localAddress = req.socket.localAddress || '127.0.0.1';
-      const localHost = localAddress.includes(':') ? `[${localAddress}]` : localAddress;
       const localPort = req.socket.localPort;
+      const normalizedLocalAddress = localAddress.toLowerCase();
+      const mappedIpv4 = normalizedLocalAddress.match(/^::ffff:(\\d{1,3}(?:\\.\\d{1,3}){3})$/);
+      const normalizedAddress = mappedIpv4 ? mappedIpv4[1] : normalizedLocalAddress;
+      const localHost = normalizedAddress.includes(':') ? `[${normalizedAddress}]` : normalizedAddress;
       const localAuthority = `${localHost}${localPort ? `:${localPort}` : ''}`.toLowerCase();
       const requestAuthority = String(req.headers.host || '').toLowerCase();
-      const normalizedLocalAddress = localAddress.toLowerCase();
-      const isLoopbackAddress = normalizedLocalAddress === '::1'
-        || normalizedLocalAddress.startsWith('127.')
-        || normalizedLocalAddress.startsWith('::ffff:127.');
+      const isLoopbackAddress = normalizedAddress === '::1' || normalizedAddress.startsWith('127.');
       // Accept Host only when it exactly identifies a loopback socket endpoint.
       // For every non-loopback bind (including reverse proxies), use configured
       // publicUrl; an attacker-controlled Host header is never reflected.
