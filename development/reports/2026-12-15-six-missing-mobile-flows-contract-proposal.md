@@ -1,7 +1,7 @@
 # Beta 1.0 — six missing mobile flows: contract proposal checkpoint
 
 **Date:** 2026-12-15
-**Status:** BLOCKED / CONTRACT NOT APPROVED
+**Status:** CONTRACT APPROVED / IMPLEMENTATION IN PROGRESS
 **WBS:** Beta 1.0 Backend/API and data (25%); Flutter frontend (25%); API↔UI integration (15%); QA/CI/E2E (10%)
 **Source PR reviewed:** #293, head `86e916c0ef82ec504ea104c32f93cee6e57308fa`
 **Integration base:** live `main` `4cfea42b997424593972171d7c5dcc1434875360`
@@ -10,7 +10,7 @@
 
 ## Owner decision
 
-The owner confirmed that all six flows belong to Beta 1.0:
+The owner confirmed that all six flows belong to Beta 1.0 and explicitly approved all six proposed defaults in section 8 of the contract proposal:
 1. CH-02 voice call.
 2. CH-02 open linked project.
 3. OR-01 edit organization cover.
@@ -18,7 +18,7 @@ The owner confirmed that all six flows belong to Beta 1.0:
 5. SC-00 customize workspace modules.
 6. SC-00 see all activity.
 
-This confirms scope only. Endpoint shapes, data model, call mode, permissions and activity event taxonomy remain unapproved. The proposal is explicitly marked NOT APPROVED; no product source, schema or workflow has been changed.
+The approval covers the proposal-level endpoint shapes, project model, audio-only call scope, role permissions and activity taxonomy. Technical implementation and security/CI validation remain outstanding.
 
 ## Source findings on live main
 
@@ -41,7 +41,7 @@ Added `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` with proposed behavior,
 | Owner confirms six features are Beta 1.0 scope | PASS |
 | Existing Flutter entry points and canonical backend source inspected | PASS |
 | Proposed API contract documented separately from approved contracts | PASS |
-| Contract semantics approved by owner | BLOCKED |
+| Contract semantics approved by owner | PASS |
 | Backend routes/schema/migrations implemented | NOT RUN |
 | Typed Flutter repositories and host navigation implemented | NOT RUN |
 | Widget/backend/PostgreSQL/security tests executed | NOT RUN |
@@ -49,9 +49,9 @@ Added `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` with proposed behavior,
 | Android/iOS runtime acceptance | NOT RUN |
 | Product acceptance | NOT ACCEPTED |
 
-## Decisions required
+## Approved decisions
 
-Please review section 8 of the proposal and approve or amend:
+Owner approved section 8 on 2026-12-15:
 - Audio-only 1:1 WebRTC calls; no video/group calls.
 - Read-only project overview with a new stable project entity and explicit room-project association; CRM remains Beta 2.0.
 - Organization cover editable by owner/admin.
@@ -59,7 +59,7 @@ Please review section 8 of the proposal and approve or amend:
 - Workspace module order/visibility persists across devices; Messages and Profile are mandatory.
 - Activity is a separate timeline from Notifications with the proposed allowlisted event taxonomy.
 
-No unapproved API route will be implemented. No infrastructure/paid TURN service will be provisioned. No server will be started or deployed.
+Implementation proceeds against the approved baseline. Any material contract change requires renewed owner approval. No infrastructure/paid TURN service will be provisioned and no server will be started or deployed without separate authorization.
 
 ## Five previous tasks
 
@@ -71,10 +71,10 @@ No unapproved API route will be implemented. No infrastructure/paid TURN service
 
 ## Five next tasks
 
-1. Obtain owner approval/amendments for the six proposed API contracts.
-2. If approved, create a sequenced implementation plan with schema migration ownership and exact backend/mobile file paths.
-3. Implement backend data model, authorization and routes first, with PostgreSQL and in-memory parity.
-4. Implement typed Flutter DTO/repositories and connect the existing callbacks without changing approved screen design.
+1. Implement backend data model, migration and authorization for the six approved API contracts.
+2. Add PostgreSQL/in-memory parity and backend route tests, including negative authorization and concurrency cases.
+3. Implement typed Flutter DTO/repositories and connect the six existing screen callbacks.
+4. Run backend/PostgreSQL/Flutter/Android/iOS exact-SHA workflows and resolve regressions.
 5. Run backend, PostgreSQL, Flutter, Android/iOS and exact-SHA integrity workflows; keep Draft and NOT ACCEPTED until all gates pass.
 
 ## Links
