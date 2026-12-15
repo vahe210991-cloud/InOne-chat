@@ -1761,6 +1761,15 @@ export function createMemoryStore({ pinPepper }) {
         for (const r of deviceRemovals) if (r.roomId === roomId && r.deviceId === deviceId && r.doneAt === null) r.doneAt = nowMs;
       }
       for (const userId of changes.removes) {
+        for (const [callId, call] of calls) {
+          if (call.roomId !== roomId || (call.callerId !== userId && call.calleeId !== userId) ||
+              !['ringing', 'connecting'].includes(call.state)) continue;
+          call.state = 'ended';
+          call.endedAt = nowMs;
+          activeCallParticipants.delete(call.callerId);
+          activeCallParticipants.delete(call.calleeId);
+          callSignals.delete(callId);
+        }
         if (room) { room.members.delete(userId); room.admins.delete(userId); room.joinedSeq.delete(userId); room.capabilities.delete(userId); room.readUpTo.delete(userId); }
       }
       for (const userId of changes.adds) {
