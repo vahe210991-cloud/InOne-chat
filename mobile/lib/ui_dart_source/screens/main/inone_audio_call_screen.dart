@@ -43,6 +43,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   bool _cleaned = false;
   bool _rendererInitialized = false;
   bool _failureInProgress = false;
+  bool _pollInFlight = false;
   String _status = 'Preparing audio call';
   String? _error;
 
