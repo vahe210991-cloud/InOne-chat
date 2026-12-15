@@ -155,8 +155,8 @@ export function createMemoryStore({ pinPepper }) {
       files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId: roomId ? null : orgId, contentType, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
       return { ok: true };
     },
-    createFile({ fileId, ownerId, ownerDeviceId = '', roomId, kind, size, sha256, createdAt }) {
-      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
+    createFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, contentType = null, kind, size, sha256, createdAt }) {
+      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, contentType, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
     },
     getFile(fileId) {
       const f = files.get(fileId);
@@ -182,13 +182,10 @@ export function createMemoryStore({ pinPepper }) {
       if (f.orgId) {
         const org = organizations.get(f.orgId);
         const role = orgMembers.get(f.orgId)?.get(ownerId)?.role;
-        const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === f.orgId && operation.targetUserId === ownerId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
-        if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role) || pending) return false;
-      }
-      if (f.orgId) {
-        const role = orgRoleOf(f.orgId, ownerId);
-        const org = organizations.get(f.orgId);
-        if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role)
+        const pending = [...orgPurgeOperations.values()].some((operation) =>
+          operation.orgId === f.orgId && operation.targetUserId === ownerId &&
+          ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+        if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role) || pending
           || f.kind !== 'org_cover' || f.roomId !== null) return false;
       }
       if (f.roomId) {
