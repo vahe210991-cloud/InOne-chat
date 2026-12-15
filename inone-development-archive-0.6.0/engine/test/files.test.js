@@ -66,8 +66,12 @@ async function completeFile(s, token, fileId) {
 }
 
 async function uploadReady(s, token, bytes, options) {
-  const created = (await announce(s, token, bytes, options)).json;
-  assert.ok(created, 'загрузка объявлена');
+  const reservation = await announce(s, token, bytes, options);
+  assert.equal(reservation.status, 200, 'file reservation failed: ' + JSON.stringify(reservation.json));
+  const created = reservation.json;
+  assert.ok(created && typeof created.fileId === 'string', 'file reservation returned an id');
+  assert.ok(typeof created.uploadUrl === 'string' && created.uploadUrl.length > 0,
+    'file reservation returned an upload URL: ' + JSON.stringify(created));
   assert.equal((await putTo(created.uploadUrl, bytes)).status, 200);
   assert.equal((await completeFile(s, token, created.fileId)).status, 200);
   return created.fileId;
