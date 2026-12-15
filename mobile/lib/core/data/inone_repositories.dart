@@ -35,7 +35,7 @@ class InOneRepositories {
   }) async {
     if (!const {'avatar', 'org_cover'}.contains(kind) ||
         !const {'image/jpeg', 'image/png', 'image/webp'}.contains(contentType) ||
-        bytes.isEmpty || bytes.length > 20 * 1024 * 1024 ||
+        bytes.isEmpty || bytes.length > (kind == 'avatar' ? 5 : 20) * 1024 * 1024 ||
         kind == 'avatar' && orgId != null ||
         kind == 'org_cover' && (orgId == null || orgId.trim().isEmpty)) {
       throw ArgumentError('Invalid profile image upload');
