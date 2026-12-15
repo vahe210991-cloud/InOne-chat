@@ -1928,7 +1928,7 @@ mlsPendingRemovalsFor(userId) {
         operation.orgId === project.orgId && operation.targetUserId === actorId &&
         ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
       if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role) || pending) return 'forbidden';
-      if (!room || !room.members.has(actorId)) return 'not_member';
+      if (!room || !room.members.has(actorId) || this.orgPurgeForRoom(roomId, actorId)) return 'not_member';
       if (room.owner !== actorId && !room.admins.has(actorId)) return 'forbidden';
       const roomOrg = organizations.get(room.orgId ?? DEFAULT_ORG_ID);
       if (!roomOrg || roomOrg.status !== 'approved' || !orgMembers.get(room.orgId ?? DEFAULT_ORG_ID)?.has(actorId)) return 'not_member';
@@ -1938,7 +1938,7 @@ mlsPendingRemovalsFor(userId) {
     projectGetForRoom(roomId, userId) {
       const room = rooms.get(roomId);
       const link = roomProjects.get(roomId);
-      if (!room || !room.members.has(userId) || !link) return null;
+      if (!room || !room.members.has(userId) || this.orgPurgeForRoom(roomId, userId) || !link) return null;
       return this.projectGetForUser(link.projectId, userId);
     },
 
