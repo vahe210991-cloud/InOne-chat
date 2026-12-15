@@ -567,6 +567,16 @@ class InOneRepositories {
     return InOneProject.fromJson(Map<String, dynamic>.from(raw));
   }
 
+  Future<List<InOneAudioCall>> incomingAudioCalls() async {
+    final response = await session.request('GET', '/calls/incoming');
+    final raw = response['calls'];
+    if (raw is! List || raw.any((item) => item is! Map)) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return List<InOneAudioCall>.unmodifiable(raw.map((item) =>
+      InOneAudioCall.fromJson(Map<String, dynamic>.from(item as Map))));
+  }
+
   Future<InOneAudioCall> startAudioCall(String roomId, String clientCallId) async {
     if (roomId.trim().isEmpty ||
         !RegExp(r'^[A-Za-z0-9_-]{16,64}
