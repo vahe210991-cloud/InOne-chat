@@ -779,7 +779,7 @@
         },
         {
           "id": "D06.filter",
-          "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
+          "sourcePattern": "onChanged: (i) {",
           "expectedBehavior": "Change the selected notification filter and rebuild the visible feed.",
           "disposition": "blocked_route",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
