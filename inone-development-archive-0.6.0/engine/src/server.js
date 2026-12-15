@@ -778,6 +778,37 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         });
       }
     };
+    const notifyCallDevices = async (call, state, sequence = null) => {
+      for (const userId of [call.callerId, call.calleeId]) {
+        for (const device of await storage.devicesOfUser(userId)) {
+          if (device.revoked) continue;
+          await storage.enqueue(
+            key(userId, device.deviceId),
+            'calls',
+            { callId: call.callId, roomId: call.roomId, state, sequence },
+            `call:${call.callId}:${state}:${sequence ?? 'state'}:${device.deviceId}`,
+            call.expiresAt,
+          );
+        }
+      }
+    };
+
+    const recordCallActivity = async (call, eventType, title, summary) => {
+      for (const userId of [call.callerId, call.calleeId]) {
+        await storage.activityInsert({
+          eventId: randomBytes(16).toString('hex'),
+          userId,
+          eventType,
+          title,
+          summary,
+          targetType: 'room',
+          targetId: call.roomId,
+          dedupeKey: `call:${call.callId}:${eventType}:${userId}`,
+          createdAt: now(),
+        });
+      }
+    };
+
     const discardFileUpload = async (fileId) => {
       await storage.markFileDeleting(fileId);
       try {
