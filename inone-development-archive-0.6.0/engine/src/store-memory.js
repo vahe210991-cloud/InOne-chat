@@ -53,6 +53,13 @@ export function createMemoryStore({ pinPepper }) {
   const phones = new Map();        // пользователь -> телефон аккаунта (см. phone-rules.js)
   const rates = new Map();         // ключ лимита -> { windowStart, hits }
   const profiles = new Map();      // пользователь -> почта и никнейм (этап 1 модели аккаунта)
+  const workspacePreferences = new Map();
+  const activityEvents = new Map();
+  const projects = new Map();
+  const roomProjects = new Map();
+  const calls = new Map();
+  const callSignals = new Map();
+  const activeCallParticipants = new Map();
   const emailCodes = new Map();    // почта -> код и токен регистрации
   const providerLinks = new Map(); // provider|sub -> { userId, email, linkedAt } (этап 2)
   const authTokens = new Map();    // kind|хэш -> { userId, payload, expiresAt } (одноразовые)
@@ -1847,11 +1854,83 @@ mlsPendingRemovalsFor(userId) {
       return { allowed, retryAt };
     },
 
+    // ---- Beta 1.0 media and workspace preferences ----
+    profileAvatarSet(userId, fileId) {
+      const profile = profiles.get(userId);
+      if (!profile) return 'not_found';
+      if (fileId !== null) {
+        const file = files.get(fileId);
+        if (!file || file.ownerId !== userId || file.kind !== 'avatar' ||
+            file.status !== 'ready' || file.roomId != null || file.orgId != null) return 'invalid_file';
+      }
+      profile.avatarAssetId = fileId;
+      return 'ok';
+    },
+    orgCoverSet(orgId, userId, fileId) {
+      const org = organizations.get(orgId);
+      if (!org || org.status !== 'approved') return 'not_found';
+      const role = orgMembers.get(orgId)?.get(userId)?.role;
+      if (!['owner', 'admin'].includes(role)) return 'forbidden';
+      const pending = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === orgId && operation.targetUserId === userId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (pending) return 'forbidden';
+      if (fileId !== null) {
+        const file = files.get(fileId);
+        if (!file || file.ownerId !== userId || file.orgId !== orgId ||
+            file.roomId != null || file.kind !== 'org_cover' || file.status !== 'ready') return 'invalid_file';
+      }
+      org.coverAssetId = fileId;
+      return 'ok';
+    },
+    workspacePreferencesGet(userId) {
+      const value = workspacePreferences.get(userId);
+      return value ? structuredClone(value) : {
+        moduleOrder: ['messages', 'organization', 'profile', 'system_status'],
+        hiddenModuleIds: [], updatedAt: 0,
+      };
+    },
+    workspacePreferencesSet(userId, moduleOrder, hiddenModuleIds, updatedAt) {
+      workspacePreferences.set(userId, { moduleOrder: [...moduleOrder], hiddenModuleIds: [...hiddenModuleIds], updatedAt });
+      return this.workspacePreferencesGet(userId);
+    },
+    projectGetForUser(projectId, userId) {
+      const project = projects.get(projectId);
+      if (!project || project.status === 'deleted') return null;
+      const org = organizations.get(project.orgId);
+      if (!org || org.status !== 'approved' || !orgMembers.get(project.orgId)?.has(userId)) return null;
+      const pending = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === project.orgId && operation.targetUserId === userId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      return pending ? null : structuredClone(project);
+    },
+    activityInsert(event) {
+      const list = activityEvents.get(event.userId) ?? [];
+      if (list.some((item) => item.dedupeKey === event.dedupeKey)) return false;
+      list.push(structuredClone(event));
+      activityEvents.set(event.userId, list);
+      return true;
+    },
+    activityList(userId, before, limit) {
+      const list = activityEvents.get(userId) ?? [];
+      return list
+        .filter((item) => !before || item.createdAt < before.createdAt ||
+          (item.createdAt === before.createdAt && item.id.localeCompare(before.eventId) < 0))
+        .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
+        .slice(0, limit)
+        .map((item) => ({
+          id: item.id, type: item.eventType, title: item.title, summary: item.summary,
+          target: item.targetType == null ? null : { type: item.targetType, id: item.targetId },
+          createdAt: item.createdAt,
+        }));
+    },
+
     // ---- профиль аккаунта: почта и никнейм ----
     profileGet(userId) {
       const p = profiles.get(userId);
       return p ? structuredClone(p) : null;
     },
+    profileAvatarSet(userId, fileId) { const profile = profiles.get(userId); if (!profile) return 'not_found'; if (fileId !== null) { const file = files.get(fileId); if (!file || file.ownerId !== userId || file.kind !== 'avatar' || file.status !== 'ready' || file.roomId != null || file.orgId != null) return 'invalid_file'; } profile.avatarAssetId = fileId; return 'ok'; },
     profileLocaleSet(userId, locale) {
       const profile = profiles.get(userId);
       if (!profile) return false;
