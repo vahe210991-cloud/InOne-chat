@@ -1900,6 +1900,42 @@ mlsPendingRemovalsFor(userId) {
       workspacePreferences.set(userId, { moduleOrder: [...moduleOrder], hiddenModuleIds: [...hiddenModuleIds], updatedAt });
       return this.workspacePreferencesGet(userId);
     },
+    projectCreate({ projectId, orgId, actorId, title, summary, status, startAt, dueAt, updatedAt }) {
+      const org = organizations.get(orgId);
+      const role = orgMembers.get(orgId)?.get(actorId)?.role;
+      const pending = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === orgId && operation.targetUserId === actorId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (!org || org.status !== 'approved') return { ok: false, reason: 'not_found' };
+      if (!['owner', 'admin'].includes(role) || pending) return { ok: false, reason: 'forbidden' };
+      const project = { projectId, orgId, title, summary, status, startAt, dueAt, updatedAt };
+      projects.set(projectId, project);
+      return { ok: true, project: structuredClone(project) };
+    },
+    projectLinkRoom({ roomId, projectId, actorId, linkedAt }) {
+      const room = rooms.get(roomId);
+      const project = projects.get(projectId);
+      if (!project) return 'project_not_found';
+      const role = orgMembers.get(project.orgId)?.get(actorId)?.role;
+      const org = organizations.get(project.orgId);
+      const pending = [...orgPurgeOperations.values()].some((operation) =>
+        operation.orgId === project.orgId && operation.targetUserId === actorId &&
+        ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+      if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role) || pending) return 'forbidden';
+      if (!room || !room.members.has(actorId)) return 'not_member';
+      if (room.owner !== actorId && !room.admins.has(actorId)) return 'forbidden';
+      const roomOrg = organizations.get(room.orgId ?? DEFAULT_ORG_ID);
+      if (!roomOrg || roomOrg.status !== 'approved' || !orgMembers.get(room.orgId ?? DEFAULT_ORG_ID)?.has(actorId)) return 'not_member';
+      roomProjects.set(roomId, { projectId, linkedAt });
+      return 'ok';
+    },
+    projectGetForRoom(roomId, userId) {
+      const room = rooms.get(roomId);
+      const link = roomProjects.get(roomId);
+      if (!room || !room.members.has(userId) || !link) return null;
+      return this.projectGetForUser(link.projectId, userId);
+    },
+
     projectGetForUser(projectId, userId) {
       const project = projects.get(projectId);
       if (!project || project.status === 'deleted') return null;
