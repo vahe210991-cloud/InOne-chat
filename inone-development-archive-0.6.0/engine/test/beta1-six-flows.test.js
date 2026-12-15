@@ -201,6 +201,11 @@ test('audio calls enforce 1:1 membership, caller/callee signaling roles and sing
     const callId = started.json.callId;
     assert.equal(started.json.state, 'ringing');
     assert.equal(started.json.media, 'audio');
+    const incoming = await call(s.base, 'GET', '/calls/incoming', s.member.token);
+    assert.equal(incoming.status, 200);
+    assert.equal(incoming.json.calls.length, 1);
+    assert.equal(incoming.json.calls[0].callId, callId);
+    assert.equal((await call(s.base, 'GET', '/calls/incoming', s.owner.token)).json.calls.length, 0);
     assert.equal((await call(s.base, 'GET', `/calls/${callId}`, s.member.token)).status, 200);
     assert.equal((await call(s.base, 'GET', `/calls/${callId}`, s.other.token)).status, 404);
 
