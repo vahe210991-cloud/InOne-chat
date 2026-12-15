@@ -1960,6 +1960,15 @@ mlsPendingRemovalsFor(userId) {
       activeCallParticipants.set(calleeId, callId);
       return { ok: true, replayed: false, call: structuredClone(call) };
     },
+    callExpire(callId, at) {
+      const call = calls.get(callId);
+      if (!call || !['ringing', 'connecting'].includes(call.state) || call.expiresAt > at) return null;
+      call.state = 'expired';
+      call.endedAt = at;
+      activeCallParticipants.delete(call.callerId);
+      activeCallParticipants.delete(call.calleeId);
+      return structuredClone(call);
+    },
     callGetForUser(callId, userId) {
       const call = calls.get(callId);
       return call && (call.callerId === userId || call.calleeId === userId) ? structuredClone(call) : null;
