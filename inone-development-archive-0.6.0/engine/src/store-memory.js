@@ -2022,7 +2022,9 @@ mlsPendingRemovalsFor(userId) {
     callsIncoming(userId, at) {
       return [...calls.values()]
         .filter((call) => call.calleeId === userId && call.state === 'ringing' && call.expiresAt > at &&
-          rooms.get(call.roomId)?.members.has(userId) && !this.orgPurgeForRoom(call.roomId, userId))
+          rooms.get(call.roomId)?.members.has(userId) &&
+          organizations.get(rooms.get(call.roomId)?.orgId)?.status === 'approved' &&
+          !this.orgPurgeForRoom(call.roomId, userId))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 5)
         .map((call) => structuredClone(call));
@@ -2030,7 +2032,10 @@ mlsPendingRemovalsFor(userId) {
     callGetForUser(callId, userId) {
       const call = calls.get(callId);
       const room = call ? rooms.get(call.roomId) : null;
-      if (!call || !room || !room.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId) || (call.callerId !== userId && call.calleeId !== userId)) return null;
+      if (!call || !room || !room.members.has(userId) ||
+          organizations.get(room.orgId)?.status !== 'approved' ||
+          this.orgPurgeForRoom(call.roomId, userId) ||
+          (call.callerId !== userId && call.calleeId !== userId)) return null;
       return structuredClone(call);
     },
     callTransition(callId, userId, action, at) {
