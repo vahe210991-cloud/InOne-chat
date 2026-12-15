@@ -1183,8 +1183,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     try {
       final calls = await _repositories.incomingAudioCalls();
       if (!mounted || _incomingCallDialogOpen || _screen == 'call') return;
-      final incoming = calls.where((call) => !_handledIncomingCallIds.contains(call.callId)).firstOrNull;
-      if (incoming == null) return;
+      final pending = calls.where((call) => !_handledIncomingCallIds.contains(call.callId)).toList(growable: false);
+      if (pending.isEmpty) return;
+      final incoming = pending.first;
       _handledIncomingCallIds.add(incoming.callId);
       _incomingCallDialogOpen = true;
       final accepted = await showDialog<bool>(
