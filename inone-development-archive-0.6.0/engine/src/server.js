@@ -1546,6 +1546,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'PATCH' && p === '/profile/avatar') {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
+        if (!Object.hasOwn(body, 'avatarAssetId')) return send(res, 400, { error: 'avatarAssetId is required; use null to remove the avatar' });
         const fileId = body.avatarAssetId;
         if (fileId !== null && (typeof fileId !== 'string' || fileId.length < 8 || fileId.length > 128)) {
           return send(res, 400, { error: 'avatarAssetId must be a file id or null' });
@@ -2537,6 +2538,7 @@ if (req.method === 'PATCH' && orgAppearance) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const orgId = decodeURIComponent(orgAppearance[1]);
+  if (!Object.hasOwn(body, 'coverAssetId')) return send(res, 400, { error: 'coverAssetId is required; use null to remove the cover' });
   const coverAssetId = body.coverAssetId;
   if (coverAssetId !== null && (typeof coverAssetId !== 'string' || coverAssetId.length < 8 || coverAssetId.length > 128)) {
     return send(res, 400, { error: 'coverAssetId must be a file id or null' });
