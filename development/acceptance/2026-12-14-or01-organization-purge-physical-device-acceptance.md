@@ -1,6 +1,6 @@
 # OR-01 / SCREEN-195 — физическая приёмка очистки организации
 
-**Назначение:** обязательный протокол Android/iOS device acceptance перед изменением `_organizationPurgeReady` с `false` на `true`.  
+**Назначение:** обязательный протокол Android/iOS device acceptance перед изменением `_organizationPurgeReady` с `false` на `true`.
 **Текущий статус:** NOT RUN / BLOCKED. GitHub Actions и исходные тесты не являются доказательством поведения Android Keystore, iOS Keychain/Secure Enclave или файловой системы реального устройства.
 
 ## 1. Условия стенда
