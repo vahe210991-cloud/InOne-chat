@@ -692,7 +692,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           const room = await storage.getRoom(file.roomId);
           if (!room || !room.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
         } else if (file.orgId) {
-          if (!(await storage.orgRoleOf(file.orgId, d.userId))) return send(res, 404, { error: 'not found' });
+          const accessGate = await orgGate(d.userId, file.orgId);
+          if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
         } else if (file.ownerId !== d.userId) {
           return send(res, 403, { error: 'not the owner' });
         }
@@ -1797,7 +1798,6 @@ if (req.method === 'GET' && fileLink) {
   } else if (f.orgId) {
     const accessGate = await orgGate(d.userId, f.orgId);
     if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
-    if (!(await storage.orgRoleOf(f.orgId, d.userId))) return send(res, 404, { error: 'not found' });
   } else if (f.ownerId !== d.userId) return send(res, 403, { error: 'not the owner' });
   if (f.status !== 'ready') return send(res, 409, { error: 'file is not ready' });
   const expires = now() + DOWNLOAD_TTL_MS;
