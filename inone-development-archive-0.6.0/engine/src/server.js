@@ -1925,7 +1925,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
     return send(res, 400, { error: 'invalid ICE candidate' });
   }
   const result = await storage.callSignalAppend(callId, d.userId, signal, now());
-  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : result.reason === 'invalid_role' ? 403 : 409, { error: result.reason === 'not_found' ? 'call not found' : result.reason === 'invalid_role' ? 'only the designated participant may send this signal' : 'call is no longer active' });
+  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : result.reason === 'invalid_role' ? 403 : result.reason === 'signal_limit' ? 429 : 409, { error: result.reason === 'not_found' ? 'call not found' : result.reason === 'invalid_role' ? 'only the designated participant may send this signal' : result.reason === 'signal_limit' ? 'call signaling limit reached' : 'call is no longer active' });
   const call = await storage.callGetForUser(callId, d.userId);
   await notifyCallDevices(call, 'signal', result.sequence);
   return send(res, 200, { sequence: result.sequence });
