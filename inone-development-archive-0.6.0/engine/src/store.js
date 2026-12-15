@@ -3232,6 +3232,8 @@ async mlsPendingRemovalsFor(userId) {
       const { rows } = await pool.query(
         `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at
            FROM calls c
+           JOIN rooms r ON r.room_id = c.room_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
            JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $1
           WHERE c.callee_id = $1 AND c.state = 'ringing' AND c.expires_at > $2
             AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $1 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))
@@ -3248,6 +3250,8 @@ async mlsPendingRemovalsFor(userId) {
       const { rows } = await pool.query(
         `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at, c.ended_at
            FROM calls c
+           JOIN rooms r ON r.room_id = c.room_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
            JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $2
           WHERE c.call_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2)
             AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $2 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))`,
