@@ -28,7 +28,10 @@ CREATE TABLE IF NOT EXISTS workspace_preferences (
   updated_at BIGINT NOT NULL,
   CHECK (cardinality(module_order) <= 32),
   CHECK (cardinality(hidden_module_ids) <= 32),
-  CHECK (module_order @> ARRAY['messages','profile']::TEXT[])
+  CHECK (module_order @> ARRAY['messages','profile']::TEXT[]),
+  CHECK (NOT (hidden_module_ids && ARRAY['messages','profile']::TEXT[])),
+  CHECK (module_order <@ ARRAY['messages','profile','notifications','organizations','contacts','activity']::TEXT[]),
+  CHECK (hidden_module_ids <@ ARRAY['notifications','organizations','contacts','activity']::TEXT[])
 );
 
 CREATE TABLE IF NOT EXISTS projects (
