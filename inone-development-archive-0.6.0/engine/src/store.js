@@ -3048,8 +3048,16 @@ async mlsPendingRemovalsFor(userId) {
            JOIN room_members rm ON rm.room_id = r.room_id AND rm.user_id = $2
            JOIN projects p ON p.project_id = rp.project_id
            JOIN organizations o ON o.org_id = p.org_id AND o.status = 'approved'
-           JOIN org_members om ON om.org_id = p.org_id AND om.user_id = $2
           WHERE rp.room_id = $1
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = p.org_id AND om.user_id = $2)
+              OR EXISTS (
+                SELECT 1 FROM org_members user_org
+                JOIN org_links link ON link.status = 'active'
+                  AND ((link.org_a = user_org.org_id AND link.org_b = p.org_id) OR (link.org_b = user_org.org_id AND link.org_a = p.org_id))
+                WHERE user_org.user_id = $2
+              )
+            )
             AND NOT EXISTS (
               SELECT 1 FROM org_purge_operations purge
                WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
@@ -3075,8 +3083,16 @@ async mlsPendingRemovalsFor(userId) {
         `SELECT p.project_id, p.org_id, p.title, p.summary, p.status, p.start_at, p.due_at, p.updated_at
            FROM projects p
            JOIN organizations o ON o.org_id = p.org_id AND o.status = 'approved'
-           JOIN org_members m ON m.org_id = p.org_id AND m.user_id = $2
           WHERE p.project_id = $1
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = p.org_id AND om.user_id = $2)
+              OR EXISTS (
+                SELECT 1 FROM org_members user_org
+                JOIN org_links link ON link.status = 'active'
+                  AND ((link.org_a = user_org.org_id AND link.org_b = p.org_id) OR (link.org_b = user_org.org_id AND link.org_a = p.org_id))
+                WHERE user_org.user_id = $2
+              )
+            )
             AND NOT EXISTS (
               SELECT 1 FROM org_purge_operations purge
                WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
