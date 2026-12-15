@@ -465,11 +465,16 @@ jobs:
           cargo update --manifest-path mobile/rust/Cargo.toml -p curve25519-dalek --precise 5.1.0
           cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -p curve25519-dalek --precise 5.1.0
           cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.toml -p curve25519-dalek --precise 5.1.0
+          cargo update --manifest-path mobile/rust/Cargo.toml -p ecdsa --precise 0.17.1
+          cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -p ecdsa --precise 0.17.1
+          cargo update --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.toml -p ecdsa --precise 0.17.1
       - name: Verify patched dependency versions
         shell: bash
         run: |
           set -euo pipefail
           ! grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "5.0.0"'
+          ! grep -R -n -A2 'name = "ecdsa"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "0.17.0"'
+          grep -R -n -A2 'name = "ecdsa"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "0.17.1"'
           grep -A2 '"node_modules/websocket-driver"' inone-development-archive-0.6.0/engine/package-lock.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
