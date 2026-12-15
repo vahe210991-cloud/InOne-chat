@@ -14,7 +14,7 @@ class InOneNotificationsScreen extends StatefulWidget {
     required this.onOpen,
     required this.onSettings,
     required this.onTab,
-    required this.onAdd,
+    this.onAdd,
     this.onLoadMore,
     this.hasMore = false,
     this.loadingMore = false,
@@ -26,7 +26,7 @@ class InOneNotificationsScreen extends StatefulWidget {
   final ValueChanged<InOneNotificationItem> onOpen;
   final VoidCallback onSettings;
   final ValueChanged<InOneTab> onTab;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final VoidCallback? onLoadMore;
   final bool hasMore;
   final bool loadingMore;
