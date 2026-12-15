@@ -834,3 +834,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - The six UI callbacks exist in active Flutter screen source, but backend/API support is incomplete or absent. Existing avatar upload reservation exists; profile avatar association route/field does not. Organization cover upload/association, calls, project read/association, Workspace preferences and general activity timeline require contract/data/backend work.
 - **Contract status: NOT APPROVED.** Scope approval is not endpoint/data-model approval. No product code or schema changed. No tests run; implementation, verification and product acceptance remain NOT ACCEPTED.
 - PR #293 remains separate historical source context; it was not modified or closed. No merge, deployment, server start, infrastructure provisioning or release-gate change.
+
+## 2026-12-15 — Six Beta 1.0 flow contracts approved
+
+- Owner explicitly approved all six proposed contract decisions on 2026-12-15. Accepted baseline: `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`.
+- Branch: `feat/beta1-six-missing-flows-2026-12-15`, based on main `4cfea42b997424593972171d7c5dcc1434875360`.
+- PR #299 updated to implementation scope and remains Draft. No merge/deployment.
+- Contract status: APPROVED. Implementation/verification status: IN PROGRESS / NOT ACCEPTED.
+- Architecture: canonical Node engine at `inone-development-archive-0.6.0/engine`; latest schema migration 0045; both PostgreSQL and in-memory stores must be updated. Current Flutter host is `mobile/lib/app/inone_mobile_app.dart`; the six UI actions are currently unconnected.
+- Security constraints: retain device-bound signed uploads; organization cover is owner/admin only; avatar self-only; workspace prefs are allowlisted and cannot grant entitlements; activity is metadata-only and independently authorized; WebRTC server coordinates signaling but never stores/relays media.
+- Exact-SHA CI from pre-approval documentation head `bdc8281e...`: integrity passed, P0 source workflow failed, other validation was still running at last inspection. Investigate before treating as green.
