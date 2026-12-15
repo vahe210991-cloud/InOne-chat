@@ -993,3 +993,15 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - PR-head runs queued at last poll: OpenMLS client #49125356101; recovered P0 #49125356114; exact-SHA gate #49125356139. They have not started/finished; no repaired test PASS claimed. Local Cargo NOT RUN.
 - PR #249 remains untouched; no predecessor was superseded. No merge, force-push, deployment or paid Codespace.
 - Report: development/reports/2026-12-13-openmls-ci-fixture-repair.md. Status IN PROGRESS / NOT ACCEPTED pending exact-head Actions.
+
+## 2026-12-15 — Beta 1.0 six missing mobile flows: contract proposal
+
+- Owner confirmed that voice calls, opening a linked project, organization cover editing, personal avatar editing, Workspace module customization and the full activity timeline belong to Beta 1.0.
+- Followed the mandatory main-first integration policy. Live main base: `4cfea42b997424593972171d7c5dcc1434875360`. Created unique branch `feat/beta1-six-missing-flows-2026-12-15` from that exact SHA.
+- Reviewed PR #293 at head `86e916c0ef82ec504ea104c32f93cee6e57308fa` as source context only; did not use its branch as the integration base and did not change/close/merge it.
+- Inspected active Flutter entry points: `inone_chat_thread_screen.dart` exposes `onCall` / `onViewProject`; `inone_org_profile_screen.dart` exposes `onEditCover`; `inone_profile_screen.dart` exposes `onEditAvatar`; `inone_workspace_screen.dart` exposes `onCustomize` / `onSeeAll`.
+- Inspected canonical Engine B `server.js`: generic `POST /files` supports personal avatar and room-scoped files; `/rooms/:id/appearance` and `/rooms/:id/assets` are room/group scoped. No organization cover mutation route, call signaling/session route, project read domain, Workspace preferences route or general activity timeline route was found.
+- D06 notifications are a separate inbox and currently specify room-message activity as their initial producer scope; they are not a general activity timeline.
+- Added `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` (commit `117db5ae10b576b4480ac9e816a6a6d65028510b`) and report `development/reports/2026-12-15-six-missing-mobile-flows-contract-proposal.md` (commit `f93189e0a3adc4561c13e178e3533f12b6389cef`).
+- Contract status: PROPOSED / NOT APPROVED. Owner scope confirmation does not approve endpoint shapes, project data model, audio-only call scope, role permissions or activity taxonomy. No product source, schema, migration, workflow or release gate changed. No tests run.
+- Next: owner review of proposal section 8. After approval, implement backend contracts/data/authorization first, then typed Flutter integration and full exact-SHA CI. Do not provision TURN/paid infrastructure or start/deploy services without explicit permission.
