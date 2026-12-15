@@ -42,6 +42,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   bool _busy = false;
   bool _cleaned = false;
   bool _rendererInitialized = false;
+  bool _failureInProgress = false;
   String _status = 'Preparing audio call';
   String? _error;
 
@@ -304,11 +305,26 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   }
 
   void _fail(String message) {
-    if (!mounted) return;
+    if (!mounted || _failureInProgress || _cleaned) return;
+    _failureInProgress = true;
     setState(() {
       _error = message;
       _status = 'Call unavailable';
     });
+    unawaited(_abortFailedCall());
+  }
+
+  Future<void> _abortFailedCall() async {
+    final call = _call;
+    if (call != null && !_terminal) {
+      try {
+        await widget.repositories.transitionAudioCall(call.callId, 'end');
+      } catch (_) {
+        // Expiry or the other participant may already have closed the call.
+      }
+    }
+    await _cleanup();
+    _failureInProgress = false;
   }
 
   Future<void> _cleanup() async {
