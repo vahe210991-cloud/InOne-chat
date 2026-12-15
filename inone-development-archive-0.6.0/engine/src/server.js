@@ -1858,6 +1858,7 @@ if (req.method === 'POST' && p === '/calls') {
   if (!result.ok) {
     if (result.reason === 'not_direct_room') return send(res, 400, { error: 'audio calls require a conversation with exactly two active members' });
     if (result.reason === 'not_member') return send(res, 403, { error: 'current conversation membership is required' });
+    if (result.reason === 'idempotency_conflict') return send(res, 409, { error: 'clientCallId was already used for a different conversation', code: 'call_idempotency_conflict' });
     return send(res, 409, { error: 'one of the participants is already in a call', code: 'participant_busy' });
   }
   await notifyCallDevices(result.call, result.call.state);
