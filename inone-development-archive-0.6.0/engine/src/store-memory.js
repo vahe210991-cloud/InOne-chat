@@ -1973,11 +1973,13 @@ mlsPendingRemovalsFor(userId) {
     },
     callGetForUser(callId, userId) {
       const call = calls.get(callId);
-      return call && (call.callerId === userId || call.calleeId === userId) ? structuredClone(call) : null;
+      const room = call ? rooms.get(call.roomId) : null;
+      if (!call || !room || !room.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId) || (call.callerId !== userId && call.calleeId !== userId)) return null;
+      return structuredClone(call);
     },
     callTransition(callId, userId, action, at) {
       const call = calls.get(callId);
-      if (!call || (call.callerId !== userId && call.calleeId !== userId)) return { ok: false, reason: 'not_found' };
+      if (!call || (call.callerId !== userId && call.calleeId !== userId) || !rooms.get(call.roomId)?.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId)) return { ok: false, reason: 'not_found' };
       if (action === 'answer' && (call.calleeId !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
       if (action === 'decline' && (call.calleeId !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
       if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
@@ -1993,7 +1995,7 @@ mlsPendingRemovalsFor(userId) {
     },
     callSignalAppend(callId, userId, signal, createdAt) {
       const call = calls.get(callId);
-      if (!call || (call.callerId !== userId && call.calleeId !== userId)) return { ok: false, reason: 'not_found' };
+      if (!call || (call.callerId !== userId && call.calleeId !== userId) || !rooms.get(call.roomId)?.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId)) return { ok: false, reason: 'not_found' };
       if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
       if (signal.type === 'offer' && call.callerId !== userId || signal.type === 'answer' && call.calleeId !== userId) return { ok: false, reason: 'invalid_role' };
       const signals = callSignals.get(callId) ?? [];
