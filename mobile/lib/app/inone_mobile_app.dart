@@ -10,6 +10,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
+import '../core/data/inone_beta1_flows.dart';
 import '../core/data/inone_device.dart';
 import '../core/data/inone_profile.dart';
 import '../core/data/inone_room.dart';
@@ -188,6 +189,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _activeMlsRoomId;
   String _activeMlsRoomName = '';
   List<InOneThreadItem> _activeMlsThread = const [];
+  Uint8List? _profileAvatarBytes;
+  Uint8List? _organizationCoverBytes;
+  InOneWorkspacePreferences? _workspacePreferences;
+  List<InOneActivityEvent> _activityEvents = const [];
+  String? _activityCursor;
+  bool _activityLoading = false;
+  InOneProject? _activeProject;
   bool _messagesLoading = false;
   String? _messagesError;
   bool _darkMode = false;
@@ -395,6 +403,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         await _refreshActiveMlsChat();
       } else {
         await _loadMlsRooms();
+      unawaited(_loadActivityPage(reset: true));
       }
       if (_pendingPushRoutes.next != null) {
         unawaited(_processPendingPushRoute());
@@ -903,9 +912,30 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
+      final workspacePreferences = await _repositories.workspacePreferences();
+      Uint8List? avatarBytes;
+      Uint8List? coverBytes;
+      try {
+        avatarBytes = await _loadProtectedImage(profile.avatarAssetId);
+      } catch (_) {
+        avatarBytes = null;
+      }
+      if (organizations.isNotEmpty) {
+        try {
+          coverBytes = await _loadProtectedImage(organizations.first.coverAssetId);
+        } catch (_) {
+          coverBytes = null;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _profile = profile;
+        _profileAvatarBytes = avatarBytes;
+        _organizationCoverBytes = coverBytes;
+        _workspacePreferences = workspacePreferences;
+        _activityEvents = const [];
+        _activityCursor = null;
+        _activeProject = null;
         _documentOwnerId = profile.userId;
         _wasAuthenticated = true;
         _organizations = organizations;
@@ -1260,6 +1290,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       activity: '—',
       projects: '—',
       verified: profile.verificationLevel > 0,
+      avatar: _profileAvatarBytes == null ? null : MemoryImage(_profileAvatarBytes!),
     );
   }
 
@@ -1295,6 +1326,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       teams: null,
       about: null,
       verified: false,
+      cover: _organizationCoverBytes == null ? null : MemoryImage(_organizationCoverBytes!),
     );
   }
 
@@ -3460,17 +3492,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
-          modules: [
-            InOneModuleTile(label: 'Messages', icon: Icons.forum_outlined, onTap: () => setState(() => _screen = 'messages')),
-            InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
-            InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
-            InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
-          ],
-          activity: const [],
+          modules: _workspaceModuleTiles,
+          activity: _workspaceActivityItems,
           onSwitchWorkspace: _chooseOrganization,
           onNotifications: null,
-          onCustomize: null,
-          onSeeAll: null,
+          onCustomize: _customizeWorkspace,
+          onSeeAll: _openActivity,
           onTab: _selectTab,
           onAdd: null,
         );
@@ -3486,7 +3513,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           profile: _organizationProfile,
           onBack: () => setState(() => _screen = 'workspace'),
           onMore: () => unawaited(_showOrganizationSettings()),
-          onEditCover: null,
+          onEditCover: (_selectedOrganization?.role == 'owner' || _selectedOrganization?.role == 'admin') ? _editOrganizationCover : null,
           onTab: _selectTab,
           onAdd: null,
           onAddMember: _organizationProfile.canAddMembers ? _addOrganizationMember : null,
@@ -3533,6 +3560,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             name: _activeMlsRoomName,
             statusLabel: 'Сквозное шифрование · MLS',
             online: false,
+            projectTitle: _activeProject?.title,
+            projectSubtitle: _activeProject?.status,
           ),
           items: _activeMlsThread,
           onSend: _sendMlsMessage,
@@ -3540,6 +3569,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onMore: () => unawaited(_showMlsRoomDetails()),
           onAttach: () => unawaited(_pickAndSendMlsAttachment()),
           onDownloadAttachment: (fileId) => unawaited(_downloadMlsAttachment(fileId)),
+          onCall: null,
+          onViewProject: _activeProject == null ? null : _openLinkedProject,
         );
       case 'profile':
         if (_profile == null) {
@@ -3599,6 +3630,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             ),
           ],
           onToggleTheme: () => setState(() => _darkMode = !_darkMode),
+          onEditAvatar: _editProfileAvatar,
           onEditAvatar: null,
           onTab: _selectTab,
           onAdd: null,
