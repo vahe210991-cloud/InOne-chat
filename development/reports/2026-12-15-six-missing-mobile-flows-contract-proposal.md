@@ -1,11 +1,11 @@
 # Beta 1.0 — six missing mobile flows: contract proposal checkpoint
 
-**Date:** 2026-12-15  
-**Status:** BLOCKED / CONTRACT NOT APPROVED  
-**WBS:** Beta 1.0 Backend/API and data (25%); Flutter frontend (25%); API↔UI integration (15%); QA/CI/E2E (10%)  
-**Source PR reviewed:** #293, head `86e916c0ef82ec504ea104c32f93cee6e57308fa`  
-**Integration base:** live `main` `4cfea42b997424593972171d7c5dcc1434875360`  
-**Task branch:** `feat/beta1-six-missing-flows-2026-12-15`  
+**Date:** 2026-12-15
+**Status:** BLOCKED / CONTRACT NOT APPROVED
+**WBS:** Beta 1.0 Backend/API and data (25%); Flutter frontend (25%); API↔UI integration (15%); QA/CI/E2E (10%)
+**Source PR reviewed:** #293, head `86e916c0ef82ec504ea104c32f93cee6e57308fa`
+**Integration base:** live `main` `4cfea42b997424593972171d7c5dcc1434875360`
+**Task branch:** `feat/beta1-six-missing-flows-2026-12-15`
 **Contract proposal commit:** `117db5ae10b576b4480ac9e816a6a6d65028510b`
 
 ## Owner decision
