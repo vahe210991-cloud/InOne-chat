@@ -56,6 +56,7 @@ const routeEvidence = new Map([
   ['POST /calls/:id/end', /callRoute && req\\.method === 'POST' && callRoute\\[2\\] && callRoute\\[2\\] !== 'signals'/u],
   ['POST /calls/:id/signals', /callRoute && req\\.method === 'POST' && callRoute\\[2\\] === 'signals'/u],
   ['GET /calls/:id/signals', /callRoute && req\\.method === 'GET' && callRoute\\[2\\] === 'signals'/u],
+  ['GET /calls/incoming', /req\\.method === 'GET' && p === '\\/calls\\/incoming'/],
 ]);
 
 const declaredOperations = (value) => value
