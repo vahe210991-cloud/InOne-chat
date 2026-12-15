@@ -1306,7 +1306,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return rows.map((r) => ({ userId: r.user_id, deviceId: r.device_id, label: r.label, revoked: r.revoked, createdAt: Number(r.created_at) }));
     },
 
-    async reserveFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, kind, size, sha256, createdAt, ownerQuotaBytes = null, orgQuotaBytes = null, pendingLimit }) {
+    async reserveFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, contentType = null, kind, size, sha256, createdAt, ownerQuotaBytes = null, orgQuotaBytes = null, pendingLimit }) {
       return inTransaction(async (c) => {
         // Advisory transaction locks serialize all quota/pending reservations for the same owner
         // and organization. Acquire in lexical order to avoid cross-scope lock inversion.
@@ -1335,8 +1335,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           if (Number(rows[0].n) + size > orgQuotaBytes) return { ok: false, reason: 'org_quota' };
         }
         await c.query(
-          'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
-          [fileId, ownerId, ownerDeviceId, roomId, orgId, kind, size, sha256, 'pending', createdAt],
+          'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, content_type, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
+          [fileId, ownerId, ownerDeviceId, roomId, orgId, contentType, kind, size, sha256, 'pending', createdAt],
         );
         return { ok: true };
       });
@@ -1345,10 +1345,10 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       await pool.query('INSERT INTO files (file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, 'pending', createdAt]);
     },
     async getFile(fileId) {
-      const { rows } = await pool.query('SELECT file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at, completed_at FROM files WHERE file_id = $1', [fileId]);
+      const { rows } = await pool.query('SELECT file_id, owner_id, owner_device_id, room_id, org_id, content_type, kind, size, sha256, status, created_at, completed_at FROM files WHERE file_id = $1', [fileId]);
       const r = rows[0];
       if (!r) return null;
-      return { fileId: r.file_id, ownerId: r.owner_id, ownerDeviceId: r.owner_device_id, roomId: r.room_id, orgId: r.org_id ?? null, kind: r.kind, size: Number(r.size), sha256: r.sha256, status: r.status, createdAt: Number(r.created_at), completedAt: r.completed_at === null ? null : Number(r.completed_at) };
+      return { fileId: r.file_id, ownerId: r.owner_id, ownerDeviceId: r.owner_device_id, roomId: r.room_id, orgId: r.org_id ?? null, contentType: r.content_type ?? null, kind: r.kind, size: Number(r.size), sha256: r.sha256, status: r.status, createdAt: Number(r.created_at), completedAt: r.completed_at === null ? null : Number(r.completed_at) };
     },
     async claimFileUpload(fileId, ownerId, ownerDeviceId) {
       const { rowCount } = await pool.query(
