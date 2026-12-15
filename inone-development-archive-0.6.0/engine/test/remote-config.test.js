@@ -79,7 +79,7 @@ test('режим обслуживания: записи и загрузка от
   try {
     await s.alice.createRoom(ROOM, [ALICE]);
     await s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/commits`, { epoch: 0, commit: b64('FIRST'), changes: { adds: [], removes: [] } });
-    const announced = (await http(s.base, 'POST', '/files', { token: s.alice.token, body: JSON.stringify({ kind: 'avatar', size: 4, sha256: 'b'.repeat(64) }), headers: JSON_HEADERS })).json;
+    const announced = (await http(s.base, 'POST', '/files', { token: s.alice.token, body: JSON.stringify({ kind: 'avatar', size: 4, sha256: 'b'.repeat(64), contentType: 'image/png' }), headers: JSON_HEADERS })).json;
     await s.flag('maintenance.enabled', true);
     const message = JSON.stringify({ message: mlsMessageAt(ROOM, 1, 'текст'), kind: 'text', forwarded: false });
     const blocked = await http(s.base, 'POST', `/mls/groups/${enc(ROOM)}/messages`, { token: s.alice.token, body: message, headers: JSON_HEADERS });
