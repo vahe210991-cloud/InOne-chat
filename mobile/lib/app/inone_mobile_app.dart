@@ -342,6 +342,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           actorUserId: actorUserId,
         );
         await _organizationPurgeCoordinator.processDelegated();
+        // MLS processing can advance an operation to awaiting_device_purge.
+        // Stage and ACK again before releasing the deny barrier so this device
+        // cannot retain organization rows until a later app resume.
+        await _runTargetDeviceOrganizationPurges();
       } catch (_) {
         // Keep the deny barrier and the empty in-memory organization view active.
         rethrow;
