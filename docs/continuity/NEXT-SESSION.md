@@ -301,7 +301,7 @@ Tasks, Calendar, Cindy не добавлять в Beta 1.0 без нового �
 
 Никогда не заканчивать сессию так, чтобы следующий чат должен был восстанавливать контекст только из памяти предыдущей модели.
 
-## Update after the 2026-11-08 recovery attempt
+## Update after the 2026-11-08 recovery attemp
 
 - The Library inventory confirms that the P0 bundles, backend MLS session ZIP, Beta 1.0 UI/API ZIP r2, and curated design-system HTML exist. Raw-byte materialization/read is currently denied by the Project Files layer; see [RECOVERY-ATTEMPT-2026-11-08](RECOVERY-ATTEMPT-2026-11-08.md). Do not repeat the same materialize call blindly or ask the owner to upload existing artifacts.
 - Re-check available file/source connectors and authorized export routes; if none can provide the existing bytes, explicitly identify the missing capability before considering a controlled source reconstruction.
@@ -343,7 +343,7 @@ Tasks, Calendar, Cindy не добавлять в Beta 1.0 без нового �
 - Runs [42454943853](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42454943853) and [42455077322](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42455077322) were in progress at last check. Node suite running; PostgreSQL/Rust not yet run.
 
 
-## Next CI checkpoint
+## Next CI checkpoin
 
 - The 368/369 failure in runs #42454943853/#42455077322 was due to missing original biometric vector fixture. A labelled replacement fixture is committed in PR #18; local crypto verification passed.
 - Current run [42457009510](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42457009510) must be inspected through every stage: Node, room-list, PostgreSQL, OpenMLS, Rust.
@@ -358,7 +358,7 @@ Tasks, Calendar, Cindy не добавлять в Beta 1.0 без нового �
 - The generated replacement fixture was superseded before acceptance; use the exact restored source file only.
 
 
-## Mobile source boundary — confirmed by full tree audit
+## Mobile source boundary — confirmed by full tree audi
 
 - Main recursive tree SHA `89ba83a4cbd06b648cba8ea5a7c529bfd91285e7`, 602 entries, confirms no full Flutter app. Only a Dart organization API reference package exists and its README says unverified/no Flutter screen.
 - Checked other active branches: no Flutter app found.
@@ -783,8 +783,8 @@ The owner approved all six decisions in the API contract proposal. Do not ask fo
 
 ## 2026-12-15 — Next actions for six approved Beta 1.0 mobile flows
 
-Branch: `feat/beta1-six-missing-flows-2026-12-15`  
-Draft PR: #299  
+Branch: `feat/beta1-six-missing-flows-2026-12-15`
+Draft PR: #299
 Checkpoint head: `79a683ce0f664290e0959846aa96f43d21980495`
 
 1. Poll exact-SHA GitHub Actions for the current PR head; inspect Backend Node suite, PostgreSQL integration, Compose migration smoke, Flutter, iOS, lockfile generation and repository integrity.
