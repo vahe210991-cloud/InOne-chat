@@ -93,6 +93,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS call_sessions_one_active_per_callee
 CREATE INDEX IF NOT EXISTS call_sessions_room_created
   ON call_sessions(room_id, created_at DESC);
 
+-- Cross-role uniqueness: a participant can have only one active call whether caller or callee.
+CREATE TABLE IF NOT EXISTS call_active_participants (
+  user_id TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE,
+  call_id TEXT NOT NULL REFERENCES call_sessions(call_id) ON DELETE CASCADE,
+  UNIQUE(user_id, call_id)
+);
+CREATE INDEX IF NOT EXISTS call_active_participants_call ON call_active_participants(call_id);
+
 CREATE TABLE IF NOT EXISTS call_signals (
   call_id TEXT NOT NULL REFERENCES call_sessions(call_id) ON DELETE CASCADE,
   sequence BIGINT NOT NULL,
