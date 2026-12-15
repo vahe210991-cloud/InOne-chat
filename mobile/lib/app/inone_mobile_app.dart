@@ -1105,7 +1105,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     if (targetType == 'organization') {
       final matches = _organizations.where((org) => org.orgId == targetId).toList(growable: false);
-      if (matches.isNotEmpty) await _openOrganization(matches.first);
+      if (matches.isNotEmpty) {
+        setState(() => _selectedOrganization = matches.first);
+        await _openOrganization();
+      }
     }
   }
 
