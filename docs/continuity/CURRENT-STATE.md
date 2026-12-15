@@ -844,3 +844,11 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Architecture: canonical Node engine at `inone-development-archive-0.6.0/engine`; latest schema migration 0045; both PostgreSQL and in-memory stores must be updated. Current Flutter host is `mobile/lib/app/inone_mobile_app.dart`; the six UI actions are currently unconnected.
 - Security constraints: retain device-bound signed uploads; organization cover is owner/admin only; avatar self-only; workspace prefs are allowlisted and cannot grant entitlements; activity is metadata-only and independently authorized; WebRTC server coordinates signaling but never stores/relays media.
 - Exact-SHA CI from pre-approval documentation head `bdc8281e...`: integrity passed, P0 source workflow failed, other validation was still running at last inspection. Investigate before treating as green.
+
+## 2026-12-15 — Migration 0046 implementation slice
+
+- All six approved Beta 1.0 product/API defaults remain accepted.
+- Added migration `0046-beta1-social-workspace-flows.sql` plus canonical schema/version/marker and migration-integrity coverage.
+- Persistence foundation now includes avatar/organization cover file associations, org-scoped file metadata, Workspace preferences with DB allowlist/core invariants, projects and room association, metadata-only activity events, audio call sessions, signaling and a participant lock for one active call in either role.
+- **Not yet implemented:** PostgreSQL/in-memory store methods, API routes, upload reservation support for org covers, activity producers, WebRTC signal delivery, Flutter repositories/host callbacks, end-to-end tests.
+- CI from the latest earlier head was queued; do not claim pass until exact latest SHA is checked.
