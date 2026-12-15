@@ -152,7 +152,7 @@ export function createMemoryStore({ pinPepper }) {
           .reduce((sum, f) => sum + f.size, 0);
         if (used + size > orgQuotaBytes) return { ok: false, reason: 'org_quota' };
       }
-      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, contentType, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
+      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId: roomId ? null : orgId, contentType, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
       return { ok: true };
     },
     createFile({ fileId, ownerId, ownerDeviceId = '', roomId, kind, size, sha256, createdAt }) {
