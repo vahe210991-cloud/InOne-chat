@@ -165,6 +165,34 @@ test('activity cursor is signed, account-bound and exposes metadata only', async
   }
 });
 
+
+test('activity feed stops exposing organization events after membership revocation', async () => {
+  const s = await start();
+  try {
+    await s.store.activityInsert({
+      eventId: 'evt-org-revocation',
+      userId: MEMBER,
+      eventType: 'organization_profile_changed',
+      title: 'Organization profile updated',
+      summary: 'Organization appearance changed',
+      targetType: 'organization',
+      targetId: ORG,
+      dedupeKey: 'org-profile-revocation',
+      createdAt: 500,
+    });
+    const before = await call(s.base, 'GET', '/activity', s.member.token);
+    assert.equal(before.status, 200);
+    assert.equal(before.json.items.length, 1);
+
+    await s.store.removeOrgMember(ORG, MEMBER);
+    const after = await call(s.base, 'GET', '/activity', s.member.token);
+    assert.equal(after.status, 200);
+    assert.equal(after.json.items.length, 0);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('project read model is linked explicitly to a room and restricted to organization members', async () => {
   const s = await start();
   const roomId = '!beta1-project-room:inone.test';
