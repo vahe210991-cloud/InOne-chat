@@ -278,6 +278,35 @@ test('audio calls enforce 1:1 membership, caller/callee signaling roles and sing
   }
 });
 
+test('audio call idempotency cannot replay across rooms or after membership revocation', async () => {
+  const s = await start();
+  const roomId = '!beta1-call-idempotency:inone.test';
+  const otherRoomId = '!beta1-call-idempotency-other:inone.test';
+  const clientCallId = 'call-idempotency-identifier-01';
+  try {
+    await s.owner.createRoom(roomId, [OWNER, MEMBER]);
+    await s.owner.createRoom(otherRoomId, [OWNER, OTHER]);
+    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId,
+    });
+    assert.equal(started.status, 201);
+
+    const reusedForOtherRoom = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId: otherRoomId, media: 'audio', clientCallId,
+    });
+    assert.equal(reusedForOtherRoom.status, 409);
+    assert.equal(reusedForOtherRoom.json.code, 'call_idempotency_conflict');
+
+    s.store.removeRoomMember(roomId, OWNER);
+    const replayAfterRevocation = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId,
+    });
+    assert.equal(replayAfterRevocation.status, 403);
+  } finally {
+    await s.stop();
+  }
+});
+
 test('ringing audio call expires and releases both participants', async () => {
   const s = await start();
   const roomId = '!beta1-call-expiry:inone.test';
