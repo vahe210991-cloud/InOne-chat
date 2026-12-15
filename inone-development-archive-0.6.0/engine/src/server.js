@@ -1830,6 +1830,8 @@ const callRoute = p.match(/^\/calls\/([^/]+)(?:\/(answer|decline|end|signals))?$
 if (req.method === 'POST' && p === '/calls') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rate = await checkRate('callsPerAccount', d.userId);
+  if (!rate.allowed) return send(res, 429, { error: 'too many call attempts', retryAt: new Date(rate.retryAt).toISOString() });
   const { roomId, media, clientCallId } = body;
   if (typeof roomId !== 'string' || !roomId.trim() || media !== 'audio' ||
       typeof clientCallId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(clientCallId)) {
@@ -1887,6 +1889,8 @@ if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'sign
 if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rate = await checkRate('callSignalsPerAccount', d.userId);
+  if (!rate.allowed) return send(res, 429, { error: 'too many call signaling attempts', retryAt: new Date(rate.retryAt).toISOString() });
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
