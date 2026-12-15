@@ -2999,6 +2999,72 @@ async mlsPendingRemovalsFor(userId) {
       return this.workspacePreferencesGet(userId);
     },
 
+    async projectCreate({ projectId, orgId, actorId, title, summary, status, startAt, dueAt, updatedAt }) {
+      return inTransaction(async (client) => {
+        const { rows: orgs } = await client.query("SELECT status FROM organizations WHERE org_id = $1 FOR UPDATE", [orgId]);
+        if (!orgs[0] || orgs[0].status !== 'approved') return { ok: false, reason: 'not_found' };
+        const { rows: members } = await client.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR UPDATE", [orgId, actorId]);
+        if (!members[0] || !['owner', 'admin'].includes(members[0].role)) return { ok: false, reason: 'forbidden' };
+        const { rows: purges } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [orgId, actorId]);
+        if (purges.length) return { ok: false, reason: 'forbidden' };
+        await client.query(
+          'INSERT INTO projects (project_id, org_id, title, summary, status, start_at, due_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [projectId, orgId, title, summary, status, startAt, dueAt, updatedAt],
+        );
+        return { ok: true, project: { projectId, orgId, title, summary, status, startAt, dueAt, updatedAt } };
+      });
+    },
+
+    async projectLinkRoom({ roomId, projectId, actorId, linkedAt }) {
+      return inTransaction(async (client) => {
+        const { rows: projects } = await client.query("SELECT org_id FROM projects WHERE project_id = $1 FOR SHARE", [projectId]);
+        if (!projects[0]) return 'project_not_found';
+        const orgId = projects[0].org_id;
+        const { rows: orgs } = await client.query("SELECT status FROM organizations WHERE org_id = $1 FOR SHARE", [orgId]);
+        const { rows: orgMembers } = await client.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE", [orgId, actorId]);
+        const { rows: purges } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [orgId, actorId]);
+        if (!orgs[0] || orgs[0].status !== 'approved' || !orgMembers[0] || !['owner', 'admin'].includes(orgMembers[0].role) || purges.length) return 'forbidden';
+        const { rows: rooms } = await client.query(
+          'SELECT r.owner, rm.is_admin FROM rooms r JOIN room_members rm ON rm.room_id = r.room_id AND rm.user_id = $2 WHERE r.room_id = $1 FOR SHARE OF r, rm',
+          [roomId, actorId],
+        );
+        if (!rooms[0]) return 'not_member';
+        if (rooms[0].owner !== actorId && !rooms[0].is_admin) return 'forbidden';
+        const access = await lockRoomWriteAccess(client, roomId, actorId);
+        if (access) return 'not_member';
+        await client.query(
+          'INSERT INTO room_projects (room_id, project_id, linked_at) VALUES ($1,$2,$3) ON CONFLICT (room_id) DO UPDATE SET project_id = EXCLUDED.project_id, linked_at = EXCLUDED.linked_at',
+          [roomId, projectId, linkedAt],
+        );
+        return 'ok';
+      });
+    },
+
+    async projectGetForRoom(roomId, userId) {
+      const { rows } = await pool.query(
+        `SELECT p.project_id, p.org_id, p.title, p.summary, p.status, p.start_at, p.due_at, p.updated_at
+           FROM room_projects rp
+           JOIN rooms r ON r.room_id = rp.room_id
+           JOIN room_members rm ON rm.room_id = r.room_id AND rm.user_id = $2
+           JOIN projects p ON p.project_id = rp.project_id
+           JOIN organizations o ON o.org_id = p.org_id AND o.status = 'approved'
+           JOIN org_members om ON om.org_id = p.org_id AND om.user_id = $2
+          WHERE rp.room_id = $1
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations purge
+               WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
+                 AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )`,
+        [roomId, userId],
+      );
+      const r = rows[0];
+      return r ? {
+        projectId: r.project_id, orgId: r.org_id, title: r.title, summary: r.summary,
+        status: r.status, startAt: r.start_at === null ? null : Number(r.start_at),
+        dueAt: r.due_at === null ? null : Number(r.due_at), updatedAt: Number(r.updated_at),
+      } : null;
+    },
+
     async projectGetForUser(projectId, userId) {
       const { rows } = await pool.query(
         `SELECT p.project_id, p.org_id, p.title, p.summary, p.status, p.start_at, p.due_at, p.updated_at
