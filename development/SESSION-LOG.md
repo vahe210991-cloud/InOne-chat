@@ -1011,3 +1011,14 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Exact PR head `4335f6b00c09951a132df74297f0958a0ea49794`: repository change integrity failed because the two new Markdown documents had trailing spaces; exact-SHA acceptance gate failed after detecting that failed mandatory workflow.
 - Retrieved exact job logs. P0 room-list regression passed; other applicable backend/Rust/PostgreSQL/Flutter/iOS/FRB/dependency jobs were still running.
 - Removed trailing whitespace from `development/reports/2026-12-15-six-missing-mobile-flows-contract-proposal.md` and `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` using sequential GitHub App updates. New head requires fresh exact-SHA CI. No source code changed.
+
+## 2026-12-15 — Owner approved all six Beta 1.0 contracts
+
+- Owner explicitly answered yes to all six decisions in section 8 of `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`: audio-only 1:1 WebRTC; read-only project overview with stable ID and explicit room association; organization cover owner/admin; self-only avatar set/remove; cross-device Workspace module order/visibility with Messages and Profile mandatory; separate activity timeline with approved event taxonomy.
+- Contract baseline changed to OWNER APPROVED in commit `00125776d1cd0d19f5a490b8f8c7e46f727318af`.
+- Audit report updated to CONTRACT APPROVED / IMPLEMENTATION IN PROGRESS in commit `f7284ef45cc37472c4de929aa11d92f1a1709757`.
+- PR #299 retitled and updated as implementation PR; remains Draft. No merge/deployment.
+- Live main architecture findings: canonical Node engine lives under `inone-development-archive-0.6.0/engine`; migration runner currently has `SCHEMA_VERSION = 0045-feed-storage-accounting`; PostgreSQL and in-memory stores both need parity. Existing file upload reservations are signed and bound to account+device; only personal avatar is in FILE_LIMITS, and organization cover requires explicit org scope and owner/admin checks.
+- Current Flutter host `mobile/lib/app/inone_mobile_app.dart` passes null callbacks for Workspace customize/See all, organization cover, and does not pass call/project callbacks in the active MLS chat. Existing profile and org models lack media asset IDs; workspace modules/activity are hard-coded empty in the host.
+- Next implementation slice: add additive migration and SQL + in-memory store parity for avatar/organization cover/workspace preferences/activity/project/call state, then route validation and backend tests. Wire typed Flutter repositories and callbacks only after backend DTOs and route tests are in place.
+- CI on earlier docs head `bdc8281e...`: repository change integrity PASS; P0 source validation FAILED; Flutter/iOS/FRB/exact-SHA acceptance still in progress at inspection. Failure must be inspected before treating the documentation checkpoint as green.
