@@ -3142,6 +3142,7 @@ async mlsPendingRemovalsFor(userId) {
         if (!call || !['ringing', 'connecting'].includes(call.state) || Number(call.expires_at) > at) return null;
         await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [callId, at]);
         await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
+        await client.query('DELETE FROM call_signals WHERE call_id = $1', [callId]);
         return { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: 'expired', createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: at };
       });
     },
@@ -3168,9 +3169,13 @@ async mlsPendingRemovalsFor(userId) {
         if (action === 'decline' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
         if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
         const nextState = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
-        await client.query('UPDATE calls SET state = $2, ended_at = $3 WHERE call_id = $1', [callId, nextState, nextState === 'connecting' ? null : at]);
-        if (nextState !== 'connecting') await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
-        return { ok: true, call: { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: nextState, createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: nextState === 'connecting' ? null : at } };
+        const nextExpiry = nextState === 'connecting' ? at + 4 * 60 * 60_000 : Number(call.expires_at);
+        await client.query('UPDATE calls SET state = $2, expires_at = $4, ended_at = $3 WHERE call_id = $1', [callId, nextState, nextState === 'connecting' ? null : at, nextExpiry]);
+        if (nextState !== 'connecting') {
+          await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
+          await client.query('DELETE FROM call_signals WHERE call_id = $1', [callId]);
+        }
+        return { ok: true, call: { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: nextState, createdAt: Number(call.created_at), expiresAt: nextExpiry, endedAt: nextState === 'connecting' ? null : at } };
       });
     },
 
@@ -3180,6 +3185,7 @@ async mlsPendingRemovalsFor(userId) {
         const call = rows[0];
         if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
         if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        if (signal.type === 'offer' && call.caller_id !== userId || signal.type === 'answer' && call.callee_id !== userId) return { ok: false, reason: 'invalid_role' };
         const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
         const sequence = Number(seqRows[0].sequence) + 1;
         await client.query(
