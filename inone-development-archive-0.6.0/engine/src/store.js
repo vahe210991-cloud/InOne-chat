@@ -2916,11 +2916,138 @@ async mlsPendingRemovalsFor(userId) {
       });
     },
 
+    // ---- Beta 1.0 media and workspace preferences ----
+    async profileAvatarSet(userId, fileId) {
+      return inTransaction(async (client) => {
+        if (fileId !== null) {
+          const { rows } = await client.query(
+            "SELECT 1 FROM files WHERE file_id = $1 AND owner_id = $2 AND kind = 'avatar' AND status = 'ready' AND room_id IS NULL AND org_id IS NULL FOR SHARE",
+            [fileId, userId],
+          );
+          if (!rows.length) return 'invalid_file';
+        }
+        const { rowCount } = await client.query(
+          'UPDATE profiles SET avatar_asset_id = $2 WHERE user_id = $1',
+          [userId, fileId],
+        );
+        return rowCount ? 'ok' : 'not_found';
+      });
+    },
+
+    async orgCoverSet(orgId, userId, fileId) {
+      return inTransaction(async (client) => {
+        const { rows: orgs } = await client.query(
+          "SELECT status FROM organizations WHERE org_id = $1 FOR UPDATE",
+          [orgId],
+        );
+        if (!orgs[0] || orgs[0].status !== 'approved') return 'not_found';
+        const { rows: members } = await client.query(
+          "SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE",
+          [orgId, userId],
+        );
+        if (!members[0] || !['owner', 'admin'].includes(members[0].role)) return 'forbidden';
+        const { rows: purges } = await client.query(
+          "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+          [orgId, userId],
+        );
+        if (purges.length) return 'forbidden';
+        if (fileId !== null) {
+          const { rows: files } = await client.query(
+            "SELECT 1 FROM files WHERE file_id = $1 AND owner_id = $2 AND org_id = $3 AND room_id IS NULL AND kind = 'org_cover' AND status = 'ready' FOR SHARE",
+            [fileId, userId, orgId],
+          );
+          if (!files.length) return 'invalid_file';
+        }
+        await client.query('UPDATE organizations SET cover_asset_id = $2 WHERE org_id = $1', [orgId, fileId]);
+        return 'ok';
+      });
+    },
+
+    async workspacePreferencesGet(userId) {
+      const { rows } = await pool.query(
+        'SELECT module_order, hidden_module_ids, updated_at FROM workspace_preferences WHERE user_id = $1',
+        [userId],
+      );
+      const row = rows[0];
+      return row ? {
+        moduleOrder: row.module_order,
+        hiddenModuleIds: row.hidden_module_ids,
+        updatedAt: Number(row.updated_at),
+      } : {
+        moduleOrder: ['messages', 'organization', 'profile', 'system_status'],
+        hiddenModuleIds: [],
+        updatedAt: 0,
+      };
+    },
+
+    async workspacePreferencesSet(userId, moduleOrder, hiddenModuleIds, updatedAt) {
+      await pool.query(
+        `INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at)
+         VALUES ($1, $2::text[], $3::text[], $4)
+         ON CONFLICT (user_id) DO UPDATE SET
+           module_order = EXCLUDED.module_order,
+           hidden_module_ids = EXCLUDED.hidden_module_ids,
+           updated_at = EXCLUDED.updated_at`,
+        [userId, moduleOrder, hiddenModuleIds, updatedAt],
+      );
+      return this.workspacePreferencesGet(userId);
+    },
+
+    async projectGetForUser(projectId, userId) {
+      const { rows } = await pool.query(
+        `SELECT p.project_id, p.org_id, p.title, p.summary, p.status, p.start_at, p.due_at, p.updated_at
+           FROM projects p
+           JOIN organizations o ON o.org_id = p.org_id AND o.status = 'approved'
+           JOIN org_members m ON m.org_id = p.org_id AND m.user_id = $2
+          WHERE p.project_id = $1
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations purge
+               WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
+                 AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )`,
+        [projectId, userId],
+      );
+      const r = rows[0];
+      return r ? {
+        projectId: r.project_id, orgId: r.org_id, title: r.title, summary: r.summary,
+        status: r.status, startAt: r.start_at === null ? null : Number(r.start_at),
+        dueAt: r.due_at === null ? null : Number(r.due_at), updatedAt: Number(r.updated_at),
+      } : null;
+    },
+
+    async activityInsert({ eventId, userId, eventType, title, summary, targetType, targetId, dedupeKey, createdAt }) {
+      const { rowCount } = await pool.query(
+        `INSERT INTO activity_events
+          (event_id, user_id, event_type, title, summary, target_type, target_id, dedupe_key, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (user_id, dedupe_key) DO NOTHING`,
+        [eventId, userId, eventType, title, summary, targetType, targetId, dedupeKey, createdAt],
+      );
+      return rowCount === 1;
+    },
+
+    async activityList(userId, before, limit) {
+      const { rows } = await pool.query(
+        `SELECT event_id, event_type, title, summary, target_type, target_id, created_at
+           FROM activity_events
+          WHERE user_id = $1
+            AND ($2::bigint IS NULL OR (created_at, event_id) < ($2::bigint, $3::text))
+          ORDER BY created_at DESC, event_id DESC
+          LIMIT $4`,
+        [userId, before?.createdAt ?? null, before?.eventId ?? null, limit],
+      );
+      return rows.map((r) => ({
+        id: r.event_id, type: r.event_type, title: r.title, summary: r.summary,
+        target: r.target_type === null ? null : { type: r.target_type, id: r.target_id },
+        createdAt: Number(r.created_at),
+      }));
+    },
+
     // ---- профиль аккаунта: почта и никнейм ----
     async profileGet(userId) {
-      const { rows } = await pool.query('SELECT email, email_verified, nickname, created_at, locale FROM profiles WHERE user_id = $1', [userId]);
+      const { rows } = await pool.query('SELECT email, email_verified, nickname, created_at, locale, avatar_asset_id FROM profiles WHERE user_id = $1', [userId]);
       return rows[0]
-        ? { email: rows[0].email, emailVerified: rows[0].email_verified, nickname: rows[0].nickname, createdAt: Number(rows[0].created_at), locale: rows[0].locale ?? 'hy' }
+        ? { email: rows[0].email, emailVerified: rows[0].email_verified, nickname: rows[0].nickname, createdAt: Number(rows[0].created_at), locale: rows[0].locale ?? 'hy', avatarAssetId: rows[0].avatar_asset_id ?? null }
         : null;
     },
 
