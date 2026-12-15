@@ -1254,4 +1254,3 @@ CREATE TABLE IF NOT EXISTS call_signals (
   PRIMARY KEY(call_id, sequence)
 );
 CREATE INDEX IF NOT EXISTS call_signals_created ON call_signals(call_id, created_at);
-
