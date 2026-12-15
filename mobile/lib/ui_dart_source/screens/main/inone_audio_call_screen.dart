@@ -121,17 +121,29 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   Future<void> _preparePeer(InOneAudioCall call) async {
     await _remoteRenderer.initialize();
     _rendererInitialized = true;
+    if (!mounted || _cleaned) {
+      _rendererInitialized = false;
+      await _remoteRenderer.dispose();
+      throw StateError('Audio call screen is no longer active');
+    }
+
     final iceServers = call.iceServers.isEmpty
         ? <Map<String, dynamic>>[
             {'urls': ['stun:stun.l.google.com:19302']},
           ]
         : call.iceServers;
-    _peer = await createPeerConnection({
+    final peer = await createPeerConnection({
       'iceServers': iceServers,
       'sdpSemantics': 'unified-plan',
     });
+    if (!mounted || _cleaned) {
+      await peer.close();
+      await peer.dispose();
+      throw StateError('Audio call screen is no longer active');
+    }
+    _peer = peer;
 
-    _peer!.onIceCandidate = (candidate) {
+    peer.onIceCandidate = (candidate) {
       final value = candidate.candidate;
       if (value == null || value.isEmpty) return;
       unawaited(widget.repositories.sendAudioCallSignal(call.callId, {
@@ -145,15 +157,15 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
       }));
     };
 
-    _peer!.onTrack = (event) {
-      if (event.streams.isNotEmpty && mounted) {
+    peer.onTrack = (event) {
+      if (event.streams.isNotEmpty && mounted && !_cleaned) {
         setState(() => _remoteRenderer.srcObject = event.streams.first);
       }
     };
 
-    _peer!.onConnectionState = (state) {
+    peer.onConnectionState = (state) {
       final value = state.toString().split('.').last.toLowerCase();
-      if (!mounted) return;
+      if (!mounted || _cleaned) return;
       if (value == 'rtcpeerconnectionstateconnected' || value == 'connected') {
         setState(() => _status = 'Connected');
       } else if (value.contains('failed')) {
@@ -163,12 +175,31 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
       }
     };
 
-    _localStream = await navigator.mediaDevices.getUserMedia({
+    final stream = await navigator.mediaDevices.getUserMedia({
       'audio': true,
       'video': false,
     });
-    for (final track in _localStream!.getAudioTracks()) {
-      await _peer!.addTrack(track, _localStream!);
+    if (!mounted || _cleaned) {
+      for (final track in stream.getTracks()) {
+        try {
+          await track.stop();
+        } catch (_) {
+          // Continue releasing the remaining tracks.
+        }
+      }
+      try {
+        await stream.dispose();
+      } catch (_) {
+        // The stream may already have been released by the platform.
+      }
+      throw StateError('Audio call screen is no longer active');
+    }
+    _localStream = stream;
+    for (final track in stream.getAudioTracks()) {
+      if (!mounted || _cleaned) {
+        throw StateError('Audio call screen is no longer active');
+      }
+      await peer.addTrack(track, stream);
     }
   }
 
@@ -332,22 +363,43 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
     _cleaned = true;
     _pollTimer?.cancel();
     _pollTimer = null;
-    try {
-      for (final track in _localStream?.getTracks() ?? <MediaStreamTrack>[]) {
+
+    final stream = _localStream;
+    _localStream = null;
+    for (final track in stream?.getTracks() ?? <MediaStreamTrack>[]) {
+      try {
         await track.stop();
+      } catch (_) {
+        // Continue releasing the remaining tracks.
       }
-      await _localStream?.dispose();
-      _localStream = null;
-      await _peer?.close();
-      await _peer?.dispose();
-      _peer = null;
-      if (_rendererInitialized) {
+    }
+    try {
+      await stream?.dispose();
+    } catch (_) {
+      // The stream may already have been released by the platform.
+    }
+
+    final peer = _peer;
+    _peer = null;
+    try {
+      await peer?.close();
+    } catch (_) {
+      // Continue releasing the peer connection resources.
+    }
+    try {
+      await peer?.dispose();
+    } catch (_) {
+      // The peer may already have been disposed by the platform.
+    }
+
+    if (_rendererInitialized) {
+      _rendererInitialized = false;
+      try {
         _remoteRenderer.srcObject = null;
         await _remoteRenderer.dispose();
-        _rendererInitialized = false;
+      } catch (_) {
+        // Renderer cleanup is best-effort.
       }
-    } catch (_) {
-      // Cleanup is best-effort; no media track is retained intentionally.
     }
   }
 
