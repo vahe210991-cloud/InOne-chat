@@ -84,3 +84,11 @@ No unapproved API route will be implemented. No infrastructure/paid TURN service
 - Source PR #293: https://github.com/vahe210991-cloud/InOne-chat/pull/293
 - Task branch: https://github.com/vahe210991-cloud/InOne-chat/tree/feat/beta1-six-missing-flows-2026-12-15
 - Contract proposal: https://github.com/vahe210991-cloud/InOne-chat/blob/feat/beta1-six-missing-flows-2026-12-15/mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md
+
+## Exact-SHA CI checkpoint
+
+- First PR-head run group: workflow run `49513187169` plus Flutter/iOS/FRB runs `49513187239`, `49513187164`, `49513187231`.
+- Repository change integrity failed because the two newly added Markdown files contained trailing spaces used for hard line breaks. Exact log: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49513187194/job/152432973539.
+- Exact-SHA acceptance gate failed as a consequence of the integrity failure: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49513187257/job/152432974297.
+- P0 room-list regression completed SUCCESS; other applicable backend/Rust/PostgreSQL/Flutter/iOS/FRB/dependency jobs were still in progress at the time of inspection.
+- Removed trailing whitespace from both affected Markdown files through GitHub App commits. This is a documentation-only repair. All checks must be re-run on the new final head; the first attempt is not acceptance evidence.
