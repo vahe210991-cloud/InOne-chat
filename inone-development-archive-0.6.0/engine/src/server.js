@@ -2212,6 +2212,7 @@ if (req.method === 'POST' && orgMembersRoute) {
     if (added.reason === 'forbidden') return send(res, 403, { error: 'org role required to add this member', code: 'org_role_required' });
     throw new Error('organization member addition failed');
   }
+  await recordOrgActivity(orgId, 'organization_member_changed', 'Organization member added', 'A new member joined the organization', 'organization', orgId, `org-member-added:${orgId}:${userId}:${now()}`);
   return send(res, 200, { userId, role });
 }
 if (req.method === 'POST' && orgRoleRoute) {
@@ -2230,6 +2231,7 @@ if (req.method === 'POST' && orgRoleRoute) {
     if (changed.reason === 'forbidden') return send(res, 403, { error: 'only owners change roles', code: 'org_role_required' });
     throw new Error('organization role change failed');
   }
+  await recordOrgActivity(orgId, 'organization_role_changed', 'Organization role changed', 'A member organization role was updated', 'organization', orgId, `org-role-changed:${orgId}:${userId}:${role}:${now()}`);
   return send(res, 200, { userId, role });
 }
 if (req.method === 'DELETE' && orgMemberRoute) {
