@@ -743,10 +743,10 @@ export function createMemoryStore({ pinPepper }) {
       return n;
     },
     removeOrgMember(orgId, userId, at = Date.now()) {
-      for (const r of rooms.values()) {
+      for (const [roomId, r] of rooms) {
         if (r.orgId !== orgId) continue;
         for (const [callId, call] of calls) {
-          if (call.roomId !== r.id || (call.callerId !== userId && call.calleeId !== userId) ||
+          if (call.roomId !== roomId || (call.callerId !== userId && call.calleeId !== userId) ||
               !['ringing', 'connecting'].includes(call.state)) continue;
           call.state = 'ended';
           call.endedAt = at;
