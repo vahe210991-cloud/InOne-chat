@@ -2028,7 +2028,7 @@ if (req.method === 'GET' && p === '/activity') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rawLimit = url.searchParams.get('limit') ?? '20';
-  if (!/^\\d{1,2}$/.test(rawLimit)) return send(res, 400, { error: 'limit must be 1..50' });
+  if (!/^\d{1,2}$/.test(rawLimit)) return send(res, 400, { error: 'limit must be 1..50' });
   const limit = Number(rawLimit);
   if (limit < 1 || limit > 50) return send(res, 400, { error: 'limit must be 1..50' });
   let before = null;
