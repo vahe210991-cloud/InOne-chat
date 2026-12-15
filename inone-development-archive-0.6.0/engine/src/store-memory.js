@@ -1930,7 +1930,6 @@ mlsPendingRemovalsFor(userId) {
       const p = profiles.get(userId);
       return p ? structuredClone(p) : null;
     },
-    profileAvatarSet(userId, fileId) { const profile = profiles.get(userId); if (!profile) return 'not_found'; if (fileId !== null) { const file = files.get(fileId); if (!file || file.ownerId !== userId || file.kind !== 'avatar' || file.status !== 'ready' || file.roomId != null || file.orgId != null) return 'invalid_file'; } profile.avatarAssetId = fileId; return 'ok'; },
     profileLocaleSet(userId, locale) {
       const profile = profiles.get(userId);
       if (!profile) return false;
