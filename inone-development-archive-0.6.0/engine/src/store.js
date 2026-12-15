@@ -3135,6 +3135,17 @@ async mlsPendingRemovalsFor(userId) {
       }
     },
 
+    async callExpire(callId, at) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query("SELECT * FROM calls WHERE call_id = $1 FOR UPDATE", [callId]);
+        const call = rows[0];
+        if (!call || !['ringing', 'connecting'].includes(call.state) || Number(call.expires_at) > at) return null;
+        await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [callId, at]);
+        await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
+        return { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: 'expired', createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: at };
+      });
+    },
+
     async callGetForUser(callId, userId) {
       const { rows } = await pool.query(
         'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at, ended_at FROM calls WHERE call_id = $1 AND (caller_id = $2 OR callee_id = $2)',
