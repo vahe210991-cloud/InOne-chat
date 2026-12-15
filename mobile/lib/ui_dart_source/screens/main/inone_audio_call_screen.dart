@@ -149,15 +149,15 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
     };
 
     _peer!.onConnectionState = (state) {
-      final value = state.toString().toLowerCase();
+      final value = state.toString().split('.').last.toLowerCase();
       if (!mounted) return;
-      if (value.contains('connected')) {
+      if (value == 'rtcpeerconnectionstateconnected' || value == 'connected') {
         setState(() => _status = 'Connected');
       } else if (value.contains('failed')) {
         _fail('Audio connection failed. Check your network and try again.');
       } else if (value.contains('disconnected')) {
         setState(() => _status = 'Reconnecting…');
-      };
+      }
     };
 
     _localStream = await navigator.mediaDevices.getUserMedia({
