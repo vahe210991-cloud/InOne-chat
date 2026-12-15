@@ -1953,6 +1953,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         return;
       }
       final messages = await _session.loadMlsRoomHistory(chat.id);
+      InOneProject? linkedProject;
+      try {
+        linkedProject = await _repositories.linkedProjectForRoom(chat.id);
+      } catch (_) {
+        linkedProject = null;
+      }
       await _markMlsRoomReadAfterPersistence(chat.id, messages);
       final pending = await _session.pendingMlsOutbox(chat.id);
       final items = messages.map((message) => message.isAttachment
@@ -1989,6 +1995,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       setState(() {
         _activeMlsRoomId = chat.id;
         _activeMlsRoomName = chat.name;
+        _activeProject = linkedProject;
         _activeMlsThread = items;
         _screen = 'chatThread';
       });
@@ -2764,10 +2771,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void> _refreshOrganizationMemberCount(InOneOrganization org) async {
     try {
       final members = await _readOrganizationMembers(org.orgId);
+      Uint8List? coverBytes;
+      try {
+        coverBytes = await _loadProtectedImage(org.coverAssetId);
+      } catch (_) {
+        coverBytes = null;
+      }
       if (!mounted || _selectedOrganization?.orgId != org.orgId) return;
       setState(() {
         _organizationMembers = members;
         _organizationMemberCount = members.length;
+        _organizationCoverBytes = coverBytes;
       });
     } catch (_) {
       // Keep the roster unknown when access is denied or the server is offline.
@@ -3347,6 +3361,18 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _loadSelectedOrganizationCover(InOneOrganization organization) async {
+    try {
+      final bytes = await _loadProtectedImage(organization.coverAssetId);
+      if (!mounted || _selectedOrganization?.orgId != organization.orgId) return;
+      setState(() => _organizationCoverBytes = bytes);
+    } catch (_) {
+      if (mounted && _selectedOrganization?.orgId == organization.orgId) {
+        setState(() => _organizationCoverBytes = null);
+      }
+    }
+  }
+
   Future<void> _chooseOrganization() async {
     if (!mounted) return;
     setState(() => _screen = 'organizations');
@@ -3355,11 +3381,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   void _selectOrganizationFromPicker(InOneOrganization organization) {
     setState(() {
       _selectedOrganization = organization;
+      _organizationCoverBytes = null;
       _organizationMemberCount = null;
       _organizationMembers = const [];
       _screen = 'workspace';
     });
     unawaited(_refreshOrganizationMemberCount(organization));
+    unawaited(_loadSelectedOrganizationCover(organization));
   }
 
   Future<void> _leaveOrganization() async {
@@ -3762,6 +3790,22 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onSeeAll: _openActivity,
           onTab: _selectTab,
           onAdd: null,
+        );
+      case 'activity':
+        return InOneActivityScreen(
+          items: _activityEvents,
+          loading: _activityLoading,
+          hasMore: _activityCursor != null,
+          onBack: () => setState(() => _screen = 'workspace'),
+          onLoadMore: () => unawaited(_loadActivityPage()),
+          onTab: _selectTab,
+        );
+      case 'project':
+        final project = _activeProject;
+        if (project == null) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'chatThread'));
+        return InOneProjectOverviewScreen(
+          project: project,
+          onBack: () => setState(() => _screen = 'chatThread'),
         );
       case 'organizationLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
