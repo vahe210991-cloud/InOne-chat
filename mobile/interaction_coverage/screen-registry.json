@@ -754,62 +754,62 @@
           "id": "D06.navigation.tab",
           "sourcePattern": "onSelected: widget.onTab",
           "expectedBehavior": "Forward the selected bottom-navigation tab from the D06 feed.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification navigation and add action dispatch callbacks",
-          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
+          "testName": "D06 notification navigation and add action dispatch callbacks"
         },
         {
           "id": "D06.navigation.add",
           "sourcePattern": "onAdd: widget.onAdd",
           "expectedBehavior": "Invoke the feed add action only through the supplied host callback.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification navigation and add action dispatch callbacks",
-          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
+          "testName": "D06 notification navigation and add action dispatch callbacks"
         },
         {
           "id": "D06.settings",
           "sourcePattern": "onTap: widget.onSettings",
           "expectedBehavior": "Open notification settings through the host callback.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item",
-          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
+          "testName": "D06 notification feed filters unread and opens selected item"
         },
         {
           "id": "D06.filter",
           "sourcePattern": "onChanged: (i) {",
           "expectedBehavior": "Change the selected notification filter and rebuild the visible feed.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item",
-          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
+          "testName": "D06 notification feed filters unread and opens selected item"
         },
         {
           "id": "D06.open",
           "sourcePattern": "onTap: () => widget.onOpen(items[i]),",
           "expectedBehavior": "Pass the selected notification record to the host open callback.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item",
-          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
+          "testName": "D06 notification feed filters unread and opens selected item"
         },
         {
           "id": "D06.row.forward",
           "sourcePattern": "onTap: onTap,",
           "expectedBehavior": "Forward notification row activation to the selected notification callback.",
-          "disposition": "blocked_route",
+          "disposition": "tested",
           "testFile": "test/interaction/remaining_screens_interactions_test.dart",
-          "testName": "D06 notification feed filters unread and opens selected item",
-          "reason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred."
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.loadMore",
+          "sourcePattern": "onPressed: widget.loadingMore ? null : widget.onLoadMore,",
+          "expectedBehavior": "Request the next notification page through the host callback and disable the action while loading.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 cursor pagination dispatches load-more and disables while loading"
         }
       ],
-      "contractStatus": "BLOCKED",
-      "contractBlocker": "Source labels this as Screen 06 / D06, but the approved Beta 1.0 API contract has no notification-feed screen mapping; ST-01 is device push settings, not this feed. Owner must confirm scope/contract.",
+      "contractStatus": "APPROVED",
       "sourceId": "D06",
-      "integrationReason": "The source identifies Screen 06 / D06, but mobile/API-CONTRACTS-BETA-1.md defines no notification-feed screen or route contract. Owner must confirm scope and supply the approved API contract; no route is inferred.",
-      "integrationStatus": "BLOCKED_NO_API_CONTRACT"
+      "integrationStatus": "INTEGRATED"
     },
     {
       "screenId": "OR-01",
