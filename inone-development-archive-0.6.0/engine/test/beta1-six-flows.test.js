@@ -302,6 +302,11 @@ test('audio call idempotency cannot replay across rooms or after membership revo
       roomId, media: 'audio', clientCallId,
     });
     assert.equal(replayAfterRevocation.status, 403);
+
+    const nextCallAfterRevocation = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId: otherRoomId, media: 'audio', clientCallId: 'call-idempotency-identifier-02',
+    });
+    assert.equal(nextCallAfterRevocation.status, 201, 'membership revocation releases both participants from the prior call');
   } finally {
     await s.stop();
   }
