@@ -1828,6 +1828,17 @@ if ((req.method === 'PUT' || req.method === 'DELETE') && p === '/devices/me/push
   return send(res, 200, { registered: true });
 }
 const callRoute = p.match(/^\/calls\/([^/]+)(?:\/(answer|decline|end|signals))?$/);
+if (req.method === 'GET' && p === '/calls/incoming') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const incoming = await storage.callsIncoming(d.userId, now());
+  return send(res, 200, {
+    calls: incoming.map((call) => ({
+      ...call,
+      iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
+    })),
+  });
+}
 if (req.method === 'POST' && p === '/calls') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
