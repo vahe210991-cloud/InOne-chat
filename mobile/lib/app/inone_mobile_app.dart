@@ -196,6 +196,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _activityCursor;
   bool _activityLoading = false;
   InOneProject? _activeProject;
+  InOneAudioCall? _activeCall;
+  bool _outgoingCall = false;
+  String _screenBeforeCall = 'workspace';
+  Timer? _incomingCallTimer;
+  bool _incomingCallDialogOpen = false;
+  final Set<String> _handledIncomingCallIds = <String>{};
   bool _messagesLoading = false;
   String? _messagesError;
   bool _darkMode = false;
@@ -294,6 +300,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
     }
     if (state != AppLifecycleState.resumed) return;
+    unawaited(_pollIncomingCalls());
     final pushLifecycle = _pushLifecycle;
     if (pushLifecycle != null) {
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
@@ -403,6 +410,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         await _refreshActiveMlsChat();
       } else {
         await _loadMlsRooms();
+      _startIncomingCallPolling();
       unawaited(_loadActivityPage(reset: true));
       }
       if (_pendingPushRoutes.next != null) {
@@ -420,6 +428,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_handleSessionStateChanged);
     unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
+    _incomingCallTimer?.cancel();
     _pushLifecycle?.dispose();
     unawaited(_pushReceiveLifecycle?.dispose() ?? Future<void>.value());
     _session.dispose();
@@ -1153,6 +1162,86 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         ),
       ),
     );
+  }
+
+  void _startAudioCall() {
+    final roomId = _activeMlsRoomId;
+    if (roomId == null || roomId.isEmpty) {
+      _notice('Откройте переписку, чтобы начать аудиозвонок.');
+      return;
+    }
+    _screenBeforeCall = _screen;
+    setState(() {
+      _activeCall = null;
+      _outgoingCall = true;
+      _screen = 'call';
+    });
+  }
+
+  Future<void> _pollIncomingCalls() async {
+    if (!_session.isAuthenticated || _incomingCallDialogOpen || _screen == 'call' || !mounted) return;
+    try {
+      final calls = await _repositories.incomingAudioCalls();
+      if (!mounted || _incomingCallDialogOpen || _screen == 'call') return;
+      final incoming = calls.where((call) => !_handledIncomingCallIds.contains(call.callId)).firstOrNull;
+      if (incoming == null) return;
+      _handledIncomingCallIds.add(incoming.callId);
+      _incomingCallDialogOpen = true;
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Входящий аудиозвонок'),
+          content: const Text('Вам звонят. Ответить на аудиозвонок?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отклонить'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.call),
+              label: const Text('Ответить'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (accepted == true) {
+        _screenBeforeCall = _screen;
+        setState(() {
+          _activeCall = incoming;
+          _outgoingCall = false;
+          _screen = 'call';
+        });
+      } else {
+        try {
+          await _repositories.transitionAudioCall(incoming.callId, 'decline');
+        } catch (_) {
+          // The caller may have ended or expired the call while the prompt was open.
+        }
+      }
+    } catch (_) {
+      // Incoming-call polling is best-effort and retries on the next interval.
+    } finally {
+      _incomingCallDialogOpen = false;
+    }
+  }
+
+  void _startIncomingCallPolling() {
+    _incomingCallTimer?.cancel();
+    _incomingCallTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      unawaited(_pollIncomingCalls());
+    });
+    unawaited(_pollIncomingCalls());
+  }
+
+  void _finishAudioCall() {
+    if (!mounted) return;
+    setState(() {
+      _activeCall = null;
+      _screen = _screenBeforeCall;
+    });
   }
 
   void _openLinkedProject() {
@@ -3800,6 +3889,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onLoadMore: () => unawaited(_loadActivityPage()),
           onTab: _selectTab,
         );
+      case 'call':
+        return InOneAudioCallScreen(
+          repositories: _repositories,
+          roomId: _activeMlsRoomId ?? '',
+          outgoing: _outgoingCall,
+          initialCall: _activeCall,
+          onBack: _finishAudioCall,
+        );
       case 'project':
         final project = _activeProject;
         if (project == null) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'chatThread'));
@@ -3875,7 +3972,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onMore: () => unawaited(_showMlsRoomDetails()),
           onAttach: () => unawaited(_pickAndSendMlsAttachment()),
           onDownloadAttachment: (fileId) => unawaited(_downloadMlsAttachment(fileId)),
-          onCall: null,
+          onCall: _startAudioCall,
           onViewProject: _activeProject == null ? null : _openLinkedProject,
         );
       case 'profile':
