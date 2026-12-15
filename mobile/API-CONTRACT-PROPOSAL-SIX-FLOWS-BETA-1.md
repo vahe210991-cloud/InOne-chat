@@ -25,7 +25,9 @@ The active chat-thread widget exposes an optional `onCall` callback. The current
 - `POST /calls/:callId/answer` — callee only; returns `{state:"connecting"}`.
 - `POST /calls/:callId/decline` — callee only; returns `{state:"declined"}`.
 - `POST /calls/:callId/end` — either participant; returns `{state:"ended"}`.
-- `POST /calls/:callId/signals` — authenticated participant submits a bounded, typed WebRTC offer/answer/ICE signal with monotonic sequence and idempotency key.
+- `POST /calls/:callId/signals` — authenticated participant submits a bounded, typed WebRTC offer/answer/ICE signal with server-assigned monotonic sequence.
+- `GET /calls/:callId/signals?after=<sequence>` — participant retrieves the other side's bounded signal batch; a call-state/signal-available event is also placed in the existing authenticated device sync inbox. The SDP/ICE payload itself is not copied into the sync inbox.
+- Call creation and signaling are rate-limited per account. A participant may have only one active call across caller/callee roles. Signaling revalidates live room membership and organization purge state.
 - Call-state and pending-signal delivery should use the existing authenticated device sync stream, not a new unauthenticated socket.
 
 ### Required safeguards
@@ -49,7 +51,10 @@ The chat-thread header currently carries only `projectTitle` and `projectSubtitl
 
 ### Proposed routes and data
 - Add `projectId` to the typed room/thread metadata response.
-- `GET /projects/:projectId` returns `{project:{projectId,orgId,title,summary,status,startAt,dueAt,updatedAt}}`.
+- `POST /projects` — organization owner/admin creates a project with bounded title/summary and an allowlisted status.
+- `POST /rooms/:roomId/project` — organization owner/admin who also owns/administers the room links one project to the conversation; this is the explicit association, never inferred from title.
+- `GET /rooms/:roomId/project` returns the linked project only when the caller is a current room member and a current member of the project organization.
+- `GET /projects/:projectId` returns `{project:{projectId,orgId,title,summary,status,startAt,dueAt,updatedAt}}` to current organization members.
 - Authorization is derived from current project organization membership and any room association; pending organization purge or revoked membership denies access.
 - Opening a stale project reference returns a non-enumerating 404/403 and the client returns to the thread with a recoverable message.
 
