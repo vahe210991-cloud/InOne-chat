@@ -743,3 +743,16 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - Inspect the PR's final head SHA and every applicable Actions job. Do not reuse checks from PR #273 or the older #272 head.
 - If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
+
+## 2026-12-15 — Next actions: six missing Beta 1.0 mobile flows
+
+Current task branch: `feat/beta1-six-missing-flows-2026-12-15`, created from live main SHA `4cfea42b997424593972171d7c5dcc1434875360`.
+
+1. Obtain owner approval or amendments for `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`. The six-feature scope is approved; contract details are not.
+2. Keep calls proposed as 1:1 audio-only WebRTC unless the owner changes the call scope. Do not provision TURN or paid infrastructure without explicit authorization.
+3. Confirm the project entity and room-project association contract before adding any project route; CRM screens remain Beta 2.0.
+4. Confirm owner/admin permissions for organization cover; avatar mutation remains self-only.
+5. Confirm Workspace module allowlist and mandatory core modules; confirm activity taxonomy and its separation from D06 Notifications.
+6. After contract approval, implement backend storage/schema/routes and PostgreSQL + in-memory parity first. Add authorization-negative, race, idempotency, quota, stale-session and data-leakage tests.
+7. Then implement typed Flutter DTO/repositories and connect the six existing widget callbacks. Preserve the current UI design and MLS fail-closed behavior.
+8. Run exact-SHA backend, PostgreSQL, Flutter analyze/tests, Android/iOS build/runtime and repository-integrity workflows. Keep PR Draft and NOT ACCEPTED until all applicable checks and owner acceptance are complete.
