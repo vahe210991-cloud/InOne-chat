@@ -53,6 +53,7 @@ export function createMemoryStore({ pinPepper }) {
   const phones = new Map();        // пользователь -> телефон аккаунта (см. phone-rules.js)
   const rates = new Map();         // ключ лимита -> { windowStart, hits }
   const profiles = new Map();      // пользователь -> почта и никнейм (этап 1 модели аккаунта)
+  const workspacePreferences = new Map(); // account-scoped allowlisted Workspace preferences
   const workspacePreferences = new Map();
   const activityEvents = new Map();
   const projects = new Map();
@@ -156,7 +157,7 @@ export function createMemoryStore({ pinPepper }) {
       return { ok: true };
     },
     createFile({ fileId, ownerId, ownerDeviceId = '', roomId, kind, size, sha256, createdAt }) {
-      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
+      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
     },
     getFile(fileId) {
       const f = files.get(fileId);
@@ -184,6 +185,12 @@ export function createMemoryStore({ pinPepper }) {
         const role = orgMembers.get(f.orgId)?.get(ownerId)?.role;
         const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === f.orgId && operation.targetUserId === ownerId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
         if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role) || pending) return false;
+      }
+      if (f.orgId) {
+        const role = orgRoleOf(f.orgId, ownerId);
+        const org = organizations.get(f.orgId);
+        if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role)
+          || f.kind !== 'org_cover' || f.roomId !== null) return false;
       }
       if (f.roomId) {
         const room = rooms.get(f.roomId);
@@ -2039,6 +2046,51 @@ mlsPendingRemovalsFor(userId) {
     profileGet(userId) {
       const p = profiles.get(userId);
       return p ? structuredClone(p) : null;
+    },
+    profileAvatarSet(userId, fileId, deviceId) {
+      const profile = profiles.get(userId);
+      if (!profile) return false;
+      if (fileId !== null) {
+        const file = files.get(fileId);
+        const device = devices.get(`${userId}|${deviceId}`);
+        if (!file || file.ownerId !== userId || file.ownerDeviceId !== deviceId
+          || file.kind !== 'avatar' || file.roomId !== null || file.orgId !== null
+          || file.status !== 'ready' || !device || device.revoked) return false;
+        profile.avatarFileId = fileId;
+      } else {
+        profile.avatarFileId = null;
+      }
+      return true;
+    },
+    organizationCoverSet(orgId, userId, fileId, deviceId) {
+      const org = organizations.get(orgId);
+      if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(orgRoleOf(orgId, userId))) return { ok: false, reason: 'forbidden' };
+      if (fileId !== null) {
+        const file = files.get(fileId);
+        const device = devices.get(`${userId}|${deviceId}`);
+        if (!file || file.ownerId !== userId || file.ownerDeviceId !== deviceId
+          || file.kind !== 'org_cover' || file.orgId !== orgId || file.roomId !== null
+          || file.status !== 'ready' || !device || device.revoked) return { ok: false, reason: 'invalid_file' };
+      }
+      org.coverFileId = fileId;
+      return { ok: true, coverFileId: fileId };
+    },
+    workspacePreferencesGet(userId) {
+      return structuredClone(workspacePreferences.get(userId) ?? {
+        moduleOrder: ['messages', 'profile'], hiddenModuleIds: [], updatedAt: 0,
+      });
+    },
+    workspacePreferencesSet(userId, value, updatedAt) {
+      const allowed = new Set(['messages', 'profile', 'notifications', 'organizations', 'contacts', 'activity']);
+      const order = value?.moduleOrder;
+      const hidden = value?.hiddenModuleIds;
+      if (!Array.isArray(order) || !Array.isArray(hidden) || order.length > 32 || hidden.length > 32
+        || order.some((id) => typeof id !== 'string' || !allowed.has(id))
+        || hidden.some((id) => typeof id !== 'string' || !allowed.has(id) || id === 'messages' || id === 'profile')
+        || new Set(order).size !== order.length || new Set(hidden).size !== hidden.length
+        || !order.includes('messages') || !order.includes('profile')) return false;
+      workspacePreferences.set(userId, { moduleOrder: [...order], hiddenModuleIds: [...hidden], updatedAt });
+      return true;
     },
     profileLocaleSet(userId, locale) {
       const profile = profiles.get(userId);
