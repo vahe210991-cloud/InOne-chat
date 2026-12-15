@@ -196,6 +196,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _activityCursor;
   bool _activityLoading = false;
   InOneProject? _activeProject;
+  String _screenBeforeProject = 'chatThread';
   InOneAudioCall? _activeCall;
   bool _outgoingCall = false;
   String _screenBeforeCall = 'workspace';
@@ -1096,6 +1097,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         if (!mounted) return;
         setState(() {
           _activeProject = project;
+          _screenBeforeProject = 'activity';
           _screen = 'project';
         });
       } catch (error) {
@@ -1288,7 +1290,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   void _openLinkedProject() {
     if (_activeProject == null) return;
-    setState(() => _screen = 'project');
+    setState(() {
+      _screenBeforeProject = 'chatThread';
+      _screen = 'project';
+    });
   }
 
   Future<void> _loadAuthenticatedData() async {
@@ -3945,7 +3950,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         if (project == null) return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'chatThread'));
         return InOneProjectOverviewScreen(
           project: project,
-          onBack: () => setState(() => _screen = 'chatThread'),
+          onBack: () => setState(() => _screen = _screenBeforeProject),
         );
       case 'organizationLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
