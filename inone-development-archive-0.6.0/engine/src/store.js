@@ -3098,6 +3098,97 @@ async mlsPendingRemovalsFor(userId) {
       return rowCount === 1;
     },
 
+    async callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
+      try {
+        return await inTransaction(async (client) => {
+          const { rows: existing } = await client.query(
+            'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2',
+            [callerId, clientCallId],
+          );
+          if (existing[0]) {
+            const row = existing[0];
+            return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
+          }
+          const { rows: participants } = await client.query(
+            'SELECT user_id FROM room_members WHERE room_id = $1 ORDER BY user_id FOR SHARE',
+            [roomId],
+          );
+          if (participants.length !== 2 || !participants.some((p) => p.user_id === callerId)) return { ok: false, reason: 'not_direct_room' };
+          const calleeId = participants.find((p) => p.user_id !== callerId)?.user_id;
+          if (!calleeId) return { ok: false, reason: 'not_direct_room' };
+          const callerAccess = await lockRoomWriteAccess(client, roomId, callerId);
+          const calleeAccess = await lockRoomWriteAccess(client, roomId, calleeId);
+          if (callerAccess || calleeAccess) return { ok: false, reason: 'not_member' };
+          await client.query(
+            "INSERT INTO calls (call_id, room_id, caller_id, callee_id, media, state, client_call_id, created_at, expires_at) VALUES ($1,$2,$3,$4,'audio','ringing',$5,$6,$7)",
+            [callId, roomId, callerId, calleeId, clientCallId, createdAt, expiresAt],
+          );
+          await client.query(
+            'INSERT INTO active_call_participants (user_id, call_id) VALUES ($1,$3),($2,$3)',
+            [callerId, calleeId, callId],
+          );
+          return { ok: true, replayed: false, call: { callId, roomId, callerId, calleeId, state: 'ringing', createdAt, expiresAt } };
+        });
+      } catch (error) {
+        if (error?.code === '23505') return { ok: false, reason: 'busy' };
+        throw error;
+      }
+    },
+
+    async callGetForUser(callId, userId) {
+      const { rows } = await pool.query(
+        'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at, ended_at FROM calls WHERE call_id = $1 AND (caller_id = $2 OR callee_id = $2)',
+        [callId, userId],
+      );
+      const r = rows[0];
+      return r ? {
+        callId: r.call_id, roomId: r.room_id, callerId: r.caller_id, calleeId: r.callee_id,
+        state: r.state, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at),
+        endedAt: r.ended_at === null ? null : Number(r.ended_at),
+      } : null;
+    },
+
+    async callTransition(callId, userId, action, at) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query('SELECT * FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
+        const call = rows[0];
+        if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        if (action === 'answer' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+        if (action === 'decline' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+        if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        const nextState = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
+        await client.query('UPDATE calls SET state = $2, ended_at = $3 WHERE call_id = $1', [callId, nextState, nextState === 'connecting' ? null : at]);
+        if (nextState !== 'connecting') await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
+        return { ok: true, call: { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: nextState, createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: nextState === 'connecting' ? null : at } };
+      });
+    },
+
+    async callSignalAppend(callId, userId, signal, createdAt) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query('SELECT caller_id, callee_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
+        const call = rows[0];
+        if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
+        const sequence = Number(seqRows[0].sequence) + 1;
+        await client.query(
+          'INSERT INTO call_signals (call_id, sequence, sender_id, signal, created_at) VALUES ($1,$2,$3,$4::jsonb,$5)',
+          [callId, sequence, userId, JSON.stringify(signal), createdAt],
+        );
+        return { ok: true, sequence };
+      });
+    },
+
+    async callSignalsFor(callId, userId, after) {
+      const call = await this.callGetForUser(callId, userId);
+      if (!call) return null;
+      const { rows } = await pool.query(
+        'SELECT sequence, signal, created_at FROM call_signals WHERE call_id = $1 AND sender_id <> $2 AND sequence > $3 ORDER BY sequence LIMIT 100',
+        [callId, userId, after],
+      );
+      return { call, signals: rows.map((r) => ({ sequence: Number(r.sequence), signal: r.signal, createdAt: Number(r.created_at) })) };
+    },
+
     async activityList(userId, before, limit) {
       const { rows } = await pool.query(
         `SELECT event_id, event_type, title, summary, target_type, target_id, created_at
