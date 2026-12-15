@@ -171,6 +171,7 @@ class InOneAudioCall {
     required this.state,
     required this.createdAt,
     required this.expiresAt,
+    this.iceServers = const [],
   });
   final String callId;
   final String roomId;
@@ -180,6 +181,7 @@ class InOneAudioCall {
   final String state;
   final int createdAt;
   final int expiresAt;
+  final List<Map<String, dynamic>> iceServers;
 
   factory InOneAudioCall.fromJson(Map<String, dynamic> json) {
     final callId = json['callId'];
@@ -190,6 +192,7 @@ class InOneAudioCall {
     final state = json['state'];
     final createdAt = json['createdAt'];
     final expiresAt = json['expiresAt'];
+    final rawIceServers = json['iceServers'];
     if (callId is! String || callId.isEmpty ||
         roomId is! String || roomId.isEmpty ||
         callerId is! String || callerId.isEmpty ||
@@ -197,12 +200,14 @@ class InOneAudioCall {
         media != 'audio' ||
         state is! String || !const {'ringing', 'connecting', 'ended', 'declined', 'expired'}.contains(state) ||
         createdAt is! num || !createdAt.isFinite || createdAt < 0 ||
-        expiresAt is! num || !expiresAt.isFinite || expiresAt < 0) {
+        expiresAt is! num || !expiresAt.isFinite || expiresAt < 0 ||
+        rawIceServers != null && (rawIceServers is! List || rawIceServers.any((item) => item is! Map || item['urls'] == null))) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     return InOneAudioCall(
       callId: callId, roomId: roomId, callerId: callerId, calleeId: calleeId,
       media: media, state: state, createdAt: createdAt.toInt(), expiresAt: expiresAt.toInt(),
+      iceServers: rawIceServers is List ? List<Map<String, dynamic>>.unmodifiable(rawIceServers.map((item) => Map<String, dynamic>.from(item as Map))) : const [],
     );
   }
 }
