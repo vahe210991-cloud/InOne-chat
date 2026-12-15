@@ -42,10 +42,10 @@ Added `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md` with proposed behavior,
 | Existing Flutter entry points and canonical backend source inspected | PASS |
 | Proposed API contract documented separately from approved contracts | PASS |
 | Contract semantics approved by owner | PASS |
-| Backend routes/schema/migrations implemented | NOT RUN |
-| Typed Flutter repositories and host navigation implemented | NOT RUN |
-| Widget/backend/PostgreSQL/security tests executed | NOT RUN |
-| Exact-SHA GitHub Actions executed | NOT RUN |
+| Backend routes/schema/migrations implemented | IMPLEMENTED IN BRANCH; CI PENDING |
+| Typed Flutter repositories and host navigation implemented | IMPLEMENTED IN BRANCH; FLUTTER CI PENDING |
+| Widget/backend/PostgreSQL/security tests executed | TESTS ADDED; CI QUEUED |
+| Exact-SHA GitHub Actions executed | QUEUED ON CURRENT HEAD |
 | Android/iOS runtime acceptance | NOT RUN |
 | Product acceptance | NOT ACCEPTED |
 
@@ -71,11 +71,11 @@ Implementation proceeds against the approved baseline. Any material contract cha
 
 ## Five next tasks
 
-1. Implement backend data model, migration and authorization for the six approved API contracts.
-2. Add PostgreSQL/in-memory parity and backend route tests, including negative authorization and concurrency cases.
-3. Implement typed Flutter DTO/repositories and connect the six existing screen callbacks.
-4. Run backend/PostgreSQL/Flutter/Android/iOS exact-SHA workflows and resolve regressions.
-5. Run backend, PostgreSQL, Flutter, Android/iOS and exact-SHA integrity workflows; keep Draft and NOT ACCEPTED until all gates pass.
+1. Poll the current exact-SHA GitHub Actions runs and resolve every backend, migration, lockfile, Flutter and iOS failure.
+2. Verify PostgreSQL/in-memory parity for image uploads, workspace preferences, project linking, activity pagination and audio-call concurrency.
+3. Run Flutter analyze and widget tests; resolve any native WebRTC plugin or scaffold permission issues.
+4. Perform physical Android and iOS audio-call acceptance, including microphone permission, incoming call, network negotiation, mute and hang-up.
+5. Keep Draft / NOT ACCEPTED until all exact-head checks, device acceptance and the owner's final product acceptance pass.
 
 ## Links
 
@@ -92,3 +92,15 @@ Implementation proceeds against the approved baseline. Any material contract cha
 - Exact-SHA acceptance gate failed as a consequence of the integrity failure: https://github.com/vahe210991-cloud/InOne-chat/actions/runs/49513187257/job/152432974297.
 - P0 room-list regression completed SUCCESS; other applicable backend/Rust/PostgreSQL/Flutter/iOS/FRB/dependency jobs were still in progress at the time of inspection.
 - Removed trailing whitespace from both affected Markdown files through GitHub App commits. This is a documentation-only repair. All checks must be re-run on the new final head; the first attempt is not acceptance evidence.
+
+## Current implementation checkpoint — 2026-12-15
+
+- PR #299 title: `feat(beta1): implement six missing mobile flows`; Draft remains true.
+- Current PR head at checkpoint: `79a683ce0f664290e0959846aa96f43d21980495`.
+- Migration 0046 and PostgreSQL/in-memory storage methods cover profile avatar, organization cover, Workspace preferences, project persistence/room links, activity events and audio call sessions/signals.
+- Backend routes added for the six flows. Call signaling is bounded, rate-limited, role-checked and ephemeral; image uploads enforce JPEG/PNG/WebP signatures and owner/device binding.
+- Flutter integration added: image pickers/rendering, Workspace customization dialog, activity timeline with target navigation, read-only project overview, and audio-only WebRTC screen with incoming-call polling.
+- Backend tests added in `test/beta1-six-flows.test.js`; route evidence added to `test/api-contract.test.js`. Existing avatar upload fixtures were updated for signature validation.
+- Added `flutter_webrtc 1.8.0` and locked the runtime dependency set. Native scaffold generation now adds Android microphone/audio settings permissions and iOS microphone usage text only.
+- Latest exact-SHA workflow group is queued on head `79a683ce0f664290e0959846aa96f43d21980495`: run IDs `49522285851`, `49522285853`, `49522285860`, `49522285864`, `49522285865`, `49522285875`, `49522285891`, `49522285940`, `49522285951`, `49522285966`, `49522286019`, `49522286022`. No check is claimed passed at this checkpoint.
+- Physical device testing has not been performed. No deployment, server start, TURN provisioning or merge was performed.
