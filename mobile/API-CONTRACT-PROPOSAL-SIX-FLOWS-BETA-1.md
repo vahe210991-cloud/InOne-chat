@@ -1,7 +1,7 @@
 # Beta 1.0 — API contract proposal for six missing mobile flows
 
-**Status: PROPOSED — NOT APPROVED.**
-**Owner scope confirmation:** 2026-12-15 — the owner confirmed all six flows belong to Beta 1.0. This confirms product scope only; it does not approve the endpoint shapes, data model, call mode, permissions, or activity taxonomy below.
+**Status: OWNER APPROVED — 2026-12-15.**
+**Owner scope confirmation:** 2026-12-15 — the owner confirmed all six flows belong to Beta 1.0. The owner also approved all six proposed defaults in section 8, including endpoint shapes and semantics at the proposal level. Implementation must still validate technical feasibility, update contracts for any discovered incompatibility, and keep security/CI gates mandatory.
 **Base:** `main` `4cfea42b997424593972171d7c5dcc1434875360`
 **Task branch:** `feat/beta1-six-missing-flows-2026-12-15`
 
@@ -136,9 +136,9 @@ Required test layers:
 - Exact-SHA CI for backend, Flutter, Android/iOS builds and repository integrity.
 - Physical Android/iOS call acceptance is required before declaring voice calls release-ready. The owner retains final product acceptance.
 
-## 8. Owner decisions requested before implementation
+## 8. Owner decisions (APPROVED 2026-12-15)
 
-Please approve or amend the following proposed defaults:
+The owner explicitly approved all six proposed defaults:
 
 1. Calls: one-to-one audio-only WebRTC; no video or group calls in Beta 1.0.
 2. Project: read-only overview, with a new stable project entity and explicit room-project association; CRM functionality remains Beta 2.0.
@@ -147,4 +147,4 @@ Please approve or amend the following proposed defaults:
 5. Workspace customization: persist order/visibility across devices; Messages and Profile cannot be hidden.
 6. Activity: separate timeline from Notifications, with the event taxonomy listed above and no message content.
 
-Until these decisions are approved, the six flows remain **BLOCKED / CONTRACT NOT APPROVED**. This document is a proposal, not a statement that routes or source implementations exist.
+**Decision recorded:** all six decisions above are approved. This document is the accepted product/API baseline for implementation. It does not claim that routes or source implementations already exist. If repository constraints require a material contract change, document it and request a new owner decision before proceeding with that change.
