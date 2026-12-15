@@ -160,3 +160,69 @@ class InOneActivityPage {
     );
   }
 }
+
+class InOneAudioCall {
+  const InOneAudioCall({
+    required this.callId,
+    required this.roomId,
+    required this.callerId,
+    required this.calleeId,
+    required this.media,
+    required this.state,
+    required this.createdAt,
+    required this.expiresAt,
+  });
+  final String callId;
+  final String roomId;
+  final String callerId;
+  final String calleeId;
+  final String media;
+  final String state;
+  final int createdAt;
+  final int expiresAt;
+
+  factory InOneAudioCall.fromJson(Map<String, dynamic> json) {
+    final callId = json['callId'];
+    final roomId = json['roomId'];
+    final callerId = json['callerId'];
+    final calleeId = json['calleeId'];
+    final media = json['media'] ?? 'audio';
+    final state = json['state'];
+    final createdAt = json['createdAt'];
+    final expiresAt = json['expiresAt'];
+    if (callId is! String || callId.isEmpty ||
+        roomId is! String || roomId.isEmpty ||
+        callerId is! String || callerId.isEmpty ||
+        calleeId is! String || calleeId.isEmpty || callerId == calleeId ||
+        media != 'audio' ||
+        state is! String || !const {'ringing', 'connecting', 'ended', 'declined', 'expired'}.contains(state) ||
+        createdAt is! num || !createdAt.isFinite || createdAt < 0 ||
+        expiresAt is! num || !expiresAt.isFinite || expiresAt < 0) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return InOneAudioCall(
+      callId: callId, roomId: roomId, callerId: callerId, calleeId: calleeId,
+      media: media, state: state, createdAt: createdAt.toInt(), expiresAt: expiresAt.toInt(),
+    );
+  }
+}
+
+class InOneCallSignalPage {
+  const InOneCallSignalPage({required this.call, required this.signals});
+  final InOneAudioCall call;
+  final List<Map<String, dynamic>> signals;
+
+  factory InOneCallSignalPage.fromJson(Map<String, dynamic> json) {
+    final rawCall = json['call'];
+    final rawSignals = json['signals'];
+    if (rawCall is! Map || rawSignals is! List || rawSignals.any((item) =>
+        item is! Map || item['sequence'] is! num || item['signal'] is! Map)) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return InOneCallSignalPage(
+      call: InOneAudioCall.fromJson(Map<String, dynamic>.from(rawCall)),
+      signals: List<Map<String, dynamic>>.unmodifiable(rawSignals.map((item) =>
+        Map<String, dynamic>.from(item as Map))),
+    );
+  }
+}
