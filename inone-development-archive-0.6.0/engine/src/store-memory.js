@@ -1849,7 +1849,11 @@ export function createMemoryStore({ pinPepper }) {
       if (hit) return { state: 'pending' };
       const seq = this.appendRoomEvent(roomId, sender, type, content, nowMs);
       if (seq && typeof seq === 'object') return seq;
-      if (afterAppend) return Promise.resolve(seq).then((value) => afterAppend(null, { seq: value, roomId, eventId: `$${value}` })).then(() => { clientMessages.push({ roomId, userId, clientId, seq: value }); return { state: 'created', seq: value }; });
+      if (afterAppend) return Promise.resolve(seq).then(async (value) => {
+        await afterAppend(null, { seq: value, roomId, eventId: `${value}` });
+        clientMessages.push({ roomId, userId, clientId, seq: value });
+        return { state: 'created', seq: value };
+      });
       clientMessages.push({ roomId, userId, clientId, seq });
       return { state: 'created', seq };
     },
