@@ -3937,7 +3937,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           ],
           onToggleTheme: () => setState(() => _darkMode = !_darkMode),
           onEditAvatar: _editProfileAvatar,
-          onEditAvatar: null,
           onTab: _selectTab,
           onAdd: null,
           onOpenMyContactCard: _contactCardEnabled
