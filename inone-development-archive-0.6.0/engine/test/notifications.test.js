@@ -53,6 +53,9 @@ test('D06 inbox creates account-scoped room activity, filters it, and marks it r
       kind: 'text', clientMessageId: 'notification-dedup-01',
     });
     assert.match(sent.event_id, /^\$\d+$/);
+    const roomHistory = await s.bob.raw('GET', `/rooms/${enc(ROOM)}/events`);
+    assert.match(roomHistory.events[0].event_id, /^\\$\\d+$/,
+      'room history preserves the canonical $-prefixed event ID');
 
     const feed = await s.bob.raw('GET', '/notifications?filter=all');
     assert.equal(feed.items.length, 1);
