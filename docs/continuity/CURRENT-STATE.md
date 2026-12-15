@@ -852,3 +852,13 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Persistence foundation now includes avatar/organization cover file associations, org-scoped file metadata, Workspace preferences with DB allowlist/core invariants, projects and room association, metadata-only activity events, audio call sessions, signaling and a participant lock for one active call in either role.
 - **Not yet implemented:** PostgreSQL/in-memory store methods, API routes, upload reservation support for org covers, activity producers, WebRTC signal delivery, Flutter repositories/host callbacks, end-to-end tests.
 - CI from the latest earlier head was queued; do not claim pass until exact latest SHA is checked.
+
+## 2026-12-15 — Beta 1.0 six mobile flows: implementation in progress
+
+- Owner approved all six proposed contract defaults. Contract status is APPROVED and recorded in `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`.
+- Task branch: `feat/beta1-six-missing-flows-2026-12-15`, based on live main `4cfea42b997424593972171d7c5dcc1434875360`.
+- PR #299 is Draft and contains backend migration/routes/storage parity plus Flutter integration for avatars, organization covers, Workspace customization, activity timeline, linked project overview and 1:1 audio-only WebRTC calls.
+- Backend tests were added for image mutation/access, Workspace preferences, signed activity cursor isolation, project room association, incoming calls, signaling roles, active-call conflicts and call expiry.
+- `flutter_webrtc 1.8.0` is added and locked; generated native scaffold adds microphone-only Android/iOS permissions.
+- Latest PR head at checkpoint: `79a683ce0f664290e0959846aa96f43d21980495`. Exact-SHA CI is queued; do not claim tests passed until job logs show completion.
+- Physical Android/iOS call acceptance is still required. No deployment, server start, TURN provisioning, merge or final product acceptance.
