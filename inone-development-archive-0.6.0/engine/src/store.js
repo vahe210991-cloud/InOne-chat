@@ -1371,7 +1371,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async markFileReady(fileId, nowMs, ownerId, ownerDeviceId) {
       return inTransaction(async (c) => {
         const { rows: files } = await c.query(
-          "SELECT owner_id, owner_device_id, room_id, org_id FROM files WHERE file_id = $1 AND status = 'uploaded' FOR UPDATE",
+          "SELECT owner_id, owner_device_id, room_id, org_id, kind FROM files WHERE file_id = $1 AND status = 'uploaded' FOR UPDATE",
           [fileId],
         );
         const file = files[0];
@@ -1385,7 +1385,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           const { rows: orgs } = await c.query("SELECT status FROM organizations WHERE org_id = $1 FOR SHARE", [file.org_id]);
           const { rows: members } = await c.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE", [file.org_id, ownerId]);
           const { rows: purges } = await c.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [file.org_id, ownerId]);
-          if (!orgs[0] || orgs[0].status !== 'approved' || !members[0] || !['owner', 'admin'].includes(members[0].role) || purges.length) return false;
+          if (!orgs[0] || orgs[0].status !== 'approved' || !members[0] || !['owner', 'admin'].includes(members[0].role) || purges.length || file.kind !== 'org_cover' || file.room_id !== null) return false;
         }
         if (file.room_id) {
           const access = await lockRoomWriteAccess(c, file.room_id, ownerId);
