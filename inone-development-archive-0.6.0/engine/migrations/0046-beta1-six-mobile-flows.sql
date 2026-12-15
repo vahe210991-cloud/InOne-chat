@@ -87,6 +87,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS calls_one_active_callee
 CREATE INDEX IF NOT EXISTS calls_expiry ON calls(expires_at)
   WHERE state IN ('ringing','connecting');
 
+-- A participant can appear in only one active call, regardless of caller/callee role.
+CREATE TABLE IF NOT EXISTS active_call_participants (
+  user_id TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE,
+  call_id TEXT NOT NULL REFERENCES calls(call_id) ON DELETE CASCADE,
+  UNIQUE(call_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS active_call_participants_call ON active_call_participants(call_id);
+
 CREATE TABLE IF NOT EXISTS call_signals (
   call_id TEXT NOT NULL REFERENCES calls(call_id) ON DELETE CASCADE,
   sequence BIGINT NOT NULL,
