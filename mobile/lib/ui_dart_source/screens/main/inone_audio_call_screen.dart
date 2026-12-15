@@ -318,7 +318,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
     _pollTimer = null;
     try {
       for (final track in _localStream?.getTracks() ?? <MediaStreamTrack>[]) {
-        track.stop();
+        await track.stop();
       }
       await _localStream?.dispose();
       _localStream = null;
@@ -355,13 +355,14 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
       ),
       body: Stack(
         children: [
-          Offstage(
-            child: SizedBox(
-              width: 1,
-              height: 1,
-              child: RTCVideoView(_remoteRenderer),
+          if (_rendererInitialized)
+            Offstage(
+              child: SizedBox(
+                width: 1,
+                height: 1,
+                child: RTCVideoView(_remoteRenderer),
+              ),
             ),
-          ),
           Center(
             child: Padding(
               padding: const EdgeInsets.all(28),
