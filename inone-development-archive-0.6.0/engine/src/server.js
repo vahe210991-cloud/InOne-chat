@@ -3608,7 +3608,7 @@ if (req.method === 'POST' && p === '/login') {
                   createdAt: now(),
                 });
               }
-              return send(res, 200, { event_id: `${seq}` });
+              return send(res, 200, { event_id: `$${seq}` });
             }
             if (req.method === 'GET' && p === '/mls/removals') {
               const d = await authed(req);
