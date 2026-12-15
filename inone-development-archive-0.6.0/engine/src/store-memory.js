@@ -1961,7 +1961,11 @@ mlsPendingRemovalsFor(userId) {
         if (['ringing', 'connecting'].includes(activeCall.state) && activeCall.expiresAt <= createdAt) this.callExpire(activeCallId, createdAt);
       }
       const replay = [...calls.values()].find((call) => call.callerId === callerId && call.clientCallId === clientCallId);
-      if (replay) return { ok: true, replayed: true, call: structuredClone(replay) };
+      if (replay) {
+        if (replay.roomId !== roomId) return { ok: false, reason: 'idempotency_conflict' };
+        if (!this.callGetForUser(replay.callId, callerId)) return { ok: false, reason: 'not_member' };
+        return { ok: true, replayed: true, call: structuredClone(replay) };
+      }
       const room = rooms.get(roomId);
       if (!room || room.members.size !== 2 || !room.members.has(callerId)) return { ok: false, reason: 'not_direct_room' };
       const calleeId = [...room.members].find((id) => id !== callerId);
