@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
+import { createMemoryStore } from '../src/store-memory.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
 import { storeForTest } from './helpers.js';
 import { createIdentity, parseKeyPackage, createGroupState, addMember, removeMember } from './mls-reference-client.mjs';
@@ -14,11 +15,12 @@ const BOB = '@bob:inone.test';
 const CAROL = '@carol:inone.test';
 const enc = encodeURIComponent;
 
-async function setup({ rateLimits } = {}) {
-  const db = await storeForTest(PEPPER);
+async function setup({ rateLimits, useMemory = false } = {}) {
+  const db = useMemory ? null : await storeForTest(PEPPER);
+  const memoryStore = useMemory ? createMemoryStore({ pinPepper: PEPPER }) : null;
   const srv = createServer({
     defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false,
-    pinPepper: PEPPER, store: db?.store, rateLimits,
+    pinPepper: PEPPER, store: memoryStore ?? db?.store, rateLimits,
   });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
@@ -84,6 +86,22 @@ test('D06 inbox creates account-scoped room activity, filters it, and marks it r
     assert.equal(secondRead.readAt, firstRead.readAt, 'mark-read is idempotent');
     assert.equal((await s.bob.raw('GET', '/notifications?filter=unread')).items.length, 0);
     assert.equal((await s.bob.raw('GET', '/notifications/unread-count')).unreadCount, 0);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('memory store preserves canonical $-prefixed room event IDs for MLS clients', async () => {
+  const s = await setup({ useMemory: true });
+  try {
+    const sent = await s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, {
+      message: mlsMessageAt(ROOM, 1, 'memory store event ID regression'),
+      kind: 'text', clientMessageId: 'memory-event-id-01',
+    });
+    assert.match(sent.event_id, /^\\$\\d+$/);
+    const history = await s.bob.raw('GET', `/rooms/${enc(ROOM)}/events`);
+    assert.equal(history.events.length, 1);
+    assert.match(history.events[0].event_id, /^\\$\\d+$/);
   } finally {
     await s.stop();
   }
