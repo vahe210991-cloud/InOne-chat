@@ -152,6 +152,23 @@ async function assertBeta1SixFlowsSchema(pool) {
     (error) => error.code === '23514',
     'unknown module IDs are rejected',
   );
+  const orgId = 'beta1_scope_org_' + randomBytes(6).toString('hex');
+  await pool.query(
+    "INSERT INTO organizations (org_id, name, status, created_by, created_at) VALUES ($1, 'Scope test', 'approved', $2, 1)",
+    [orgId, userId],
+  );
+  await assert.rejects(
+    pool.query(
+      "INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at, content_type) VALUES ($1, $2, 'device', NULL, $3, 'avatar', 10, $4, 'pending', 1, 'image/png')",
+      ['beta1_bad_scope_' + randomBytes(6).toString('hex'), userId, orgId, 'a'.repeat(64)],
+    ),
+    (error) => error.code === '23514',
+    'organization-scoped files must use org_cover kind',
+  );
+  await pool.query(
+    "INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at, content_type) VALUES ($1, $2, 'device', NULL, $3, 'org_cover', 10, $4, 'pending', 1, 'image/png')",
+    ['beta1_good_scope_' + randomBytes(6).toString('hex'), userId, orgId, 'b'.repeat(64)],
+  );
 }
 
 
