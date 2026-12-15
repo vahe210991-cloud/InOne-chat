@@ -156,7 +156,7 @@ test('activity cursor is signed, account-bound and exposes metadata only', async
       await s.store.activityInsert({
         eventId: `evt-${i}`, userId: OWNER, eventType: 'room_message',
         title: 'New message', summary: 'New activity in conversation',
-        targetType: 'room', targetId: 'room-safe', dedupeKey: `room-message-${i}`,
+        targetType: null, targetId: null, dedupeKey: `activity-${i}`,
         createdAt: Date.now() - (3 - i),
       });
     }
