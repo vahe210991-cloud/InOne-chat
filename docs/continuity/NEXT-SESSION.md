@@ -770,3 +770,13 @@ The owner approved all six decisions in the API contract proposal. Do not ask fo
 7. Add backend unit, PostgreSQL migration, authorization-negative, race, idempotency and leakage tests.
 8. Add typed Flutter models/repositories and connect the existing screen callbacks; keep Messages and Profile mandatory; preserve MLS encryption boundaries.
 9. Run backend + DB + Flutter + Android/iOS exact-SHA CI. Keep PR Draft and NOT ACCEPTED until all checks pass and the owner performs final acceptance.
+
+## 2026-12-15 — Continue approved six-flow implementation after migration 0046
+
+1. Inspect exact-SHA CI for the latest task-branch head; investigate any P0/RustSec failure and keep integrity gates mandatory.
+2. Implement PostgreSQL and in-memory store parity for profile avatar, org cover, Workspace preferences, projects/room association, activity events and call sessions/signals.
+3. Extend signed upload reservation/get/complete/object-read paths for org-scoped `org_cover`, with owner/admin rechecks at reservation, PUT and completion; preserve device binding and org purge barriers.
+4. Add API routes and tests for all six flows, including direct two-member room checks for calls, participant-lock transactions, signal bounds/sequence/idempotency/expiry, project/org access, metadata-only activity and opaque account-bound cursor.
+5. Add activity producers only from durable source events; never store message bodies or MLS ciphertext/plaintext in activity.
+6. Implement typed Flutter models/repositories, connect screen callbacks and build real workspace customization/activity list/project overview/call UI.
+7. Run exact-SHA backend, PostgreSQL, Flutter analyze/tests, Android/iOS builds and runtime checks. Keep PR Draft / NOT ACCEPTED until all checks and owner final acceptance.
