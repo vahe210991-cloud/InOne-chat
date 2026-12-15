@@ -1336,7 +1336,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         }
         await c.query(
           'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, content_type, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
-          [fileId, ownerId, ownerDeviceId, roomId, orgId, contentType, kind, size, sha256, 'pending', createdAt],
+          [fileId, ownerId, ownerDeviceId, roomId, roomId ? null : orgId, contentType, kind, size, sha256, 'pending', createdAt],
         );
         return { ok: true };
       });
