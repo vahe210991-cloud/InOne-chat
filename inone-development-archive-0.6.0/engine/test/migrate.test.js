@@ -111,6 +111,48 @@ async function assertContactCardOwnerPublicationSchema(pool) {
 
 
 
+
+async function assertBeta1SixFlowsSchema(pool) {
+  for (const [table, column] of [
+    ['profiles', 'avatar_asset_id'],
+    ['organizations', 'cover_asset_id'],
+    ['files', 'org_id'],
+    ['files', 'content_type'],
+  ]) {
+    const { rows } = await pool.query(
+      'SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2',
+      [table, column],
+    );
+    assert.equal(rows.length, 1, `${table}.${column} exists`);
+  }
+  for (const table of ['workspace_preferences', 'projects', 'room_projects', 'activity_events', 'calls', 'active_call_participants', 'call_signals']) {
+    const { rows } = await pool.query('SELECT to_regclass($1) IS NOT NULL AS present', [table]);
+    assert.equal(rows[0].present, true, `${table} exists`);
+  }
+  const userId = 'beta1_pref_' + randomBytes(6).toString('hex');
+  await pool.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)', [userId, 'test-hash']);
+  await pool.query(
+    'INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at) VALUES ($1, $2, $3, 1)',
+    [userId, ['messages', 'organization', 'profile', 'system_status'], ['system_status']],
+  );
+  await assert.rejects(
+    pool.query(
+      'INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at) VALUES ($1, $2, $3, 2)',
+      [userId, ['messages', 'organization', 'profile', 'system_status'], ['messages']],
+    ),
+    (error) => error.code === '23514',
+    'Messages cannot be hidden',
+  );
+  await assert.rejects(
+    pool.query(
+      'INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at) VALUES ($1, $2, $3, 3)',
+      [userId, ['messages', 'organization', 'profile', 'crm'], []],
+    ),
+    (error) => error.code === '23514',
+    'unknown module IDs are rejected',
+  );
+}
+
 async function isolatedPool() {
   const admin = new pg.Pool({ connectionString: URL_, max: 1 });
   const schema = `t_mig_${randomBytes(6).toString('hex')}`;
@@ -136,6 +178,7 @@ test('новая база создаётся из schema.sql и получает
     await assertCleanupChallengeSchema(db.pool);
     await assertContactCardShareSchema(db.pool);
     await assertContactCardOwnerPublicationSchema(db.pool);
+    await assertBeta1SixFlowsSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
@@ -161,6 +204,7 @@ test('старая база из выпуска alpha.21 обновляется,
     await assertCleanupChallengeSchema(db.pool);
     await assertContactCardShareSchema(db.pool);
     await assertContactCardOwnerPublicationSchema(db.pool);
+    await assertBeta1SixFlowsSchema(db.pool);
   } finally {
     await db.close();
   }
