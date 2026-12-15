@@ -1946,7 +1946,11 @@ mlsPendingRemovalsFor(userId) {
       const project = projects.get(projectId);
       if (!project || project.status === 'deleted') return null;
       const org = organizations.get(project.orgId);
-      if (!org || org.status !== 'approved' || !orgMembers.get(project.orgId)?.has(userId)) return null;
+      if (!org || org.status !== 'approved') return null;
+      const directMember = orgMembers.get(project.orgId)?.has(userId) ?? false;
+      const linkedMember = [...orgMembers.entries()].some(([userOrgId, members]) =>
+        members.has(userId) && organizations.get(userOrgId)?.status === 'approved' && this.activeLinkBetween(userOrgId, project.orgId));
+      if (!directMember && !linkedMember) return null;
       const pending = [...orgPurgeOperations.values()].some((operation) =>
         operation.orgId === project.orgId && operation.targetUserId === userId &&
         ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
