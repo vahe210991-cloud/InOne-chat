@@ -40,6 +40,22 @@ const routeEvidence = new Map([
   ['DELETE /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['GET /config/public', /req\.method === 'GET' && p === '\/config\/public'/],
   ['GET /config', /req\.method === 'GET' && p === '\/config'/],
+  ['PATCH /profile/avatar', /req\\.method === 'PATCH' && p === '\\/profile\\/avatar'/],
+  ['PATCH /orgs/:id/appearance', /const orgAppearance = p\\.match/u],
+  ['GET /workspace/preferences', /req\\.method === 'GET' && p === '\\/workspace\\/preferences'/],
+  ['PATCH /workspace/preferences', /req\\.method === 'PATCH' && p === '\\/workspace\\/preferences'/],
+  ['GET /activity', /req\\.method === 'GET' && p === '\\/activity'/],
+  ['POST /projects', /req\\.method === 'POST' && p === '\\/projects'/],
+  ['GET /projects/:id', /const projectRoute = p\\.match/u],
+  ['POST /rooms/:id/project', /req\\.method === 'POST' && roomProjectRoute/u],
+  ['GET /rooms/:id/project', /req\\.method === 'GET' && roomProjectRoute/u],
+  ['POST /calls', /req\\.method === 'POST' && p === '\\/calls'/],
+  ['GET /calls/:id', /callRoute && req\\.method === 'GET' && !callRoute\\[2\\]/u],
+  ['POST /calls/:id/answer', /callRoute && req\\.method === 'POST' && callRoute\\[2\\] && callRoute\\[2\\] !== 'signals'/u],
+  ['POST /calls/:id/decline', /callRoute && req\\.method === 'POST' && callRoute\\[2\\] && callRoute\\[2\\] !== 'signals'/u],
+  ['POST /calls/:id/end', /callRoute && req\\.method === 'POST' && callRoute\\[2\\] && callRoute\\[2\\] !== 'signals'/u],
+  ['POST /calls/:id/signals', /callRoute && req\\.method === 'POST' && callRoute\\[2\\] === 'signals'/u],
+  ['GET /calls/:id/signals', /callRoute && req\\.method === 'GET' && callRoute\\[2\\] === 'signals'/u],
 ]);
 
 const declaredOperations = (value) => value
