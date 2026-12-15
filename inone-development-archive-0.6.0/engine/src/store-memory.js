@@ -2039,11 +2039,11 @@ mlsPendingRemovalsFor(userId) {
       const list = activityEvents.get(userId) ?? [];
       return list
         .filter((item) => !before || item.createdAt < before.createdAt ||
-          (item.createdAt === before.createdAt && item.id.localeCompare(before.eventId) < 0))
-        .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
+          (item.createdAt === before.createdAt && item.eventId.localeCompare(before.eventId) < 0))
+        .sort((a, b) => b.createdAt - a.createdAt || b.eventId.localeCompare(a.eventId))
         .slice(0, limit)
         .map((item) => ({
-          id: item.id, type: item.eventType, title: item.title, summary: item.summary,
+          id: item.eventId, type: item.eventType, title: item.title, summary: item.summary,
           target: item.targetType == null ? null : { type: item.targetType, id: item.targetId },
           createdAt: item.createdAt,
         }));
