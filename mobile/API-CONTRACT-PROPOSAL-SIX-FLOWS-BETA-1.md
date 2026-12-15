@@ -1,8 +1,8 @@
 # Beta 1.0 — API contract proposal for six missing mobile flows
 
-**Status: PROPOSED — NOT APPROVED.**  
-**Owner scope confirmation:** 2026-12-15 — the owner confirmed all six flows belong to Beta 1.0. This confirms product scope only; it does not approve the endpoint shapes, data model, call mode, permissions, or activity taxonomy below.  
-**Base:** `main` `4cfea42b997424593972171d7c5dcc1434875360`  
+**Status: PROPOSED — NOT APPROVED.**
+**Owner scope confirmation:** 2026-12-15 — the owner confirmed all six flows belong to Beta 1.0. This confirms product scope only; it does not approve the endpoint shapes, data model, call mode, permissions, or activity taxonomy below.
+**Base:** `main` `4cfea42b997424593972171d7c5dcc1434875360`
 **Task branch:** `feat/beta1-six-missing-flows-2026-12-15`
 
 This proposal is based on the active Flutter widgets and the current Engine B backend. Proposed routes below do not exist unless explicitly identified as existing. No client implementation may call a proposed route until this contract is approved and implemented by the backend.
