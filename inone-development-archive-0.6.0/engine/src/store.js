@@ -3253,6 +3253,50 @@ async mlsPendingRemovalsFor(userId) {
            FROM activity_events
           WHERE user_id = $1
             AND ($2::bigint IS NULL OR (created_at, event_id) < ($2::bigint, $3::text))
+            AND (
+              target_type IS NULL
+              OR (
+                target_type = 'room'
+                AND EXISTS (SELECT 1 FROM room_members rm WHERE rm.room_id = activity_events.target_id AND rm.user_id = $1)
+                AND NOT EXISTS (
+                  SELECT 1 FROM org_purge_operations purge
+                   WHERE purge.target_user_id = $1
+                     AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+                     AND purge.room_ids @> jsonb_build_array(activity_events.target_id)
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM rooms r JOIN organizations o ON o.org_id = r.org_id
+                   WHERE r.room_id = activity_events.target_id AND o.status <> 'approved'
+                )
+              )
+              OR (
+                target_type = 'organization'
+                AND EXISTS (
+                  SELECT 1 FROM org_members m JOIN organizations o ON o.org_id = m.org_id
+                   WHERE m.org_id = activity_events.target_id AND m.user_id = $1 AND o.status = 'approved'
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM org_purge_operations purge
+                   WHERE purge.org_id = activity_events.target_id AND purge.target_user_id = $1
+                     AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+                )
+              )
+              OR (
+                target_type = 'project'
+                AND EXISTS (
+                  SELECT 1 FROM projects project
+                  JOIN org_members m ON m.org_id = project.org_id
+                  JOIN organizations o ON o.org_id = project.org_id
+                   WHERE project.project_id = activity_events.target_id AND m.user_id = $1 AND o.status = 'approved'
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM projects project
+                  JOIN org_purge_operations purge ON purge.org_id = project.org_id
+                   WHERE project.project_id = activity_events.target_id AND purge.target_user_id = $1
+                     AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+                )
+              )
+            )
           ORDER BY created_at DESC, event_id DESC
           LIMIT $4`,
         [userId, before?.createdAt ?? null, before?.eventId ?? null, limit],
