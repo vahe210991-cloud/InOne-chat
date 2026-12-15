@@ -1032,3 +1032,17 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - No API route, repository method or Flutter UI callback has been connected yet. This is the first backend persistence slice, not feature completion.
 - Exact-SHA CI is triggered on each new commit; latest checked head before this log: `8d9db423e726ba6baf7bad1e3d7cf5a0e8ab60da`, with workflows queued. Final head must be rechecked.
 - A previous P0 workflow on docs head `bdc8281e...` failed only in RustSec audit of `mobile/rust/Cargo.lock`; backend Node, PostgreSQL, bridge, OpenMLS and P0 room-list regression passed. The generated audit artifact was retained by Actions and requires inspection before declaring dependency security green.
+
+## 2026-12-15 — six approved Beta 1.0 mobile flows: implementation pass
+
+- Owner approved all six contract defaults. Contract status changed to APPROVED in `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`.
+- PR #299 remains Draft, now titled `feat(beta1): implement six missing mobile flows`; branch remains separate from PR #293 and based on live main `4cfea42b997424593972171d7c5dcc1434875360`.
+- Backend migration 0046, PostgreSQL/in-memory storage and routes added for profile avatar, organization cover, Workspace preferences, project creation/room association/read, activity timeline and audio call lifecycle/signaling.
+- Image upload now requires JPEG/PNG/WebP metadata for avatar/cover, validates magic bytes while streaming, keeps room file scope distinct from organization cover scope, and rechecks device/role authorization.
+- Activity events are metadata-only and include room messages, organization cover/member/role changes, project creation/linking and call missed/ended events. Signed cursors are account-bound.
+- Audio calls are 1:1 only, rate-limited, use authenticated call-state inbox events plus bounded SDP/ICE signaling endpoints, revalidate live membership and clear signals at termination/expiry.
+- Flutter added typed DTO/repositories, profile avatar and organization cover pickers/rendering, persisted Workspace customization, activity timeline/target navigation, project overview, and WebRTC audio call screen. Added `flutter_webrtc 1.8.0` and microphone-only native scaffold permissions.
+- Added backend tests in `test/beta1-six-flows.test.js`, route evidence in `test/api-contract.test.js`, and updated avatar upload fixtures.
+- Current PR head at checkpoint: `79a683ce0f664290e0959846aa96f43d21980495`. Exact-SHA checks are queued (workflow run group 49522285851/853/860/864/865/875/891/940/951/966/1019/1022); no CI pass is claimed.
+- Physical Android/iOS call acceptance remains outstanding. No server start, deployment, TURN provisioning, merge or final product acceptance.
+- Next: poll exact-head checks; fix all failures; validate PostgreSQL migrations and Flutter lockfile; run physical Android/iOS audio acceptance; keep Draft / NOT ACCEPTED until owner final acceptance.
