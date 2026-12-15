@@ -1647,7 +1647,7 @@ export function createMemoryStore({ pinPepper }) {
       if (!direct && !linked) return { state: 'org_not_member' };
       if (!r.members.has(sender)) return { state: 'not_member' };
       const seq = ++counters.eventSeq;
-      r.events.push({ event_id: `${seq}`, seq, room_id: roomId, sender, origin_server_ts: nowMs, type, content: structuredClone(content ?? null) });
+      r.events.push({ event_id: `$${seq}`, seq, room_id: roomId, sender, origin_server_ts: nowMs, type, content: structuredClone(content ?? null) });
       if (type === 'm.room.encrypted') {
         for (const recipientId of r.members) {
           if (recipientId === sender) continue;
