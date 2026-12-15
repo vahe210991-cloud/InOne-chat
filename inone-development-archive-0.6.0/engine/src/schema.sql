@@ -1232,3 +1232,21 @@ CREATE TABLE IF NOT EXISTS call_signals (
   PRIMARY KEY(call_id, sequence)
 );
 CREATE INDEX IF NOT EXISTS call_signals_created ON call_signals(call_id, created_at);
+
+-- A participant can appear in only one active call, regardless of caller/callee role.
+CREATE TABLE IF NOT EXISTS active_call_participants (
+  user_id TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE,
+  call_id TEXT NOT NULL REFERENCES calls(call_id) ON DELETE CASCADE,
+  UNIQUE(call_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS active_call_participants_call ON active_call_participants(call_id);
+
+CREATE TABLE IF NOT EXISTS call_signals (
+  call_id TEXT NOT NULL REFERENCES calls(call_id) ON DELETE CASCADE,
+  sequence BIGINT NOT NULL,
+  sender_id TEXT NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+  signal JSONB NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY(call_id, sequence)
+);
+CREATE INDEX IF NOT EXISTS call_signals_created ON call_signals(call_id, created_at);
