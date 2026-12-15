@@ -553,6 +553,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       setState(() {
         _documentOwnerId = null;
         _profile = null;
+        _profileAvatarBytes = null;
+        _organizationCoverBytes = null;
+        _workspacePreferences = null;
+        _activityEvents = const [];
+        _activityCursor = null;
+        _activeProject = null;
+        _activeCall = null;
+        _handledIncomingCallIds.clear();
+        _incomingCallTimer?.cancel();
         _organizations = const [];
         _selectedOrganization = null;
         _organizationMemberCount = null;
