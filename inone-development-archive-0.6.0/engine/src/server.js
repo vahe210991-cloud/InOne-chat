@@ -1831,6 +1831,8 @@ const callRoute = p.match(/^\/calls\/([^/]+)(?:\/(answer|decline|end|signals))?$
 if (req.method === 'GET' && p === '/calls/incoming') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rate = await checkRate('incomingCallsPerAccount', d.userId);
+  if (!rate.allowed) return send(res, 429, { error: 'too many incoming call checks', retryAt: new Date(rate.retryAt).toISOString() });
   const incoming = await storage.callsIncoming(d.userId, now());
   return send(res, 200, {
     calls: incoming.map((call) => ({
