@@ -535,7 +535,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       const localAddress = req.socket.localAddress || '127.0.0.1';
       const localPort = req.socket.localPort;
       const normalizedLocalAddress = localAddress.toLowerCase();
-      const mappedIpv4 = normalizedLocalAddress.match(/^::ffff:(\\d{1,3}(?:\\.\\d{1,3}){3})$/);
+      const mappedIpv4 = normalizedLocalAddress.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
       const normalizedAddress = mappedIpv4 ? mappedIpv4[1] : normalizedLocalAddress;
       const localHost = normalizedAddress.includes(':') ? `[${normalizedAddress}]` : normalizedAddress;
       const localAuthority = `${localHost}${localPort ? `:${localPort}` : ''}`.toLowerCase();
