@@ -807,7 +807,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           createdAt: now(),
         });
       }
-    };\n\n    const recordExpiredCallActivity = async (call) => {
+    };
+
+    const recordExpiredCallActivity = async (call) => {
       if (call.expiredFromState === 'connecting') {
         await recordCallActivity(call, 'call_ended', 'Audio call ended', 'An audio call session expired');
       } else {
