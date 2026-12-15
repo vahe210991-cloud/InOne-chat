@@ -41,6 +41,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   bool _muted = false;
   bool _busy = false;
   bool _cleaned = false;
+  bool _rendererInitialized = false;
   String _status = 'Preparing audio call';
   String? _error;
 
@@ -118,6 +119,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
 
   Future<void> _preparePeer(InOneAudioCall call) async {
     await _remoteRenderer.initialize();
+    _rendererInitialized = true;
     final iceServers = call.iceServers.isEmpty
         ? <Map<String, dynamic>>[
             {'urls': ['stun:stun.l.google.com:19302']},
@@ -323,8 +325,11 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
       await _peer?.close();
       await _peer?.dispose();
       _peer = null;
-      _remoteRenderer.srcObject = null;
-      await _remoteRenderer.dispose();
+      if (_rendererInitialized) {
+        _remoteRenderer.srcObject = null;
+        await _remoteRenderer.dispose();
+        _rendererInitialized = false;
+      }
     } catch (_) {
       // Cleanup is best-effort; no media track is retained intentionally.
     }
