@@ -136,7 +136,7 @@ export function createMemoryStore({ pinPepper }) {
     activeDeviceCount: (userId) => [...devices.values()].filter((d) => d.userId === userId && !d.revoked).length,
     activeDevices: () => [...devices.values()].filter((d) => !d.revoked).map(copy),
     devicesOfUser: (userId) => [...devices.values()].filter((d) => d.userId === userId).map(copy),
-    reserveFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, kind, size, sha256, createdAt, ownerQuotaBytes = null, orgQuotaBytes = null, pendingLimit }) {
+    reserveFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, contentType = null, kind, size, sha256, createdAt, ownerQuotaBytes = null, orgQuotaBytes = null, pendingLimit }) {
       const owned = [...files.values()].filter((f) => f.ownerId === ownerId);
       if (owned.filter((f) => f.status === 'pending' || f.status === 'uploading' || f.status === 'uploaded').length >= pendingLimit) {
         return { ok: false, reason: 'pending_limit' };
@@ -152,7 +152,7 @@ export function createMemoryStore({ pinPepper }) {
           .reduce((sum, f) => sum + f.size, 0);
         if (used + size > orgQuotaBytes) return { ok: false, reason: 'org_quota' };
       }
-      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
+      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, contentType, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
       return { ok: true };
     },
     createFile({ fileId, ownerId, ownerDeviceId = '', roomId, kind, size, sha256, createdAt }) {
