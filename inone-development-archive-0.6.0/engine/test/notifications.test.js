@@ -98,10 +98,10 @@ test('memory store preserves canonical $-prefixed room event IDs for MLS clients
       message: mlsMessageAt(ROOM, 1, 'memory store event ID regression'),
       kind: 'text', clientMessageId: 'memory-event-id-01',
     });
-    assert.match(sent.event_id, /^\\$\\d+$/);
+    assert.match(sent.event_id, /^\$\d+$/);
     const history = await s.bob.raw('GET', `/rooms/${enc(ROOM)}/events`);
     assert.equal(history.events.length, 1);
-    assert.match(history.events[0].event_id, /^\\$\\d+$/);
+    assert.match(history.events[0].event_id, /^\$\d+$/);
   } finally {
     await s.stop();
   }
