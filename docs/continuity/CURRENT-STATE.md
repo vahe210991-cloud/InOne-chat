@@ -825,3 +825,12 @@ Canonical decision: [DECISIONS.md, section 7](DECISIONS.md#7-product-split-inone
 - Owner-directed synchronization thresholds are canonical in `development/AI-AGENT-GIT-INTEGRATION-POLICY.md`: direct sync through 200 commits; isolated main-based integration for 201–700; owner decision above 700.
 - PR #273 is already merged. Remaining Feed reconciliation is tracked on `integration/feed-main-2026-12-13`, based on `ac3e0aed12199fba6eb3e38747fcb29a658c373c`; exact-SHA validation and merge status must be checked on its final head.
 - Feed product acceptance remains separate from infrastructure/worker integration and is not implied by green CI.
+
+## 2026-12-15 — Beta 1.0 six missing mobile flows: contract proposal
+
+- Owner confirmed six missing flows are in Beta 1.0: CH-02 voice calls; open linked project; OR-01 organization cover edit; PR-01 personal avatar edit; SC-00 workspace module customization; SC-00 full activity timeline.
+- Main-first task branch: `feat/beta1-six-missing-flows-2026-12-15`, created from exact live main SHA `4cfea42b997424593972171d7c5dcc1434875360`.
+- Contract proposal: `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`; report: `development/reports/2026-12-15-six-missing-mobile-flows-contract-proposal.md`.
+- The six UI callbacks exist in active Flutter screen source, but backend/API support is incomplete or absent. Existing avatar upload reservation exists; profile avatar association route/field does not. Organization cover upload/association, calls, project read/association, Workspace preferences and general activity timeline require contract/data/backend work.
+- **Contract status: NOT APPROVED.** Scope approval is not endpoint/data-model approval. No product code or schema changed. No tests run; implementation, verification and product acceptance remain NOT ACCEPTED.
+- PR #293 remains separate historical source context; it was not modified or closed. No merge, deployment, server start, infrastructure provisioning or release-gate change.
