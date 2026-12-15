@@ -756,3 +756,17 @@ Current task branch: `feat/beta1-six-missing-flows-2026-12-15`, created from liv
 6. After contract approval, implement backend storage/schema/routes and PostgreSQL + in-memory parity first. Add authorization-negative, race, idempotency, quota, stale-session and data-leakage tests.
 7. Then implement typed Flutter DTO/repositories and connect the six existing widget callbacks. Preserve the current UI design and MLS fail-closed behavior.
 8. Run exact-SHA backend, PostgreSQL, Flutter analyze/tests, Android/iOS build/runtime and repository-integrity workflows. Keep PR Draft and NOT ACCEPTED until all applicable checks and owner acceptance are complete.
+
+## 2026-12-15 — Implement six owner-approved Beta 1.0 flows
+
+The owner approved all six decisions in the API contract proposal. Do not ask for scope/contract approval again unless a material design change is required.
+
+1. Inspect and resolve the failed P0 source workflow from PR #299's prior head `bdc8281e...`; poll remaining exact-SHA checks.
+2. Work on branch `feat/beta1-six-missing-flows-2026-12-15` from main base `4cfea42b997424593972171d7c5dcc1434875360`.
+3. Add migration 0046 and update `SCHEMA_VERSION`, `MARKERS`, and `schema.sql` consistently.
+4. Add PostgreSQL and in-memory store parity for profile avatar association, organization cover association, Workspace preferences, project association/read, activity timeline and ephemeral call lifecycle/signaling state.
+5. Extend the existing signed file pipeline with org-scoped `org_cover` reservations and owner/admin rechecks at both reservation and completion; never weaken device binding or existing room authorization.
+6. Implement authenticated routes with bounded input, allowlisted enums, opaque account-bound activity cursor, idempotency and non-enumerating authorization failures.
+7. Add backend unit, PostgreSQL migration, authorization-negative, race, idempotency and leakage tests.
+8. Add typed Flutter models/repositories and connect the existing screen callbacks; keep Messages and Profile mandatory; preserve MLS encryption boundaries.
+9. Run backend + DB + Flutter + Android/iOS exact-SHA CI. Keep PR Draft and NOT ACCEPTED until all checks pass and the owner performs final acceptance.
