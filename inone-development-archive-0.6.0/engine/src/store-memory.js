@@ -1967,6 +1967,7 @@ mlsPendingRemovalsFor(userId) {
       call.endedAt = at;
       activeCallParticipants.delete(call.callerId);
       activeCallParticipants.delete(call.calleeId);
+      callSignals.delete(callId);
       return structuredClone(call);
     },
     callGetForUser(callId, userId) {
@@ -1981,9 +1982,11 @@ mlsPendingRemovalsFor(userId) {
       if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
       call.state = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
       call.endedAt = call.state === 'connecting' ? null : at;
+      if (call.state === 'connecting') call.expiresAt = at + 4 * 60 * 60_000;
       if (call.state !== 'connecting') {
         activeCallParticipants.delete(call.callerId);
         activeCallParticipants.delete(call.calleeId);
+        callSignals.delete(callId);
       }
       return { ok: true, call: structuredClone(call) };
     },
@@ -1991,6 +1994,7 @@ mlsPendingRemovalsFor(userId) {
       const call = calls.get(callId);
       if (!call || (call.callerId !== userId && call.calleeId !== userId)) return { ok: false, reason: 'not_found' };
       if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+      if (signal.type === 'offer' && call.callerId !== userId || signal.type === 'answer' && call.calleeId !== userId) return { ok: false, reason: 'invalid_role' };
       const signals = callSignals.get(callId) ?? [];
       const sequence = signals.length + 1;
       signals.push({ sequence, senderId: userId, signal: structuredClone(signal), createdAt });
