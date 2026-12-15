@@ -807,6 +807,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           createdAt: now(),
         });
       }
+    };\n\n    const recordExpiredCallActivity = async (call) => {
+      if (call.expiredFromState === 'connecting') {
+        await recordCallActivity(call, 'call_ended', 'Audio call ended', 'An audio call session expired');
+      } else {
+        await recordCallActivity(call, 'call_missed', 'Missed call', 'An audio call was not answered');
+      }
     };
 
     const discardFileUpload = async (fileId) => {
@@ -1849,7 +1855,7 @@ if (callRoute && req.method === 'GET' && !callRoute[2]) {
   const expired = await storage.callExpire(callId, now());
   if (expired) {
     await notifyCallDevices(expired, 'expired');
-    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+    await recordExpiredCallActivity(expired);
   }
   const call = await storage.callGetForUser(callId, d.userId);
   if (!call) return send(res, 404, { error: 'call not found' });
@@ -1901,7 +1907,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
     return send(res, 400, { error: 'invalid ICE candidate' });
   }
   const result = await storage.callSignalAppend(callId, d.userId, signal, now());
-  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call is no longer active' });
+  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : result.reason === 'invalid_role' ? 403 : 409, { error: result.reason === 'not_found' ? 'call not found' : result.reason === 'invalid_role' ? 'only the designated participant may send this signal' : 'call is no longer active' });
   const call = await storage.callGetForUser(callId, d.userId);
   await notifyCallDevices(call, 'signal', result.sequence);
   return send(res, 200, { sequence: result.sequence });
