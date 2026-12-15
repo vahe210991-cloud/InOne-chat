@@ -1022,3 +1022,13 @@ This log is a durable GitHub record. Add newest entries at the top. Keep each en
 - Current Flutter host `mobile/lib/app/inone_mobile_app.dart` passes null callbacks for Workspace customize/See all, organization cover, and does not pass call/project callbacks in the active MLS chat. Existing profile and org models lack media asset IDs; workspace modules/activity are hard-coded empty in the host.
 - Next implementation slice: add additive migration and SQL + in-memory store parity for avatar/organization cover/workspace preferences/activity/project/call state, then route validation and backend tests. Wire typed Flutter repositories and callbacks only after backend DTOs and route tests are in place.
 - CI on earlier docs head `bdc8281e...`: repository change integrity PASS; P0 source validation FAILED; Flutter/iOS/FRB/exact-SHA acceptance still in progress at inspection. Failure must be inspected before treating the documentation checkpoint as green.
+
+## 2026-12-15 — Backend persistence foundation (migration 0046)
+
+- Began implementation after the owner's explicit approval of all six contract defaults.
+- Added additive migration `0046-beta1-social-workspace-flows.sql` for personal avatar association, organization cover association, organization-scoped file metadata, cross-device Workspace preferences, projects and room-project references, metadata-only activity timeline, ephemeral audio-call sessions, bounded signaling records and cross-role active-participant locks.
+- Updated canonical `schema.sql`, `SCHEMA_VERSION`, migration marker and integrity tests. The marker verifies all new tables/columns plus the organization-file scope constraint.
+- Workspace database constraints enforce allowlisted module keys, mandatory Messages/Profile ordering and prevent hiding core modules. Calls have a participant-lock table to enforce one active call per participant regardless of caller/callee role; application transactions must populate/release it atomically.
+- No API route, repository method or Flutter UI callback has been connected yet. This is the first backend persistence slice, not feature completion.
+- Exact-SHA CI is triggered on each new commit; latest checked head before this log: `8d9db423e726ba6baf7bad1e3d7cf5a0e8ab60da`, with workflows queued. Final head must be rechecked.
+- A previous P0 workflow on docs head `bdc8281e...` failed only in RustSec audit of `mobile/rust/Cargo.lock`; backend Node, PostgreSQL, bridge, OpenMLS and P0 room-list regression passed. The generated audit artifact was retained by Actions and requires inspection before declaring dependency security green.
