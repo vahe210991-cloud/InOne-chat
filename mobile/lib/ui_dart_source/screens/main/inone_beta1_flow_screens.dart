@@ -15,6 +15,7 @@ class InOneActivityScreen extends StatelessWidget {
     required this.onBack,
     required this.onLoadMore,
     required this.onTab,
+    this.onOpenEvent,
   });
 
   final List<InOneActivityEvent> items;
@@ -23,6 +24,7 @@ class InOneActivityScreen extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onLoadMore;
   final ValueChanged<InOneTab> onTab;
+  final ValueChanged<InOneActivityEvent>? onOpenEvent;
 
   String _time(int timestamp) {
     final elapsed = DateTime.now().millisecondsSinceEpoch - timestamp;
@@ -66,7 +68,12 @@ class InOneActivityScreen extends StatelessWidget {
                         );
                       }
                       final item = items[index];
-                      return Row(
+                      return InkWell(
+                        onTap: onOpenEvent == null ? null : () => onOpenEvent!(item),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           InOneIconTile(
@@ -95,6 +102,8 @@ class InOneActivityScreen extends StatelessWidget {
                           const SizedBox(width: 8),
                           Text(_time(item.createdAt), style: InOneText.style(10.5, FontWeight.w400, c.hint)),
                         ],
+                          ),
+                        ),
                       );
                     },
                   ),
