@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { migrate, listMigrations, MIGRATIONS_DIR } from '../src/migrate.js';
+import { createStore } from '../src/store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEGACY_SCHEMA = readFileSync(path.join(here, 'fixtures', 'schema-alpha21.sql'), 'utf8');
@@ -153,6 +154,54 @@ async function assertBeta1SixFlowsSchema(pool) {
   );
 }
 
+
+async function assertBeta1ActivityAuthorization(pool) {
+  const ownerId = 'beta1_owner_' + randomBytes(6).toString('hex');
+  const memberId = 'beta1_member_' + randomBytes(6).toString('hex');
+  const orgId = 'beta1_org_' + randomBytes(6).toString('hex');
+  const roomId = 'beta1_room_' + randomBytes(6).toString('hex');
+  const projectId = 'beta1_project_' + randomBytes(6).toString('hex');
+  await pool.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2), ($3, $2)', [ownerId, 'test-hash', memberId]);
+  await pool.query(
+    "INSERT INTO organizations (org_id, name, status, created_by, created_at) VALUES ($1, 'Beta 1 activity test', 'approved', $2, 1)",
+    [orgId, ownerId],
+  );
+  await pool.query(
+    "INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES ($1, $2, 'owner', 1), ($1, $3, 'member', 1)",
+    [orgId, ownerId, memberId],
+  );
+  await pool.query(
+    'INSERT INTO rooms (room_id, owner, org_id) VALUES ($1, $2, $3)',
+    [roomId, ownerId, orgId],
+  );
+  await pool.query(
+    'INSERT INTO room_members (room_id, user_id, is_admin, joined_seq) VALUES ($1, $2, TRUE, 1), ($1, $3, FALSE, 1)',
+    [roomId, ownerId, memberId],
+  );
+  await pool.query(
+    "INSERT INTO projects (project_id, org_id, title, summary, status, updated_at) VALUES ($1, $2, 'Beta 1 project', '', 'planned', 1)",
+    [projectId, orgId],
+  );
+  for (const [eventId, eventType, targetType, targetId] of [
+    ['evt_org', 'organization_profile_changed', 'organization', orgId],
+    ['evt_project', 'project_created', 'project', projectId],
+    ['evt_room', 'room_message', 'room', roomId],
+  ]) {
+    await pool.query(
+      'INSERT INTO activity_events (event_id, user_id, event_type, title, summary, target_type, target_id, dedupe_key, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 10)',
+      [eventId + '_' + memberId, memberId, eventType, 'Activity test', 'Metadata only', targetType, targetId, eventId + '_' + memberId],
+    );
+  }
+  const store = createStore({ pool, pinPepper: 'p'.repeat(32) });
+  const visible = await store.activityList(memberId, null, 20);
+  assert.equal(visible.length, 3, 'member can see events for currently authorized targets');
+
+  await pool.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, memberId]);
+  await pool.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, memberId]);
+  const revoked = await store.activityList(memberId, null, 20);
+  assert.equal(revoked.length, 0, 'revoked member cannot read historical organization, project or room activity');
+}
+
 async function isolatedPool() {
   const admin = new pg.Pool({ connectionString: URL_, max: 1 });
   const schema = `t_mig_${randomBytes(6).toString('hex')}`;
@@ -179,6 +228,7 @@ test('новая база создаётся из schema.sql и получает
     await assertContactCardShareSchema(db.pool);
     await assertContactCardOwnerPublicationSchema(db.pool);
     await assertBeta1SixFlowsSchema(db.pool);
+    await assertBeta1ActivityAuthorization(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
@@ -205,6 +255,7 @@ test('старая база из выпуска alpha.21 обновляется,
     await assertContactCardShareSchema(db.pool);
     await assertContactCardOwnerPublicationSchema(db.pool);
     await assertBeta1SixFlowsSchema(db.pool);
+    await assertBeta1ActivityAuthorization(db.pool);
   } finally {
     await db.close();
   }
