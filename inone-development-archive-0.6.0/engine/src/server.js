@@ -610,6 +610,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const activeOwnerDevice = await storage.deviceRecord(key(file.ownerId, file.ownerDeviceId));
         if (!activeOwnerDevice || activeOwnerDevice.revoked) return send(res, 403, { error: 'uploading device is revoked' });
         let received = 0;
+        let prefix = Buffer.alloc(0);
         const digest = createHash('sha256');
         const verifier = new Transform({
           transform(chunk, _encoding, callback) {
@@ -621,6 +622,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
               return;
             }
             digest.update(chunk);
+            if (prefix.length < 12) prefix = Buffer.concat([prefix, chunk.subarray(0, 12 - prefix.length)]);
             callback(null, chunk);
           },
         });
@@ -641,6 +643,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           await discardFileUpload(fileId);
           return send(res, 400, { error: 'incomplete body' });
         }
+        if (['avatar', 'org_cover'].includes(file.kind)) {
+          const validImage = file.contentType === 'image/jpeg'
+            ? prefix.length >= 3 && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff
+            : file.contentType === 'image/png'
+              ? prefix.length >= 8 && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+              : file.contentType === 'image/webp'
+                ? prefix.length >= 12 && prefix.subarray(0, 4).toString('ascii') === 'RIFF' && prefix.subarray(8, 12).toString('ascii') === 'WEBP'
+                : false;
+          if (!validImage) {
+            await discardFileUpload(fileId);
+            return send(res, 415, { error: 'image bytes do not match declared contentType', code: 'invalid_image_signature' });
+          }
+        }
+
         if (digest.digest('hex') !== file.sha256) {
           await discardFileUpload(fileId);
           return send(res, 422, { error: 'checksum does not match the declaration' });
@@ -682,7 +698,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const stream = await objectStore.getStream(fileId);
         if (!stream) return send(res, 404, { error: 'not found' });
         res.writeHead(200, {
-          'content-type': 'application/octet-stream',
+          'content-type': file.contentType ?? 'application/octet-stream',
           'content-length': file.size,
           'content-disposition': 'attachment',
           'x-content-type-options': 'nosniff',
@@ -1628,10 +1644,11 @@ if (req.method === 'POST' && p === '/files') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   if (!(await currentFlags())['files.enabled']) return send(res, 403, { error: 'feature disabled: files', code: 'feature_disabled' });
-  const { kind, size, sha256: digest, roomId: forRoom, orgId: forOrg } = body;
+  const { kind, size, sha256: digest, roomId: forRoom, orgId: forOrg, contentType } = body;
   if (!FILE_LIMITS[kind]) return send(res, 400, { error: 'unknown kind' });
   if (!Number.isInteger(size) || size <= 0 || size > FILE_LIMITS[kind]) return send(res, 413, { error: `size must be 1..${FILE_LIMITS[kind]} bytes for ${kind}` });
   if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return send(res, 400, { error: 'sha256 must be 64 lowercase hex characters' });
+  if (['avatar', 'org_cover'].includes(kind) && !['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) return send(res, 400, { error: 'avatar and organization cover require JPEG, PNG or WebP contentType' });
   if (forRoom !== undefined) {
     if (typeof forRoom !== 'string') return send(res, 400, { error: 'roomId must be a string' });
     const r = await storage.getRoom(forRoom);
@@ -1663,6 +1680,7 @@ if (req.method === 'POST' && p === '/files') {
     ownerDeviceId: d.deviceId,
     roomId: forRoom ?? null,
     orgId: fileOrg,
+    contentType: ['avatar', 'org_cover'].includes(kind) ? contentType : null,
     kind,
     size,
     sha256: digest,
