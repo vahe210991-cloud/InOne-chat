@@ -1946,6 +1946,58 @@ mlsPendingRemovalsFor(userId) {
         ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
       return pending ? null : structuredClone(project);
     },
+    callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
+      const replay = [...calls.values()].find((call) => call.callerId === callerId && call.clientCallId === clientCallId);
+      if (replay) return { ok: true, replayed: true, call: structuredClone(replay) };
+      const room = rooms.get(roomId);
+      if (!room || room.members.size !== 2 || !room.members.has(callerId)) return { ok: false, reason: 'not_direct_room' };
+      const calleeId = [...room.members].find((id) => id !== callerId);
+      if (!calleeId || this.orgPurgeForRoom(roomId, callerId) || this.orgPurgeForRoom(roomId, calleeId)) return { ok: false, reason: 'not_member' };
+      if (activeCallParticipants.has(callerId) || activeCallParticipants.has(calleeId)) return { ok: false, reason: 'busy' };
+      const call = { callId, roomId, callerId, calleeId, clientCallId, media: 'audio', state: 'ringing', createdAt, expiresAt, endedAt: null };
+      calls.set(callId, call);
+      activeCallParticipants.set(callerId, callId);
+      activeCallParticipants.set(calleeId, callId);
+      return { ok: true, replayed: false, call: structuredClone(call) };
+    },
+    callGetForUser(callId, userId) {
+      const call = calls.get(callId);
+      return call && (call.callerId === userId || call.calleeId === userId) ? structuredClone(call) : null;
+    },
+    callTransition(callId, userId, action, at) {
+      const call = calls.get(callId);
+      if (!call || (call.callerId !== userId && call.calleeId !== userId)) return { ok: false, reason: 'not_found' };
+      if (action === 'answer' && (call.calleeId !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+      if (action === 'decline' && (call.calleeId !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+      if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+      call.state = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
+      call.endedAt = call.state === 'connecting' ? null : at;
+      if (call.state !== 'connecting') {
+        activeCallParticipants.delete(call.callerId);
+        activeCallParticipants.delete(call.calleeId);
+      }
+      return { ok: true, call: structuredClone(call) };
+    },
+    callSignalAppend(callId, userId, signal, createdAt) {
+      const call = calls.get(callId);
+      if (!call || (call.callerId !== userId && call.calleeId !== userId)) return { ok: false, reason: 'not_found' };
+      if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+      const signals = callSignals.get(callId) ?? [];
+      const sequence = signals.length + 1;
+      signals.push({ sequence, senderId: userId, signal: structuredClone(signal), createdAt });
+      callSignals.set(callId, signals);
+      return { ok: true, sequence };
+    },
+    callSignalsFor(callId, userId, after) {
+      const call = this.callGetForUser(callId, userId);
+      if (!call) return null;
+      const signals = (callSignals.get(callId) ?? [])
+        .filter((item) => item.senderId !== userId && item.sequence > after)
+        .slice(0, 100)
+        .map((item) => ({ sequence: item.sequence, signal: structuredClone(item.signal), createdAt: item.createdAt }));
+      return { call, signals };
+    },
+
     activityInsert(event) {
       const list = activityEvents.get(event.userId) ?? [];
       if (list.some((item) => item.dedupeKey === event.dedupeKey)) return false;
