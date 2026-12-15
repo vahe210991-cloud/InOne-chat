@@ -104,3 +104,19 @@ Implementation proceeds against the approved baseline. Any material contract cha
 - Added `flutter_webrtc 1.8.0` and locked the runtime dependency set. Native scaffold generation now adds Android microphone/audio settings permissions and iOS microphone usage text only.
 - Latest exact-SHA workflow group is queued on head `79a683ce0f664290e0959846aa96f43d21980495`: run IDs `49522285851`, `49522285853`, `49522285860`, `49522285864`, `49522285865`, `49522285875`, `49522285891`, `49522285940`, `49522285951`, `49522285966`, `49522286019`, `49522286022`. No check is claimed passed at this checkpoint.
 - Physical device testing has not been performed. No deployment, server start, TURN provisioning or merge was performed.
+
+## Additional security and persistence review — 2026-12-15
+
+- Activity timeline authorization was tightened in both PostgreSQL and in-memory stores. Historical events are filtered against current room membership, organization membership/status and pending organization-purge barriers before pagination. Added regression coverage for membership revocation in memory and on real PostgreSQL.
+- Added PostgreSQL migration assertions for migration 0046 tables/columns, mandatory Workspace modules, module allowlist and organization-only `org_cover` file scope. Corrected the migration's dollar-quoted PL/pgSQL block; canonical schema and migration are aligned.
+- Retrieved the earlier RustSec audit artifact from P0 run `49513325612`. The active mobile/MLS lockfiles contain `ecdsa 0.17.0`, flagged by `RUSTSEC-2026-0675` (patched in `0.17.1`). The P-521-specific legacy-fixture findings remain covered by the repository's exact, temporary allowlist; the active lockfiles are not allowlisted.
+- Updated `.github/workflows/validate-published-p0.yml` to generate and verify `ecdsa 0.17.1` in all three active Cargo lockfiles, alongside the existing curve25519 remediation. This change only prepares an artifact; the generated lockfiles must still be inspected and committed, and the audit must pass on the resulting exact SHA.
+- Current branch head before this report update: `76e98074c72c7134a4e41e019a757997a81fcd8f`. Latest checks were not yet returned for that head. No CI pass is claimed. Android/iOS physical call acceptance and owner product acceptance remain outstanding.
+
+## Revised next actions
+
+1. Poll exact-SHA workflows after the migration/test/security-workflow changes; inspect failures and artifact outputs.
+2. Commit verified Cargo.lock upgrades from the P0 remediation artifact and rerun RustSec audit on all active lockfiles.
+3. Confirm PostgreSQL migration and activity authorization integration tests pass, then resolve any SQL/runtime regressions.
+4. Resolve Flutter analyze/widget/build and iOS build issues; perform physical Android/iOS call acceptance before release-ready status.
+5. Keep PR Draft / NOT ACCEPTED until all required exact-head checks pass and the owner completes final acceptance.
