@@ -516,7 +516,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
   };
 
   // ---- Файлы: подписанные адреса, проверки размера и контрольной суммы, доступ только членам комнаты (пункт 9) ----
-    const FILE_LIMITS = { avatar: 5 * 1024 * 1024, image: 20 * 1024 * 1024, video: 100 * 1024 * 1024, file: 250 * 1024 * 1024 };
+    const FILE_LIMITS = { avatar: 5 * 1024 * 1024, org_cover: 20 * 1024 * 1024, image: 20 * 1024 * 1024, video: 100 * 1024 * 1024, file: 250 * 1024 * 1024 };
     const PENDING_LIMIT = 20;
     const UPLOAD_TTL_MS = 15 * 60_000;
     const DOWNLOAD_TTL_MS = 5 * 60_000;
@@ -560,6 +560,18 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'GET' && !downloadSession) return send(res, 401, { error: 'unauthorized' });
       const file = await storage.getFile(fileId);
       if (!file) return send(res, 404, { error: 'not found' });
+      if (file.orgId) {
+        const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
+        if (accessUserId) {
+          const accessGate = await orgGate(accessUserId, file.orgId);
+          if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+          const role = await storage.orgRoleOf(file.orgId, accessUserId);
+          if (!role) return send(res, 404, { error: 'not found' });
+          if (req.method === 'PUT' && !['owner', 'admin'].includes(role)) {
+            return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+          }
+        }
+      }
       if (file.roomId) {
         const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
         if (accessUserId) {
@@ -1444,7 +1456,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
         const info = await accountLevelInfo(d.userId);
-        info.locale = (await storage.profileGet(d.userId))?.locale ?? 'hy';
+        const profile = await storage.profileGet(d.userId);
+        info.locale = profile?.locale ?? 'hy';
+        info.avatarAssetId = profile?.avatarAssetId ?? null;
         // Platform role is a presentation hint only; every privileged route enforces it server-side.
         info.platformRole = await storage.platformRoleOf(d.userId);
         // Подсказка (решение владельца): аккаунт связан с Google или Apple, а на этом устройстве биометрия ещё не включена.
@@ -1452,6 +1466,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           info.securityHints = [...info.securityHints, 'offer_biometric'];
         }
         return send(res, 200, info);
+      }
+
+      if (req.method === 'PATCH' && p === '/profile/avatar') {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized' });
+        const fileId = body.avatarAssetId;
+        if (fileId !== null && (typeof fileId !== 'string' || fileId.length < 8 || fileId.length > 128)) {
+          return send(res, 400, { error: 'avatarAssetId must be a file id or null' });
+        }
+        const result = await storage.profileAvatarSet(d.userId, fileId ?? null);
+        if (result === 'not_found') return send(res, 404, { error: 'profile not found' });
+        if (result !== 'ok') return send(res, 409, { error: 'avatar file is not a completed personal avatar', code: 'invalid_avatar_asset' });
+        return send(res, 200, { avatarAssetId: fileId ?? null });
       }
 
       if (req.method === 'PATCH' && p === '/profile/locale') {
@@ -1601,7 +1628,7 @@ if (req.method === 'POST' && p === '/files') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   if (!(await currentFlags())['files.enabled']) return send(res, 403, { error: 'feature disabled: files', code: 'feature_disabled' });
-  const { kind, size, sha256: digest, roomId: forRoom } = body;
+  const { kind, size, sha256: digest, roomId: forRoom, orgId: forOrg } = body;
   if (!FILE_LIMITS[kind]) return send(res, 400, { error: 'unknown kind' });
   if (!Number.isInteger(size) || size <= 0 || size > FILE_LIMITS[kind]) return send(res, 413, { error: `size must be 1..${FILE_LIMITS[kind]} bytes for ${kind}` });
   if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return send(res, 400, { error: 'sha256 must be 64 lowercase hex characters' });
@@ -1611,12 +1638,23 @@ if (req.method === 'POST' && p === '/files') {
     if (!r) return send(res, 404, { error: 'room not found' });
     if (!r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
     if (!hasCapability(r, d.userId, 'send_messages')) return send(res, 403, { error: 'missing capability: send_messages' });
-  } else if (kind !== 'avatar') return send(res, 400, { error: 'roomId is required for this kind' });
-  let fileOrg = null;
+  } else if (forOrg !== undefined) {
+    if (typeof forOrg !== 'string' || kind !== 'org_cover') return send(res, 400, { error: 'orgId is supported only for organization covers' });
+    const accessGate = await orgGate(d.userId, forOrg);
+    if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+    const role = await storage.orgRoleOf(forOrg, d.userId);
+    if (!['owner', 'admin'].includes(role)) return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+  } else if (kind !== 'avatar') return send(res, 400, { error: 'roomId or orgId is required for this kind' });
+  if (kind === 'avatar' && (forRoom !== undefined || forOrg !== undefined)) return send(res, 400, { error: 'avatar uploads must be personal' });
+  if (kind === 'org_cover' && (forRoom !== undefined || forOrg === undefined)) return send(res, 400, { error: 'org_cover requires orgId and cannot target a room' });
+  if (forRoom !== undefined && forOrg !== undefined) return send(res, 400, { error: 'roomId and orgId are mutually exclusive' });
+  let fileOrg = forOrg ?? null;
   let orgQuota = null;
   if (forRoom !== undefined) {
     fileOrg = await storage.roomOrg(forRoom);
     if (fileOrg) orgQuota = (await storage.orgSettings(fileOrg)).fileQuotaBytes;
+  } else if (forOrg !== undefined) {
+    orgQuota = (await storage.orgSettings(forOrg)).fileQuotaBytes;
   }
   const fileId = randomBytes(16).toString('hex');
   const reservation = await storage.reserveFile({
@@ -1706,6 +1744,72 @@ if ((req.method === 'PUT' || req.method === 'DELETE') && p === '/devices/me/push
   const registration = pushDelivery ? pushDelivery.encryptRegistrationId(token, deviceKey) : token;
   await storage.setPushToken(deviceKey, 'fcm', registration, now());
   return send(res, 200, { registered: true });
+}
+const WORKSPACE_MODULES = ['messages', 'organization', 'profile', 'system_status'];
+if (req.method === 'GET' && p === '/workspace/preferences') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  return send(res, 200, await storage.workspacePreferencesGet(d.userId));
+}
+if (req.method === 'PATCH' && p === '/workspace/preferences') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const { moduleOrder, hiddenModuleIds } = body;
+  if (!Array.isArray(moduleOrder) || moduleOrder.length !== WORKSPACE_MODULES.length ||
+      moduleOrder.some((item) => typeof item !== 'string' || !WORKSPACE_MODULES.includes(item)) ||
+      new Set(moduleOrder).size !== WORKSPACE_MODULES.length) {
+    return send(res, 400, { error: 'moduleOrder must contain each supported module exactly once', code: 'invalid_workspace_preferences' });
+  }
+  if (!Array.isArray(hiddenModuleIds) || hiddenModuleIds.some((item) =>
+      typeof item !== 'string' || !WORKSPACE_MODULES.includes(item) || ['messages', 'profile'].includes(item)) ||
+      new Set(hiddenModuleIds).size !== hiddenModuleIds.length) {
+    return send(res, 400, { error: 'hiddenModuleIds contains an unsupported or mandatory module', code: 'invalid_workspace_preferences' });
+  }
+  const preferences = await storage.workspacePreferencesSet(d.userId, moduleOrder, hiddenModuleIds, now());
+  return send(res, 200, preferences);
+}
+const projectRoute = p.match(/^\/projects\/([^/]+)$/);
+if (req.method === 'GET' && projectRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const project = await storage.projectGetForUser(decodeURIComponent(projectRoute[1]), d.userId);
+  if (!project) return send(res, 404, { error: 'project not found' });
+  return send(res, 200, { project });
+}
+if (req.method === 'GET' && p === '/activity') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rawLimit = url.searchParams.get('limit') ?? '20';
+  if (!/^\\d{1,2}$/.test(rawLimit)) return send(res, 400, { error: 'limit must be 1..50' });
+  const limit = Number(rawLimit);
+  if (limit < 1 || limit > 50) return send(res, 400, { error: 'limit must be 1..50' });
+  let before = null;
+  const cursor = url.searchParams.get('cursor');
+  if (cursor !== null) {
+    const parts = cursor.split('.');
+    if (parts.length !== 2 || parts[0].length > 512 || !sameSig(parts[1], createHmac('sha256', objectSecret).update(parts[0]).digest('base64url'))) {
+      return send(res, 400, { error: 'invalid activity cursor', code: 'invalid_cursor' });
+    }
+    try {
+      const decoded = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+      if (decoded.userId !== d.userId || !Number.isSafeInteger(decoded.createdAt) ||
+          typeof decoded.eventId !== 'string' || decoded.eventId.length < 1 || decoded.eventId.length > 128) throw new Error('invalid');
+      before = { createdAt: decoded.createdAt, eventId: decoded.eventId };
+    } catch {
+      return send(res, 400, { error: 'invalid activity cursor', code: 'invalid_cursor' });
+    }
+  }
+  const rows = await storage.activityList(d.userId, before, limit + 1);
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  let nextCursor = null;
+  if (hasMore && items.length) {
+    const last = items[items.length - 1];
+    const payload = Buffer.from(JSON.stringify({ userId: d.userId, createdAt: last.createdAt, eventId: last.id })).toString('base64url');
+    const signature = createHmac('sha256', objectSecret).update(payload).digest('base64url');
+    nextCursor = `${payload}.${signature}`;
+  }
+  return send(res, 200, { items, nextCursor });
 }
 if (req.method === 'GET' && p === '/config') {
   const d = await authed(req);
@@ -2193,6 +2297,21 @@ if (req.method === 'GET' && p === '/orgs/mine') {
     visible.push(membership);
   }
   return send(res, 200, { orgs: visible });
+}
+const orgAppearance = p.match(/^\/orgs\/([^/]+)\/appearance$/);
+if (req.method === 'PATCH' && orgAppearance) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const orgId = decodeURIComponent(orgAppearance[1]);
+  const coverAssetId = body.coverAssetId;
+  if (coverAssetId !== null && (typeof coverAssetId !== 'string' || coverAssetId.length < 8 || coverAssetId.length > 128)) {
+    return send(res, 400, { error: 'coverAssetId must be a file id or null' });
+  }
+  const result = await storage.orgCoverSet(orgId, d.userId, coverAssetId ?? null);
+  if (result === 'not_found') return send(res, 404, { error: 'organization not found' });
+  if (result === 'forbidden') return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+  if (result !== 'ok') return send(res, 409, { error: 'cover file is not a completed organization cover', code: 'invalid_cover_asset' });
+  return send(res, 200, { coverAssetId: coverAssetId ?? null });
 }
 if (req.method === 'POST' && p === '/login') {
         // Вход по почте (подтверждённый аккаунт) или по внутреннему идентификатору (режим open и старые аккаунты).
