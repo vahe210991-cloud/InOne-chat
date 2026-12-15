@@ -3143,7 +3143,7 @@ async mlsPendingRemovalsFor(userId) {
         await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [callId, at]);
         await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
         await client.query('DELETE FROM call_signals WHERE call_id = $1', [callId]);
-        return { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: 'expired', createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: at };
+        return { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: 'expired', expiredFromState: call.state, createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: at };
       });
     },
 
