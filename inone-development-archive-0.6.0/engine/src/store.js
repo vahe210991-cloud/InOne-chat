@@ -3152,6 +3152,22 @@ async mlsPendingRemovalsFor(userId) {
       });
     },
 
+    async callsIncoming(userId, at) {
+      const { rows } = await pool.query(
+        `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at
+           FROM calls c
+           JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $1
+          WHERE c.callee_id = $1 AND c.state = 'ringing' AND c.expires_at > $2
+            AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $1 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))
+          ORDER BY c.created_at DESC LIMIT 5`,
+        [userId, at],
+      );
+      return rows.map((r) => ({
+        callId: r.call_id, roomId: r.room_id, callerId: r.caller_id, calleeId: r.callee_id,
+        state: r.state, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at), media: 'audio',
+      }));
+    },
+
     async callGetForUser(callId, userId) {
       const { rows } = await pool.query(
         `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at, c.ended_at
