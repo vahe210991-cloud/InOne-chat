@@ -2194,8 +2194,26 @@ async mlsPendingRemovalsFor(userId) {
       await pool.query('UPDATE room_members SET capabilities = $3::text[] WHERE room_id = $1 AND user_id = $2', [roomId, userId, list]);
     },
 
-    async removeRoomMember(roomId, userId) {
-      await pool.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, userId]);
+    async removeRoomMember(roomId, userId, at = Date.now()) {
+      await inTransaction(async (client) => {
+        await client.query(
+          'SELECT user_id FROM room_members WHERE room_id = $1 AND user_id = $2 FOR UPDATE',
+          [roomId, userId],
+        );
+        const { rows: activeCalls } = await client.query(
+          "SELECT call_id FROM calls WHERE room_id = $1 AND (caller_id = $2 OR callee_id = $2) AND state IN ('ringing','connecting') FOR UPDATE",
+          [roomId, userId],
+        );
+        for (const call of activeCalls) {
+          await client.query(
+            "UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1",
+            [call.call_id, at],
+          );
+          await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+          await client.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+        }
+        await client.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, userId]);
+      });
     },
 
     async setRoomAppearance(roomId, patch) {
