@@ -3054,6 +3054,11 @@ async mlsPendingRemovalsFor(userId) {
               SELECT 1 FROM org_purge_operations purge
                WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
                  AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations purge_room
+               WHERE purge_room.org_id = r.org_id AND purge_room.target_user_id = $2
+                 AND purge_room.state IN ('awaiting_mls', 'awaiting_device_purge')
             )`,
         [roomId, userId],
       );
