@@ -349,7 +349,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: incoming ? widget.onBack : _hangUp,
+          onPressed: incoming ? _declineIncoming : _hangUp,
         ),
         title: const Text('Audio call'),
       ),
