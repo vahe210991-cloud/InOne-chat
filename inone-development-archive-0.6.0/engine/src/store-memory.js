@@ -1978,6 +1978,14 @@ mlsPendingRemovalsFor(userId) {
       callSignals.delete(callId);
       return structuredClone(call);
     },
+    callsIncoming(userId, at) {
+      return [...calls.values()]
+        .filter((call) => call.calleeId === userId && call.state === 'ringing' && call.expiresAt > at &&
+          rooms.get(call.roomId)?.members.has(userId) && !this.orgPurgeForRoom(call.roomId, userId))
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 5)
+        .map((call) => structuredClone(call));
+    },
     callGetForUser(callId, userId) {
       const call = calls.get(callId);
       const room = call ? rooms.get(call.roomId) : null;
