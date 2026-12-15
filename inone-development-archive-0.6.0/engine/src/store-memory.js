@@ -369,7 +369,7 @@ export function createMemoryStore({ pinPepper }) {
       for (const [orgId, members] of orgMembers) {
         const m = members.get(userId);
         const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === orgId && operation.targetUserId === userId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
-        if (m && !pending) out.push({ orgId, name: organizations.get(orgId).name, status: organizations.get(orgId).status, role: m.role });
+        if (m && !pending) out.push({ orgId, name: organizations.get(orgId).name, status: organizations.get(orgId).status, role: m.role, coverAssetId: organizations.get(orgId).coverAssetId ?? null });
       }
       return out.sort((a, b) => a.orgId.localeCompare(b.orgId));
     },
