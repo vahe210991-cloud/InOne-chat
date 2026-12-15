@@ -50,7 +50,11 @@ async function start({ quotaBytes = null, objectStore = null } = {}) {
   return { srv, store, base, alice, bob, carol, stop: async () => { await new Promise((r) => srv.server.close(r)); await db?.close(); } };
 }
 
-async function announce(s, token, bytes, { roomId = ROOM, kind = 'file', declaredSize = bytes.length, declaredSha = sha(bytes) } = {}) {
+async function announce(s, token, bytes, options = {}) {
+  const kind = options.kind ?? 'file';
+  const roomId = Object.prototype.hasOwnProperty.call(options, 'roomId') ? options.roomId : ROOM;
+  const declaredSize = options.declaredSize ?? bytes.length;
+  const declaredSha = options.declaredSha ?? sha(bytes);
   const body = { kind, size: declaredSize, sha256: declaredSha, ...(kind === 'avatar' ? { contentType: 'image/png' } : {}) };
   if (roomId !== undefined) body.roomId = roomId;
   return http(s.base, 'POST', '/files', { token, body: jsonBody(body), headers: JSON_HEADERS });
