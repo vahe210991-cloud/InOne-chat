@@ -760,6 +760,24 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (!(await storage.orgRoleOf(orgId, userId)) && !(await linkedMember(userId, orgId))) return { status: 403, error: 'not an organization member', code: 'org_not_member' };
       return null;
     };
+
+    const recordOrgActivity = async (orgId, eventType, title, summary, targetType, targetId, dedupeKey) => {
+      const members = await storage.listOrgMembers(orgId);
+      for (const member of members) {
+        if (await storage.orgPurgeForMember(orgId, member.userId)) continue;
+        await storage.activityInsert({
+          eventId: randomBytes(16).toString('hex'),
+          userId: member.userId,
+          eventType,
+          title,
+          summary,
+          targetType,
+          targetId,
+          dedupeKey,
+          createdAt: now(),
+        });
+      }
+    };
     const discardFileUpload = async (fileId) => {
       await storage.markFileDeleting(fileId);
       try {
@@ -1792,6 +1810,52 @@ if (req.method === 'PATCH' && p === '/workspace/preferences') {
   const preferences = await storage.workspacePreferencesSet(d.userId, moduleOrder, hiddenModuleIds, now());
   return send(res, 200, preferences);
 }
+if (req.method === 'POST' && p === '/projects') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const { orgId, title: rawTitle, summary: rawSummary = '', status = 'planned', startAt = null, dueAt = null } = body;
+  const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+  const summary = typeof rawSummary === 'string' ? rawSummary.trim() : null;
+  if (typeof orgId !== 'string' || !orgId.trim() || title.length < 1 || title.length > 160 ||
+      summary === null || summary.length > 2000 ||
+      !['planned', 'active', 'on_hold', 'completed', 'cancelled'].includes(status) ||
+      startAt !== null && (!Number.isSafeInteger(startAt) || startAt < 0) ||
+      dueAt !== null && (!Number.isSafeInteger(dueAt) || dueAt < 0)) {
+    return send(res, 400, { error: 'invalid project fields', code: 'invalid_project' });
+  }
+  const projectId = randomBytes(16).toString('hex');
+  const result = await storage.projectCreate({
+    projectId, orgId, actorId: d.userId, title, summary, status, startAt, dueAt, updatedAt: now(),
+  });
+  if (!result.ok) {
+    if (result.reason === 'not_found') return send(res, 404, { error: 'organization not found' });
+    return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+  }
+  await recordOrgActivity(orgId, 'project_created', 'Project created', title, 'project', projectId, `project-created:${projectId}`);
+  return send(res, 201, { project: result.project });
+}
+const roomProjectRoute = p.match(/^\/rooms\/([^/]+)\/project$/);
+if (req.method === 'POST' && roomProjectRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const roomId = decodeURIComponent(roomProjectRoute[1]);
+  const projectId = body.projectId;
+  if (typeof projectId !== 'string' || projectId.trim().isEmpty) return send(res, 400, { error: 'projectId is required' });
+  const result = await storage.projectLinkRoom({ roomId, projectId, actorId: d.userId, linkedAt: now() });
+  if (result === 'project_not_found') return send(res, 404, { error: 'project not found' });
+  if (result === 'not_member') return send(res, 403, { error: 'room membership required' });
+  if (result !== 'ok') return send(res, 403, { error: 'organization and room owner/admin permission required' });
+  const project = await storage.projectGetForUser(projectId, d.userId);
+  if (project) await recordOrgActivity(project.orgId, 'project_updated', 'Project linked to conversation', project.title, 'project', projectId, `project-room-link:${roomId}:${projectId}`);
+  return send(res, 200, { ok: true, projectId });
+}
+if (req.method === 'GET' && roomProjectRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const project = await storage.projectGetForRoom(decodeURIComponent(roomProjectRoute[1]), d.userId);
+  if (!project) return send(res, 404, { error: 'project not found' });
+  return send(res, 200, { project });
+}
 const projectRoute = p.match(/^\/projects\/([^/]+)$/);
 if (req.method === 'GET' && projectRoute) {
   const d = await authed(req);
@@ -2335,6 +2399,7 @@ if (req.method === 'PATCH' && orgAppearance) {
   if (result === 'not_found') return send(res, 404, { error: 'organization not found' });
   if (result === 'forbidden') return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
   if (result !== 'ok') return send(res, 409, { error: 'cover file is not a completed organization cover', code: 'invalid_cover_asset' });
+  await recordOrgActivity(orgId, 'organization_profile_changed', 'Organization cover updated', 'Organization profile appearance changed', 'organization', orgId, `org-cover:${orgId}:${coverAssetId ?? 'removed'}`);
   return send(res, 200, { coverAssetId: coverAssetId ?? null });
 }
 if (req.method === 'POST' && p === '/login') {
