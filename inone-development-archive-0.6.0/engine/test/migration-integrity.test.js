@@ -79,6 +79,7 @@ test('Beta 1.0 approved social and Workspace migration is registered and represe
       'CREATE TABLE IF NOT EXISTS call_signals',
       'call_sessions_one_active_per_user',
       'call_sessions_one_active_per_callee',
+      'call_active_participants',
       'files_org_scope_kind_guard',
     ]) assert.ok(source.includes(fragment), `Beta 1.0 schema is missing: ${fragment}`);
   }
