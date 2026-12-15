@@ -161,6 +161,7 @@ test('P-01: GET /profile returns only the authenticated account DTO and ignores 
     assert.equal(profile.body.nickname, 'Anna.K');
     assert.equal(profile.body.email, 'anna@example.test');
     assert.deepEqual(Object.keys(profile.body).sort(), [
+      'avatarAssetId',
       'backupEmail',
       'email',
       'locale',
