@@ -42,5 +42,6 @@ export 'screens/main/inone_deals_board_screen.dart';
 export 'screens/main/inone_deal_detail_screen.dart';
 export 'screens/main/inone_profile_screen.dart';
 export 'screens/main/inone_chat_thread_screen.dart';
+export 'screens/main/inone_beta1_flow_screens.dart';
 export 'screens/main/inone_empty_states_screen.dart';
 export 'screens/main/inone_loading_error_screen.dart';
