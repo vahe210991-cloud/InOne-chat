@@ -1,0 +1,424 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../../../core/data/inone_beta1_flows.dart';
+import '../../../core/data/inone_repositories.dart';
+
+class InOneAudioCallScreen extends StatefulWidget {
+  const InOneAudioCallScreen({
+    super.key,
+    required this.repositories,
+    required this.roomId,
+    required this.outgoing,
+    required this.onBack,
+    this.initialCall,
+  });
+
+  final InOneRepositories repositories;
+  final String roomId;
+  final bool outgoing;
+  final InOneAudioCall? initialCall;
+  final VoidCallback onBack;
+
+  @override
+  State<InOneAudioCallScreen> createState() => _InOneAudioCallScreenState();
+}
+
+class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
+  final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
+  final List<RTCIceCandidate> _pendingCandidates = [];
+  final Random _random = Random.secure();
+
+  RTCPeerConnection? _peer;
+  MediaStream? _localStream;
+  InOneAudioCall? _call;
+  Timer? _pollTimer;
+  int _lastSequence = 0;
+  bool _remoteDescriptionSet = false;
+  bool _muted = false;
+  bool _busy = false;
+  bool _cleaned = false;
+  String _status = 'Preparing audio call';
+  String? _error;
+
+  bool get _terminal => _call != null &&
+      const {'ended', 'declined', 'expired'}.contains(_call!.state);
+
+  @override
+  void initState() {
+    super.initState();
+    _call = widget.initialCall;
+    if (widget.outgoing) {
+      unawaited(_startOutgoing());
+    } else {
+      _status = 'Incoming audio call';
+    }
+  }
+
+  Future<void> _startOutgoing() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _status = 'Calling…';
+    });
+    try {
+      final clientCallId = List.generate(
+        24,
+        (_) => '0123456789abcdefghijklmnopqrstuvwxyz'[_random.nextInt(36)],
+      ).join();
+      final call = await widget.repositories.startAudioCall(widget.roomId, clientCallId);
+      if (!mounted) return;
+      setState(() => _call = call);
+      await _preparePeer(call);
+      await _createAndSendOffer();
+      _startPolling();
+    } catch (error) {
+      _fail('Could not start audio call: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _acceptIncoming() async {
+    final call = _call;
+    if (call == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _status = 'Connecting…';
+    });
+    try {
+      final accepted = await widget.repositories.transitionAudioCall(call.callId, 'answer');
+      if (!mounted) return;
+      setState(() => _call = accepted);
+      await _preparePeer(accepted);
+      _startPolling();
+    } catch (error) {
+      _fail('Could not answer audio call: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _declineIncoming() async {
+    final call = _call;
+    if (call == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.repositories.transitionAudioCall(call.callId, 'decline');
+    } catch (_) {
+      // The call may already have expired or been ended by the caller.
+    } finally {
+      await _cleanup();
+      if (mounted) widget.onBack();
+    }
+  }
+
+  Future<void> _preparePeer(InOneAudioCall call) async {
+    await _remoteRenderer.initialize();
+    final iceServers = call.iceServers.isEmpty
+        ? <Map<String, dynamic>>[
+            {'urls': ['stun:stun.l.google.com:19302']},
+          ]
+        : call.iceServers;
+    _peer = await createPeerConnection({
+      'iceServers': iceServers,
+      'sdpSemantics': 'unified-plan',
+    });
+
+    _peer!.onIceCandidate = (candidate) {
+      final value = candidate.candidate;
+      if (value == null || value.isEmpty) return;
+      unawaited(widget.repositories.sendAudioCallSignal(call.callId, {
+        'type': 'ice',
+        'candidate': value,
+        if (candidate.sdpMid != null) 'sdpMid': candidate.sdpMid,
+        if (candidate.sdpMLineIndex != null) 'sdpMLineIndex': candidate.sdpMLineIndex,
+      }).catchError((Object error) {
+        if (mounted) _fail('Audio network negotiation failed: $error');
+        return 0;
+      }));
+    };
+
+    _peer!.onTrack = (event) {
+      if (event.streams.isNotEmpty && mounted) {
+        setState(() => _remoteRenderer.srcObject = event.streams.first);
+      }
+    };
+
+    _peer!.onConnectionState = (state) {
+      final value = state.toString().toLowerCase();
+      if (!mounted) return;
+      if (value.contains('connected')) {
+        setState(() => _status = 'Connected');
+      } else if (value.contains('failed')) {
+        _fail('Audio connection failed. Check your network and try again.');
+      } else if (value.contains('disconnected')) {
+        setState(() => _status = 'Reconnecting…');
+      };
+    };
+
+    _localStream = await navigator.mediaDevices.getUserMedia({
+      'audio': true,
+      'video': false,
+    });
+    for (final track in _localStream!.getAudioTracks()) {
+      await _peer!.addTrack(track, _localStream!);
+    }
+  }
+
+  Future<void> _createAndSendOffer() async {
+    final peer = _peer;
+    final call = _call;
+    if (peer == null || call == null) return;
+    final offer = await peer.createOffer({
+      'offerToReceiveAudio': true,
+      'offerToReceiveVideo': false,
+    });
+    await peer.setLocalDescription(offer);
+    await widget.repositories.sendAudioCallSignal(call.callId, {
+      'type': 'offer',
+      'sdp': offer.sdp,
+    });
+  }
+
+  Future<void> _handleSignal(Map<String, dynamic> signal) async {
+    final peer = _peer;
+    final call = _call;
+    if (peer == null || call == null) return;
+    switch (signal['type']) {
+      case 'offer':
+        if (widget.outgoing) return;
+        final sdp = signal['sdp'];
+        if (sdp is! String || sdp.isEmpty) return;
+        await peer.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
+        _remoteDescriptionSet = true;
+        await _flushCandidates();
+        final answer = await peer.createAnswer({
+          'offerToReceiveAudio': true,
+          'offerToReceiveVideo': false,
+        });
+        await peer.setLocalDescription(answer);
+        await widget.repositories.sendAudioCallSignal(call.callId, {
+          'type': 'answer',
+          'sdp': answer.sdp,
+        });
+        if (mounted) setState(() => _status = 'Connecting…');
+        break;
+      case 'answer':
+        if (!widget.outgoing) return;
+        final sdp = signal['sdp'];
+        if (sdp is! String || sdp.isEmpty) return;
+        await peer.setRemoteDescription(RTCSessionDescription(sdp, 'answer'));
+        _remoteDescriptionSet = true;
+        await _flushCandidates();
+        if (mounted) setState(() => _status = 'Connecting…');
+        break;
+      case 'ice':
+        final candidate = signal['candidate'];
+        if (candidate is! String || candidate.isEmpty) return;
+        final ice = RTCIceCandidate(
+          candidate,
+          signal['sdpMid'] as String?,
+          signal['sdpMLineIndex'] as int?,
+        );
+        if (_remoteDescriptionSet) {
+          await peer.addCandidate(ice);
+        } else {
+          _pendingCandidates.add(ice);
+        }
+        break;
+    }
+  }
+
+  Future<void> _flushCandidates() async {
+    final peer = _peer;
+    if (peer == null) return;
+    final pending = List<RTCIceCandidate>.from(_pendingCandidates);
+    _pendingCandidates.clear();
+    for (final candidate in pending) {
+      await peer.addCandidate(candidate);
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      unawaited(_pollSignals());
+    });
+  }
+
+  Future<void> _pollSignals() async {
+    final call = _call;
+    if (call == null || _terminal || !mounted) return;
+    try {
+      final page = await widget.repositories.audioCallSignals(call.callId, after: _lastSequence);
+      if (!mounted) return;
+      for (final item in page.signals) {
+        final sequence = item['sequence'];
+        final signal = item['signal'];
+        if (sequence is! num || signal is! Map) continue;
+        _lastSequence = max(_lastSequence, sequence.toInt());
+        await _handleSignal(Map<String, dynamic>.from(signal));
+      }
+      if (const {'ended', 'declined', 'expired'}.contains(page.call.state)) {
+        setState(() {
+          _call = page.call;
+          _status = switch (page.call.state) {
+            'declined' => 'Call declined',
+            'expired' => 'Call expired',
+            _ => 'Call ended',
+          };
+        });
+        _pollTimer?.cancel();
+        await _cleanup();
+      }
+    } catch (error) {
+      if (mounted && !_terminal) setState(() => _error = 'Connection interrupted. Retrying…');
+    }
+  }
+
+  Future<void> _toggleMute() async {
+    _muted = !_muted;
+    for (final track in _localStream?.getAudioTracks() ?? <MediaStreamTrack>[]) {
+      track.enabled = !_muted;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _hangUp() async {
+    final call = _call;
+    if (call != null && !_terminal) {
+      try {
+        await widget.repositories.transitionAudioCall(call.callId, 'end');
+      } catch (_) {
+        // The other participant or expiry may already have ended the call.
+      }
+    }
+    await _cleanup();
+    if (mounted) widget.onBack();
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() {
+      _error = message;
+      _status = 'Call unavailable';
+    });
+  }
+
+  Future<void> _cleanup() async {
+    if (_cleaned) return;
+    _cleaned = true;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    try {
+      for (final track in _localStream?.getTracks() ?? <MediaStreamTrack>[]) {
+        track.stop();
+      }
+      await _localStream?.dispose();
+      _localStream = null;
+      await _peer?.close();
+      await _peer?.dispose();
+      _peer = null;
+      _remoteRenderer.srcObject = null;
+      await _remoteRenderer.dispose();
+    } catch (_) {
+      // Cleanup is best-effort; no media track is retained intentionally.
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_cleanup());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final call = _call;
+    final incoming = !widget.outgoing && call != null && call.state == 'ringing';
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: incoming ? widget.onBack : _hangUp,
+        ),
+        title: const Text('Audio call'),
+      ),
+      body: Stack(
+        children: [
+          Offstage(
+            child: SizedBox(
+              width: 1,
+              height: 1,
+              child: RTCVideoView(_remoteRenderer),
+            ),
+          ),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircleAvatar(radius: 42, child: Icon(Icons.call, size: 34)),
+                  const SizedBox(height: 20),
+                  Text(_status, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ],
+                  const SizedBox(height: 34),
+                  if (incoming) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: _busy ? null : _declineIncoming,
+                          icon: const Icon(Icons.call_end),
+                          label: const Text('Decline'),
+                        ),
+                        const SizedBox(width: 16),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _acceptIncoming,
+                          icon: const Icon(Icons.call),
+                          label: const Text('Answer'),
+                        ),
+                      ],
+                    ),
+                  ] else if (call != null && !_terminal) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton.filledTonal(
+                          onPressed: _toggleMute,
+                          icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                          tooltip: _muted ? 'Unmute' : 'Mute',
+                        ),
+                        const SizedBox(width: 24),
+                        IconButton.filled(
+                          style: IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+                          onPressed: _hangUp,
+                          icon: const Icon(Icons.call_end),
+                          tooltip: 'End call',
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    FilledButton(onPressed: widget.onBack, child: const Text('Close')),
+                  ],
+                  if (_busy) ...[
+                    const SizedBox(height: 20),
+                    const CircularProgressIndicator(),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
