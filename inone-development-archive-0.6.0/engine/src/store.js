@@ -1014,13 +1014,20 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM rooms WHERE org_id = $1 AND owner = $2', [orgId, userId]);
       return rows[0].n;
     },
-    async removeOrgMember(orgId, userId) {
-      // Lock the authorization row before removing room memberships. Open joins
-      // take FOR SHARE on this row inside their own transaction; this ordering
-      // prevents a revoke from deleting membership first and then leaving a
-      // stale room_members row inserted by an in-flight join.
+    async removeOrgMember(orgId, userId, at = Date.now()) {
+      // Lock authorization before calls and room membership. Call transitions and
+      // creation acquire the same organization/membership locks before call rows.
       await inTransaction(async (c) => {
         await c.query('SELECT user_id FROM org_members WHERE org_id = $1 AND user_id = $2 FOR UPDATE', [orgId, userId]);
+        const { rows: activeCalls } = await c.query(
+          "SELECT c.call_id FROM calls c JOIN rooms r ON r.room_id = c.room_id WHERE r.org_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2) AND c.state IN ('ringing','connecting') FOR UPDATE OF c",
+          [orgId, userId],
+        );
+        for (const call of activeCalls) {
+          await c.query("UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1", [call.call_id, at]);
+          await c.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+          await c.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+        }
         await c.query('DELETE FROM room_members WHERE user_id = $2 AND room_id IN (SELECT room_id FROM rooms WHERE org_id = $1)', [orgId, userId]);
         await c.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, userId]);
       });
@@ -3172,17 +3179,22 @@ async mlsPendingRemovalsFor(userId) {
             if (replayAccess) return { ok: false, reason: 'not_member' };
             return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
           }
+          const { rows: initialParticipants } = await client.query(
+            'SELECT user_id FROM room_members WHERE room_id = $1 ORDER BY user_id',
+            [roomId],
+          );
+          if (initialParticipants.length !== 2 || !initialParticipants.some((p) => p.user_id === callerId)) return { ok: false, reason: 'not_direct_room' };
+          const calleeId = initialParticipants.find((p) => p.user_id !== callerId)?.user_id;
+          if (!calleeId) return { ok: false, reason: 'not_direct_room' };
           const callerAccess = await lockRoomWriteAccess(client, roomId, callerId);
-          if (callerAccess) return { ok: false, reason: 'not_member' };
+          const calleeAccess = await lockRoomWriteAccess(client, roomId, calleeId);
+          if (callerAccess || calleeAccess) return { ok: false, reason: 'not_member' };
           const { rows: participants } = await client.query(
             'SELECT user_id FROM room_members WHERE room_id = $1 ORDER BY user_id FOR SHARE',
             [roomId],
           );
-          if (participants.length !== 2 || !participants.some((p) => p.user_id === callerId)) return { ok: false, reason: 'not_direct_room' };
-          const calleeId = participants.find((p) => p.user_id !== callerId)?.user_id;
-          if (!calleeId) return { ok: false, reason: 'not_direct_room' };
-          const calleeAccess = await lockRoomWriteAccess(client, roomId, calleeId);
-          if (calleeAccess) return { ok: false, reason: 'not_member' };
+          if (participants.length !== 2 || participants[0].user_id !== initialParticipants[0].user_id ||
+              participants[1].user_id !== initialParticipants[1].user_id) return { ok: false, reason: 'not_direct_room' };
           await client.query(
             "INSERT INTO calls (call_id, room_id, caller_id, callee_id, media, state, client_call_id, created_at, expires_at) VALUES ($1,$2,$3,$4,'audio','ringing',$5,$6,$7)",
             [callId, roomId, callerId, calleeId, clientCallId, createdAt, expiresAt],
