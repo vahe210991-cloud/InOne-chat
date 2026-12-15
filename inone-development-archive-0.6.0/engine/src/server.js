@@ -1716,6 +1716,10 @@ if (req.method === 'GET' && fileLink) {
   if (f.roomId) {
     const r = await storage.getRoom(f.roomId);
     if (!r || !r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+  } else if (f.orgId) {
+    const accessGate = await orgGate(d.userId, f.orgId);
+    if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+    if (!(await storage.orgRoleOf(f.orgId, d.userId))) return send(res, 404, { error: 'not found' });
   } else if (f.ownerId !== d.userId) return send(res, 403, { error: 'not the owner' });
   if (f.status !== 'ready') return send(res, 409, { error: 'file is not ready' });
   const expires = now() + DOWNLOAD_TTL_MS;
