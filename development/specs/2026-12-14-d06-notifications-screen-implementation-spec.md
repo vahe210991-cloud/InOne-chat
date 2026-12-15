@@ -1,8 +1,8 @@
 # D06 — Notifications: экран уведомлений и интеграция
 
-**Статус:** техническое задание на согласование; реализация API и host wiring не считается разрешённой до утверждения владельцем продукта и backend-контракта.  
-**Экран:** `D06` / `InOneNotificationsScreen`  
-**Текущий исходник:** `mobile/lib/ui_dart_source/screens/main/inone_notifications_screen.dart`  
+**Статус:** техническое задание на согласование; реализация API и host wiring не считается разрешённой до утверждения владельцем продукта и backend-контракта.
+**Экран:** `D06` / `InOneNotificationsScreen`
+**Текущий исходник:** `mobile/lib/ui_dart_source/screens/main/inone_notifications_screen.dart`
 **Связанные шесть действий:** `D06.navigation.tab`, `D06.navigation.add`, `D06.settings`, `D06.filter`, `D06.open`, `D06.row.forward`.
 
 ## 1. Цель
