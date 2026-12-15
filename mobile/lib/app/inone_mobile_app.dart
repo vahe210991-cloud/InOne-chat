@@ -411,8 +411,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         await _refreshActiveMlsChat();
       } else {
         await _loadMlsRooms();
-      _startIncomingCallPolling();
-      unawaited(_loadActivityPage(reset: true));
       }
       if (_pendingPushRoutes.next != null) {
         unawaited(_processPendingPushRoute());
@@ -1346,6 +1344,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         unawaited(_refreshOrganizationMemberCount(organizations.first));
       }
       await _loadMlsRooms();
+      _startIncomingCallPolling();
+      unawaited(_loadActivityPage(reset: true));
       if (_pendingPushRoutes.next != null) {
         unawaited(_processPendingPushRoute());
       }
