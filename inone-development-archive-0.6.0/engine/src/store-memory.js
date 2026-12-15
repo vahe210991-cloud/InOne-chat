@@ -148,11 +148,11 @@ export function createMemoryStore({ pinPepper }) {
       }
       if (orgId && orgQuotaBytes !== null) {
         const used = [...files.values()]
-          .filter((f) => rooms.get(f.roomId)?.orgId === orgId && ['pending', 'uploading', 'uploaded', 'ready', 'deleting'].includes(f.status))
+          .filter((f) => (f.orgId === orgId || rooms.get(f.roomId)?.orgId === orgId) && ['pending', 'uploading', 'uploaded', 'ready', 'deleting'].includes(f.status))
           .reduce((sum, f) => sum + f.size, 0);
         if (used + size > orgQuotaBytes) return { ok: false, reason: 'org_quota' };
       }
-      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
+      files.set(fileId, { fileId, ownerId, ownerDeviceId, roomId, orgId, kind, size, sha256, status: 'pending', createdAt, completedAt: null });
       return { ok: true };
     },
     createFile({ fileId, ownerId, ownerDeviceId = '', roomId, kind, size, sha256, createdAt }) {
@@ -179,6 +179,12 @@ export function createMemoryStore({ pinPepper }) {
       if (!f || f.status !== 'uploaded' || f.ownerId !== ownerId || f.ownerDeviceId !== ownerDeviceId) return false;
       const device = devices.get(`${ownerId}|${ownerDeviceId}`);
       if (!device || device.revoked) return false;
+      if (f.orgId) {
+        const org = organizations.get(f.orgId);
+        const role = orgMembers.get(f.orgId)?.get(ownerId)?.role;
+        const pending = [...orgPurgeOperations.values()].some((operation) => operation.orgId === f.orgId && operation.targetUserId === ownerId && ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
+        if (!org || org.status !== 'approved' || !['owner', 'admin'].includes(role) || pending) return false;
+      }
       if (f.roomId) {
         const room = rooms.get(f.roomId);
         if (!room || !room.members.has(ownerId)) return false;
