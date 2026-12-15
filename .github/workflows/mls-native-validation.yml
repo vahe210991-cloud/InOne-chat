@@ -27,6 +27,8 @@ concurrency:
 
 env:
   INONE_ENGINE_DIR: ${{ github.workspace }}/inone-development-archive-0.6.0/engine
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  CARGO_NET_RETRY: "5"
 
 jobs:
   prepare:
