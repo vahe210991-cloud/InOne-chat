@@ -3130,7 +3130,12 @@ async mlsPendingRemovalsFor(userId) {
           return { ok: true, replayed: false, call: { callId, roomId, callerId, calleeId, state: 'ringing', createdAt, expiresAt } };
         });
       } catch (error) {
-        if (error?.code === '23505') return { ok: false, reason: 'busy' };
+        if (error?.code === '23505') {
+          const { rows } = await pool.query('SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2', [callerId, clientCallId]);
+          const row = rows[0];
+          if (row) return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
+          return { ok: false, reason: 'busy' };
+        }
         throw error;
       }
     },
@@ -3149,7 +3154,11 @@ async mlsPendingRemovalsFor(userId) {
 
     async callGetForUser(callId, userId) {
       const { rows } = await pool.query(
-        'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at, ended_at FROM calls WHERE call_id = $1 AND (caller_id = $2 OR callee_id = $2)',
+        `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at, c.ended_at
+           FROM calls c
+           JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $2
+          WHERE c.call_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2)
+            AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $2 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))`,
         [callId, userId],
       );
       const r = rows[0];
@@ -3165,6 +3174,8 @@ async mlsPendingRemovalsFor(userId) {
         const { rows } = await client.query('SELECT * FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
         if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        const access = await lockRoomWriteAccess(client, call.room_id, userId);
+        if (access) return { ok: false, reason: 'not_found' };
         if (action === 'answer' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
         if (action === 'decline' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
         if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
@@ -3184,6 +3195,8 @@ async mlsPendingRemovalsFor(userId) {
         const { rows } = await client.query('SELECT caller_id, callee_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
         if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        const access = await lockRoomWriteAccess(client, call.room_id, userId);
+        if (access) return { ok: false, reason: 'not_found' };
         if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
         if (signal.type === 'offer' && call.caller_id !== userId || signal.type === 'answer' && call.callee_id !== userId) return { ok: false, reason: 'invalid_role' };
         const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
