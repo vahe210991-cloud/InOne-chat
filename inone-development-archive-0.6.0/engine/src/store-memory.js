@@ -1953,6 +1953,9 @@ mlsPendingRemovalsFor(userId) {
       return pending ? null : structuredClone(project);
     },
     callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
+      for (const [activeCallId, activeCall] of calls) {
+        if (['ringing', 'connecting'].includes(activeCall.state) && activeCall.expiresAt <= createdAt) this.callExpire(activeCallId, createdAt);
+      }
       const replay = [...calls.values()].find((call) => call.callerId === callerId && call.clientCallId === clientCallId);
       if (replay) return { ok: true, replayed: true, call: structuredClone(replay) };
       const room = rooms.get(roomId);
@@ -2014,6 +2017,7 @@ mlsPendingRemovalsFor(userId) {
       if (signal.type === 'offer' && call.callerId !== userId || signal.type === 'answer' && call.calleeId !== userId) return { ok: false, reason: 'invalid_role' };
       const signals = callSignals.get(callId) ?? [];
       const sequence = signals.length + 1;
+      if (sequence > 128) return { ok: false, reason: 'signal_limit' };
       signals.push({ sequence, senderId: userId, signal: structuredClone(signal), createdAt });
       callSignals.set(callId, signals);
       return { ok: true, sequence };
