@@ -1143,7 +1143,8 @@ ALTER TABLE organizations
   ADD COLUMN IF NOT EXISTS cover_asset_id TEXT REFERENCES files(file_id) ON DELETE SET NULL;
 
 ALTER TABLE files
-  ADD COLUMN IF NOT EXISTS org_id TEXT REFERENCES organizations(org_id) ON DELETE CASCADE;
+  ADD COLUMN IF NOT EXISTS org_id TEXT REFERENCES organizations(org_id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS content_type TEXT;
 
 ALTER TABLE files
   ADD CONSTRAINT files_scope_check
