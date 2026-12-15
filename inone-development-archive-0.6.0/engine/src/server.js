@@ -3430,7 +3430,21 @@ if (req.method === 'POST' && p === '/login') {
                   return send(res, 403, { error: 'current room organization access is required', code: seq.state });
                 }
               }
-              return send(res, 200, { event_id: `$${seq}` });
+              for (const recipientId of r.members) {
+                if (recipientId === d.userId || await storage.orgPurgeForRoom(roomId, recipientId)) continue;
+                await storage.activityInsert({
+                  eventId: randomBytes(16).toString('hex'),
+                  userId: recipientId,
+                  eventType: 'room_message',
+                  title: 'New message',
+                  summary: 'New activity in conversation',
+                  targetType: 'room',
+                  targetId: roomId,
+                  dedupeKey: `room-message:${roomId}:${seq}`,
+                  createdAt: now(),
+                });
+              }
+              return send(res, 200, { event_id: `${seq}` });
             }
             if (req.method === 'GET' && p === '/mls/removals') {
               const d = await authed(req);
