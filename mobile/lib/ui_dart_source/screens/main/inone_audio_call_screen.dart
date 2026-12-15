@@ -286,7 +286,8 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
 
   Future<void> _pollSignals() async {
     final call = _call;
-    if (call == null || _terminal || !mounted) return;
+    if (call == null || _terminal || !mounted || _pollInFlight) return;
+    _pollInFlight = true;
     try {
       final page = await widget.repositories.audioCallSignals(call.callId, after: _lastSequence);
       if (!mounted) return;
@@ -294,8 +295,10 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
         final sequence = item['sequence'];
         final signal = item['signal'];
         if (sequence is! num || signal is! Map) continue;
-        _lastSequence = max(_lastSequence, sequence.toInt());
+        // Advance only after applying the signal. A transient WebRTC failure must
+        // leave the sequence eligible for retry rather than silently dropping it.
         await _handleSignal(Map<String, dynamic>.from(signal));
+        _lastSequence = max(_lastSequence, sequence.toInt());
       }
       if (const {'ended', 'declined', 'expired'}.contains(page.call.state)) {
         setState(() {
@@ -311,6 +314,8 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
       }
     } catch (error) {
       if (mounted && !_terminal) setState(() => _error = 'Connection interrupted. Retrying…');
+    } finally {
+      _pollInFlight = false;
     }
   }
 
