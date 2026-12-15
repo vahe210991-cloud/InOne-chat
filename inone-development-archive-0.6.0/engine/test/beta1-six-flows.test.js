@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
 import { createMemoryStore } from '../src/store-memory.js';
+import { hashPassword } from '../src/account-rules.js';
 
 const PEPPER = randomBytes(24).toString('hex');
 const OWNER = '@beta1-owner:inone.test';
@@ -38,9 +39,20 @@ async function start() {
   });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
-  const owner = await ChatClient.create(base, OWNER, 'OWNER_DEVICE', PW);
-  const member = await ChatClient.create(base, MEMBER, 'MEMBER_DEVICE', PW);
-  const other = await ChatClient.create(base, OTHER, 'OTHER_DEVICE', PW);
+  const passwordHash = hashPassword(PW);
+  for (const [userId, email, nickname] of [
+    [OWNER, 'beta1-owner@example.test', 'Beta1Owner'],
+    [MEMBER, 'beta1-member@example.test', 'Beta1Member'],
+    [OTHER, 'beta1-other@example.test', 'Beta1Other'],
+  ]) {
+    const created = store.createVerifiedAccount({
+      userId, passwordHash, email, nickname, nowMs: Date.now(), joinDefaultOrg: true, locale: 'en',
+    });
+    assert.equal(created, 'ok');
+  }
+  const owner = await ChatClient.login(base, OWNER, PW, 'OWNER_DEVICE');
+  const member = await ChatClient.login(base, MEMBER, PW, 'MEMBER_DEVICE');
+  const other = await ChatClient.login(base, OTHER, PW, 'OTHER_DEVICE');
   await store.createOrganization({ orgId: ORG, name: 'Beta 1 media', status: 'approved', createdBy: OWNER, createdAt: 1 });
   await store.addOrgMember(ORG, OWNER, 'owner', 2);
   await store.addOrgMember(ORG, MEMBER, 'member', 3);
@@ -145,7 +157,7 @@ test('activity cursor is signed, account-bound and exposes metadata only', async
         eventId: `evt-${i}`, userId: OWNER, eventType: 'room_message',
         title: 'New message', summary: 'New activity in conversation',
         targetType: 'room', targetId: 'room-safe', dedupeKey: `room-message-${i}`,
-        createdAt: 100 + i,
+        createdAt: Date.now() - (3 - i),
       });
     }
     const first = await call(s.base, 'GET', '/activity?limit=2', s.owner.token);
