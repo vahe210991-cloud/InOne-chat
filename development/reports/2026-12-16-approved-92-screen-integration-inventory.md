@@ -104,3 +104,14 @@ These are not counted as exact duplicates until the host behavior and product se
 - The route is gated to the selected organization and owner/admin roles; the adapter loads the existing authenticated `organizationAdminLog(orgId)` API.
 - Back navigation returns to the organization profile. The existing API authorization remains authoritative.
 - This is the first approved screen connected to the active host navigation. Devices remains an adapter-only integration until its confirmation and bulk-revocation contract are reconciled.
+
+## Third host adapter started: organization members and roles
+
+- Added `ApprovedOrgMembersRolesScreenAdapter` and mapper tests on branch `feat/approved-org-members-roles-adapter`.
+- Uses the existing authenticated `organizationMembers(orgId)` read contract and maps only its validated `userId` and `role` fields.
+- The roster endpoint currently returns no display name, email, invitation state or profile reference. The adapter therefore displays the opaque user ID as the member label and does not fabricate profile data or pending invitations.
+- Role selection, search and invitation callbacks are injected by the host; the adapter does not claim those actions are connected.
+- The current host role mutation is owner-only and the approved screen exposes role editing for every non-owner row. A route hookup is intentionally blocked until the UI enforces the same owner-only permission and provides a reliable success/failure result from the existing mutation.
+- No member-removal API is present in the mobile repository contract inspected for this batch. Removal remains disabled/not implemented rather than being simulated.
+- The adapter caches its initial request and provides a real retry action after read failure.
+
