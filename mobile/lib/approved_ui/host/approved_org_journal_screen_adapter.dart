@@ -51,11 +51,12 @@ InOneChipTone _toneForAction(String action) {
 String _actorInitials(String actor) {
   final normalized = actor.trim();
   if (normalized.isEmpty) return '?';
-  final parts = normalized.split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
+  final parts = normalized.split(RegExp(r'\\s+')).where((part) => part.isNotEmpty).toList();
   if (parts.length > 1) {
-    return '${parts.first.characters.first}${parts.last.characters.first}'.toUpperCase();
+    return String.fromCharCodes([parts.first.runes.first, parts.last.runes.first])
+        .toUpperCase();
   }
-  return normalized.characters.take(2).toString().toUpperCase();
+  return String.fromCharCodes(normalized.runes.take(2)).toUpperCase();
 }
 
 String _formatActionTime(int milliseconds) {
