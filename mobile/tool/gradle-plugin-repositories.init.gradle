@@ -1,23 +1,19 @@
 // Resolve Maven Central artifacts from Google's read-only mirror before the
 // rate-limited canonical endpoint. Flutter's included Gradle build is a separate
 // Gradle build, so configure both pluginManagement and ordinary project repos.
-def inoneCentralMirror = {
-    maven {
-        name = "InOneGoogleCloudMavenCentralMirror"
-        url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-        content {
-            includeGroup("org.jetbrains")
-            includeGroup("org.jetbrains.kotlin")
-            includeGroup("org.jetbrains.kotlinx")
-            includeGroup("com.google.code.gson")
-            includeGroup("com.google.errorprone")
-        }
-    }
-}
-
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
-        inoneCentralMirror()
+        maven {
+            name = "InOneGoogleCloudMavenCentralPluginMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content {
+                includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
+            }
+        }
         google()
         gradlePluginPortal()
         mavenCentral()
@@ -29,6 +25,16 @@ gradle.beforeSettings { settings ->
 // marker lookups. Add the mirror before build scripts declare mavenCentral().
 gradle.beforeProject { project ->
     project.repositories {
-        inoneCentralMirror()
+        maven {
+            name = "InOneGoogleCloudMavenCentralProjectMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content {
+                includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
+            }
+        }
     }
 }
