@@ -18,15 +18,9 @@ gradle.beforeSettings { settings ->
         gradlePluginPortal()
         mavenCentral()
     }
-}
-
-// The failure occurs while compiling Flutter's included ':gradle' build,
-// whose Kotlin dependencies are ordinary project dependencies, not plugin
-// marker lookups. Add the mirror before build scripts declare mavenCentral().
-gradle.beforeProject { project ->
-    project.repositories {
+    settings.dependencyResolutionManagement.repositories {
         maven {
-            name = "InOneGoogleCloudMavenCentralProjectMirror"
+            name = "InOneGoogleCloudMavenCentralDependencyMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
             content {
                 includeGroup("org.jetbrains")
@@ -38,3 +32,7 @@ gradle.beforeProject { project ->
         }
     }
 }
+
+// The failure occurs while compiling Flutter's included ':gradle' build,
+// whose Kotlin dependencies are ordinary project dependencies, not plugin
+// marker lookups. Add the mirror before build scripts declare mavenCentral().
