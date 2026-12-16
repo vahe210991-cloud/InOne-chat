@@ -333,14 +333,15 @@ jobs:
           # Compare the artifact with the exact Git blob, not a platform-
           # materialized working-tree file that may have different line endings.
           git show "$EXPECTED_SHA:mobile/rust/Cargo.lock" | cmp - "$GENERATED/rust/Cargo.lock"
-          # The source job resolves the Firebase dependency graph and supplies its
-          # generated lockfile as part of this checksummed artifact.
+          # The Flutter lockfile is source-controlled and must remain byte-for-byte
+          # identical to the exact PR head. Validate the artifact copy, but never
+          # overwrite the checkout with a platform-resolved lockfile.
+          git show "$EXPECTED_SHA:mobile/pubspec.lock" | cmp - "$GENERATED/pubspec.lock"
           mkdir -p mobile/hook mobile/lib/src/rust mobile/rust/src
           rsync -a "$GENERATED/hook/" mobile/hook/
           rsync -a "$GENERATED/lib/src/rust/" mobile/lib/src/rust/
           cp "$GENERATED/rust/src/lib.rs" mobile/rust/src/lib.rs
           cp "$GENERATED/rust/src/frb_generated.rs" mobile/rust/src/frb_generated.rs
-          cp "$GENERATED/pubspec.lock" mobile/pubspec.lock
 
       - name: Install Flutter and iOS Rust targets
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
