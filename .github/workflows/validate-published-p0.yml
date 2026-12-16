@@ -158,7 +158,18 @@ jobs:
           cache: npm
           cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
       - name: Install PostgreSQL 16 client
+        shell: bash
         run: |
+          set -euo pipefail
+          # Microsoft package feeds are unrelated to the PostgreSQL client and
+          # intermittently return HTTP 403 on hosted runners. Remove only those
+          # optional source definitions before refreshing Ubuntu package indexes.
+          while IFS= read -r -d '' source_file; do
+            if grep -q 'packages.microsoft.com' "$source_file"; then
+              echo "Disabling unrelated Microsoft APT source: $source_file"
+              sudo rm -f "$source_file"
+            fi
+          done < <(find /etc/apt/sources.list.d -maxdepth 1 -type f -print0)
           sudo apt-get update
           sudo apt-get install -y postgresql-client-16
           /usr/lib/postgresql/16/bin/pg_dump --version
