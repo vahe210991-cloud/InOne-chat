@@ -1,7 +1,7 @@
-// Resolve Kotlin Gradle plugin artifacts and selected transitive runtime groups
-// from Google's read-only Maven Central mirror before the Plugin Portal, which can
-// redirect requests to rate-limited Maven Central (HTTP 429). Keep the mirror scoped
-// to verified dependency groups so plugin marker resolution falls through to Portal.
+// Resolve verified Maven Central groups from Google's read-only mirror first.
+// Google's Maven repository must precede the Plugin Portal for Google-owned plugin
+// markers such as com.google.gms.google-services; Portal may redirect to a
+// rate-limited Maven Central endpoint before Gradle reaches google().
 // Flutter's included Gradle build has independent pluginManagement repositories,
 // so the app's generated settings.gradle.kts alone is not sufficient.
 gradle.beforeSettings { settings ->
@@ -17,8 +17,8 @@ gradle.beforeSettings { settings ->
                 includeGroup("com.google.errorprone")
             }
         }
-        gradlePluginPortal()
         google()
+        gradlePluginPortal()
         mavenCentral()
     }
 }
