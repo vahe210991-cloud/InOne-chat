@@ -97,3 +97,10 @@ These are not counted as exact duplicates until the host behavior and product se
 - Settings/link/future action types remain visible in All and are not incorrectly classified as Projects. The current API emits no project audit action.
 - Loading, retry-on-error, chronological ordering and mapping tests added.
 - This is read-only: no client-generated audit records or write actions.
+
+## First route hookup
+
+- Replaced the unused legacy organization-admin-log dialog action with a route to the approved journal screen.
+- The route is gated to the selected organization and owner/admin roles; the adapter loads the existing authenticated `organizationAdminLog(orgId)` API.
+- Back navigation returns to the organization profile. The existing API authorization remains authoritative.
+- This is the first approved screen connected to the active host navigation. Devices remains an adapter-only integration until its confirmation and bulk-revocation contract are reconciled.
