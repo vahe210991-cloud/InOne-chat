@@ -89,3 +89,11 @@ These are not counted as exact duplicates until the host behavior and product se
 - It does not guess platform metadata. Revoked devices are filtered out because the approved screen currently exposes revoke actions but has no revoked-state representation.
 - Added mapping tests for current-device identification, push-registration labels, unlabeled-device fallback and revoked-device exclusion.
 - The adapter is deliberately separate from `inone_mobile_app.dart` for now: PR #293 and PR #299 both change that host file. The final route hook will be reconciled after those branches' current checks and integration changes are settled, rather than creating a duplicate/conflicting router edit.
+
+## Second host adapter started: organization journal
+
+- Added `ApprovedOrgJournalScreenAdapter`, which consumes the existing owner/admin-only typed `organizationAdminLog(orgId)` repository contract through an injected loader.
+- Maps server audit records into the approved journal screen. Member add/remove/leave map to the Members filter; role changes map to Roles.
+- Settings/link/future action types remain visible in All and are not incorrectly classified as Projects. The current API emits no project audit action.
+- Loading, retry-on-error, chronological ordering and mapping tests added.
+- This is read-only: no client-generated audit records or write actions.
