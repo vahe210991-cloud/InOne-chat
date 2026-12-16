@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_organization.dart';
 import 'package:inone_mobile/approved_ui/host/approved_org_journal_screen_adapter.dart';
 import 'package:inone_mobile/approved_ui/inone/models/inone_crm_org_models.dart';
+import 'package:inone_mobile/approved_ui/inone/theme/inone_theme.dart';
 
 void main() {
   test('maps known member and role actions to their matching filters', () {
@@ -57,6 +58,7 @@ void main() {
   testWidgets('shows loading and then renders server-backed journal entries', (tester) async {
     final completer = Completer<List<InOneOrganizationAdminAction>>();
     await tester.pumpWidget(MaterialApp(
+      theme: InOneTheme.light(),
       home: ApprovedOrgJournalScreenAdapter(
         loadActions: () => completer.future,
         onBack: () {},
