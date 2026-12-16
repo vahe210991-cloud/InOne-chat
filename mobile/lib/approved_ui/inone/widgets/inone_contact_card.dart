@@ -255,7 +255,7 @@ class _ArcsPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     void ring(double r, double opacity) {
       final p = Paint()
-        ..color = color.withOpacity(opacity)
+        ..color = color.withValues(alpha: opacity)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1;
       canvas.drawCircle(center, r, p);
@@ -265,7 +265,7 @@ class _ArcsPainter extends CustomPainter {
     ring(80, 0.22);
     ring(114, 0.12);
     final arc = Paint()
-      ..color = color.withOpacity(0.9)
+      ..color = color.withValues(alpha: 0.9)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round;
