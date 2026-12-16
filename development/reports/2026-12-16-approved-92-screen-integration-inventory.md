@@ -114,4 +114,3 @@ These are not counted as exact duplicates until the host behavior and product se
 - The current host role mutation is owner-only and the approved screen exposes role editing for every non-owner row. A route hookup is intentionally blocked until the UI enforces the same owner-only permission and provides a reliable success/failure result from the existing mutation.
 - No member-removal API is present in the mobile repository contract inspected for this batch. Removal remains disabled/not implemented rather than being simulated.
 - The adapter caches its initial request and provides a real retry action after read failure.
-
