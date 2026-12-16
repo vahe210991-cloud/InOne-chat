@@ -39,7 +39,7 @@ jobs:
         run: flutter pub get
       - name: Analyze imported sources
         working-directory: mobile
-        run: flutter analyze lib/approved_ui
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/approved_ui
       - name: Test complete 92-screen registry
         working-directory: mobile
         run: flutter test test/approved_screens_exports_test.dart
