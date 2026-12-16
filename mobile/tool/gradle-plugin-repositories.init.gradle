@@ -1,21 +1,37 @@
-// Resolve Kotlin Gradle plugin artifacts from Google's read-only Maven Central
-// mirror before the Plugin Portal, which redirects these artifacts to Maven Central
-// and can be rate-limited (HTTP 429). Keep the mirror scoped to the canonical Kotlin
-// group so plugin marker resolution still falls through to the Plugin Portal.
-// Flutter's included Gradle build has independent pluginManagement repositories,
-// so the app's generated settings.gradle.kts alone is not sufficient.
+// Flutter's included Gradle build resolves plugins and ordinary project
+// dependencies in a separate build. Route Maven Central groups used by the
+// Android Gradle/Kotlin toolchain through Google's read-only mirror first;
+// this avoids Maven Central HTTP 429 throttling without weakening validation.
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven {
-            name = "GoogleCloudKotlinMavenCentralMirror"
+            name = "InOneGoogleCloudMavenCentralPluginMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
             content {
-                includeGroup("org.jetbrains.kotlin")
                 includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
+                includeGroup("com.squareup")
             }
         }
         gradlePluginPortal()
         google()
         mavenCentral()
+    }
+    settings.dependencyResolutionManagement.repositories {
+        maven {
+            name = "InOneGoogleCloudMavenCentralDependencyMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content {
+                includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
+                includeGroup("com.squareup")
+            }
+        }
     }
 }
