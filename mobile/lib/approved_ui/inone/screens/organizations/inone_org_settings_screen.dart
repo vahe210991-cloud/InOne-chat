@@ -9,7 +9,6 @@ import '../../widgets/inone_ds_widgets.dart';
 import '../../widgets/inone_icons.dart';
 import '../../widgets/inone_screen_kit.dart';
 import '../../widgets/inone_text.dart';
-import '../../widgets/inone_widgets.dart';
 
 /// Screen 192 / D192 · Կազմակերպության կարգավորումներ: аватар с редактированием, права, журнал, связи.
 class InOneOrgSettingsScreen extends StatefulWidget {
