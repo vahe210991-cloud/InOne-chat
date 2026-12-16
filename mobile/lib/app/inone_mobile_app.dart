@@ -2957,7 +2957,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                     ),
                   if (canEdit)
                     TextButton(
-                      onPressed: saving ? null : () => unawaited(_showOrganizationAdminLog()),
+                      onPressed: saving ? null : _showOrganizationAdminLog,
                       child: const Text('Журнал действий'),
                     ),
                   TextButton(
