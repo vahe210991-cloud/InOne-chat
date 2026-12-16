@@ -6,7 +6,6 @@ import '../../state/inone_state.dart';
 import '../../theme/inone_theme.dart';
 import '../../widgets/inone_calendar_widgets.dart';
 import '../../widgets/inone_screen_kit.dart';
-import '../../widgets/inone_text.dart';
 import '../../widgets/inone_widgets.dart';
 
 /// Screen 180 / D180 · Նոր լիդ: форма нового лида, поля внизу экрана.
