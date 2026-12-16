@@ -1,21 +1,39 @@
-// Resolve Kotlin Gradle plugin artifacts from Google's read-only Maven Central
-// mirror before the Plugin Portal, which redirects these artifacts to Maven Central
-// and can be rate-limited (HTTP 429). Keep the mirror scoped to the canonical Kotlin
-// group so plugin marker resolution still falls through to the Plugin Portal.
-// Flutter's included Gradle build has independent pluginManagement repositories,
-// so the app's generated settings.gradle.kts alone is not sufficient.
+// Resolve Maven Central artifacts from Google's read-only mirror before the
+// rate-limited canonical endpoint. Flutter's included Gradle build is a separate
+// Gradle build, so configure both pluginManagement and ordinary project repos.
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven {
-            name = "GoogleCloudKotlinMavenCentralMirror"
+            name = "InOneGoogleCloudMavenCentralPluginMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
             content {
-                includeGroup("org.jetbrains.kotlin")
                 includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
             }
         }
-        gradlePluginPortal()
         google()
+        gradlePluginPortal()
         mavenCentral()
+    }
+}
+
+// Flutter's included ':gradle' build resolves Kotlin libraries as ordinary
+// project dependencies. Add the mirror before its build scripts add mavenCentral().
+gradle.beforeProject { project ->
+    project.repositories {
+        maven {
+            name = "InOneGoogleCloudMavenCentralProjectMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content {
+                includeGroup("org.jetbrains")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("org.jetbrains.kotlinx")
+                includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
+            }
+        }
     }
 }
