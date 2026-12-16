@@ -64,6 +64,19 @@ for path, (_, data) in files.items():
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
 
+# One approved organization screen uses the shared BuildContext.inone theme
+# extension but omitted its theme import. Keep the archived UI unchanged in
+# provenance metadata and apply this explicit compile-only integration fix.
+members_roles = dest_root / "inone/screens/organizations/inone_members_roles_screen.dart"
+members_source = members_roles.read_text(encoding="utf-8")
+theme_import = "import '../../theme/inone_theme.dart';"
+if theme_import not in members_source:
+    marker = "import 'package:flutter/material.dart';"
+    if marker not in members_source:
+        raise SystemExit("Cannot apply members/roles theme import: expected Flutter material import missing")
+    members_source = members_source.replace(marker, marker + "\\n\\n" + theme_import, 1)
+    members_roles.write_text(members_source, encoding="utf-8")
+
 exports = ["// Generated from the 18 owner-approved screen archives.",
            "// Keep separate from ui_dart_source/inone.dart until host callbacks are migrated.", ""]
 exports += [f"export '{Path(p).relative_to('lib').as_posix()}';" for p in screen_files]
