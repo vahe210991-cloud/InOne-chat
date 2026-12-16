@@ -192,7 +192,9 @@ jobs:
           # working-tree copy between generation and artifact packaging.
           git show "$EXPECTED_SHA:mobile/rust/Cargo.lock" > "$artifact/rust/Cargo.lock"
           cp mobile/rust/src/lib.rs mobile/rust/src/frb_generated.rs "$artifact/rust/src/"
-          cp mobile/pubspec.yaml mobile/pubspec.lock "$artifact/"
+          # Package the canonical Git blobs, not platform-normalized working-tree copies.
+          git show "$EXPECTED_SHA:mobile/pubspec.yaml" > "$artifact/pubspec.yaml"
+          git show "$EXPECTED_SHA:mobile/pubspec.lock" > "$artifact/pubspec.lock"
           printf '%s\n' "$EXPECTED_SHA" > "$artifact/source.sha"
           (
             cd "$artifact"
@@ -328,7 +330,7 @@ jobs:
           test "$(cat "$GENERATED/source.sha")" = "$EXPECTED_SHA"
           (cd "$GENERATED" && sha256sum -c SHA256SUMS)
           # Integration must not silently change manually maintained manifests.
-          cmp "$GENERATED/pubspec.yaml" mobile/pubspec.yaml
+          git show "$EXPECTED_SHA:mobile/pubspec.yaml" | cmp - "$GENERATED/pubspec.yaml"
           cmp "$GENERATED/rust/Cargo.toml" mobile/rust/Cargo.toml
           # Compare the artifact with the exact Git blob, not a platform-
           # materialized working-tree file that may have different line endings.
