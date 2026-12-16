@@ -18,14 +18,9 @@ gradle.beforeSettings { settings ->
         gradlePluginPortal()
         mavenCentral()
     }
-}
-
-// Flutter's included ':gradle' build resolves Kotlin libraries as ordinary
-// project dependencies. Add the mirror before its build scripts add mavenCentral().
-gradle.beforeProject { project ->
-    project.repositories {
+    settings.dependencyResolutionManagement.repositories {
         maven {
-            name = "InOneGoogleCloudMavenCentralProjectMirror"
+            name = "InOneGoogleCloudMavenCentralDependencyMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
             content {
                 includeGroup("org.jetbrains")
@@ -37,3 +32,6 @@ gradle.beforeProject { project ->
         }
     }
 }
+
+// Flutter's included ':gradle' build resolves Kotlin libraries as ordinary
+// project dependencies. Add the mirror before its build scripts add mavenCentral().
