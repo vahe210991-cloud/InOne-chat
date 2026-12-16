@@ -1,24 +1,34 @@
-// Resolve verified Maven Central groups from Google's read-only mirror first.
-// Google's Maven repository must precede the Plugin Portal for Google-owned plugin
-// markers such as com.google.gms.google-services; Portal may redirect to a
-// rate-limited Maven Central endpoint before Gradle reaches google().
-// Flutter's included Gradle build has independent pluginManagement repositories,
-// so the app's generated settings.gradle.kts alone is not sufficient.
+// Resolve Maven Central artifacts from Google's read-only mirror before the
+// rate-limited canonical endpoint. Flutter's included Gradle build is a separate
+// Gradle build, so configure both pluginManagement and ordinary project repos.
+def inoneCentralMirror = {
+    maven {
+        name = "InOneGoogleCloudMavenCentralMirror"
+        url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        content {
+            includeGroup("org.jetbrains")
+            includeGroup("org.jetbrains.kotlin")
+            includeGroup("org.jetbrains.kotlinx")
+            includeGroup("com.google.code.gson")
+            includeGroup("com.google.errorprone")
+        }
+    }
+}
+
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
-        maven {
-            name = "GoogleCloudKotlinMavenCentralMirror"
-            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-            content {
-                includeGroup("org.jetbrains.kotlin")
-                includeGroup("org.jetbrains")
-                includeGroup("org.jetbrains.kotlinx")
-                includeGroup("com.google.code.gson")
-                includeGroup("com.google.errorprone")
-            }
-        }
+        inoneCentralMirror()
         google()
         gradlePluginPortal()
         mavenCentral()
+    }
+}
+
+// The failure occurs while compiling Flutter's included ':gradle' build,
+// whose Kotlin dependencies are ordinary project dependencies, not plugin
+// marker lookups. Add the mirror before build scripts declare mavenCentral().
+gradle.beforeProject { project ->
+    project.repositories {
+        inoneCentralMirror()
     }
 }
