@@ -12,6 +12,7 @@ gradle.beforeSettings { settings ->
                 includeGroup("org.jetbrains.kotlinx")
                 includeGroup("com.google.code.gson")
                 includeGroup("com.google.errorprone")
+                includeGroup("com.squareup")
             }
         }
         google()
@@ -28,11 +29,11 @@ gradle.beforeSettings { settings ->
                 includeGroup("org.jetbrains.kotlinx")
                 includeGroup("com.google.code.gson")
                 includeGroup("com.google.errorprone")
+                includeGroup("com.squareup")
             }
         }
     }
 }
 
-// The failure occurs while compiling Flutter's included ':gradle' build,
-// whose Kotlin dependencies are ordinary project dependencies, not plugin
-// marker lookups. Add the mirror before build scripts declare mavenCentral().
+// Flutter's included ':gradle' build resolves Kotlin and transitive libraries
+// as ordinary project dependencies. Keep the mirror ahead of mavenCentral().
