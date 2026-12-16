@@ -43,7 +43,6 @@ class InOneUploadScreen extends StatefulWidget {
 class _InOneUploadScreenState extends State<InOneUploadScreen> with InOneActionState<InOneUploadScreen> {
   @override
   Widget build(BuildContext context) {
-    final c = context.inone;
     return InOneKitScreen(
       title: 'Վերբեռնել',
       onClose: widget.onClose,
