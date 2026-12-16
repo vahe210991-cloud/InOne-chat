@@ -1,8 +1,8 @@
 # Approved 92-screen integration inventory
 
-**Date:** 2026-12-16  
-**Repository:** `vahe210991-cloud/InOne-chat`  
-**PR:** #300  
+**Date:** 2026-12-16
+**Repository:** `vahe210991-cloud/InOne-chat`
+**PR:** #300
 **Source:** `InOne-approved-by-group.zip` (18 approved group archives)
 
 ## Import checkpoint
