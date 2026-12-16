@@ -1,0 +1,654 @@
+{
+  "source_archive": "InOne-approved-by-group.zip",
+  "approved_group_archives": 18,
+  "approved_public_screen_classes": 92,
+  "screen_source_files": 91,
+  "support_source_files": 28,
+  "destination_root": "mobile/lib/approved_ui/",
+  "screens": [
+    {
+      "class": "InOneRequestsAdminScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/admin/ps01_requests_admin_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/admin/ps01_requests_admin_screen.dart",
+      "sha256": "70fa35b62c01f28bc9e84bf66c2820049ee798100f22f4d66211a9a87eff11a0"
+    },
+    {
+      "class": "InOneRequestAdminDetailsScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/admin/ps02_request_admin_details_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/admin/ps02_request_admin_details_screen.dart",
+      "sha256": "becf03faf21762d83b2f1e3bed4be5566a54441f3f2cb1de11e4bca11b8ba6db"
+    },
+    {
+      "class": "InOneRequestDecisionScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/admin/ps03_request_decision_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/admin/ps03_request_decision_screen.dart",
+      "sha256": "bf22100f2804e086b93547a230547f9bd5f480aee54d94114d8c81c6136b70af"
+    },
+    {
+      "class": "InOneLoginScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc01_login_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc01_login_screen.dart",
+      "sha256": "80eb0c693f0d2a7088ef31b47aeec6c439e9313d3f2b2e2298540867c9817e0d"
+    },
+    {
+      "class": "InOneRegisterEmailScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc02_register_email_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc02_register_email_screen.dart",
+      "sha256": "52734b0e6324026b3a77c48171414c5557527afefd78e8684156baa138b24409"
+    },
+    {
+      "class": "InOneEmailCodeScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc03_email_code_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc03_email_code_screen.dart",
+      "sha256": "1cff8ea42158bf607dd7a81c40a753a5a63232fe1cfd0e728f18ac8ae19ca1b0"
+    },
+    {
+      "class": "InOneCreateAccountScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc04_create_account_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc04_create_account_screen.dart",
+      "sha256": "91853d28579ecf9b5734fb94aa73d5d4a5e2cdcf08f6f6dc49c301390ba3537c"
+    },
+    {
+      "class": "InOneProviderNicknameScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc06_provider_nickname_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc06_provider_nickname_screen.dart",
+      "sha256": "fb3777fa94c4837e9c74dbe9641bf8f67cedb95403ea59ea9596a6b21593bd15"
+    },
+    {
+      "class": "InOneRecoveryStartScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc07_recovery_start_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc07_recovery_start_screen.dart",
+      "sha256": "b0ab9a062c67b01927cce1fe01af4f534ea943c5a11cac77e6cc257b25bbb49e"
+    },
+    {
+      "class": "InOneRecoveryConfirmScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc08_recovery_confirm_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc08_recovery_confirm_screen.dart",
+      "sha256": "a09a33387e7785d92240a131a02b31357659ba6bbc564ecc98e136fabd4567cf"
+    },
+    {
+      "class": "InOneNewPasswordScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc09_new_password_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc09_new_password_screen.dart",
+      "sha256": "9f064102627040d05ba619e73dbc1f059997d4e9b06332072bcebfc2dc47b83e"
+    },
+    {
+      "class": "InOneNotYouScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc10_not_you_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc10_not_you_screen.dart",
+      "sha256": "94e7fd634947e57ade214784da912e7772c18bd71805acc13ac7e6e80df53b25"
+    },
+    {
+      "class": "InOneLoginWaitingScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc11_login_waiting_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc11_login_waiting_screen.dart",
+      "sha256": "c063ae0f4eab768694575d7964e37adb39cb543bf8f28d1d04aae82f9c1569ad"
+    },
+    {
+      "class": "InOneLogoutScreen",
+      "group_archive": "01-auth.zip",
+      "source_path": "lib/inone/screens/auth/sc12_logout_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/auth/sc12_logout_screen.dart",
+      "sha256": "14db8885b1f196651ac75e0ad0b7950f3b32d5bb71f3fc7043ca9076af6340d7"
+    },
+    {
+      "class": "InOneAvailabilityScreen",
+      "group_archive": "05-calendar.zip",
+      "source_path": "lib/inone/screens/calendar/inone_availability_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calendar/inone_availability_screen.dart",
+      "sha256": "d8527f676e1b3b0a045947ee3c4bc8368ab17296ea1706853c654b098a7fed17"
+    },
+    {
+      "class": "InOneCalendarDayScreen",
+      "group_archive": "05-calendar.zip",
+      "source_path": "lib/inone/screens/calendar/inone_calendar_day_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calendar/inone_calendar_day_screen.dart",
+      "sha256": "0d034b2fbc52156d326c03ba289644e5433dfbc5fad43bfc6f37ca0a438286ad"
+    },
+    {
+      "class": "InOneCalendarMonthScreen",
+      "group_archive": "05-calendar.zip",
+      "source_path": "lib/inone/screens/calendar/inone_calendar_month_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calendar/inone_calendar_month_screen.dart",
+      "sha256": "3c41c23351592e796a62aaccc89f981d33d39be9cbd9d67aa29c904765a41a98"
+    },
+    {
+      "class": "InOneCalendarWeekScreen",
+      "group_archive": "05-calendar.zip",
+      "source_path": "lib/inone/screens/calendar/inone_calendar_week_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calendar/inone_calendar_week_screen.dart",
+      "sha256": "88afe6d88f3fb15da8409e0c2cf97e12f09850c2a474fe634a11a1325fbadc96"
+    },
+    {
+      "class": "InOneEventDetailsScreen",
+      "group_archive": "05-calendar.zip",
+      "source_path": "lib/inone/screens/calendar/inone_event_details_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calendar/inone_event_details_screen.dart",
+      "sha256": "787e6215603a96f10a81789ce1b0c579ec664b02770ee7a8308b23910c1d2869"
+    },
+    {
+      "class": "InOneNewEventScreen",
+      "group_archive": "05-calendar.zip",
+      "source_path": "lib/inone/screens/calendar/inone_new_event_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calendar/inone_new_event_screen.dart",
+      "sha256": "5d6ee239012e9da1cca8c52b23c888d55bd8dea54646e6c74d4db58eafe1f249"
+    },
+    {
+      "class": "InOneActiveCallScreen",
+      "group_archive": "12-calls.zip",
+      "source_path": "lib/inone/screens/calls/inone_active_call_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calls/inone_active_call_screen.dart",
+      "sha256": "bb32982635bc6713e99dc3dc4d5887d359d90ee9a07fedfbf6740b0c932eebd5"
+    },
+    {
+      "class": "InOneIncomingCallScreen",
+      "group_archive": "12-calls.zip",
+      "source_path": "lib/inone/screens/calls/inone_active_call_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calls/inone_active_call_screen.dart",
+      "sha256": "bb32982635bc6713e99dc3dc4d5887d359d90ee9a07fedfbf6740b0c932eebd5"
+    },
+    {
+      "class": "InOneCallDetailsScreen",
+      "group_archive": "12-calls.zip",
+      "source_path": "lib/inone/screens/calls/inone_call_details_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calls/inone_call_details_screen.dart",
+      "sha256": "c08a4476eeea35762b610b112765a16144069057463a3c729e056b52d683bf9d"
+    },
+    {
+      "class": "InOneCallsScreen",
+      "group_archive": "12-calls.zip",
+      "source_path": "lib/inone/screens/calls/inone_calls_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/calls/inone_calls_screen.dart",
+      "sha256": "92979c845a40948019e89d63775b9b2318622cfe434b3537baefc4e431d2a013"
+    },
+    {
+      "class": "InOneContactCardScreen",
+      "group_archive": "18-contact-card.zip",
+      "source_path": "lib/inone/screens/contact_card/inone_contact_card_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/contact_card/inone_contact_card_screen.dart",
+      "sha256": "11bc50579bc0f9e60f6fdda39c18b036277a1c41782aef07af64544991b3b0e3"
+    },
+    {
+      "class": "InOneContactSearchScreen",
+      "group_archive": "13-contacts.zip",
+      "source_path": "lib/inone/screens/contacts/inone_contact_search_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/contacts/inone_contact_search_screen.dart",
+      "sha256": "a247a44c97ad5eecd4ed551fba76cb4f18cf74613c04f29dcfcce695e213b24e"
+    },
+    {
+      "class": "InOneAddLeadScreen",
+      "group_archive": "16-crm.zip",
+      "source_path": "lib/inone/screens/crm/inone_add_lead_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/crm/inone_add_lead_screen.dart",
+      "sha256": "53b4700c54efa360a73253d6e5e58ef05c657fafb73d42fdbdcd0d4515fa2d8a"
+    },
+    {
+      "class": "InOneAddNoteScreen",
+      "group_archive": "16-crm.zip",
+      "source_path": "lib/inone/screens/crm/inone_add_note_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/crm/inone_add_note_screen.dart",
+      "sha256": "15028e68b98556e9ad4917e5d18a902c7cedfe1685300b4788c17569b425a7b3"
+    },
+    {
+      "class": "InOneLeadCardScreen",
+      "group_archive": "16-crm.zip",
+      "source_path": "lib/inone/screens/crm/inone_lead_card_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/crm/inone_lead_card_screen.dart",
+      "sha256": "ecbb5d1b284babadcd6b9ede3e3f11d4c3b2c656a16215e6970bf10a508dd3d9"
+    },
+    {
+      "class": "InOneMoveStageSheet",
+      "group_archive": "16-crm.zip",
+      "source_path": "lib/inone/screens/crm/inone_move_stage_sheet.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/crm/inone_move_stage_sheet.dart",
+      "sha256": "674ec0bc9d04e7ad01c7eefdc49b5da758672ea6cbbb3a1f7ce649d6b1dd96cf"
+    },
+    {
+      "class": "InOneFeedScreen",
+      "group_archive": "09-feed-profile-look.zip",
+      "source_path": "lib/inone/screens/feed/inone_feed_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/feed/inone_feed_screen.dart",
+      "sha256": "56ff9b2b255a7089afa496d7dfa1df8004e65fd5b358b1bd64b3064278b79590"
+    },
+    {
+      "class": "InOneNewPostScreen",
+      "group_archive": "09-feed-profile-look.zip",
+      "source_path": "lib/inone/screens/feed/inone_new_post_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/feed/inone_new_post_screen.dart",
+      "sha256": "4638a5fde65447c786bedfc5bd7129ab87e93f5dc0f982830549150f1be39de9"
+    },
+    {
+      "class": "InOnePostAudienceScreen",
+      "group_archive": "09-feed-profile-look.zip",
+      "source_path": "lib/inone/screens/feed/inone_post_audience_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/feed/inone_post_audience_screen.dart",
+      "sha256": "42df3ca3b714f5771a25903f47a047fafcad05359c79f68487f132d1a63a1858"
+    },
+    {
+      "class": "InOnePostCommentsScreen",
+      "group_archive": "09-feed-profile-look.zip",
+      "source_path": "lib/inone/screens/feed/inone_post_comments_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/feed/inone_post_comments_screen.dart",
+      "sha256": "5b9a36ed3757f6f7c30736572a2fa4b9ccb216eafbe1c1c46c9a5f379d7ff83b"
+    },
+    {
+      "class": "InOneProfileLookScreen",
+      "group_archive": "09-feed-profile-look.zip",
+      "source_path": "lib/inone/screens/feed/inone_profile_look_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/feed/inone_profile_look_screen.dart",
+      "sha256": "cfc227d6cddc75710f2fa0f4a605f58ecaf8a5ec6ae715985efc1c98a2047494"
+    },
+    {
+      "class": "InOneFileDetailsScreen",
+      "group_archive": "07-files.zip",
+      "source_path": "lib/inone/screens/files/inone_file_details_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/files/inone_file_details_screen.dart",
+      "sha256": "3007808e974453d79fbb7d107f015cdf2a7f758c76816a24db010f9222ce389f"
+    },
+    {
+      "class": "InOneFileShareScreen",
+      "group_archive": "07-files.zip",
+      "source_path": "lib/inone/screens/files/inone_file_share_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/files/inone_file_share_screen.dart",
+      "sha256": "a9d6770c5b94a19f0703119ea70c9f02f84ebf5ab3f8897242376d2b811fafc8"
+    },
+    {
+      "class": "InOneFilesScreen",
+      "group_archive": "07-files.zip",
+      "source_path": "lib/inone/screens/files/inone_files_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/files/inone_files_screen.dart",
+      "sha256": "234a6ffc95828026cec1938edce52723f0892b92a44048f3eb1624f41b06ea27"
+    },
+    {
+      "class": "InOneFolderScreen",
+      "group_archive": "07-files.zip",
+      "source_path": "lib/inone/screens/files/inone_folder_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/files/inone_folder_screen.dart",
+      "sha256": "dabe270064a60df63525db946199cbb344d11120a1cfd117cb46e717347bc5f5"
+    },
+    {
+      "class": "InOneUploadScreen",
+      "group_archive": "07-files.zip",
+      "source_path": "lib/inone/screens/files/inone_upload_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/files/inone_upload_screen.dart",
+      "sha256": "06777065f7244d8d5354cf10dba76b1acb5268686b6d8733ae9552030ecaf8b4"
+    },
+    {
+      "class": "InOneGroupInfoScreen",
+      "group_archive": "06-groups.zip",
+      "source_path": "lib/inone/screens/groups/inone_group_info_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/groups/inone_group_info_screen.dart",
+      "sha256": "ae1d6626bc29b6af7e1c7c833a473f2c377a6abc63976d3074fc481866c9be31"
+    },
+    {
+      "class": "InOneGroupMembersScreen",
+      "group_archive": "06-groups.zip",
+      "source_path": "lib/inone/screens/groups/inone_group_members_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/groups/inone_group_members_screen.dart",
+      "sha256": "c23c61aa35c464bf8e31e7b22f302c51a4d5316fb53fb3f76a6b5aac5faa981f"
+    },
+    {
+      "class": "InOneGroupsScreen",
+      "group_archive": "06-groups.zip",
+      "source_path": "lib/inone/screens/groups/inone_groups_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/groups/inone_groups_screen.dart",
+      "sha256": "ff117606f5e83129b239fdf14b598bf9c81cb58d70f70bc7392f2fddc7c77e4a"
+    },
+    {
+      "class": "InOneInvitationsScreen",
+      "group_archive": "06-groups.zip",
+      "source_path": "lib/inone/screens/groups/inone_invitations_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/groups/inone_invitations_screen.dart",
+      "sha256": "2439fb1804dd6b032b7418eb8223f8893d9168f8d00cf487262009f979a75b75"
+    },
+    {
+      "class": "InOneNewGroupScreen",
+      "group_archive": "06-groups.zip",
+      "source_path": "lib/inone/screens/groups/inone_new_group_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/groups/inone_new_group_screen.dart",
+      "sha256": "7fb17b86f17553c9b6c0080ece02d3f0be5c3392081907211e93f8a492ee3301"
+    },
+    {
+      "class": "InOneChatThreadScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_chat_thread_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_chat_thread_screen.dart",
+      "sha256": "d483695d0e99230ffe4c62226f3d3445259638ab52f224074f735793460abfad"
+    },
+    {
+      "class": "InOneDealDetailScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_deal_detail_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_deal_detail_screen.dart",
+      "sha256": "d2ae678676c4431611cc9b47ed28ecff55476c89c5a64e067809def2b5016e3a"
+    },
+    {
+      "class": "InOneDealsBoardScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_deals_board_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_deals_board_screen.dart",
+      "sha256": "f544b4ff89f6bd5a522b8b3c7f8853e0e966424b97d927a621e4b9372a7c09ab"
+    },
+    {
+      "class": "InOneEmptyStatesScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_empty_states_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_empty_states_screen.dart",
+      "sha256": "4bc7f2f79daf94ab9a5a8ac783c2a893bc63a3a7637fe7885d8c0a8e4056b0b4"
+    },
+    {
+      "class": "InOneLeadsScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_leads_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_leads_screen.dart",
+      "sha256": "bb86e274d624ba5f7955a4dea5bd8bf2f59e3ed56e5d79d289af3790db9a0593"
+    },
+    {
+      "class": "InOneLoadingErrorScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_loading_error_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_loading_error_screen.dart",
+      "sha256": "026e58d89131fbe4c16c9be5df7de1ab7ca9e2eb5a1698643ca4732c0e91d708"
+    },
+    {
+      "class": "InOneMessagesScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_messages_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_messages_screen.dart",
+      "sha256": "1be370ffa80f2f4c2c46ac29cb062ba08e4957584c42ae76c4ad8ed6230a20bc"
+    },
+    {
+      "class": "InOneNotificationsScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_notifications_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_notifications_screen.dart",
+      "sha256": "b26390c8010cfea71b476df66a84c1e726af164d8a5dfaae34ee208e74e67218"
+    },
+    {
+      "class": "InOneOrgProfileScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_org_profile_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_org_profile_screen.dart",
+      "sha256": "3feebe652c677c52d1ff6d5aa4b0cc6fa7e018b5917e6ddd6d14634158cf1819"
+    },
+    {
+      "class": "InOneProfileScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_profile_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_profile_screen.dart",
+      "sha256": "5db1e68c5c471393e811a8764d82fe5badaff28d35d158406734dd99ce52f76b"
+    },
+    {
+      "class": "InOneWorkspaceScreen",
+      "group_archive": "04-design-system.zip",
+      "source_path": "lib/inone/screens/main/inone_workspace_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/main/inone_workspace_screen.dart",
+      "sha256": "11f33c1260dc542b717e280d74389c35bf3cdcd4ff9f78dae0372f28cb2ef9eb"
+    },
+    {
+      "class": "InOneLeaveOrgScreen",
+      "group_archive": "17-org-management.zip",
+      "source_path": "lib/inone/screens/organizations/inone_leave_org_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/inone_leave_org_screen.dart",
+      "sha256": "ce5d1d4399417f2585b5edd7592d156157576373540ae76f5614972535e4cc99"
+    },
+    {
+      "class": "InOneMembersRolesScreen",
+      "group_archive": "17-org-management.zip",
+      "source_path": "lib/inone/screens/organizations/inone_members_roles_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/inone_members_roles_screen.dart",
+      "sha256": "0b6591f2dc8570a88c9a18af1704a4b8535dcb3eb8e5a46d60dbf15c53c681de"
+    },
+    {
+      "class": "InOneMyOrganizationsScreen",
+      "group_archive": "17-org-management.zip",
+      "source_path": "lib/inone/screens/organizations/inone_my_organizations_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/inone_my_organizations_screen.dart",
+      "sha256": "78b5b4c80396604b5c42d2b59e3308515e52c69b93b8ffeb62822d0a0f4c9db4"
+    },
+    {
+      "class": "InOneOrgJournalScreen",
+      "group_archive": "17-org-management.zip",
+      "source_path": "lib/inone/screens/organizations/inone_org_journal_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/inone_org_journal_screen.dart",
+      "sha256": "c1abd1abf816ed1bb9b5808d1ba87b5532c524feecc871613df5bbc102c35372"
+    },
+    {
+      "class": "InOneOrgLinksScreen",
+      "group_archive": "17-org-management.zip",
+      "source_path": "lib/inone/screens/organizations/inone_org_links_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/inone_org_links_screen.dart",
+      "sha256": "bec82fbe1299e12b32a2eb5eabc18483f59bbd49cd7a1cf48ae3d785032dc9d0"
+    },
+    {
+      "class": "InOneOrgSettingsScreen",
+      "group_archive": "17-org-management.zip",
+      "source_path": "lib/inone/screens/organizations/inone_org_settings_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/inone_org_settings_screen.dart",
+      "sha256": "c055e705057cd2322ca4b0c6cf9717035694d837f660e19132fd0868b9c18184"
+    },
+    {
+      "class": "InOneNewRequestScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/organizations/rq01_new_request_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/rq01_new_request_screen.dart",
+      "sha256": "2690c93e4aa45de50be7956bef589fbbe6c75cc872d01c35ccc0df7c8b763666"
+    },
+    {
+      "class": "InOneRequestDocumentsScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/organizations/rq02_request_documents_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/rq02_request_documents_screen.dart",
+      "sha256": "5bed7b1300adce95528baafad051554de2991fe7317c93a7a23b43b50d7f2cd2"
+    },
+    {
+      "class": "InOneMyRequestsScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/organizations/rq03_my_requests_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/rq03_my_requests_screen.dart",
+      "sha256": "8df4c60ddfd737e054f84b505db2e187503e1822ce61b2c61495bd5622a32344"
+    },
+    {
+      "class": "InOneRequestDetailsScreen",
+      "group_archive": "02-requests-admin.zip",
+      "source_path": "lib/inone/screens/organizations/rq04_request_details_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/organizations/rq04_request_details_screen.dart",
+      "sha256": "367edccc504506d45d3f1a04ab0da69e03831ad87926b8899149b4acbf1dbaa6"
+    },
+    {
+      "class": "InOneProfileOtherScreen",
+      "group_archive": "10-profile-other.zip",
+      "source_path": "lib/inone/screens/profile/inone_profile_other_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/profile/inone_profile_other_screen.dart",
+      "sha256": "665b79bb0771c7d5f4efbcfdce10e6ba46415bb91665d6eee92fb666aef9d86d"
+    },
+    {
+      "class": "InOneProjectCardScreen",
+      "group_archive": "15-projects.zip",
+      "source_path": "lib/inone/screens/projects/inone_project_card_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/projects/inone_project_card_screen.dart",
+      "sha256": "91a62e15e881180b3c8ea08abf0165d1a7c4364fad304941d2617578a476866a"
+    },
+    {
+      "class": "InOneProjectsListScreen",
+      "group_archive": "15-projects.zip",
+      "source_path": "lib/inone/screens/projects/inone_projects_list_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/projects/inone_projects_list_screen.dart",
+      "sha256": "24e269fc555d650bc656d624d40b57b2aabf89dc599f5dceb4b4879bacdf625d"
+    },
+    {
+      "class": "InOneChangeNicknameScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_change_nickname_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_change_nickname_screen.dart",
+      "sha256": "7759b42f0fe8833a8dc90c202d74f3f28662a2a2c77c765b333fe96870383b0a"
+    },
+    {
+      "class": "InOneContactInfoScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_contact_info_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_contact_info_screen.dart",
+      "sha256": "0855ef27b55700cac5fc0943a23a2f7e5537295ed30184bd2c2f31af4d00f703"
+    },
+    {
+      "class": "InOneDevicesScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_devices_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_devices_screen.dart",
+      "sha256": "a6c382e25c3c741cb6dfe5f528f5bd5bf3ecc49fed03ded09c10e745f08f0653"
+    },
+    {
+      "class": "InOneGroupPermissionsScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_group_permissions_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_group_permissions_screen.dart",
+      "sha256": "131cabc3abb9e1d96fc20a75c38e70e638f6159142c74ba7afad1080b3dc3733"
+    },
+    {
+      "class": "InOneGroupSettingsScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_group_settings_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_group_settings_screen.dart",
+      "sha256": "a7878c4989e36f0856d5d4e3db20662b369b0f3ffc36d097b383ae571cbfe788"
+    },
+    {
+      "class": "InOneHelpScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_help_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_help_screen.dart",
+      "sha256": "cbb5f6de949eb7209735710aa91edb8819aed978c42c5c78531d128d9cb4875f"
+    },
+    {
+      "class": "InOneLanguageScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_language_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_language_screen.dart",
+      "sha256": "c3f7b99f4b89c66a0736fede0cff8550e8d47dd216bbe2a394bd90940ea5144c"
+    },
+    {
+      "class": "InOneLinkedAccountsScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_linked_accounts_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_linked_accounts_screen.dart",
+      "sha256": "8bb3566f1aa7a49ce518e53327e10e48f1cc059f2badefc58e9ab29bbc22e248"
+    },
+    {
+      "class": "InOneNotificationSettingsScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_notification_settings_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_notification_settings_screen.dart",
+      "sha256": "bcc7fbba1749e74bda4e899c41e30a6c1578d4c8b4d9ec5d86c6f91ba9bbd702"
+    },
+    {
+      "class": "InOnePrivacyScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_privacy_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_privacy_screen.dart",
+      "sha256": "5c2d56cc2bef2a9ff7bace9e0b33ee5a789ca24adabd3905d2372d5f77b92fdf"
+    },
+    {
+      "class": "InOneProfileSettingsScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_profile_settings_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_profile_settings_screen.dart",
+      "sha256": "1ca546b63f7a7110b706e5f1c8d89ee2e764b5c75bf2f8690d08525721cf7946"
+    },
+    {
+      "class": "InOneSecurityScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_security_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_security_screen.dart",
+      "sha256": "262b49eb99ff397dc2a63ec2d2f8fec526884d4c4124dda26057f9857c1d0465"
+    },
+    {
+      "class": "InOneSettingsScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_settings_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_settings_screen.dart",
+      "sha256": "deaa415df274d2a501ef013d9a28d84d502a1013e433db405598896c85888237"
+    },
+    {
+      "class": "InOneStorageScreen",
+      "group_archive": "11-settings.zip",
+      "source_path": "lib/inone/screens/settings/inone_storage_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/inone_storage_screen.dart",
+      "sha256": "e701c0743e72c434f2b5b3c1f11abbd5c6ffe55d12f4b859a38be970e3dde421"
+    },
+    {
+      "class": "InOneNotificationsSettingsScreen",
+      "group_archive": "03-system.zip",
+      "source_path": "lib/inone/screens/settings/st01_notifications_settings_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/st01_notifications_settings_screen.dart",
+      "sha256": "4aae8c5095aa37bc4785b7914bc538d799dc10d79ca801a7b0be315141d4a10a"
+    },
+    {
+      "class": "InOneSystemStatusScreen",
+      "group_archive": "03-system.zip",
+      "source_path": "lib/inone/screens/settings/st02_system_status_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/st02_system_status_screen.dart",
+      "sha256": "b260c2aba9ad712c512cb70d5d99440ef3a8b5be1f6cc5a4e1690aee1e7cc8ff"
+    },
+    {
+      "class": "InOneBannersStatesScreen",
+      "group_archive": "03-system.zip",
+      "source_path": "lib/inone/screens/settings/st03_banners_states_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/settings/st03_banners_states_screen.dart",
+      "sha256": "8b44142e6fdf49574caa8d279747216d649542751f183c59612f920e0f7438a2"
+    },
+    {
+      "class": "InOneSindyAccessScreen",
+      "group_archive": "08-sindy.zip",
+      "source_path": "lib/inone/screens/sindy/inone_sindy_access_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/sindy/inone_sindy_access_screen.dart",
+      "sha256": "0ae859847be24d9a6bb66c1c8381003fc8ec87423687891ac276a3b3eed0df7a"
+    },
+    {
+      "class": "InOneSindyHistoryScreen",
+      "group_archive": "08-sindy.zip",
+      "source_path": "lib/inone/screens/sindy/inone_sindy_history_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/sindy/inone_sindy_history_screen.dart",
+      "sha256": "346c6427f4c9a5cb9cc306e222300bd596a161f2e72228505424b8dd98c6cfa1"
+    },
+    {
+      "class": "InOneKanbanBoardScreen",
+      "group_archive": "14-tasks.zip",
+      "source_path": "lib/inone/screens/tasks/inone_kanban_board_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/tasks/inone_kanban_board_screen.dart",
+      "sha256": "d5643fbd8c3c91380caa0d893c95384533556d080e0bda15d3af0da5a6da44a9"
+    },
+    {
+      "class": "InOneNewTaskScreen",
+      "group_archive": "14-tasks.zip",
+      "source_path": "lib/inone/screens/tasks/inone_new_task_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/tasks/inone_new_task_screen.dart",
+      "sha256": "dd4d362b5b889593324e47407ed5e0507a2039c2cc08d7640674bd3815ae0281"
+    },
+    {
+      "class": "InOneTaskDetailsScreen",
+      "group_archive": "14-tasks.zip",
+      "source_path": "lib/inone/screens/tasks/inone_task_details_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/tasks/inone_task_details_screen.dart",
+      "sha256": "b9512290ed23b50abecded6114421d37ab74a2677a1ee766157385bc683fc08e"
+    },
+    {
+      "class": "InOneTasksListScreen",
+      "group_archive": "14-tasks.zip",
+      "source_path": "lib/inone/screens/tasks/inone_tasks_list_screen.dart",
+      "destination_path": "mobile/lib/approved_ui/inone/screens/tasks/inone_tasks_list_screen.dart",
+      "sha256": "f47d06d49b0074ce1ae4cb60a2927cb5b0e703b7846f053a6ff2302f6eb164e4"
+    }
+  ]
+}
