@@ -74,7 +74,7 @@ if theme_import not in members_source:
     marker = "import 'package:flutter/material.dart';"
     if marker not in members_source:
         raise SystemExit("Cannot apply members/roles theme import: expected Flutter material import missing")
-    members_source = members_source.replace(marker, marker + "\\n\\n" + theme_import, 1)
+    members_source = members_source.replace(marker, marker + "\n\n" + theme_import, 1)
     members_roles.write_text(members_source, encoding="utf-8")
 
 exports = ["// Generated from the 18 owner-approved screen archives.",
