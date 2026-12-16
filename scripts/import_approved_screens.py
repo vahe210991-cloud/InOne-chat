@@ -2,7 +2,7 @@ from pathlib import Path
 from collections import defaultdict
 import hashlib, json, re, shutil, zipfile
 
-repo = Path(__file__).resolve().parents[2]
+repo = Path(__file__).resolve().parents[1]
 archive = repo / "InOne-approved-by-group.zip"
 if not archive.is_file():
     raise SystemExit(f"Missing archive: {archive}")
