@@ -38,7 +38,7 @@ String _memberInitials(String userId) {
 
 /// Host callbacks remain explicit: the adapter does not invent invitation,
 /// search, or role-write behavior absent from the roster read contract.
-class ApprovedOrgMembersRolesScreenAdapter extends StatelessWidget {
+class ApprovedOrgMembersRolesScreenAdapter extends StatefulWidget {
   const ApprovedOrgMembersRolesScreenAdapter({
     super.key,
     required this.loadMembers,
@@ -56,9 +56,28 @@ class ApprovedOrgMembersRolesScreenAdapter extends StatelessWidget {
       onPickRole;
 
   @override
+  State<ApprovedOrgMembersRolesScreenAdapter> createState() =>
+      _ApprovedOrgMembersRolesScreenAdapterState();
+}
+
+class _ApprovedOrgMembersRolesScreenAdapterState
+    extends State<ApprovedOrgMembersRolesScreenAdapter> {
+  late Future<List<data.InOneOrganizationMember>> _loading;
+
+  @override
+  void initState() {
+    super.initState();
+    _loading = widget.loadMembers();
+  }
+
+  void _retry() {
+    setState(() => _loading = widget.loadMembers());
+  }
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<data.InOneOrganizationMember>>(
-      future: loadMembers(),
+      future: _loading,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
@@ -70,7 +89,7 @@ class ApprovedOrgMembersRolesScreenAdapter extends StatelessWidget {
             appBar: AppBar(
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: onBack,
+                onPressed: widget.onBack,
               ),
               title: const Text('Участники организации'),
             ),
@@ -81,7 +100,7 @@ class ApprovedOrgMembersRolesScreenAdapter extends StatelessWidget {
                   const Text('Не удалось загрузить участников.'),
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: () {},
+                    onPressed: _retry,
                     child: const Text('Повторить'),
                   ),
                 ],
@@ -93,10 +112,10 @@ class ApprovedOrgMembersRolesScreenAdapter extends StatelessWidget {
           members: mapOrganizationMembersForApprovedScreen(
             snapshot.data ?? const [],
           ),
-          onBack: onBack,
-          onSearch: onSearch,
-          onInvite: onInvite,
-          onPickRole: onPickRole,
+          onBack: widget.onBack,
+          onSearch: widget.onSearch,
+          onInvite: widget.onInvite,
+          onPickRole: widget.onPickRole,
         );
       },
     );
