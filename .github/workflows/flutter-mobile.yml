@@ -301,6 +301,31 @@ jobs:
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm || { echo "::error::KVM device is not readable and writable"; exit 1; }
           echo "KVM device is available; hardware acceleration is required."
+      - name: Preinstall and verify Android Emulator with bounded retries
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sdkmanager_bin="$(command -v sdkmanager)"
+          for attempt in 1 2 3; do
+            echo "Android Emulator SDK installation attempt $attempt/3"
+            if "$sdkmanager_bin" --install emulator --channel=0; then
+              test -x "$sdk_root/emulator/emulator"
+              "$sdk_root/emulator/emulator" -version
+              exit 0
+            fi
+            # sdkmanager validates package metadata and archive integrity itself.
+            # Remove only the incomplete emulator payload and transient download
+            # staging directory before retrying; never bypass checksum validation.
+            rm -rf "$sdk_root/emulator" "$sdk_root/.temp"
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 20))"
+            fi
+          done
+          echo "::error::Android Emulator could not be installed and verified after three attempts."
+          exit 1
+
       - name: Android runtime smoke — Keystore and SQLCipher lifecycle
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
