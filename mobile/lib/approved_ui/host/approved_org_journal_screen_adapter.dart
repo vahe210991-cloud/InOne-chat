@@ -51,7 +51,7 @@ InOneChipTone _toneForAction(String action) {
 String _actorInitials(String actor) {
   final normalized = actor.trim();
   if (normalized.isEmpty) return '?';
-  final parts = normalized.split(RegExp(r'\\s+')).where((part) => part.isNotEmpty).toList();
+  final parts = normalized.split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
   if (parts.length > 1) {
     return String.fromCharCodes([parts.first.runes.first, parts.last.runes.first])
         .toUpperCase();
