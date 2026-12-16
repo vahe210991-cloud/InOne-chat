@@ -5,7 +5,6 @@ import '../../theme/inone_theme.dart';
 import '../../widgets/inone_ds_widgets.dart';
 import '../../widgets/inone_screen_kit.dart';
 import '../../widgets/inone_text.dart';
-import '../../widgets/inone_widgets.dart';
 
 /// Screen 193 / D193 · Մատյան: журнал действий в организации с фильтрами по категориям.
 class InOneOrgJournalScreen extends StatefulWidget {
