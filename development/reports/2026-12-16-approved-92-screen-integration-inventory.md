@@ -81,3 +81,11 @@ These are not counted as exact duplicates until the host behavior and product se
 3. Add route/callback tests and named behavior tests with each batch.
 4. Keep UI-only, future-scope and API-blocked screens imported but non-activated until their contracts and scope are approved.
 5. Re-run the full mobile analyzer, widget suite, interaction coverage audit and exact-SHA CI after each integration batch.
+
+## First host adapter started
+
+- Added `ApprovedDevicesScreenAdapter` under `mobile/lib/approved_ui/host/`.
+- It maps the existing authenticated `InOneDevice` DTO into the approved Devices screen model and forwards typed revoke callbacks to the host.
+- It does not guess platform metadata. Revoked devices are filtered out because the approved screen currently exposes revoke actions but has no revoked-state representation.
+- Added mapping tests for current-device identification, push-registration labels, unlabeled-device fallback and revoked-device exclusion.
+- The adapter is deliberately separate from `inone_mobile_app.dart` for now: PR #293 and PR #299 both change that host file. The final route hook will be reconciled after those branches' current checks and integration changes are settled, rather than creating a duplicate/conflicting router edit.
