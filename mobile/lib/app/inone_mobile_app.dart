@@ -1138,9 +1138,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                 Expanded(
                   child: ReorderableListView.builder(
                     itemCount: order.length,
-                    onReorder: (oldIndex, newIndex) {
+                    onReorderItem: (oldIndex, newIndex) {
                       setDialogState(() {
-                        if (newIndex > oldIndex) newIndex -= 1;
                         final item = order.removeAt(oldIndex);
                         order.insert(newIndex, item);
                       });
