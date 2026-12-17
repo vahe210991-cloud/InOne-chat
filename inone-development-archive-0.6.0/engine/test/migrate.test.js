@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { migrate, listMigrations, MIGRATIONS_DIR } from '../src/migrate.js';
+import { createStore } from '../src/store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEGACY_SCHEMA = readFileSync(path.join(here, 'fixtures', 'schema-alpha21.sql'), 'utf8');
@@ -109,6 +110,115 @@ async function assertContactCardOwnerPublicationSchema(pool) {
   );
 }
 
+
+
+
+async function assertBeta1SixFlowsSchema(pool) {
+  for (const [table, column] of [
+    ['profiles', 'avatar_asset_id'],
+    ['organizations', 'cover_asset_id'],
+    ['files', 'org_id'],
+    ['files', 'content_type'],
+  ]) {
+    const { rows } = await pool.query(
+      'SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2',
+      [table, column],
+    );
+    assert.equal(rows.length, 1, `${table}.${column} exists`);
+  }
+  for (const table of ['workspace_preferences', 'projects', 'room_projects', 'activity_events', 'calls', 'active_call_participants', 'call_signals']) {
+    const { rows } = await pool.query('SELECT to_regclass($1) IS NOT NULL AS present', [table]);
+    assert.equal(rows[0].present, true, `${table} exists`);
+  }
+  const userId = 'beta1_pref_' + randomBytes(6).toString('hex');
+  await pool.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)', [userId, 'test-hash']);
+  await pool.query(
+    'INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at) VALUES ($1, $2, $3, 1)',
+    [userId, ['messages', 'organization', 'profile', 'system_status'], ['system_status']],
+  );
+  await assert.rejects(
+    pool.query(
+      'INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at) VALUES ($1, $2, $3, 2)',
+      [userId, ['messages', 'organization', 'profile', 'system_status'], ['messages']],
+    ),
+    (error) => error.code === '23514',
+    'Messages cannot be hidden',
+  );
+  await assert.rejects(
+    pool.query(
+      'INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at) VALUES ($1, $2, $3, 3)',
+      [userId, ['messages', 'organization', 'profile', 'crm'], []],
+    ),
+    (error) => error.code === '23514',
+    'unknown module IDs are rejected',
+  );
+  const orgId = 'beta1_scope_org_' + randomBytes(6).toString('hex');
+  await pool.query(
+    "INSERT INTO organizations (org_id, name, status, created_by, created_at) VALUES ($1, 'Scope test', 'approved', $2, 1)",
+    [orgId, userId],
+  );
+  await assert.rejects(
+    pool.query(
+      "INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at, content_type) VALUES ($1, $2, 'device', NULL, $3, 'avatar', 10, $4, 'pending', 1, 'image/png')",
+      ['beta1_bad_scope_' + randomBytes(6).toString('hex'), userId, orgId, 'a'.repeat(64)],
+    ),
+    (error) => error.code === '23514',
+    'organization-scoped files must use org_cover kind',
+  );
+  await pool.query(
+    "INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, kind, size, sha256, status, created_at, content_type) VALUES ($1, $2, 'device', NULL, $3, 'org_cover', 10, $4, 'pending', 1, 'image/png')",
+    ['beta1_good_scope_' + randomBytes(6).toString('hex'), userId, orgId, 'b'.repeat(64)],
+  );
+}
+
+
+async function assertBeta1ActivityAuthorization(pool) {
+  const ownerId = 'beta1_owner_' + randomBytes(6).toString('hex');
+  const memberId = 'beta1_member_' + randomBytes(6).toString('hex');
+  const orgId = 'beta1_org_' + randomBytes(6).toString('hex');
+  const roomId = 'beta1_room_' + randomBytes(6).toString('hex');
+  const projectId = 'beta1_project_' + randomBytes(6).toString('hex');
+  await pool.query('INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2), ($3, $2)', [ownerId, 'test-hash', memberId]);
+  await pool.query(
+    "INSERT INTO organizations (org_id, name, status, created_by, created_at) VALUES ($1, 'Beta 1 activity test', 'approved', $2, 1)",
+    [orgId, ownerId],
+  );
+  await pool.query(
+    "INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES ($1, $2, 'owner', 1), ($1, $3, 'member', 1)",
+    [orgId, ownerId, memberId],
+  );
+  await pool.query(
+    'INSERT INTO rooms (room_id, owner, org_id) VALUES ($1, $2, $3)',
+    [roomId, ownerId, orgId],
+  );
+  await pool.query(
+    'INSERT INTO room_members (room_id, user_id, is_admin, joined_seq) VALUES ($1, $2, TRUE, 1), ($1, $3, FALSE, 1)',
+    [roomId, ownerId, memberId],
+  );
+  await pool.query(
+    "INSERT INTO projects (project_id, org_id, title, summary, status, updated_at) VALUES ($1, $2, 'Beta 1 project', '', 'planned', 1)",
+    [projectId, orgId],
+  );
+  for (const [eventId, eventType, targetType, targetId] of [
+    ['evt_org', 'organization_profile_changed', 'organization', orgId],
+    ['evt_project', 'project_created', 'project', projectId],
+    ['evt_room', 'room_message', 'room', roomId],
+  ]) {
+    await pool.query(
+      'INSERT INTO activity_events (event_id, user_id, event_type, title, summary, target_type, target_id, dedupe_key, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 10)',
+      [eventId + '_' + memberId, memberId, eventType, 'Activity test', 'Metadata only', targetType, targetId, eventId + '_' + memberId],
+    );
+  }
+  const store = createStore({ pool, pinPepper: 'p'.repeat(32) });
+  const visible = await store.activityList(memberId, null, 20);
+  assert.equal(visible.length, 3, 'member can see events for currently authorized targets');
+
+  await pool.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, memberId]);
+  await pool.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, memberId]);
+  const revoked = await store.activityList(memberId, null, 20);
+  assert.equal(revoked.length, 0, 'revoked member cannot read historical organization, project or room activity');
+}
+
 async function isolatedPool() {
   const admin = new pg.Pool({ connectionString: URL_, max: 1 });
   const schema = `t_mig_${randomBytes(6).toString('hex')}`;
@@ -134,6 +244,8 @@ test('новая база создаётся из schema.sql и получает
     await assertCleanupChallengeSchema(db.pool);
     await assertContactCardShareSchema(db.pool);
     await assertContactCardOwnerPublicationSchema(db.pool);
+    await assertBeta1SixFlowsSchema(db.pool);
+    await assertBeta1ActivityAuthorization(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
@@ -159,6 +271,8 @@ test('старая база из выпуска alpha.21 обновляется,
     await assertCleanupChallengeSchema(db.pool);
     await assertContactCardShareSchema(db.pool);
     await assertContactCardOwnerPublicationSchema(db.pool);
+    await assertBeta1SixFlowsSchema(db.pool);
+    await assertBeta1ActivityAuthorization(db.pool);
   } finally {
     await db.close();
   }
