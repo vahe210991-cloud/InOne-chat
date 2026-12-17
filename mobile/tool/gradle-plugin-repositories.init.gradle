@@ -1,12 +1,13 @@
-// Flutter's included Gradle build resolves a broad transitive graph from Maven
-// Central. Do not restrict the mirror to a short group allowlist: a missing parent
-// POM disables the repository for the entire resolution graph and falls back to
-// rate-limited Maven Central (HTTP 429). Google artifacts remain served by google().
+// Apply the Maven Central mirror to every Gradle build, including Flutter's
+// included plugin builds and legacy plugin buildscript classpaths. The init script
+// is installed in ~/.gradle/init.d by CI and is evaluated for each Gradle invocation.
+def inOneMavenCentralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven {
             name = "InOneGoogleCloudMavenCentralPluginMirror"
-            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            url = uri(inOneMavenCentralMirror)
         }
         google()
         gradlePluginPortal()
@@ -15,7 +16,19 @@ gradle.beforeSettings { settings ->
     settings.dependencyResolutionManagement.repositories {
         maven {
             name = "InOneGoogleCloudMavenCentralDependencyMirror"
-            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            url = uri(inOneMavenCentralMirror)
         }
     }
+}
+
+gradle.beforeProject { project ->
+    // Legacy Flutter plugins (for example file_picker) resolve Kotlin from
+    // their own buildscript classpath, which is not governed by
+    // dependencyResolutionManagement or pluginManagement repositories.
+    def mirror = project.buildscript.repositories.maven {
+        name = "InOneGoogleCloudMavenCentralBuildscriptMirror"
+        url = project.uri(inOneMavenCentralMirror)
+    }
+    project.buildscript.repositories.remove(mirror)
+    project.buildscript.repositories.addFirst(mirror)
 }
