@@ -49,3 +49,20 @@ This establishes a lockfile/manifest/feature-graph reproducibility problem, not 
 ## Disposition
 
 Draft / NOT ACCEPTED. No bypass of `--locked`, no advisory exception, no weakened MLS tests, no merge.
+
+
+## Follow-up root-cause narrowing — 2026-12-17
+
+The historical exact-SHA logs now identify the lockfile failure more precisely:
+
+- Client validation reports the `openmls_libcrux_crypto v0.4.0` path patch as unused immediately before Cargo refuses to update `mls-client/Cargo.lock`.
+- Bridge validation reports unused `openmls_sqlite_storage v0.3.0` and `refinery-core v0.10.1` path patches immediately before Cargo refuses to update `mls-bridge/Cargo.lock`.
+- The unused package records are present in the committed lockfiles. This strongly narrows the cause to stale lock graph entries relative to the active manifest/feature graph, but the exact generated delta still has to be produced by Cargo itself.
+- The two manifests are separate package roots with separate lockfiles. They must be regenerated and validated independently; do not copy one lockfile into the other or hand-edit package blocks.
+- The manifests retain `--locked` validation. No patch declarations were removed in this step because their removal and lock graph impact must be verified together.
+
+The historical Flutter source errors were also compared with the current files: `_pollInFlight` is now declared and guarded in the current audio-call screen. A fresh Analyzer run is still required to establish whether the old positional-argument error remains.
+
+## Current source mitigation
+
+The shared Gradle init script was also hardened on this branch to route `com.google.errorprone` through an exclusive Google-hosted Maven Central mirror in plugin-management, dependency-resolution, and project buildscript repository handlers. This addresses the separately confirmed Android HTTP 429 path. It does not resolve the Cargo lockfile issue and still requires a fresh CI build.
