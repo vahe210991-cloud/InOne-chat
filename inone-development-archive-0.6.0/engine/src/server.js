@@ -516,7 +516,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
   };
 
   // ---- Файлы: подписанные адреса, проверки размера и контрольной суммы, доступ только членам комнаты (пункт 9) ----
-    const FILE_LIMITS = { avatar: 5 * 1024 * 1024, image: 20 * 1024 * 1024, video: 100 * 1024 * 1024, file: 250 * 1024 * 1024 };
+    const FILE_LIMITS = { avatar: 5 * 1024 * 1024, org_cover: 20 * 1024 * 1024, image: 20 * 1024 * 1024, video: 100 * 1024 * 1024, file: 250 * 1024 * 1024 };
     const PENDING_LIMIT = 20;
     const UPLOAD_TTL_MS = 15 * 60_000;
     const DOWNLOAD_TTL_MS = 5 * 60_000;
@@ -532,23 +532,34 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       return x.length === y.length && timingSafeEqual(x, y);
     };
     const absoluteUrl = (req, path) => {
-      const localAddress = req.socket.localAddress || '127.0.0.1';
-      const localHost = localAddress.includes(':') ? `[${localAddress}]` : localAddress;
-      const localPort = req.socket.localPort;
-      const localAuthority = `${localHost}${localPort ? `:${localPort}` : ''}`.toLowerCase();
+      const scheme = req.socket.encrypted ? 'https' : 'http';
+      const localAddress = (req.socket.localAddress || '127.0.0.1').toLowerCase();
+      const mappedDotted = localAddress.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+      const mappedHex = localAddress.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+      let normalizedAddress = mappedDotted ? mappedDotted[1] : localAddress;
+      if (mappedHex) {
+        const high = Number.parseInt(mappedHex[1], 16);
+        const low = Number.parseInt(mappedHex[2], 16);
+        normalizedAddress = [high >> 8, high & 255, low >> 8, low & 255].join('.');
+      }
+      const isLoopbackAddress = normalizedAddress === '::1' || normalizedAddress.startsWith('127.');
       const requestAuthority = String(req.headers.host || '').toLowerCase();
-      const normalizedLocalAddress = localAddress.toLowerCase();
-      const isLoopbackAddress = normalizedLocalAddress === '::1'
-        || normalizedLocalAddress.startsWith('127.')
-        || normalizedLocalAddress.startsWith('::ffff:127.');
-      // Accept Host only when it exactly identifies a loopback socket endpoint.
-      // For every non-loopback bind (including reverse proxies), use configured
-      // publicUrl; an attacker-controlled Host header is never reflected.
-      // Host and X-Forwarded-Host are not trusted proxy metadata.
-      const origin = isLoopbackAddress && requestAuthority === localAuthority
-        ? `${req.socket.encrypted ? 'https' : 'http'}://${localAuthority}`
-        : new URL(publicUrl).origin;
-      return new URL(path, origin).toString();
+      let requestHost = '';
+      let requestPort = null;
+      try {
+        const requestUrl = new URL(scheme + '://' + requestAuthority);
+        requestHost = requestUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+        requestPort = requestUrl.port ? Number(requestUrl.port) : null;
+      } catch {
+        // Invalid Host values are never reflected into a signed object URL.
+      }
+      const requestHostIsLoopback = requestHost === 'localhost'
+        || requestHost === '::1'
+        || requestHost.startsWith('127.');
+      if (isLoopbackAddress && requestHostIsLoopback && requestPort === req.socket.localPort) {
+        return scheme + '://' + requestAuthority + path;
+      }
+      return new URL(publicUrl).origin + path;
     };
 
     async function handleObjectRequest(req, res) {
@@ -560,6 +571,18 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'GET' && !downloadSession) return send(res, 401, { error: 'unauthorized' });
       const file = await storage.getFile(fileId);
       if (!file) return send(res, 404, { error: 'not found' });
+      if (file.orgId) {
+        const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
+        if (accessUserId) {
+          const accessGate = await orgGate(accessUserId, file.orgId);
+          if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+          const role = await storage.orgRoleOf(file.orgId, accessUserId);
+          if (!role) return send(res, 404, { error: 'not found' });
+          if (req.method === 'PUT' && !['owner', 'admin'].includes(role)) {
+            return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+          }
+        }
+      }
       if (file.roomId) {
         const accessUserId = req.method === 'GET' ? downloadSession?.userId : file.ownerId;
         if (accessUserId) {
@@ -598,6 +621,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const activeOwnerDevice = await storage.deviceRecord(key(file.ownerId, file.ownerDeviceId));
         if (!activeOwnerDevice || activeOwnerDevice.revoked) return send(res, 403, { error: 'uploading device is revoked' });
         let received = 0;
+        let prefix = Buffer.alloc(0);
         const digest = createHash('sha256');
         const verifier = new Transform({
           transform(chunk, _encoding, callback) {
@@ -609,6 +633,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
               return;
             }
             digest.update(chunk);
+            if (prefix.length < 12) prefix = Buffer.concat([prefix, chunk.subarray(0, 12 - prefix.length)]);
             callback(null, chunk);
           },
         });
@@ -629,6 +654,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           await discardFileUpload(fileId);
           return send(res, 400, { error: 'incomplete body' });
         }
+        if (['avatar', 'org_cover'].includes(file.kind)) {
+          const validImage = file.contentType === 'image/jpeg'
+            ? prefix.length >= 3 && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff
+            : file.contentType === 'image/png'
+              ? prefix.length >= 8 && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+              : file.contentType === 'image/webp'
+                ? prefix.length >= 12 && prefix.subarray(0, 4).toString('ascii') === 'RIFF' && prefix.subarray(8, 12).toString('ascii') === 'WEBP'
+                : false;
+          if (!validImage) {
+            await discardFileUpload(fileId);
+            return send(res, 415, { error: 'image bytes do not match declared contentType', code: 'invalid_image_signature' });
+          }
+        }
+
         if (digest.digest('hex') !== file.sha256) {
           await discardFileUpload(fileId);
           return send(res, 422, { error: 'checksum does not match the declaration' });
@@ -663,6 +702,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         if (file.roomId) {
           const room = await storage.getRoom(file.roomId);
           if (!room || !room.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+        } else if (file.orgId) {
+          const accessGate = await orgGate(d.userId, file.orgId);
+          if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
         } else if (file.ownerId !== d.userId) {
           return send(res, 403, { error: 'not the owner' });
         }
@@ -670,7 +712,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const stream = await objectStore.getStream(fileId);
         if (!stream) return send(res, 404, { error: 'not found' });
         res.writeHead(200, {
-          'content-type': 'application/octet-stream',
+          'content-type': file.contentType ?? 'application/octet-stream',
           'content-length': file.size,
           'content-disposition': 'attachment',
           'x-content-type-options': 'nosniff',
@@ -730,6 +772,63 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (!(await storage.orgRoleOf(orgId, userId)) && !(await linkedMember(userId, orgId))) return { status: 403, error: 'not an organization member', code: 'org_not_member' };
       return null;
     };
+
+    const recordOrgActivity = async (orgId, eventType, title, summary, targetType, targetId, dedupeKey) => {
+      const members = await storage.listOrgMembers(orgId);
+      for (const member of members) {
+        if (await storage.orgPurgeForMember(orgId, member.userId)) continue;
+        await storage.activityInsert({
+          eventId: randomBytes(16).toString('hex'),
+          userId: member.userId,
+          eventType,
+          title,
+          summary,
+          targetType,
+          targetId,
+          dedupeKey,
+          createdAt: now(),
+        });
+      }
+    };
+    const notifyCallDevices = async (call, state, sequence = null) => {
+      for (const userId of [call.callerId, call.calleeId]) {
+        for (const device of await storage.devicesOfUser(userId)) {
+          if (device.revoked) continue;
+          await storage.enqueue(
+            key(userId, device.deviceId),
+            'calls',
+            { callId: call.callId, roomId: call.roomId, state, sequence },
+            `call:${call.callId}:${state}:${sequence ?? 'state'}:${device.deviceId}`,
+            call.expiresAt,
+          );
+        }
+      }
+    };
+
+    const recordCallActivity = async (call, eventType, title, summary) => {
+      for (const userId of [call.callerId, call.calleeId]) {
+        await storage.activityInsert({
+          eventId: randomBytes(16).toString('hex'),
+          userId,
+          eventType,
+          title,
+          summary,
+          targetType: 'room',
+          targetId: call.roomId,
+          dedupeKey: `call:${call.callId}:${eventType}:${userId}`,
+          createdAt: now(),
+        });
+      }
+    };
+
+    const recordExpiredCallActivity = async (call) => {
+      if (call.expiredFromState === 'connecting') {
+        await recordCallActivity(call, 'call_ended', 'Audio call ended', 'An audio call session expired');
+      } else {
+        await recordCallActivity(call, 'call_missed', 'Missed call', 'An audio call was not answered');
+      }
+    };
+
     const discardFileUpload = async (fileId) => {
       await storage.markFileDeleting(fileId);
       try {
@@ -1525,7 +1624,9 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
         const info = await accountLevelInfo(d.userId);
-        info.locale = (await storage.profileGet(d.userId))?.locale ?? 'hy';
+        const profile = await storage.profileGet(d.userId);
+        info.locale = profile?.locale ?? 'hy';
+        info.avatarAssetId = profile?.avatarAssetId ?? null;
         // Platform role is a presentation hint only; every privileged route enforces it server-side.
         info.platformRole = await storage.platformRoleOf(d.userId);
         // Подсказка (решение владельца): аккаунт связан с Google или Apple, а на этом устройстве биометрия ещё не включена.
@@ -1533,6 +1634,20 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           info.securityHints = [...info.securityHints, 'offer_biometric'];
         }
         return send(res, 200, info);
+      }
+
+      if (req.method === 'PATCH' && p === '/profile/avatar') {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized' });
+        if (!Object.hasOwn(body, 'avatarAssetId')) return send(res, 400, { error: 'avatarAssetId is required; use null to remove the avatar' });
+        const fileId = body.avatarAssetId;
+        if (fileId !== null && (typeof fileId !== 'string' || fileId.length < 8 || fileId.length > 128)) {
+          return send(res, 400, { error: 'avatarAssetId must be a file id or null' });
+        }
+        const result = await storage.profileAvatarSet(d.userId, fileId ?? null);
+        if (result === 'not_found') return send(res, 404, { error: 'profile not found' });
+        if (result !== 'ok') return send(res, 409, { error: 'avatar file is not a completed personal avatar', code: 'invalid_avatar_asset' });
+        return send(res, 200, { avatarAssetId: fileId ?? null });
       }
 
       if (req.method === 'PATCH' && p === '/profile/locale') {
@@ -1682,22 +1797,34 @@ if (req.method === 'POST' && p === '/files') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   if (!(await currentFlags())['files.enabled']) return send(res, 403, { error: 'feature disabled: files', code: 'feature_disabled' });
-  const { kind, size, sha256: digest, roomId: forRoom } = body;
+  const { kind, size, sha256: digest, roomId: forRoom, orgId: forOrg, contentType } = body;
   if (!FILE_LIMITS[kind]) return send(res, 400, { error: 'unknown kind' });
   if (!Number.isInteger(size) || size <= 0 || size > FILE_LIMITS[kind]) return send(res, 413, { error: `size must be 1..${FILE_LIMITS[kind]} bytes for ${kind}` });
   if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return send(res, 400, { error: 'sha256 must be 64 lowercase hex characters' });
+  if (['avatar', 'org_cover'].includes(kind) && !['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) return send(res, 400, { error: 'avatar and organization cover require JPEG, PNG or WebP contentType' });
   if (forRoom !== undefined) {
     if (typeof forRoom !== 'string') return send(res, 400, { error: 'roomId must be a string' });
     const r = await storage.getRoom(forRoom);
     if (!r) return send(res, 404, { error: 'room not found' });
     if (!r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
     if (!hasCapability(r, d.userId, 'send_messages')) return send(res, 403, { error: 'missing capability: send_messages' });
-  } else if (kind !== 'avatar') return send(res, 400, { error: 'roomId is required for this kind' });
-  let fileOrg = null;
+  } else if (forOrg !== undefined) {
+    if (typeof forOrg !== 'string' || kind !== 'org_cover') return send(res, 400, { error: 'orgId is supported only for organization covers' });
+    const accessGate = await orgGate(d.userId, forOrg);
+    if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+    const role = await storage.orgRoleOf(forOrg, d.userId);
+    if (!['owner', 'admin'].includes(role)) return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+  } else if (kind !== 'avatar') return send(res, 400, { error: 'roomId or orgId is required for this kind' });
+  if (kind === 'avatar' && (forRoom !== undefined || forOrg !== undefined)) return send(res, 400, { error: 'avatar uploads must be personal' });
+  if (kind === 'org_cover' && (forRoom !== undefined || forOrg === undefined)) return send(res, 400, { error: 'org_cover requires orgId and cannot target a room' });
+  if (forRoom !== undefined && forOrg !== undefined) return send(res, 400, { error: 'roomId and orgId are mutually exclusive' });
+  let fileOrg = forOrg ?? null;
   let orgQuota = null;
   if (forRoom !== undefined) {
     fileOrg = await storage.roomOrg(forRoom);
     if (fileOrg) orgQuota = (await storage.orgSettings(fileOrg)).fileQuotaBytes;
+  } else if (forOrg !== undefined) {
+    orgQuota = (await storage.orgSettings(forOrg)).fileQuotaBytes;
   }
   const fileId = randomBytes(16).toString('hex');
   const reservation = await storage.reserveFile({
@@ -1706,6 +1833,7 @@ if (req.method === 'POST' && p === '/files') {
     ownerDeviceId: d.deviceId,
     roomId: forRoom ?? null,
     orgId: fileOrg,
+    contentType: ['avatar', 'org_cover'].includes(kind) ? contentType : null,
     kind,
     size,
     sha256: digest,
@@ -1759,6 +1887,9 @@ if (req.method === 'GET' && fileLink) {
   if (f.roomId) {
     const r = await storage.getRoom(f.roomId);
     if (!r || !r.members.includes(d.userId)) return send(res, 403, { error: 'not a member' });
+  } else if (f.orgId) {
+    const accessGate = await orgGate(d.userId, f.orgId);
+    if (accessGate) return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
   } else if (f.ownerId !== d.userId) return send(res, 403, { error: 'not the owner' });
   if (f.status !== 'ready') return send(res, 409, { error: 'file is not ready' });
   const expires = now() + DOWNLOAD_TTL_MS;
@@ -1787,6 +1918,239 @@ if ((req.method === 'PUT' || req.method === 'DELETE') && p === '/devices/me/push
   const registration = pushDelivery ? pushDelivery.encryptRegistrationId(token, deviceKey) : token;
   await storage.setPushToken(deviceKey, 'fcm', registration, now());
   return send(res, 200, { registered: true });
+}
+const callRoute = p.match(/^\/calls\/([^/]+)(?:\/(answer|decline|end|signals))?$/);
+if (req.method === 'GET' && p === '/calls/incoming') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rate = await checkRate('incomingCallsPerAccount', d.userId);
+  if (!rate.allowed) return send(res, 429, { error: 'too many incoming call checks', retryAt: new Date(rate.retryAt).toISOString() });
+  const incoming = await storage.callsIncoming(d.userId, now());
+  return send(res, 200, {
+    calls: incoming.map((call) => ({
+      ...call,
+      iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
+    })),
+  });
+}
+if (req.method === 'POST' && p === '/calls') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rate = await checkRate('callsPerAccount', d.userId);
+  if (!rate.allowed) return send(res, 429, { error: 'too many call attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  const { roomId, media, clientCallId } = body;
+  if (typeof roomId !== 'string' || !roomId.trim() || media !== 'audio' ||
+      typeof clientCallId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(clientCallId)) {
+    return send(res, 400, { error: 'roomId, media=audio and clientCallId are required' });
+  }
+  const callId = randomBytes(16).toString('hex');
+  const createdAt = now();
+  const expiresAt = createdAt + 45_000;
+  const result = await storage.callCreate({ callId, roomId, callerId: d.userId, clientCallId, createdAt, expiresAt });
+  if (!result.ok) {
+    if (result.reason === 'not_direct_room') return send(res, 400, { error: 'audio calls require a conversation with exactly two active members' });
+    if (result.reason === 'not_member') return send(res, 403, { error: 'current conversation membership is required' });
+    if (result.reason === 'idempotency_conflict') return send(res, 409, { error: 'clientCallId was already used for a different conversation', code: 'call_idempotency_conflict' });
+    return send(res, 409, { error: 'one of the participants is already in a call', code: 'participant_busy' });
+  }
+  await notifyCallDevices(result.call, result.call.state);
+  return send(res, result.replayed ? 200 : 201, {
+    ...result.call,
+    iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
+  });
+}
+if (callRoute && req.method === 'GET' && !callRoute[2]) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordExpiredCallActivity(expired);
+  }
+  const call = await storage.callGetForUser(callId, d.userId);
+  if (!call) return send(res, 404, { error: 'call not found' });
+  return send(res, 200, { call });
+}
+if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'signals') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+    return send(res, 410, { error: 'call expired', code: 'call_expired' });
+  }
+  const action = callRoute[2];
+  const result = await storage.callTransition(callId, d.userId, action, now());
+  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call state does not allow this action' });
+  await notifyCallDevices(result.call, result.call.state);
+  if (result.call.state === 'declined') {
+    await recordCallActivity(result.call, 'call_missed', 'Missed call', 'An audio call was declined');
+  } else if (result.call.state === 'ended') {
+    await recordCallActivity(result.call, 'call_ended', 'Audio call ended', 'An audio call ended');
+  }
+  return send(res, 200, { call: result.call });
+}
+if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rate = await checkRate('callSignalsPerAccount', d.userId);
+  if (!rate.allowed) return send(res, 429, { error: 'too many call signaling attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  const callId = decodeURIComponent(callRoute[1]);
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+    return send(res, 410, { error: 'call expired', code: 'call_expired' });
+  }
+  const signal = body.signal;
+  if (signal === null || typeof signal !== 'object' || Array.isArray(signal) ||
+      !['offer', 'answer', 'ice'].includes(signal.type) || Buffer.byteLength(JSON.stringify(signal), 'utf8') > 16 * 1024) {
+    return send(res, 400, { error: 'invalid WebRTC signal', code: 'invalid_call_signal' });
+  }
+  if (['offer', 'answer'].includes(signal.type)) {
+    if (typeof signal.sdp !== 'string' || signal.sdp.length < 1 || signal.sdp.length > 12_000) {
+      return send(res, 400, { error: 'SDP must be 1..12000 characters' });
+    }
+  } else if (typeof signal.candidate !== 'string' || signal.candidate.length < 1 || signal.candidate.length > 4096 ||
+      signal.sdpMid !== undefined && (typeof signal.sdpMid !== 'string' || signal.sdpMid.length > 256) ||
+      signal.sdpMLineIndex !== undefined && (!Number.isInteger(signal.sdpMLineIndex) || signal.sdpMLineIndex < 0 || signal.sdpMLineIndex > 65535)) {
+    return send(res, 400, { error: 'invalid ICE candidate' });
+  }
+  const result = await storage.callSignalAppend(callId, d.userId, signal, now());
+  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : result.reason === 'invalid_role' ? 403 : result.reason === 'signal_limit' ? 429 : 409, { error: result.reason === 'not_found' ? 'call not found' : result.reason === 'invalid_role' ? 'only the designated participant may send this signal' : result.reason === 'signal_limit' ? 'call signaling limit reached' : 'call is no longer active' });
+  const call = await storage.callGetForUser(callId, d.userId);
+  await notifyCallDevices(call, 'signal', result.sequence);
+  return send(res, 200, { sequence: result.sequence });
+}
+if (callRoute && req.method === 'GET' && callRoute[2] === 'signals') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const callId = decodeURIComponent(callRoute[1]);
+  const afterRaw = url.searchParams.get('after') ?? '0';
+  if (!/^\d{1,12}$/.test(afterRaw) || Number(afterRaw) > Number.MAX_SAFE_INTEGER) return send(res, 400, { error: 'after must be a non-negative sequence' });
+  const expired = await storage.callExpire(callId, now());
+  if (expired) {
+    await notifyCallDevices(expired, 'expired');
+    await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
+  }
+  const result = await storage.callSignalsFor(callId, d.userId, Number(afterRaw));
+  if (!result) return send(res, 404, { error: 'call not found' });
+  return send(res, 200, result);
+}
+const WORKSPACE_MODULES = ['messages', 'organization', 'profile', 'system_status'];
+if (req.method === 'GET' && p === '/workspace/preferences') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  return send(res, 200, await storage.workspacePreferencesGet(d.userId));
+}
+if (req.method === 'PATCH' && p === '/workspace/preferences') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const { moduleOrder, hiddenModuleIds } = body;
+  if (!Array.isArray(moduleOrder) || moduleOrder.length !== WORKSPACE_MODULES.length ||
+      moduleOrder.some((item) => typeof item !== 'string' || !WORKSPACE_MODULES.includes(item)) ||
+      new Set(moduleOrder).size !== WORKSPACE_MODULES.length) {
+    return send(res, 400, { error: 'moduleOrder must contain each supported module exactly once', code: 'invalid_workspace_preferences' });
+  }
+  if (!Array.isArray(hiddenModuleIds) || hiddenModuleIds.some((item) =>
+      typeof item !== 'string' || !WORKSPACE_MODULES.includes(item) || ['messages', 'profile'].includes(item)) ||
+      new Set(hiddenModuleIds).size !== hiddenModuleIds.length) {
+    return send(res, 400, { error: 'hiddenModuleIds contains an unsupported or mandatory module', code: 'invalid_workspace_preferences' });
+  }
+  const preferences = await storage.workspacePreferencesSet(d.userId, moduleOrder, hiddenModuleIds, now());
+  return send(res, 200, preferences);
+}
+if (req.method === 'POST' && p === '/projects') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const { orgId, title: rawTitle, summary: rawSummary = '', status = 'planned', startAt = null, dueAt = null } = body;
+  const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+  const summary = typeof rawSummary === 'string' ? rawSummary.trim() : null;
+  if (typeof orgId !== 'string' || !orgId.trim() || title.length < 1 || title.length > 160 ||
+      summary === null || summary.length > 2000 ||
+      !['planned', 'active', 'on_hold', 'completed', 'cancelled'].includes(status) ||
+      startAt !== null && (!Number.isSafeInteger(startAt) || startAt < 0) ||
+      dueAt !== null && (!Number.isSafeInteger(dueAt) || dueAt < 0)) {
+    return send(res, 400, { error: 'invalid project fields', code: 'invalid_project' });
+  }
+  const projectId = randomBytes(16).toString('hex');
+  const result = await storage.projectCreate({
+    projectId, orgId, actorId: d.userId, title, summary, status, startAt, dueAt, updatedAt: now(),
+  });
+  if (!result.ok) {
+    if (result.reason === 'not_found') return send(res, 404, { error: 'organization not found' });
+    return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+  }
+  await recordOrgActivity(orgId, 'project_created', 'Project created', title, 'project', projectId, `project-created:${projectId}`);
+  return send(res, 201, { project: result.project });
+}
+const roomProjectRoute = p.match(/^\/rooms\/([^/]+)\/project$/);
+if (req.method === 'POST' && roomProjectRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const roomId = decodeURIComponent(roomProjectRoute[1]);
+  const projectId = body.projectId;
+  if (typeof projectId !== 'string' || projectId.trim().length === 0) return send(res, 400, { error: 'projectId is required' });
+  const result = await storage.projectLinkRoom({ roomId, projectId, actorId: d.userId, linkedAt: now() });
+  if (result === 'project_not_found') return send(res, 404, { error: 'project not found' });
+  if (result === 'not_member') return send(res, 403, { error: 'room membership required' });
+  if (result !== 'ok') return send(res, 403, { error: 'organization and room owner/admin permission required' });
+  const project = await storage.projectGetForUser(projectId, d.userId);
+  if (project) await recordOrgActivity(project.orgId, 'project_updated', 'Project linked to conversation', project.title, 'project', projectId, `project-room-link:${roomId}:${projectId}`);
+  return send(res, 200, { ok: true, projectId });
+}
+if (req.method === 'GET' && roomProjectRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const project = await storage.projectGetForRoom(decodeURIComponent(roomProjectRoute[1]), d.userId);
+  if (!project) return send(res, 404, { error: 'project not found' });
+  return send(res, 200, { project });
+}
+const projectRoute = p.match(/^\/projects\/([^/]+)$/);
+if (req.method === 'GET' && projectRoute) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const project = await storage.projectGetForUser(decodeURIComponent(projectRoute[1]), d.userId);
+  if (!project) return send(res, 404, { error: 'project not found' });
+  return send(res, 200, { project });
+}
+if (req.method === 'GET' && p === '/activity') {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const rawLimit = url.searchParams.get('limit') ?? '20';
+  if (!/^\d{1,2}$/.test(rawLimit)) return send(res, 400, { error: 'limit must be 1..50' });
+  const limit = Number(rawLimit);
+  if (limit < 1 || limit > 50) return send(res, 400, { error: 'limit must be 1..50' });
+  let before = null;
+  const cursor = url.searchParams.get('cursor');
+  if (cursor !== null) {
+    const parts = cursor.split('.');
+    if (parts.length !== 2 || parts[0].length > 512 || !sameSig(parts[1], createHmac('sha256', objectSecret).update(parts[0]).digest('base64url'))) {
+      return send(res, 400, { error: 'invalid activity cursor', code: 'invalid_cursor' });
+    }
+    try {
+      const decoded = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+      if (decoded.userId !== d.userId || !Number.isSafeInteger(decoded.createdAt) ||
+          typeof decoded.eventId !== 'string' || decoded.eventId.length < 1 || decoded.eventId.length > 128) throw new Error('invalid');
+      before = { createdAt: decoded.createdAt, eventId: decoded.eventId };
+    } catch {
+      return send(res, 400, { error: 'invalid activity cursor', code: 'invalid_cursor' });
+    }
+  }
+  const rows = await storage.activityList(d.userId, before, limit + 1);
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  let nextCursor = null;
+  if (hasMore && items.length) {
+    const last = items[items.length - 1];
+    const payload = Buffer.from(JSON.stringify({ userId: d.userId, createdAt: last.createdAt, eventId: last.id })).toString('base64url');
+    const signature = createHmac('sha256', objectSecret).update(payload).digest('base64url');
+    nextCursor = `${payload}.${signature}`;
+  }
+  return send(res, 200, { items, nextCursor });
 }
 if (req.method === 'GET' && p === '/config') {
   const d = await authed(req);
@@ -1941,6 +2305,7 @@ if (req.method === 'POST' && orgMembersRoute) {
     if (added.reason === 'forbidden') return send(res, 403, { error: 'org role required to add this member', code: 'org_role_required' });
     throw new Error('organization member addition failed');
   }
+  await recordOrgActivity(orgId, 'organization_member_changed', 'Organization member added', 'A new member joined the organization', 'organization', orgId, `org-member-added:${orgId}:${userId}:${now()}`);
   return send(res, 200, { userId, role });
 }
 if (req.method === 'POST' && orgRoleRoute) {
@@ -1959,6 +2324,7 @@ if (req.method === 'POST' && orgRoleRoute) {
     if (changed.reason === 'forbidden') return send(res, 403, { error: 'only owners change roles', code: 'org_role_required' });
     throw new Error('organization role change failed');
   }
+  await recordOrgActivity(orgId, 'organization_role_changed', 'Organization role changed', 'A member organization role was updated', 'organization', orgId, `org-role-changed:${orgId}:${userId}:${role}:${now()}`);
   return send(res, 200, { userId, role });
 }
 if (req.method === 'DELETE' && orgMemberRoute) {
@@ -2274,6 +2640,23 @@ if (req.method === 'GET' && p === '/orgs/mine') {
     visible.push(membership);
   }
   return send(res, 200, { orgs: visible });
+}
+const orgAppearance = p.match(/^\/orgs\/([^/]+)\/appearance$/);
+if (req.method === 'PATCH' && orgAppearance) {
+  const d = await authed(req);
+  if (!d) return send(res, 401, { error: 'unauthorized' });
+  const orgId = decodeURIComponent(orgAppearance[1]);
+  if (!Object.hasOwn(body, 'coverAssetId')) return send(res, 400, { error: 'coverAssetId is required; use null to remove the cover' });
+  const coverAssetId = body.coverAssetId;
+  if (coverAssetId !== null && (typeof coverAssetId !== 'string' || coverAssetId.length < 8 || coverAssetId.length > 128)) {
+    return send(res, 400, { error: 'coverAssetId must be a file id or null' });
+  }
+  const result = await storage.orgCoverSet(orgId, d.userId, coverAssetId ?? null);
+  if (result === 'not_found') return send(res, 404, { error: 'organization not found' });
+  if (result === 'forbidden') return send(res, 403, { error: 'organization owner or admin required', code: 'org_role_required' });
+  if (result !== 'ok') return send(res, 409, { error: 'cover file is not a completed organization cover', code: 'invalid_cover_asset' });
+  await recordOrgActivity(orgId, 'organization_profile_changed', 'Organization cover updated', 'Organization profile appearance changed', 'organization', orgId, `org-cover:${orgId}:${coverAssetId ?? 'removed'}`);
+  return send(res, 200, { coverAssetId: coverAssetId ?? null });
 }
 if (req.method === 'POST' && p === '/login') {
         // Вход по почте (подтверждённый аккаунт) или по внутреннему идентификатору (режим open и старые аккаунты).
@@ -3302,6 +3685,20 @@ if (req.method === 'POST' && p === '/login') {
                 if (seq && typeof seq === 'object' && ['not_member', 'org_not_member', 'org_not_approved'].includes(seq.state)) {
                   return send(res, 403, { error: 'current room organization access is required', code: seq.state });
                 }
+              }
+              for (const recipientId of r.members) {
+                if (recipientId === d.userId || await storage.orgPurgeForRoom(roomId, recipientId)) continue;
+                await storage.activityInsert({
+                  eventId: randomBytes(16).toString('hex'),
+                  userId: recipientId,
+                  eventType: 'room_message',
+                  title: 'New message',
+                  summary: 'New activity in conversation',
+                  targetType: 'room',
+                  targetId: roomId,
+                  dedupeKey: `room-message:${roomId}:${seq}`,
+                  createdAt: now(),
+                });
               }
               return send(res, 200, { event_id: `$${seq}` });
             }
