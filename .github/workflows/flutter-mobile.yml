@@ -301,6 +301,13 @@ jobs:
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm || { echo "::error::KVM device is not readable and writable"; exit 1; }
           echo "KVM device is available; hardware acceleration is required."
+      - name: Install Android emulator runtime libraries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libpulse0
+          ldconfig -p | grep -F 'libpulse.so.0'
+
       - name: Preinstall and verify Android SDK packages with bounded retries
         shell: bash
         run: |
