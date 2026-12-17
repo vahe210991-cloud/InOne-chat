@@ -14,6 +14,7 @@ gradle.beforeSettings { settings ->
                 includeGroup("com.google.errorprone")
                 includeGroup("com.squareup")
                 includeGroup("org.sonatype.oss")
+                includeGroup("org.ow2.asm")
             }
         }
         google()
@@ -32,6 +33,7 @@ gradle.beforeSettings { settings ->
                 includeGroup("com.google.errorprone")
                 includeGroup("com.squareup")
                 includeGroup("org.sonatype.oss")
+                includeGroup("org.ow2.asm")
             }
         }
     }
