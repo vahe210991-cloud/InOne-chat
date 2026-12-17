@@ -1,0 +1,51 @@
+# PR #299 — Rust and Flutter CI failure analysis — 2026-12-17
+
+## Evidence examined
+
+Historical failing workflow set on exact SHA `1aac44e5df974dbc5a55bc38757605a3c26703a8`:
+
+- Flutter mobile validation: run `49609005353`.
+- OpenMLS Flutter Rust Bridge generation: run `49609005383`.
+- Native MLS client validation: run `49609005405`.
+- OpenMLS client validation: run `49609005473`.
+- Recovered P0 source validation: run `49609005453`.
+- Exact-SHA acceptance gate: run `49609005439`.
+
+These runs are historical and are not acceptance evidence for current PR head `4dc72f4c03dfb072cd61d4b2a19e238b805ccf9a`.
+
+## Confirmed Flutter failures on historical SHA
+
+The analyzer reported:
+- `inone_mobile_app.dart:1108:55`: too many positional arguments.
+- `inone_audio_call_screen.dart:289:50`, `:290:5`, `:318:7`: undefined `_pollInFlight`.
+
+The current PR source now declares `bool _pollInFlight = false` in `_InOneAudioCallScreenState`, and the polling method guards, sets and clears it in a `try/finally`. The current source has moved since the failing line numbers; the old positional-argument diagnostic must be checked by a fresh analyzer run, not by guessing from stale line numbers. No fresh analyzer result is claimed.
+
+## Confirmed Rust/OpenMLS failure class
+
+The failed Rust validation jobs stop before completing the intended test suites. Their logs repeatedly report Cargo refusing to update a lockfile while `--locked` is active:
+
+- `mls-client/Cargo.lock`: lock update required.
+- `mls-bridge/Cargo.lock`: lock update required.
+- P0's default-feature graph recording also fails on the client lockfile with the same Cargo lock-consistency error.
+- Cargo warns that the `openmls_libcrux_crypto v0.4.0` path patch is not used in the client graph.
+
+This establishes a lockfile/manifest/feature-graph reproducibility problem, not a demonstrated MLS cryptographic runtime failure. The exact minimal lockfile delta is not yet established. Do not remove a patch or regenerate/replace lockfiles by hand without proving the resulting feature graph and dependency provenance. Keep `--locked`, RustSec, source checksums and exact-SHA gates intact.
+
+## Other historical CI outcomes
+
+- Backend Docker Compose, PostgreSQL/email queue, Contact Card authorization, repository integrity and Dev Container validation passed on the inspected historical run set.
+- Flutter iOS workflow was cancelled after its upstream bridge generation failed; it is not a successful iOS acceptance result.
+- Exact-SHA acceptance correctly failed because Native MLS validation failed.
+
+## Next required action
+
+1. Reproduce lockfile consistency independently for each of the three MLS manifests on the current exact PR head with pinned Rust/Cargo 1.94.
+2. Capture `cargo metadata --locked` and the proposed lockfile diff before accepting any changes.
+3. Reconcile only the minimal legitimate Cargo.lock changes, verify all three lockfiles, and rerun RustSec plus all client/bridge tests.
+4. Run fresh Flutter analysis and tests on the same exact SHA.
+5. Inspect the new logs before updating the disposition.
+
+## Disposition
+
+Draft / NOT ACCEPTED. No bypass of `--locked`, no advisory exception, no weakened MLS tests, no merge.
