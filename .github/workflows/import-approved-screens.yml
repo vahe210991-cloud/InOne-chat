@@ -1,0 +1,58 @@
+name: Import all owner-approved screens
+
+on:
+  push:
+    branches:
+      - feat/import-all-92-approved-screens
+    paths:
+      - "InOne-approved-by-group.zip"
+      - "scripts/import_approved_screens.py"
+      - ".github/workflows/import-approved-screens.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-approved-screens
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout import branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: feat/import-all-92-approved-screens
+          persist-credentials: true
+
+      - name: Verify and unpack all 18 approved groups
+        run: python3 scripts/import_approved_screens.py
+
+      - name: Validate Dart bundle
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+      - name: Resolve Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Analyze imported sources
+        working-directory: mobile
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/approved_ui
+      - name: Test complete 92-screen registry
+        working-directory: mobile
+        run: flutter test test/approved_screens_exports_test.dart
+
+      - name: Commit extracted sources and registry
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mobile/lib/approved_ui mobile/test/approved_screens_exports_test.dart
+          if git diff --cached --quiet; then
+            echo "No generated source changes."
+            exit 0
+          fi
+          git commit -m "feat(mobile): import all 92 approved screens"
+          git push origin HEAD:feat/import-all-92-approved-screens

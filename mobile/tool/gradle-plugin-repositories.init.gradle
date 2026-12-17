@@ -1,21 +1,34 @@
-// Resolve Kotlin Gradle plugin artifacts from Google's read-only Maven Central
-// mirror before the Plugin Portal, which redirects these artifacts to Maven Central
-// and can be rate-limited (HTTP 429). Keep the mirror scoped to the canonical Kotlin
-// group so plugin marker resolution still falls through to the Plugin Portal.
-// Flutter's included Gradle build has independent pluginManagement repositories,
-// so the app's generated settings.gradle.kts alone is not sufficient.
+// Apply the Maven Central mirror to every Gradle build, including Flutter's
+// included plugin builds and legacy plugin buildscript classpaths. The init script
+// is installed in ~/.gradle/init.d by CI and is evaluated for each Gradle invocation.
+def inOneMavenCentralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven {
-            name = "GoogleCloudKotlinMavenCentralMirror"
-            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-            content {
-                includeGroup("org.jetbrains.kotlin")
-                includeGroup("org.jetbrains")
-            }
+            name = "InOneGoogleCloudMavenCentralPluginMirror"
+            url = uri(inOneMavenCentralMirror)
         }
-        gradlePluginPortal()
         google()
+        gradlePluginPortal()
         mavenCentral()
     }
+    settings.dependencyResolutionManagement.repositories {
+        maven {
+            name = "InOneGoogleCloudMavenCentralDependencyMirror"
+            url = uri(inOneMavenCentralMirror)
+        }
+    }
+}
+
+gradle.beforeProject { project ->
+    // Legacy Flutter plugins (for example file_picker) resolve Kotlin from
+    // their own buildscript classpath, which is not governed by
+    // dependencyResolutionManagement or pluginManagement repositories.
+    def mirror = project.buildscript.repositories.maven {
+        name = "InOneGoogleCloudMavenCentralBuildscriptMirror"
+        url = project.uri(inOneMavenCentralMirror)
+    }
+    project.buildscript.repositories.remove(mirror)
+    project.buildscript.repositories.addFirst(mirror)
 }

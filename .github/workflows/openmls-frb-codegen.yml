@@ -235,6 +235,13 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Install Android emulator runtime libraries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libpulse0
+          ldconfig -p | grep -F 'libpulse.so.0'
+
       - name: Enable KVM for Android emulator
         run: |
           test -e /dev/kvm || { echo "::error::GitHub runner does not expose /dev/kvm; hardware-accelerated Android runtime tests cannot run."; exit 1; }
@@ -243,6 +250,55 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo chmod 0666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Preinstall and verify Android SDK packages with bounded retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager_bin" ]; then
+            sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          if [ -z "$sdkmanager_bin" ] || [ ! -x "$sdkmanager_bin" ]; then
+            echo "::error::sdkmanager executable was not found under $sdk_root/cmdline-tools."
+            find "$sdk_root/cmdline-tools" -maxdepth 4 -type f -name sdkmanager -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Android SDK manager: $sdkmanager_bin"
+          yes | "$sdkmanager_bin" --licenses >/dev/null || true
+          packages=(
+            "build-tools;37.0.0"
+            "platform-tools"
+            "platforms;android-35"
+            "emulator"
+            "system-images;android-35;google_apis;x86_64"
+          )
+          for attempt in 1 2 3; do
+            echo "Android SDK package installation attempt $attempt/3"
+            if "$sdkmanager_bin" --install "${packages[@]}" --channel=0; then
+              test -x "$sdk_root/emulator/emulator"
+              test -x "$sdk_root/platform-tools/adb"
+              test -s "$sdk_root/system-images/android-35/google_apis/x86_64/system.img"
+              "$sdk_root/emulator/emulator" -version
+              echo "Android SDK packages installed and verified."
+              exit 0
+            fi
+            # sdkmanager performs its own package integrity checks. Discard only
+            # incomplete package payloads and temporary downloads before retrying.
+            rm -rf \
+              "$sdk_root/build-tools/37.0.0" \
+              "$sdk_root/platform-tools" \
+              "$sdk_root/platforms/android-35" \
+              "$sdk_root/emulator" \
+              "$sdk_root/system-images/android-35/google_apis/x86_64" \
+              "$sdk_root/.temp"
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 20))"
+            fi
+          done
+          echo "::error::Android SDK packages could not be installed and verified after three attempts."
+          exit 1
 
       - name: Android Keystore runtime smoke test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
