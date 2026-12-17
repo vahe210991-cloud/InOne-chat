@@ -23,7 +23,7 @@ These are historical results, not acceptance evidence for current PR head `fcaca
 
 The Android build failed while resolving the Google Services Gradle plugin dependency `com.google.errorprone:error_prone_annotations:2.27.0`. Gradle attempted Maven Central via Plugin Portal and received HTTP 429 from `repo.maven.apache.org`. The workflow retried the build, but the repository continued returning 429.
 
-This is a confirmed external repository throttling failure, not evidence of a Dart/Android source compilation defect. The existing mirror configuration did not cover this artifact path. Do not describe the Android build as passed until the dependency resolves and the exact-head build completes.
+This is a confirmed external repository throttling failure, not evidence of a Dart/Android source compilation defect. The previous mirror configuration did not demonstrably own this artifact path: Gradle still reported the Plugin Portal/Maven Central route in the failing included-build classpath. A follow-up source change now uses Gradle `exclusiveContent` for `com.google.errorprone` in plugin management, dependency resolution, and each project's buildscript repositories. This prevents fallback to the rate-limited public endpoint for that group. This is a source-level mitigation only; it is not accepted until a fresh exact-head Gradle build proves the mirror is selected and Android build/runtime checks pass.
 
 ## Product blockers unchanged
 
