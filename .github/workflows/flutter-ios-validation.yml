@@ -97,7 +97,30 @@ jobs:
           RUST_BACKTRACE: full
           RUST_LOG: debug
           CARGO_TERM_COLOR: never
-        run: flutter build ios --simulator --no-codesign --verbose
+        shell: bash
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/ios-simulator-build.log"
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/ios-simulator-build-attempt-$attempt.log"
+            echo "iOS ios-simulator-build attempt $attempt/3"
+            flutter build ios --simulator --no-codesign --verbose 2>&1 | tee "$attempt_log"
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if grep -Eqi 'network connection was lost|timed out|connection reset|temporary failure|HTTP 429|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]' "$attempt_log"; then
+              if [ "$attempt" -lt 3 ]; then
+                delay="$((attempt * 20))"
+                echo "Transient Apple/Firebase package download failure; retrying in ${delay}s."
+                sleep "$delay"
+                continue
+              fi
+              echo "::error::iOS package downloads failed after three attempts."
+            fi
+            exit "$status"
+          done
+          exit 1
 
       - name: Configure Rust iOS deployment target
         run: |
@@ -111,7 +134,30 @@ jobs:
           cat "$CARGO_HOME/config.toml"
 
       - name: Build unsigned iOS device app (verbose linker diagnostics)
-        run: flutter build ios --no-codesign --verbose
+        shell: bash
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/ios-device-build.log"
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/ios-device-build-attempt-$attempt.log"
+            echo "iOS ios-device-build attempt $attempt/3"
+            flutter build ios --no-codesign --verbose 2>&1 | tee "$attempt_log"
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if grep -Eqi 'network connection was lost|timed out|connection reset|temporary failure|HTTP 429|HTTP 5[0-9][0-9]|status code 5[0-9][0-9]' "$attempt_log"; then
+              if [ "$attempt" -lt 3 ]; then
+                delay="$((attempt * 20))"
+                echo "Transient Apple/Firebase package download failure; retrying in ${delay}s."
+                sleep "$delay"
+                continue
+              fi
+              echo "::error::iOS package downloads failed after three attempts."
+            fi
+            exit "$status"
+          done
+          exit 1
 
       - name: Upload iOS build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
