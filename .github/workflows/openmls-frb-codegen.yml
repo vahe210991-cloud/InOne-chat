@@ -245,6 +245,13 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Install Android emulator runtime libraries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libpulse0
+          ldconfig -p | grep -F 'libpulse.so.0'
+
       - name: Enable KVM for Android emulator
         run: |
           test -e /dev/kvm || { echo "::error::GitHub runner does not expose /dev/kvm; hardware-accelerated Android runtime tests cannot run."; exit 1; }
