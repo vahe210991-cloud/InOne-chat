@@ -1,7 +1,6 @@
-// Flutter's included Gradle build resolves plugins and ordinary project
-// dependencies in a separate build. Route Maven Central groups used by the
-// Android Gradle/Kotlin toolchain through Google's read-only mirror first;
-// this avoids Maven Central HTTP 429 throttling without weakening validation.
+// Route Maven Central artifacts used by Flutter's included Gradle build through
+// Google's read-only mirror before the rate-limited canonical endpoint. POM parent
+// groups must also be allowed through the mirror (for example org.sonatype.oss).
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven {
@@ -14,10 +13,11 @@ gradle.beforeSettings { settings ->
                 includeGroup("com.google.code.gson")
                 includeGroup("com.google.errorprone")
                 includeGroup("com.squareup")
+                includeGroup("org.sonatype.oss")
             }
         }
-        gradlePluginPortal()
         google()
+        gradlePluginPortal()
         mavenCentral()
     }
     settings.dependencyResolutionManagement.repositories {
@@ -31,6 +31,7 @@ gradle.beforeSettings { settings ->
                 includeGroup("com.google.code.gson")
                 includeGroup("com.google.errorprone")
                 includeGroup("com.squareup")
+                includeGroup("org.sonatype.oss")
             }
         }
     }
