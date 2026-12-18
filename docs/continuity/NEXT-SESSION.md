@@ -743,3 +743,19 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - Inspect the PR's final head SHA and every applicable Actions job. Do not reuse checks from PR #273 or the older #272 head.
 - If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
+
+
+---
+
+# Owner decision addendum — always-visible and testable screens/functions (2026-12-18)
+
+This instruction supersedes earlier items in this file that say to keep an entire screen, route or function disabled/hidden (including older "keep SCREEN-195 leave disabled" wording).
+
+1. All approved screens must be reachable from the active app navigation in development, CI and physical-device builds. All approved user-facing functions must expose their real interaction path even when incomplete, broken or blocked.
+2. Do not hide or omit screens, routes, menu entries or controls and do not use default-off feature flags to conceal failures. Future-scope screens remain discoverable with a clear scope label and honest unavailable state.
+3. Missing APIs/contracts/dependencies must be visible as precise errors/blocked states. Never fake success or use invented endpoints/data. Keep every screen/action in the full coverage inventory, including failures and blockers.
+4. Security and data-integrity barriers remain fail-closed. For SCREEN-195, the leave screen and action path must be visible and testable; the canonical operation must still reject/hold the leave until target-device purge and acknowledgement are proven. The UI must display that exact blocker, not hide the screen and not bypass the purge barrier.
+5. Apply this rule to PRs #293 and #299, all existing approved screens, and future implementation. Review feature flags, navigation, conditional rendering and action handlers for accidental hiding.
+6. Do not mark a screen/function accepted merely because it is visible. Acceptance still requires complete functional tests, exact-SHA CI and required physical-device evidence.
+
+Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-INTEGRATION-DEFAULTS.md).
