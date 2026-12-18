@@ -133,6 +133,27 @@ jobs:
             echo "Verified Maven Central mirror artifact: $coordinate"
             sha256sum "$artifact"
           done
+      - name: Verify Android Gradle transitive artifacts in the Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          mirror="https://maven-central.storage-download.googleapis.com/maven2"
+          for coordinate in \
+            "org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21" \
+            "org/jetbrains/kotlin/kotlin-reflect/2.2.21/kotlin-reflect-2.2.21" \
+            "org/jetbrains/kotlin/kotlin-gradle-plugin/2.0.0/kotlin-gradle-plugin-2.0.0" \
+            "org/jetbrains/kotlin/kotlin-stdlib-common/1.7.10/kotlin-stdlib-common-1.7.10" \
+            "org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.7.10/kotlin-stdlib-jdk8-1.7.10" \
+            "com/squareup/javawriter/2.5.0/javawriter-2.5.0" \
+            "org/ow2/asm/asm/9.7.1/asm-9.7.1"; do
+            for extension in pom jar; do
+              artifact="$RUNNER_TEMP/$(basename "$coordinate").$extension"
+              curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 --retry-all-errors "$mirror/$coordinate.$extension" --output "$artifact"
+              test -s "$artifact"
+              echo "Verified mirror artifact: $coordinate.$extension"
+              sha256sum "$artifact"
+            done
+          done
       - name: Verify Gradle Kotlin DSL plugin marker availability
         shell: bash
         run: |
