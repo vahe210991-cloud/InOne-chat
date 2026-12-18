@@ -228,6 +228,17 @@ jobs:
           grep -q "CREATE TABLE.*workspace_preferences" inone-development-archive-0.6.0/engine/src/schema.sql
           grep -q "CREATE TABLE notifications" inone-development-archive-0.6.0/engine/src/schema.sql
 
+          # Capture the cleanly auto-merged workflow files for a subsequent GitHub App write.
+          printf 'MERGED_IOS_WORKFLOW_B64='
+          base64 -w0 .github/workflows/flutter-ios-validation.yml
+          printf '\nMERGED_OPENMLS_WORKFLOW_B64='
+          base64 -w0 .github/workflows/openmls-frb-codegen.yml
+          printf '\n'
+          # The Actions token cannot push workflow-file changes. Keep these paths
+          # out of this Git push, then publish the captured merged content via GitHub App.
+          git restore --source=HEAD --staged --worktree .github/workflows/flutter-ios-validation.yml .github/workflows/openmls-frb-codegen.yml
+          git rm -- .github/workflows/import-approved-screens.yml
+
           git add mobile/lib/app/inone_mobile_app.dart mobile/tool/gradle-plugin-repositories.init.gradle docs/continuity/NEXT-SESSION.md
           if [ -f mobile/API-CONTRACTS-BETA-1.md ]; then git add mobile/API-CONTRACTS-BETA-1.md; fi
           git diff --cached --check
