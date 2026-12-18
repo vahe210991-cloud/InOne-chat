@@ -126,11 +126,11 @@ test('D06 notification routes are backed by account-scoped durable inbox storage
   assert.match(server, /storage\.notificationUnreadCount\(d\.userId\)/u);
   assert.match(server, /storage\.notificationMarkRead\(d\.userId, notificationId/u);
   const schema = read('../src/schema.sql');
-  const migration = read('../migrations/0046-notifications-inbox.sql');
+  const migration = read('../migrations/0047-notifications-inbox.sql');
   const migrate = read('../src/migrate.js');
   const store = read('../src/store.js');
   assert.match(schema, /CREATE TABLE notifications/u);
-  assert.ok(migrate.includes("'0046-notifications-inbox': \"to_regclass('notifications') IS NOT NULL"));
+  assert.ok(migrate.includes("'0047-notifications-inbox': \"to_regclass('notifications') IS NOT NULL"));
   assert.match(migration, /UNIQUE \(recipient_id, source_event_seq\)/u);
   assert.match(store, /INSERT INTO notifications/u);
   assert.match(store, /WHERE recipient_id = \$1/u);
