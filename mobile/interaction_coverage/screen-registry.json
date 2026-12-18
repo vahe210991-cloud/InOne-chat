@@ -1,0 +1,1588 @@
+{
+  "schemaVersion": 1,
+  "baseSha": "8be933b0a364a97f5a56df1040187a97fd1b4c42",
+  "status": "IN_PROGRESS",
+  "notes": [
+    "All registered screens are included in the release and are mandatory for interaction acceptance, including CRM screens and shared state screens. No registered screen is excluded from the release gate.",
+    "Action contracts must describe real expected behavior and map to executable behavior tests. Missing mappings are CI blockers, not implied passes.",
+    "API-only entries are tracked as release-required contract surfaces; their interaction applicability must be explicitly reviewed rather than silently excluded."
+  ],
+  "screens": [
+    {
+      "screenId": "PS-01",
+      "file": "lib/ui_dart_source/screens/admin/ps01_requests_admin_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "PS-01.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: PS-01 menu invokes host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-01 menu invokes host navigation"
+        },
+        {
+          "id": "PS-01.request.open",
+          "sourcePattern": "onTap: () => widget.onOpen(r),",
+          "expectedBehavior": "Verified widget behavior: PS-01 status filter changes the visible request set. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-01 status filter changes the visible request set"
+        },
+        {
+          "id": "PS-01.status.filter",
+          "sourcePattern": "onChanged: (v) => setState(() => _filter = v),",
+          "expectedBehavior": "Verified widget behavior: PS-01 status filter changes the visible request set. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-01 status filter changes the visible request set"
+        }
+      ],
+      "apiContractId": "PS-01"
+    },
+    {
+      "screenId": "PS-02",
+      "file": "lib/ui_dart_source/screens/admin/ps02_request_admin_details_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "PS-02.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        },
+        {
+          "id": "PS-02.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        },
+        {
+          "id": "PS-02.document.open",
+          "sourcePattern": "onOpen: blocked ? null : () => run(d.id, () => widget.onOpen(d)),",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        },
+        {
+          "id": "PS-02.decision.navigate",
+          "sourcePattern": "onPressed: blocked ? null : widget.onDecide",
+          "expectedBehavior": "Verified widget behavior: PS-02 owner can open documents and navigate to decision. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-02 owner can open documents and navigate to decision"
+        }
+      ],
+      "apiContractId": "PS-02"
+    },
+    {
+      "screenId": "PS-03",
+      "file": "lib/ui_dart_source/screens/admin/ps03_request_decision_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "PS-03.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: PS-03 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 back and menu invoke host navigation"
+        },
+        {
+          "id": "PS-03.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: PS-03 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 back and menu invoke host navigation"
+        },
+        {
+          "id": "PS-03.decision.approve",
+          "sourcePattern": "onPressed: blocked ? null : () => _decide(InOneDecision.approve),",
+          "expectedBehavior": "Verified widget behavior: PS-03 approval requires confirmation and dispatches approve. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 approval requires confirmation and dispatches approve"
+        },
+        {
+          "id": "PS-03.decision.reject",
+          "sourcePattern": "onPressed: blocked ? null : () => _decide(InOneDecision.reject),",
+          "expectedBehavior": "Verified widget behavior: PS-03 confirmed rejection dispatches reject. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "PS-03 confirmed rejection dispatches reject"
+        }
+      ],
+      "apiContractId": "PS-03"
+    },
+    {
+      "screenId": "SC-01",
+      "file": "lib/ui_dart_source/screens/auth/sc01_login_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-01.login.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit",
+          "expectedBehavior": "Validate required email/password; invoke onSubmit with trimmed email and unchanged password; call onSuccess only after successful callback.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 submits validated credentials and reports success"
+        },
+        {
+          "id": "SC-01.provider.google",
+          "sourcePattern": "onPressed: blocked ? null : () => _provider(InOneAuthProvider.google)",
+          "expectedBehavior": "Invoke provider callback with InOneAuthProvider.google; invoke provider-success callback only on success.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 dispatches Google provider selection"
+        },
+        {
+          "id": "SC-01.provider.apple",
+          "sourcePattern": "onPressed: blocked ? null : () => _provider(InOneAuthProvider.apple)",
+          "expectedBehavior": "Invoke provider callback with InOneAuthProvider.apple; invoke provider-success callback only on success.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 dispatches Apple provider selection"
+        },
+        {
+          "id": "SC-01.navigate.register",
+          "sourcePattern": "InOneLink(label: 'Գրանցում', onTap: widget.onRegister)",
+          "expectedBehavior": "Invoke the host's registration navigation callback.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 registration link invokes registration navigation"
+        },
+        {
+          "id": "SC-01.navigate.recovery",
+          "sourcePattern": "InOneLink(label: 'Մոռացել եմ գաղտնաբառը', onTap: widget.onForgotPassword)",
+          "expectedBehavior": "Invoke the host's password-recovery navigation callback.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 recovery link invokes recovery navigation"
+        },
+        {
+          "id": "SC-01.login.keyboard-submit",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Submitting the password field with the keyboard performs the same required-field validation and repository call as the primary login action.",
+          "testFile": "test/interaction/sc01_login_interactions_test.dart",
+          "testName": "SC-01 password keyboard action submits the login form"
+        }
+      ],
+      "apiContractId": "SC-01"
+    },
+    {
+      "screenId": "SC-02",
+      "file": "lib/ui_dart_source/screens/auth/sc02_register_email_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-02.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-02 back and existing-account links invoke host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 back and existing-account links invoke host navigation"
+        },
+        {
+          "id": "SC-02.email.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-02 email keyboard action submits registration request. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 email keyboard action submits registration request"
+        },
+        {
+          "id": "SC-02.email.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-02 validates email and submits normalized address. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 validates email and submits normalized address"
+        },
+        {
+          "id": "SC-02.navigate.login",
+          "sourcePattern": "onTap: widget.onHaveAccount",
+          "expectedBehavior": "Verified widget interaction: SC-02 back and existing-account links invoke host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-02 back and existing-account links invoke host navigation"
+        }
+      ],
+      "apiContractId": "SC-02"
+    },
+    {
+      "screenId": "SC-03",
+      "file": "lib/ui_dart_source/screens/auth/sc03_email_code_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-03.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-03 resend invokes resend operation and back navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 resend invokes resend operation and back navigation"
+        },
+        {
+          "id": "SC-03.code.keyboard",
+          "sourcePattern": "onSubmitted: _confirm,",
+          "expectedBehavior": "Verified widget interaction: SC-03 code keyboard action confirms code. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 code keyboard action confirms code"
+        },
+        {
+          "id": "SC-03.code.confirm",
+          "sourcePattern": "onPressed: blocked ? null : _confirm,",
+          "expectedBehavior": "Verified widget interaction: SC-03 confirms trimmed code and invokes completion. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 confirms trimmed code and invokes completion"
+        },
+        {
+          "id": "SC-03.code.resend",
+          "sourcePattern": "onPressed: blocked ? null : () => run('resend', widget.onResend),",
+          "expectedBehavior": "Verified widget interaction: SC-03 resend invokes resend operation and back navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-03 resend invokes resend operation and back navigation"
+        }
+      ],
+      "apiContractId": "SC-03"
+    },
+    {
+      "screenId": "SC-04",
+      "file": "lib/ui_dart_source/screens/auth/sc04_create_account_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-04.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-04 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-04 back action invokes host navigation"
+        },
+        {
+          "id": "SC-04.phone.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-04 phone keyboard action submits registration fields. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-04 phone keyboard action submits registration fields"
+        },
+        {
+          "id": "SC-04.account.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-04 submits nickname, password and phone with correct normalization. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-04 submits nickname, password and phone with correct normalization"
+        }
+      ],
+      "apiContractId": "SC-04"
+    },
+    {
+      "screenId": "SC-06",
+      "file": "lib/ui_dart_source/screens/auth/sc06_provider_nickname_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-06.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-06 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-06 back action invokes host navigation"
+        },
+        {
+          "id": "SC-06.nickname.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-06 nickname keyboard action submits provider registration. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-06 nickname keyboard action submits provider registration"
+        },
+        {
+          "id": "SC-06.nickname.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-06 validates and submits provider nickname. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-06 validates and submits provider nickname"
+        }
+      ],
+      "apiContractId": "SC-06"
+    },
+    {
+      "screenId": "SC-07",
+      "file": "lib/ui_dart_source/screens/auth/sc07_recovery_start_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-07.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-07 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 back action invokes host navigation"
+        },
+        {
+          "id": "SC-07.email.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-07 email keyboard action starts recovery. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 email keyboard action starts recovery"
+        },
+        {
+          "id": "SC-07.recovery.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-07 sends recovery request and reveals privacy-preserving next step. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 sends recovery request and reveals privacy-preserving next step"
+        },
+        {
+          "id": "SC-07.navigate.code",
+          "sourcePattern": "onPressed: widget.onEnterCode,",
+          "expectedBehavior": "Verified widget interaction: SC-07 sends recovery request and reveals privacy-preserving next step. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-07 sends recovery request and reveals privacy-preserving next step"
+        }
+      ],
+      "apiContractId": "SC-07"
+    },
+    {
+      "screenId": "SC-08",
+      "file": "lib/ui_dart_source/screens/auth/sc08_recovery_confirm_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-08.recovery.confirm",
+          "sourcePattern": "onPressed: blocked ? null : () => run('confirm', widget.onConfirm, onSuccess: widget.onDone),",
+          "expectedBehavior": "Verified widget interaction: SC-08 confirmation calls endpoint and advances only on success. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-08 confirmation calls endpoint and advances only on success"
+        }
+      ],
+      "apiContractId": "SC-08"
+    },
+    {
+      "screenId": "SC-09",
+      "file": "lib/ui_dart_source/screens/auth/sc09_new_password_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-09.pin.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-09 PIN keyboard action completes password reset. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-09 PIN keyboard action completes password reset"
+        },
+        {
+          "id": "SC-09.password.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-09 submits recovery code, password and optional PIN. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-09 submits recovery code, password and optional PIN"
+        }
+      ],
+      "apiContractId": "SC-09"
+    },
+    {
+      "screenId": "SC-10",
+      "file": "lib/ui_dart_source/screens/auth/sc10_not_you_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-10.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget interaction: SC-10 back action invokes host navigation. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-10 back action invokes host navigation"
+        },
+        {
+          "id": "SC-10.code.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-10 code keyboard action cancels recovery attempt. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-10 code keyboard action cancels recovery attempt"
+        },
+        {
+          "id": "SC-10.recovery.cancel",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget interaction: SC-10 submits email and code to cancel an unrecognized recovery. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-10 submits email and code to cancel an unrecognized recovery"
+        }
+      ],
+      "apiContractId": "SC-10"
+    },
+    {
+      "screenId": "SC-11",
+      "file": "lib/ui_dart_source/screens/auth/sc11_login_waiting_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-11.login.recheck",
+          "sourcePattern": "onPressed: blocked ? null : () => run('recheck', widget.onRecheck, onSuccess: widget.onDone),",
+          "expectedBehavior": "Verified widget interaction: SC-11 rechecks login and invokes success transition. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-11 rechecks login and invokes success transition"
+        },
+        {
+          "id": "SC-11.recovery.not-me",
+          "sourcePattern": "onPressed: widget.onNotMe,",
+          "expectedBehavior": "Verified widget interaction: SC-11 not-me action opens recovery cancellation flow. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-11 not-me action opens recovery cancellation flow"
+        }
+      ],
+      "apiContractId": "SC-11"
+    },
+    {
+      "screenId": "SC-12",
+      "file": "lib/ui_dart_source/screens/auth/sc12_logout_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-12.session.logout",
+          "sourcePattern": "onPressed: blocked ? null : () => run('logout', widget.onLogout, onSuccess: widget.onDone),",
+          "expectedBehavior": "Verified widget interaction: SC-12 logout invokes revocation and success transition. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-12 logout invokes revocation and success transition"
+        },
+        {
+          "id": "SC-12.navigation.cancel",
+          "sourcePattern": "onPressed: widget.onCancel,",
+          "expectedBehavior": "Verified widget interaction: SC-12 cancel preserves session and returns to previous screen. Assert callback arguments and/or resulting state/navigation in the named test.",
+          "testFile": "test/interaction/auth_flow_interactions_test.dart",
+          "testName": "SC-12 cancel preserves session and returns to previous screen"
+        }
+      ],
+      "apiContractId": "SC-12"
+    },
+    {
+      "screenId": "CH-02",
+      "file": "lib/ui_dart_source/screens/main/inone_chat_thread_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "CH-02.back",
+          "sourcePattern": "onTap: widget.onBack,",
+          "expectedBehavior": "Return from the active conversation to the Messages list.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.call",
+          "sourcePattern": "onTap: widget.onCall)",
+          "expectedBehavior": "Call action is not available in the active host; component behavior remains separately testable.",
+          "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks",
+          "reason": "InOneMobileApp does not pass onCall to InOneChatThreadScreen."
+        },
+        {
+          "id": "CH-02.more",
+          "sourcePattern": "onTap: widget.onMore)",
+          "expectedBehavior": "Open the active MLS room details action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.download.forward",
+          "sourcePattern": "onDownloadAttachment: widget.onDownloadAttachment,",
+          "expectedBehavior": "Forward the host attachment-download handler to each thread item.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.project.view",
+          "sourcePattern": "onTap: widget.onViewProject,",
+          "expectedBehavior": "Project banner action is not available in the active host; component behavior remains separately testable.",
+          "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks",
+          "reason": "InOneMobileApp does not pass onViewProject."
+        },
+        {
+          "id": "CH-02.attach",
+          "sourcePattern": "onTap: widget.onAttach,",
+          "expectedBehavior": "Open the native attachment picker and send flow.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        },
+        {
+          "id": "CH-02.send.keyboard",
+          "sourcePattern": "onSubmitted: (_) => unawaited(_send()),",
+          "expectedBehavior": "Submit trimmed non-empty message text from the keyboard action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 keyboard send action dispatches the trimmed message"
+        },
+        {
+          "id": "CH-02.send.button",
+          "sourcePattern": "onTap: () => unawaited(_send()),",
+          "expectedBehavior": "Submit trimmed non-empty message text and clear only after host acceptance.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 sends trimmed text, clears only after accepted send"
+        },
+        {
+          "id": "CH-02.download.tap",
+          "sourcePattern": "onTap: item.fileId == null || onDownloadAttachment == null",
+          "expectedBehavior": "Pass the selected file identifier to the host download callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "CH-02 header, attachment, project and file actions dispatch callbacks"
+        }
+      ],
+      "apiContractId": "CH-02"
+    },
+    {
+      "screenId": "B2-CRM-DEAL-DETAIL",
+      "file": "lib/ui_dart_source/screens/main/inone_deal_detail_screen.dart",
+      "scope": "beta2",
+      "required": true,
+      "actions": [
+        {
+          "id": "B2-CRM-DEAL-DETAIL.back",
+          "sourcePattern": "onTap: onBack,",
+          "expectedBehavior": "Dispatch the deal-detail back navigation callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.more",
+          "sourcePattern": "onTap: onMore),",
+          "expectedBehavior": "Dispatch the deal-detail overflow menu callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.add-note",
+          "sourcePattern": "onPressed: onAddNote),",
+          "expectedBehavior": "Invoke the add-note action for the current deal.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.move-stage",
+          "sourcePattern": "onPressed: onMoveStage)),",
+          "expectedBehavior": "Invoke the move-stage action for the current deal.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEAL-DETAIL.contact-action",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Dispatch the selected contact action (call or email).",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEAL-DETAIL header, contact and deal actions dispatch callbacks"
+        }
+      ]
+    },
+    {
+      "screenId": "B2-CRM-DEALS-BOARD",
+      "file": "lib/ui_dart_source/screens/main/inone_deals_board_screen.dart",
+      "scope": "beta2",
+      "required": true,
+      "actions": [
+        {
+          "id": "B2-CRM-DEALS-BOARD.back",
+          "sourcePattern": "onTap: onBack, size: 28),",
+          "expectedBehavior": "Dispatch navigation back from the deals board.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEALS-BOARD.search",
+          "sourcePattern": "onTap: onSearch),",
+          "expectedBehavior": "Open the deals-board search action.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEALS-BOARD.filter",
+          "sourcePattern": "onTap: onFilter),",
+          "expectedBehavior": "Open the deals-board filter action.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-DEALS-BOARD.open-deal",
+          "sourcePattern": "onTap: () => onOpenDeal(card),",
+          "expectedBehavior": "Pass the selected deal card to the host navigation callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-DEALS-BOARD back, search, filter and deal card actions dispatch callbacks"
+        }
+      ]
+    },
+    {
+      "screenId": "SHARED-EMPTY-STATES",
+      "file": "lib/ui_dart_source/screens/main/inone_empty_states_screen.dart",
+      "scope": "shared",
+      "required": true,
+      "actions": [
+        {
+          "id": "SHARED-EMPTY-STATES.start-chat",
+          "sourcePattern": "onTap: onStartChat)]",
+          "expectedBehavior": "Invoke navigation to start a new chat from the empty state.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks"
+        },
+        {
+          "id": "SHARED-EMPTY-STATES.clear-search",
+          "sourcePattern": "onTap: onClearSearch, style:",
+          "expectedBehavior": "Clear the active search/filter state from the empty state.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks"
+        },
+        {
+          "id": "SHARED-EMPTY-STATES.view-all",
+          "sourcePattern": "onTap: onViewAllChats, style:",
+          "expectedBehavior": "Navigate to the complete chat list from the empty state.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-EMPTY-STATES start chat, clear search and view all actions dispatch callbacks"
+        }
+      ]
+    },
+    {
+      "screenId": "SCREEN-195",
+      "file": "lib/ui_dart_source/screens/main/inone_leave_organization_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "OR-01.leave.dialog.cancel",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
+          "expectedBehavior": "Cancel the confirmation dialog without invoking the leave operation.",
+          "disposition": "blocked",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 cancelling leave confirmation does not invoke purge",
+          "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
+        },
+        {
+          "id": "OR-01.leave.dialog.confirm",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
+          "expectedBehavior": "Confirm the leave operation only after explicit user consent.",
+          "disposition": "blocked",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 leave requires confirmation before invoking purge",
+          "reason": "The dialog is unreachable in the active host while _organizationPurgeReady is false."
+        },
+        {
+          "id": "OR-01.navigation.tab",
+          "sourcePattern": "onSelected: widget.onTab,",
+          "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 back and bottom navigation dispatch selected tab"
+        },
+        {
+          "id": "OR-01.navigation.back",
+          "sourcePattern": "onTap: _submitting ? () {} : widget.onBack,",
+          "expectedBehavior": "Return to the organization profile when not submitting.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 back and bottom navigation dispatch selected tab"
+        },
+        {
+          "id": "OR-01.leave.submit",
+          "sourcePattern": "onPressed: _submitting || !widget.purgeReady ? null : _confirmAndLeave,",
+          "expectedBehavior": "Keep the leave control disabled until cross-device organization purge is ready.",
+          "disposition": "blocked",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 leave action remains disabled until purge is ready",
+          "reason": "The active host hard-codes _organizationPurgeReady to false."
+        }
+      ],
+      "integrationStatus": "BLOCKED_PURGE_GATE",
+      "integrationReason": "InOneMobileApp sets _organizationPurgeReady = false. The primary leave button is disabled, so the confirmation flow is unreachable in the active host until full multi-device purge is integrated.",
+      "sourceScreenLabel": "Screen 195",
+      "apiContractId": "OR-01"
+    },
+    {
+      "screenId": "SHARED-LOADING-ERROR",
+      "file": "lib/ui_dart_source/screens/main/inone_loading_error_screen.dart",
+      "scope": "shared",
+      "required": true,
+      "actions": [
+        {
+          "id": "SHARED-LOADING-ERROR.retry",
+          "sourcePattern": "onTap: onRetry)]",
+          "expectedBehavior": "Invoke the host retry callback after a connection error.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SHARED-LOADING-ERROR retry action dispatches callback"
+        }
+      ]
+    },
+    {
+      "screenId": "SCREEN-190",
+      "file": "lib/ui_dart_source/screens/main/inone_my_organizations_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "OR-01.organizations.tab",
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
+        },
+        {
+          "id": "OR-01.organizations.back",
+          "sourcePattern": "onTap: onBack,",
+          "expectedBehavior": "Return to the workspace picker parent.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
+        },
+        {
+          "id": "OR-01.organizations.select",
+          "sourcePattern": "onTap: () => onSelect(organization),",
+          "expectedBehavior": "Pass the exact selected organization record to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization picker selects the chosen organization"
+        }
+      ],
+      "sourceScreenLabel": "Screen 190",
+      "apiContractId": "OR-01"
+    },
+    {
+      "screenId": "D06",
+      "file": "lib/ui_dart_source/screens/main/inone_notifications_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "D06.navigation.tab",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Forward the selected bottom-navigation tab from the D06 feed.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification navigation and add action dispatch callbacks"
+        },
+        {
+          "id": "D06.navigation.add",
+          "sourcePattern": "onAdd: widget.onAdd",
+          "expectedBehavior": "Invoke the feed add action only through the supplied host callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification navigation and add action dispatch callbacks"
+        },
+        {
+          "id": "D06.settings",
+          "sourcePattern": "onTap: widget.onSettings",
+          "expectedBehavior": "Open notification settings through the host callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.filter",
+          "sourcePattern": "onChanged: (i) {",
+          "expectedBehavior": "Change the selected notification filter and rebuild the visible feed.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.open",
+          "sourcePattern": "onTap: () => widget.onOpen(items[i]),",
+          "expectedBehavior": "Pass the selected notification record to the host open callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.row.forward",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Forward notification row activation to the selected notification callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 notification feed filters unread and opens selected item"
+        },
+        {
+          "id": "D06.loadMore",
+          "sourcePattern": "onPressed: widget.loadingMore ? null : widget.onLoadMore,",
+          "expectedBehavior": "Request the next notification page through the host callback and disable the action while loading.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "D06 cursor pagination dispatches load-more and disables while loading"
+        }
+      ],
+      "contractStatus": "APPROVED",
+      "sourceId": "D06",
+      "integrationStatus": "INTEGRATED"
+    },
+    {
+      "screenId": "OR-01",
+      "file": "lib/ui_dart_source/screens/main/inone_org_profile_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "OR-01.profile.tab",
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.add-shortcut",
+          "sourcePattern": "onAdd: onAdd",
+          "expectedBehavior": "The active host supplies the shared protected MLS room-creation action when a native MLS session is available; otherwise the shortcut is hidden.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.back",
+          "sourcePattern": "onTap: onBack,",
+          "expectedBehavior": "Return from the organization profile to the workspace.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.more",
+          "sourcePattern": "onTap: onMore),",
+          "expectedBehavior": "Open organization settings from the More action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.contact-card",
+          "sourcePattern": "onPressed: onOpenOrganizationContactCard,",
+          "expectedBehavior": "Open the organization contact-card preview when enabled.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.edit-cover.forward",
+          "sourcePattern": "onEdit: onEditCover",
+          "expectedBehavior": "The active host passes null; cover editing is not available.",
+          "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
+          "reason": "InOneMobileApp passes onEditCover: null."
+        },
+        {
+          "id": "OR-01.profile.add-member",
+          "sourcePattern": "onPressed: onAddMember,",
+          "expectedBehavior": "Invoke the host add-member flow when current-user permissions allow it.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.change-role",
+          "sourcePattern": "onChanged: (role) {",
+          "expectedBehavior": "Send the selected role and exact member user ID to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions"
+        },
+        {
+          "id": "OR-01.profile.remove-member",
+          "sourcePattern": "onPressed: () => onRemoveMember!(member.userId),",
+          "expectedBehavior": "Owner/admin can confirm member removal through the typed DELETE repository; the server and MLS purge coordinator verify room membership before the roster changes, and target devices must complete local purge.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
+          "reason": null
+        },
+        {
+          "id": "OR-01.profile.edit-cover.tap",
+          "sourcePattern": "onTap: onEdit,",
+          "expectedBehavior": "The active host passes null to the cover editor; no edit gesture is available.",
+          "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "OR-01 organization profile dispatches header and member actions",
+          "reason": "InOneMobileApp passes onEditCover: null."
+        }
+      ],
+      "designReference": "Screen 02 / D02",
+      "apiContractId": "OR-01"
+    },
+    {
+      "screenId": "PR-01",
+      "file": "lib/ui_dart_source/screens/main/inone_profile_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "PR-01.profile.tab",
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.add-shortcut",
+          "sourcePattern": "onAdd: onAdd",
+          "expectedBehavior": "The active host supplies the shared protected MLS room-creation action when a native MLS session is available; otherwise the shortcut is hidden.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.theme",
+          "sourcePattern": "onTap: onToggleTheme,",
+          "expectedBehavior": "Toggle the active app theme state.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.avatar",
+          "sourcePattern": "onTap: onEditAvatar,",
+          "expectedBehavior": "Avatar editing is not available because the active host passes null.",
+          "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions",
+          "reason": "InOneMobileApp passes onEditAvatar: null."
+        },
+        {
+          "id": "PR-01.profile.contact-card",
+          "sourcePattern": "onTap: onOpenMyContactCard,",
+          "expectedBehavior": "When Contact Card is enabled (default true), navigate to the personal Contact Card preview.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.contact-settings",
+          "sourcePattern": "onTap: onOpenContactCardSettings,",
+          "expectedBehavior": "When Contact Card is enabled (default true), navigate to personal Contact Card settings.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        },
+        {
+          "id": "PR-01.profile.menu-item",
+          "sourcePattern": "onTap: item.onTap,",
+          "expectedBehavior": "Invoke the selected profile menu item's host navigation/action callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "PR-01 profile dispatches theme, avatar, contact card and menu actions"
+        }
+      ],
+      "apiContractId": "PR-01"
+    },
+    {
+      "screenId": "SC-00",
+      "file": "lib/ui_dart_source/screens/main/inone_workspace_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "SC-00.workspace.tab",
+          "sourcePattern": "onSelected: onTab,",
+          "expectedBehavior": "Forward the selected bottom-navigation tab to the host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.add-shortcut",
+          "sourcePattern": "onAdd: onAdd",
+          "expectedBehavior": "The active host supplies the shared protected MLS room-creation action when a native MLS session is available; otherwise the shortcut is hidden.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.switch",
+          "sourcePattern": "onTap: onSwitchWorkspace,",
+          "expectedBehavior": "Open the organization/workspace picker.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.notifications",
+          "sourcePattern": "onTap: onNotifications,",
+          "expectedBehavior": "Open the authenticated in-app notifications feed through InOneMobileApp._openNotifications; the host callback is connected and the widget dispatch test verifies the notification tap.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        },
+        {
+          "id": "SC-00.workspace.section-action",
+          "sourcePattern": "onTap: onAction,",
+          "expectedBehavior": "Customize/See all actions are not available because the active host passes null for both callbacks.",
+          "disposition": "not_wired",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions",
+          "reason": "InOneMobileApp passes onCustomize: null and onSeeAll: null."
+        },
+        {
+          "id": "SC-00.workspace.module",
+          "sourcePattern": "onTap: m.onTap,",
+          "expectedBehavior": "Invoke the selected active workspace module's host navigation callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "SC-00 workspace dispatches switch, notifications, module and section actions"
+        }
+      ],
+      "apiContractId": "SC-00"
+    },
+    {
+      "screenId": "CH-01",
+      "file": "lib/ui_dart_source/screens/main/inone_messages_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "CH-01.filter.select",
+          "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
+          "expectedBehavior": "Update the selected filter and rebuild the visible chat list using unread/group semantics; the filtered rows must change accordingly.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 group and unread filters change the visible chat rows"
+        },
+        {
+          "id": "CH-01.chat.open",
+          "sourcePattern": "onTap: () => widget.onOpenChat(chats[i]),",
+          "expectedBehavior": "Pass the selected chat preview to the host open-chat callback.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 tapping a chat row opens that exact chat preview"
+        },
+        {
+          "id": "CH-01.chat.open.forward",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Forward the row tap to the selected chat callback without changing the selected chat identity.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 tapping a chat row opens that exact chat preview"
+        },
+        {
+          "id": "CH-01.search.header",
+          "sourcePattern": "semanticLabel: 'Search', onTap: widget.onSearch",
+          "expectedBehavior": "Invoke the host search callback from the header search action.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 header search action invokes the search callback"
+        },
+        {
+          "id": "CH-01.search.bar",
+          "sourcePattern": "InOneSearchBar(hint: 'Find public groups', onTap: widget.onSearch)",
+          "expectedBehavior": "Invoke the host search callback from the search-bar surface.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 search bar invokes the same search callback"
+        },
+        {
+          "id": "CH-01.navigation.profile",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Pass the selected profile tab to the host navigation callback.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 profile navigation selects the profile tab"
+        },
+        {
+          "id": "CH-01.chat.add.header",
+          "sourcePattern": "semanticLabel: 'New protected chat', onTap: widget.onAdd",
+          "expectedBehavior": "Invoke the same protected-chat creation callback from the header shortcut when enabled.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 add action invokes the protected-chat host callback"
+        },
+        {
+          "id": "CH-01.filter.toggle-header",
+          "sourcePattern": "semanticLabel: 'Toggle group filter', onTap: () => setState(() => _filter = _filter == 0 ? 1 : 0)",
+          "expectedBehavior": "Toggle the first alternate filter from the header and update visible chat rows to the corresponding unread/group view.",
+          "testFile": "test/interaction/ch01_messages_interactions_test.dart",
+          "testName": "CH-01 header filter action toggles the visible unread chat list"
+        }
+      ],
+      "apiContractId": "CH-01"
+    },
+    {
+      "screenId": "B2-CRM-LEADS",
+      "file": "lib/ui_dart_source/screens/main/inone_leads_screen.dart",
+      "scope": "beta2",
+      "required": true,
+      "actions": [
+        {
+          "id": "B2-CRM-LEADS.back",
+          "sourcePattern": "onTap: widget.onBack, size: 28),",
+          "expectedBehavior": "Navigate back from the Leads screen.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.filter",
+          "sourcePattern": "onTap: widget.onFilter),",
+          "expectedBehavior": "Invoke the host filter action for the Leads screen.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.filter-chips",
+          "sourcePattern": "onChanged: (i) => setState(() => _filter = i),",
+          "expectedBehavior": "Update the selected lead-status filter and the visible lead list.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.open-lead",
+          "sourcePattern": "onTap: () => widget.onOpenLead(leads[i])),",
+          "expectedBehavior": "Pass the selected lead record to the host navigation callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.add-lead",
+          "sourcePattern": "onPressed: widget.onAddLead,",
+          "expectedBehavior": "Invoke the host add-lead action.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        },
+        {
+          "id": "B2-CRM-LEADS.card-tap",
+          "sourcePattern": "onTap: onTap,",
+          "expectedBehavior": "Dispatch the lead-card tap to its configured open-lead callback.",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "B2-CRM-LEADS back, filter, lead card and add actions dispatch callbacks"
+        }
+      ]
+    },
+    {
+      "screenId": "RQ-01",
+      "file": "lib/ui_dart_source/screens/organizations/rq01_new_request_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "RQ-01.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-01.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-01.name.keyboard",
+          "sourcePattern": "onSubmitted: _submit,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 name keyboard action submits the request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 name keyboard action submits the request"
+        },
+        {
+          "id": "RQ-01.request.submit",
+          "sourcePattern": "onPressed: blocked ? null : _submit,",
+          "expectedBehavior": "Verified widget behavior: RQ-01 rejects a one-character name and submits a normalized request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-01 rejects a one-character name and submits a normalized request"
+        }
+      ],
+      "apiContractId": "RQ-01"
+    },
+    {
+      "screenId": "RQ-02",
+      "file": "lib/ui_dart_source/screens/organizations/rq02_request_documents_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "RQ-02.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-02.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-02.document.type",
+          "sourcePattern": "onChanged: (v) => setState(() => _type = v),",
+          "expectedBehavior": "Verified widget behavior: RQ-02 picker, document type and upload dispatch selected type. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 picker, document type and upload dispatch selected type"
+        },
+        {
+          "id": "RQ-02.document.download",
+          "sourcePattern": "onDownload: blocked ? null : () => run(d.id, () => widget.onDownload(d)),",
+          "expectedBehavior": "Verified widget behavior: RQ-02 download action passes the selected document. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 download action passes the selected document"
+        },
+        {
+          "id": "RQ-02.file.pick",
+          "sourcePattern": "onPick: blocked ? null : _pick,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 picker, document type and upload dispatch selected type. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 picker, document type and upload dispatch selected type"
+        },
+        {
+          "id": "RQ-02.document.upload",
+          "sourcePattern": "onPressed: blocked ? null : _upload,",
+          "expectedBehavior": "Verified widget behavior: RQ-02 picker, document type and upload dispatch selected type. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-02 picker, document type and upload dispatch selected type"
+        }
+      ],
+      "apiContractId": "RQ-02"
+    },
+    {
+      "screenId": "RQ-03",
+      "file": "lib/ui_dart_source/screens/organizations/rq03_my_requests_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "RQ-03.menu",
+          "sourcePattern": "onMenu: onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-03 opens the selected request and starts a new request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-03 opens the selected request and starts a new request"
+        },
+        {
+          "id": "RQ-03.request.open",
+          "sourcePattern": "onTap: () => onOpen(r),",
+          "expectedBehavior": "Verified widget behavior: RQ-03 opens the selected request and starts a new request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-03 opens the selected request and starts a new request"
+        },
+        {
+          "id": "RQ-03.request.new",
+          "sourcePattern": "onPressed: blocked ? null : onNew",
+          "expectedBehavior": "Verified widget behavior: RQ-03 opens the selected request and starts a new request. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-03 opens the selected request and starts a new request"
+        }
+      ],
+      "apiContractId": "RQ-03"
+    },
+    {
+      "screenId": "RQ-04",
+      "file": "lib/ui_dart_source/screens/organizations/rq04_request_details_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "RQ-04.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Verified widget behavior: RQ-04 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-04 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-04.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Verified widget behavior: RQ-04 back and menu invoke host navigation. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-04 back and menu invoke host navigation"
+        },
+        {
+          "id": "RQ-04.document.download",
+          "sourcePattern": "onDownload: blocked ? null : () => run(d.id, () => widget.onDownload(d)),",
+          "expectedBehavior": "Verified widget behavior: RQ-04 downloads the chosen request document. The test invokes the action and asserts callback payload, resulting state or navigation.",
+          "testFile": "test/interaction/requests_admin_interactions_test.dart",
+          "testName": "RQ-04 downloads the chosen request document"
+        }
+      ],
+      "apiContractId": "RQ-04"
+    },
+    {
+      "screenId": "ST-01",
+      "file": "lib/ui_dart_source/screens/settings/st01_notifications_settings_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "ST-01.push.menu",
+          "sourcePattern": "onMenu: widget.onMenu,",
+          "expectedBehavior": "Return from the push-settings screen to its host navigation destination.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-01 notification setting enables and disables push with FCM provider"
+        },
+        {
+          "id": "ST-01.push.toggle",
+          "sourcePattern": "onChanged: disabled ? null : _toggle,",
+          "expectedBehavior": "Persist the user's opt-out before unregistering, retry server cleanup after login/resume, and never auto-register while disabled.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-01 notification setting enables and disables push with FCM provider"
+        }
+      ],
+      "integrationStatus": "CONNECTED",
+      "apiContractId": "ST-01"
+    },
+    {
+      "screenId": "ST-02",
+      "file": "lib/ui_dart_source/screens/settings/st02_system_status_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "ST-02.system.menu",
+          "sourcePattern": "onMenu: onMenu,",
+          "expectedBehavior": "Return from system status to the host navigation destination.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-02 system status menu action is dispatched"
+        }
+      ],
+      "apiContractId": "ST-02"
+    },
+    {
+      "screenId": "ST-03",
+      "file": "lib/ui_dart_source/screens/settings/st03_banners_states_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "actions": [
+        {
+          "id": "ST-03.reference.menu",
+          "sourcePattern": "onMenu: onMenu,",
+          "expectedBehavior": "Open the shared Banners and states reference catalog from Workspace and return to Workspace through the screen menu.",
+          "disposition": "tested",
+          "testFile": "test/interaction/remaining_screens_interactions_test.dart",
+          "testName": "ST-03 banner catalog menu action is dispatched"
+        }
+      ],
+      "integrationStatus": "CONNECTED",
+      "apiContractId": "ST-03"
+    },
+    {
+      "screenId": "SC-05",
+      "sourceId": "native-provider-verification",
+      "file": null,
+      "scope": "api_only",
+      "required": true,
+      "integrationStatus": "BLOCKED_NATIVE_PROVIDER",
+      "integrationReason": "API contract SC-05 requires native provider nonce/verify integration. No dedicated Flutter screen source exists; do not invent a route.",
+      "actions": [],
+      "apiContractId": "SC-05"
+    },
+    {
+      "screenId": "SR-01",
+      "sourceId": "people-search",
+      "file": "lib/ui_dart_source/screens/main/inone_people_search_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "SR-01.navigation.back",
+          "sourcePattern": "onMenu: widget.onBack,",
+          "expectedBehavior": "Return to the active Workspace screen.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 back action returns to workspace"
+        },
+        {
+          "id": "SR-01.search.submit",
+          "sourcePattern": "onPressed: _loading ? null : _search,",
+          "expectedBehavior": "Submit the validated nickname to the typed GET /users/search repository and render the matching result or documented state.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 search button submits a nickname and renders the matching user"
+        },
+        {
+          "id": "SR-01.search.keyboard",
+          "sourcePattern": "onSubmitted: _search,",
+          "expectedBehavior": "Submit the same validated nickname when the keyboard search action is used.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 keyboard submit runs the same nickname search"
+        },
+        {
+          "id": "SR-01.result.open-chat",
+          "sourcePattern": "onPressed: widget.onOpenChat == null",
+          "expectedBehavior": "When native MLS is active, forward the exact matched user ID to the existing protected-room creation/invite flow; otherwise keep the action disabled.",
+          "disposition": "tested",
+          "testFile": "test/interaction/sr01_people_search_interactions_test.dart",
+          "testName": "SR-01 result action forwards the exact user ID to the MLS host callback"
+        }
+      ],
+      "apiContractId": "SR-01"
+    },
+    {
+      "screenId": "GR-01",
+      "sourceId": "group-search-and-join",
+      "file": "lib/ui_dart_source/screens/main/inone_group_search_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "GR-01.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return from public group discovery to Messages.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 screen back callback is available"
+        },
+        {
+          "id": "GR-01.search.button",
+          "sourcePattern": "onPressed: _loading ? null : _search,",
+          "expectedBehavior": "Validate a 2–50 character query and render the server-filtered public group results.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 search validates the query and renders public groups"
+        },
+        {
+          "id": "GR-01.search.keyboard",
+          "sourcePattern": "onSubmitted: _search,",
+          "expectedBehavior": "Submit the same normalized query from the keyboard search action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 keyboard search submits the normalized query"
+        },
+        {
+          "id": "GR-01.join.open-or-request",
+          "sourcePattern": "onPressed: _joiningRoomId.isNotEmpty",
+          "expectedBehavior": "Dispatch the exact selected room ID; distinguish joined from approval-requested and refresh rooms only after an open join.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr01_group_search_interactions_test.dart",
+          "testName": "GR-01 open join dispatches the exact room and refreshes rooms"
+        }
+      ],
+      "apiContractId": "GR-01"
+    },
+    {
+      "screenId": "GR-02",
+      "sourceId": "group-create-and-manage",
+      "file": "lib/ui_dart_source/screens/main/inone_group_create_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "GR-02.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return to Messages without creating a group.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 screen back callback is available"
+        },
+        {
+          "id": "GR-02.create.submit",
+          "sourcePattern": "onPressed: _submitting ? null : _create,",
+          "expectedBehavior": "Validate the initial invitee ID before dispatching personal-only native MLS group creation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 validates invitee and dispatches valid ID to native MLS host"
+        },
+        {
+          "id": "GR-02.create.keyboard",
+          "sourcePattern": "onSubmitted: _create,",
+          "expectedBehavior": "Run the same validated native MLS creation action from the keyboard Done action.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr02_group_create_interactions_test.dart",
+          "testName": "GR-02 keyboard action dispatches the same create callback"
+        }
+      ],
+      "apiContractId": "GR-02"
+    },
+    {
+      "screenId": "GR-04",
+      "sourceId": "group-permissions",
+      "file": "lib/ui_dart_source/screens/main/inone_group_details_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "integrationStatus": "CONNECTED",
+      "actions": [
+        {
+          "id": "GR-04.navigation.back",
+          "sourcePattern": "onBack: widget.onBack,",
+          "expectedBehavior": "Return from group settings to the protected conversation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 screen back callback is available"
+        },
+        {
+          "id": "GR-04.settings.save",
+          "sourcePattern": "onPressed: _saving ? null : _saveSettings,",
+          "expectedBehavior": "Save only the changed name/settings permitted by the current member capabilities.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner saves the permitted group name"
+        },
+        {
+          "id": "GR-04.settings.visibility",
+          "sourcePattern": "onChanged: _saving ? null : _changeVisibility,",
+          "expectedBehavior": "Stage a visibility change in local screen state and require confirmation before saving it to the server.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner updates visibility and join policy settings"
+        },
+        {
+          "id": "GR-04.settings.visibility.cancel",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(false),",
+          "expectedBehavior": "Cancel a visibility transition without sending a settings mutation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner can cancel a visibility change"
+        },
+        {
+          "id": "GR-04.settings.visibility.confirm",
+          "sourcePattern": "onPressed: () => Navigator.of(dialogContext).pop(true),",
+          "expectedBehavior": "Confirm a visibility transition before submitting the settings mutation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner updates visibility and join policy settings"
+        },
+        {
+          "id": "GR-04.settings.join-policy",
+          "sourcePattern": "onChanged: _saving ? null : _changeJoinPolicy,",
+          "expectedBehavior": "Stage the open-versus-approval join policy and persist it through the capability-checked settings repository.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner updates visibility and join policy settings"
+        },
+        {
+          "id": "GR-04.member.role",
+          "sourcePattern": "onSelected: (role) => _memberAction(",
+          "expectedBehavior": "Dispatch owner-authorized member role changes to the host and reload server state.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner changes a member role through the host callback"
+        },
+        {
+          "id": "GR-04.member.capabilities",
+          "sourcePattern": "onPressed: _saving ? null : () => _editCapabilities(memberId),",
+          "expectedBehavior": "Open owner-only capability editing for the exact member and refresh server state afterward.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner opens member capability editing"
+        },
+        {
+          "id": "GR-04.member.remove",
+          "sourcePattern": "onPressed: _saving ? null : () => _removeMember(memberId),",
+          "expectedBehavior": "Request member removal through the native MLS host flow, never a direct server-only delete.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 owner invokes MLS member removal callback"
+        },
+        {
+          "id": "GR-04.member.invite",
+          "sourcePattern": "onPressed: _saving ? null : _inviteMember,",
+          "expectedBehavior": "Expose invitation only to members with invite_members and an active native MLS session.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 invite and join-request actions are shown to authorized members"
+        },
+        {
+          "id": "GR-04.join-requests",
+          "sourcePattern": "onPressed: _saving ? null : _openJoinRequests,",
+          "expectedBehavior": "Open the server-authorized join-request queue only for members with invite_members.",
+          "disposition": "tested",
+          "testFile": "test/interaction/gr04_group_details_interactions_test.dart",
+          "testName": "GR-04 invite and join-request actions are shown to authorized members"
+        }
+      ],
+      "apiContractId": "GR-04"
+    }
+  ],
+  "releaseScope": "all_registered_screens"
+}

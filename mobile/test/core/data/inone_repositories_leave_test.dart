@@ -60,6 +60,42 @@ void main() {
     expect(session.requests.single['path'], '/org-purges/initiated');
   });
 
+  test('removes an organization member through the durable multi-device purge endpoint', () async {
+    session.response = {
+      'operationId': 'operation-12345678',
+      'orgId': 'org-1',
+      'state': 'awaiting_mls',
+      'roomIds': ['room-1'],
+      'deviceCount': 2,
+      'removed': false,
+    };
+
+    final operation = await repositories.removeOrganizationMember('org-1', 'user-2');
+
+    expect(operation.operationId, 'operation-12345678');
+    expect(operation.targetUserId, isNull);
+    expect(operation.state, 'awaiting_mls');
+    expect(operation.roomIds, ['room-1']);
+    expect(session.requests.single, {
+      'method': 'DELETE',
+      'path': '/orgs/org-1/members/user-2',
+      'body': null,
+      'authenticated': true,
+    });
+  });
+
+  test('rejects empty organization or member IDs before issuing a request', () async {
+    await expectLater(
+      repositories.removeOrganizationMember('', 'user-2'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      repositories.removeOrganizationMember('org-1', ' '),
+      throwsArgumentError,
+    );
+    expect(session.requests, isEmpty);
+  });
+
   test('advances MLS proof only through the explicit operation endpoint', () async {
     session.response = {
       'operationId': 'operation-12345678',

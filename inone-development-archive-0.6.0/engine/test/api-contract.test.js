@@ -36,10 +36,30 @@ const routeEvidence = new Map([
   ['POST /org-requests/:id/decision', /const orgReqDecision = p\.match/u],
   ['GET /users/search?nickname=…', /req\.method === 'GET' && p === '\/users\/search'/],
   ['GET /users/search', /req\.method === 'GET' && p === '\/users\/search'/],
+  ['GET /notifications', /req\.method === 'GET' && p === '\/notifications'/],
+  ['GET /notifications/unread-count', /req\.method === 'GET' && p === '\/notifications\/unread-count'/],
+  ['POST /notifications/:notificationId/read', /req\.method === 'POST' && notificationReadRoute/],
   ['PUT /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['DELETE /devices/me/push', /req\.method === 'PUT' \|\| req\.method === 'DELETE'/],
   ['GET /config/public', /req\.method === 'GET' && p === '\/config\/public'/],
   ['GET /config', /req\.method === 'GET' && p === '\/config'/],
+  ['PATCH /profile/avatar', /req\.method === 'PATCH' && p === '\/profile\/avatar'/],
+  ['PATCH /orgs/:id/appearance', /const orgAppearance = p\.match/u],
+  ['GET /workspace/preferences', /req\.method === 'GET' && p === '\/workspace\/preferences'/],
+  ['PATCH /workspace/preferences', /req\.method === 'PATCH' && p === '\/workspace\/preferences'/],
+  ['GET /activity', /req\.method === 'GET' && p === '\/activity'/],
+  ['POST /projects', /req\.method === 'POST' && p === '\/projects'/],
+  ['GET /projects/:id', /const projectRoute = p\.match/u],
+  ['POST /rooms/:id/project', /req\.method === 'POST' && roomProjectRoute/u],
+  ['GET /rooms/:id/project', /req\.method === 'GET' && roomProjectRoute/u],
+  ['POST /calls', /req\.method === 'POST' && p === '\/calls'/],
+  ['GET /calls/:id', /callRoute && req\.method === 'GET' && !callRoute\[2\]/u],
+  ['POST /calls/:id/answer', /callRoute && req\.method === 'POST' && callRoute\[2\] && callRoute\[2\] !== 'signals'/u],
+  ['POST /calls/:id/decline', /callRoute && req\.method === 'POST' && callRoute\[2\] && callRoute\[2\] !== 'signals'/u],
+  ['POST /calls/:id/end', /callRoute && req\.method === 'POST' && callRoute\[2\] && callRoute\[2\] !== 'signals'/u],
+  ['POST /calls/:id/signals', /callRoute && req\.method === 'POST' && callRoute\[2\] === 'signals'/u],
+  ['GET /calls/:id/signals', /callRoute && req\.method === 'GET' && callRoute\[2\] === 'signals'/u],
+  ['GET /calls/incoming', /req\.method === 'GET' && p === '\/calls\/incoming'/],
 ]);
 
 const declaredOperations = (value) => value
@@ -97,4 +117,26 @@ test('organization and room role gates remain backend-owned', () => {
   assert.match(server, /missing capability: send_messages/u);
   assert.match(server, /org_not_member/u);
   assert.match(server, /org_role_required/u);
+});
+
+
+test('D06 notification routes are backed by account-scoped durable inbox storage, not push_deliveries', () => {
+  assert.match(server, /req\.method === 'POST' && notificationReadRoute/u);
+  assert.match(server, /storage\.notificationList\(d\.userId/u);
+  assert.match(server, /storage\.notificationUnreadCount\(d\.userId\)/u);
+  assert.match(server, /storage\.notificationMarkRead\(d\.userId, notificationId/u);
+  const schema = read('../src/schema.sql');
+  const migration = read('../migrations/0047-notifications-inbox.sql');
+  const migrate = read('../src/migrate.js');
+  const store = read('../src/store.js');
+  assert.match(schema, /CREATE TABLE notifications/u);
+  assert.ok(migrate.includes("'0047-notifications-inbox': \"to_regclass('notifications') IS NOT NULL"));
+  assert.match(migration, /UNIQUE \(recipient_id, source_event_seq\)/u);
+  assert.match(store, /INSERT INTO notifications/u);
+  assert.match(store, /WHERE recipient_id = \$1/u);
+  assert.match(store, /ON CONFLICT \(recipient_id, source_event_seq\) DO NOTHING/u);
+  assert.match(store, /JOIN organizations o ON o\.org_id = r\.org_id AND o\.status = 'approved'/u);
+  assert.match(store, /org_purge_operations/u);
+  assert.match(store, /source_event_seq > m\.joined_seq/u);
+  assert.match(server, /parsed\.userId !== d\.userId \|\| parsed\.filter !== filter/u);
 });

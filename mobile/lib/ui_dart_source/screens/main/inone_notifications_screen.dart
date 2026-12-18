@@ -14,14 +14,24 @@ class InOneNotificationsScreen extends StatefulWidget {
     required this.onOpen,
     required this.onSettings,
     required this.onTab,
-    required this.onAdd,
+    this.onAdd,
+    this.onLoadMore,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.onFilterChanged,
+    this.filterLoading = false,
   });
 
   final List<InOneNotificationItem> items;
   final ValueChanged<InOneNotificationItem> onOpen;
   final VoidCallback onSettings;
   final ValueChanged<InOneTab> onTab;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
+  final VoidCallback? onLoadMore;
+  final bool hasMore;
+  final bool loadingMore;
+  final ValueChanged<int>? onFilterChanged;
+  final bool filterLoading;
 
   @override
   State<InOneNotificationsScreen> createState() => _InOneNotificationsScreenState();
@@ -30,13 +40,13 @@ class InOneNotificationsScreen extends StatefulWidget {
 class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
   int _filter = 0;
 
-  /// «Mentions» = упоминания в CRM-комментариях.
+  /// «Mentions» is driven only by the explicit server-derived mention flag.
   List<InOneNotificationItem> get _visible {
     switch (_filter) {
       case 1:
         return widget.items.where((n) => n.unread).toList();
       case 2:
-        return widget.items.where((n) => n.kind == InOneNotificationKind.crm).toList();
+        return widget.items.where((n) => n.mention).toList();
       default:
         return widget.items;
     }
@@ -73,17 +83,32 @@ class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
             InOneFilterChips(
               labels: const ['All', 'Unread', 'Mentions'],
               selectedIndex: _filter,
-              onChanged: (i) => setState(() => _filter = i),
+              onChanged: (i) {
+                setState(() => _filter = i);
+                widget.onFilterChanged?.call(i);
+              },
             ),
             const SizedBox(height: 14),
             Expanded(
-              child: ListView.separated(
-                itemCount: items.length,
+              child: widget.filterLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView.separated(
+                itemCount: items.length + (widget.hasMore ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
-                itemBuilder: (context, i) => _NotificationRow(
-                  item: items[i],
-                  onTap: () => widget.onOpen(items[i]),
-                ),
+                itemBuilder: (context, i) {
+                  if (i >= items.length) {
+                    return Center(
+                      child: TextButton(
+                        onPressed: widget.loadingMore ? null : widget.onLoadMore,
+                        child: Text(widget.loadingMore ? 'Loading…' : 'Load more'),
+                      ),
+                    );
+                  }
+                  return _NotificationRow(
+                    item: items[i],
+                    onTap: () => widget.onOpen(items[i]),
+                  );
+                },
               ),
             ),
           ],

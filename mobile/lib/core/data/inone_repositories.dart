@@ -3,9 +3,11 @@ import 'package:http/http.dart' as http;
 import '../network/api_exception.dart';
 import '../session/inone_session.dart';
 import 'inone_device.dart';
+import 'inone_notification.dart';
 import 'inone_organization.dart';
 import 'inone_profile.dart';
 import 'inone_room.dart';
+import 'inone_user_search.dart';
 
 /// Typed read repositories shared by approved screens and the test-screen host.
 class InOneRepositories {
@@ -220,6 +222,22 @@ class InOneRepositories {
     }
   }
 
+  /// Starts the server-authoritative multi-device purge for an organization member.
+  /// HTTP 202 means the purge is pending, not that membership or device data is erased.
+  Future<InOneOrganizationPurgeOperation> removeOrganizationMember(
+    String orgId,
+    String userId,
+  ) async {
+    if (orgId.trim().isEmpty || userId.trim().isEmpty) {
+      throw ArgumentError('Organization and member IDs are required');
+    }
+    final response = await session.request(
+      'DELETE',
+      '/orgs/${Uri.encodeComponent(orgId)}/members/${Uri.encodeComponent(userId)}',
+    );
+    return InOneOrganizationPurgeOperation.fromJson(response);
+  }
+
   Future<void> updateOrganizationMemberRole(
     String orgId,
     String userId,
@@ -252,9 +270,22 @@ class InOneRepositories {
       throw const ApiException(code: 'invalid_response', statusCode: 200, retryable: false);
     }
   }
-  /// Returns the validated room-list DTO for the authenticated account.
-  Future<InOneRoomList> myRooms() async =>
-      InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
+  /// Searches for a public nickname through the shared-organization/link-gated API.
+  /// The server returns only userId, nickname and verificationLevel; 404 intentionally
+  /// covers both an unknown nickname and users outside the caller's allowed scope.
+  Future<InOneUserSearchResult> searchUsers(String nickname) async {
+    final normalized = nickname.trim();
+    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9._]{2,19}$').hasMatch(normalized) ||
+        normalized.contains('..') ||
+        normalized.endsWith('.') ||
+        normalized.endsWith('_')) {
+      throw ArgumentError.value(nickname, 'nickname', 'Invalid nickname format');
+    }
+    final response = await session.request(
+      'GET', '/users/search?nickname=${Uri.encodeQueryComponent(normalized)}',
+    );
+    return InOneUserSearchResult.fromJson(response);
+  }
   /// Searches only public rooms; the backend enforces the 2–50 character range.
   Future<List<InOnePublicRoom>> searchPublicRooms(String query) async {
     final normalized = query.trim();
@@ -278,7 +309,7 @@ class InOneRepositories {
     }
     return status as String;
   }
-  
+
   Future<InOneRoomDetails> roomDetails(String roomId) async =>
       InOneRoomDetails.fromJson(await session.request(
         'GET', '/rooms/${Uri.encodeComponent(roomId)}/members',
@@ -434,6 +465,46 @@ class InOneRepositories {
         '/org-requests/${Uri.encodeComponent(requestId)}/decision',
         body: {'decision': decision},
       );
+  Future<InOneNotificationPage> notifications({
+    String filter = 'all',
+    String? cursor,
+  }) async {
+    if (!const {'all', 'unread', 'mentions'}.contains(filter)) {
+      throw ArgumentError.value(filter, 'filter');
+    }
+    final query = Uri(queryParameters: {
+      'filter': filter,
+      if (cursor != null) 'cursor': cursor,
+    }).query;
+    return InOneNotificationPage.fromJson(
+      await session.request('GET', '/notifications?$query'),
+    );
+  }
+
+  Future<String> markNotificationRead(String notificationId) async {
+    if (notificationId.trim().isEmpty) {
+      throw ArgumentError.value(notificationId, 'notificationId');
+    }
+    final response = await session.request(
+      'POST',
+      '/notifications/${Uri.encodeComponent(notificationId)}/read',
+      body: const <String, dynamic>{},
+    );
+    if (response['ok'] != true || response['readAt'] is! String) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return response['readAt'] as String;
+  }
+
+  Future<int> notificationUnreadCount() async {
+    final response = await session.request('GET', '/notifications/unread-count');
+    final count = response['unreadCount'];
+    if (count is! int || count < 0) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return count;
+  }
+
   Future<Map<String, dynamic>> publicConfig() =>
       session.request('GET', '/config/public', authenticated: false);
 
@@ -442,4 +513,7 @@ class InOneRepositories {
     bool authenticated = true,
   }) =>
       session.request('GET', path, authenticated: authenticated);
+  /// Returns the validated room-list DTO for the authenticated account.
+  Future<InOneRoomList> myRooms() async =>
+      InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
 }

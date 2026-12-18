@@ -55,6 +55,30 @@ class InOneScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.inone;
     final bottomSafe = MediaQuery.of(context).padding.bottom;
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_bar) _buildBar(context) else _buildNav(context),
+          if (!_bar) _buildTitle(context),
+          ...top,
+          const Spacer(),
+          Container(
+            color: c.bg,
+            padding: EdgeInsets.only(top: 12, bottom: bottomSafe + 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (banner != null) InOneBanner.error(banner!),
+                ...dock,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: c.bg,
       body: SafeArea(
@@ -66,31 +90,17 @@ class InOneScreen extends StatelessWidget {
             child: CustomScrollView(
               slivers: [
                 SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_bar) _buildBar(context) else _buildNav(context),
-                        if (!_bar) _buildTitle(context),
-                        ...top,
-                        const Spacer(),
-                        Container(
-                          color: c.bg,
-                          padding: EdgeInsets.only(top: 12, bottom: bottomSafe + 24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (banner != null) InOneBanner.error(banner!),
-                              ...dock,
-                            ],
+                  hasScrollBody: true,
+                  child: _bar
+                      ? content
+                      : LayoutBuilder(
+                          builder: (context, constraints) => SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                              child: IntrinsicHeight(child: content),
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -357,6 +367,7 @@ class _InOneFieldState extends State<InOneField> {
                 child: SizedBox(
                   height: 52,
                   child: TextField(
+                    key: ValueKey('inone-field-${widget.name}'),
                     controller: widget.form.controller(widget.name),
                     focusNode: _focus,
                     enabled: widget.enabled,

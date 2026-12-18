@@ -1,7 +1,16 @@
-// Apply the Maven Central mirror to every Gradle build, including Flutter's
-// included plugin builds and legacy plugin buildscript classpaths. The init script
-// is installed in ~/.gradle/init.d by CI and is evaluated for each Gradle invocation.
+// Apply Google's Maven Central mirror to every Gradle build, including Flutter's
+// included plugin builds and legacy plugin buildscript classpaths.
+// Verified dependency groups are exclusive to prevent fallback to the
+// rate-limited public Maven Central endpoint.
 def inOneMavenCentralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+def inOneMirroredGroups = [
+    "com.google.errorprone",
+    "com.google.code.gson",
+    "org.jetbrains.kotlin",
+    "org.jetbrains.kotlinx",
+    "com.squareup",
+    "org.ow2.asm"
+]
 
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
@@ -13,22 +22,34 @@ gradle.beforeSettings { settings ->
         gradlePluginPortal()
         mavenCentral()
     }
-    settings.dependencyResolutionManagement.repositories {
-        maven {
-            name = "InOneGoogleCloudMavenCentralDependencyMirror"
-            url = uri(inOneMavenCentralMirror)
+
+    def dependencyRepositories = settings.dependencyResolutionManagement.repositories
+    def dependencyMirror = dependencyRepositories.maven {
+        name = "InOneGoogleCloudMavenCentralExclusiveDependencyMirror"
+        url = uri(inOneMavenCentralMirror)
+    }
+    dependencyRepositories.exclusiveContent {
+        forRepositories(dependencyMirror)
+        filter {
+            inOneMirroredGroups.each { includeGroup(it) }
         }
     }
 }
 
 gradle.beforeProject { project ->
-    // Legacy Flutter plugins (for example file_picker) resolve Kotlin from
-    // their own buildscript classpath, which is not governed by
-    // dependencyResolutionManagement or pluginManagement repositories.
-    def mirror = project.buildscript.repositories.maven {
-        name = "InOneGoogleCloudMavenCentralBuildscriptMirror"
+    // Legacy Flutter plugins resolve Kotlin from their own buildscript classpath.
+    // Bind the exclusive filter to a concrete repository instance.
+    def buildscriptRepositories = project.buildscript.repositories
+    def buildscriptMirror = buildscriptRepositories.maven {
+        name = "InOneGoogleCloudMavenCentralBuildscriptExclusiveMirror"
         url = project.uri(inOneMavenCentralMirror)
     }
-    project.buildscript.repositories.remove(mirror)
-    project.buildscript.repositories.addFirst(mirror)
+    buildscriptRepositories.exclusiveContent {
+        forRepositories(buildscriptMirror)
+        filter {
+            inOneMirroredGroups.each { includeGroup(it) }
+        }
+    }
+    buildscriptRepositories.remove(buildscriptMirror)
+    buildscriptRepositories.addFirst(buildscriptMirror)
 }

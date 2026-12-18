@@ -1,3 +1,16 @@
+## 2026-12-14 — Next actions after shared add shortcut integration
+
+1. Fetch the final PR #293 branch SHA and live `main`; verify 0 commits behind and record ahead count.
+2. Inspect every exact-SHA Actions workflow: repository integrity, Flutter mobile, Flutter iOS, OpenMLS FRB, recovered P0 and exact-SHA acceptance gate. Fix all failures before any new feature work.
+3. Download and inspect the exact-SHA mobile interaction coverage artifact. Confirm the SC-00, OR-01 and PR-01 add shortcuts are counted as tested; list every remaining blocked/incomplete action.
+4. Continue only with source/contract-backed blockers. Do not invent D06 notification-feed, SC-05 provider verification, SR-01 people-search or GR-01/02/04 group routes. SCREEN-195 remains protected by the multi-device purge gate.
+5. Add a host-level test for the shared add action only if the existing authenticated app harness can initialize real session dependencies safely.
+6. Keep all 39 registry entries required; PR #293 stays Draft/open/unmerged until all exact-SHA checks and product coverage are accepted. No merge without separate owner instruction.
+
+Report: [2026-12-14 mobile add shortcut integration](../../development/reports/2026-12-14-mobile-add-shortcut-integration.md).
+
+---
+
 ## 2026-12-14 — After synchronization-threshold publication
 
 1. Re-fetch live `main` before work; latest SHA at this checkpoint is `047f328e50f84267ad5d42da7b29ac3674382a7f`. The GitHub App-only rule and 200/700 synchronization thresholds are effective.
@@ -745,6 +758,69 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
 
 
+## Next session — PR #293 interaction coverage continuation (2026-12-14)
+
+1. Fetch latest PR #293 head and live `main`; verify compare is still 0 commits behind before any further update.
+2. Inspect all Actions runs on latest exact head, including Flutter mobile, iOS, OpenMLS FRB, P0 validation, repository integrity and exact-SHA acceptance.
+3. Download latest mobile interaction coverage artifact. Verify the two PR-01 Contact Card actions are counted as tested and inspect every remaining blocked/excluded/incomplete record.
+4. Add a host-level Contact Card navigation test if the authenticated InOneMobileApp test harness can initialize with valid test dependencies; do not replace production repositories with fake success paths.
+5. Continue resolving required screen blockers against approved API contracts only. D06 requires owner-approved notification contract; SCREEN-195 requires real multi-device purge readiness; ST-01/ST-03 need active-shell routes; SC-05/SR-01/GR-01/02/04 require documented contract/source integration.
+6. Keep PR #293 Draft and unmerged. Do not alter WBS v1.1 or mark product coverage accepted until every required screen/action is verified on one exact SHA.
+
+
+## Next session — ST-03 and push settings integration (2026-12-14)
+
+1. Verify exact-SHA Actions and coverage artifact for the ST-03 host-routing commit.
+2. Confirm ST-03 is no longer BLOCKED and inspect resulting coverage totals.
+3. Implement ST-01 only with durable opt-out preference, current-device registration status from the existing typed `GET /devices/mine` contract, and lifecycle behavior that does not re-register after explicit disable.
+4. Add host navigation and push lifecycle tests; retain logout cleanup and APNs permission gating.
+5. Continue D06/SCREEN-195/SC-05/SR-01/GR-01/02/04 blockers against approved contracts. Keep PR #293 Draft and unmerged.
+
+
+## Next step — ST-01 verification and remaining coverage (2026-12-14)
+
+1. Verify the ST-01 lifecycle tests, full Flutter suite and static analysis on the exact new PR #293 head SHA.
+2. Inspect the generated coverage artifact; confirm ST-01 no longer reports a blocked route and that all action counts remain accurate.
+3. Fix any compile/test/audit failures before proceeding. Keep PR #293 Draft and unmerged.
+4. Repair the Android Gradle dependency resolution failure only from verified runner diagnostics; do not weaken native build checks.
+5. Continue with the next genuinely resolvable required screen blocker; D06, SCREEN-195, SC-05, SR-01 and GR-02 remain contract/implementation blockers until verified.
+
+6. Confirm persisted opt-out cleanup retries are covered by the lifecycle tests and no automatic PUT occurs while disabled.
+
+
+## 2026-12-14 — Next actions after SR-01 integration and repository repair
+
+1. Fetch the live PR #293 head and compare to live `main`; current repair checkpoint is `0b5f11be1458679d8b48078a7721edb8f2213549`, 170 ahead / 0 behind.
+2. Finish and inspect exact-SHA workflows: Flutter mobile (analyze, tests, coverage artifact, Android build/runtime), iOS, OpenMLS FRB, recovered P0 and exact-SHA acceptance gate. Repair failures directly and rerun on the resulting SHA.
+3. Download and inspect the regenerated 39-screen interaction artifact; keep every registry entry required and distinguish audit-gate success from product acceptance.
+4. Continue with the next actionable source/contract-backed blocker. Do not invent D06 notification-feed API, SC-05 native provider verification, GR-01/GR-02/GR-04 group screen sources/routes. Keep SCREEN-195 leave disabled until the multi-device purge gate is proven.
+5. Keep PR #293 Draft/open/unmerged until all 39 required entries have complete executable behavior coverage and all applicable exact-SHA workflows pass. No merge without separate explicit owner instruction.
+
+Report: [SR-01 People Search and repository repair](../../development/reports/2026-12-14-sr01-people-search-and-repository-repair.md).
+
+
+## 2026-12-14 — SR-01 approved UI alignment follow-up
+
+1. Re-fetch current PR #293 head and live `main`; current code checkpoint is `d6ca310cf3478e9d3b0d4d907b49c7c3ee081673` before this documentation update.
+2. Verify exact-SHA Flutter analyze/tests, coverage artifact, Android build/runtime, iOS, FRB, P0 and acceptance gate after the latest code changes.
+3. Inspect the regenerated 39-screen coverage artifact and continue with the next actionable contract-backed blocker.
+4. Keep all 39 entries required and PR #293 Draft/open/unmerged; do not merge without explicit owner instruction.
+
+
+
+
+## 2026-12-14 — PR #293 exact-head verification after SR-01 test/registry repair
+
+1. Fetch current PR #293 head and confirm it remains `84211b3752b36cefe0b4af9337f0754041852627` or record the newer exact SHA.
+2. Poll mobile run `49287495205`, iOS `49287495261`, and FRB `49287495338`; discover and inspect recovered P0, repository integrity, and exact-SHA acceptance runs for that same head.
+3. Confirm all three SR-01 widget tests pass and the audit no longer reports the two stale callback patterns. Download and inspect the coverage artifact; retain all 39 required records and distinguish blocked/incomplete product coverage from CI audit success.
+4. If any check fails, inspect full job logs, fix only verified causes, and rerun applicable workflows on the resulting exact SHA.
+5. Continue contract-backed screen work only. Do not invent D06 notification, SC-05 provider, or GR-01/02/04 group routes; keep SCREEN-195 leave disabled until the full multi-device purge flow is proven.
+6. Keep PR #293 Draft/open/unmerged. No merge, release-gate change, or WBS v1.1 adjustment without explicit owner authorization.
+
+Report: [PR #293 SR-01 interaction test and registry repair](../../development/reports/2026-12-14-pr293-sr01-interaction-test-registry-repair.md).
+
+
 ---
 
 # Owner decision addendum — always-visible and testable screens/functions (2026-12-18)
@@ -759,3 +835,12 @@ This instruction supersedes earlier items in this file that say to keep an entir
 6. Do not mark a screen/function accepted merely because it is visible. Acceptance still requires complete functional tests, exact-SHA CI and required physical-device evidence.
 
 Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-INTEGRATION-DEFAULTS.md).
+
+
+## Next actions — PR #293 / #299 after main synchronization (2026-12-18)
+
+1. Re-fetch both live PR heads and verify they remain 0 commits behind main.
+2. Inspect all exact-head Actions for the latest SHA of each PR. Do not reuse pre-migration-correction checks.
+3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
+4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
+5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.

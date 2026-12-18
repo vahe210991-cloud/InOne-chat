@@ -50,8 +50,12 @@ async function start({ quotaBytes = null, objectStore = null } = {}) {
   return { srv, store, base, alice, bob, carol, stop: async () => { await new Promise((r) => srv.server.close(r)); await db?.close(); } };
 }
 
-async function announce(s, token, bytes, { roomId = ROOM, kind = 'file', declaredSize = bytes.length, declaredSha = sha(bytes) } = {}) {
-  const body = { kind, size: declaredSize, sha256: declaredSha };
+async function announce(s, token, bytes, options = {}) {
+  const kind = options.kind ?? 'file';
+  const roomId = Object.prototype.hasOwnProperty.call(options, 'roomId') ? options.roomId : ROOM;
+  const declaredSize = options.declaredSize ?? bytes.length;
+  const declaredSha = options.declaredSha ?? sha(bytes);
+  const body = { kind, size: declaredSize, sha256: declaredSha, ...(kind === 'avatar' ? { contentType: 'image/png' } : {}) };
   if (roomId !== undefined) body.roomId = roomId;
   return http(s.base, 'POST', '/files', { token, body: jsonBody(body), headers: JSON_HEADERS });
 }
@@ -66,8 +70,12 @@ async function completeFile(s, token, fileId) {
 }
 
 async function uploadReady(s, token, bytes, options) {
-  const created = (await announce(s, token, bytes, options)).json;
-  assert.ok(created, 'загрузка объявлена');
+  const reservation = await announce(s, token, bytes, options);
+  assert.equal(reservation.status, 200, 'file reservation failed: ' + JSON.stringify(reservation.json));
+  const created = reservation.json;
+  assert.ok(created && typeof created.fileId === 'string', 'file reservation returned an id');
+  assert.ok(typeof created.uploadUrl === 'string' && created.uploadUrl.length > 0,
+    'file reservation returned an upload URL: ' + JSON.stringify(created));
   assert.equal((await putTo(created.uploadUrl, bytes)).status, 200);
   assert.equal((await completeFile(s, token, created.fileId)).status, 200);
   return created.fileId;
@@ -242,7 +250,8 @@ test('к сообщению прикрепляется только готовы
     const events = (await s.alice.raw('GET', `/rooms/${enc(ROOM)}/events`)).events;
     const event = events.find((e) => e.event_id === sent.json.event_id);
     assert.equal(event.content.file, fileId, 'в ленте есть ссылка на файл');
-    const otherRoomFile = await uploadReady(s, s.bob.token, randomBytes(80), { roomId: undefined, kind: 'avatar' });
+    const avatarBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...randomBytes(72)]);
+    const otherRoomFile = await uploadReady(s, s.bob.token, avatarBytes, { roomId: undefined, kind: 'avatar' });
     const foreign = await http(s.base, 'POST', `/mls/groups/${enc(ROOM)}/messages`, { token: s.alice.token, body: jsonBody({ message: mlsMessageAt(ROOM, 1, 'чужой'), kind: 'text', forwarded: false, fileId: otherRoomFile }), headers: JSON_HEADERS });
     assert.equal(foreign.status, 400, 'чужой файл не прикрепляется');
   } finally {

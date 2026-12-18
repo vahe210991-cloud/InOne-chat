@@ -89,8 +89,13 @@ async function put(s, client, body) {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-async function sendMessage(s, text) {
-  return s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, { message: mlsMessageAt(ROOM, 1, text), kind: 'text', forwarded: false });
+async function sendMessage(s, text, clientMessageId) {
+  return s.alice.raw('POST', `/mls/groups/${enc(ROOM)}/messages`, {
+    message: mlsMessageAt(ROOM, 1, text),
+    kind: 'text',
+    forwarded: false,
+    ...(clientMessageId === undefined ? {} : { clientMessageId }),
+  });
 }
 
 test('регистрация FID: провайдер и форма проверяются; устройство видит, что push зарегистрирован', async () => {
@@ -169,6 +174,93 @@ test('невалидный FID удаляется только после отв
     await s.flush();
     assert.deepEqual(push.sent, []);
     assert.equal((await s.bob.raw('GET', '/devices/mine')).devices.find((d) => d.deviceId === 'B_PHONE').pushRegistered, false);
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('D06: encrypted room events create an account-scoped inbox, read state is idempotent, and push outbox is separate', async () => {
+  const s = await start(recorder());
+  const request = async (client, method, path, body) => {
+    const response = await fetch(s.base + path, {
+      method,
+      headers: { authorization: `Bearer ${client.token}`, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, json: await response.json().catch(() => ({})) };
+  };
+  try {
+    const sent = await sendMessage(s, 'secret must never appear in the inbox', 'notification-feed-idempotency');
+    const replay = await sendMessage(s, 'secret must never appear in the inbox', 'notification-feed-idempotency');
+    assert.ok(sent.event_id);
+    assert.equal(replay.event_id, sent.event_id);
+
+    const bobFeed = await request(s.bob, 'GET', '/notifications');
+    assert.equal(bobFeed.status, 200);
+    assert.equal(bobFeed.json.items.length, 1);
+    assert.equal(bobFeed.json.unreadCount, 1);
+    const item = bobFeed.json.items[0];
+    assert.equal(item.type, 'room_message');
+    assert.equal(item.title, 'New message');
+    assert.equal(item.body, 'A room has a new message');
+    assert.equal(item.mention, false);
+    assert.deepEqual(item.target, { type: 'room', id: ROOM });
+    assert.equal(JSON.stringify(item).includes('secret must never appear'), false);
+
+    const aliceFeed = await request(s.alice, 'GET', '/notifications');
+    assert.equal(aliceFeed.json.items.length, 0, 'sender must not receive own room activity');
+    const carolFeed = await request(s.carol, 'GET', '/notifications');
+    assert.equal(carolFeed.json.items.length, 0, 'non-member must not receive room activity');
+
+    const count = await request(s.bob, 'GET', '/notifications/unread-count');
+    assert.deepEqual(count, { status: 200, json: { unreadCount: 1 } });
+    const marked = await request(s.bob, 'POST', `/notifications/${encodeURIComponent(item.id)}/read`, {});
+    assert.equal(marked.status, 200);
+    assert.equal(typeof marked.json.readAt, 'string');
+    const repeated = await request(s.bob, 'POST', `/notifications/${encodeURIComponent(item.id)}/read`, {});
+    assert.deepEqual(repeated, marked, 'mark-read replay preserves the original timestamp');
+    assert.equal((await request(s.bob, 'GET', '/notifications?filter=unread')).json.items.length, 0);
+    assert.equal((await request(s.bob, 'GET', '/notifications?filter=mentions')).json.items.length, 0);
+    assert.equal((await request(s.bob, 'GET', '/notifications/unread-count')).json.unreadCount, 0);
+
+    const crossAccount = await request(s.alice, 'POST', `/notifications/${encodeURIComponent(item.id)}/read`, {});
+    assert.equal(crossAccount.status, 404, 'cross-account IDs must not disclose existence');
+    const invalidFilter = await request(s.bob, 'GET', '/notifications?filter=crm');
+    assert.equal(invalidFilter.status, 400);
+    const invalidCursor = await request(s.bob, 'GET', '/notifications?cursor=forged');
+    assert.equal(invalidCursor.status, 400);
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('D06: notification cursors are stable and bound to account and filter', async () => {
+  const s = await start(recorder());
+  const request = async (client, path) => {
+    const response = await fetch(s.base + path, {
+      headers: { authorization: `Bearer ${client.token}` },
+    });
+    return { status: response.status, json: await response.json().catch(() => ({})) };
+  };
+  try {
+    for (let index = 0; index < 31; index += 1) {
+      await sendMessage(s, `cursor-message-${index}`);
+    }
+    const first = await request(s.bob, '/notifications');
+    assert.equal(first.status, 200);
+    assert.equal(first.json.items.length, 30);
+    assert.equal(typeof first.json.nextCursor, 'string');
+    const second = await request(s.bob, `/notifications?cursor=${encodeURIComponent(first.json.nextCursor)}`);
+    assert.equal(second.status, 200);
+    assert.equal(second.json.items.length, 1);
+    const firstIds = new Set(first.json.items.map((item) => item.id));
+    assert.equal(firstIds.has(second.json.items[0].id), false);
+    const wrongFilter = await request(s.bob, `/notifications?filter=unread&cursor=${encodeURIComponent(first.json.nextCursor)}`);
+    assert.equal(wrongFilter.status, 400);
+    const wrongAccount = await request(s.alice, `/notifications?cursor=${encodeURIComponent(first.json.nextCursor)}`);
+    assert.equal(wrongAccount.status, 400);
   } finally {
     await s.stop();
   }

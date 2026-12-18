@@ -162,6 +162,7 @@ class InOneNotificationItem {
     required this.timeAgo,
     required this.kind,
     this.unread = false,
+    this.mention = false,
   });
   final String id;
   final String title;
@@ -169,6 +170,9 @@ class InOneNotificationItem {
   final String timeAgo;
   final InOneNotificationKind kind;
   final bool unread;
+  /// True only when this event explicitly mentions the current account.
+  /// CRM category membership alone is not sufficient to classify a mention.
+  final bool mention;
 }
 
 // --- CRM (Screen 40, 41, 42)

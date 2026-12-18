@@ -12,9 +12,10 @@ import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../core/data/inone_device.dart';
 import '../approved_ui/host/approved_org_journal_screen_adapter.dart';
+import '../core/data/inone_notification.dart';
 import '../core/data/inone_profile.dart';
 import '../core/data/inone_room.dart';
-import '../core/data/inone_push_repository.dart';
+import '../core/data/inone_push_repository.dart' show InOnePushRepository;
 import '../core/data/inone_public_config.dart';
 import '../core/data/inone_organization.dart';
 import '../core/data/inone_chat_preview_mapper.dart';
@@ -167,6 +168,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void>? _organizationLifecycleBarrierInFlight;
   InOnePushLifecycle? _pushLifecycle;
   InOnePushReceiveLifecycle? _pushReceiveLifecycle;
+  bool _pushSettingsEnabled = true;
+  bool? _pushSettingsRegistered;
   final InOnePushRouteQueue _pendingPushRoutes = InOnePushRouteQueue();
   bool _pushRouteInFlight = false;
   String _screen = 'login';
@@ -186,6 +189,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneOrgRequest> _adminRequests = const [];
   List<InOneDocument> _adminDocuments = const [];
   List<InOneChatPreview> _mlsChats = const [];
+  List<InOneNotificationRecord> _notificationRecords = const [];
+  String? _notificationCursor;
+  String _notificationFilter = 'all';
+  int _notificationRequestGeneration = 0;
+  bool _notificationsFilterLoading = false;
+  int _notificationUnreadCount = 0;
+  bool _notificationsLoadingMore = false;
   String? _activeMlsRoomId;
   String _activeMlsRoomName = '';
   List<InOneThreadItem> _activeMlsThread = const [];
@@ -333,6 +343,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           actorUserId: actorUserId,
         );
         await _organizationPurgeCoordinator.processDelegated();
+        // MLS processing can advance an operation to awaiting_device_purge.
+        // Stage and ACK again before releasing the deny barrier so this device
+        // cannot retain organization rows until a later app resume.
+        await _runTargetDeviceOrganizationPurges();
       } catch (_) {
         // Keep the deny barrier and the empty in-memory organization view active.
         rethrow;
@@ -703,7 +717,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     if (_session.isAuthenticated) unawaited(_loadAuthenticatedData());
   }
 
+  Future<void> _refreshNotificationUnreadCount() async {
+    if (!_session.isAuthenticated) return;
+    final ownerUserId = _session.userId;
+    try {
+      final count = await _repositories.notificationUnreadCount();
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      setState(() => _notificationUnreadCount = count);
+    } catch (_) {
+      // Badge refresh is best-effort and must not interrupt message delivery.
+    }
+  }
+
   void _showForegroundPush(InOnePushRoute route) {
+    unawaited(_refreshNotificationUnreadCount());
     _messengerKey.currentState?.showSnackBar(
       SnackBar(
         content: const Text('Новое сообщение'),
@@ -904,6 +931,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
+      var notificationUnreadCount = 0;
+      try {
+        notificationUnreadCount = await _repositories.notificationUnreadCount();
+      } catch (_) {
+        // Notification availability must not block an otherwise valid sign-in.
+      }
       if (!mounted) return;
       setState(() {
         _profile = profile;
@@ -911,6 +944,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         _wasAuthenticated = true;
         _organizations = organizations;
         _selectedOrganization = organizations.isEmpty ? null : organizations.first;
+        _notificationUnreadCount = notificationUnreadCount;
+        _notificationRecords = const [];
+        _notificationCursor = null;
+        _notificationFilter = 'all';
+        _notificationRequestGeneration++;
+        _notificationsFilterLoading = false;
+        _notificationsLoadingMore = false;
         _organizationMemberCount = null;
         _organizationMembers = const [];
         _screen = 'messages';
@@ -1240,6 +1280,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _activeMlsRoomName = '';
       _activeMlsThread = const [];
       _mlsChats = const [];
+      _notificationRecords = const [];
+      _notificationCursor = null;
+      _notificationFilter = 'all';
+      _notificationRequestGeneration++;
+      _notificationsFilterLoading = false;
+      _notificationUnreadCount = 0;
+      _notificationsLoadingMore = false;
       _messagesLoading = false;
       _messagesError = null;
       _screen = 'login';
@@ -1272,6 +1319,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         activeGroups: _messagesLoading || _messagesError != null
             ? null
             : _mlsChats.where((chat) => chat.kind == InOneChatKind.group).length,
+        hasUnread: _notificationUnreadCount > 0,
         projectsCaption: '',
       );
 
@@ -1336,165 +1384,34 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<void> _discoverPublicRooms() async {
-    final controller = TextEditingController();
-    var loading = false;
-    var joiningRoomId = '';
-    String? errorMessage;
-    List<InOnePublicRoom> results = const [];
-    final statuses = <String, String>{};
-
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) {
-            Future<void> search() async {
-              final query = controller.text.trim();
-              if (query.length < 2 || query.length > 50) {
-                setDialogState(() => errorMessage = 'Введите от 2 до 50 символов.');
-                return;
-              }
-              setDialogState(() {
-                loading = true;
-                errorMessage = null;
-                results = const [];
-              });
-              try {
-                final rooms = await _repositories.searchPublicRooms(query);
-                if (!dialogContext.mounted) return;
-                setDialogState(() => results = rooms);
-              } catch (error) {
-                if (!dialogContext.mounted) return;
-                setDialogState(() => errorMessage = _toFailure(error).message);
-              } finally {
-                if (dialogContext.mounted) {
-                  setDialogState(() => loading = false);
-                }
-              }
-            }
-
-            Future<void> join(InOnePublicRoom room) async {
-              setDialogState(() {
-                joiningRoomId = room.roomId;
-                errorMessage = null;
-              });
-              try {
-                final status = await _repositories.joinPublicRoom(room.roomId);
-                if (!dialogContext.mounted) return;
-                setDialogState(() => statuses[room.roomId] = status);
-                if (status == 'joined') {
-                  await _loadMlsRooms();
-                  if (!mounted || !dialogContext.mounted) return;
-                  _notice('Вы вступили в группу. Для чтения её истории этому устройству ещё требуется MLS Welcome.');
-                } else {
-                  setDialogState(() {});
-                }
-              } catch (error) {
-                if (!dialogContext.mounted) return;
-                final failure = _toFailure(error);
-                setDialogState(() => errorMessage = failure.message);
-                if (error is ApiException && error.statusCode == 409) {
-                  setDialogState(() => statuses[room.roomId] = 'already_member');
-                  await _loadMlsRooms();
-                }
-              } finally {
-                if (dialogContext.mounted) {
-                  setDialogState(() => joiningRoomId = '');
-                }
-              }
-            }
-
-            return AlertDialog(
-              title: const Text('Найти публичную группу'),
-              content: SizedBox(
-                width: 420,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Вступление фиксирует членство на сервере. Зашифрованная история откроется только после получения устройством MLS Welcome.',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: controller,
-                      autofocus: true,
-                      maxLength: 50,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => unawaited(search()),
-                      decoration: const InputDecoration(
-                        labelText: 'Название группы',
-                        hintText: 'Введите минимум 2 символа',
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: FilledButton(
-                        onPressed: loading ? null : () => unawaited(search()),
-                        child: const Text('Искать'),
-                      ),
-                    ),
-                    if (loading) const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: CircularProgressIndicator(),
-                    ),
-                    if (errorMessage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(errorMessage!, style: const TextStyle(color: Colors.red)),
-                      ),
-                    if (!loading && results.isNotEmpty)
-                      SizedBox(
-                        height: 260,
-                        child: ListView(
-                          children: [
-                            for (final room in results)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(room.name),
-                                subtitle: Text(
-                                  '${room.members} участников · ${room.joinPolicy == 'open' ? 'Свободное вступление' : 'По заявке'}',
-                                ),
-                                trailing: statuses[room.roomId] == 'joined' ||
-                                        statuses[room.roomId] == 'requested' ||
-                                        statuses[room.roomId] == 'already_member'
-                                    ? Text(switch (statuses[room.roomId]) {
-                                        'joined' => 'Вы вступили',
-                                        'requested' => 'Заявка отправлена',
-                                        _ => 'Уже участник',
-                                      })
-                                    : TextButton(
-                                        onPressed: joiningRoomId.isNotEmpty
-                                            ? null
-                                            : () => unawaited(join(room)),
-                                        child: Text(room.joinPolicy == 'open' ? 'Вступить' : 'Запросить'),
-                                      ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    if (!loading && results.isEmpty && errorMessage == null)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: Text('Введите название и выполните поиск публичных групп.'),
-                      ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Закрыть'),
-                ),
-              ],
-            );
-          },
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => InOneGroupSearchScreen(
+          onBack: () => Navigator.of(context).pop(),
+          onSearch: _repositories.searchPublicRooms,
+          onJoin: _repositories.joinPublicRoom,
+          onJoined: _loadMlsRooms,
+          errorMessage: (error) => _toFailure(error).message ??
+              'Не удалось выполнить операцию. Повторите попытку.',
         ),
+      ),
+    );
+  }
+
+  VoidCallback? get _createMlsRoomAction {
+    if (!_session.hasNativeMlsSession) return null;
+    return () => unawaited(_createMlsRoomAndInvite());
+  }
+
+  Future<void> _createMlsRoomAndInviteUser(String userId) async {
+    try {
+      await _createMlsRoomForInvitee(userId);
+    } catch (error) {
+      if (!mounted) return;
+      _notice(
+        _toFailure(error).message ??
+            'Не удалось открыть защищённый чат. Повторите попытку.',
       );
-    } finally {
-      controller.dispose();
     }
   }
 
@@ -1503,22 +1420,47 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Нативная MLS-сессия недоступна.');
       return;
     }
-    final invitee = await _promptMlsInvitee();
-    if (invitee == null || invitee.isEmpty) return;
-    try {
-      await _session.ensureMlsKeyPackages(10);
-      final random = math.Random.secure();
-      final suffix = List<int>.generate(16, (_) => random.nextInt(256))
-          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-          .join();
-      final roomId = '!$suffix:inone.test';
-      await _session.createMlsRoom(roomId);
-      await _session.inviteMlsMember(roomId, invitee);
-      await _loadMlsRooms();
-      if (mounted) _notice('Защищённая комната создана. MLS-приглашение отправлено.');
-    } catch (error) {
-      _notice('Не удалось создать защищённую комнату: $error');
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => InOneGroupCreateScreen(
+          onBack: () => Navigator.of(context).pop(),
+          onCreate: _createMlsRoomForInvitee,
+          errorMessage: (error) => _toFailure(error).message ??
+              'Не удалось создать защищённую группу. Повторите попытку.',
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _createMlsRoomForInvitee(String invitee) async {
+    if (!_session.hasNativeMlsSession) {
+      throw StateError('Нативная MLS-сессия недоступна.');
     }
+    final normalizedInvitee = invitee.trim();
+    if (normalizedInvitee.isEmpty || normalizedInvitee.length > 255) {
+      throw ArgumentError.value(invitee, 'invitee');
+    }
+    await _session.ensureMlsKeyPackages(10);
+    final random = math.Random.secure();
+    final suffix = List<int>.generate(16, (_) => random.nextInt(256))
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final roomId = '!$suffix:inone.test';
+    await _session.createMlsRoom(roomId);
+    try {
+      await _session.inviteMlsMember(roomId, normalizedInvitee);
+    } catch (error) {
+      await _loadMlsRooms();
+      if (mounted) {
+        _notice('Защищённая группа создана, но приглашение не отправлено: $error. Откройте параметры группы, чтобы повторить приглашение.');
+      }
+      return true;
+    }
+    await _loadMlsRooms();
+    if (mounted) {
+      _notice('Защищённая группа создана. MLS-приглашение отправлено.');
+    }
+    return true;
   }
 
   Future<void> _loadMlsRooms({bool synchronize = true}) async {
@@ -1882,7 +1824,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _repositories.updateRoomMemberRole(roomId, userId: memberId, role: role);
       if (!mounted) return;
       _notice('Роль участника обновлена на сервере.');
-      await _showMlsRoomDetails();
     } catch (error) {
       if (mounted) _notice('Не удалось изменить роль: ${_toFailure(error).message}');
     }
@@ -1908,7 +1849,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _session.approveMlsJoinRequest(roomId, userId);
       if (!mounted) return;
       _notice('Заявка одобрена: MLS Commit подтверждён, Welcome поставлен на доставку.');
-      await _showMlsRoomDetails();
     } catch (error) {
       if (mounted) _notice('Не удалось одобрить заявку: ${_toFailure(error).message}');
     }
@@ -1989,7 +1929,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         ),
       ),
     );
-    if (mounted) await _showMlsRoomDetails();
   }
 
   Future<void> _editRoomMemberCapabilities(String roomId, String memberId, List<String> currentCapabilities) async {
@@ -2066,7 +2005,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     );
     if (saved == true && mounted) {
       _notice('Права участника обновлены на сервере.');
-      await _showMlsRoomDetails();
     }
   }
 
@@ -2096,12 +2034,58 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       await _session.removeMlsMember(roomId, memberId);
       if (!mounted) return;
       _notice('Участник удалён из защищённой группы. MLS Commit подтверждён.');
-      await _showMlsRoomDetails();
     } catch (error) {
       if (mounted) {
         _notice('Не удалось удалить участника: ${_toFailure(error).message}');
       }
     }
+  }
+
+  Future<void> _inviteMlsRoomMember(String roomId) async {
+    if (!_session.hasNativeMlsSession) {
+      throw StateError('Нативная MLS-сессия недоступна.');
+    }
+    final invitee = await _promptMlsInvitee(
+      title: 'Пригласить в группу',
+      actionLabel: 'Пригласить',
+    );
+    if (invitee == null || invitee.trim().isEmpty) return;
+    await _session.inviteMlsMember(roomId, invitee.trim());
+    await _refreshActiveMlsChat();
+    if (mounted) {
+      _notice('MLS-приглашение отправлено. Новый участник получит доступ после обработки защищённого приглашения.');
+    }
+  }
+
+  Future<void> _saveMlsRoomSettings(
+    String roomId,
+    String? name,
+    String? visibility,
+    String? joinPolicy,
+  ) async {
+    await _repositories.updateRoomSettings(
+      roomId,
+      name: name,
+      visibility: visibility,
+      joinPolicy: joinPolicy,
+    );
+    if (name != null && mounted) {
+      setState(() {
+        _activeMlsRoomName = name;
+        _mlsChats = _mlsChats.map((chat) => chat.id == roomId
+            ? InOneChatPreview(
+                id: chat.id,
+                name: name,
+                lastMessage: chat.lastMessage,
+                time: chat.time,
+                kind: chat.kind,
+                unread: chat.unread,
+                initials: chat.initials,
+              )
+            : chat).toList(growable: false);
+      });
+    }
+    if (mounted) _notice('Настройки группы обновлены на сервере.');
   }
 
   Future<void> _showMlsRoomDetails() async {
@@ -2110,283 +2094,33 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     try {
       final details = await _repositories.roomDetails(roomId);
       if (!mounted) return;
-      final currentUserId = _session.userId;
-      final canRename = currentUserId != null &&
-          (details.capabilities[currentUserId]?.contains('edit_group_name') ?? false);
-      final canEditSettings = currentUserId != null &&
-          (details.capabilities[currentUserId]?.contains('edit_group_settings') ?? false);
-      var visibility = details.visibility;
-      var joinPolicy = details.joinPolicy;
-      final controller = TextEditingController(text: details.name ?? _activeMlsRoomName);
-      var saving = false;
-      String? errorMessage;
-      try {
-        await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => StatefulBuilder(
-            builder: (context, setDialogState) => AlertDialog(
-              title: const Text('Параметры группы'),
-              content: SizedBox(
-                width: 420,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (canEditSettings) ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: visibility,
-                        decoration: const InputDecoration(labelText: 'Видимость'),
-                        items: const [
-                          DropdownMenuItem(value: 'public', child: Text('Публичная')),
-                          DropdownMenuItem(value: 'private', child: Text('Приватная')),
-                        ],
-                        onChanged: saving ? null : (value) {
-                          if (value != null) setDialogState(() => visibility = value);
-                        },
-                      ),
-                      DropdownButtonFormField<String>(
-                        initialValue: joinPolicy,
-                        decoration: const InputDecoration(labelText: 'Правило вступления'),
-                        items: const [
-                          DropdownMenuItem(value: 'open', child: Text('Свободное')),
-                          DropdownMenuItem(value: 'approval', child: Text('По заявке')),
-                        ],
-                        onChanged: saving ? null : (value) {
-                          if (value != null) setDialogState(() => joinPolicy = value);
-                        },
-                      ),
-                    ] else ...[
-                      Text('Видимость: ${details.visibility == 'public' ? 'публичная' : 'приватная'}'),
-                      Text('Вступление: ${details.joinPolicy == 'open' ? 'свободное' : 'по заявке'}'),
-                    ],
-                    const SizedBox(height: 12),
-                    const Text('Участники', style: TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 240,
-                      child: ListView(
-                        children: [
-                          for (final memberId in details.members)
-                            ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(memberId, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(
-                                '${memberId == details.owner
-                                    ? 'Владелец'
-                                    : details.admins.contains(memberId)
-                                        ? 'Администратор'
-                                        : 'Участник'} · ${details.readUpTo[memberId] == null ? 'Нет отметки прочтения' : 'Прочитано до ${details.readUpTo[memberId]}'}',
-                              ),
-                              trailing: currentUserId != null &&
-                                      memberId != details.owner &&
-                                      memberId != currentUserId &&
-                                      (currentUserId == details.owner ||
-                                          ((details.capabilities[currentUserId]?.contains('remove_members') ?? false) &&
-                                              !details.admins.contains(memberId)))
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (currentUserId == details.owner)
-                                          PopupMenuButton<String>(
-                                          tooltip: 'Изменить роль',
-                                          enabled: !saving,
-                                          onSelected: (role) async {
-                                            Navigator.of(dialogContext).pop();
-                                            await _changeRoomMemberRole(roomId, memberId, role);
-                                          },
-                                          itemBuilder: (context) => [
-                                            PopupMenuItem(
-                                              value: 'member',
-                                              child: Row(children: [
-                                                const Text('Участник'),
-                                                if (!details.admins.contains(memberId)) ...[
-                                                  const Spacer(),
-                                                  const Icon(Icons.check, size: 18),
-                                                ],
-                                              ]),
-                                            ),
-                                            PopupMenuItem(
-                                              value: 'admin',
-                                              child: Row(children: [
-                                                const Text('Администратор'),
-                                                if (details.admins.contains(memberId)) ...[
-                                                  const Spacer(),
-                                                  const Icon(Icons.check, size: 18),
-                                                ],
-                                              ]),
-                                            ),
-                                          ],
-                                        ),
-                                        if (currentUserId == details.owner)
-                                          IconButton(
-                                            tooltip: 'Изменить права участника',
-                                            icon: const Icon(Icons.tune),
-                                            onPressed: saving ? null : () async {
-                                              Navigator.of(dialogContext).pop();
-                                              await _editRoomMemberCapabilities(
-                                                roomId, memberId, details.capabilities[memberId] ?? const [],
-                                              );
-                                            },
-                                          ),
-                                        IconButton(
-                                          tooltip: 'Удалить участника из MLS-группы',
-                                          icon: const Icon(Icons.person_remove_alt_1),
-                                          onPressed: saving ? null : () async {
-                                            Navigator.of(dialogContext).pop();
-                                            await _removeMlsRoomMember(roomId, memberId);
-                                          },
-                                        ),
-                                      ],
-                                    )
-                                  : null,
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (canRename) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: controller,
-                        maxLength: 100,
-                        decoration: const InputDecoration(labelText: 'Название группы'),
-                      ),
-                    ],
-                    if (errorMessage != null)
-                      Text(errorMessage!, style: const TextStyle(color: Colors.red)),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Закрыть'),
-                ),
-                if (currentUserId != null &&
-                    (details.capabilities[currentUserId]?.contains('invite_members') ?? false))
-                  TextButton(
-                    onPressed: saving ? null : () async {
-                      Navigator.of(dialogContext).pop();
-                      await _showRoomJoinRequests(roomId);
-                    },
-                    child: const Text('Заявки'),
-                  ),
-                if (currentUserId != null &&
-                    (details.capabilities[currentUserId]?.contains('invite_members') ?? false) &&
-                    _session.hasNativeMlsSession)
-                  TextButton(
-                    onPressed: saving ? null : () async {
-                      final invitee = await _promptMlsInvitee(
-                        title: 'Пригласить в группу',
-                        actionLabel: 'Пригласить',
-                      );
-                      if (invitee == null || invitee.trim().isEmpty || !mounted) return;
-                      try {
-                        await _session.inviteMlsMember(roomId, invitee.trim());
-                        if (!mounted || !dialogContext.mounted) return;
-                        Navigator.of(dialogContext).pop();
-                        await _refreshActiveMlsChat();
-                        _notice('MLS-приглашение отправлено. Новый участник получит доступ после обработки защищённого приглашения.');
-                      } catch (error) {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => errorMessage = _toFailure(error).message);
-                        }
-                      }
-                    },
-                    child: const Text('Пригласить участника'),
-                  ),
-                if (canRename || canEditSettings)
-                  FilledButton(
-                    onPressed: saving ? null : () async {
-                      final newName = canRename ? controller.text.trim() : null;
-                      if (canRename && (newName == null || newName.isEmpty || newName.length > 100)) {
-                        setDialogState(() => errorMessage = 'Название должно содержать от 1 до 100 символов.');
-                        return;
-                      }
-                      final nameChanged = canRename &&
-                          newName != (details.name ?? _activeMlsRoomName);
-                      final visibilityChanged = canEditSettings && visibility != details.visibility;
-                      final joinPolicyChanged = canEditSettings && joinPolicy != details.joinPolicy;
-                      if (!nameChanged && !visibilityChanged && !joinPolicyChanged) {
-                        setDialogState(() => errorMessage = 'Изменений нет.');
-                        return;
-                      }
-                      if (visibilityChanged) {
-                        final makingPrivate = visibility == 'private';
-                        final confirmed = await showDialog<bool>(
-                          context: dialogContext,
-                          builder: (confirmContext) => AlertDialog(
-                            title: Text(makingPrivate
-                                ? 'Сделать группу приватной?'
-                                : 'Сделать группу публичной?'),
-                            content: Text(makingPrivate
-                                ? 'Сервер удалит ожидающие заявки на вступление.'
-                                : 'Группа станет доступна в публичном поиске.'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(confirmContext).pop(false),
-                                child: const Text('Отмена'),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.of(confirmContext).pop(true),
-                                child: const Text('Продолжить'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed != true || !dialogContext.mounted) return;
-                      }
-                      setDialogState(() {
-                        saving = true;
-                        errorMessage = null;
-                      });
-                      try {
-                        await _repositories.updateRoomSettings(
-                          roomId,
-                          name: nameChanged ? newName : null,
-                          visibility: visibilityChanged ? visibility : null,
-                          joinPolicy: joinPolicyChanged ? joinPolicy : null,
-                        );
-                        if (!mounted || !dialogContext.mounted) return;
-                        if (nameChanged) {
-                          setState(() {
-                            _activeMlsRoomName = newName!;
-                            _mlsChats = _mlsChats.map((chat) => chat.id == roomId
-                                ? InOneChatPreview(
-                                    id: chat.id,
-                                    name: newName,
-                                    lastMessage: chat.lastMessage,
-                                    time: chat.time,
-                                    kind: chat.kind,
-                                    unread: chat.unread,
-                                    initials: chat.initials,
-                                  )
-                                : chat).toList(growable: false);
-                          });
-                        }
-                        Navigator.of(dialogContext).pop();
-                        _notice('Настройки группы обновлены на сервере.');
-                      } catch (error) {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => errorMessage = _toFailure(error).message);
-                        }
-                      } finally {
-                        if (dialogContext.mounted) {
-                          setDialogState(() => saving = false);
-                        }
-                      }
-                    },
-                    child: const Text('Сохранить'),
-                  ),
-              ],
-            ),
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => InOneGroupDetailsScreen(
+            details: details,
+            currentUserId: _session.userId,
+            nativeMlsAvailable: _session.hasNativeMlsSession,
+            onBack: () => Navigator.of(context).pop(),
+            onReload: () => _repositories.roomDetails(roomId),
+            onSaveSettings: (name, visibility, joinPolicy) =>
+                _saveMlsRoomSettings(roomId, name, visibility, joinPolicy),
+            onChangeRole: (memberId, role) =>
+                _changeRoomMemberRole(roomId, memberId, role),
+            onEditCapabilities: (memberId, capabilities) =>
+                _editRoomMemberCapabilities(roomId, memberId, capabilities),
+            onRemoveMember: (memberId) =>
+                _removeMlsRoomMember(roomId, memberId),
+            onInviteMember: () => _inviteMlsRoomMember(roomId),
+            onJoinRequests: () => _showRoomJoinRequests(roomId),
+            errorMessage: (error) => _toFailure(error).message ??
+                'Не удалось выполнить операцию. Повторите попытку.',
           ),
-        );
-      } finally {
-        controller.dispose();
-      }
+        ),
+      );
     } catch (error) {
-      _notice('Не удалось загрузить параметры группы: ${_toFailure(error).message}');
+      if (mounted) {
+        _notice('Не удалось загрузить параметры группы: ${_toFailure(error).message}');
+      }
     }
   }
 
@@ -2444,6 +2178,271 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       });
     } catch (error) {
       _notice('Синхронизация MLS не выполнена: $error');
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    if (!_session.isAuthenticated) return;
+    final ownerUserId = _session.userId;
+    final generation = ++_notificationRequestGeneration;
+    setState(() {
+      _screen = 'notificationsLoading';
+      _notificationFilter = 'all';
+      _notificationsFilterLoading = false;
+    });
+    try {
+      final page = await _repositories.notifications(filter: 'all');
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() {
+        _notificationRecords = page.items;
+        _notificationCursor = page.nextCursor;
+        _notificationUnreadCount = page.unreadCount;
+        _notificationsLoadingMore = false;
+        _screen = 'notifications';
+      });
+    } catch (error) {
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() => _screen = 'notificationsError');
+      _notice(_toFailure(error).message ?? 'Не удалось загрузить уведомления.');
+    }
+  }
+
+  Future<void> _changeNotificationFilter(int index) async {
+    const filters = ['all', 'unread', 'mentions'];
+    if (index < 0 || index >= filters.length || !_session.isAuthenticated) return;
+    final filter = filters[index];
+    if (filter == _notificationFilter) return;
+    final ownerUserId = _session.userId;
+    final generation = ++_notificationRequestGeneration;
+    setState(() {
+      _notificationFilter = filter;
+      _notificationCursor = null;
+      _notificationsFilterLoading = true;
+      _notificationsLoadingMore = false;
+    });
+    try {
+      final page = await _repositories.notifications(filter: filter);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() {
+        _notificationRecords = page.items;
+        _notificationCursor = page.nextCursor;
+        _notificationUnreadCount = page.unreadCount;
+        _notificationsFilterLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() => _notificationsFilterLoading = false);
+      _notice(_toFailure(error).message ?? 'Не удалось применить фильтр уведомлений.');
+    }
+  }
+
+  Future<void> _loadMoreNotifications() async {
+    final cursor = _notificationCursor;
+    final ownerUserId = _session.userId;
+    final generation = _notificationRequestGeneration;
+    final filter = _notificationFilter;
+    if (!_session.isAuthenticated || cursor == null || _notificationsLoadingMore
+        || _notificationsFilterLoading) return;
+    setState(() => _notificationsLoadingMore = true);
+    try {
+      final page = await _repositories.notifications(filter: filter, cursor: cursor);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration || filter != _notificationFilter) return;
+      setState(() {
+        _notificationRecords = [..._notificationRecords, ...page.items];
+        _notificationCursor = page.nextCursor;
+        _notificationUnreadCount = page.unreadCount;
+        _notificationsLoadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId
+          || generation != _notificationRequestGeneration) return;
+      setState(() => _notificationsLoadingMore = false);
+      _notice(_toFailure(error).message ?? 'Не удалось загрузить следующие уведомления.');
+    }
+  }
+
+  String _notificationTimeAgo(DateTime createdAt) {
+    final elapsed = DateTime.now().toUtc().difference(createdAt.toUtc());
+    if (elapsed.isNegative || elapsed.inMinutes < 1) return 'now';
+    if (elapsed.inMinutes < 60) return '${elapsed.inMinutes}m ago';
+    if (elapsed.inHours < 24) return '${elapsed.inHours}h ago';
+    if (elapsed.inDays < 7) return '${elapsed.inDays}d ago';
+    return '${createdAt.day.toString().padLeft(2, '0')}.${createdAt.month.toString().padLeft(2, '0')}.${createdAt.year}';
+  }
+
+  List<InOneNotificationItem> get _notificationItems =>
+      _notificationRecords.map((record) => InOneNotificationItem(
+        id: record.id,
+        title: record.title,
+        body: record.body,
+        timeAgo: _notificationTimeAgo(record.createdAt),
+        kind: InOneNotificationKind.message,
+        unread: record.unread,
+        mention: record.mention,
+      )).toList(growable: false);
+
+  Future<void> _openNotification(InOneNotificationItem item) async {
+    InOneNotificationRecord? found;
+    for (final candidate in _notificationRecords) {
+      if (candidate.id == item.id) {
+        found = candidate;
+        break;
+      }
+    }
+    final record = found;
+    if (record == null || !_session.isAuthenticated) return;
+    final ownerUserId = _session.userId;
+
+    try {
+      final readAt = await _repositories.markNotificationRead(record.id);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      if (mounted) {
+        setState(() {
+          _notificationUnreadCount = _notificationUnreadCount > 0
+              ? _notificationUnreadCount - (record.unread ? 1 : 0)
+              : 0;
+          _notificationRecords = _notificationRecords.map((candidate) =>
+            candidate.id != record.id
+                ? candidate
+                : InOneNotificationRecord(
+                    id: candidate.id,
+                    type: candidate.type,
+                    title: candidate.title,
+                    body: candidate.body,
+                    createdAt: candidate.createdAt,
+                    readAt: DateTime.parse(readAt).toUtc(),
+                    mention: candidate.mention,
+                    target: candidate.target,
+                    icon: candidate.icon,
+                  )).toList(growable: false);
+        });
+      }
+    } catch (error) {
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      _notice('Не удалось отметить уведомление прочитанным: ${_toFailure(error).message}');
+    }
+
+    if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+    if (record.target.type != 'room') {
+      _notice('Этот тип уведомления пока не поддерживает переход.');
+      return;
+    }
+    if (!_session.hasNativeMlsSession) {
+      _notice('Для безопасного открытия комнаты требуется активная нативная MLS-сессия.');
+      return;
+    }
+    InOneChatPreview? findTargetChat() {
+      for (final candidate in _mlsChats) {
+        if (candidate.id == record.target.id) return candidate;
+      }
+      return null;
+    }
+    var chat = findTargetChat();
+    if (chat == null) {
+      await _loadMlsRooms(synchronize: false);
+      if (!mounted || !_session.isAuthenticated || _session.userId != ownerUserId) return;
+      chat = findTargetChat();
+    }
+    if (chat == null) {
+      _notice('Комната больше недоступна или не входит в список ваших комнат.');
+      return;
+    }
+    await _openMlsChat(chat);
+  }
+
+  Future<void> _openPushSettings() async {
+    final lifecycle = _pushLifecycle;
+    if (lifecycle == null) {
+      _notice('Настройки push-уведомлений доступны на Android и iOS.');
+      return;
+    }
+    setState(() => _screen = 'pushSettingsLoading');
+    try {
+      await lifecycle.waitForPreferenceReady();
+      final devices = await _repositories.myDevices();
+      final deviceId = _session.deviceId;
+      InOneDevice? current;
+      for (final device in devices) {
+        if (device.deviceId == deviceId && !device.revoked) {
+          current = device;
+          break;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _pushSettingsEnabled = lifecycle.notificationsEnabled;
+        _pushSettingsRegistered = current?.pushRegistered;
+        _screen = 'pushSettings';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _screen = 'pushSettingsError');
+      _notice(_toFailure(error).message ?? 'Не удалось загрузить настройки уведомлений.');
+    }
+  }
+
+  Future<void> _refreshPushSettingsRegistration() async {
+    final devices = await _repositories.myDevices();
+    final deviceId = _session.deviceId;
+    InOneDevice? current;
+    for (final device in devices) {
+      if (device.deviceId == deviceId && !device.revoked) {
+        current = device;
+        break;
+      }
+    }
+    if (mounted) setState(() => _pushSettingsRegistered = current?.pushRegistered);
+  }
+
+  Future<InOneFailure?> _enablePushNotifications(InOnePushProvider provider) async {
+    if (provider != InOnePushProvider.fcm) {
+      return const InOneFailure(
+        InOneScreenState.error,
+        message: 'Этот поставщик уведомлений не поддерживается.',
+      );
+    }
+    final lifecycle = _pushLifecycle;
+    if (lifecycle == null) {
+      return const InOneFailure(
+        InOneScreenState.error,
+        message: 'Push-уведомления недоступны на этой платформе.',
+      );
+    }
+    try {
+      final registered = await lifecycle.enableNotifications();
+      await _refreshPushSettingsRegistration();
+      if (!registered) {
+        return const InOneFailure(
+          InOneScreenState.error,
+          message: 'Разрешите уведомления в настройках устройства и повторите попытку.',
+        );
+      }
+      return null;
+    } catch (error) {
+      return _toFailure(error);
+    }
+  }
+
+  Future<InOneFailure?> _disablePushNotifications() async {
+    final lifecycle = _pushLifecycle;
+    if (lifecycle == null) return const InOneFailure(InOneScreenState.error);
+    try {
+      await lifecycle.disableNotifications();
+      await _refreshPushSettingsRegistration();
+      return null;
+    } catch (error) {
+      // The durable opt-out is written before remote cleanup. Keep the UI off
+      // even when the server is temporarily unavailable.
+      _pushSettingsEnabled = false;
+      try {
+        await _refreshPushSettingsRegistration();
+      } catch (_) {}
+      return _toFailure(error);
     }
   }
 
@@ -2546,6 +2545,76 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _notice('Не удалось добавить участника: ${_toFailure(error).message}');
     } finally {
       controller.dispose();
+    }
+  }
+
+  Future<void> _removeOrganizationMember(String userId) async {
+    final org = _selectedOrganization;
+    final actorUserId = _session.userId;
+    if (org == null || actorUserId == null ||
+        (org.role != 'owner' && org.role != 'admin') ||
+        userId == actorUserId) {
+      return;
+    }
+    InOneOrganizationMember? target;
+    for (final member in _organizationMembers) {
+      if (member.userId == userId) {
+        target = member;
+        break;
+      }
+    }
+    if (target == null || target.role == 'owner' ||
+        (org.role == 'admin' && target.role != 'member')) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить участника?'),
+        content: Text(
+          'Для пользователя $userId будет запущено защищённое удаление: '
+          'сначала сервер проверит MLS-состав комнат, затем устройства участника '
+          'должны завершить локальную очистку. До подтверждения MLS участник '
+          'останется в списке организации.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Начать удаление'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      final operation = await _repositories.removeOrganizationMember(org.orgId, userId);
+      var mlsVerified = false;
+      try {
+        final advanced = await _organizationPurgeCoordinator.processInitiated(
+          actorUserId: actorUserId,
+        );
+        mlsVerified = advanced.any((item) => item.operationId == operation.operationId);
+      } catch (_) {
+        // The durable operation remains pending and is retried by the existing
+        // authenticated startup/resume purge lifecycle.
+      }
+      if (mlsVerified) await _refreshOrganizationMemberCount(org);
+      if (!mounted) return;
+      _notice(
+        mlsVerified
+            ? 'MLS-проверка завершена. Ожидается подтверждение очистки устройств участника.'
+            : 'Запрос создан. Удаление ожидает координации MLS и очистки устройств.',
+      );
+    } catch (error) {
+      if (mounted) {
+        _notice('Не удалось запустить удаление участника: ${_toFailure(error).message}');
+      }
     }
   }
 
@@ -3415,22 +3484,35 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onLeave: _leaveOrganization,
           purgeReady: _organizationPurgeReady,
         );
+      case 'peopleSearch':
+        return InOnePeopleSearchScreen(
+          repository: _repositories,
+          onBack: () => setState(() => _screen = 'workspace'),
+          onOpenChat: _session.hasNativeMlsSession
+              ? (userId) => unawaited(_createMlsRoomAndInviteUser(userId))
+              : null,
+        );
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
           modules: [
             InOneModuleTile(label: 'Messages', icon: Icons.forum_outlined, onTap: () => setState(() => _screen = 'messages')),
+            InOneModuleTile(label: 'People search', icon: Icons.person_search_outlined, onTap: () => setState(() => _screen = 'peopleSearch')),
             InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
             InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
             InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
+            InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
+            InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openNotifications())),
+            if (_pushLifecycle != null)
+              InOneModuleTile(label: 'Push settings', icon: Icons.notifications_active_outlined, onTap: () => unawaited(_openPushSettings())),
           ],
           activity: const [],
           onSwitchWorkspace: _chooseOrganization,
-          onNotifications: null,
+          onNotifications: () => unawaited(_openNotifications()),
           onCustomize: null,
           onSeeAll: null,
           onTab: _selectTab,
-          onAdd: null,
+          onAdd: _createMlsRoomAction,
         );
       case 'approvedOrgJournal':
         final organization = _selectedOrganization;
@@ -3458,12 +3540,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onMore: () => unawaited(_showOrganizationSettings()),
           onEditCover: null,
           onTab: _selectTab,
-          onAdd: null,
+          onAdd: _createMlsRoomAction,
           onAddMember: _organizationProfile.canAddMembers ? _addOrganizationMember : null,
           onChangeMemberRole: _organizationProfile.canChangeMemberRoles
               ? _changeOrganizationMemberRole
               : null,
-          onRemoveMember: null,
+          onRemoveMember: _organizationProfile.removableMemberIds.isEmpty
+              ? null
+              : _removeOrganizationMember,
           onOpenOrganizationContactCard: _contactCardEnabled
               ? () => setState(() => _screen = 'organizationContactCardPreview')
               : null,
@@ -3480,6 +3564,43 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           status: _systemStatus!,
           onMenu: () => setState(() => _screen = 'workspace'),
         );
+      case 'bannersStates':
+        return InOneBannersStatesScreen(
+          onMenu: () => setState(() => _screen = 'workspace'),
+        );
+      case 'notificationsLoading':
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      case 'notificationsError':
+        return InOneLoadingErrorScreen(onRetry: () => unawaited(_openNotifications()));
+      case 'notifications':
+        return InOneNotificationsScreen(
+          items: _notificationItems,
+          onOpen: (item) => unawaited(_openNotification(item)),
+          onSettings: () => unawaited(_openPushSettings()),
+          onTab: _selectTab,
+          onAdd: _createMlsRoomAction,
+          onLoadMore: () => unawaited(_loadMoreNotifications()),
+          onFilterChanged: (index) => unawaited(_changeNotificationFilter(index)),
+          filterLoading: _notificationsFilterLoading,
+          hasMore: _notificationCursor != null,
+          loadingMore: _notificationsLoadingMore,
+        );
+      case 'pushSettingsLoading':
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      case 'pushSettingsError':
+        return InOneLoadingErrorScreen(onRetry: () => unawaited(_openPushSettings()));
+      case 'pushSettings':
+        return InOneNotificationsSettingsScreen(
+          initiallyEnabled: _pushSettingsEnabled,
+          registrationStatusText: _pushSettingsRegistered == null
+              ? 'Статус регистрации этого устройства пока не определён.'
+              : _pushSettingsRegistered!
+                  ? 'Это устройство зарегистрировано для push-уведомлений.'
+                  : 'Это устройство не зарегистрировано для push-уведомлений.',
+          onEnable: _enablePushNotifications,
+          onDisable: _disablePushNotifications,
+          onMenu: () => setState(() => _screen = 'workspace'),
+        );
       case 'messages':
         if (_messagesLoading) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -3493,9 +3614,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onOpenChat: _openMlsChat,
           onSearch: () => unawaited(_discoverPublicRooms()),
           onTab: _selectTab,
-          onAdd: _session.hasNativeMlsSession
-              ? () => unawaited(_createMlsRoomAndInvite())
-              : null,
+          onAdd: _createMlsRoomAction,
         );
       case 'chatThread':
         return InOneChatThreadScreen(
@@ -3546,6 +3665,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                 icon: Icons.admin_panel_settings_outlined,
                 onTap: () => unawaited(_openAdminRequests()),
               ),
+            if (_pushLifecycle != null)
+              InOneProfileMenuItem(
+                label: 'Настройки уведомлений',
+                icon: Icons.notifications_outlined,
+                onTap: () => unawaited(_openPushSettings()),
+              ),
             InOneProfileMenuItem(
               label: 'Язык приложения · ${_session.locale.toUpperCase()}',
               icon: Icons.language,
@@ -3571,7 +3696,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onToggleTheme: () => setState(() => _darkMode = !_darkMode),
           onEditAvatar: null,
           onTab: _selectTab,
-          onAdd: null,
+          onAdd: _createMlsRoomAction,
           onOpenMyContactCard: _contactCardEnabled
               ? () => setState(() => _screen = 'contactCardPreview')
               : null,
