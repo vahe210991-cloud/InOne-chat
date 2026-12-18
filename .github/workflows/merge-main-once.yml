@@ -35,6 +35,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/merge-main-once.yml
+          git commit -m "chore: remove one-time main merge workflow"
           git fetch origin main
           ACTUAL_MAIN="$(git rev-parse origin/main)"
           if [ "$ACTUAL_MAIN" != "$EXPECTED_MAIN" ]; then
@@ -42,13 +44,10 @@ jobs:
             exit 1
           fi
 
-          # Remove the one-time trigger before creating the merge commit.
-          git rm .github/workflows/merge-main-once.yml
           if ! git merge --no-commit --no-ff -X ours origin/main; then
             echo "::error::Unresolved merge conflicts remain; no PR source files will be overwritten."
             git diff --name-only --diff-filter=U
             git merge --abort
-            git commit -m "chore: remove one-time main merge workflow"
             git push origin "HEAD:${BRANCH}"
             exit 1
           fi
