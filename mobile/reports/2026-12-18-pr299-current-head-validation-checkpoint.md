@@ -18,7 +18,7 @@ After exact-head validation, synchronize with the latest main using the approved
 ## Product gates remain open
 
 - Physical Android and iOS audio-call acceptance remains a release gate; CI/source inspection is not device acceptance.
-- Preserve both migration identifiers: `0046-beta1-six-mobile-flows` and `0046-notifications-inbox`, both migration marker predicates, and the combined latest schema version when integrating with PR #293.
+- Preserve the integrated migration sequence: `0046-beta1-six-mobile-flows` and `0047-notifications-inbox`, both migration marker predicates, and `SCHEMA_VERSION = 0047-notifications-inbox` when integrating with PR #293.
 - Validate the combined schema/migration runner and both PostgreSQL and in-memory storage parity after synchronization.
 - Keep RustSec, `--locked`, MLS and exact-SHA checks intact. Resolve any Cargo lockfile/manifest drift only through pinned Cargo output and minimal reviewed lockfile changes.
 
