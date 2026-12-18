@@ -810,3 +810,12 @@ This instruction supersedes earlier items in this file that say to keep an entir
 6. Do not mark a screen/function accepted merely because it is visible. Acceptance still requires complete functional tests, exact-SHA CI and required physical-device evidence.
 
 Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-INTEGRATION-DEFAULTS.md).
+
+
+## Next actions — PR #293 / #299 after main synchronization (2026-12-18)
+
+1. Re-fetch both live PR heads and verify they remain 0 commits behind main.
+2. Inspect all exact-head Actions for the latest SHA of each PR. Do not reuse pre-migration-correction checks.
+3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
+4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
+5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.
