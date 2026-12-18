@@ -237,7 +237,7 @@ jobs:
           # The Actions token cannot push workflow-file changes. Keep these paths
           # out of this Git push, then publish the captured merged content via GitHub App.
           git restore --source=HEAD --staged --worktree .github/workflows/flutter-ios-validation.yml .github/workflows/openmls-frb-codegen.yml
-          git rm -- .github/workflows/import-approved-screens.yml
+          git rm -f -- .github/workflows/import-approved-screens.yml
 
           git add mobile/lib/app/inone_mobile_app.dart mobile/tool/gradle-plugin-repositories.init.gradle docs/continuity/NEXT-SESSION.md
           if [ -f mobile/API-CONTRACTS-BETA-1.md ]; then git add mobile/API-CONTRACTS-BETA-1.md; fi
