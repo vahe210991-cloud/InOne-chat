@@ -3,7 +3,14 @@
 // Verified dependency groups are exclusive to prevent fallback to the
 // rate-limited public Maven Central endpoint.
 def inOneMavenCentralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
-def inOneMirroredGroups = ["com.google.errorprone", "com.google.code.gson", "org.jetbrains.kotlinx"]
+def inOneMirroredGroups = [
+    "com.google.errorprone",
+    "com.google.code.gson",
+    "org.jetbrains.kotlin",
+    "org.jetbrains.kotlinx",
+    "com.squareup",
+    "org.ow2.asm"
+]
 
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
@@ -31,9 +38,7 @@ gradle.beforeSettings { settings ->
 
 gradle.beforeProject { project ->
     // Legacy Flutter plugins resolve Kotlin from their own buildscript classpath.
-    // Register the mirror first, then bind the exclusive filter to that concrete
-    // repository object. This avoids the init-script closure-delegate ambiguity
-    // of nesting maven {} inside forRepository {}.
+    // Bind the exclusive filter to a concrete repository instance.
     def buildscriptRepositories = project.buildscript.repositories
     def buildscriptMirror = buildscriptRepositories.maven {
         name = "InOneGoogleCloudMavenCentralBuildscriptExclusiveMirror"
