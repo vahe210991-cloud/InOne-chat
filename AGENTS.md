@@ -53,3 +53,8 @@ Every agent, developer and automation must follow [development/PR-LIFECYCLE-AND-
 ## Owner decision: enabled-by-default feature integration (2026-12-09)
 
 Every in-scope InOne feature must be wired end-to-end and enabled in development/CI by default. Do not silently hide incomplete functionality behind default-off flags. Any intentional opt-out must be explicit, documented, and have an owner-approved reason and re-enable/acceptance condition. Security/privacy/legal/release-gated capabilities must still be fully wired and exercised in CI while their production gate remains in place. Read and follow development/FEATURE-INTEGRATION-DEFAULTS.md for the complete rule and Contact Card settings.
+
+
+## Owner decision: all approved screens and functions stay visible for testing (2026-12-18)
+
+Every approved screen must be reachable and every approved user-facing function must expose its real interaction path in development, CI, QA and physical-device builds, even when incomplete or failing. Do not hide routes, screens or controls, and do not use default-off flags to conceal problems. Missing contracts/dependencies must be visible as precise blocked/error states and remain in coverage. Security, privacy, MLS and data-integrity guards remain fail-closed: visibility does not authorize unsafe operations. This 2026-12-18 owner decision supersedes older hide/disable-by-default instructions. See [development/FEATURE-INTEGRATION-DEFAULTS.md](development/FEATURE-INTEGRATION-DEFAULTS.md).
