@@ -66,3 +66,21 @@ The historical Flutter source errors were also compared with the current files: 
 ## Current source mitigation
 
 The shared Gradle init script was also hardened on this branch to route `com.google.errorprone` through an exclusive Google-hosted Maven Central mirror in plugin-management, dependency-resolution, and project buildscript repository handlers. This addresses the separately confirmed Android HTTP 429 path. It does not resolve the Cargo lockfile issue and still requires a fresh CI build.
+
+
+## Repository-path correction and manifest/lockfile inspection — 2026-12-18
+
+The MLS package roots are under the archived Engine tree, not at repository-root `mls-client/` or `mls-bridge/`:
+
+- `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml`
+- `inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock`
+- `inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.toml`
+- `inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock`
+
+Both current manifests and both committed lockfiles were fetched from PR branch `feat/beta1-six-missing-flows-2026-12-15`. The client manifest enables OpenMLS 0.9.2 with `openmls_rust_crypto`, storage-format and migration-import features, and separately includes the pinned OpenMLS 0.8.1 migration-export dependency. The bridge manifest enables OpenMLS 0.9.2 with `openmls_rust_crypto` and storage-format only. These are intentionally different feature graphs and remain separate lockfile roots.
+
+The committed lockfiles contain Cargo-generated `[[patch.unused]]` records for the unused path patches. In particular, `openmls_libcrux_crypto` is not selected by the manifests' active OpenMLS feature set. The bridge lock also records unused storage/refinery patches. This confirms those warnings are about patch selection, but does not by itself prove they are the cause of the `--locked` failure. The earlier inference that the unused records alone establish stale lock graph entries was too strong and is withdrawn.
+
+The exact cause remains unproven until the pinned Cargo 1.94 invocation is run independently against each manifest and its generated diff is captured. No Cargo.lock or manifest changes were made in this inspection. Do not remove unused patch declarations solely to silence warnings.
+
+The GitHub connector available in this session exposes workflow-run inspection and rerun operations, but no workflow-dispatch operation. Rerunning historical failed jobs would execute against their original historical SHA and cannot validate the current PR head. Therefore no historical rerun is represented as current-head validation.
