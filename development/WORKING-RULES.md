@@ -206,3 +206,8 @@ This rule is mandatory and cannot be waived by an individual agent. If evidence 
 6. Verify the final GitHub state and record predecessor/successor PR numbers, exact SHAs, comment links, state and timestamp in the session report.
 7. PR closure is not merge, acceptance, or branch deletion. Never merge, delete branches/tags, force-push, or rewrite history as part of lifecycle cleanup.
 8. If safe closure is not permitted or possible, leave the PR open, document the exact blocker and notify the owner. Do not report successful cleanup.
+
+
+## 9. Owner decision: no hidden screens or functions (effective 2026-12-18)
+
+Read and follow [development/FEATURE-INTEGRATION-DEFAULTS.md](FEATURE-INTEGRATION-DEFAULTS.md). Every approved screen must be reachable and every approved function must expose its real test path in development, CI, QA and physical-device builds, even when incomplete or failing. Do not hide screens, omit routes, disable controls, or use default-off feature flags to conceal unfinished work. Missing dependencies/contracts must appear as explicit observable error/blocked states and remain in the complete coverage inventory. Keep all authorization, MLS, privacy, purge and data-integrity guards fail-closed: visibility never authorizes an operation and testability never permits bypassing a guard.

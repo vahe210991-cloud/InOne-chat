@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../core/data/inone_device.dart';
+import '../approved_ui/host/approved_org_journal_screen_adapter.dart';
 import '../core/data/inone_notification.dart';
 import '../core/data/inone_profile.dart';
 import '../core/data/inone_room.dart';
@@ -2663,55 +2664,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _showOrganizationAdminLog() async {
+  void _showOrganizationAdminLog() {
     final org = _selectedOrganization;
     if (org == null || (org.role != 'owner' && org.role != 'admin')) return;
-    try {
-      final actions = await _repositories.organizationAdminLog(org.orgId);
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Журнал действий организации'),
-          content: SizedBox(
-            width: 460,
-            height: 340,
-            child: actions.isEmpty
-                ? const Center(child: Text('Записей пока нет.'))
-                : ListView(
-                    children: [
-                      for (final entry in actions.reversed)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(entry.action),
-                          subtitle: Text([
-                            entry.actor,
-                            if (entry.target != null) entry.target!,
-                            if (entry.detail != null) entry.detail!,
-                          ].join(' · ')),
-                          trailing: Text(
-                            DateTime.fromMillisecondsSinceEpoch(entry.at)
-                                .toLocal()
-                                .toString()
-                                .split('.')
-                                .first,
-                            style: const TextStyle(fontSize: 10),
-                          ),
-                        ),
-                    ],
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Закрыть'),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      _notice('Не удалось загрузить журнал действий: ${_toFailure(error).message}');
-    }
+    // Close the organization-settings dialog before switching the host screen.
+    Navigator.of(context).pop();
+    if (mounted) setState(() => _screen = 'approvedOrgJournal');
   }
 
   Future<void> _showOrganizationLinks() async {
@@ -3068,7 +3026,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                     ),
                   if (canEdit)
                     TextButton(
-                      onPressed: saving ? null : () => unawaited(_showOrganizationAdminLog()),
+                      onPressed: saving ? null : _showOrganizationAdminLog,
                       child: const Text('Журнал действий'),
                     ),
                   TextButton(
@@ -3555,6 +3513,18 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onSeeAll: null,
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
+        );
+      case 'approvedOrgJournal':
+        final organization = _selectedOrganization;
+        if (organization == null ||
+            (organization.role != 'owner' && organization.role != 'admin')) {
+          return InOneLoadingErrorScreen(
+            onRetry: () => setState(() => _screen = 'organization'),
+          );
+        }
+        return ApprovedOrgJournalScreenAdapter(
+          loadActions: () => _repositories.organizationAdminLog(organization.orgId),
+          onBack: () => setState(() => _screen = 'organization'),
         );
       case 'organizationLoading':
         return const Scaffold(body: Center(child: CircularProgressIndicator()));

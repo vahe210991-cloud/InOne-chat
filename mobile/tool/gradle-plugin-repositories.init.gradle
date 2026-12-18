@@ -1,61 +1,66 @@
-// Route the Maven Central artifact that has repeatedly been throttled by the
-// public endpoint through Google's Maven Central mirror. Exclusive content is
-// intentional: Gradle must not fall back to Plugin Portal -> repo.maven.apache.org
-// for this group after the mirror has been selected.
-//
-// This init script is installed in ~/.gradle/init.d so it applies to Flutter's
-// root build, the Flutter included Gradle build, and legacy plugin buildscript
-// classpaths.
-
+// Apply Google's Maven Central mirror to every Gradle build, including Flutter's
+// included plugin builds and legacy plugin buildscript classpaths.
+// The verified groups below are exclusive to prevent fallback to the
+// rate-limited public Maven Central endpoint.
 def inOneMavenCentralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
-def inOneErrorProneGroup = "com.google.errorprone"
+def inOneMirroredGroups = ["com.google.errorprone", "com.google.code.gson", "org.jetbrains.kotlinx"]
 
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         exclusiveContent {
             forRepository {
                 maven {
-                    name = "InOneGoogleCloudErrorPronePluginMirror"
+                    name = "InOneGoogleCloudMavenCentralExclusiveMirror"
                     url = uri(inOneMavenCentralMirror)
                 }
             }
             filter {
-                includeGroup(inOneErrorProneGroup)
+                inOneMirroredGroups.each { includeGroup(it) }
             }
+        }
+        maven {
+            name = "InOneGoogleCloudMavenCentralPluginMirror"
+            url = uri(inOneMavenCentralMirror)
         }
         google()
         gradlePluginPortal()
         mavenCentral()
     }
-
     settings.dependencyResolutionManagement.repositories {
         exclusiveContent {
             forRepository {
                 maven {
-                    name = "InOneGoogleCloudErrorProneDependencyMirror"
+                    name = "InOneGoogleCloudMavenCentralExclusiveDependencyMirror"
                     url = uri(inOneMavenCentralMirror)
                 }
             }
             filter {
-                includeGroup(inOneErrorProneGroup)
+                inOneMirroredGroups.each { includeGroup(it) }
             }
+        }
+        maven {
+            name = "InOneGoogleCloudMavenCentralDependencyMirror"
+            url = uri(inOneMavenCentralMirror)
         }
     }
 }
 
 gradle.beforeProject { project ->
-    // Legacy Flutter plugins resolve Kotlin and its transitive dependencies
-    // from their own buildscript classpath. This repository handler is separate
-    // from settings.pluginManagement and dependencyResolutionManagement.
     project.buildscript.repositories.exclusiveContent {
         forRepository {
             maven {
-                name = "InOneGoogleCloudErrorProneBuildscriptMirror"
+                name = "InOneGoogleCloudMavenCentralBuildscriptExclusiveMirror"
                 url = project.uri(inOneMavenCentralMirror)
             }
         }
         filter {
-            includeGroup(inOneErrorProneGroup)
+            inOneMirroredGroups.each { includeGroup(it) }
         }
     }
+    def mirror = project.buildscript.repositories.maven {
+        name = "InOneGoogleCloudMavenCentralBuildscriptMirror"
+        url = project.uri(inOneMavenCentralMirror)
+    }
+    project.buildscript.repositories.remove(mirror)
+    project.buildscript.repositories.addFirst(mirror)
 }
