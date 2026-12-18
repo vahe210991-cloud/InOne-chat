@@ -24,6 +24,9 @@ export const DEFAULT_RATE_LIMITS = {
   mlsClaimPerAccount: [{ windowMs: HOUR_MS, limit: 60 }],
   toDevicePerAccount: [{ windowMs: 60_000, limit: 120 }, { windowMs: HOUR_MS, limit: 1000 }],
   feedUploadsPerAccount: [{ windowMs: HOUR_MS, limit: 12 }, { windowMs: DAY_MS, limit: 40 }],
+  callsPerAccount: [{ windowMs: 60_000, limit: 5 }, { windowMs: HOUR_MS, limit: 20 }],
+  incomingCallsPerAccount: [{ windowMs: 60_000, limit: 60 }],
+  callSignalsPerAccount: [{ windowMs: 60_000, limit: 120 }, { windowMs: HOUR_MS, limit: 2000 }],
   phoneRegistrationPerPhone: [{ windowMs: DAY_MS, limit: 3 }],
 };
 

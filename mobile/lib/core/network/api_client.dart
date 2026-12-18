@@ -207,7 +207,7 @@ class ApiClient {
       final cacheControl = response.headers['cache-control']?.toLowerCase() ?? '';
       final expectedLength = int.tryParse(response.headers['content-length'] ?? '');
       if (response.bodyBytes.isEmpty ||
-          !const ['application/pdf', 'image/jpeg', 'image/png', 'application/octet-stream'].contains(contentType) ||
+          !const ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'].contains(contentType) ||
           !disposition.startsWith('attachment;') ||
           options != 'nosniff' ||
           !cacheControl.split(',').map((value) => value.trim()).contains('no-store') ||

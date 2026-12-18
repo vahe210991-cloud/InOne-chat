@@ -301,7 +301,7 @@ Tasks, Calendar, Cindy не добавлять в Beta 1.0 без нового �
 
 Никогда не заканчивать сессию так, чтобы следующий чат должен был восстанавливать контекст только из памяти предыдущей модели.
 
-## Update after the 2026-11-08 recovery attempt
+## Update after the 2026-11-08 recovery attemp
 
 - The Library inventory confirms that the P0 bundles, backend MLS session ZIP, Beta 1.0 UI/API ZIP r2, and curated design-system HTML exist. Raw-byte materialization/read is currently denied by the Project Files layer; see [RECOVERY-ATTEMPT-2026-11-08](RECOVERY-ATTEMPT-2026-11-08.md). Do not repeat the same materialize call blindly or ask the owner to upload existing artifacts.
 - Re-check available file/source connectors and authorized export routes; if none can provide the existing bytes, explicitly identify the missing capability before considering a controlled source reconstruction.
@@ -343,7 +343,7 @@ Tasks, Calendar, Cindy не добавлять в Beta 1.0 без нового �
 - Runs [42454943853](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42454943853) and [42455077322](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42455077322) were in progress at last check. Node suite running; PostgreSQL/Rust not yet run.
 
 
-## Next CI checkpoint
+## Next CI checkpoin
 
 - The 368/369 failure in runs #42454943853/#42455077322 was due to missing original biometric vector fixture. A labelled replacement fixture is committed in PR #18; local crypto verification passed.
 - Current run [42457009510](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/42457009510) must be inspected through every stage: Node, room-list, PostgreSQL, OpenMLS, Rust.
@@ -358,7 +358,7 @@ Tasks, Calendar, Cindy не добавлять в Beta 1.0 без нового �
 - The generated replacement fixture was superseded before acceptance; use the exact restored source file only.
 
 
-## Mobile source boundary — confirmed by full tree audit
+## Mobile source boundary — confirmed by full tree audi
 
 - Main recursive tree SHA `89ba83a4cbd06b648cba8ea5a7c529bfd91285e7`, 602 entries, confirms no full Flutter app. Only a Dart organization API reference package exists and its README says unverified/no Flutter screen.
 - Checked other active branches: no Flutter app found.
@@ -744,6 +744,57 @@ Reference: https://support.apple.com/en-us/100100. Detailed evidence: `docs/prod
 - If all required checks pass, merge under the owner's standing 201–700 integration authorization, then close only fully superseded related PRs with evidence-based comments. Do not delete source branches without separate authorization.
 - Feed Beta 1.0 remains NOT ACCEPTED until its product/API/Flutter/security acceptance gates are complete.
 
+## 2026-12-15 — Next actions: six missing Beta 1.0 mobile flows
+
+Current task branch: `feat/beta1-six-missing-flows-2026-12-15`, created from live main SHA `4cfea42b997424593972171d7c5dcc1434875360`.
+
+1. Obtain owner approval or amendments for `mobile/API-CONTRACT-PROPOSAL-SIX-FLOWS-BETA-1.md`. The six-feature scope is approved; contract details are not.
+2. Keep calls proposed as 1:1 audio-only WebRTC unless the owner changes the call scope. Do not provision TURN or paid infrastructure without explicit authorization.
+3. Confirm the project entity and room-project association contract before adding any project route; CRM screens remain Beta 2.0.
+4. Confirm owner/admin permissions for organization cover; avatar mutation remains self-only.
+5. Confirm Workspace module allowlist and mandatory core modules; confirm activity taxonomy and its separation from D06 Notifications.
+6. After contract approval, implement backend storage/schema/routes and PostgreSQL + in-memory parity first. Add authorization-negative, race, idempotency, quota, stale-session and data-leakage tests.
+7. Then implement typed Flutter DTO/repositories and connect the six existing widget callbacks. Preserve the current UI design and MLS fail-closed behavior.
+8. Run exact-SHA backend, PostgreSQL, Flutter analyze/tests, Android/iOS build/runtime and repository-integrity workflows. Keep PR Draft and NOT ACCEPTED until all applicable checks and owner acceptance are complete.
+
+## 2026-12-15 — Implement six owner-approved Beta 1.0 flows
+
+The owner approved all six decisions in the API contract proposal. Do not ask for scope/contract approval again unless a material design change is required.
+
+1. Inspect and resolve the failed P0 source workflow from PR #299's prior head `bdc8281e...`; poll remaining exact-SHA checks.
+2. Work on branch `feat/beta1-six-missing-flows-2026-12-15` from main base `4cfea42b997424593972171d7c5dcc1434875360`.
+3. Add migration 0046 and update `SCHEMA_VERSION`, `MARKERS`, and `schema.sql` consistently.
+4. Add PostgreSQL and in-memory store parity for profile avatar association, organization cover association, Workspace preferences, project association/read, activity timeline and ephemeral call lifecycle/signaling state.
+5. Extend the existing signed file pipeline with org-scoped `org_cover` reservations and owner/admin rechecks at both reservation and completion; never weaken device binding or existing room authorization.
+6. Implement authenticated routes with bounded input, allowlisted enums, opaque account-bound activity cursor, idempotency and non-enumerating authorization failures.
+7. Add backend unit, PostgreSQL migration, authorization-negative, race, idempotency and leakage tests.
+8. Add typed Flutter models/repositories and connect the existing screen callbacks; keep Messages and Profile mandatory; preserve MLS encryption boundaries.
+9. Run backend + DB + Flutter + Android/iOS exact-SHA CI. Keep PR Draft and NOT ACCEPTED until all checks pass and the owner performs final acceptance.
+
+## 2026-12-15 — Continue approved six-flow implementation after migration 0046
+
+1. Inspect exact-SHA CI for the latest task-branch head; investigate any P0/RustSec failure and keep integrity gates mandatory.
+2. Implement PostgreSQL and in-memory store parity for profile avatar, org cover, Workspace preferences, projects/room association, activity events and call sessions/signals.
+3. Extend signed upload reservation/get/complete/object-read paths for org-scoped `org_cover`, with owner/admin rechecks at reservation, PUT and completion; preserve device binding and org purge barriers.
+4. Add API routes and tests for all six flows, including direct two-member room checks for calls, participant-lock transactions, signal bounds/sequence/idempotency/expiry, project/org access, metadata-only activity and opaque account-bound cursor.
+5. Add activity producers only from durable source events; never store message bodies or MLS ciphertext/plaintext in activity.
+6. Implement typed Flutter models/repositories, connect screen callbacks and build real workspace customization/activity list/project overview/call UI.
+7. Run exact-SHA backend, PostgreSQL, Flutter analyze/tests, Android/iOS builds and runtime checks. Keep PR Draft / NOT ACCEPTED until all checks and owner final acceptance.
+
+## 2026-12-15 — Next actions for six approved Beta 1.0 mobile flows
+
+Branch: `feat/beta1-six-missing-flows-2026-12-15`
+Draft PR: #299
+Checkpoint head: `79a683ce0f664290e0959846aa96f43d21980495`
+
+1. Poll exact-SHA GitHub Actions for the current PR head; inspect Backend Node suite, PostgreSQL integration, Compose migration smoke, Flutter, iOS, lockfile generation and repository integrity.
+2. Fix all CI failures on this branch only; after each fix, re-check the PR head and wait for fresh exact-SHA workflows.
+3. Verify migration 0046 against fresh PostgreSQL and existing upgrade paths; verify SQL/in-memory parity for uploads, project links, activity cursors and calls.
+4. Run Flutter analyze/tests and resolve any Flutter WebRTC plugin API or native scaffold permission issues.
+5. Perform physical Android/iOS audio-call acceptance: microphone prompt, outgoing/incoming, STUN negotiation, mute, hang-up, timeout and permission denial. No TURN service is provisioned.
+6. Test avatar and organization cover upload/download across owner/admin/member/outsider roles; test Workspace persistence across app restart; test activity cursor isolation and target access revalidation.
+7. Keep PR #299 Draft / NOT ACCEPTED. Do not merge or deploy. Owner retains final product acceptance.
+
 
 ---
 
@@ -759,3 +810,12 @@ This instruction supersedes earlier items in this file that say to keep an entir
 6. Do not mark a screen/function accepted merely because it is visible. Acceptance still requires complete functional tests, exact-SHA CI and required physical-device evidence.
 
 Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-INTEGRATION-DEFAULTS.md).
+
+
+## Next actions — PR #293 / #299 after main synchronization (2026-12-18)
+
+1. Re-fetch both live PR heads and verify they remain 0 commits behind main.
+2. Inspect all exact-head Actions for the latest SHA of each PR. Do not reuse pre-migration-correction checks.
+3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
+4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
+5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.

@@ -466,8 +466,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return row ? { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
     },
     async listUserOrgs(userId) {
-      const { rows } = await pool.query(`SELECT o.org_id, o.name, o.status, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id`, [userId]);
-      return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role }));
+      const { rows } = await pool.query(`SELECT o.org_id, o.name, o.status, o.cover_asset_id, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id`, [userId]);
+      return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role, coverAssetId: r.cover_asset_id ?? null }));
     },
     async orgStatus(orgId) {
       const { rows } = await pool.query('SELECT status FROM organizations WHERE org_id = $1', [orgId]);
@@ -1014,13 +1014,20 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM rooms WHERE org_id = $1 AND owner = $2', [orgId, userId]);
       return rows[0].n;
     },
-    async removeOrgMember(orgId, userId) {
-      // Lock the authorization row before removing room memberships. Open joins
-      // take FOR SHARE on this row inside their own transaction; this ordering
-      // prevents a revoke from deleting membership first and then leaving a
-      // stale room_members row inserted by an in-flight join.
+    async removeOrgMember(orgId, userId, at = Date.now()) {
+      // Lock authorization before calls and room membership. Call transitions and
+      // creation acquire the same organization/membership locks before call rows.
       await inTransaction(async (c) => {
         await c.query('SELECT user_id FROM org_members WHERE org_id = $1 AND user_id = $2 FOR UPDATE', [orgId, userId]);
+        const { rows: activeCalls } = await c.query(
+          "SELECT c.call_id FROM calls c JOIN rooms r ON r.room_id = c.room_id WHERE r.org_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2) AND c.state IN ('ringing','connecting') FOR UPDATE OF c",
+          [orgId, userId],
+        );
+        for (const call of activeCalls) {
+          await c.query("UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1", [call.call_id, at]);
+          await c.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+          await c.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+        }
         await c.query('DELETE FROM room_members WHERE user_id = $2 AND room_id IN (SELECT room_id FROM rooms WHERE org_id = $1)', [orgId, userId]);
         await c.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, userId]);
       });
@@ -1306,7 +1313,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return rows.map((r) => ({ userId: r.user_id, deviceId: r.device_id, label: r.label, revoked: r.revoked, createdAt: Number(r.created_at) }));
     },
 
-    async reserveFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, kind, size, sha256, createdAt, ownerQuotaBytes = null, orgQuotaBytes = null, pendingLimit }) {
+    async reserveFile({ fileId, ownerId, ownerDeviceId = '', roomId, orgId = null, contentType = null, kind, size, sha256, createdAt, ownerQuotaBytes = null, orgQuotaBytes = null, pendingLimit }) {
       return inTransaction(async (c) => {
         // Advisory transaction locks serialize all quota/pending reservations for the same owner
         // and organization. Acquire in lexical order to avoid cross-scope lock inversion.
@@ -1329,14 +1336,14 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         }
         if (orgId && orgQuotaBytes !== null) {
           const { rows } = await c.query(
-            "SELECT COALESCE(SUM(f.size), 0)::bigint AS n FROM files f JOIN rooms r ON r.room_id = f.room_id WHERE r.org_id = $1 AND f.status IN ('pending', 'uploading', 'uploaded', 'ready', 'deleting')",
+            "SELECT COALESCE(SUM(f.size), 0)::bigint AS n FROM files f LEFT JOIN rooms r ON r.room_id = f.room_id WHERE (f.org_id = $1 OR r.org_id = $1) AND f.status IN ('pending', 'uploading', 'uploaded', 'ready', 'deleting')",
             [orgId],
           );
           if (Number(rows[0].n) + size > orgQuotaBytes) return { ok: false, reason: 'org_quota' };
         }
         await c.query(
-          'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-          [fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, 'pending', createdAt],
+          'INSERT INTO files (file_id, owner_id, owner_device_id, room_id, org_id, content_type, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
+          [fileId, ownerId, ownerDeviceId, roomId, roomId ? null : orgId, contentType, kind, size, sha256, 'pending', createdAt],
         );
         return { ok: true };
       });
@@ -1345,10 +1352,10 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       await pool.query('INSERT INTO files (file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [fileId, ownerId, ownerDeviceId, roomId, kind, size, sha256, 'pending', createdAt]);
     },
     async getFile(fileId) {
-      const { rows } = await pool.query('SELECT file_id, owner_id, owner_device_id, room_id, kind, size, sha256, status, created_at, completed_at FROM files WHERE file_id = $1', [fileId]);
+      const { rows } = await pool.query('SELECT file_id, owner_id, owner_device_id, room_id, org_id, content_type, kind, size, sha256, status, created_at, completed_at FROM files WHERE file_id = $1', [fileId]);
       const r = rows[0];
       if (!r) return null;
-      return { fileId: r.file_id, ownerId: r.owner_id, ownerDeviceId: r.owner_device_id, roomId: r.room_id, kind: r.kind, size: Number(r.size), sha256: r.sha256, status: r.status, createdAt: Number(r.created_at), completedAt: r.completed_at === null ? null : Number(r.completed_at) };
+      return { fileId: r.file_id, ownerId: r.owner_id, ownerDeviceId: r.owner_device_id, roomId: r.room_id, orgId: r.org_id ?? null, contentType: r.content_type ?? null, kind: r.kind, size: Number(r.size), sha256: r.sha256, status: r.status, createdAt: Number(r.created_at), completedAt: r.completed_at === null ? null : Number(r.completed_at) };
     },
     async claimFileUpload(fileId, ownerId, ownerDeviceId) {
       const { rowCount } = await pool.query(
@@ -1364,7 +1371,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async markFileReady(fileId, nowMs, ownerId, ownerDeviceId) {
       return inTransaction(async (c) => {
         const { rows: files } = await c.query(
-          "SELECT owner_id, owner_device_id, room_id FROM files WHERE file_id = $1 AND status = 'uploaded' FOR UPDATE",
+          "SELECT owner_id, owner_device_id, room_id, org_id, kind FROM files WHERE file_id = $1 AND status = 'uploaded' FOR UPDATE",
           [fileId],
         );
         const file = files[0];
@@ -1374,6 +1381,12 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
           [ownerId, ownerDeviceId],
         );
         if (!devices[0] || devices[0].revoked) return false;
+        if (file.org_id) {
+          const { rows: orgs } = await c.query("SELECT status FROM organizations WHERE org_id = $1 FOR SHARE", [file.org_id]);
+          const { rows: members } = await c.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE", [file.org_id, ownerId]);
+          const { rows: purges } = await c.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [file.org_id, ownerId]);
+          if (!orgs[0] || orgs[0].status !== 'approved' || !members[0] || !['owner', 'admin'].includes(members[0].role) || purges.length || file.kind !== 'org_cover' || file.room_id !== null) return false;
+        }
         if (file.room_id) {
           const access = await lockRoomWriteAccess(c, file.room_id, ownerId);
           if (access) return false;
@@ -2188,8 +2201,29 @@ async mlsPendingRemovalsFor(userId) {
       await pool.query('UPDATE room_members SET capabilities = $3::text[] WHERE room_id = $1 AND user_id = $2', [roomId, userId, list]);
     },
 
-    async removeRoomMember(roomId, userId) {
-      await pool.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, userId]);
+    async removeRoomMember(roomId, userId, at = Date.now()) {
+      await inTransaction(async (client) => {
+        // Use the same organization/room/membership lock order as call creation,
+        // transitions and signaling before locking active call rows.
+        await lockRoomWriteAccess(client, roomId, userId);
+        await client.query(
+          'SELECT user_id FROM room_members WHERE room_id = $1 AND user_id = $2 FOR UPDATE',
+          [roomId, userId],
+        );
+        const { rows: activeCalls } = await client.query(
+          "SELECT call_id FROM calls WHERE room_id = $1 AND (caller_id = $2 OR callee_id = $2) AND state IN ('ringing','connecting') FOR UPDATE",
+          [roomId, userId],
+        );
+        for (const call of activeCalls) {
+          await client.query(
+            "UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1",
+            [call.call_id, at],
+          );
+          await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+          await client.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+        }
+        await client.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, userId]);
+      });
     },
 
     async setRoomAppearance(roomId, patch) {
@@ -2783,6 +2817,18 @@ async mlsPendingRemovalsFor(userId) {
           await client.query('UPDATE mls_device_removals SET done_at = $3 WHERE room_id = $1 AND device_id = $2 AND done_at IS NULL', [roomId, deviceId, nowMs]);
         }
         for (const userId of changes.removes) {
+          const { rows: activeCalls } = await client.query(
+            "SELECT call_id FROM calls WHERE room_id = $1 AND (caller_id = $2 OR callee_id = $2) AND state IN ('ringing','connecting') FOR UPDATE",
+            [roomId, userId],
+          );
+          for (const call of activeCalls) {
+            await client.query(
+              "UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1",
+              [call.call_id, nowMs],
+            );
+            await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+            await client.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+          }
           await client.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [roomId, userId]);
         }
         for (const userId of changes.adds) {
@@ -2916,11 +2962,438 @@ async mlsPendingRemovalsFor(userId) {
       });
     },
 
+    // ---- Beta 1.0 media and workspace preferences ----
+    async profileAvatarSet(userId, fileId) {
+      return inTransaction(async (client) => {
+        if (fileId !== null) {
+          const { rows } = await client.query(
+            "SELECT 1 FROM files WHERE file_id = $1 AND owner_id = $2 AND kind = 'avatar' AND status = 'ready' AND room_id IS NULL AND org_id IS NULL FOR SHARE",
+            [fileId, userId],
+          );
+          if (!rows.length) return 'invalid_file';
+        }
+        const { rowCount } = await client.query(
+          'UPDATE profiles SET avatar_asset_id = $2 WHERE user_id = $1',
+          [userId, fileId],
+        );
+        return rowCount ? 'ok' : 'not_found';
+      });
+    },
+
+    async orgCoverSet(orgId, userId, fileId) {
+      return inTransaction(async (client) => {
+        const { rows: orgs } = await client.query(
+          "SELECT status FROM organizations WHERE org_id = $1 FOR UPDATE",
+          [orgId],
+        );
+        if (!orgs[0] || orgs[0].status !== 'approved') return 'not_found';
+        const { rows: members } = await client.query(
+          "SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE",
+          [orgId, userId],
+        );
+        if (!members[0] || !['owner', 'admin'].includes(members[0].role)) return 'forbidden';
+        const { rows: purges } = await client.query(
+          "SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1",
+          [orgId, userId],
+        );
+        if (purges.length) return 'forbidden';
+        if (fileId !== null) {
+          const { rows: files } = await client.query(
+            "SELECT 1 FROM files WHERE file_id = $1 AND owner_id = $2 AND org_id = $3 AND room_id IS NULL AND kind = 'org_cover' AND status = 'ready' FOR SHARE",
+            [fileId, userId, orgId],
+          );
+          if (!files.length) return 'invalid_file';
+        }
+        await client.query('UPDATE organizations SET cover_asset_id = $2 WHERE org_id = $1', [orgId, fileId]);
+        return 'ok';
+      });
+    },
+
+    async workspacePreferencesGet(userId) {
+      const { rows } = await pool.query(
+        'SELECT module_order, hidden_module_ids, updated_at FROM workspace_preferences WHERE user_id = $1',
+        [userId],
+      );
+      const row = rows[0];
+      return row ? {
+        moduleOrder: row.module_order,
+        hiddenModuleIds: row.hidden_module_ids,
+        updatedAt: Number(row.updated_at),
+      } : {
+        moduleOrder: ['messages', 'organization', 'profile', 'system_status'],
+        hiddenModuleIds: [],
+        updatedAt: 0,
+      };
+    },
+
+    async workspacePreferencesSet(userId, moduleOrder, hiddenModuleIds, updatedAt) {
+      await pool.query(
+        `INSERT INTO workspace_preferences (user_id, module_order, hidden_module_ids, updated_at)
+         VALUES ($1, $2::text[], $3::text[], $4)
+         ON CONFLICT (user_id) DO UPDATE SET
+           module_order = EXCLUDED.module_order,
+           hidden_module_ids = EXCLUDED.hidden_module_ids,
+           updated_at = EXCLUDED.updated_at`,
+        [userId, moduleOrder, hiddenModuleIds, updatedAt],
+      );
+      return this.workspacePreferencesGet(userId);
+    },
+
+    async projectCreate({ projectId, orgId, actorId, title, summary, status, startAt, dueAt, updatedAt }) {
+      return inTransaction(async (client) => {
+        const { rows: orgs } = await client.query("SELECT status FROM organizations WHERE org_id = $1 FOR UPDATE", [orgId]);
+        if (!orgs[0] || orgs[0].status !== 'approved') return { ok: false, reason: 'not_found' };
+        const { rows: members } = await client.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR UPDATE", [orgId, actorId]);
+        if (!members[0] || !['owner', 'admin'].includes(members[0].role)) return { ok: false, reason: 'forbidden' };
+        const { rows: purges } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [orgId, actorId]);
+        if (purges.length) return { ok: false, reason: 'forbidden' };
+        await client.query(
+          'INSERT INTO projects (project_id, org_id, title, summary, status, start_at, due_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [projectId, orgId, title, summary, status, startAt, dueAt, updatedAt],
+        );
+        return { ok: true, project: { projectId, orgId, title, summary, status, startAt, dueAt, updatedAt } };
+      });
+    },
+
+    async projectLinkRoom({ roomId, projectId, actorId, linkedAt }) {
+      return inTransaction(async (client) => {
+        const { rows: projects } = await client.query("SELECT org_id FROM projects WHERE project_id = $1 FOR SHARE", [projectId]);
+        if (!projects[0]) return 'project_not_found';
+        const orgId = projects[0].org_id;
+        const { rows: orgs } = await client.query("SELECT status FROM organizations WHERE org_id = $1 FOR SHARE", [orgId]);
+        const { rows: orgMembers } = await client.query("SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2 FOR SHARE", [orgId, actorId]);
+        const { rows: purges } = await client.query("SELECT 1 FROM org_purge_operations WHERE org_id = $1 AND target_user_id = $2 AND state IN ('awaiting_mls', 'awaiting_device_purge') LIMIT 1", [orgId, actorId]);
+        if (!orgs[0] || orgs[0].status !== 'approved' || !orgMembers[0] || !['owner', 'admin'].includes(orgMembers[0].role) || purges.length) return 'forbidden';
+        const { rows: rooms } = await client.query(
+          'SELECT r.owner, rm.is_admin FROM rooms r JOIN room_members rm ON rm.room_id = r.room_id AND rm.user_id = $2 WHERE r.room_id = $1 FOR SHARE OF r, rm',
+          [roomId, actorId],
+        );
+        if (!rooms[0]) return 'not_member';
+        if (rooms[0].owner !== actorId && !rooms[0].is_admin) return 'forbidden';
+        const access = await lockRoomWriteAccess(client, roomId, actorId);
+        if (access) return 'not_member';
+        await client.query(
+          'INSERT INTO room_projects (room_id, project_id, linked_at) VALUES ($1,$2,$3) ON CONFLICT (room_id) DO UPDATE SET project_id = EXCLUDED.project_id, linked_at = EXCLUDED.linked_at',
+          [roomId, projectId, linkedAt],
+        );
+        return 'ok';
+      });
+    },
+
+    async projectGetForRoom(roomId, userId) {
+      const { rows } = await pool.query(
+        `SELECT p.project_id, p.org_id, p.title, p.summary, p.status, p.start_at, p.due_at, p.updated_at
+           FROM room_projects rp
+           JOIN rooms r ON r.room_id = rp.room_id
+           JOIN room_members rm ON rm.room_id = r.room_id AND rm.user_id = $2
+           JOIN projects p ON p.project_id = rp.project_id
+           JOIN organizations o ON o.org_id = p.org_id AND o.status = 'approved'
+          WHERE rp.room_id = $1
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = p.org_id AND om.user_id = $2)
+              OR EXISTS (
+                SELECT 1 FROM org_members user_org
+                JOIN org_links link ON link.status = 'active'
+                  AND ((link.org_a = user_org.org_id AND link.org_b = p.org_id) OR (link.org_b = user_org.org_id AND link.org_a = p.org_id))
+                WHERE user_org.user_id = $2
+              )
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations purge
+               WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
+                 AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations purge_room
+               WHERE purge_room.org_id = r.org_id AND purge_room.target_user_id = $2
+                 AND purge_room.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )`,
+        [roomId, userId],
+      );
+      const r = rows[0];
+      return r ? {
+        projectId: r.project_id, orgId: r.org_id, title: r.title, summary: r.summary,
+        status: r.status, startAt: r.start_at === null ? null : Number(r.start_at),
+        dueAt: r.due_at === null ? null : Number(r.due_at), updatedAt: Number(r.updated_at),
+      } : null;
+    },
+
+    async projectGetForUser(projectId, userId) {
+      const { rows } = await pool.query(
+        `SELECT p.project_id, p.org_id, p.title, p.summary, p.status, p.start_at, p.due_at, p.updated_at
+           FROM projects p
+           JOIN organizations o ON o.org_id = p.org_id AND o.status = 'approved'
+          WHERE p.project_id = $1
+            AND (
+              EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = p.org_id AND om.user_id = $2)
+              OR EXISTS (
+                SELECT 1 FROM org_members user_org
+                JOIN org_links link ON link.status = 'active'
+                  AND ((link.org_a = user_org.org_id AND link.org_b = p.org_id) OR (link.org_b = user_org.org_id AND link.org_a = p.org_id))
+                WHERE user_org.user_id = $2
+              )
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM org_purge_operations purge
+               WHERE purge.org_id = p.org_id AND purge.target_user_id = $2
+                 AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+            )`,
+        [projectId, userId],
+      );
+      const r = rows[0];
+      return r ? {
+        projectId: r.project_id, orgId: r.org_id, title: r.title, summary: r.summary,
+        status: r.status, startAt: r.start_at === null ? null : Number(r.start_at),
+        dueAt: r.due_at === null ? null : Number(r.due_at), updatedAt: Number(r.updated_at),
+      } : null;
+    },
+
+    async activityInsert({ eventId, userId, eventType, title, summary, targetType, targetId, dedupeKey, createdAt }) {
+      const { rowCount } = await pool.query(
+        `INSERT INTO activity_events
+          (event_id, user_id, event_type, title, summary, target_type, target_id, dedupe_key, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (user_id, dedupe_key) DO NOTHING`,
+        [eventId, userId, eventType, title, summary, targetType, targetId, dedupeKey, createdAt],
+      );
+      return rowCount === 1;
+    },
+
+    async callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
+      try {
+        return await inTransaction(async (client) => {
+          const { rows: expired } = await client.query("SELECT call_id FROM calls WHERE state IN ('ringing','connecting') AND expires_at <= $1 FOR UPDATE", [createdAt]);
+          for (const row of expired) {
+            await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [row.call_id, createdAt]);
+            await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [row.call_id]);
+            await client.query('DELETE FROM call_signals WHERE call_id = $1', [row.call_id]);
+          }
+          const { rows: existing } = await client.query(
+            'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2',
+            [callerId, clientCallId],
+          );
+          if (existing[0]) {
+            const row = existing[0];
+            if (row.room_id !== roomId) return { ok: false, reason: 'idempotency_conflict' };
+            const replayAccess = await lockRoomWriteAccess(client, row.room_id, callerId);
+            if (replayAccess) return { ok: false, reason: 'not_member' };
+            return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
+          }
+          const { rows: initialParticipants } = await client.query(
+            'SELECT user_id FROM room_members WHERE room_id = $1 ORDER BY user_id',
+            [roomId],
+          );
+          if (initialParticipants.length !== 2 || !initialParticipants.some((p) => p.user_id === callerId)) return { ok: false, reason: 'not_direct_room' };
+          const calleeId = initialParticipants.find((p) => p.user_id !== callerId)?.user_id;
+          if (!calleeId) return { ok: false, reason: 'not_direct_room' };
+          const callerAccess = await lockRoomWriteAccess(client, roomId, callerId);
+          const calleeAccess = await lockRoomWriteAccess(client, roomId, calleeId);
+          if (callerAccess || calleeAccess) return { ok: false, reason: 'not_member' };
+          const { rows: participants } = await client.query(
+            'SELECT user_id FROM room_members WHERE room_id = $1 ORDER BY user_id FOR SHARE',
+            [roomId],
+          );
+          if (participants.length !== 2 || participants[0].user_id !== initialParticipants[0].user_id ||
+              participants[1].user_id !== initialParticipants[1].user_id) return { ok: false, reason: 'not_direct_room' };
+          await client.query(
+            "INSERT INTO calls (call_id, room_id, caller_id, callee_id, media, state, client_call_id, created_at, expires_at) VALUES ($1,$2,$3,$4,'audio','ringing',$5,$6,$7)",
+            [callId, roomId, callerId, calleeId, clientCallId, createdAt, expiresAt],
+          );
+          await client.query(
+            'INSERT INTO active_call_participants (user_id, call_id) VALUES ($1,$3),($2,$3)',
+            [callerId, calleeId, callId],
+          );
+          return { ok: true, replayed: false, call: { callId, roomId, callerId, calleeId, state: 'ringing', createdAt, expiresAt } };
+        });
+      } catch (error) {
+        if (error?.code === '23505') {
+          const { rows } = await pool.query('SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2', [callerId, clientCallId]);
+          const row = rows[0];
+          if (row) return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
+          return { ok: false, reason: 'busy' };
+        }
+        throw error;
+      }
+    },
+
+    async callExpire(callId, at) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query("SELECT * FROM calls WHERE call_id = $1 FOR UPDATE", [callId]);
+        const call = rows[0];
+        if (!call || !['ringing', 'connecting'].includes(call.state) || Number(call.expires_at) > at) return null;
+        await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [callId, at]);
+        await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
+        await client.query('DELETE FROM call_signals WHERE call_id = $1', [callId]);
+        return { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: 'expired', expiredFromState: call.state, createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: at };
+      });
+    },
+
+    async callsIncoming(userId, at) {
+      const { rows } = await pool.query(
+        `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at
+           FROM calls c
+           JOIN rooms r ON r.room_id = c.room_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+           JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $1
+          WHERE c.callee_id = $1 AND c.state = 'ringing' AND c.expires_at > $2
+            AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $1 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))
+          ORDER BY c.created_at DESC LIMIT 5`,
+        [userId, at],
+      );
+      return rows.map((r) => ({
+        callId: r.call_id, roomId: r.room_id, callerId: r.caller_id, calleeId: r.callee_id,
+        state: r.state, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at), media: 'audio',
+      }));
+    },
+
+    async callGetForUser(callId, userId) {
+      const { rows } = await pool.query(
+        `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at, c.ended_at
+           FROM calls c
+           JOIN rooms r ON r.room_id = c.room_id
+           JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+           JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $2
+          WHERE c.call_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2)
+            AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $2 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))`,
+        [callId, userId],
+      );
+      const r = rows[0];
+      return r ? {
+        callId: r.call_id, roomId: r.room_id, callerId: r.caller_id, calleeId: r.callee_id,
+        state: r.state, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at),
+        endedAt: r.ended_at === null ? null : Number(r.ended_at),
+      } : null;
+    },
+
+    async callTransition(callId, userId, action, at) {
+      return inTransaction(async (client) => {
+        const { rows: initialRows } = await client.query(
+          'SELECT room_id, caller_id, callee_id FROM calls WHERE call_id = $1',
+          [callId],
+        );
+        const initial = initialRows[0];
+        if (!initial || (initial.caller_id !== userId && initial.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        const access = await lockRoomWriteAccess(client, initial.room_id, userId);
+        if (access) return { ok: false, reason: 'not_found' };
+        const { rows } = await client.query('SELECT * FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
+        const call = rows[0];
+        if (!call || call.room_id !== initial.room_id || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        if (action === 'answer' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+        if (action === 'decline' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+        if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        const nextState = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
+        const nextExpiry = nextState === 'connecting' ? at + 4 * 60 * 60_000 : Number(call.expires_at);
+        await client.query('UPDATE calls SET state = $2, expires_at = $4, ended_at = $3 WHERE call_id = $1', [callId, nextState, nextState === 'connecting' ? null : at, nextExpiry]);
+        if (nextState !== 'connecting') {
+          await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
+          await client.query('DELETE FROM call_signals WHERE call_id = $1', [callId]);
+        }
+        return { ok: true, call: { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: nextState, createdAt: Number(call.created_at), expiresAt: nextExpiry, endedAt: nextState === 'connecting' ? null : at } };
+      });
+    },
+
+    async callSignalAppend(callId, userId, signal, createdAt) {
+      return inTransaction(async (client) => {
+        const { rows: initialRows } = await client.query(
+          'SELECT room_id, caller_id, callee_id FROM calls WHERE call_id = $1',
+          [callId],
+        );
+        const initial = initialRows[0];
+        if (!initial || (initial.caller_id !== userId && initial.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        const access = await lockRoomWriteAccess(client, initial.room_id, userId);
+        if (access) return { ok: false, reason: 'not_found' };
+        const { rows } = await client.query('SELECT caller_id, callee_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
+        const call = rows[0];
+        if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        if (signal.type === 'offer' && call.caller_id !== userId || signal.type === 'answer' && call.callee_id !== userId) return { ok: false, reason: 'invalid_role' };
+        const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
+        const sequence = Number(seqRows[0].sequence) + 1;
+        if (sequence > 128) return { ok: false, reason: 'signal_limit' };
+        await client.query(
+          'INSERT INTO call_signals (call_id, sequence, sender_id, signal, created_at) VALUES ($1,$2,$3,$4::jsonb,$5)',
+          [callId, sequence, userId, JSON.stringify(signal), createdAt],
+        );
+        return { ok: true, sequence };
+      });
+    },
+
+    async callSignalsFor(callId, userId, after) {
+      const call = await this.callGetForUser(callId, userId);
+      if (!call) return null;
+      const { rows } = await pool.query(
+        'SELECT sequence, signal, created_at FROM call_signals WHERE call_id = $1 AND sender_id <> $2 AND sequence > $3 ORDER BY sequence LIMIT 100',
+        [callId, userId, after],
+      );
+      return { call, signals: rows.map((r) => ({ sequence: Number(r.sequence), signal: r.signal, createdAt: Number(r.created_at) })) };
+    },
+
+    async activityList(userId, before, limit) {
+      const { rows } = await pool.query(
+        `SELECT event_id, event_type, title, summary, target_type, target_id, created_at
+           FROM activity_events
+          WHERE user_id = $1
+            AND ($2::bigint IS NULL OR (created_at, event_id) < ($2::bigint, $3::text))
+            AND (
+              target_type IS NULL
+              OR (
+                target_type = 'room'
+                AND EXISTS (SELECT 1 FROM room_members rm WHERE rm.room_id = activity_events.target_id AND rm.user_id = $1)
+                AND NOT EXISTS (
+                  SELECT 1 FROM org_purge_operations purge
+                   WHERE purge.target_user_id = $1
+                     AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+                     AND purge.room_ids @> jsonb_build_array(activity_events.target_id)
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM rooms r JOIN organizations o ON o.org_id = r.org_id
+                   WHERE r.room_id = activity_events.target_id AND o.status <> 'approved'
+                )
+              )
+              OR (
+                target_type = 'organization'
+                AND EXISTS (
+                  SELECT 1 FROM org_members m JOIN organizations o ON o.org_id = m.org_id
+                   WHERE m.org_id = activity_events.target_id AND m.user_id = $1 AND o.status = 'approved'
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM org_purge_operations purge
+                   WHERE purge.org_id = activity_events.target_id AND purge.target_user_id = $1
+                     AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+                )
+              )
+              OR (
+                target_type = 'project'
+                AND EXISTS (
+                  SELECT 1 FROM projects project
+                  JOIN org_members m ON m.org_id = project.org_id
+                  JOIN organizations o ON o.org_id = project.org_id
+                   WHERE project.project_id = activity_events.target_id AND m.user_id = $1 AND o.status = 'approved'
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM projects project
+                  JOIN org_purge_operations purge ON purge.org_id = project.org_id
+                   WHERE project.project_id = activity_events.target_id AND purge.target_user_id = $1
+                     AND purge.state IN ('awaiting_mls', 'awaiting_device_purge')
+                )
+              )
+            )
+          ORDER BY created_at DESC, event_id DESC
+          LIMIT $4`,
+        [userId, before?.createdAt ?? null, before?.eventId ?? null, limit],
+      );
+      return rows.map((r) => ({
+        id: r.event_id, type: r.event_type, title: r.title, summary: r.summary,
+        target: r.target_type === null ? null : { type: r.target_type, id: r.target_id },
+        createdAt: Number(r.created_at),
+      }));
+    },
+
     // ---- профиль аккаунта: почта и никнейм ----
     async profileGet(userId) {
-      const { rows } = await pool.query('SELECT email, email_verified, nickname, created_at, locale FROM profiles WHERE user_id = $1', [userId]);
+      const { rows } = await pool.query('SELECT email, email_verified, nickname, created_at, locale, avatar_asset_id FROM profiles WHERE user_id = $1', [userId]);
       return rows[0]
-        ? { email: rows[0].email, emailVerified: rows[0].email_verified, nickname: rows[0].nickname, createdAt: Number(rows[0].created_at), locale: rows[0].locale ?? 'hy' }
+        ? { email: rows[0].email, emailVerified: rows[0].email_verified, nickname: rows[0].nickname, createdAt: Number(rows[0].created_at), locale: rows[0].locale ?? 'hy', avatarAssetId: rows[0].avatar_asset_id ?? null }
         : null;
     },
 

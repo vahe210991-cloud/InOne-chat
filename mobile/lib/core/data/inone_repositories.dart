@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../network/api_exception.dart';
 import '../session/inone_session.dart';
+import 'inone_beta1_flows.dart' as beta1;
 import 'inone_device.dart';
 import 'inone_organization.dart';
 import 'inone_profile.dart';
@@ -23,8 +27,230 @@ class InOneRepositories {
     await session.setLocale(locale);
     return {'locale': session.locale};
   }
+
+  Future<String> _uploadProfileImage({
+    required String kind,
+    required Uint8List bytes,
+    required String contentType,
+    String? orgId,
+  }) async {
+    if (!const {'avatar', 'org_cover'}.contains(kind) ||
+        !const {'image/jpeg', 'image/png', 'image/webp'}.contains(contentType) ||
+        bytes.isEmpty || bytes.length > (kind == 'avatar' ? 5 : 20) * 1024 * 1024 ||
+        (kind == 'avatar' && orgId != null) ||
+        (kind == 'org_cover' && (orgId == null || orgId.trim().isEmpty))) {
+      throw ArgumentError('Invalid profile image upload');
+    }
+    final digest = sha256.convert(bytes).toString();
+    final reservation = await session.request('POST', '/files', body: {
+      'kind': kind,
+      'size': bytes.length,
+      'sha256': digest,
+      'contentType': contentType,
+      if (orgId != null) 'orgId': orgId,
+    });
+    final fileId = reservation['fileId'];
+    final uploadUrl = reservation['uploadUrl'];
+    if (fileId is! String ||
+        !RegExp(r'^[A-Fa-f0-9]{16,128}$').hasMatch(fileId) ||
+        uploadUrl is! String) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    final uri = Uri.tryParse(uploadUrl);
+    if (uri == null || !const {'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment) {
+      throw const ApiException(code: 'invalid_upload_url', statusCode: 502, retryable: false);
+    }
+    final response = await http.put(
+      uri,
+      headers: {'content-length': bytes.length.toString()},
+      body: bytes,
+    ).timeout(const Duration(seconds: 90));
+    if (response.statusCode != 200) {
+      throw ApiException(
+        code: 'upload_failed',
+        statusCode: response.statusCode,
+        retryable: response.statusCode >= 500 || response.statusCode == 429,
+      );
+    }
+    await session.request('POST', '/files/' + Uri.encodeComponent(fileId) + '/complete');
+    return fileId;
+  }
+
+  Future<InOneProfile> setProfileAvatar(Uint8List? bytes, {String? contentType}) async {
+    String? assetId;
+    if (bytes != null) {
+      if (contentType == null) throw ArgumentError('contentType is required');
+      assetId = await _uploadProfileImage(kind: 'avatar', bytes: bytes, contentType: contentType);
+    }
+    await session.request('PATCH', '/profile/avatar', body: {'avatarAssetId': assetId});
+    return profile();
+  }
+
+  Future<void> setOrganizationCover(
+    String orgId,
+    Uint8List? bytes, {
+    String? contentType,
+  }) async {
+    if (orgId.trim().isEmpty) throw ArgumentError.value(orgId, 'orgId');
+    String? assetId;
+    if (bytes != null) {
+      if (contentType == null) throw ArgumentError('contentType is required');
+      assetId = await _uploadProfileImage(
+        kind: 'org_cover', bytes: bytes, contentType: contentType, orgId: orgId,
+      );
+    }
+    await session.request(
+      'PATCH', '/orgs/' + Uri.encodeComponent(orgId) + '/appearance',
+      body: {'coverAssetId': assetId},
+    );
+  }
+
+  Future<beta1.InOneWorkspacePreferences> workspacePreferences() async =>
+      beta1.InOneWorkspacePreferences.fromJson(await session.request('GET', '/workspace/preferences'));
+
+  Future<beta1.InOneWorkspacePreferences> updateWorkspacePreferences({
+    required List<String> moduleOrder,
+    required List<String> hiddenModuleIds,
+  }) async {
+    final response = await session.request('PATCH', '/workspace/preferences', body: {
+      'moduleOrder': moduleOrder,
+      'hiddenModuleIds': hiddenModuleIds,
+    });
+    return beta1.InOneWorkspacePreferences.fromJson(response);
+  }
+
+  Future<beta1.InOneProject> project(String projectId) async {
+    if (projectId.trim().isEmpty) throw ArgumentError.value(projectId, 'projectId');
+    final response = await session.request('GET', '/projects/' + Uri.encodeComponent(projectId));
+    final raw = response['project'];
+    if (raw is! Map) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return beta1.InOneProject.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<beta1.InOneProject?> linkedProjectForRoom(String roomId) async {
+    if (roomId.trim().isEmpty) throw ArgumentError.value(roomId, 'roomId');
+    final response = await session.requestRaw(
+      'GET', '/rooms/' + Uri.encodeComponent(roomId) + '/project',
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200 || response.json is! Map) {
+      throw ApiException(
+        code: 'project_load_failed',
+        statusCode: response.statusCode,
+        retryable: response.statusCode >= 500 || response.statusCode == 429,
+      );
+    }
+    final raw = (response.json as Map)['project'];
+    if (raw is! Map) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return beta1.InOneProject.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<List<beta1.InOneAudioCall>> incomingAudioCalls() async {
+    final response = await session.request('GET', '/calls/incoming');
+    final raw = response['calls'];
+    if (raw is! List || raw.any((item) => item is! Map)) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return List<beta1.InOneAudioCall>.unmodifiable(raw.map((item) =>
+      beta1.InOneAudioCall.fromJson(Map<String, dynamic>.from(item as Map))));
+  }
+
+  Future<beta1.InOneAudioCall> startAudioCall(String roomId, String clientCallId) async {
+    if (roomId.trim().isEmpty ||
+        !RegExp(r'^[A-Za-z0-9_-]{16,64}$').hasMatch(clientCallId)) {
+      throw ArgumentError('Invalid audio call request');
+    }
+    final response = await session.request('POST', '/calls', body: {
+      'roomId': roomId, 'media': 'audio', 'clientCallId': clientCallId,
+    });
+    return beta1.InOneAudioCall.fromJson(response);
+  }
+
+  Future<beta1.InOneAudioCall> audioCall(String callId) async {
+    final response = await session.request('GET', '/calls/' + Uri.encodeComponent(callId));
+    final raw = response['call'];
+    if (raw is! Map) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return beta1.InOneAudioCall.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<beta1.InOneAudioCall> transitionAudioCall(String callId, String action) async {
+    if (!const {'answer', 'decline', 'end'}.contains(action)) {
+      throw ArgumentError.value(action, 'action');
+    }
+    final response = await session.request(
+      'POST',
+      '/calls/' + Uri.encodeComponent(callId) + '/' + action,
+      body: const {},
+    );
+    final raw = response['call'];
+    if (raw is! Map) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return beta1.InOneAudioCall.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<int> sendAudioCallSignal(String callId, Map<String, dynamic> signal) async {
+    final response = await session.request(
+      'POST',
+      '/calls/' + Uri.encodeComponent(callId) + '/signals',
+      body: {'signal': signal},
+    );
+    final sequence = response['sequence'];
+    if (sequence is! int || sequence < 1) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return sequence;
+  }
+
+  Future<beta1.InOneCallSignalPage> audioCallSignals(String callId, {int after = 0}) async {
+    if (after < 0) throw ArgumentError.value(after, 'after');
+    final response = await session.requestRaw(
+      'GET',
+      '/calls/' + Uri.encodeComponent(callId) + '/signals',
+      query: {'after': after.toString()},
+    );
+    if (response.statusCode != 200 || response.json is! Map) {
+      throw ApiException(
+        code: 'call_signals_load_failed',
+        statusCode: response.statusCode,
+        retryable: response.statusCode >= 500 || response.statusCode == 429,
+      );
+    }
+    return beta1.InOneCallSignalPage.fromJson(Map<String, dynamic>.from(response.json as Map));
+  }
+
+  Future<beta1.InOneActivityPage> activity({String? cursor, int limit = 20}) async {
+    if (limit < 1 || limit > 50) throw ArgumentError.value(limit, 'limit');
+    final query = <String, String>{'limit': limit.toString()};
+    if (cursor != null) {
+      if (cursor.isEmpty || cursor.length > 1024) throw ArgumentError.value(cursor, 'cursor');
+      query['cursor'] = cursor;
+    }
+    final response = await session.requestRaw('GET', '/activity', query: query);
+    if (response.statusCode != 200) {
+      throw ApiException(
+        code: 'activity_load_failed',
+        statusCode: response.statusCode,
+        retryable: response.statusCode >= 500 || response.statusCode == 429,
+      );
+    }
+    final payload = response.json;
+    if (payload is! Map<String, dynamic>) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    return beta1.InOneActivityPage.fromJson(payload);
+  }
+
   Future<Map<String, dynamic>> myOrganizations() =>
       session.request('GET', '/orgs/mine');
+
   Future<List<InOneOrganizationMember>> organizationMembers(String orgId) async {
     final response = await session.request(
       'GET', '/orgs/${Uri.encodeComponent(orgId)}/members',
@@ -278,7 +504,7 @@ class InOneRepositories {
     }
     return status as String;
   }
-  
+
   Future<InOneRoomDetails> roomDetails(String roomId) async =>
       InOneRoomDetails.fromJson(await session.request(
         'GET', '/rooms/${Uri.encodeComponent(roomId)}/members',
