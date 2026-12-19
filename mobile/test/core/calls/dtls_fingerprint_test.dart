@@ -170,6 +170,39 @@ void main() {
       );
     });
 
+    test('rejects CR-only line endings', () {
+      expect(
+        () => DtlsFingerprint.parse(
+          sdp(sessionAttributes: 'a=fingerprint:sha-256 $fingerprint')
+              .replaceAll('\\r\\n', '\\r'),
+        ),
+        throwsA(isA<DtlsFingerprintException>()),
+      );
+    });
+
+    test('rejects control characters in SDP', () {
+      expect(
+        () => DtlsFingerprint.parse(
+          sdp(sessionAttributes: 'a=fingerprint:sha-256 $fingerprint\\u0000'),
+        ),
+        throwsA(isA<DtlsFingerprintException>()),
+      );
+    });
+
+    test('rejects SDP above the parser size limit', () {
+      expect(
+        () => DtlsFingerprint.parse('x' * (64 * 1024 + 1)),
+        throwsA(isA<DtlsFingerprintException>()),
+      );
+    });
+
+    test('rejects malformed media sections', () {
+      expect(
+        () => DtlsFingerprint.parse('v=0\\r\\nm=audio 9 UDP/TLS/RTP/SAVPF\\r\\n'),
+        throwsA(isA<DtlsFingerprintException>()),
+      );
+    });
+
     test('rejects SDP with no media sections', () {
       expect(
         () => DtlsFingerprint.parse('v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n'),
