@@ -876,3 +876,22 @@ Read `development/reports/2026-12-19-calls-call00-source-audit.md` and `developm
 
 
 **CALL-00 verified API contract:** read `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md` together with the audit report before changing call routes, storage or Flutter repositories. The file distinguishes live-main routes from missing target behavior.
+
+
+# Calls next execution after WBS/protocol proposals — 2026-12-19
+
+Read these first:
+- `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`
+- `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`
+- `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`
+- `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`
+
+Current exact branch head at report time: `4561dfedd686bd7f753cbcc0f478740a54cb652e`. Live main remains `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+
+1. Obtain explicit owner approval or revisions for the proposed Calls WBS weights; do not alter WBS v1.1 or assign Calls percentages before approval.
+2. Obtain independent cryptographic review of the proposed call identity trust anchor, signature algorithm, transcript encoding and DTLS fingerprint binding.
+3. Verify a specific native WebRTC SDK on Android/iOS for actual DTLS fingerprint extraction and protected call-key signing.
+4. Freeze REST/signaling schemas and cross-platform test vectors.
+5. Implement CALL-01 in canonical Engine B with per-device authorization and adversarial PostgreSQL/memory-store tests. Remove branch-only blanket 503/hard-coded false gating only in the same secure replacement change.
+
+No runtime code changed in the previous design stage. Automated tests, independent review and physical calls remain NOT RUN.
