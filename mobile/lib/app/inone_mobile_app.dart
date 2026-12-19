@@ -970,11 +970,22 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     final uri = Uri.tryParse(downloadUrl);
-    if (uri == null || !const {'http', 'https'}.contains(uri.scheme) ||
-        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment) {
+    final apiOrigin = Uri.parse(_session.baseUrl);
+    if (uri == null ||
+        uri.scheme != apiOrigin.scheme ||
+        uri.origin != apiOrigin.origin ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.pathSegments.length != 2 ||
+        uri.pathSegments.first != 'objects' ||
+        uri.pathSegments.last.isEmpty ||
+        !uri.hasQuery) {
       throw const ApiException(code: 'invalid_download_url', statusCode: 502, retryable: false);
     }
-    final downloaded = await _session.download(uri.toString(), authenticated: false);
+    // The API signs same-origin /objects URLs. Convert to a relative path because
+    // the session client intentionally rejects arbitrary absolute URLs.
+    final signedPath = '${uri.path}?${uri.query}';
+    final downloaded = await _session.download(signedPath, authenticated: false);
     if (downloaded.bodyBytes.isEmpty || downloaded.bodyBytes.length > 20 * 1024 * 1024) {
       throw const ApiException(code: 'invalid_image_size', statusCode: 502, retryable: false);
     }
@@ -1273,17 +1284,22 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Входящий аудиозвонок'),
-          content: const Text('Вам звонят. Ответить на аудиозвонок?'),
+          content: Text(
+            InOneAudioCallScreen.identityBindingVerified
+                ? 'Вам звонят. Ответить на аудиозвонок?'
+                : 'Входящий звонок пока заблокирован: не принята криптографическая привязка DTLS к идентичности устройства.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('Отклонить'),
             ),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              icon: const Icon(Icons.call),
-              label: const Text('Ответить'),
-            ),
+            if (InOneAudioCallScreen.identityBindingVerified)
+              FilledButton.icon(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                icon: const Icon(Icons.call),
+                label: const Text('Ответить'),
+              ),
           ],
         ),
       );
