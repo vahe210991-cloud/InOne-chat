@@ -2163,9 +2163,10 @@ mlsPendingRemovalsFor(userId) {
       if (!device || device.revoked) return { ok: false, reason: 'inactive_device' };
       const call = calls.get(callId);
       if (!call || (call.callerId !== userId && call.calleeId !== userId) || !rooms.get(call.roomId)?.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId)) return { ok: false, reason: 'not_found' };
-      if (!call.callerDeviceId || !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
-      if (call.callerId === userId && call.callerDeviceId !== deviceId ||
-          call.calleeId === userId && call.calleeDeviceId !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+      if (!call.callerDeviceId) return { ok: false, reason: 'device_binding_required' };
+      if (call.callerId === userId && call.callerDeviceId !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+      if (call.calleeId === userId && (!call.calleeDeviceId || call.calleeDeviceId !== deviceId)) return { ok: false, reason: 'answered_elsewhere' };
+      if (call.state === 'connecting' && !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
       if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
       if (signal.type === 'offer' && call.callerId !== userId ||
           signal.type === 'answer' && (call.calleeId !== userId || call.state !== 'connecting') ||
