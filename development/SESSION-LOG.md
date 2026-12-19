@@ -33,3 +33,13 @@
 - Updated `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md` to approved status. It is now the internal Calls denominator only.
 - WBS v1.1, its six top-level weights, and the 42% implementation / 31% verification baseline remain unchanged. No Calls implementation or verification percentage has been assigned.
 - Next gate: independent cryptographic review of the still-unapproved/unimplemented device identity protocol. No algorithm, trust-anchor or serialization choice is approved by the WBS decision.
+
+
+## 2026-12-19 — Calls SDK compatibility and SDP fingerprint-binding spike
+
+- Inspected the PR #303 Flutter dependency graph and confirmed its candidate `flutter_webrtc 1.8.0` / `webrtc_interface 1.6.0`; main itself does not yet contain this dependency.
+- Reviewed the public Dart/native peer-connection surface: local/remote SDP descriptions are exposed; a direct remote DTLS certificate accessor is not exposed by the current Flutter API. W3C DTLS behavior supports a pre-`setRemoteDescription` check: authenticate the peer statement, compare its fingerprint with the exact SDP fingerprint, then rely on libwebrtc to verify the presented certificate against SDP during DTLS.
+- Inspected InOne native key storage. Existing MLS and cleanup key namespaces are separate; generic keyring credential storage is not proof of a hardware-backed, non-exportable call signing key. No existing key is reused.
+- Added standalone strict SDP fingerprint parser and 15 positive/negative test cases under `mobile/lib/core/calls/` and `mobile/test/core/calls/`. Parser is not wired into the call screen and does not authenticate statements or enable media.
+- Report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`.
+- At source checkpoint `2a722947d3826face957cfcbd4191554f640fe26`, Flutter mobile and iOS workflows were in progress; repository integrity passed. Any later docs commit changes the exact SHA and requires fresh checks. Native device tests and independent cryptographic review remain NOT RUN.
