@@ -280,3 +280,12 @@ The product split does not automatically imply separate or shared identity servi
 - Candidate dependency on PR #303: `flutter_webrtc 1.8.0`, `webrtc_interface 1.6.0`. This dependency is not yet part of live main.
 - The parser extracts a single consistent fingerprint across active DTLS media sections. It does not authenticate signatures, verify device-key trust, or enable media.
 - Native Android/iOS DTLS behavior and hardware-backed call-key signing remain unverified. No production acceptance is claimed.
+
+
+## Calls native provider and Android SDP smoke — 2026-12-19
+
+- Native provider proposal: `development/architecture/calls/CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md`.
+- Compatibility report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`.
+- Parser: `mobile/lib/core/calls/dtls_fingerprint.dart`; unit tests: `mobile/test/core/calls/dtls_fingerprint_test.dart` (19 cases).
+- Android native smoke: `mobile/integration_test/calls_webrtc_fingerprint_test.dart`, invoked by `mobile/tool/android_runtime_smoke.sh`.
+- Current limitations: test execution pending exact-SHA CI; native DTLS mismatch and iOS runtime not proven; no call key provider implementation; no protocol/trust-anchor approval.
