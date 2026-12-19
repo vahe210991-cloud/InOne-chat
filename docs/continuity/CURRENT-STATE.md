@@ -23,3 +23,11 @@
 - WBS addendum proposal: `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`; proposed weights 18/14/20/10/18/10/10. Awaiting explicit owner approval. WBS v1.1 remains unchanged; no Calls percentage assigned.
 - Device identity protocol proposal: `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`; not cryptographically approved or implemented. Trust anchor, signature scheme, deterministic encoding and native SDK fingerprint support remain open P0 decisions.
 - Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`. No runtime code changed; independent review, tests and physical-device acceptance NOT RUN.
+
+
+## Calls WBS owner decision — 2026-12-19
+
+- Owner approved the Calls Beta 1.0 internal WBS addendum: seven packages weighted 18/14/20/10/18/10/10, with their acceptance criteria.
+- Decision record: `development/architecture/calls/CALLS-WBS-OWNER-APPROVAL-2026-12-19.md`.
+- The addendum does not modify WBS v1.1, its six top-level weights, or the 42% implementation / 31% verification baseline. No Calls progress percentage is claimed.
+- Device identity protocol remains a design proposal, not cryptographically approved or implemented. Independent review and native SDK compatibility evidence are next gates.
