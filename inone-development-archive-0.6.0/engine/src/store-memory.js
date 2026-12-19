@@ -2193,7 +2193,7 @@ mlsPendingRemovalsFor(userId) {
       return { ok: true, call: publicCall(call), signals };
     },
 
-    activityInsert(    activityInsert(event) {
+    activityInsert(event) {
       const list = activityEvents.get(event.userId) ?? [];
       if (list.some((item) => item.dedupeKey === event.dedupeKey)) return false;
       list.push(structuredClone(event));
