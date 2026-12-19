@@ -34,7 +34,7 @@ The correct target is to retain all call screens and actions, wire them to the c
 - The authenticated session resolves to an account and device ID, and access/refresh tokens are bound to the device record.
 - The backend has a P-256 public signing-key registration flow for biometric step-up, plus a separate cleanup signing key for revoked-device cleanup.
 - The biometric key is tied to step-up actions; the cleanup key is scoped to cleanup. Neither is currently a documented, approved general-purpose call identity key. They must not be silently repurposed.
-- The Flutter session persists the device ID in secure storage and invokes the native cleanup-key bridge. The inspected Rust bridge surface does not expose a call-specific identity/signature API.
+- The Flutter session persists the device ID in secure storage and invokes the native cleanup-key bridge. The Rust protected key store does have a dedicated `com.inone.mls.device-signing-identity.v1` namespace for OpenMLS device signing material, separate from the cleanup signing identity. This is an MLS identity, not a call identity, and ADR-CALLS-03 prohibits reusing MLS chat keys for calls. The inspected Rust/Dart bridge does not expose a call-specific identity/signature API; a separate call-key namespace and lifecycle would be required.
 - No call-specific device-key enrollment, call challenge, signed call transcript, DTLS fingerprint binding, or per-device media credential contract was found.
 
 ### 3. Flutter and platform path
