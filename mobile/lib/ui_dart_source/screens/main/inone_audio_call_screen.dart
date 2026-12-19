@@ -57,9 +57,8 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
     super.initState();
     _call = widget.initialCall;
     if (!InOneAudioCallScreen.identityBindingVerified) {
-      _status = 'Call security is not ready';
-      _error = 'Calls are blocked until the DTLS fingerprint is cryptographically bound to the authenticated device identity.';
-      return;
+      _status = widget.outgoing ? 'Preparing secure call' : 'Incoming audio call';
+      _error = 'This device has not completed call identity verification. Answer remains available, but secure media will not start until the peer DTLS fingerprint is authenticated.';
     }
     if (widget.outgoing) {
       unawaited(_startOutgoing());
@@ -69,7 +68,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   }
 
   Future<void> _startOutgoing() async {
-    if (!InOneAudioCallScreen.identityBindingVerified || _busy) return;
+    if (_busy) return;
     setState(() {
       _busy = true;
       _status = 'Calling…';
@@ -94,19 +93,26 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
 
   Future<void> _acceptIncoming() async {
     final call = _call;
-    if (!InOneAudioCallScreen.identityBindingVerified || call == null || _busy) return;
+    if (call == null || _busy) return;
     setState(() {
       _busy = true;
       _status = 'Connecting…';
     });
+    var acceptedByServer = false;
     try {
       final accepted = await widget.repositories.transitionAudioCall(call.callId, 'answer');
+      acceptedByServer = true;
       if (!mounted) return;
       setState(() => _call = accepted);
       await _preparePeer(accepted);
       _startPolling();
     } catch (error) {
-      _fail('Could not answer audio call: $error');
+      final message = 'Could not answer audio call: $error';
+      if (acceptedByServer) {
+        _fail(message);
+      } else {
+        _showRecoverableError(message);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -351,6 +357,14 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
     if (mounted) widget.onBack();
   }
 
+  void _showRecoverableError(String message) {
+    if (!mounted || _cleaned) return;
+    setState(() {
+      _error = message;
+      _status = 'Answer unavailable';
+    });
+  }
+
   void _fail(String message) {
     if (!mounted || _failureInProgress || _cleaned) return;
     _failureInProgress = true;
@@ -461,16 +475,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
                     Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   ],
                   const SizedBox(height: 34),
-                  if (!InOneAudioCallScreen.identityBindingVerified) ...[
-                    if (incoming)
-                      FilledButton.tonalIcon(
-                        onPressed: _busy ? null : _declineIncoming,
-                        icon: const Icon(Icons.call_end),
-                        label: const Text('Decline'),
-                      )
-                    else
-                      FilledButton(onPressed: widget.onBack, child: const Text('Close')),
-                  ] else if (incoming) ...[
+                  if (incoming) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
