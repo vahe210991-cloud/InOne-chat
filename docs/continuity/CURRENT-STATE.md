@@ -16,3 +16,10 @@
 - CALL-00 report: `development/reports/2026-12-19-calls-call00-source-audit.md`. No automated tests/builds were run in this audit. PR #303 remains Draft/open/unmerged; main is unchanged.
 
 - Проверенный снимок текущего Engine B call API опубликован в `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`; это source inventory, не acceptance. WBS v1.1 unchanged.
+
+
+## Calls — WBS and identity design proposals (2026-12-19)
+
+- WBS addendum proposal: `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`; proposed weights 18/14/20/10/18/10/10. Awaiting explicit owner approval. WBS v1.1 remains unchanged; no Calls percentage assigned.
+- Device identity protocol proposal: `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`; not cryptographically approved or implemented. Trust anchor, signature scheme, deterministic encoding and native SDK fingerprint support remain open P0 decisions.
+- Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`. No runtime code changed; independent review, tests and physical-device acceptance NOT RUN.
