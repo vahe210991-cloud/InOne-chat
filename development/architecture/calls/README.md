@@ -51,4 +51,5 @@
 - [Calls Beta 1.0 WBS addendum v1](CALLS-WBS-ADDENDUM-PROPOSAL-v1.md) — семь work packages; owner-approved 2026-12-19, внутренний denominator 100%, не изменяет WBS v1.1.
 - [Owner approval record](CALLS-WBS-OWNER-APPROVAL-2026-12-19.md) — зафиксированное решение владельца о весах и критериях.
 - [Call device identity and DTLS binding protocol proposal v1](CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md) — отдельный call-key lifecycle, signed endpoint binding, mutual transcript confirmation и открытые P0 вопросы; требует независимого cryptographic review.
+- [Independent cryptographic review brief v1](CALL-DEVICE-IDENTITY-INDEPENDENT-REVIEW-BRIEF-v1.md) — требования и вопросы независимому аудитору; не является результатом review.
 - [WBS/protocol design stage report](../../reports/2026-12-19-calls-wbs-protocol-design-stage.md) — фактический результат и статус приёмки.
