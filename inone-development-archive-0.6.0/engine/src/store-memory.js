@@ -948,7 +948,7 @@ export function createMemoryStore({ pinPepper }) {
       pushTokens.delete(dk);
       return terminatedCalls;
     },
-    issueSession(    issueSession(dk, nowMs, accessTtlMs, refreshTtlMs) {
+    issueSession(dk, nowMs, accessTtlMs, refreshTtlMs) {
       const accessToken = randomBytes(16).toString('hex');
       const refreshToken = randomBytes(16).toString('hex');
       const accessExpiresAt = nowMs + accessTtlMs;
