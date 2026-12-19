@@ -24,3 +24,12 @@
 - Published `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`: proposed internal Calls weights 18/14/20/10/18/10/10 across CALL-01..07. Owner approval is pending; WBS v1.1 and its 42% / 31% baseline were not modified and no Calls percentage was assigned.
 - Published `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`: dedicated call-only key, per-call challenge, signed endpoint statement, mutual transcript confirmation, DTLS fingerprint matching, signed signaling envelopes, device-scoped multi-device/revocation semantics. P-256 and deterministic CBOR are candidates only; trust anchor, algorithm, canonical encoding, SDK support and timing limits remain P0 review decisions.
 - No runtime code or production API changed. Independent cryptographic review, SDK compatibility tests, automated tests and physical-device calls are NOT RUN. Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`.
+
+
+## 2026-12-19 — Owner approval of Calls Beta 1.0 WBS addendum
+
+- Owner explicitly approved all seven internal Calls work-package weights and acceptance criteria without changes: 18/14/20/10/18/10/10 (total 100%).
+- Decision record: `development/architecture/calls/CALLS-WBS-OWNER-APPROVAL-2026-12-19.md`.
+- Updated `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md` to approved status. It is now the internal Calls denominator only.
+- WBS v1.1, its six top-level weights, and the 42% implementation / 31% verification baseline remain unchanged. No Calls implementation or verification percentage has been assigned.
+- Next gate: independent cryptographic review of the still-unapproved/unimplemented device identity protocol. No algorithm, trust-anchor or serialization choice is approved by the WBS decision.
