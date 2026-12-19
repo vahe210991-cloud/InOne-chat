@@ -17,3 +17,10 @@
 - CALL-00 report: `development/reports/2026-12-19-calls-call00-source-audit.md`. Source audit result PARTIAL; crypto protocol and platform acceptance BLOCKED/NOT RUN. WBS v1.1 and its 42% / 31% Beta 1.0 baseline remain unchanged.
 
 - Опубликован source-backed снимок действующих REST call routes и PostgreSQL contract: `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`. Он явно отделяет существующие маршруты от отсутствующих per-device, E2EE, WebSocket, video, wake-up и TURN частей.
+
+
+## 2026-12-19 — Calls WBS and device identity design proposals
+
+- Published `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`: proposed internal Calls weights 18/14/20/10/18/10/10 across CALL-01..07. Owner approval is pending; WBS v1.1 and its 42% / 31% baseline were not modified and no Calls percentage was assigned.
+- Published `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`: dedicated call-only key, per-call challenge, signed endpoint statement, mutual transcript confirmation, DTLS fingerprint matching, signed signaling envelopes, device-scoped multi-device/revocation semantics. P-256 and deterministic CBOR are candidates only; trust anchor, algorithm, canonical encoding, SDK support and timing limits remain P0 review decisions.
+- No runtime code or production API changed. Independent cryptographic review, SDK compatibility tests, automated tests and physical-device calls are NOT RUN. Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`.
