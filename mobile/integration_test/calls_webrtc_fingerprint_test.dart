@@ -7,7 +7,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'native WebRTC exposes the peer-connection SDP fingerprint on Android',
+    'native WebRTC exposes the peer-connection SDP fingerprint on Android and iOS',
     (_) async {
       RTCPeerConnection? offerer;
       RTCPeerConnection? verifier;
