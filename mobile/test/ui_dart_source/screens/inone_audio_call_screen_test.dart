@@ -2,12 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_beta1_flows.dart';
 import 'package:inone_mobile/core/data/inone_repositories.dart';
+import 'package:inone_mobile/core/network/api_exception.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
 import 'package:inone_mobile/ui_dart_source/screens/main/inone_audio_call_screen.dart';
 
+class _CallSecurityNotReadyRepositories extends InOneRepositories {
+  _CallSecurityNotReadyRepositories(super.session);
+
+  @override
+  Future<InOneAudioCall> startAudioCall(String roomId, String clientCallId) {
+    return Future<InOneAudioCall>.error(const ApiException(
+      code: 'call_security_not_ready',
+      statusCode: 503,
+      retryable: false,
+    ));
+  }
+
+  @override
+  Future<InOneAudioCall> transitionAudioCall(String callId, String action) {
+    return Future<InOneAudioCall>.error(const ApiException(
+      code: 'call_security_not_ready',
+      statusCode: 503,
+      retryable: false,
+    ));
+  }
+}
+
 void main() {
-  testWidgets('outgoing audio call remains visible but fail-closed without device binding', (tester) async {
-    final repositories = InOneRepositories(
+  testWidgets('outgoing call surface reports the security gate without hiding the screen', (tester) async {
+    final repositories = _CallSecurityNotReadyRepositories(
       InOneSession(baseUrl: 'https://api.inone.invalid'),
     );
 
@@ -21,13 +44,14 @@ void main() {
     ));
 
     expect(InOneAudioCallScreen.identityBindingVerified, isFalse);
+    await tester.pumpAndSettle();
     expect(find.textContaining('DTLS fingerprint'), findsOneWidget);
-    expect(find.text('Answer'), findsNothing);
     expect(find.text('Close'), findsOneWidget);
+    expect(find.text('Answer'), findsNothing);
   });
 
-  testWidgets('incoming audio call can be declined but never answered before device binding', (tester) async {
-    final repositories = InOneRepositories(
+  testWidgets('incoming Answer stays visible and reports the security gate without ending the ringing call', (tester) async {
+    final repositories = _CallSecurityNotReadyRepositories(
       InOneSession(baseUrl: 'https://api.inone.invalid'),
     );
     const incoming = InOneAudioCall(
@@ -52,7 +76,15 @@ void main() {
     ));
 
     expect(find.textContaining('DTLS fingerprint'), findsOneWidget);
-    expect(find.text('Answer'), findsNothing);
+    expect(find.text('Answer'), findsOneWidget);
     expect(find.text('Decline'), findsOneWidget);
+
+    await tester.tap(find.text('Answer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Answer'), findsOneWidget);
+    expect(find.text('Decline'), findsOneWidget);
+    expect(find.textContaining('call_security_not_ready'), findsOneWidget);
+    expect(find.text('Answer unavailable'), findsOneWidget);
   });
 }
