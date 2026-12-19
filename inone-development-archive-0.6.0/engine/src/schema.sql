@@ -57,7 +57,7 @@ CREATE SEQUENCE inbox_seq;
 CREATE TABLE inbox (
   id BIGINT PRIMARY KEY DEFAULT nextval('inbox_seq'),
   device_key TEXT NOT NULL REFERENCES devices (device_key) ON DELETE CASCADE,
-  stream TEXT NOT NULL CHECK (stream IN ('to_device', 'security', 'device_list', 'room')),
+  stream TEXT NOT NULL CHECK (stream IN ('to_device', 'security', 'device_list', 'room', 'calls')),
   dedupe_key TEXT,
   body JSONB NOT NULL,
   expires_at BIGINT NOT NULL
