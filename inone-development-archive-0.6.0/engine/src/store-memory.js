@@ -2131,9 +2131,12 @@ mlsPendingRemovalsFor(userId) {
       if (!call || (call.callerId !== userId && call.calleeId !== userId) || !rooms.get(call.roomId)?.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId)) return { ok: false, reason: 'not_found' };
       if (action === 'answer') {
         if (call.calleeId !== userId) return { ok: false, reason: 'invalid_state' };
-        if (call.state === 'connecting') return call.calleeDeviceId === deviceId
-          ? { ok: true, replayed: true, call: publicCall(call) }
-          : { ok: false, reason: 'answered_elsewhere' };
+        if (call.state === 'connecting') {
+          if (!call.callerDeviceId || !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
+          return call.calleeDeviceId === deviceId
+            ? { ok: true, replayed: true, call: publicCall(call) }
+            : { ok: false, reason: 'answered_elsewhere' };
+        }
         if (call.state !== 'ringing') return { ok: false, reason: 'invalid_state' };
         if (!call.callerDeviceId) return { ok: false, reason: 'device_binding_required' };
       }
