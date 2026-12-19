@@ -59,15 +59,39 @@ class InOneRepositories {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     final uri = Uri.tryParse(uploadUrl);
-    if (uri == null || !const {'http', 'https'}.contains(uri.scheme) ||
-        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasFragment) {
+    final apiOrigin = Uri.parse(session.baseUrl);
+    final query = uri?.queryParametersAll;
+    if (uri == null ||
+        uri.scheme != apiOrigin.scheme ||
+        uri.origin != apiOrigin.origin ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.pathSegments.length != 2 ||
+        uri.pathSegments.first != 'objects' ||
+        uri.pathSegments.last != fileId ||
+        query == null ||
+        query.keys.toSet().difference({'expires', 'sig'}).isNotEmpty ||
+        query['expires']?.length != 1 ||
+        int.tryParse(query['expires']!.single) == null ||
+        query['sig']?.length != 1 ||
+        query['sig']!.single.isEmpty) {
       throw const ApiException(code: 'invalid_upload_url', statusCode: 502, retryable: false);
     }
-    final response = await http.put(
-      uri,
-      headers: {'content-length': bytes.length.toString()},
-      body: bytes,
-    ).timeout(const Duration(seconds: 90));
+    // Signed object URLs are same-origin and must never redirect file bytes to
+    // an untrusted host. Keep redirects disabled on the raw PUT request.
+    final request = http.Request('PUT', uri)
+      ..followRedirects = false
+      ..headers['content-length'] = bytes.length.toString()
+      ..bodyBytes = bytes;
+    final client = http.Client();
+    late final http.Response response;
+    try {
+      response = await http.Response.fromStream(
+        await client.send(request).timeout(const Duration(seconds: 90)),
+      ).timeout(const Duration(seconds: 90));
+    } finally {
+      client.close();
+    }
     if (response.statusCode != 200) {
       throw ApiException(
         code: 'upload_failed',
