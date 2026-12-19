@@ -620,6 +620,14 @@ dbTest('SD24: PostgreSQL binds calls to exact devices, serializes Answer and ter
     assert.equal(started.state, 'ringing');
     assert.equal(Object.hasOwn(started, 'callerDeviceId'), false);
     const callId = started.callId;
+    const callerInbox = await db.pool.query(
+      "SELECT body FROM inbox WHERE device_key = $1 AND stream = 'calls' ORDER BY id",
+      [`${ALICE}|A_PHONE`],
+    );
+    assert.equal(callerInbox.rows.length, 1);
+    assert.equal(callerInbox.rows[0].body.deviceStatus, 'available');
+    const secondCallerView = await alice2.raw('GET', `/calls/${callId}`);
+    assert.equal(secondCallerView.call.deviceStatus, 'device_mismatch');
 
     const sameDeviceReplay = await alice.raw('POST', '/calls', {
       roomId, media: 'audio', clientCallId: 'pg-call-device-binding-001',
@@ -642,6 +650,8 @@ dbTest('SD24: PostgreSQL binds calls to exact devices, serializes Answer and ter
     assert.equal(answers.filter((r) => r.status === 409 && r.json.code === 'call_answered_elsewhere').length, 1);
     const winner = answers[0].status === 200 ? bob : bob2;
     const loser = winner === bob ? bob2 : bob;
+    const loserView = await loser.raw('GET', `/calls/${callId}`);
+    assert.equal(loserView.call.deviceStatus, 'answered_elsewhere');
     const retry = await winner.raw('POST', `/calls/${callId}/answer`, {});
     assert.equal(retry.call.state, 'connecting');
     await assert.rejects(loser.raw('GET', `/calls/${callId}/signals?after=0`), (e) => e.status === 409);
