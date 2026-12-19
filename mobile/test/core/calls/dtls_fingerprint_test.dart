@@ -191,7 +191,7 @@ void main() {
 
     test('rejects SDP above the parser size limit', () {
       expect(
-        () => DtlsFingerprint.parse('x' * (64 * 1024 + 1)),
+        () => DtlsFingerprint.parse(List<String>.filled(64 * 1024 + 1, 'x').join()),
         throwsA(isA<DtlsFingerprintException>()),
       );
     });
