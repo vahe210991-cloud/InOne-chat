@@ -895,3 +895,30 @@ Current exact branch head at report time: `4561dfedd686bd7f753cbcc0f478740a54cb6
 5. Implement CALL-01 in canonical Engine B with per-device authorization and adversarial PostgreSQL/memory-store tests. Remove branch-only blanket 503/hard-coded false gating only in the same secure replacement change.
 
 No runtime code changed in the previous design stage. Automated tests, independent review and physical calls remain NOT RUN.
+
+
+
+# Calls next execution after WBS owner approval — 2026-12-19
+
+Read first:
+- `development/architecture/calls/CALLS-WBS-OWNER-APPROVAL-2026-12-19.md`
+- `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`
+- `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`
+- `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`
+- `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`
+
+## Approved accounting baseline
+
+- Calls internal WBS denominator is owner-approved at 100%: CALL-01 18%, CALL-02 14%, CALL-03 20%, CALL-04 10%, CALL-05 18%, CALL-06 10%, CALL-07 10%.
+- WBS v1.1 and its six top-level category weights remain unchanged; overall implementation/verification baselines remain 42% / 31%.
+- Approval does not assign package progress. Require exact-SHA implementation and verification evidence for each PASS.
+
+## Immediate next gate
+
+1. Obtain an independent cryptographic review of the device identity and DTLS binding proposal. The reviewer must be independent of the implementation author.
+2. Require explicit findings on trust anchor under compromised signaling, device enrollment/rotation/revocation, signature scheme/key encoding, canonical transcript encoding/domain separation, challenge/replay semantics, actual native WebRTC DTLS fingerprint extraction, multi-device races, and cross-platform test vectors.
+3. In parallel only where repository policy permits, perform a source-backed Android/iOS WebRTC SDK compatibility assessment. Do not freeze SDK or cryptographic choices by assumption.
+4. Resolve review findings and publish a versioned approved protocol before production implementation. Keep visible UI/actions and enforce security per call/device; no global feature-off and no unverified media.
+5. Then freeze REST/signaling schemas and implement CALL-01 in canonical Engine B with PostgreSQL/memory parity and adversarial tests.
+
+The WBS approval is not cryptographic approval. The protocol remains NOT APPROVED / NOT IMPLEMENTED, and physical-device calls remain NOT RUN.
