@@ -20,7 +20,7 @@ flutter devices --device-timeout 60
 
 # Exercise the native flutter_webrtc plugin and the exact SDP parser on iOS.
 # This probe reads local/remote SDP but deliberately does not enable media.
-timeout --signal=TERM --kill-after=30s 10m flutter drive \
+flutter drive \
   --no-dds \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/calls_webrtc_fingerprint_test.dart \
