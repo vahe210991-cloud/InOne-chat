@@ -40,3 +40,11 @@
 - Added standalone SDP fingerprint parser and tests; it is not yet integrated with call media or signature verification.
 - Existing keyring credential storage does not prove non-exportable hardware signing. Dedicated native call-key signing remains required; no MLS/cleanup/biometric/session key is reused.
 - Report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`. PR #303 remains Draft/open/unmerged; main unchanged.
+
+
+## Calls native key-provider and Android WebRTC smoke — 2026-12-19
+
+- Native signing provider design published: `development/architecture/calls/CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md`. It separates call signing from MLS, cleanup, biometric and session keys and requires native opaque signing handles. It is a proposal, not implemented.
+- Android emulator integration test added for native flutter_webrtc local/remote SDP retrieval and fingerprint parity. DTLS handshake/mismatch behavior and iOS runtime remain unverified.
+- SDP parser has 19 unit-test cases; exact-SHA CI was queued at source checkpoint `074c44d3b0abe252d0bd1374efafcd9eee6c7fbb`. No test pass is claimed yet.
+- Full report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`.
