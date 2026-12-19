@@ -53,4 +53,5 @@
 - [Call device identity and DTLS binding protocol proposal v1](CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md) — отдельный call-key lifecycle, signed endpoint binding, mutual transcript confirmation и открытые P0 вопросы; требует независимого cryptographic review.
 - [Independent cryptographic review brief v1](CALL-DEVICE-IDENTITY-INDEPENDENT-REVIEW-BRIEF-v1.md) — требования и вопросы независимому аудитору; не является результатом review.
 - [WBS/protocol design stage report](../../reports/2026-12-19-calls-wbs-protocol-design-stage.md) — фактический результат и статус приёмки.
-- [SDK compatibility and SDP fingerprint-binding spike](../../reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md) — source-based Flutter WebRTC 1.8.0 assessment, SDP parser foundation, open native/crypto acceptance gates.
+- [SDK compatibility and SDP fingerprint-binding spike](../../reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md) — source-based Flutter WebRTC 1.8.0 assessment, 19 parser unit cases and Android native SDP smoke test; native/crypto acceptance remains open.
+- [Native call signing provider design v1](CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md) — opaque signing-provider contract for Android Keystore and Apple Secure Enclave; no algorithm selected and not implemented.
