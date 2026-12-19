@@ -44,3 +44,10 @@
 ## Порядок изменения
 
 Новые решения оформляются отдельными ADR или версионированными изменениями. Предложения нельзя выдавать за утверждённые решения. Любая реализация должна сверяться с актуальным main, AGENTS.md, AI-AGENT-MANDATE.md, WORKING-RULES.md и main-first integration policy.
+
+
+## Текущие versioned proposals — 2026-12-19
+
+- [Calls Beta 1.0 WBS addendum proposal v1](CALLS-WBS-ADDENDUM-PROPOSAL-v1.md) — семь work packages и предлагаемые веса; ожидает явного owner approval, не изменяет WBS v1.1.
+- [Call device identity and DTLS binding protocol proposal v1](CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md) — отдельный call-key lifecycle, signed endpoint binding, mutual transcript confirmation и открытые P0 вопросы; требует независимого cryptographic review.
+- [WBS/protocol design stage report](../../reports/2026-12-19-calls-wbs-protocol-design-stage.md) — фактический результат и статус приёмки.
