@@ -43,3 +43,11 @@
 - Added standalone strict SDP fingerprint parser and 15 positive/negative test cases under `mobile/lib/core/calls/` and `mobile/test/core/calls/`. Parser is not wired into the call screen and does not authenticate statements or enable media.
 - Report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`.
 - At source checkpoint `2a722947d3826face957cfcbd4191554f640fe26`, Flutter mobile and iOS workflows were in progress; repository integrity passed. Any later docs commit changes the exact SHA and requires fresh checks. Native device tests and independent cryptographic review remain NOT RUN.
+
+
+## 2026-12-19 — Calls native key-provider design and Android WebRTC smoke
+
+- Published `development/architecture/calls/CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md`: algorithm-neutral opaque signing-provider contract, Android Keystore StrongBox/TEE detection and Apple Secure Enclave support. No algorithm, attestation policy or trust anchor selected; not implemented.
+- Added `mobile/integration_test/calls_webrtc_fingerprint_test.dart` and wired it into the Android emulator runtime smoke. It checks native peer-connection local/remote SDP access and fingerprint parity using a data-channel offer. It does not complete DTLS or prove certificate-mismatch rejection.
+- Expanded SDP parser unit coverage to 19 cases and corrected CRLF/control-character negative test inputs plus an invalid Dart test expression.
+- Updated the SDK compatibility report and PR #303 body. Current source checkpoint: `074c44d3b0abe252d0bd1374efafcd9eee6c7fbb`; fresh Flutter mobile/iOS and repository checks were queued at the time of report update. No green result claimed.
