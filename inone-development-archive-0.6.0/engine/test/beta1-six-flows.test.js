@@ -269,14 +269,14 @@ test('audio calls enforce 1:1 membership, caller/callee signaling roles and sing
     assert.equal((await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
       signal: { type: 'answer', sdp: 'v=0\\r\\n' },
     })).status, 403);
+    const answer = await call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {});
+    assert.equal(answer.status, 200);
+    assert.equal(answer.json.call.state, 'connecting');
+
     const received = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, s.member.token);
     assert.equal(received.status, 200);
     assert.equal(received.json.signals.length, 1);
     assert.equal(received.json.signals[0].signal.type, 'offer');
-
-    const answer = await call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {});
-    assert.equal(answer.status, 200);
-    assert.equal(answer.json.call.state, 'connecting');
     const busy = await call(s.base, 'POST', '/calls', s.owner.token, {
       roomId: secondRoom, media: 'audio', clientCallId: 'call-client-identifier-02',
     });
@@ -285,6 +285,107 @@ test('audio calls enforce 1:1 membership, caller/callee signaling roles and sing
     assert.equal(ended.status, 200);
     assert.equal(ended.json.call.state, 'ended');
     assert.equal((await s.store.activityList(OWNER, null, 10)).some((item) => item.type === 'call_ended'), true);
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('calls bind the caller and first answering callee to exact authenticated devices', async () => {
+  const s = await start();
+  const roomId = '!beta1-call-device-binding:inone.test';
+  let owner2;
+  let member2;
+  try {
+    owner2 = await ChatClient.loginFromNewDevice(s.base, OWNER, PW, 'OWNER_DEVICE_2', s.owner);
+    member2 = await ChatClient.loginFromNewDevice(s.base, MEMBER, PW, 'MEMBER_DEVICE_2', s.member);
+    await s.owner.createRoom(roomId, [OWNER, MEMBER]);
+    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-device-binding-001',
+      callerDeviceId: 'client-forged-device', calleeDeviceId: 'client-forged-callee',
+    });
+    assert.equal(started.status, 201);
+    assert.equal(Object.hasOwn(started.json, 'callerDeviceId'), false);
+    assert.equal(Object.hasOwn(started.json, 'calleeDeviceId'), false);
+    const callId = started.json.callId;
+
+    const sameDeviceReplay = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-device-binding-001',
+    });
+    assert.equal(sameDeviceReplay.status, 200);
+    const otherDeviceReplay = await call(s.base, 'POST', '/calls', owner2.token, {
+      roomId, media: 'audio', clientCallId: 'call-device-binding-001',
+    });
+    assert.equal(otherDeviceReplay.status, 409);
+    assert.equal(otherDeviceReplay.json.code, 'call_device_mismatch');
+
+    const forgedCallerSignal = await call(s.base, 'POST', `/calls/${callId}/signals`, owner2.token, {
+      signal: { type: 'offer', sdp: 'v=0\\r\\n' },
+    });
+    assert.equal(forgedCallerSignal.status, 409);
+
+    const offer = await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
+      signal: { type: 'offer', sdp: 'v=0\\r\\n' },
+    });
+    assert.equal(offer.status, 200);
+
+    const answers = await Promise.all([
+      call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {}),
+      call(s.base, 'POST', `/calls/${callId}/answer`, member2.token, {}),
+    ]);
+    assert.equal(answers.filter((r) => r.status === 200).length, 1);
+    assert.equal(answers.filter((r) => r.status === 409 && r.json.code === 'call_answered_elsewhere').length, 1);
+    const winner = answers.find((r) => r.status === 200) === answers[0] ? s.member : member2;
+    const loser = winner === s.member ? member2 : s.member;
+
+    const retry = await call(s.base, 'POST', `/calls/${callId}/answer`, winner.token, {});
+    assert.equal(retry.status, 200);
+    const loserRead = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, loser.token);
+    assert.equal(loserRead.status, 409);
+    assert.equal(loserRead.json.code, 'call_answered_elsewhere');
+    const callerSecondDeviceRead = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, owner2.token);
+    assert.equal(callerSecondDeviceRead.status, 409);
+    assert.equal(callerSecondDeviceRead.json.code, 'call_answered_elsewhere');
+
+    const winnerRead = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, winner.token);
+    assert.equal(winnerRead.status, 200);
+    assert.equal(winnerRead.json.signals.length, 1);
+    assert.equal(winnerRead.json.signals[0].signal.type, 'offer');
+
+    const loserIce = await call(s.base, 'POST', `/calls/${callId}/signals`, loser.token, {
+      signal: { type: 'ice', candidate: 'candidate:1 1 UDP 1 127.0.0.1 9 typ host' },
+    });
+    assert.equal(loserIce.status, 409);
+    const secondCallerEnd = await call(s.base, 'POST', `/calls/${callId}/end`, owner2.token, {});
+    assert.equal(secondCallerEnd.status, 409);
+    assert.equal(secondCallerEnd.json.code, 'call_answered_elsewhere');
+    assert.equal((await call(s.base, 'POST', `/calls/${callId}/end`, s.owner.token, {})).status, 200);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('revoking a selected call device ends its call and releases both account slots', async () => {
+  const s = await start();
+  const roomId = '!beta1-call-device-revoke:inone.test';
+  try {
+    await s.owner.createRoom(roomId, [OWNER, MEMBER]);
+    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-device-revoke-001',
+    });
+    assert.equal(started.status, 201);
+    const callId = started.json.callId;
+    assert.equal((await call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {})).status, 200);
+    const ended = await s.store.revokeDevice(`${MEMBER}|MEMBER_DEVICE`, Date.now());
+    assert.equal(ended.length, 1);
+    assert.equal(ended[0].state, 'ended');
+    const status = await call(s.base, 'GET', `/calls/${callId}`, s.owner.token);
+    assert.equal(status.status, 200);
+    assert.equal(status.json.call.state, 'ended');
+    const next = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-device-revoke-002',
+    });
+    assert.equal(next.status, 201);
   } finally {
     await s.stop();
   }
