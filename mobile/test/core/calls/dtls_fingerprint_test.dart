@@ -174,7 +174,7 @@ void main() {
       expect(
         () => DtlsFingerprint.parse(
           sdp(sessionAttributes: 'a=fingerprint:sha-256 $fingerprint')
-              .replaceAll('\\r\\n', '\\r'),
+              .replaceAll('\r\n', '\r'),
         ),
         throwsA(isA<DtlsFingerprintException>()),
       );
@@ -183,7 +183,7 @@ void main() {
     test('rejects control characters in SDP', () {
       expect(
         () => DtlsFingerprint.parse(
-          sdp(sessionAttributes: 'a=fingerprint:sha-256 $fingerprint\\u0000'),
+          sdp(sessionAttributes: 'a=fingerprint:sha-256 $fingerprint\u0000'),
         ),
         throwsA(isA<DtlsFingerprintException>()),
       );
@@ -198,7 +198,7 @@ void main() {
 
     test('rejects malformed media sections', () {
       expect(
-        () => DtlsFingerprint.parse('v=0\\r\\nm=audio 9 UDP/TLS/RTP/SAVPF\\r\\n'),
+        () => DtlsFingerprint.parse('v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF\r\n'),
         throwsA(isA<DtlsFingerprintException>()),
       );
     });
