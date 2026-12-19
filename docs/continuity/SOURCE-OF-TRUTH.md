@@ -262,3 +262,11 @@ The product split does not automatically imply separate or shared identity servi
 - Feed migration is `0040-feed-media-lease-fencing.sql`; 0038 is already used by organization purge and 0039 by Direct Conversations on main.
 - Exact-head PostgreSQL/migration and six applicable Actions checks passed on the pre-reconciliation PR #246 SHA; new exact-head checks are required after the integration updates.
 - No production Feed routes, queue activation, worker image/decoder or Flutter integration are included. Production activation remains gated on scope/WBS, authorization/privacy and orchestration work.
+
+
+## Calls design proposals — 2026-12-19
+
+- WBS addendum proposal (owner approval pending): `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`.
+- Device identity/DTLS protocol proposal (independent cryptographic review pending): `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`.
+- Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`.
+- These documents are proposals only. WBS v1.1 and live main are unchanged; no production runtime implementation or acceptance is claimed.
