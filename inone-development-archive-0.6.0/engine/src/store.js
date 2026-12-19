@@ -1574,7 +1574,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       });
     },
 
-    async tokenHashes()    async tokenHashes() {
+    async tokenHashes() {
       const { rows } = await pool.query('SELECT token_hash FROM tokens');
       return rows.map((r) => r.token_hash);
     },
@@ -3388,7 +3388,7 @@ async mlsPendingRemovalsFor(userId) {
       }
     },
 
-    async callExpire(    async callExpire(callId, at) {
+    async callExpire(callId, at) {
       return inTransaction(async (client) => {
         const { rows } = await client.query("SELECT * FROM calls WHERE call_id = $1 FOR UPDATE", [callId]);
         const call = rows[0];
@@ -3573,7 +3573,7 @@ async mlsPendingRemovalsFor(userId) {
       });
     },
 
-    async activityList(    async activityList(userId, before, limit) {
+    async activityList(userId, before, limit) {
       const { rows } = await pool.query(
         `SELECT event_id, event_type, title, summary, target_type, target_id, created_at
            FROM activity_events
