@@ -31,3 +31,12 @@
 - Decision record: `development/architecture/calls/CALLS-WBS-OWNER-APPROVAL-2026-12-19.md`.
 - The addendum does not modify WBS v1.1, its six top-level weights, or the 42% implementation / 31% verification baseline. No Calls progress percentage is claimed.
 - Device identity protocol remains a design proposal, not cryptographically approved or implemented. Independent review and native SDK compatibility evidence are next gates.
+
+
+## Calls SDK / DTLS compatibility spike — 2026-12-19
+
+- PR #303 adds `flutter_webrtc 1.8.0` and lockfile `webrtc_interface 1.6.0`; main does not yet include that dependency. Flutter CI uses 3.47.9 and the app minimum is 3.44.0.
+- Source inspection shows local/remote SDP accessors, but no direct `getRemoteCertificates()` method in the current Flutter API. Candidate safe sequence: verify signed peer statement, compare the signed fingerprint to the exact remote SDP fingerprint before `setRemoteDescription`, then rely on libwebrtc DTLS certificate verification. Native Android/iOS behavior remains unverified.
+- Added standalone SDP fingerprint parser and tests; it is not yet integrated with call media or signature verification.
+- Existing keyring credential storage does not prove non-exportable hardware signing. Dedicated native call-key signing remains required; no MLS/cleanup/biometric/session key is reused.
+- Report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`. PR #303 remains Draft/open/unmerged; main unchanged.
