@@ -45,7 +45,7 @@ void main() {
 
     expect(InOneAudioCallScreen.identityBindingVerified, isFalse);
     await tester.pumpAndSettle();
-    expect(find.textContaining('DTLS fingerprint'), findsOneWidget);
+    expect(find.textContaining('call_security_not_ready'), findsOneWidget);
     expect(find.text('Close'), findsOneWidget);
     expect(find.text('Answer'), findsNothing);
   });
