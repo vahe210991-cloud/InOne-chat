@@ -665,6 +665,22 @@ dbTest('SD24: PostgreSQL binds calls to exact devices, serializes Answer and ter
       roomId, media: 'audio', clientCallId: 'pg-call-device-binding-002',
     });
     assert.equal(next.state, 'ringing', 'revocation releases both active participant slots');
+
+    await db.pool.query(
+      "UPDATE calls SET state = 'connecting', caller_device_id = NULL, callee_device_id = NULL, expires_at = $2 WHERE call_id = $1",
+      [next.callId, Date.now() + 60 * 60_000],
+    );
+    await db.pool.query(
+      'INSERT INTO call_signals (call_id, sequence, sender_id, signal, created_at) VALUES ($1, 1, $2, $3::jsonb, $4)',
+      [next.callId, ALICE, JSON.stringify({ type: 'offer', sdp: 'legacy-unbound-offer' }), Date.now()],
+    );
+    const legacyView = await alice.raw('GET', `/calls/${next.callId}`);
+    assert.equal(legacyView.call.deviceStatus, 'device_binding_required');
+    await assert.rejects(bob.raw('POST', `/calls/${next.callId}/answer`, {}), (e) => e.status === 409 && e.message.includes('call_device_binding_required'));
+    await assert.rejects(bob.raw('GET', `/calls/${next.callId}/signals?after=0`), (e) => e.status === 409 && e.message.includes('call_device_binding_required'));
+    await assert.rejects(alice.raw('GET', `/calls/${next.callId}/signals?after=0`), (e) => e.status === 409 && e.message.includes('call_device_binding_required'));
+    const legacyCleanup = await alice.raw('POST', `/calls/${next.callId}/end`, {});
+    assert.equal(legacyCleanup.call.state, 'ended', 'legacy unbound call remains terminally cleanable');
   } finally {
     await server.stop();
     await db.close();
