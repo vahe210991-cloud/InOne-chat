@@ -803,10 +803,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       for (const userId of [call.callerId, call.calleeId]) {
         for (const device of await storage.devicesOfUser(userId)) {
           if (device.revoked) continue;
+          const deviceView = await storage.callGetForUser(call.callId, userId, device.deviceId);
           await storage.enqueue(
             key(userId, device.deviceId),
             'calls',
-            { callId: call.callId, roomId: call.roomId, state, sequence },
+            { callId: call.callId, roomId: call.roomId, state, deviceStatus: deviceView?.deviceStatus ?? 'unavailable', sequence },
             `call:${call.callId}:${state}:${sequence ?? 'state'}:${device.deviceId}`,
             call.expiresAt,
           );
