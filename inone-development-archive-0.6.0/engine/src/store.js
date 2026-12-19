@@ -3556,6 +3556,7 @@ async mlsPendingRemovalsFor(userId) {
         const binding = callsForUser[0];
         if (!binding) return null;
         if (!binding.caller_device_id || !binding.callee_device_id) return { ok: false, reason: 'device_binding_required' };
+        if (binding.state !== 'connecting') return { ok: false, reason: 'invalid_state' };
         const localDevice = binding.caller_id === userId ? binding.caller_device_id : binding.callee_device_id;
         if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
         const remoteUser = binding.caller_id === userId ? binding.callee_id : binding.caller_id;
