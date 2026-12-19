@@ -8,6 +8,8 @@ import '../../../core/data/inone_beta1_flows.dart';
 import '../../../core/data/inone_repositories.dart';
 
 class InOneAudioCallScreen extends StatefulWidget {
+  /// Must remain false until B1-CALL-05 is implemented and independently reviewed.
+  static const bool identityBindingVerified = false;
   const InOneAudioCallScreen({
     super.key,
     required this.repositories,
@@ -28,9 +30,6 @@ class InOneAudioCallScreen extends StatefulWidget {
 }
 
 class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
-  /// Keep media fail-closed until B1-CALL-05 authenticates the DTLS fingerprint
-  /// against the participant's device identity and the protocol is independently reviewed.
-  static const bool identityBindingVerified = false;
   final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
   final List<RTCIceCandidate> _pendingCandidates = [];
   final Random _random = Random.secure();
@@ -57,7 +56,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   void initState() {
     super.initState();
     _call = widget.initialCall;
-    if (!identityBindingVerified) {
+    if (!InOneAudioCallScreen.identityBindingVerified) {
       _status = 'Call security is not ready';
       _error = 'Calls are blocked until the DTLS fingerprint is cryptographically bound to the authenticated device identity.';
       return;
@@ -70,7 +69,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   }
 
   Future<void> _startOutgoing() async {
-    if (!identityBindingVerified || _busy) return;
+    if (!InOneAudioCallScreen.identityBindingVerified || _busy) return;
     setState(() {
       _busy = true;
       _status = 'Calling…';
@@ -95,7 +94,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
 
   Future<void> _acceptIncoming() async {
     final call = _call;
-    if (!identityBindingVerified || call == null || _busy) return;
+    if (!InOneAudioCallScreen.identityBindingVerified || call == null || _busy) return;
     setState(() {
       _busy = true;
       _status = 'Connecting…';
@@ -128,7 +127,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
   }
 
   Future<void> _preparePeer(InOneAudioCall call) async {
-    if (!identityBindingVerified) {
+    if (!InOneAudioCallScreen.identityBindingVerified) {
       throw StateError('DTLS device identity binding has not been accepted');
     }
     await _remoteRenderer.initialize();
@@ -298,7 +297,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
 
   Future<void> _pollSignals() async {
     final call = _call;
-    if (!identityBindingVerified || call == null || _terminal || !mounted || _pollInFlight) return;
+    if (!InOneAudioCallScreen.identityBindingVerified || call == null || _terminal || !mounted || _pollInFlight) return;
     _pollInFlight = true;
     try {
       final page = await widget.repositories.audioCallSignals(call.callId, after: _lastSequence);
@@ -462,7 +461,7 @@ class _InOneAudioCallScreenState extends State<InOneAudioCallScreen> {
                     Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   ],
                   const SizedBox(height: 34),
-                  if (!identityBindingVerified) ...[
+                  if (!InOneAudioCallScreen.identityBindingVerified) ...[
                     if (incoming)
                       FilledButton.tonalIcon(
                         onPressed: _busy ? null : _declineIncoming,
