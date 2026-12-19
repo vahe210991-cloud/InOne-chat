@@ -15,3 +15,5 @@
 - Confirmed the recovery branch adds blanket `CALLS_IDENTITY_BINDING_READY = false` 503 guards absent from live main. Flutter call setup/answer is gated by a hard-coded false constant; the current widget test expects Answer to be absent. This is a branch-only regression and is not an acceptable product solution.
 - Existing biometric step-up and cleanup signing keys are distinct purposes; no approved call identity key or DTLS fingerprint binding protocol was found. Current signaling is REST polling, and call-specific native wake-up/platform acceptance is not established.
 - CALL-00 report: `development/reports/2026-12-19-calls-call00-source-audit.md`. Source audit result PARTIAL; crypto protocol and platform acceptance BLOCKED/NOT RUN. WBS v1.1 and its 42% / 31% Beta 1.0 baseline remain unchanged.
+
+- Опубликован source-backed снимок действующих REST call routes и PostgreSQL contract: `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`. Он явно отделяет существующие маршруты от отсутствующих per-device, E2EE, WebSocket, video, wake-up и TURN частей.

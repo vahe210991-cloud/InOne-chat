@@ -14,3 +14,5 @@
 - Canonical Engine B has account-scoped call control, PostgreSQL persistence and REST-polled signaling. Per-device call identity/DTLS fingerprint binding, authenticated WebSocket, call-specific wake-up and complete audio/video platform acceptance remain unimplemented.
 - The recovery branch's blanket `CALLS_IDENTITY_BINDING_READY = false` 503 guards and Flutter's hard-coded false identity gate are not accepted product behavior. They must be replaced by per-call/per-device validation while keeping all actions visible and callable. Do not remove the guards without the secure replacement.
 - CALL-00 report: `development/reports/2026-12-19-calls-call00-source-audit.md`. No automated tests/builds were run in this audit. PR #303 remains Draft/open/unmerged; main is unchanged.
+
+- Проверенный снимок текущего Engine B call API опубликован в `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`; это source inventory, не acceptance. WBS v1.1 unchanged.

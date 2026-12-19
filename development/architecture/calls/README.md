@@ -21,6 +21,7 @@
 7. [Дорожная карта Beta 1.0 / 2.0 / 3.0](CALLS-ROADMAP.md)
 8. [Ролевые workstreams и ответственность](CALLS-AGENT-WORKSTREAMS.md)
 9. [Черновые API и signaling-контракты](CALLS-API-CONTRACTS-DRAFT.md)
+10. [Проверенный текущий Engine B API contract и gap register](CALLS-API-CONTRACTS-VERIFIED.md)
 
 ## Утверждённые продуктовые границы
 

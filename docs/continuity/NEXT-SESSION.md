@@ -873,3 +873,6 @@ Read `development/reports/2026-12-19-calls-call00-source-audit.md` and `developm
 - Protocol review: BLOCKED pending protocol design and independent review.
 - WBS addendum: pending owner approval.
 - PR #303: Draft/open/unmerged. No merge or main update authorized.
+
+
+**CALL-00 verified API contract:** read `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md` together with the audit report before changing call routes, storage or Flutter repositories. The file distinguishes live-main routes from missing target behavior.
