@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_FILE = path.join(here, 'schema.sql');
 export const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 /** Последняя миграция, уже включённая в schema.sql. Обновляется вместе с каждой новой миграцией. */
-export const SCHEMA_VERSION = '0048-calls-device-scoped-control';
+export const SCHEMA_VERSION = '0049-calls-inbox-stream';
 const LOCK_KEY = 727001;
 
 /** Признак того, что миграция уже применена в базе, созданной до появления таблицы миграций. */
@@ -63,6 +63,7 @@ const MARKERS = {
   '0046-beta1-six-mobile-flows': "to_regclass('workspace_preferences') IS NOT NULL AND to_regclass('projects') IS NOT NULL AND to_regclass('room_projects') IS NOT NULL AND to_regclass('activity_events') IS NOT NULL AND to_regclass('calls') IS NOT NULL AND to_regclass('call_signals') IS NOT NULL AND to_regclass('active_call_participants') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'profiles' AND column_name = 'avatar_asset_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'organizations' AND column_name = 'cover_asset_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'files' AND column_name = 'org_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'files' AND column_name = 'content_type')",
   '0047-notifications-inbox': "to_regclass('notifications') IS NOT NULL AND to_regclass('notifications_recipient_created') IS NOT NULL",
   '0048-calls-device-scoped-control': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'calls' AND column_name = 'caller_device_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'calls' AND column_name = 'callee_device_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'call_signals' AND column_name = 'sender_device_id')",
+  '0049-calls-inbox-stream': "EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'inbox_stream_check' AND pg_get_constraintdef(oid) LIKE '%calls%')",
 
 };
 
