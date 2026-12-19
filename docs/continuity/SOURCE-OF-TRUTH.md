@@ -1,3 +1,14 @@
+# Source-of-truth addendum — InOne Calls CALL-00 audit (2026-12-19)
+
+- Live main: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Recovery branch: `recovery/beta1-six-flows-main-integration-2026-12-19`; audited pre-report HEAD: `b7f849033a0311d244a6f0312f91881cd3d0cf76`.
+- CALL-00 source audit report: [2026-12-19 Calls audit](../../development/reports/2026-12-19-calls-call00-source-audit.md).
+- Implementation plan: [Calls Beta 1.0 implementation plan](../../development/architecture/calls/IMPLEMENTATION-PLAN-BETA1.md).
+- Verified source boundary: canonical Engine B call control and PostgreSQL persistence exist; device-scoped call identity, authenticated WebSocket, call wake-up and complete native audio/video acceptance remain incomplete. The branch-only blanket call 503 guard and hard-coded Flutter identity gate are not accepted product behavior.
+- WBS v1.1 is unchanged. No automated tests/builds or physical-device calls were run during this source audit.
+
+---
+
 # Latest source-of-truth addendum — 2026-11-26
 
 Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
