@@ -1,7 +1,7 @@
 # InOne Calls Beta 1.0 — WBS addendum proposal v1
 
 - Date: 2026-12-19
-- Status: **PROPOSAL FOR OWNER APPROVAL — NOT APPROVED; NOT A PROGRESS BASELINE**
+- Status: **OWNER-APPROVED WBS ADDENDUM — APPROVED 2026-12-19; INTERNAL CALLS BASELINE**
 - Release scope: Beta 1.0 personal 1:1 calls only.
 - Parent baseline: `development/PROGRESS-BASELINE.md`, owner-approved WBS v1.1.
 - Product boundary: `ADR-CALLS-BETA-BOUNDARIES.md`.
@@ -11,9 +11,9 @@
 
 Calls are a cross-cutting Beta 1.0 workstream spanning the existing WBS categories: Backend/API and data; Flutter frontend; API↔UI integration; MLS/mobile security/storage (call security only, without modifying MLS); QA/CI/E2E; and DevOps/release readiness.
 
-The following proposed weights form an **internal Calls workstream denominator of 100% only**. They are not new top-level Beta 1.0 weights and must not be added to the existing WBS as a seventh category. The owner must approve this addendum before it is used for progress accounting.
+The following proposed weights form an **internal Calls workstream denominator of 100% only**. They are not new top-level Beta 1.0 weights and must not be added to the existing WBS as a seventh category. The owner explicitly approved this addendum on 2026-12-19. It may be used as the internal Calls workstream denominator, subject to evidence-based package acceptance.
 
-No implementation or verification percentage is assigned in this proposal. Current Calls progress remains unscored until the owner approves the denominator and the relevant evidence is accepted.
+No implementation or verification percentage is assigned in this proposal. The denominator is approved; no implementation or verification percentage is inferred by this approval. Package progress remains unscored until its evidence is accepted.
 
 ## 2. Proposed work packages
 
@@ -57,7 +57,7 @@ Parallel implementation is allowed only where contracts and security boundaries 
 
 If approved, each package is tracked as NOT STARTED / IN PROGRESS / BLOCKED / PASS with separate implementation and verification evidence. A package is PASS only after its own exit criteria are met. The workstream percentage is the sum of approved weights multiplied by accepted package completion; blocked or unverified work is not silently excluded.
 
-**Owner decision requested:** approve, reject, or request changes to the seven package weights and acceptance criteria. Until explicit approval, this proposal is not used to alter WBS v1.1 or calculate a Calls percentage.
+**Owner decision:** APPROVED on 2026-12-19. The owner approved all seven package weights and their acceptance criteria without changes. This approval applies only to the internal Calls denominator; WBS v1.1, its six top-level category weights, and the 42% implementation / 31% verification baseline remain unchanged.
 
 ## 6. Current status
 
@@ -67,7 +67,7 @@ If approved, each package is tracked as NOT STARTED / IN PROGRESS / BLOCKED / PA
 | CALL-01..07 | NOT STARTED / NOT ACCEPTED |
 | Independent cryptographic review | NOT RUN |
 | Physical Android/iOS calls | NOT RUN |
-| WBS addendum | AWAITING OWNER APPROVAL |
+| WBS addendum | OWNER-APPROVED 2026-12-19 |
 
 ## 7. Five preceding actions
 
@@ -79,8 +79,8 @@ If approved, each package is tracked as NOT STARTED / IN PROGRESS / BLOCKED / PA
 
 ## 8. Five next actions
 
-1. Obtain owner approval or requested changes to this WBS addendum.
-2. Complete the call device-identity protocol review and independent cryptographic assessment.
-3. Publish final versioned REST and signaling schemas, including device-scoped errors and state transitions.
-4. Implement CALL-01 in canonical Engine B with PostgreSQL/memory parity and adversarial tests.
-5. Restore and validate the visible Flutter call path against the approved contract, followed by native Android/iOS acceptance.
+1. Record the owner's 2026-12-19 approval in the versioned decision log; preserve WBS v1.1 and its top-level baseline.
+2. Obtain independent cryptographic review of the call device-identity protocol, especially trust anchor, signature scheme, canonical encoding and DTLS fingerprint binding.
+3. Verify native WebRTC SDK support and fingerprint extraction on Android/iOS; publish compatibility evidence.
+4. Freeze versioned REST/signaling schemas and cross-platform test vectors after the security review.
+5. Implement CALL-01 in canonical Engine B with PostgreSQL/memory parity and adversarial tests; restore the visible Flutter path only with its secure per-call/per-device replacement.
