@@ -2183,6 +2183,7 @@ mlsPendingRemovalsFor(userId) {
       if (!visibleCall) return null;
       const call = calls.get(callId);
       if (!call.callerDeviceId || !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
+      if (call.state !== 'connecting') return { ok: false, reason: 'invalid_state' };
       const localDevice = call.callerId === userId ? call.callerDeviceId : call.calleeDeviceId;
       if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
       const remoteUser = call.callerId === userId ? call.calleeId : call.callerId;
