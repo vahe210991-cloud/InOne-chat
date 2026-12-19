@@ -1991,7 +1991,6 @@ if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'sign
     await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
     return send(res, 410, { error: 'call expired', code: 'call_expired' });
   }
-  const action = callRoute[2];
   const result = await storage.callTransition(callId, d.userId, action, now());
   if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call state does not allow this action' });
   await notifyCallDevices(result.call, result.call.state);
