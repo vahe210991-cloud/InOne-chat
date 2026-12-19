@@ -635,11 +635,12 @@ dbTest('SD24: PostgreSQL binds calls to exact devices, serializes Answer and ter
     assert.equal(offer.sequence, 1);
 
     const answers = await Promise.all([
-      bob.raw('POST', `/calls/${callId}/answer`, {}),
-      bob2.raw('POST', `/calls/${callId}/answer`, {}),
+      req(server.base, 'POST', `/calls/${callId}/answer`, { token: bob.token, body: {} }),
+      req(server.base, 'POST', `/calls/${callId}/answer`, { token: bob2.token, body: {} }),
     ]);
-    assert.equal(answers.filter((r) => r.call?.state === 'connecting').length, 1);
-    const winner = answers[0].call?.state === 'connecting' ? bob : bob2;
+    assert.equal(answers.filter((r) => r.status === 200 && r.json.call?.state === 'connecting').length, 1);
+    assert.equal(answers.filter((r) => r.status === 409 && r.json.code === 'call_answered_elsewhere').length, 1);
+    const winner = answers[0].status === 200 ? bob : bob2;
     const loser = winner === bob ? bob2 : bob;
     const retry = await winner.raw('POST', `/calls/${callId}/answer`, {});
     assert.equal(retry.call.state, 'connecting');
