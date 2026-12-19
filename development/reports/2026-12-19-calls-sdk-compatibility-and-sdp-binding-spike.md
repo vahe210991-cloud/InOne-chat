@@ -5,7 +5,7 @@
 - WBS: B1-CALL-03 Mobile RTC/UI (20%); B1-CALL-05 E2EE and Device Identity (18%).
 - Main baseline: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
 - Recovery PR: [#303](https://github.com/vahe210991-cloud/InOne-chat/pull/303), branch `recovery/beta1-six-flows-main-integration-2026-12-19`.
-- Source checkpoint before this report: `2a722947d3826face957cfcbd4191554f640fe26`.
+- Source checkpoint for the parser/native smoke implementation: `074c44d3b0abe252d0bd1374efafcd9eee6c7fbb`.
 
 ## 1. Result
 
@@ -82,6 +82,8 @@ The pure Dart parser:
 - rejects missing, malformed, duplicated, ambiguous or conflicting fingerprints;
 - provides an exact comparison helper for a fingerprint obtained from an already-authenticated endpoint statement.
 
+Added an Android emulator integration test at `mobile/integration_test/calls_webrtc_fingerprint_test.dart` and wired it into `mobile/tool/android_runtime_smoke.sh`. It creates two native peer connections, creates a data channel, reads back the applied local SDP, sets it as the remote description on the second connection, and checks fingerprint parity. It does not complete ICE/DTLS and therefore does not yet prove native certificate-mismatch rejection.
+
 The parser deliberately does not authenticate signatures, choose an allowed hash algorithm, interpret the device-key directory, or establish DTLS completion. It is not yet wired into the call screen. Different fingerprints across transports fail closed because the current protocol proposal binds one DTLS fingerprint; multi-transport/video transcript semantics need explicit design before that restriction is relaxed.
 
 ## 5. External technical references checked
@@ -96,10 +98,11 @@ The parser deliberately does not authenticate signatures, choose an allowed hash
 
 ## 6. Verification status at source checkpoint
 
-- Parser implementation and tests: committed; test execution **NOT YET VERIFIED** at checkpoint.
-- Flutter mobile workflow on source checkpoint SHA: run [50494455092](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50494455092), IN PROGRESS.
-- Flutter iOS workflow on source checkpoint SHA: run [50494455005](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50494455005), IN PROGRESS.
-- Repository change integrity: run [50494455023](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50494455023), PASS.
+- Parser implementation and 19 unit tests: committed; test execution **NOT YET VERIFIED** at checkpoint.
+- Android native peer-connection SDP smoke: committed and wired into emulator runtime step; execution **NOT YET VERIFIED** at checkpoint.
+- At source checkpoint SHA `074c44d3b0abe252d0bd1374efafcd9eee6c7fbb`, fresh Flutter mobile run [50495208929](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50495208929) and iOS run [50495208953](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50495208953) were queued; no result is claimed.
+- Backend Docker Compose run [50495208922](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50495208922) was queued; earlier backend acceptance on the preceding SHA passed, but does not count for this checkpoint.
+- Repository change integrity run [50495208918](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/50495208918) was queued.
 - Physical Android/iOS devices: NOT RUN.
 - Native DTLS certificate/fingerprint integration tests: NOT RUN.
 - Independent cryptographic review: NOT RUN.
@@ -113,16 +116,21 @@ Any documentation commit after the source checkpoint changes the candidate SHA a
 2. Published the call device-identity protocol proposal without selecting the unresolved trust anchor, signature scheme or canonical encoding.
 3. Published the independent cryptographic review brief; it remains a request, not an audit result.
 4. Re-inspected the canonical Engine B routes, call migration, Flutter package manifest and native key storage.
-5. Added the standalone SDP fingerprint parser and 15 positive/negative unit-test cases without changing the call security gate.
+5. Added the standalone SDP fingerprint parser with 19 unit-test cases and an Android native SDP smoke test, without changing the call security gate.
 
 ## 8. Five next actions
 
 1. Inspect the Flutter mobile and iOS workflow results on the exact final PR SHA; fix only evidenced build/analyzer/test failures.
-2. Add native Android/iOS integration tests proving that the signed remote fingerprint is checked before `setRemoteDescription`, and that libwebrtc rejects a DTLS certificate mismatch.
+2. Complete native Android/iOS integration tests proving that the signed remote fingerprint is checked before `setRemoteDescription`, and that libwebrtc rejects a DTLS certificate mismatch.
 3. Implement device-bound call creation, atomic per-device answer selection and sender-device-scoped signaling in canonical Engine B, with PostgreSQL/in-memory parity and revoke/concurrency tests. Keep media fail-closed until signed peer identity is verified.
-4. Implement a dedicated native call-key provider using platform signing APIs; detect hardware-backed capability rather than inferring it from generic keyring storage. Do not reuse any existing key namespace.
+4. Implement the provider contract in `CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md` using platform signing APIs; detect hardware-backed capability rather than inferring it from generic keyring storage. Do not reuse any existing key namespace.
 5. Integrate the parser with signed endpoint-statement verification and mutual transcript confirmation; restore a visible Answer path with exact per-call/per-device outcomes, not a global false switch.
 
 ## 9. Disposition
 
 **PARTIAL / NOT ACCEPTED.** The candidate SDK has a plausible pre-media SDP fingerprint-binding path and the parser foundation is committed. Native Android/iOS behavior, secure call-key signing, trusted device-key directory, per-device backend authorization, independent cryptographic review, and physical-device calls remain open. No production media is enabled by this report.
+
+
+### Native call-key provider design
+
+A separate design proposal is now published at `development/architecture/calls/CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md`. It specifies an opaque-handle provider contract, Android Keystore StrongBox/TEE capability detection, Apple Secure Enclave key references, and explicit no-export/no-reuse boundaries. It does not select P-256 or another algorithm, does not approve an attestation policy and is not implemented. Official platform documentation confirms that Android hardware level must be queried/attested and that Apple Secure Enclave private keys remain inside the enclave and are limited to NIST P-256; these are platform constraints, not protocol approval.
