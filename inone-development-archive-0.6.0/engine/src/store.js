@@ -3516,9 +3516,10 @@ async mlsPendingRemovalsFor(userId) {
         const { rows } = await client.query('SELECT caller_id, callee_id, caller_device_id, callee_device_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
         if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
-        if (!call.caller_device_id || !call.callee_device_id) return { ok: false, reason: 'device_binding_required' };
-        if (call.caller_id === userId && call.caller_device_id !== deviceId ||
-            call.callee_id === userId && call.callee_device_id !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+        if (!call.caller_device_id) return { ok: false, reason: 'device_binding_required' };
+        if (call.caller_id === userId && call.caller_device_id !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+        if (call.callee_id === userId && (!call.callee_device_id || call.callee_device_id !== deviceId)) return { ok: false, reason: 'answered_elsewhere' };
+        if (call.state === 'connecting' && !call.callee_device_id) return { ok: false, reason: 'device_binding_required' };
         if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
         if (signal.type === 'offer' && (call.caller_id !== userId || call.caller_device_id !== deviceId) ||
             signal.type === 'answer' && (call.callee_id !== userId || call.callee_device_id !== deviceId || call.state !== 'connecting') ||
@@ -3535,23 +3536,41 @@ async mlsPendingRemovalsFor(userId) {
     },
 
     async callSignalsFor(callId, userId, deviceId, after) {
-      const call = await this.callGetForUser(callId, userId, deviceId);
-      if (!call) return null;
-      const { rows: bindings } = await pool.query(
-        'SELECT caller_id, callee_id, caller_device_id, callee_device_id, state FROM calls WHERE call_id = $1',
-        [callId],
-      );
-      const binding = bindings[0];
-      if (!binding || !binding.caller_device_id || !binding.callee_device_id) return { ok: false, reason: 'device_binding_required' };
-      const localDevice = binding.caller_id === userId ? binding.caller_device_id : binding.callee_device_id;
-      if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
-      const remoteUser = binding.caller_id === userId ? binding.callee_id : binding.caller_id;
-      const remoteDevice = binding.caller_id === userId ? binding.callee_device_id : binding.caller_device_id;
-      const { rows } = await pool.query(
-        'SELECT sequence, signal, created_at FROM call_signals WHERE call_id = $1 AND sender_id = $2 AND sender_device_id = $3 AND sequence > $4 ORDER BY sequence LIMIT 100',
-        [callId, remoteUser, remoteDevice, after],
-      );
-      return { ok: true, call, signals: rows.map((r) => ({ sequence: Number(r.sequence), signal: r.signal, createdAt: Number(r.created_at) })) };
+      return inTransaction(async (client) => {
+        const { rows: activeDevice } = await client.query(
+          'SELECT 1 FROM devices WHERE user_id = $1 AND device_id = $2 AND revoked = FALSE FOR SHARE',
+          [userId, deviceId],
+        );
+        if (!activeDevice[0]) return { ok: false, reason: 'inactive_device' };
+        const { rows: callsForUser } = await client.query(
+          `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.caller_device_id, c.callee_device_id,
+                  c.state, c.created_at, c.expires_at, c.ended_at
+             FROM calls c
+             JOIN rooms r ON r.room_id = c.room_id
+             JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+             JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $2
+            WHERE c.call_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2)
+              AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $2 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))`,
+          [callId, userId],
+        );
+        const binding = callsForUser[0];
+        if (!binding) return null;
+        if (!binding.caller_device_id || !binding.callee_device_id) return { ok: false, reason: 'device_binding_required' };
+        const localDevice = binding.caller_id === userId ? binding.caller_device_id : binding.callee_device_id;
+        if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+        const remoteUser = binding.caller_id === userId ? binding.callee_id : binding.caller_id;
+        const remoteDevice = binding.caller_id === userId ? binding.callee_device_id : binding.caller_device_id;
+        const { rows } = await client.query(
+          'SELECT sequence, signal, created_at FROM call_signals WHERE call_id = $1 AND sender_id = $2 AND sender_device_id = $3 AND sequence > $4 ORDER BY sequence LIMIT 100',
+          [callId, remoteUser, remoteDevice, after],
+        );
+        const call = {
+          callId: binding.call_id, roomId: binding.room_id, callerId: binding.caller_id, calleeId: binding.callee_id,
+          state: binding.state, deviceStatus: 'available', createdAt: Number(binding.created_at),
+          expiresAt: Number(binding.expires_at), endedAt: binding.ended_at === null ? null : Number(binding.ended_at),
+        };
+        return { ok: true, call, signals: rows.map((r) => ({ sequence: Number(r.sequence), signal: r.signal, createdAt: Number(r.created_at) })) };
+      });
     },
 
     async activityList(    async activityList(userId, before, limit) {
