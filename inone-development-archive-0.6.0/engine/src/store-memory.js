@@ -60,6 +60,10 @@ export function createMemoryStore({ pinPepper }) {
   const roomProjects = new Map();
   const calls = new Map();
   const callSignals = new Map();
+  const publicCall = (call) => {
+    const { callerDeviceId, calleeDeviceId, ...safe } = call;
+    return structuredClone(safe);
+  };
   const activeCallParticipants = new Map();
   const emailCodes = new Map();    // почта -> код и токен регистрации
   const providerLinks = new Map(); // provider|sub -> { userId, email, linkedAt } (этап 2)
@@ -908,10 +912,23 @@ export function createMemoryStore({ pinPepper }) {
       p.nickname = nickname;
       profiles.set(userId, p);
     },
-    revokeDevice(dk) {
+    revokeDevice(dk, at = Date.now()) {
       const d = devices.get(dk);
+      const terminatedCalls = [];
       if (d) {
         d.revoked = true;
+        for (const call of calls.values()) {
+          if (!['ringing', 'connecting'].includes(call.state)) continue;
+          const isBoundCaller = call.callerId === d.userId && call.callerDeviceId === d.deviceId;
+          const isBoundCallee = call.calleeId === d.userId && call.calleeDeviceId === d.deviceId;
+          if (!isBoundCaller && !isBoundCallee) continue;
+          call.state = 'ended';
+          call.endedAt = at;
+          activeCallParticipants.delete(call.callerId);
+          activeCallParticipants.delete(call.calleeId);
+          callSignals.delete(call.callId);
+          terminatedCalls.push(publicCall(call));
+        }
         for (let i = mlsPackages.length - 1; i >= 0; i--) {
           if (mlsPackages[i].userId === d.userId && mlsPackages[i].deviceId === d.deviceId) mlsPackages.splice(i, 1);
         }
@@ -919,8 +936,6 @@ export function createMemoryStore({ pinPepper }) {
           const [targetUserId] = JSON.parse(claimKey);
           if (targetUserId === d.userId) claim.packages = claim.packages.filter((item) => item.deviceId !== d.deviceId);
         }
-      }
-      if (d) {
         for (let i = mlsWelcomes.length - 1; i >= 0; i--) {
           if (mlsWelcomes[i].userId === d.userId && mlsWelcomes[i].deviceId === d.deviceId && mlsWelcomes[i].ackedAt === null) {
             mlsWelcomes.splice(i, 1);
@@ -931,8 +946,9 @@ export function createMemoryStore({ pinPepper }) {
       oneTimeKeys.delete(dk);
       inbox.delete(dk);
       pushTokens.delete(dk);
+      return terminatedCalls;
     },
-    issueSession(dk, nowMs, accessTtlMs, refreshTtlMs) {
+    issueSession(    issueSession(dk, nowMs, accessTtlMs, refreshTtlMs) {
       const accessToken = randomBytes(16).toString('hex');
       const refreshToken = randomBytes(16).toString('hex');
       const accessExpiresAt = nowMs + accessTtlMs;
@@ -2046,26 +2062,29 @@ mlsPendingRemovalsFor(userId) {
         ['awaiting_mls', 'awaiting_device_purge'].includes(operation.state));
       return pending ? null : structuredClone(project);
     },
-    callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
+    callCreate({ callId, roomId, callerId, callerDeviceId, clientCallId, createdAt, expiresAt }) {
+      const device = devices.get(`${callerId}|${callerDeviceId}`);
+      if (!device || device.revoked) return { ok: false, reason: 'inactive_device' };
       for (const [activeCallId, activeCall] of calls) {
         if (['ringing', 'connecting'].includes(activeCall.state) && activeCall.expiresAt <= createdAt) this.callExpire(activeCallId, createdAt);
       }
       const replay = [...calls.values()].find((call) => call.callerId === callerId && call.clientCallId === clientCallId);
       if (replay) {
         if (replay.roomId !== roomId) return { ok: false, reason: 'idempotency_conflict' };
-        if (!this.callGetForUser(replay.callId, callerId)) return { ok: false, reason: 'not_member' };
-        return { ok: true, replayed: true, call: structuredClone(replay) };
+        if (replay.callerDeviceId !== callerDeviceId) return { ok: false, reason: 'device_mismatch' };
+        if (!this.callGetForUser(replay.callId, callerId, callerDeviceId)) return { ok: false, reason: 'not_member' };
+        return { ok: true, replayed: true, call: publicCall(replay) };
       }
       const room = rooms.get(roomId);
       if (!room || room.members.size !== 2 || !room.members.has(callerId)) return { ok: false, reason: 'not_direct_room' };
       const calleeId = [...room.members].find((id) => id !== callerId);
       if (!calleeId || this.orgPurgeForRoom(roomId, callerId) || this.orgPurgeForRoom(roomId, calleeId)) return { ok: false, reason: 'not_member' };
       if (activeCallParticipants.has(callerId) || activeCallParticipants.has(calleeId)) return { ok: false, reason: 'busy' };
-      const call = { callId, roomId, callerId, calleeId, clientCallId, media: 'audio', state: 'ringing', createdAt, expiresAt, endedAt: null };
+      const call = { callId, roomId, callerId, calleeId, callerDeviceId, calleeDeviceId: null, clientCallId, media: 'audio', state: 'ringing', createdAt, expiresAt, endedAt: null };
       calls.set(callId, call);
       activeCallParticipants.set(callerId, callId);
       activeCallParticipants.set(calleeId, callId);
-      return { ok: true, replayed: false, call: structuredClone(call) };
+      return { ok: true, replayed: false, call: publicCall(call) };
     },
     callExpire(callId, at) {
       const call = calls.get(callId);
@@ -2076,7 +2095,7 @@ mlsPendingRemovalsFor(userId) {
       activeCallParticipants.delete(call.callerId);
       activeCallParticipants.delete(call.calleeId);
       callSignals.delete(callId);
-      return structuredClone(call);
+      return publicCall(call);
     },
     callsIncoming(userId, at) {
       return [...calls.values()]
@@ -2086,56 +2105,94 @@ mlsPendingRemovalsFor(userId) {
           !this.orgPurgeForRoom(call.roomId, userId))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, 5)
-        .map((call) => structuredClone(call));
+        .map(publicCall);
     },
-    callGetForUser(callId, userId) {
+    callGetForUser(callId, userId, deviceId) {
       const call = calls.get(callId);
       const room = call ? rooms.get(call.roomId) : null;
       if (!call || !room || !room.members.has(userId) ||
           organizations.get(room.orgId)?.status !== 'approved' ||
           this.orgPurgeForRoom(call.roomId, userId) ||
           (call.callerId !== userId && call.calleeId !== userId)) return null;
-      return structuredClone(call);
+      let deviceStatus = 'available';
+      if (call.state === 'connecting') {
+        if (!call.callerDeviceId || !call.calleeDeviceId) deviceStatus = 'device_binding_required';
+        else if (call.callerId === userId && call.callerDeviceId !== deviceId ||
+                 call.calleeId === userId && call.calleeDeviceId !== deviceId) deviceStatus = 'answered_elsewhere';
+      } else if (call.state === 'ringing' && call.callerId === userId && call.callerDeviceId !== deviceId) {
+        deviceStatus = 'device_mismatch';
+      }
+      return { ...publicCall(call), deviceStatus };
     },
-    callTransition(callId, userId, action, at) {
+    callTransition(callId, userId, deviceId, action, at) {
+      const device = devices.get(`${userId}|${deviceId}`);
+      if (!device || device.revoked) return { ok: false, reason: 'inactive_device' };
       const call = calls.get(callId);
       if (!call || (call.callerId !== userId && call.calleeId !== userId) || !rooms.get(call.roomId)?.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId)) return { ok: false, reason: 'not_found' };
-      if (action === 'answer' && (call.calleeId !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+      if (action === 'answer') {
+        if (call.calleeId !== userId) return { ok: false, reason: 'invalid_state' };
+        if (call.state === 'connecting') return call.calleeDeviceId === deviceId
+          ? { ok: true, replayed: true, call: publicCall(call) }
+          : { ok: false, reason: 'answered_elsewhere' };
+        if (call.state !== 'ringing') return { ok: false, reason: 'invalid_state' };
+        if (!call.callerDeviceId) return { ok: false, reason: 'device_binding_required' };
+      }
       if (action === 'decline' && (call.calleeId !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
-      if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+      if (action === 'end') {
+        if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        if (call.state === 'ringing' && call.callerDeviceId &&
+            (call.callerId !== userId || call.callerDeviceId !== deviceId)) return { ok: false, reason: 'device_mismatch' };
+        if (call.state === 'connecting' && call.callerDeviceId && call.calleeDeviceId &&
+            (call.callerId === userId && call.callerDeviceId !== deviceId ||
+             call.calleeId === userId && call.calleeDeviceId !== deviceId)) return { ok: false, reason: 'answered_elsewhere' };
+      }
       call.state = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
       call.endedAt = call.state === 'connecting' ? null : at;
-      if (call.state === 'connecting') call.expiresAt = at + 4 * 60 * 60_000;
-      if (call.state !== 'connecting') {
+      if (call.state === 'connecting') {
+        call.calleeDeviceId = deviceId;
+        call.expiresAt = at + 4 * 60 * 60_000;
+      } else {
         activeCallParticipants.delete(call.callerId);
         activeCallParticipants.delete(call.calleeId);
         callSignals.delete(callId);
       }
-      return { ok: true, call: structuredClone(call) };
+      return { ok: true, call: publicCall(call) };
     },
-    callSignalAppend(callId, userId, signal, createdAt) {
+    callSignalAppend(callId, userId, deviceId, signal, createdAt) {
+      const device = devices.get(`${userId}|${deviceId}`);
+      if (!device || device.revoked) return { ok: false, reason: 'inactive_device' };
       const call = calls.get(callId);
       if (!call || (call.callerId !== userId && call.calleeId !== userId) || !rooms.get(call.roomId)?.members.has(userId) || this.orgPurgeForRoom(call.roomId, userId)) return { ok: false, reason: 'not_found' };
+      if (!call.callerDeviceId || !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
+      if (call.callerId === userId && call.callerDeviceId !== deviceId ||
+          call.calleeId === userId && call.calleeDeviceId !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
       if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
-      if (signal.type === 'offer' && call.callerId !== userId || signal.type === 'answer' && call.calleeId !== userId) return { ok: false, reason: 'invalid_role' };
+      if (signal.type === 'offer' && call.callerId !== userId ||
+          signal.type === 'answer' && (call.calleeId !== userId || call.state !== 'connecting') ||
+          signal.type === 'ice' && call.state !== 'connecting' && call.callerId !== userId) return { ok: false, reason: 'invalid_role' };
       const signals = callSignals.get(callId) ?? [];
       const sequence = signals.length + 1;
       if (sequence > 128) return { ok: false, reason: 'signal_limit' };
-      signals.push({ sequence, senderId: userId, signal: structuredClone(signal), createdAt });
+      signals.push({ sequence, senderId: userId, senderDeviceId: deviceId, signal: structuredClone(signal), createdAt });
       callSignals.set(callId, signals);
       return { ok: true, sequence };
     },
-    callSignalsFor(callId, userId, after) {
-      const call = this.callGetForUser(callId, userId);
-      if (!call) return null;
+    callSignalsFor(callId, userId, deviceId, after) {
+      const call = calls.get(callId);
+      if (!call || (call.callerId !== userId && call.calleeId !== userId)) return null;
+      if (!call.callerDeviceId || !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
+      const localDevice = call.callerId === userId ? call.callerDeviceId : call.calleeDeviceId;
+      if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+      const remoteUser = call.callerId === userId ? call.calleeId : call.callerId;
+      const remoteDevice = call.callerId === userId ? call.calleeDeviceId : call.callerDeviceId;
       const signals = (callSignals.get(callId) ?? [])
-        .filter((item) => item.senderId !== userId && item.sequence > after)
+        .filter((item) => item.senderId === remoteUser && item.senderDeviceId === remoteDevice && item.sequence > after)
         .slice(0, 100)
         .map((item) => ({ sequence: item.sequence, signal: structuredClone(item.signal), createdAt: item.createdAt }));
-      return { call, signals };
+      return { ok: true, call: publicCall(call), signals };
     },
 
-    activityInsert(event) {
+    activityInsert(    activityInsert(event) {
       const list = activityEvents.get(event.userId) ?? [];
       if (list.some((item) => item.dedupeKey === event.dedupeKey)) return false;
       list.push(structuredClone(event));
