@@ -1967,10 +1967,6 @@ if (req.method === 'POST' && p === '/calls') {
 if (callRoute && req.method === 'GET' && !callRoute[2]) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
-  const action = callRoute[2];
-  if (action === 'answer' && !CALLS_IDENTITY_BINDING_READY) {
-    return send(res, 503, { error: 'call security protocol is not ready', code: 'call_security_not_ready' });
-  }
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
@@ -1984,6 +1980,10 @@ if (callRoute && req.method === 'GET' && !callRoute[2]) {
 if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'signals') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  const action = callRoute[2];
+  if (action === 'answer' && !CALLS_IDENTITY_BINDING_READY) {
+    return send(res, 503, { error: 'call security protocol is not ready', code: 'call_security_not_ready' });
+  }
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
