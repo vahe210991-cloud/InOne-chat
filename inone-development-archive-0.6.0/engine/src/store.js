@@ -3468,6 +3468,7 @@ async mlsPendingRemovalsFor(userId) {
         if (action === 'answer') {
           if (call.callee_id !== userId) return { ok: false, reason: 'invalid_state' };
           if (call.state === 'connecting') {
+            if (!call.caller_device_id || !call.callee_device_id) return { ok: false, reason: 'device_binding_required' };
             return call.callee_device_id === deviceId
               ? { ok: true, replayed: true, call: { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: call.state, createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: null } }
               : { ok: false, reason: 'answered_elsewhere' };
