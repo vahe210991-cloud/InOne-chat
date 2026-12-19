@@ -2179,8 +2179,9 @@ mlsPendingRemovalsFor(userId) {
       return { ok: true, sequence };
     },
     callSignalsFor(callId, userId, deviceId, after) {
+      const visibleCall = this.callGetForUser(callId, userId, deviceId);
+      if (!visibleCall) return null;
       const call = calls.get(callId);
-      if (!call || (call.callerId !== userId && call.calleeId !== userId)) return null;
       if (!call.callerDeviceId || !call.calleeDeviceId) return { ok: false, reason: 'device_binding_required' };
       const localDevice = call.callerId === userId ? call.callerDeviceId : call.calleeDeviceId;
       if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
