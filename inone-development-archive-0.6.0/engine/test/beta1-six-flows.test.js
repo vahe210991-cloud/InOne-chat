@@ -240,20 +240,29 @@ test('project read model is linked explicitly to a room and restricted to organi
   }
 });
 
-test('audio calls enforce 1:1 membership, caller/callee signaling roles and single active call', async () => {
+test('audio calls fail closed before device identity binding while storage retains guarded 1:1 lifecycle', async () => {
   const s = await start();
   const roomId = '!beta1-call-room:inone.test';
   const secondRoom = '!beta1-call-room-2:inone.test';
+  const callId = 'a'.repeat(32);
+  const createdAt = Date.now();
   try {
     await s.owner.createRoom(roomId, [OWNER, MEMBER]);
     await s.owner.createRoom(secondRoom, [OWNER, OTHER]);
-    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
+
+    const blockedCreate = await call(s.base, 'POST', '/calls', s.owner.token, {
       roomId, media: 'audio', clientCallId: 'call-client-identifier-01',
     });
-    assert.equal(started.status, 201);
-    const callId = started.json.callId;
-    assert.equal(started.json.state, 'ringing');
-    assert.equal(started.json.media, 'audio');
+    assert.equal(blockedCreate.status, 503);
+    assert.equal(blockedCreate.json.code, 'call_security_not_ready');
+
+    const created = s.store.callCreate({
+      callId, roomId, callerId: OWNER, clientCallId: 'call-client-identifier-01',
+      createdAt, expiresAt: createdAt + 45_000,
+    });
+    assert.equal(created.ok, true);
+    assert.equal(created.call.state, 'ringing');
+
     const incoming = await call(s.base, 'GET', '/calls/incoming', s.member.token);
     assert.equal(incoming.status, 200);
     assert.equal(incoming.json.calls.length, 1);
@@ -262,25 +271,37 @@ test('audio calls enforce 1:1 membership, caller/callee signaling roles and sing
     assert.equal((await call(s.base, 'GET', `/calls/${callId}`, s.member.token)).status, 200);
     assert.equal((await call(s.base, 'GET', `/calls/${callId}`, s.other.token)).status, 404);
 
-    const offer = await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
+    const blockedOffer = await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
       signal: { type: 'offer', sdp: 'v=0\\r\\n' },
     });
-    assert.equal(offer.status, 200);
-    assert.equal((await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
-      signal: { type: 'answer', sdp: 'v=0\\r\\n' },
-    })).status, 403);
-    const received = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, s.member.token);
-    assert.equal(received.status, 200);
-    assert.equal(received.json.signals.length, 1);
-    assert.equal(received.json.signals[0].signal.type, 'offer');
+    assert.equal(blockedOffer.status, 503);
+    assert.equal(blockedOffer.json.code, 'call_security_not_ready');
+    const blockedSignalRead = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, s.member.token);
+    assert.equal(blockedSignalRead.status, 503);
+    const blockedAnswer = await call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {});
+    assert.equal(blockedAnswer.status, 503);
+    assert.equal(blockedAnswer.json.code, 'call_security_not_ready');
 
-    const answer = await call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {});
-    assert.equal(answer.status, 200);
-    assert.equal(answer.json.call.state, 'connecting');
-    const busy = await call(s.base, 'POST', '/calls', s.owner.token, {
-      roomId: secondRoom, media: 'audio', clientCallId: 'call-client-identifier-02',
+    const offer = s.store.callSignalAppend(callId, OWNER, { type: 'offer', sdp: 'v=0\\r\\n' }, createdAt + 1);
+    assert.equal(offer.ok, true);
+    const wrongRole = s.store.callSignalAppend(callId, OWNER, { type: 'answer', sdp: 'v=0\\r\\n' }, createdAt + 2);
+    assert.equal(wrongRole.ok, false);
+    assert.equal(wrongRole.reason, 'invalid_role');
+    const received = s.store.callSignalsFor(callId, MEMBER, 0);
+    assert.equal(received.signals.length, 1);
+    assert.equal(received.signals[0].signal.type, 'offer');
+
+    const accepted = s.store.callTransition(callId, MEMBER, 'answer', createdAt + 3);
+    assert.equal(accepted.ok, true);
+    assert.equal(accepted.call.state, 'connecting');
+    const busy = s.store.callCreate({
+      callId: 'b'.repeat(32), roomId: secondRoom, callerId: OWNER,
+      clientCallId: 'call-client-identifier-02', createdAt: createdAt + 4,
+      expiresAt: createdAt + 45_004,
     });
-    assert.equal(busy.status, 409);
+    assert.equal(busy.ok, false);
+    assert.equal(busy.reason, 'busy');
+
     const ended = await call(s.base, 'POST', `/calls/${callId}/end`, s.owner.token, {});
     assert.equal(ended.status, 200);
     assert.equal(ended.json.call.state, 'ended');
@@ -290,51 +311,61 @@ test('audio calls enforce 1:1 membership, caller/callee signaling roles and sing
   }
 });
 
-test('audio call idempotency cannot replay across rooms or after membership revocation', async () => {
+test('audio call storage idempotency cannot replay across rooms or after membership revocation', async () => {
   const s = await start();
   const roomId = '!beta1-call-idempotency:inone.test';
   const otherRoomId = '!beta1-call-idempotency-other:inone.test';
   const clientCallId = 'call-idempotency-identifier-01';
+  const createdAt = Date.now();
   try {
     await s.owner.createRoom(roomId, [OWNER, MEMBER]);
     await s.owner.createRoom(otherRoomId, [OWNER, OTHER]);
-    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
-      roomId, media: 'audio', clientCallId,
+    const started = s.store.callCreate({
+      callId: 'c'.repeat(32), roomId, callerId: OWNER, clientCallId,
+      createdAt, expiresAt: createdAt + 45_000,
     });
-    assert.equal(started.status, 201);
+    assert.equal(started.ok, true);
 
-    const reusedForOtherRoom = await call(s.base, 'POST', '/calls', s.owner.token, {
-      roomId: otherRoomId, media: 'audio', clientCallId,
+    const reusedForOtherRoom = s.store.callCreate({
+      callId: 'd'.repeat(32), roomId: otherRoomId, callerId: OWNER, clientCallId,
+      createdAt: createdAt + 1, expiresAt: createdAt + 45_001,
     });
-    assert.equal(reusedForOtherRoom.status, 409);
-    assert.equal(reusedForOtherRoom.json.code, 'call_idempotency_conflict');
+    assert.equal(reusedForOtherRoom.ok, false);
+    assert.equal(reusedForOtherRoom.reason, 'idempotency_conflict');
 
     s.store.removeRoomMember(roomId, OWNER);
-    const replayAfterRevocation = await call(s.base, 'POST', '/calls', s.owner.token, {
-      roomId, media: 'audio', clientCallId,
+    const replayAfterRevocation = s.store.callCreate({
+      callId: 'e'.repeat(32), roomId, callerId: OWNER, clientCallId,
+      createdAt: createdAt + 2, expiresAt: createdAt + 45_002,
     });
-    assert.equal(replayAfterRevocation.status, 403);
+    assert.equal(replayAfterRevocation.ok, false);
+    assert.equal(replayAfterRevocation.reason, 'not_member');
 
-    const nextCallAfterRevocation = await call(s.base, 'POST', '/calls', s.owner.token, {
-      roomId: otherRoomId, media: 'audio', clientCallId: 'call-idempotency-identifier-02',
+    const nextCallAfterRevocation = s.store.callCreate({
+      callId: 'f'.repeat(32), roomId: otherRoomId, callerId: OWNER,
+      clientCallId: 'call-idempotency-identifier-02',
+      createdAt: createdAt + 3, expiresAt: createdAt + 45_003,
     });
-    assert.equal(nextCallAfterRevocation.status, 201, 'membership revocation releases both participants from the prior call');
+    assert.equal(nextCallAfterRevocation.ok, true, 'membership revocation releases both participants from the prior call');
   } finally {
     await s.stop();
   }
 });
 
-test('ringing audio call expires and releases both participants', async () => {
+test('ringing audio call storage expires and releases both participants', async () => {
   const s = await start();
   const roomId = '!beta1-call-expiry:inone.test';
+  const callId = '9'.repeat(32);
+  const createdAt = Date.now();
   try {
     await s.owner.createRoom(roomId, [OWNER, MEMBER]);
-    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
-      roomId, media: 'audio', clientCallId: 'call-expiry-identifier-01',
+    const started = s.store.callCreate({
+      callId, roomId, callerId: OWNER, clientCallId: 'call-expiry-identifier-01',
+      createdAt, expiresAt: createdAt + 45_000,
     });
-    assert.equal(started.status, 201);
+    assert.equal(started.ok, true);
     s.srv.advance(46_000);
-    const expired = await call(s.base, 'GET', `/calls/${started.json.callId}`, s.owner.token);
+    const expired = await call(s.base, 'GET', `/calls/${callId}`, s.owner.token);
     assert.equal(expired.status, 200);
     assert.equal(expired.json.call.state, 'expired');
     assert.equal((await s.store.activityList(MEMBER, null, 10)).some((item) => item.type === 'call_missed'), true);

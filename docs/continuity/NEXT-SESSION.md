@@ -844,3 +844,54 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
 4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
 5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.
+
+
+# Next execution — InOne Calls after CALL-00 audit (2026-12-19)
+
+Read `development/reports/2026-12-19-calls-call00-source-audit.md` and `development/architecture/calls/IMPLEMENTATION-PLAN-BETA1.md` first.
+
+## Verified starting point
+
+- Live main SHA: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Recovery branch: `recovery/beta1-six-flows-main-integration-2026-12-19`, audited HEAD before report commit: `b7f849033a0311d244a6f0312f91881cd3d0cf76`.
+- Canonical Engine B source: `inone-development-archive-0.6.0/engine`.
+- CALL-00 is source-audit PARTIAL. Backend call state and account-level membership exist, but call authorization is not bound to the active device; signaling uses REST polling; no accepted call identity key/DTLS binding, WebSocket channel, or platform wake-up exists.
+- The branch-only blanket 503 guard and Flutter constant that hides/disables Answer are not acceptable. Keep UI/actions visible; replace global gating with a real per-call/per-device security check. Do not simply expose unverified media.
+
+## Immediate order
+
+1. Prepare a versioned Calls WBS addendum for owner approval; do not modify WBS v1.1 or its baseline percentages.
+2. Design the call-specific device identity lifecycle and signed DTLS fingerprint transcript. Do not reuse MLS, biometric step-up or cleanup keys without an approved decision. Obtain independent cryptographic review before media acceptance.
+3. Publish exact REST/OpenAPI and signaling/AsyncAPI contracts from actual Engine B routes and storage. Include device scope, audio/video, idempotency, multi-device accept, revoke and wake-up.
+4. Implement backend per-call/per-device identity validation and storage, replacing the blanket flag only in the same secure change set.
+5. Restore visible, real Flutter start/answer paths and complete native Android/iOS RTC, CallKit/Telecom, PushKit/FCM and physical-device acceptance.
+
+## Acceptance status
+
+- Source audit: PARTIAL, report committed in the current branch.
+- Automated tests/builds: NOT RUN during CALL-00.
+- Protocol review: BLOCKED pending protocol design and independent review.
+- WBS addendum: pending owner approval.
+- PR #303: Draft/open/unmerged. No merge or main update authorized.
+
+
+**CALL-00 verified API contract:** read `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md` together with the audit report before changing call routes, storage or Flutter repositories. The file distinguishes live-main routes from missing target behavior.
+
+
+# Calls next execution after WBS/protocol proposals — 2026-12-19
+
+Read these first:
+- `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`
+- `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`
+- `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`
+- `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`
+
+Current exact branch head at report time: `4561dfedd686bd7f753cbcc0f478740a54cb652e`. Live main remains `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+
+1. Obtain explicit owner approval or revisions for the proposed Calls WBS weights; do not alter WBS v1.1 or assign Calls percentages before approval.
+2. Obtain independent cryptographic review of the proposed call identity trust anchor, signature algorithm, transcript encoding and DTLS fingerprint binding.
+3. Verify a specific native WebRTC SDK on Android/iOS for actual DTLS fingerprint extraction and protected call-key signing.
+4. Freeze REST/signaling schemas and cross-platform test vectors.
+5. Implement CALL-01 in canonical Engine B with per-device authorization and adversarial PostgreSQL/memory-store tests. Remove branch-only blanket 503/hard-coded false gating only in the same secure replacement change.
+
+No runtime code changed in the previous design stage. Automated tests, independent review and physical calls remain NOT RUN.

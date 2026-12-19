@@ -1,3 +1,15 @@
+# Source-of-truth addendum — InOne Calls CALL-00 audit (2026-12-19)
+
+- Live main: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Recovery branch: `recovery/beta1-six-flows-main-integration-2026-12-19`; audited pre-report HEAD: `b7f849033a0311d244a6f0312f91881cd3d0cf76`.
+- CALL-00 source audit report: [2026-12-19 Calls audit](../../development/reports/2026-12-19-calls-call00-source-audit.md).
+- Implementation plan: [Calls Beta 1.0 implementation plan](../../development/architecture/calls/IMPLEMENTATION-PLAN-BETA1.md).
+- Verified current Engine B call API: [CALLS-API-CONTRACTS-VERIFIED.md](../../development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md).
+- Verified source boundary: canonical Engine B call control and PostgreSQL persistence exist; device-scoped call identity, authenticated WebSocket, call wake-up and complete native audio/video acceptance remain incomplete. The branch-only blanket call 503 guard and hard-coded Flutter identity gate are not accepted product behavior.
+- WBS v1.1 is unchanged. No automated tests/builds or physical-device calls were run during this source audit.
+
+---
+
 # Latest source-of-truth addendum — 2026-11-26
 
 Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
@@ -250,3 +262,11 @@ The product split does not automatically imply separate or shared identity servi
 - Feed migration is `0040-feed-media-lease-fencing.sql`; 0038 is already used by organization purge and 0039 by Direct Conversations on main.
 - Exact-head PostgreSQL/migration and six applicable Actions checks passed on the pre-reconciliation PR #246 SHA; new exact-head checks are required after the integration updates.
 - No production Feed routes, queue activation, worker image/decoder or Flutter integration are included. Production activation remains gated on scope/WBS, authorization/privacy and orchestration work.
+
+
+## Calls design proposals — 2026-12-19
+
+- WBS addendum proposal (owner approval pending): `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`.
+- Device identity/DTLS protocol proposal (independent cryptographic review pending): `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`.
+- Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`.
+- These documents are proposals only. WBS v1.1 and live main are unchanged; no production runtime implementation or acceptance is claimed.

@@ -46,6 +46,8 @@ export const RECOVERY_DELAY_MS = 48 * 60 * 60 * 1000;
 // POST, разрешённые в окне восстановления: чтение чужих ключей и отмена (право отмены проверяет маршрут, D8).
 const WINDOW_POST_OK = new Set(['/keys/query', '/recovery/cancel']);
 export const APPROVAL_TTL_MS = 10 * 60 * 1000;
+// Media signaling remains disabled until B1-CALL-05 authenticates DTLS fingerprints against device identity.
+const CALLS_IDENTITY_BINDING_READY = false;
 export const MAX_APPROVAL_CODE_ATTEMPTS = 3;
 export const MAX_PENDING_APPROVALS = 3;
 export const FREE_PIN_ATTEMPTS = 5;
@@ -1938,6 +1940,9 @@ if (req.method === 'POST' && p === '/calls') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('callsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many call attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  if (!CALLS_IDENTITY_BINDING_READY) {
+    return send(res, 503, { error: 'call security protocol is not ready', code: 'call_security_not_ready' });
+  }
   const { roomId, media, clientCallId } = body;
   if (typeof roomId !== 'string' || !roomId.trim() || media !== 'audio' ||
       typeof clientCallId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(clientCallId)) {
@@ -1975,6 +1980,10 @@ if (callRoute && req.method === 'GET' && !callRoute[2]) {
 if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'signals') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  const action = callRoute[2];
+  if (action === 'answer' && !CALLS_IDENTITY_BINDING_READY) {
+    return send(res, 503, { error: 'call security protocol is not ready', code: 'call_security_not_ready' });
+  }
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
@@ -1982,7 +1991,6 @@ if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'sign
     await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
     return send(res, 410, { error: 'call expired', code: 'call_expired' });
   }
-  const action = callRoute[2];
   const result = await storage.callTransition(callId, d.userId, action, now());
   if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call state does not allow this action' });
   await notifyCallDevices(result.call, result.call.state);
@@ -1998,6 +2006,9 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('callSignalsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many call signaling attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  if (!CALLS_IDENTITY_BINDING_READY) {
+    return send(res, 503, { error: 'call security protocol is not ready', code: 'call_security_not_ready' });
+  }
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
@@ -2028,6 +2039,9 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
 if (callRoute && req.method === 'GET' && callRoute[2] === 'signals') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  if (!CALLS_IDENTITY_BINDING_READY) {
+    return send(res, 503, { error: 'call security protocol is not ready', code: 'call_security_not_ready' });
+  }
   const callId = decodeURIComponent(callRoute[1]);
   const afterRaw = url.searchParams.get('after') ?? '0';
   if (!/^\d{1,12}$/.test(afterRaw) || Number(afterRaw) > Number.MAX_SAFE_INTEGER) return send(res, 400, { error: 'after must be a non-negative sequence' });

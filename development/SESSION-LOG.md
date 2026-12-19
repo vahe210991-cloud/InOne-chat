@@ -7,3 +7,20 @@
 - Exact-head migration integrity caught the duplicate `0046` prefix. Kept `0046-beta1-six-mobile-flows.sql`; renamed notifications inbox to `0047-notifications-inbox.sql`; updated its marker and `SCHEMA_VERSION` to `0047-notifications-inbox`. Both SQL additions remain in `schema.sql`.
 - The failed migration-integrity check belonged to the pre-correction SHA and must not be treated as the final result. Re-run and inspect all applicable Actions on the final SHA after the synchronization report commit.
 - Report: `development/reports/2026-12-18-pr293-pr299-main-sync.md`. Both PRs remain Draft/open/unmerged; no merge to main, branch deletion or force update was performed.
+
+
+## 2026-12-19 — InOne Calls CALL-00 source audit
+
+- Audited live main `da4b8b2bbd01cf00f6510cc61e03d94082385ba1` and recovery branch `recovery/beta1-six-flows-main-integration-2026-12-19` at `b7f849033a0311d244a6f0312f91881cd3d0cf76`. Canonical Engine B call routes and PostgreSQL persistence exist, but call authorization and signaling remain account-scoped rather than device-scoped.
+- Confirmed the recovery branch adds blanket `CALLS_IDENTITY_BINDING_READY = false` 503 guards absent from live main. Flutter call setup/answer is gated by a hard-coded false constant; the current widget test expects Answer to be absent. This is a branch-only regression and is not an acceptable product solution.
+- Existing biometric step-up and cleanup signing keys are distinct purposes; no approved call identity key or DTLS fingerprint binding protocol was found. Current signaling is REST polling, and call-specific native wake-up/platform acceptance is not established.
+- CALL-00 report: `development/reports/2026-12-19-calls-call00-source-audit.md`. Source audit result PARTIAL; crypto protocol and platform acceptance BLOCKED/NOT RUN. WBS v1.1 and its 42% / 31% Beta 1.0 baseline remain unchanged.
+
+- Опубликован source-backed снимок действующих REST call routes и PostgreSQL contract: `development/architecture/calls/CALLS-API-CONTRACTS-VERIFIED.md`. Он явно отделяет существующие маршруты от отсутствующих per-device, E2EE, WebSocket, video, wake-up и TURN частей.
+
+
+## 2026-12-19 — Calls WBS and device identity design proposals
+
+- Published `development/architecture/calls/CALLS-WBS-ADDENDUM-PROPOSAL-v1.md`: proposed internal Calls weights 18/14/20/10/18/10/10 across CALL-01..07. Owner approval is pending; WBS v1.1 and its 42% / 31% baseline were not modified and no Calls percentage was assigned.
+- Published `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`: dedicated call-only key, per-call challenge, signed endpoint statement, mutual transcript confirmation, DTLS fingerprint matching, signed signaling envelopes, device-scoped multi-device/revocation semantics. P-256 and deterministic CBOR are candidates only; trust anchor, algorithm, canonical encoding, SDK support and timing limits remain P0 review decisions.
+- No runtime code or production API changed. Independent cryptographic review, SDK compatibility tests, automated tests and physical-device calls are NOT RUN. Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`.
