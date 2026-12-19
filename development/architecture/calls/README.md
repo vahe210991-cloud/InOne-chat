@@ -43,3 +43,5 @@
 ## Порядок изменения
 
 Новые решения оформляются отдельными ADR или версионированными изменениями. Предложения нельзя выдавать за утверждённые решения. Любая реализация должна сверяться с актуальным main, AGENTS.md, AI-AGENT-MANDATE.md, WORKING-RULES.md и main-first integration policy.
+
+- [Calls device-scoped control design v1](CALLS-DEVICE-SCOPED-CONTROL-DESIGN-v1.md) — additive backend plan for caller/callee device binding, atomic first-device Answer, per-device signaling and revocation; not cryptographic peer authentication.
