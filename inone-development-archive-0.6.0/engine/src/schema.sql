@@ -1273,3 +1273,13 @@ CREATE TABLE notifications (
 CREATE INDEX notifications_recipient_created ON notifications (recipient_id, created_at DESC, notification_id DESC);
 CREATE INDEX notifications_recipient_unread ON notifications (recipient_id, created_at DESC, notification_id DESC) WHERE read_at IS NULL;
 CREATE INDEX notifications_recipient_mentions ON notifications (recipient_id, created_at DESC, notification_id DESC) WHERE mention = TRUE;
+
+
+-- 0048: per-device ownership for calls and sender-scoped signaling.
+ALTER TABLE calls ADD COLUMN IF NOT EXISTS caller_device_id TEXT;
+ALTER TABLE calls ADD COLUMN IF NOT EXISTS callee_device_id TEXT;
+ALTER TABLE call_signals ADD COLUMN IF NOT EXISTS sender_device_id TEXT;
+CREATE INDEX IF NOT EXISTS calls_caller_device_active
+  ON calls(caller_id, caller_device_id) WHERE state IN ('ringing','connecting');
+CREATE INDEX IF NOT EXISTS calls_callee_device_active
+  ON calls(callee_id, callee_device_id) WHERE state IN ('ringing','connecting');
