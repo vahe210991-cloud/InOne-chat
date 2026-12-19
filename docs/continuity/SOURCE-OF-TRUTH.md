@@ -270,3 +270,13 @@ The product split does not automatically imply separate or shared identity servi
 - Device identity/DTLS protocol proposal (independent cryptographic review pending): `development/architecture/calls/CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md`.
 - Stage report: `development/reports/2026-12-19-calls-wbs-protocol-design-stage.md`.
 - These documents are proposals only. WBS v1.1 and live main are unchanged; no production runtime implementation or acceptance is claimed.
+
+
+
+## Calls SDK compatibility spike — 2026-12-19
+
+- Report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`.
+- Preparatory implementation in PR #303: `mobile/lib/core/calls/dtls_fingerprint.dart` and `mobile/test/core/calls/dtls_fingerprint_test.dart`.
+- Candidate dependency on PR #303: `flutter_webrtc 1.8.0`, `webrtc_interface 1.6.0`. This dependency is not yet part of live main.
+- The parser extracts a single consistent fingerprint across active DTLS media sections. It does not authenticate signatures, verify device-key trust, or enable media.
+- Native Android/iOS DTLS behavior and hardware-backed call-key signing remain unverified. No production acceptance is claimed.
