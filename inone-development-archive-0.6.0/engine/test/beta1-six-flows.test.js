@@ -27,7 +27,7 @@ async function call(base, method, path, token, body) {
   return { status: response.status, json: await response.json().catch(() => ({})) };
 }
 
-async function start() {
+async function start({ rateLimits = {} } = {}) {
   const store = createMemoryStore({ pinPepper: PEPPER });
   const srv = createServer({
     defaultOrgAutoJoin: true,
@@ -35,6 +35,7 @@ async function start() {
     requirePhone: false,
     pinPepper: PEPPER,
     store,
+    rateLimits,
     objectSecret: 'beta1-test-object-secret-0123456789',
   });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
@@ -439,6 +440,108 @@ test('ringing audio call expires and releases both participants', async () => {
     assert.equal(expired.status, 200);
     assert.equal(expired.json.call.state, 'expired');
     assert.equal((await s.store.activityList(MEMBER, null, 10)).some((item) => item.type === 'call_missed'), true);
+  } finally {
+    await s.stop();
+  }
+});
+
+
+test('call creation has independent per-device and per-IP rate limits', async () => {
+  const s = await start({ rateLimits: {
+    callsPerAccount: [{ windowMs: 60_000, limit: 10 }],
+    callsPerDevice: [{ windowMs: 60_000, limit: 1 }],
+    callsPerAddress: [{ windowMs: 60_000, limit: 10 }],
+  } });
+  const roomId = '!beta1-call-rate-device:inone.test';
+  let owner2;
+  try {
+    await s.owner.createRoom(roomId, [OWNER, MEMBER]);
+    const first = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-rate-device-0001',
+    });
+    assert.equal(first.status, 201);
+    assert.equal((await call(s.base, 'POST', `/calls/${first.json.callId}/end`, s.owner.token, {})).status, 200);
+
+    const sameDevice = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-rate-device-0002',
+    });
+    assert.equal(sameDevice.status, 429);
+    assert.equal(sameDevice.json.code, 'call_device_rate_limited');
+
+    owner2 = await ChatClient.loginFromNewDevice(s.base, OWNER, PW, 'OWNER_RATE_DEVICE_2', s.owner);
+    const otherDevice = await call(s.base, 'POST', '/calls', owner2.token, {
+      roomId, media: 'audio', clientCallId: 'call-rate-device-0003',
+    });
+    assert.equal(otherDevice.status, 201, 'a second active device has its own device rate bucket');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('call creation IP rate limit applies across accounts on the same client address', async () => {
+  const s = await start({ rateLimits: {
+    callsPerAccount: [{ windowMs: 60_000, limit: 10 }],
+    callsPerDevice: [{ windowMs: 60_000, limit: 10 }],
+    callsPerAddress: [{ windowMs: 60_000, limit: 1 }],
+  } });
+  const roomId = '!beta1-call-rate-ip:inone.test';
+  try {
+    await s.owner.createRoom(roomId, [OWNER, MEMBER]);
+    const first = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-rate-ip-0000001',
+    });
+    assert.equal(first.status, 201);
+    assert.equal((await call(s.base, 'POST', `/calls/${first.json.callId}/end`, s.owner.token, {})).status, 200);
+
+    const otherAccount = await call(s.base, 'POST', '/calls', s.member.token, {
+      roomId, media: 'audio', clientCallId: 'call-rate-ip-0000002',
+    });
+    assert.equal(otherAccount.status, 429);
+    assert.equal(otherAccount.json.code, 'call_ip_rate_limited');
+  } finally {
+    await s.stop();
+  }
+});
+
+test('incoming polling and signaling reads/writes enforce per-device rate limits', async () => {
+  const s = await start({ rateLimits: {
+    incomingCallsPerAccount: [{ windowMs: 60_000, limit: 10 }],
+    incomingCallsPerDevice: [{ windowMs: 60_000, limit: 1 }],
+    incomingCallsPerAddress: [{ windowMs: 60_000, limit: 100 }],
+    callSignalsPerAccount: [{ windowMs: 60_000, limit: 10 }],
+    callSignalsPerDevice: [{ windowMs: 60_000, limit: 1 }],
+    callSignalsPerAddress: [{ windowMs: 60_000, limit: 100 }],
+    callSignalReadsPerDevice: [{ windowMs: 60_000, limit: 1 }],
+    callSignalReadsPerAddress: [{ windowMs: 60_000, limit: 100 }],
+  } });
+  const roomId = '!beta1-call-rate-signal:inone.test';
+  try {
+    await s.owner.createRoom(roomId, [OWNER, MEMBER]);
+    const started = await call(s.base, 'POST', '/calls', s.owner.token, {
+      roomId, media: 'audio', clientCallId: 'call-rate-signal-0001',
+    });
+    assert.equal(started.status, 201);
+    const callId = started.json.callId;
+
+    assert.equal((await call(s.base, 'GET', '/calls/incoming', s.member.token)).status, 200);
+    const secondPoll = await call(s.base, 'GET', '/calls/incoming', s.member.token);
+    assert.equal(secondPoll.status, 429);
+    assert.equal(secondPoll.json.code, 'call_device_rate_limited');
+
+    assert.equal((await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
+      signal: { type: 'offer', sdp: 'v=0\\r\\n' },
+    })).status, 200);
+    const secondSignal = await call(s.base, 'POST', `/calls/${callId}/signals`, s.owner.token, {
+      signal: { type: 'ice', candidate: 'candidate:1 1 UDP 1 127.0.0.1 9 typ host' },
+    });
+    assert.equal(secondSignal.status, 429);
+    assert.equal(secondSignal.json.code, 'call_device_rate_limited');
+
+    assert.equal((await call(s.base, 'POST', `/calls/${callId}/answer`, s.member.token, {})).status, 200);
+    assert.equal((await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, s.member.token)).status, 200);
+    const secondRead = await call(s.base, 'GET', `/calls/${callId}/signals?after=0`, s.member.token);
+    assert.equal(secondRead.status, 429);
+    assert.equal(secondRead.json.code, 'call_device_rate_limited');
   } finally {
     await s.stop();
   }
