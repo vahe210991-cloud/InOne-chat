@@ -17,3 +17,13 @@
 - Fix commit: `8eaddf9eb243cc65f69114a3425de93717ce07ea`; report: `development/reports/2026-12-20-ios-frb-lockfile-artifact-fix.md`.
 - Branch `ci/fix-ios-frb-lockfile-artifact-2026-12-20` is based on live main `8c8c7290c84f17c5eebbf2afd3cc2d61ea06dc60`. Exact-SHA validation pending.
 - This fixes the artifact lockfile mismatch only; it does not establish iOS compilation or full PR #303 acceptance. No WBS change and no merge.
+
+
+## 2026-12-20 — F-01 existing device controls test harness
+
+- Started branch `calls/f01-existing-device-controls-tests-2026-12-20` from live main `e5fdc43cf2c8bc5257d947ee6bf149037b6f0503`.
+- Added `inone-development-archive-0.6.0/engine/test/f01-device-controls.test.js` with HTTP integration cases for authenticated/account-scoped device listing, new-device approval visibility, per-device session revocation, revoked access/refresh rejection, repeat-revoke behavior, and cross-account isolation.
+- Registered the test in both `npm test` and `npm run test:db`; the existing GitHub Actions backend Node and PostgreSQL suites are the execution environment.
+- Source review confirms the exercised contracts already exist: `GET /devices`, `DELETE /devices/{deviceId}`, device session invalidation and per-account device lookup. No route or production behavior was invented.
+- Report: `development/reports/2026-12-20-f01-existing-device-controls-tests.md`.
+- Test execution on the final branch SHA: NOT RUN at this log update. Exact-SHA Actions evidence is required. AIRK/RAK/DIK, signed directory, transparency and DTLS identity tests remain BLOCKED on implementation/review. No merge.
