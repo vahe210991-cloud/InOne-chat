@@ -1,6 +1,6 @@
 # InOne — постоянная точка продолжения
 
-**Обновлено:** 2026-11-19 15:00 (UTC+3)  
+**Обновлено:** 2026-12-20 07:30 (UTC+4)  
 **Репозиторий:** `vahe210991-cloud/InOne-chat`  
 **Основная ветка документации:** `main`
 
@@ -39,3 +39,6 @@
 ## Owner-approved cumulative baseline — 2026-11-09
 
 The owner approved the WBS and release split. All future agents/chats MUST read [development/PROGRESS-BASELINE.md](../../development/PROGRESS-BASELINE.md) before work. Baseline: Beta 1.0 42% implementation / 31% verification; Beta 2.0 2% / 0%; historical InOne overall 25% retained. Scope, weights and percentages are not to be changed without explicit owner approval and a versioned baseline update. Every work item/report must map to the WBS. Current UI integration stage report: [2026-11-09 UI integration](../../development/reports/2026-11-09-1015-ui-integration-start.md).
+
+
+| 2026-12-20 07:30 | Preserved preliminary Claude Calls device-identity review, added finding dispositions/trust-anchor work plan, and recorded PR #305 exact-SHA CI status. See CURRENT-STATE and NEXT-SESSION. |
