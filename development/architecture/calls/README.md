@@ -52,3 +52,7 @@
 - [F-01 Account Identity Root Key architecture](ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md) — CTO-selected root/recovery/device authority model; design-only pending independent cryptographic review.
 
 - [F-01 Engine B integration design](ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md) — source-backed map of existing identity/device storage, approval, revocation and the required backend contract; design-only.
+
+
+- [F-01 Engine B API contract (OpenAPI draft)](account-identity.openapi.yaml) — proposed REST operations and error/security boundaries; routes are not implemented.
+- [F-01 SQL schema contract v0.1](ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md) — logical tables, constraints and transaction boundaries; not executable DDL.
