@@ -16,3 +16,11 @@
 - Fix commit: `8eaddf9eb243cc65f69114a3425de93717ce07ea`; report: `development/reports/2026-12-20-ios-frb-lockfile-artifact-fix.md`.
 - Exact-SHA CI pending; do not call the fix accepted until the iOS job and all applicable checks pass on its final SHA.
 - This is isolated CI repair only. PR #303 remains Draft/open/unmerged. No WBS change and no merge.
+
+
+## F-01 executable call-control tests — 2026-12-20
+
+- PR #308 adds an HTTP-level device-revocation lifecycle test to backend Node and PostgreSQL suites. Exact head `421286e2428abacc5be0ef42f2637dd7cacad5ca`: 19/19 checks PASS. GitHub reports mergeable; PR remains Draft/open/unmerged pending owner authorization.
+- PR #310 adds HTTP-level call idempotency/replay and caller-device binding tests to backend Node and PostgreSQL suites. Exact head `dc1b680eeb1f1511afc3444446c53f4e9c1706d7`: Actions queued/in progress at checkpoint; no pass claimed.
+- Report: `development/reports/2026-12-20-f01-call-idempotency-test-stage.md`.
+- These are existing operational call-control tests only. AIRK/RAK/DIK, signed directory, transparency, cryptographic peer identity and DTLS/E2EE acceptance remain unimplemented/not run.
