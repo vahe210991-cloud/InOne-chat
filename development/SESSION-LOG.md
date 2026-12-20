@@ -26,3 +26,11 @@
 - Registered the new suite in both backend Node and PostgreSQL test scripts.
 - Exact-SHA CI is pending. No test result or security approval is claimed until Actions complete on the final head.
 - PR #310 is 19/19 green on exact SHA `16be586795171335600845d43e67664c261a4c0c`, but after PR #308 merged, its branch is one commit behind and diverged. GitHub App does not expose a safe rebase/merge-branch action; no synthetic merge tree or stale-branch merge was attempted.
+
+
+## 2026-12-20 — Idempotency tests after concurrency merge
+
+- PR #311 merged as `eeb316b6753831f7cf7a025b43eab86e7c4d3003` after 19/19 exact-SHA checks passed.
+- Created `calls/f01-idempotency-after-concurrency-2026-12-20` from that new main and ported the HTTP idempotency test source from stale PR #310.
+- Registered idempotency suite in backend Node and PostgreSQL scripts alongside the concurrency suite. Added report `development/reports/2026-12-20-f01-call-idempotency-after-concurrency.md`.
+- Exact-SHA CI for this follow-up is pending; no pass or merge readiness is claimed.
