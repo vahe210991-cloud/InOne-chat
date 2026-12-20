@@ -35,3 +35,14 @@
 
 
 - Follow-up PR #313 adds the idempotency suite on top of the merged concurrency tests; its own exact-SHA Actions remain pending until all checks finish.
+
+
+## Calls signaling reconnect cursor test stage — 2026-12-21
+
+- Current main at stage start: `6453d05a02203a05813e4c7f7b51ec1f6f920ec7` (after PR #313).
+- New branch: `calls/signaling-reconnect-cursor-tests-2026-12-21`.
+- Added PostgreSQL-backed HTTP tests for signaling cursor resume after a simulated disconnect, non-destructive repeated polling, caught-up cursor behavior, answered-device binding, and invalid cursor rejection.
+- Registered suite in backend Node and PostgreSQL test scripts.
+- Report: `development/reports/2026-12-21-calls-signaling-reconnect-cursor-tests.md`.
+- Exact-SHA CI pending; no pass or merge readiness claimed.
+- This validates the existing HTTP sequence-cursor contract only. It does not implement WebSocket reconnect, ICE restart, native WebRTC media recovery, push wake-up, or cryptographic peer identity.
