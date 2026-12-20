@@ -61,3 +61,13 @@
 - The report must be attributable and authored by a qualified reviewer independent of the design author/implementer. The previous owner-uploaded AI review is not sufficient.
 - No reviewer was contacted and no independent report was received in this stage. No crypto suite, encoding, KDF/mnemonic, witness quorum or platform security floor is approved.
 - No implementation, migration 0048, runtime routes, native provider, test or physical-device acceptance was added/run. PR #304 remains Draft/open/unmerged; no WBS progress or media enablement.
+
+## F-01 API contract hardening — 2026-12-20
+
+- Added authorized peer root-history endpoint to support verification of root-rotation chains.
+- Added exact-event transparency inclusion proof and consistency source tree size.
+- Identity/directory/root-history responses now carry explicit transparency state. Write operations distinguish committed-but-pending evidence with HTTP 202; clients must not trust pending/unavailable states.
+- Added `.github/workflows/f01-openapi-contract.yml` (Redocly CLI pinned at 1.34.5) and made exact-SHA acceptance wait for this validator when relevant files change.
+- Report: `development/reports/2026-12-20-f01-api-contract-hardening.md`.
+- Latest recorded SHA before continuity updates: `e48a4a72734a128efa816cee44b3dac7f383f0f7`; recheck exact head and Actions after all commits.
+- No runtime route, SQL DDL, migration 0048, native key provider or cryptographic implementation. Independent AIRK/RAK review remains outstanding. PR #304 Draft/open/unmerged.
