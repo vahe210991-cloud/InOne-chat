@@ -48,3 +48,5 @@
 
 - [Independent device identity review (verbatim)](../../reports/2026-12-19-independent-review-calls-device-identity-v1.md) — owner-uploaded Claude preliminary review, preserved with source SHA-256; not a signed cryptographer report.
 - [Device identity review response and revised work plan](CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md) — finding-by-finding disposition, trust-anchor questions and implementation gates; proposal only, not cryptographic approval.
+
+- [F-01 Account Identity Root Key architecture](ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md) — CTO-selected root/recovery/device authority model; design-only pending independent cryptographic review.
