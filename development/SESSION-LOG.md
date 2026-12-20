@@ -81,3 +81,11 @@
 - Initial Redocly run on SHA `abac07f9348872b9f7f3b7b8b8d1743e37da227c` passed with one non-blocking missing-license warning. Latest head and checks must be revalidated after continuity commits.
 - Report: `development/reports/2026-12-20-f01-api-contract-hardening.md`.
 - Design-only: no routes, DDL, migration, native key provider or crypto implementation. Independent review remains mandatory. PR #304 remains Draft/open/unmerged.
+
+## 2026-12-20 — F-01 enrollment proof contract review
+
+- Found a protocol/API inconsistency: enrollment challenge was returned to the target device and only its hash persisted, but `ProofRequest` carried only a signature. Server could not compare the submitted nonce to the stored hash or reconstruct the signed challenge message.
+- Corrected `ProofRequest` to require the exact issued `challenge` plus `signature`; specified hash comparison, expiry/state checks, signature verification and atomic one-time consumption.
+- Report: `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`.
+- Design-only; no runtime route or crypto implementation. Exact signed-message encoding remains blocked on independent review.
+- Previous exact SHA `b513157c` had all functional checks green; acceptance gate was still running when checked. New commits require a fresh exact-SHA validation run.
