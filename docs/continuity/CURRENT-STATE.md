@@ -16,3 +16,14 @@
 - Fix commit: `8eaddf9eb243cc65f69114a3425de93717ce07ea`; report: `development/reports/2026-12-20-ios-frb-lockfile-artifact-fix.md`.
 - Exact-SHA CI pending; do not call the fix accepted until the iOS job and all applicable checks pass on its final SHA.
 - This is isolated CI repair only. PR #303 remains Draft/open/unmerged. No WBS change and no merge.
+
+
+## F-01 executable existing-controls checkpoint — 2026-12-20
+
+- Live main at task start: `e5fdc43cf2c8bc5257d947ee6bf149037b6f0503`.
+- New isolated branch: `calls/f01-existing-device-controls-tests-2026-12-20`.
+- Added Engine B HTTP integration tests for existing device listing, account isolation, new-device approval visibility, revocation, and access/refresh session invalidation.
+- Test is registered in both backend Node and PostgreSQL test scripts. GitHub Actions must execute both on the final exact branch SHA; no local test execution was performed.
+- This is existing device/session control coverage, not AIRK/RAK/DIK implementation or cryptographic identity acceptance.
+- Report: `development/reports/2026-12-20-f01-existing-device-controls-tests.md`.
+- PR #306 remains Draft/open/unmerged and its 60-case matrix remains test design only. No merge performed.
