@@ -2,6 +2,8 @@
 
 - Date: 2026-12-20
 - Status: **REVIEW RESPONSE / DESIGN FOLLOW-UP — NOT AN APPROVED CRYPTOGRAPHIC PROTOCOL**
+
+> F-01 architecture follow-up (2026-12-20): the CTO-selected structural model is now documented in [ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md](ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md). That ADR supersedes the candidate-only root-authority discussion below where they conflict. It does not approve algorithms, serialization, platform claims or production cryptography.
 - Scope: InOne Beta 1.0 personal 1:1 calls.
 - Reviewed input: [Independent review, Claude, 2026-12-19](../../reports/2026-12-19-independent-review-calls-device-identity-v1.md)
 - Uploaded source SHA-256: `5554c9f59d7de9553e117b21fb3cfb39d3f01466cb24783a0062fe0d8dd15f01`
@@ -18,7 +20,7 @@ The report rejects protocol proposal v1 for implementation/media enablement. Thi
 
 | Finding | Severity | Disposition | Required next action |
 |---|---|---|---|
-| F-01: no trust anchor for device-key directory | Critical | **OPEN / P0** | Define account-root bootstrap, multi-device authorization, anti-equivocation, recovery and key rotation. Obtain owner decision and independent cryptographic review before implementation. |
+| F-01: no trust anchor for device-key directory | Critical | **STRUCTURAL DESIGN DOCUMENTED / INDEPENDENT REVIEW PENDING** | Review the AIRK + offline RAK + primary-device authority model, QR bootstrap, root rotation, signed directory and transparency witnesses in ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md. |
 | F-02: main call relay lacks device binding and cryptographic peer authentication | Critical | **PARTIALLY MITIGATED ON PR #305 BRANCH ONLY** | PR #305 implements device-scoped control/signaling but is not merged. Keep media fail-closed until signed peer identity and actual DTLS binding are verified. |
 | F-03: multi-device winner is not device-bound | High | **IMPLEMENTED IN PR #305 CANDIDATE; NOT MERGED** | Preserve exact-device answer winner and sender-scoped signaling. Merge only after owner authorization and exact-SHA checks. |
 | F-04: keyring storage is not a non-exportable signing key | High | **OPEN** | Implement native signing APIs, not secret-byte storage through generic keyring. Detect hardware protection level and report it honestly. |
@@ -42,7 +44,7 @@ The review proposes an Account Identity Key (AIK), device certificates signed by
 5. **Revocation freshness:** exact list expiry, clock-skew policy, stale-list behavior and how an online client learns a revocation while a P2P media session is already active.
 6. **First-contact UX:** whether QR/safety-number comparison is mandatory, optional with a warning, or required only for high-assurance calls. The residual first-contact MITM risk must be explicit.
 
-### Candidate model for evaluation, not implementation
+### Historical candidate model for evaluation (superseded by the F-01 ADR)
 
 - An account-scoped public root identity is pinned by each peer on first contact.
 - A device-list snapshot is signed by that root and contains a strictly increasing version, previous snapshot hash, issue/expiry times, and active/revoked device-key certificates.
@@ -51,7 +53,7 @@ The review proposes an Account Identity Key (AIK), device certificates signed by
 - Clients persist the highest accepted list version and root fingerprint. Rollback, same-version equivocation, invalid signature, unknown root change, or expired list blocks peer authentication for that call and surfaces a precise error.
 - Root recovery/rotation requires a separately specified recovery ceremony and visible peer re-verification. The server must not be able to silently replace the root.
 
-This candidate deliberately does not specify how root private-key authority is shared across devices. That is an unresolved design decision, not an implementation detail.
+This historical candidate section is retained for review provenance only. The current structural decision is in ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md: AIRK stays on the primary device; additional devices receive root-signed certificates; RAK authorizes emergency root rotation. Do not implement this historical candidate independently.
 
 ## 4. F-02 and the owner’s visible-function rule
 
@@ -109,15 +111,18 @@ Physical-device acceptance is mandatory on supported Android/iOS versions. Emula
 | 7 | Abuse/privacy/operations | Device/IP rate limits, TURN credentials, safe telemetry and retention tests | OPEN |
 | 8 | Independent acceptance | Signed cryptographer report, adversarial suite, physical-device matrix, final release review | OPEN |
 
-## 7. Open owner decisions required before cryptographic implementation
+## 7. Remaining technical decisions before cryptographic implementation
 
-1. Trust bootstrap: accept AIK + TOFU with mandatory out-of-band verification, or require a different root-authority ceremony?
-2. Multi-device root authority: what must authorize a new device, and how should root signing authority survive loss/recovery without exporting a hardware-bound private key?
-3. First-contact UX: is QR/safety-number verification mandatory for all calls or may users proceed with a clearly labeled unverified state (without media)?
-4. Platform floor: accept Android API 23 / iOS 13 as candidate floors for hardware-backed P-256, subject to device tests, or require a different support policy?
-5. Revocation liveness: approve keepalive/expiry values only after threat analysis and device/network measurements; the review's 30-second interval and ±60-second skew are suggestions, not measured requirements.
+The CTO has selected the structural authority and recovery model in ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md. The following technical details remain deliberately unselected until independent cryptographic review:
 
-No answer is inferred from the uploaded report. Until these decisions are made and independently reviewed, cryptographic implementation and production media activation remain NOT APPROVED.
+1. Signature suite, curve/algorithm and verified hardware compatibility.
+2. Canonical serialization, domain separation, field bounds and cross-platform test vectors.
+3. Recovery phrase wordlist, entropy encoding and key derivation.
+4. Transparency log format, independent witness topology, quorum and consistency proofs.
+5. Directory/checkpoint TTL, clock-skew policy and call authorization lease duration.
+6. Minimum Android/iOS versions and evidence required to claim hardware protection.
+
+These are technical review gates, not requests for the owner to choose cryptographic primitives. No algorithm or implementation is approved by this response.
 
 ## 8. WBS and acceptance
 
