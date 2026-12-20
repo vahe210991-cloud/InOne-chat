@@ -502,8 +502,14 @@ components:
     ProofRequest:
       type: object
       additionalProperties: false
-      required: [signature]
+      required: [challenge, signature]
+      description: |
+        Echoes the exact one-time challenge returned by the server. The server
+        hashes the supplied challenge and compares it with the stored challenge
+        hash before verifying the DIK signature over the finalized, domain-separated
+        proof message. The challenge is public and short-lived, not a secret.
       properties:
+        challenge: { $ref: '#/components/schemas/EncodedBytes' }
         signature: { $ref: '#/components/schemas/EncodedBytes' }
     DirectoryUpdateRequest:
       type: object
