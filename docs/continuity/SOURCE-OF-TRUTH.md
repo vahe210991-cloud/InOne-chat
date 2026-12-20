@@ -299,3 +299,15 @@ The product split does not automatically imply separate or shared identity servi
 - Engine B remains a public-record verifier/distribution service; independent transparency log/witnesses are outside its sole trust boundary.
 - Cryptographic suite, canonical encoding, recovery derivation, certificate/rotation serialization, witness quorum, platform floor, request size and final rate thresholds remain unresolved pending independent review.
 - PR #304 remains Draft/open/unmerged; no tests/builds or runtime acceptance are claimed for this docs-only stage.
+
+
+
+## F-01 AIRK/RAK independent review source-of-truth — 2026-12-20
+
+- Review brief: `development/architecture/calls/F-01-AIRK-RAK-INDEPENDENT-CRYPTO-REVIEW-BRIEF-v1.md`.
+- Preparation report: `development/reports/2026-12-20-f01-independent-crypto-review-package.md`.
+- Target architecture: `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`.
+- Supporting API/SQL contracts: `development/architecture/calls/account-identity.openapi.yaml` and `development/architecture/calls/ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md`.
+- Review must be attributable and independent of the design author/implementer; the owner-uploaded preliminary AI review is context only.
+- No review result was received; no algorithms, encodings, recovery KDF/mnemonic, witness quorum or platform floor are approved.
+- No implementation, migration, runtime route, native key provider or media activation. PR #304 remains Draft/open/unmerged.
