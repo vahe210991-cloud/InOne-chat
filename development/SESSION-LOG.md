@@ -32,3 +32,5 @@
 - No WBS progress increase, cryptographic approval, physical-device acceptance or media enablement.
 - Exact-SHA Actions must be inspected on the final PR head after all documentation commits.
 - Report: `development/reports/2026-12-20-f01-account-identity-root-architecture.md`.
+
+- Reconciled `CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md` with the new ADR: the earlier AIK/TOFU text is now explicitly historical, F-01 structural design points to the selected AIRK/RAK model, and remaining choices are technical review gates rather than owner crypto questions. Commit: `14f8b099231fda47c11fbad35eaebb5e99ade1a0`.
