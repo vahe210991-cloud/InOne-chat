@@ -32,3 +32,6 @@
 - Adds HTTP tests for exact call retry replay, cross-room idempotency-key conflict, and originating-device binding. Registers them in backend Node and PostgreSQL suites alongside the concurrency race tests already merged in #311.
 - Fresh exact-SHA Actions are required for this follow-up; no pass is claimed yet.
 - Report: `development/reports/2026-12-20-f01-call-idempotency-after-concurrency.md`.
+
+
+- Follow-up PR #313 adds the idempotency suite on top of the merged concurrency tests; its own exact-SHA Actions remain pending until all checks finish.
