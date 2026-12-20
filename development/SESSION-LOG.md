@@ -72,3 +72,12 @@
 - Added report `development/reports/2026-12-20-f01-independent-crypto-review-package.md`.
 - This work prepares the request only. No reviewer was contacted, no independent report was received, and no crypto choice is approved. No runtime code, migration, tests or physical-device checks were added/run.
 - PR #304 remains Draft/open/unmerged; no WBS progress increase or Calls media enablement.
+
+## 2026-12-20 — F-01 API contract hardening
+
+- Audited the F-01 OpenAPI draft against the AIRK/RAK ADR and SQL transaction contract.
+- Added authorized peer root-history retrieval, exact identity-event inclusion proofs, explicit transparency state and 202 responses while independent witness evidence is pending.
+- Added pinned Redocly OpenAPI validation workflow and wired it into the exact-SHA acceptance gate.
+- Initial Redocly run on SHA `abac07f9348872b9f7f3b7b8b8d1743e37da227c` passed with one non-blocking missing-license warning. Latest head and checks must be revalidated after continuity commits.
+- Report: `development/reports/2026-12-20-f01-api-contract-hardening.md`.
+- Design-only: no routes, DDL, migration, native key provider or crypto implementation. Independent review remains mandatory. PR #304 remains Draft/open/unmerged.
