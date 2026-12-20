@@ -11,7 +11,7 @@
 
 ## 2026-12-20 — F-01 security acceptance matrix
 
-- Created `development/architecture/calls/F-01-SECURITY-ACCEPTANCE-MATRIX-v1.md` with 76 observable acceptance cases across AIRK/RAK recovery, device enrollment/directory/transparency, Calls DTLS binding/signaling, API persistence and legacy compatibility.
+- Created `development/architecture/calls/F-01-SECURITY-ACCEPTANCE-MATRIX-v1.md` with 60 observable acceptance cases across AIRK/RAK recovery, device enrollment/directory/transparency, Calls DTLS binding/signaling, API persistence and legacy compatibility.
 - Matrix commit: `3bc27d7ae188e25a6e508cb46cc2e955eee83329`; report: `development/reports/2026-12-20-f01-security-acceptance-matrix.md`.
 - Work branch `calls/f01-security-acceptance-matrix-2026-12-20` is based on main `8c8c7290c84f17c5eebbf2afd3cc2d61ea06dc60`, after PR #305 merge.
 - Matrix is test design only. All cases NOT RUN; independent cryptographic review NOT RECEIVED; no algorithms, encodings, KDF, QR payload or witness quorum selected.
