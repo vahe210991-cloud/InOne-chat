@@ -56,3 +56,6 @@
 
 - [F-01 Engine B API contract (OpenAPI draft)](account-identity.openapi.yaml) — proposed REST operations and error/security boundaries; routes are not implemented.
 - [F-01 SQL schema contract v0.1](ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md) — logical tables, constraints and transaction boundaries; not executable DDL.
+
+- [F-01 AIRK/RAK independent cryptographic review brief](F-01-AIRK-RAK-INDEPENDENT-CRYPTO-REVIEW-BRIEF-v1.md) — targeted adversarial review request covering root/recovery trust, API/SQL contracts, transparency and Calls DTLS binding; not a review result.
+- [F-01 independent review package report](../../reports/2026-12-20-f01-independent-crypto-review-package.md) — preparation status and remaining gates.
