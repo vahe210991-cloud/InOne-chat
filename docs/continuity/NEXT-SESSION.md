@@ -914,3 +914,18 @@ Report: [F-01 Engine B identity source audit](../../development/reports/2026-12-
 10. No WBS progress increase until implementation and verification pass on one exact SHA.
 
 Report: [F-01 API and SQL schema contract](../../development/reports/2026-12-20-f01-api-sql-contract.md).
+
+
+---
+
+## F-01 next stage — independent AIRK/RAK review
+
+1. Read `F-01-AIRK-RAK-INDEPENDENT-CRYPTO-REVIEW-BRIEF-v1.md` with the AIRK/RAK ADR, Engine B source audit, OpenAPI and SQL contract.
+2. Obtain an attributable review from a qualified independent cryptographer/protocol security reviewer. The reviewer must not be the design author or implementer. The owner-uploaded AI review is not sufficient.
+3. Require an explicit verdict, ranked findings, exact source paths/line ranges/SHAs, current Android/iOS platform evidence, root/recovery and transparency analysis, API/SQL findings and cross-platform test vectors.
+4. Do not treat this request document as approval. Do not choose algorithms, mnemonic/KDF, encoding or witness quorum until the independent report is received and critical findings are resolved.
+5. Do not implement migration 0048, runtime routes, native key provider or protocol cryptography before the review gate. Non-crypto work may continue only if it does not lock unresolved wire/security choices.
+6. Keep PR #304 Draft/open/unmerged. Re-fetch exact head and Actions after changes; no merge without explicit owner authorization.
+7. Keep Calls UI visible and media fail-closed per unverified peer/device. No WBS progress increase.
+
+Report: [F-01 independent cryptographic review package](../../development/reports/2026-12-20-f01-independent-crypto-review-package.md).
