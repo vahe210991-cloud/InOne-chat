@@ -24,3 +24,11 @@
 - The intended invariants are one persisted call and one shared call ID for concurrent retries, plus exactly one winning answer device; the losing device must receive `call_answered_elsewhere` and observe `deviceStatus=answered_elsewhere`.
 - Tests are included in backend Node and PostgreSQL test scripts. Exact-SHA Actions have not yet completed; no pass or security approval is claimed.
 - PR #310 remains open and unmerged. Its exact head `16be586795171335600845d43e67664c261a4c0c` has 19/19 checks green but is one commit behind/diverged from current main after PR #308 merged. GitHub App exposes no safe branch rebase/merge operation here; do not merge the stale branch or synthesize a merge tree.
+
+
+## Calls idempotency follow-up — 2026-12-20
+
+- PR #311 was merged after all 19/19 exact-SHA checks passed. Current-main follow-up branch `calls/f01-idempotency-after-concurrency-2026-12-20` is based on merge commit `eeb316b6753831f7cf7a025b43eab86e7c4d3003`.
+- Adds HTTP tests for exact call retry replay, cross-room idempotency-key conflict, and originating-device binding. Registers them in backend Node and PostgreSQL suites alongside the concurrency race tests already merged in #311.
+- Fresh exact-SHA Actions are required for this follow-up; no pass is claimed yet.
+- Report: `development/reports/2026-12-20-f01-call-idempotency-after-concurrency.md`.
