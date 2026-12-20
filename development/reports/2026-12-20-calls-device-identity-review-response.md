@@ -103,3 +103,8 @@ The approved internal Calls weights remain 18/14/20/10/18/10/10. Top-level WBS v
 ## 9. Non-claims
 
 No product source implementation, cryptographic protocol approval, external expert audit, physical-device test, production media activation, TURN provisioning, merge or WBS progress increase is claimed.
+
+
+## 10. Additional source inspection: existing device approvals
+
+A direct read of Engine B `server.js` on main SHA `da4b8b2bbd01cf00f6510cc61e03d94082385ba1` (new-device login and `/approvals` handlers) confirms that the existing approval flow uses a six-digit code plus a one-time `pollSecret` claim. The existing device authorizes session enrollment, but the flow does not sign the new device's call public key, create an account root, or publish a signed device-list version. Therefore `/approvals` is not an F-01 trust anchor. It may be reused for UX/delivery only after a separate cryptographic authorization layer is designed and reviewed.
