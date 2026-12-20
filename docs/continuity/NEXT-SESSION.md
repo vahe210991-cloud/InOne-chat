@@ -878,3 +878,21 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 10. Complete adversarial recovery, replay, rollback, equivocation, concurrency and physical Android/iOS test plans before claiming F-01 acceptance.
 
 Report: [F-01 Account Identity Root Key architecture](../../development/reports/2026-12-20-f01-account-identity-root-architecture.md).
+
+
+---
+
+## F-01 next-stage instructions — Engine B backend contract (2026-12-20)
+
+1. Read `ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md` and `ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md` in full.
+2. The source audit is against main SHA `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`; re-fetch live main and source files before implementation.
+3. Do not reuse /approvals, device_keys, device_signing_keys, device_cleanup_signing_keys, MLS, biometric, cleanup or session credentials as F-01 identity authority.
+4. Freeze the cryptographic suite, canonical encoding, recovery derivation and transparency witness contract after independent cryptographic review.
+5. Convert the logical operations into a versioned API/OpenAPI and SQL schema contract using existing Engine B patterns. Do not invent endpoints before checking current OpenAPI and route inventories.
+6. Recheck migration directory and SCHEMA_VERSION. The next prefix is expected to be 0048, but confirm live main before creating it.
+7. Implement root/directory/enrollment/revocation updates atomically in PostgreSQL and memory adapters. Use only server-resolved account/device context from authed(req).
+8. Keep legacy login/chat flows operational. Existing devices are not auto-enrolled from MLS/biometric/cleanup keys; Calls media remains blocked only for the unenrolled device/peer, with visible UI and a precise error.
+9. Keep PR #304 Draft/open/unmerged and inspect all applicable exact-SHA Actions after the latest commit. No merge without explicit owner authorization.
+10. No WBS progress increase until implementation and verification are accepted on one exact SHA.
+
+Report: [F-01 Engine B identity source audit](../../development/reports/2026-12-20-f01-engine-b-identity-source-audit.md).
