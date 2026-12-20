@@ -51,3 +51,13 @@
 - Main source baseline audited: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`; migration 0047 was the latest at that baseline. Recheck live main before reserving 0048.
 - Cryptographic suite, canonical encoding, recovery derivation, transparency format/quorum, payload limits and final rate thresholds remain open pending independent review and implementation-level source reconciliation.
 - PR #304 remains Draft/open/unmerged. No tests/builds run for this documentation-only stage.
+
+
+## F-01 independent AIRK/RAK cryptographic review — 2026-12-20
+
+- Review request: `development/architecture/calls/F-01-AIRK-RAK-INDEPENDENT-CRYPTO-REVIEW-BRIEF-v1.md`.
+- Preparation report: `development/reports/2026-12-20-f01-independent-crypto-review-package.md`.
+- Scope covers AIRK/RAK/DIK root trust and recovery, API/SQL security, native Android/iOS key custody, transparency, device lifecycle and Calls DTLS fingerprint binding.
+- The report must be attributable and authored by a qualified reviewer independent of the design author/implementer. The previous owner-uploaded AI review is not sufficient.
+- No reviewer was contacted and no independent report was received in this stage. No crypto suite, encoding, KDF/mnemonic, witness quorum or platform security floor is approved.
+- No implementation, migration 0048, runtime routes, native provider, test or physical-device acceptance was added/run. PR #304 remains Draft/open/unmerged; no WBS progress or media enablement.
