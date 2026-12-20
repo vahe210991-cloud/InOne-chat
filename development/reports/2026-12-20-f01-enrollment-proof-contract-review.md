@@ -29,3 +29,9 @@ The challenge is a public, short-lived nonce, not a secret. The exact signed-mes
 - No enrollment route or server implementation was changed.
 - No SQL migration, native key provider or cryptographic algorithm was introduced.
 - Independent AIRK/RAK review remains outstanding. PR #304 remains Draft/open/unmerged; no merge is requested.
+
+## Additional API lifecycle findings
+
+- The enrollment state machine included `denied`, but the API exposed no operation to reach that state. Added `POST /identity/enrollments/{enrollmentId}/deny`, restricted to the current AIRK-authorized primary device, with an atomic pending-approval transition and conflict handling for terminal states.
+- Added a 256-entry response bound to the authenticated account's root-history list, matching the peer root-history bound and preventing unbounded response growth.
+- These are API-contract changes only. The primary-device authorization proof, idempotency details and exact cryptographic signed-message formats remain subject to the independent protocol review.
