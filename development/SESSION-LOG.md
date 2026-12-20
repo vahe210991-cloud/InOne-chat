@@ -34,3 +34,16 @@
 - Report: `development/reports/2026-12-20-f01-account-identity-root-architecture.md`.
 
 - Reconciled `CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md` with the new ADR: the earlier AIK/TOFU text is now explicitly historical, F-01 structural design points to the selected AIRK/RAK model, and remaining choices are technical review gates rather than owner crypto questions. Commit: `14f8b099231fda47c11fbad35eaebb5e99ade1a0`.
+
+
+## 2026-12-20 — F-01 Engine B identity source audit
+
+- Audited canonical Engine B schema/server/store/migrations and mobile Rust secure storage on main SHA `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Confirmed no AIRK/RAK root record, root-signed device certificate, signed device directory or root-rotation history exists on main.
+- Confirmed `/approvals` is a session approval flow only; `device_signing_keys` is optional biometric step-up; `device_cleanup_signing_keys` is organization cleanup; `device_keys` is MLS material. None may be reused for F-01.
+- Confirmed current device revocation is operational/session revocation, not a peer-verifiable root-signed directory update.
+- Confirmed generic keyring storage of MLS/cleanup bytes does not prove non-exportable AIRK/DIK signing.
+- Added `development/architecture/calls/ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md` and report `development/reports/2026-12-20-f01-engine-b-identity-source-audit.md`.
+- Current schema/migration version is 0047; next migration prefix expected 0048 after rechecking live main.
+- No product code, API, schema or native provider changed. No tests/builds run for this source-audit stage.
+- Report: `development/reports/2026-12-20-f01-engine-b-identity-source-audit.md`.
