@@ -27,3 +27,14 @@
 - No product code, migration, API route, native provider or runtime behavior changed. No builds/tests or physical-device checks were run.
 - No cryptographic approval, Calls media enablement or WBS progress increase is claimed.
 - Stage report: `development/reports/2026-12-20-f01-account-identity-root-architecture.md`.
+
+
+## F-01 Engine B source audit — 2026-12-20
+
+- Source-backed backend integration design: `development/architecture/calls/ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md`.
+- Report: `development/reports/2026-12-20-f01-engine-b-identity-source-audit.md`.
+- Main source baseline inspected: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Engine B has no AIRK/RAK, root-signed device certificates, signed directory or root rotation records. Existing /approvals is session approval only; biometric, cleanup and MLS keys are purpose-specific and cannot be reused.
+- Current device revocation revokes operational sessions but does not publish a peer-verifiable root-signed directory update.
+- Current migration version is 0047; next prefix expected 0048 after live-main recheck.
+- Source audit and backend contract design only. No code, migration, route or native key provider implemented; no tests/builds run for this documentation stage.
