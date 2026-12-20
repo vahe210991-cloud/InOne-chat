@@ -261,3 +261,15 @@ The product split does not automatically imply separate or shared identity servi
 - Main remains at the last verified base SHA `da4b8b2bbd01cf00f6510cc61e03d94082385ba1` for these PR candidates. Verify live main before future work.
 - The AIK/TOFU/signed-device-list mechanism, P-256, fixed binary encoding, hardware-attestation levels and keepalive timing remain candidate proposals only. Do not implement them as accepted protocol choices.
 - No production media enablement, TURN provisioning, external expert audit or physical Android/iOS DTLS acceptance is recorded.
+
+
+## F-01 Account Identity Root Key source-of-truth — 2026-12-20
+
+- Canonical architecture proposal: `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`.
+- Stage report: `development/reports/2026-12-20-f01-account-identity-root-architecture.md`.
+- Calls index: `development/architecture/calls/README.md`.
+- Branch: `calls/sdk-compatibility-spike-2026-12-19`; PR #304 remains Draft/open/unmerged.
+- Main base used: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`; branch was 17 ahead / 0 behind at start of this stage.
+- Selected architecture structure: primary-device-only AIRK, offline RAK recovery authority, per-device DIK certificates, QR first-contact verification, signed monotonic device directory and independent transparency witnesses.
+- Design-only; no crypto suite, wire encoding, mnemonic derivation, witness topology or platform floor approved. Independent cryptographic review remains mandatory.
+- No product source, API, schema, native key provider or physical-device acceptance was added. No WBS progress changed.
