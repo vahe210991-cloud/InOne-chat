@@ -28,6 +28,16 @@ export const DEFAULT_RATE_LIMITS = {
   callsPerAccount: [{ windowMs: 60_000, limit: 5 }, { windowMs: HOUR_MS, limit: 20 }],
   incomingCallsPerAccount: [{ windowMs: 60_000, limit: 60 }],
   callSignalsPerAccount: [{ windowMs: 60_000, limit: 120 }, { windowMs: HOUR_MS, limit: 2000 }],
+  callsPerDevice: [{ windowMs: 60_000, limit: 5 }, { windowMs: HOUR_MS, limit: 20 }],
+  callsPerAddress: [{ windowMs: 60_000, limit: 60 }, { windowMs: HOUR_MS, limit: 500 }],
+  incomingCallsPerDevice: [{ windowMs: 60_000, limit: 120 }],
+  incomingCallsPerAddress: [{ windowMs: 60_000, limit: 1200 }],
+  callActionsPerDevice: [{ windowMs: 60_000, limit: 120 }],
+  callActionsPerAddress: [{ windowMs: 60_000, limit: 1200 }],
+  callSignalsPerDevice: [{ windowMs: 60_000, limit: 120 }, { windowMs: HOUR_MS, limit: 2000 }],
+  callSignalsPerAddress: [{ windowMs: 60_000, limit: 1200 }, { windowMs: HOUR_MS, limit: 20000 }],
+  callSignalReadsPerDevice: [{ windowMs: 60_000, limit: 120 }],
+  callSignalReadsPerAddress: [{ windowMs: 60_000, limit: 1200 }],
   phoneRegistrationPerPhone: [{ windowMs: DAY_MS, limit: 3 }],
 };
 
