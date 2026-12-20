@@ -47,7 +47,7 @@ The review proposes an Account Identity Key (AIK), device certificates signed by
 - An account-scoped public root identity is pinned by each peer on first contact.
 - A device-list snapshot is signed by that root and contains a strictly increasing version, previous snapshot hash, issue/expiry times, and active/revoked device-key certificates.
 - Each device call key is purpose-separated and bound to one account/device, with a certificate chain terminating at the pinned root.
-- New-device enrollment is authorized by a cryptographically verified existing-device approval. The current `/approvals` flow may be reused as a delivery/UX mechanism only after its exact signing and authorization properties are proven; an authenticated bearer session or server-generated approval record is not itself a root of trust.
+- New-device enrollment requires a cryptographically verifiable authorization from an already trusted account device. The current `/approvals` flow is **not** such a signature mechanism: source inspection shows a six-digit code displayed to the new device, approval by an authenticated existing device, and a one-time `pollSecret` claim that returns a session. It may be reused for delivery/UX only; it does not sign a device-key certificate or establish an account root. An authenticated bearer session or server-generated approval record is not itself a root of trust.
 - Clients persist the highest accepted list version and root fingerprint. Rollback, same-version equivocation, invalid signature, unknown root change, or expired list blocks peer authentication for that call and surfaces a precise error.
 - Root recovery/rotation requires a separately specified recovery ceremony and visible peer re-verification. The server must not be able to silently replace the root.
 
@@ -148,3 +148,8 @@ The approved internal Calls WBS weights remain 18/14/20/10/18/10/10. Top-level W
 ## 10. Explicit non-claims
 
 This response is not a cryptographic approval, independent expert audit, implementation, physical-device result, production readiness decision, media activation, TURN deployment or PR merge authorization.
+
+
+### Source-backed finding: existing device approval is not a cryptographic root
+
+In Engine B `server.js` on main SHA `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`, the new-device flow creates a six-digit approval code and a random `pollSecret`; an existing authenticated device submits the code, and the new device later claims the result using the poll secret. The flow authorizes session enrollment but does not produce a signature over the new device's call public key, an account root key, or a signed device-list version. Therefore it cannot be treated as the F-01 trust anchor without a new cryptographic layer and a separate review.
