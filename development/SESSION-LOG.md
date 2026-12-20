@@ -34,3 +34,13 @@
 - Created `calls/f01-idempotency-after-concurrency-2026-12-20` from that new main and ported the HTTP idempotency test source from stale PR #310.
 - Registered idempotency suite in backend Node and PostgreSQL scripts alongside the concurrency suite. Added report `development/reports/2026-12-20-f01-call-idempotency-after-concurrency.md`.
 - Exact-SHA CI for this follow-up is pending; no pass or merge readiness is claimed.
+
+
+## 2026-12-21 — Calls signaling reconnect cursor tests
+
+- Started from main `6453d05a02203a05813e4c7f7b51ec1f6f920ec7` after PR #313 merged.
+- Created `calls/signaling-reconnect-cursor-tests-2026-12-21`.
+- Added PostgreSQL-backed HTTP regression coverage for monotonic signaling sequence, cursor resume after simulated disconnect, repeated polling without consuming events, caught-up cursor, device-bound signaling read, and malformed/unsafe cursor rejection.
+- Registered the test in backend `test` and `test:db` scripts.
+- Report: `development/reports/2026-12-21-calls-signaling-reconnect-cursor-tests.md`.
+- Exact-SHA Actions must pass before this PR can be considered merge-ready. This test stage is not proof of native WebRTC reconnect or E2EE.
