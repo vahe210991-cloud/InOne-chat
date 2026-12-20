@@ -929,3 +929,5 @@ Report: [F-01 API and SQL schema contract](../../development/reports/2026-12-20-
 7. Keep Calls UI visible and media fail-closed per unverified peer/device. No WBS progress increase.
 
 Report: [F-01 independent cryptographic review package](../../development/reports/2026-12-20-f01-independent-crypto-review-package.md).
+
+F-01 enrollment proof correction: `ProofRequest` now requires the issued challenge bytes and signature so the server can compare the challenge hash and verify/consume it atomically. See `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`. Recheck latest exact-SHA Actions after this commit chain. Continue design-level threat review only; no crypto/runtime implementation until independent AIRK/RAK review is received.
