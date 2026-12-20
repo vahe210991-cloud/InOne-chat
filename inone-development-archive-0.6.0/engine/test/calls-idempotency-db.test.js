@@ -93,7 +93,7 @@ test('call idempotency key is bound to the originating device', async () => {
     });
     assert.equal(created.status, 201);
 
-    const secondDevice = await ChatClient.create(s.base, OWNER, 'OWNER_SECOND_DEVICE', PW);
+    const secondDevice = await ChatClient.loginFromNewDevice(s.base, OWNER, PW, 'OWNER_SECOND_DEVICE', s.owner);
     const replayFromOtherDevice = await request(s.base, 'POST', '/calls', secondDevice.token, {
       roomId: ROOM,
       media: 'audio',
