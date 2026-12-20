@@ -16,3 +16,11 @@
 - Fix commit: `8eaddf9eb243cc65f69114a3425de93717ce07ea`; report: `development/reports/2026-12-20-ios-frb-lockfile-artifact-fix.md`.
 - Exact-SHA CI pending; do not call the fix accepted until the iOS job and all applicable checks pass on its final SHA.
 - This is isolated CI repair only. PR #303 remains Draft/open/unmerged. No WBS change and no merge.
+
+
+## Calls concurrency race tests — 2026-12-20
+
+- New PR branch `calls/f01-concurrency-race-tests-2026-12-20` adds executable HTTP/PostgreSQL race tests for simultaneous retries using one `clientCallId` and simultaneous answers from two callee devices.
+- The intended invariants are one persisted call and one shared call ID for concurrent retries, plus exactly one winning answer device; the losing device must receive `call_answered_elsewhere` and observe `deviceStatus=answered_elsewhere`.
+- Tests are included in backend Node and PostgreSQL test scripts. Exact-SHA Actions have not yet completed; no pass or security approval is claimed.
+- PR #310 remains open and unmerged. Its exact head `16be586795171335600845d43e67664c261a4c0c` has 19/19 checks green but is one commit behind/diverged from current main after PR #308 merged. GitHub App exposes no safe branch rebase/merge operation here; do not merge the stale branch or synthesize a merge tree.

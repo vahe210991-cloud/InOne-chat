@@ -17,3 +17,12 @@
 - Fix commit: `8eaddf9eb243cc65f69114a3425de93717ce07ea`; report: `development/reports/2026-12-20-ios-frb-lockfile-artifact-fix.md`.
 - Branch `ci/fix-ios-frb-lockfile-artifact-2026-12-20` is based on live main `8c8c7290c84f17c5eebbf2afd3cc2d61ea06dc60`. Exact-SHA validation pending.
 - This fixes the artifact lockfile mismatch only; it does not establish iOS compilation or full PR #303 acceptance. No WBS change and no merge.
+
+
+## 2026-12-20 — Calls concurrency race test stage
+
+- Created branch `calls/f01-concurrency-race-tests-2026-12-20` from main `f436510200c1936b2272938be19ae6f276ebd51d`.
+- Added `calls-concurrency-race-db.test.js`: concurrent duplicate call creation must converge to one call ID and one incoming call; simultaneous answers from two callee devices must bind the call to exactly one device, with the losing device receiving `call_answered_elsewhere`.
+- Registered the new suite in both backend Node and PostgreSQL test scripts.
+- Exact-SHA CI is pending. No test result or security approval is claimed until Actions complete on the final head.
+- PR #310 is 19/19 green on exact SHA `16be586795171335600845d43e67664c261a4c0c`, but after PR #308 merged, its branch is one commit behind and diverged. GitHub App does not expose a safe rebase/merge-branch action; no synthetic merge tree or stale-branch merge was attempted.
