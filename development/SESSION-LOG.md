@@ -51,3 +51,13 @@
 - Added `mobile/integration_test/calls_webrtc_fingerprint_test.dart` and wired it into the Android emulator runtime smoke. It checks native peer-connection local/remote SDP access and fingerprint parity using a data-channel offer. It does not complete DTLS or prove certificate-mismatch rejection.
 - Expanded SDP parser unit coverage to 19 cases and corrected CRLF/control-character negative test inputs plus an invalid Dart test expression.
 - Updated the SDK compatibility report and PR #303 body. Current source checkpoint: `074c44d3b0abe252d0bd1374efafcd9eee6c7fbb`; fresh Flutter mobile/iOS and repository checks were queued at the time of report update. No green result claimed.
+
+
+## 2026-12-20 — PR #303 FRB artifact lockfile correction
+
+- Exact-SHA Actions log for prior head `39eed0f9bf5a9f17bfdbe01205348d21d2c727aa` confirmed the iOS artifact comparison failed because Android dependency resolution rewrote the runner working-tree `mobile/pubspec.lock` before packaging.
+- Backported the live-main workflow correction to `.github/workflows/openmls-frb-codegen.yml`: package the exact committed lockfile using `git show "$EXPECTED_SHA:mobile/pubspec.lock"`.
+- Fix commit: `d683a9dcb49673786dfd97ab6fb4c2f44525669a`. Remote file read-back passed and its blob SHA matches live main.
+- Exact-SHA Actions for the new head: NOT RUN; GitHub returned zero check-runs and zero workflow runs. No CI pass is claimed.
+- PR #303 remains Draft/open/unmerged. No main change, merge, or product acceptance.
+- Report: `development/reports/2026-12-20-pr303-frb-lockfile-correction.md`.
