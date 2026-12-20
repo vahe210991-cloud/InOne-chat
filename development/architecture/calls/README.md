@@ -50,3 +50,5 @@
 - [Device identity review response and revised work plan](CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md) — finding-by-finding disposition, trust-anchor questions and implementation gates; proposal only, not cryptographic approval.
 
 - [F-01 Account Identity Root Key architecture](ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md) — CTO-selected root/recovery/device authority model; design-only pending independent cryptographic review.
+
+- [F-01 Engine B integration design](ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md) — source-backed map of existing identity/device storage, approval, revocation and the required backend contract; design-only.
