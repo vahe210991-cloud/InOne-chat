@@ -1,7 +1,7 @@
 # InOne Calls Beta 1.0 — Rust↔Dart FFI v2 specification
 
-Status: architecture specification for review; no implementation authorization implied.  
-Date: 2026-12-03  
+Status: architecture specification for review; no implementation authorization implied.
+Date: 2026-12-03
 Scope: personal DirectConversation only, backed by the already approved private MLS room. Group/channel FFI compatibility is preserved and remains a separate API surface.
 
 ## 1. Security objective

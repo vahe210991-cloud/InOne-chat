@@ -1,7 +1,7 @@
 # Calls and F-01 consolidation on current main
 
-**Date:** 2026-12-21  
-**Base:** `main` at `fd4fc50bf4a7ffcce1b5306c008a94892b63102e`  
+**Date:** 2026-12-21
+**Base:** `main` at `fd4fc50bf4a7ffcce1b5306c008a94892b63102e`
 **Purpose:** consolidate the still-useful architecture, protocol contracts, security acceptance material and executable device-control tests from PRs #212, #234, #236, #303, #304, #306 and #309 without importing stale snapshots over current main.
 
 ## Source disposition
