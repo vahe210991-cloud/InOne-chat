@@ -47,3 +47,17 @@
 - Current schema/migration version is 0047; next migration prefix expected 0048 after rechecking live main.
 - No product code, API, schema or native provider changed. No tests/builds run for this source-audit stage.
 - Report: `development/reports/2026-12-20-f01-engine-b-identity-source-audit.md`.
+
+
+## 2026-12-20 — F-01 API and SQL schema contract
+
+- Revalidated the F-01 backend contract against Engine B main baseline `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`: bearer-session device resolution, route conventions, existing biometric endpoint purpose, revocation transaction, centralized rate-limit module, migration 0047 and the repository's Contact Card OpenAPI example.
+- Added `development/architecture/calls/account-identity.openapi.yaml` (OpenAPI 3.1 draft) for identity genesis/read, new-device enrollment/proof/approval, signed directory, root rotation/history, peer directory access and transparency checkpoint retrieval.
+- Added `development/architecture/calls/ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md` for root/current state, immutable root history, device certificates, enrollment requests, signed directory snapshots, append-only events and cached external transparency evidence.
+- Added stage report `development/reports/2026-12-20-f01-api-sql-contract.md`.
+- All artifacts are design-only. No route, SQL DDL, migration 0048, store implementation, crypto suite, wire encoding, native provider or runtime behavior was added.
+- API security boundary uses server-resolved account/device context; peer directory reads require existing authorized relationship and conceal unauthorized/absent subjects with the same 404.
+- Existing operational device revocation remains separate from peer-verifiable AIRK-signed directory revocation. Transparency witnesses remain external; Engine B is only a cache/distribution point.
+- No tests/builds were run for this documentation-only stage. Independent cryptographic review remains mandatory before implementation.
+- PR #304 remains Draft/open/unmerged. Exact head and Actions status must be rechecked after the final continuity/PR metadata updates.
+- Report: `development/reports/2026-12-20-f01-api-sql-contract.md`.
