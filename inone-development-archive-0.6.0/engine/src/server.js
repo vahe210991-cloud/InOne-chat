@@ -226,6 +226,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     for (let i = chain.length - 1; i >= 0 && trustedProxySet.has(candidate); i -= 1) candidate = chain[i];
     return candidate;
   };
+  const enforceCallRate = async (res, req, d, deviceLimit, addressLimit) => {
+    const device = await checkRate(deviceLimit, key(d.userId, d.deviceId));
+    if (!device.allowed) {
+      send(res, 429, { error: 'call request rate limit exceeded for this device', code: 'call_device_rate_limited', retryAt: new Date(device.retryAt).toISOString() });
+      return true;
+    }
+    const address = await checkRate(addressLimit, clientIp(req));
+    if (!address.allowed) {
+      send(res, 429, { error: 'call request rate limit exceeded for this IP address', code: 'call_ip_rate_limited', retryAt: new Date(address.retryAt).toISOString() });
+      return true;
+    }
+    return false;
+  };
   if (!pinPepper || pinPepper.length < 32) {
     // Без перца сервер не запускается: иначе PIN легко перебрать после утечки базы.
     throw new Error('PIN_PEPPER обязателен и не короче 32 символов');
@@ -1935,6 +1948,7 @@ if (req.method === 'GET' && p === '/calls/incoming') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('incomingCallsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many incoming call checks', retryAt: new Date(rate.retryAt).toISOString() });
+  if (await enforceCallRate(res, req, d, 'incomingCallsPerDevice', 'incomingCallsPerAddress')) return;
   const incoming = await storage.callsIncoming(d.userId, now());
   return send(res, 200, {
     calls: incoming.map((call) => ({
@@ -1948,6 +1962,7 @@ if (req.method === 'POST' && p === '/calls') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('callsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many call attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  if (await enforceCallRate(res, req, d, 'callsPerDevice', 'callsPerAddress')) return;
   const { roomId, media, clientCallId } = body;
   if (typeof roomId !== 'string' || !roomId.trim() || media !== 'audio' ||
       typeof clientCallId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(clientCallId)) {
@@ -1987,6 +2002,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'sign
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const callId = decodeURIComponent(callRoute[1]);
+  if (await enforceCallRate(res, req, d, 'callActionsPerDevice', 'callActionsPerAddress')) return;
   const expired = await storage.callExpire(callId, now());
   if (expired) {
     await notifyCallDevices(expired, 'expired');
@@ -2009,6 +2025,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('callSignalsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many call signaling attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  if (await enforceCallRate(res, req, d, 'callSignalsPerDevice', 'callSignalsPerAddress')) return;
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
@@ -2039,6 +2056,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
 if (callRoute && req.method === 'GET' && callRoute[2] === 'signals') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  if (await enforceCallRate(res, req, d, 'callSignalReadsPerDevice', 'callSignalReadsPerAddress')) return;
   const callId = decodeURIComponent(callRoute[1]);
   const afterRaw = url.searchParams.get('after') ?? '0';
   if (!/^\d{1,12}$/.test(afterRaw) || Number(afterRaw) > Number.MAX_SAFE_INTEGER) return send(res, 400, { error: 'after must be a non-negative sequence' });
