@@ -84,3 +84,10 @@ The design explicitly separates cryptographic device identity from account login
 No Calls WBS percentage is increased. The approved internal Calls weights remain 18/14/20/10/18/10/10. Top-level WBS v1.1 and Beta 1.0 baseline remain 42% implementation / 31% verification.
 
 No cryptographic approval, independent audit, product implementation, test pass, physical-device result, production media activation, merge or release acceptance is claimed.
+
+
+## 8. Review-response reconciliation
+
+- Updated `CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md` to point to this ADR as the current F-01 structural design and to distinguish CTO architecture decisions from the remaining technical choices reserved for independent review.
+- The historical candidate discussion is retained for provenance and must not be implemented separately.
+- Review-response reconciliation commit: `14f8b099231fda47c11fbad35eaebb5e99ade1a0`.
