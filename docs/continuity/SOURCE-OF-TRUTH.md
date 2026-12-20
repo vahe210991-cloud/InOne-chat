@@ -250,3 +250,14 @@ The product split does not automatically imply separate or shared identity servi
 - Feed migration is `0040-feed-media-lease-fencing.sql`; 0038 is already used by organization purge and 0039 by Direct Conversations on main.
 - Exact-head PostgreSQL/migration and six applicable Actions checks passed on the pre-reconciliation PR #246 SHA; new exact-head checks are required after the integration updates.
 - No production Feed routes, queue activation, worker image/decoder or Flutter integration are included. Production activation remains gated on scope/WBS, authorization/privacy and orchestration work.
+
+
+## Calls device identity review source-of-truth addendum — 2026-12-20
+
+- Owner-uploaded preliminary review is preserved verbatim at `development/reports/2026-12-19-independent-review-calls-device-identity-v1.md`, SHA-256 `5554c9f59d7de9553e117b21fb3cfb39d3f01466cb24783a0062fe0d8dd15f01`.
+- Finding disposition and revised design questions: `development/architecture/calls/CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md`.
+- The review's REJECT applies to protocol proposal v1 and media enablement. It is not a signed independent cryptographer report and does not satisfy the independent-review gate.
+- Device-scoped call-control implementation is in Draft PR #305, not main: head `78ce39a79f62269fcba3c7c7d7ed77db8d50f010`; all 9 returned exact-head PR workflows PASS. No merge has been authorized.
+- Main remains at the last verified base SHA `da4b8b2bbd01cf00f6510cc61e03d94082385ba1` for these PR candidates. Verify live main before future work.
+- The AIK/TOFU/signed-device-list mechanism, P-256, fixed binary encoding, hardware-attestation levels and keepalive timing remain candidate proposals only. Do not implement them as accepted protocol choices.
+- No production media enablement, TURN provisioning, external expert audit or physical Android/iOS DTLS acceptance is recorded.
