@@ -24,6 +24,6 @@
 - Created PR #308 from live main `e5fdc43cf2c8bc5257d947ee6bf149037b6f0503`: HTTP device revocation ends a bound call, invalidates the exact device session, prevents silent reuse of the revoked device ID and releases call slots.
 - PR #308 exact head `421286e2428abacc5be0ef42f2637dd7cacad5ca` completed 19/19 checks successfully, including backend Node and PostgreSQL integration. PR remains Draft/open/unmerged. No owner merge authorization.
 - Created PR #310 from the same main: HTTP idempotent call retries return the same call ID; cross-room reuse is rejected; idempotency key is bound to the originating device. Included in both backend Node and PostgreSQL test commands.
-- PR #310 exact head `dc1b680eeb1f1511afc3444446c53f4e9c1706d7` Actions were queued/in progress at checkpoint.
+- PR #310 initial head `dc1b680eeb1f1511afc3444446c53f4e9c1706d7` caught one incorrect expected status in the cross-device replay test: API correctly returns HTTP 409, not 403. Corrected the assertion; new head `c45c181ca586bf030104fdd526636a449415835b` awaits fresh exact-SHA Actions.
 - Report: `development/reports/2026-12-20-f01-call-idempotency-test-stage.md`.
 - No cryptographic identity or media security acceptance is claimed. F-01 60-case matrix remains design-only/NOT RUN.
