@@ -76,7 +76,7 @@ test('signaling cursor resumes after a simulated disconnect without gaps or dupl
       }),
     ]);
     assert.deepEqual(candidates.map((item) => item.status), [200, 200]);
-    assert.deepEqual(candidates.map((item) => item.body.sequence), [2, 3]);
+    assert.deepEqual(candidates.map((item) => item.body.sequence).sort(), [2, 3]);
 
     // First polling session receives the first event, then loses its connection.
     const initial = await request(s.base, 'GET', `/calls/${callId}/signals?after=0`, s.callee.token);
