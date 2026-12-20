@@ -600,6 +600,103 @@ dbTest('SD KeyPackage claim: replay after restart returns the same durable resul
   }
 });
 
+
+dbTest('SD24: PostgreSQL binds calls to exact devices, serializes Answer and terminates on revoke', async () => {
+  const db = await testDatabase();
+  const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+  const server = await start(store);
+  try {
+    const alice = await ChatClient.create(server.base, ALICE, 'A_PHONE', PW);
+    const bob = await ChatClient.create(server.base, BOB, 'B_PHONE', PW);
+    const alice2 = await ChatClient.loginFromNewDevice(server.base, ALICE, PW, 'A_LAPTOP', alice);
+    const bob2 = await ChatClient.loginFromNewDevice(server.base, BOB, PW, 'B_TABLET', bob);
+    const roomId = '!pg-call-device-binding:inone.test';
+    await alice.createRoom(roomId, [ALICE, BOB]);
+
+    const started = await alice.raw('POST', '/calls', {
+      roomId, media: 'audio', clientCallId: 'pg-call-device-binding-001',
+      callerDeviceId: 'forged-device-id',
+    });
+    assert.equal(started.state, 'ringing');
+    assert.equal(Object.hasOwn(started, 'callerDeviceId'), false);
+    const callId = started.callId;
+    const callerInbox = await db.pool.query(
+      "SELECT body FROM inbox WHERE device_key = $1 AND stream = 'calls' ORDER BY id",
+      [`${ALICE}|A_PHONE`],
+    );
+    assert.equal(callerInbox.rows.length, 1);
+    assert.equal(callerInbox.rows[0].body.deviceStatus, 'available');
+    const secondCallerView = await alice2.raw('GET', `/calls/${callId}`);
+    assert.equal(secondCallerView.call.deviceStatus, 'device_mismatch');
+
+    const sameDeviceReplay = await alice.raw('POST', '/calls', {
+      roomId, media: 'audio', clientCallId: 'pg-call-device-binding-001',
+    });
+    assert.equal(sameDeviceReplay.callId, callId);
+    await assert.rejects(alice2.raw('POST', '/calls', {
+      roomId, media: 'audio', clientCallId: 'pg-call-device-binding-001',
+    }), (e) => e.status === 409 && e.message.includes('call_device_mismatch'));
+
+    const offer = await alice.raw('POST', `/calls/${callId}/signals`, {
+      signal: { type: 'offer', sdp: 'v=0\\r\\n' },
+    });
+    assert.equal(offer.sequence, 1);
+
+    const answers = await Promise.all([
+      req(server.base, 'POST', `/calls/${callId}/answer`, { token: bob.token, body: {} }),
+      req(server.base, 'POST', `/calls/${callId}/answer`, { token: bob2.token, body: {} }),
+    ]);
+    assert.equal(answers.filter((r) => r.status === 200 && r.json.call?.state === 'connecting').length, 1);
+    assert.equal(answers.filter((r) => r.status === 409 && r.json.code === 'call_answered_elsewhere').length, 1);
+    const winner = answers[0].status === 200 ? bob : bob2;
+    const loser = winner === bob ? bob2 : bob;
+    const loserView = await loser.raw('GET', `/calls/${callId}`);
+    assert.equal(loserView.call.deviceStatus, 'answered_elsewhere');
+    const retry = await winner.raw('POST', `/calls/${callId}/answer`, {});
+    assert.equal(retry.call.state, 'connecting');
+    await assert.rejects(loser.raw('GET', `/calls/${callId}/signals?after=0`), (e) => e.status === 409);
+    await assert.rejects(alice2.raw('GET', `/calls/${callId}/signals?after=0`), (e) => e.status === 409);
+    const remoteOffer = await winner.raw('GET', `/calls/${callId}/signals?after=0`);
+    assert.equal(remoteOffer.signals.length, 1);
+    assert.equal(remoteOffer.signals[0].signal.type, 'offer');
+
+    const revoke = loser.raw('DELETE', `/devices/${winner.deviceId}`);
+    const inFlightIce = winner.raw('POST', `/calls/${callId}/signals`, {
+      signal: { type: 'ice', candidate: 'candidate:2 1 UDP 1 127.0.0.1 10 typ host' },
+    }).catch((error) => ({ status: error.status }));
+    const [revoked, ice] = await Promise.all([revoke, inFlightIce]);
+    assert.equal(revoked.ok, true);
+    assert.ok(ice.sequence === 2 || [401, 409].includes(ice.status), 'signal either commits before revocation or is rejected after it');
+    const ended = await alice.raw('GET', `/calls/${callId}`);
+    assert.equal(ended.call.state, 'ended');
+    await assert.rejects(alice.raw('GET', `/calls/${callId}/signals?after=0`), (e) => e.status === 409);
+
+    const next = await alice.raw('POST', '/calls', {
+      roomId, media: 'audio', clientCallId: 'pg-call-device-binding-002',
+    });
+    assert.equal(next.state, 'ringing', 'revocation releases both active participant slots');
+
+    await db.pool.query(
+      "UPDATE calls SET state = 'connecting', caller_device_id = NULL, callee_device_id = NULL, expires_at = $2 WHERE call_id = $1",
+      [next.callId, Date.now() + 60 * 60_000],
+    );
+    await db.pool.query(
+      'INSERT INTO call_signals (call_id, sequence, sender_id, signal, created_at) VALUES ($1, 1, $2, $3::jsonb, $4)',
+      [next.callId, ALICE, JSON.stringify({ type: 'offer', sdp: 'legacy-unbound-offer' }), Date.now()],
+    );
+    const legacyView = await alice.raw('GET', `/calls/${next.callId}`);
+    assert.equal(legacyView.call.deviceStatus, 'device_binding_required');
+    await assert.rejects(loser.raw('POST', `/calls/${next.callId}/answer`, {}), (e) => e.status === 409 && e.message.includes('call_device_binding_required'));
+    await assert.rejects(loser.raw('GET', `/calls/${next.callId}/signals?after=0`), (e) => e.status === 409 && e.message.includes('call_device_binding_required'));
+    await assert.rejects(alice.raw('GET', `/calls/${next.callId}/signals?after=0`), (e) => e.status === 409 && e.message.includes('call_device_binding_required'));
+    const legacyCleanup = await alice.raw('POST', `/calls/${next.callId}/end`, {});
+    assert.equal(legacyCleanup.call.state, 'ended', 'legacy unbound call remains terminally cleanable');
+  } finally {
+    await server.stop();
+    await db.close();
+  }
+});
+
 dbTest('SD17: неожиданные внутренние ошибки не раскрывают детали HTTP-клиенту', async () => {
   const db = await testDatabase();
   const store = createStore({ pool: db.pool, pinPepper: PEPPER });

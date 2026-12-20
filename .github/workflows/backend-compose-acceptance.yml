@@ -62,8 +62,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version FROM schema_migrations WHERE version = '0045-feed-storage-accounting'" | grep -Fx '0045-feed-storage-accounting'
-          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT COUNT(*) FROM schema_migrations" | awk '$1 < 44 { exit 1 }'
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version FROM schema_migrations WHERE version = '0049-calls-inbox-stream'" | grep -Fx '0049-calls-inbox-stream'
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT COUNT(*) FROM schema_migrations" | awk '$1 < 48 { exit 1 }'
       - name: Collect Compose diagnostics
         if: always()
         run: |

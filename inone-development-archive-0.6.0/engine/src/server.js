@@ -226,6 +226,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     for (let i = chain.length - 1; i >= 0 && trustedProxySet.has(candidate); i -= 1) candidate = chain[i];
     return candidate;
   };
+  const enforceCallRate = async (res, req, d, deviceLimit, addressLimit) => {
+    const device = await checkRate(deviceLimit, key(d.userId, d.deviceId));
+    if (!device.allowed) {
+      send(res, 429, { error: 'call request rate limit exceeded for this device', code: 'call_device_rate_limited', retryAt: new Date(device.retryAt).toISOString() });
+      return true;
+    }
+    const address = await checkRate(addressLimit, clientIp(req));
+    if (!address.allowed) {
+      send(res, 429, { error: 'call request rate limit exceeded for this IP address', code: 'call_ip_rate_limited', retryAt: new Date(address.retryAt).toISOString() });
+      return true;
+    }
+    return false;
+  };
   if (!pinPepper || pinPepper.length < 32) {
     // Без перца сервер не запускается: иначе PIN легко перебрать после утечки базы.
     throw new Error('PIN_PEPPER обязателен и не короче 32 символов');
@@ -251,6 +264,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
   let pinChecks = 0;               // сколько раз реально проверяли PIN (для теста перебора)
 
   const key = (u, d) => `${u}|${d}`;
+  const callFailure = (res, reason) => {
+    const status = reason === 'not_found' ? 404 : reason === 'invalid_role' ? 403 : reason === 'signal_limit' ? 429 : reason === 'inactive_device' ? 401 : 409;
+    const code = ({ idempotency_conflict: 'call_idempotency_conflict' })[reason] ?? `call_${reason}`;
+    return send(res, status, { error: reason, code });
+  };
   const send = (res, status, obj) => {
     res.writeHead(status, { 'content-type': 'application/json', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
     res.end(JSON.stringify(obj));
@@ -309,7 +327,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
   };
   const revokeDevice = async (rec) => {
     const deviceKey = key(rec.userId, rec.deviceId);
-    await storage.revokeDevice(deviceKey);
+    const endedCalls = await storage.revokeDevice(deviceKey, now());
+    for (const call of endedCalls ?? []) {
+      await notifyCallDevices(call, 'ended');
+      await recordCallActivity(call, 'call_ended', 'Audio call ended', 'An audio call ended after a device was revoked');
+    }
     await storage.deletePushToken(deviceKey);
     // Отозванное устройство больше не выдаётся как получатель ключевых пакетов и приветствий.
     await storage.mlsDropDevicePackages(rec.userId, rec.deviceId);
@@ -794,10 +816,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       for (const userId of [call.callerId, call.calleeId]) {
         for (const device of await storage.devicesOfUser(userId)) {
           if (device.revoked) continue;
+          const deviceView = await storage.callGetForUser(call.callId, userId, device.deviceId);
           await storage.enqueue(
             key(userId, device.deviceId),
             'calls',
-            { callId: call.callId, roomId: call.roomId, state, sequence },
+            { callId: call.callId, roomId: call.roomId, state, deviceStatus: deviceView?.deviceStatus ?? 'unavailable', sequence },
             `call:${call.callId}:${state}:${sequence ?? 'state'}:${device.deviceId}`,
             call.expiresAt,
           );
@@ -1925,6 +1948,7 @@ if (req.method === 'GET' && p === '/calls/incoming') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('incomingCallsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many incoming call checks', retryAt: new Date(rate.retryAt).toISOString() });
+  if (await enforceCallRate(res, req, d, 'incomingCallsPerDevice', 'incomingCallsPerAddress')) return;
   const incoming = await storage.callsIncoming(d.userId, now());
   return send(res, 200, {
     calls: incoming.map((call) => ({
@@ -1938,6 +1962,7 @@ if (req.method === 'POST' && p === '/calls') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('callsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many call attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  if (await enforceCallRate(res, req, d, 'callsPerDevice', 'callsPerAddress')) return;
   const { roomId, media, clientCallId } = body;
   if (typeof roomId !== 'string' || !roomId.trim() || media !== 'audio' ||
       typeof clientCallId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(clientCallId)) {
@@ -1946,11 +1971,12 @@ if (req.method === 'POST' && p === '/calls') {
   const callId = randomBytes(16).toString('hex');
   const createdAt = now();
   const expiresAt = createdAt + 45_000;
-  const result = await storage.callCreate({ callId, roomId, callerId: d.userId, clientCallId, createdAt, expiresAt });
+  const result = await storage.callCreate({ callId, roomId, callerId: d.userId, callerDeviceId: d.deviceId, clientCallId, createdAt, expiresAt });
   if (!result.ok) {
     if (result.reason === 'not_direct_room') return send(res, 400, { error: 'audio calls require a conversation with exactly two active members' });
     if (result.reason === 'not_member') return send(res, 403, { error: 'current conversation membership is required' });
     if (result.reason === 'idempotency_conflict') return send(res, 409, { error: 'clientCallId was already used for a different conversation', code: 'call_idempotency_conflict' });
+    if (result.reason === 'device_mismatch' || result.reason === 'inactive_device') return callFailure(res, result.reason);
     return send(res, 409, { error: 'one of the participants is already in a call', code: 'participant_busy' });
   }
   await notifyCallDevices(result.call, result.call.state);
@@ -1968,7 +1994,7 @@ if (callRoute && req.method === 'GET' && !callRoute[2]) {
     await notifyCallDevices(expired, 'expired');
     await recordExpiredCallActivity(expired);
   }
-  const call = await storage.callGetForUser(callId, d.userId);
+  const call = await storage.callGetForUser(callId, d.userId, d.deviceId);
   if (!call) return send(res, 404, { error: 'call not found' });
   return send(res, 200, { call });
 }
@@ -1976,6 +2002,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'sign
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const callId = decodeURIComponent(callRoute[1]);
+  if (await enforceCallRate(res, req, d, 'callActionsPerDevice', 'callActionsPerAddress')) return;
   const expired = await storage.callExpire(callId, now());
   if (expired) {
     await notifyCallDevices(expired, 'expired');
@@ -1983,8 +2010,8 @@ if (callRoute && req.method === 'POST' && callRoute[2] && callRoute[2] !== 'sign
     return send(res, 410, { error: 'call expired', code: 'call_expired' });
   }
   const action = callRoute[2];
-  const result = await storage.callTransition(callId, d.userId, action, now());
-  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : 409, { error: result.reason === 'not_found' ? 'call not found' : 'call state does not allow this action' });
+  const result = await storage.callTransition(callId, d.userId, d.deviceId, action, now());
+  if (!result.ok) return callFailure(res, result.reason);
   await notifyCallDevices(result.call, result.call.state);
   if (result.call.state === 'declined') {
     await recordCallActivity(result.call, 'call_missed', 'Missed call', 'An audio call was declined');
@@ -1998,6 +2025,7 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const rate = await checkRate('callSignalsPerAccount', d.userId);
   if (!rate.allowed) return send(res, 429, { error: 'too many call signaling attempts', retryAt: new Date(rate.retryAt).toISOString() });
+  if (await enforceCallRate(res, req, d, 'callSignalsPerDevice', 'callSignalsPerAddress')) return;
   const callId = decodeURIComponent(callRoute[1]);
   const expired = await storage.callExpire(callId, now());
   if (expired) {
@@ -2019,15 +2047,16 @@ if (callRoute && req.method === 'POST' && callRoute[2] === 'signals') {
       signal.sdpMLineIndex !== undefined && (!Number.isInteger(signal.sdpMLineIndex) || signal.sdpMLineIndex < 0 || signal.sdpMLineIndex > 65535)) {
     return send(res, 400, { error: 'invalid ICE candidate' });
   }
-  const result = await storage.callSignalAppend(callId, d.userId, signal, now());
-  if (!result.ok) return send(res, result.reason === 'not_found' ? 404 : result.reason === 'invalid_role' ? 403 : result.reason === 'signal_limit' ? 429 : 409, { error: result.reason === 'not_found' ? 'call not found' : result.reason === 'invalid_role' ? 'only the designated participant may send this signal' : result.reason === 'signal_limit' ? 'call signaling limit reached' : 'call is no longer active' });
-  const call = await storage.callGetForUser(callId, d.userId);
+  const result = await storage.callSignalAppend(callId, d.userId, d.deviceId, signal, now());
+  if (!result.ok) return callFailure(res, result.reason);
+  const call = await storage.callGetForUser(callId, d.userId, d.deviceId);
   await notifyCallDevices(call, 'signal', result.sequence);
   return send(res, 200, { sequence: result.sequence });
 }
 if (callRoute && req.method === 'GET' && callRoute[2] === 'signals') {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
+  if (await enforceCallRate(res, req, d, 'callSignalReadsPerDevice', 'callSignalReadsPerAddress')) return;
   const callId = decodeURIComponent(callRoute[1]);
   const afterRaw = url.searchParams.get('after') ?? '0';
   if (!/^\d{1,12}$/.test(afterRaw) || Number(afterRaw) > Number.MAX_SAFE_INTEGER) return send(res, 400, { error: 'after must be a non-negative sequence' });
@@ -2036,8 +2065,9 @@ if (callRoute && req.method === 'GET' && callRoute[2] === 'signals') {
     await notifyCallDevices(expired, 'expired');
     await recordCallActivity(expired, 'call_missed', 'Missed call', 'An audio call was not answered');
   }
-  const result = await storage.callSignalsFor(callId, d.userId, Number(afterRaw));
+  const result = await storage.callSignalsFor(callId, d.userId, d.deviceId, Number(afterRaw));
   if (!result) return send(res, 404, { error: 'call not found' });
+  if (result.ok === false) return callFailure(res, result.reason);
   return send(res, 200, result);
 }
 const WORKSPACE_MODULES = ['messages', 'organization', 'profile', 'system_status'];

@@ -1515,13 +1515,36 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const { rows } = await pool.query('SELECT old_value, new_value, actor, reason, changed_at FROM flag_changes WHERE key = $1 ORDER BY id', [key]);
       return rows; // имена столбцов как в таблице: так читает журнал команда scripts/set-flag.mjs
     },
-    async revokeDevice(deviceKey) {
-      // Отключённое устройство теряет все ключи, незавершённые MLS packages и очередь доставки.
-      await inTransaction(async (c) => {
+    async revokeDevice(deviceKey, at = Date.now()) {
+      return inTransaction(async (c) => {
         const { rows: deviceRows } = await c.query(
           'SELECT user_id, device_id FROM devices WHERE device_key = $1 FOR UPDATE',
           [deviceKey],
         );
+        const terminatedCalls = [];
+        if (deviceRows[0]) {
+          const { user_id: userId, device_id: deviceId } = deviceRows[0];
+          const { rows: boundCalls } = await c.query(
+            `SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at
+               FROM calls
+              WHERE state IN ('ringing','connecting')
+                AND ((caller_id = $1 AND caller_device_id = $2)
+                  OR (callee_id = $1 AND callee_device_id = $2))
+              ORDER BY call_id
+              FOR UPDATE`,
+            [userId, deviceId],
+          );
+          for (const call of boundCalls) {
+            await c.query("UPDATE calls SET state = 'ended', ended_at = $2 WHERE call_id = $1", [call.call_id, at]);
+            await c.query('DELETE FROM active_call_participants WHERE call_id = $1', [call.call_id]);
+            await c.query('DELETE FROM call_signals WHERE call_id = $1', [call.call_id]);
+            terminatedCalls.push({
+              callId: call.call_id, roomId: call.room_id, callerId: call.caller_id,
+              calleeId: call.callee_id, state: 'ended', createdAt: Number(call.created_at),
+              expiresAt: Number(call.expires_at), endedAt: at,
+            });
+          }
+        }
         await c.query('UPDATE devices SET revoked = TRUE WHERE device_key = $1', [deviceKey]);
         if (deviceRows[0]) {
           await c.query('DELETE FROM mls_key_packages WHERE user_id = $1 AND device_id = $2', [deviceRows[0].user_id, deviceRows[0].device_id]);
@@ -1535,8 +1558,6 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
               WHERE c.target_user_id = $1 AND c.result IS NOT NULL`,
             [deviceRows[0].user_id, deviceRows[0].device_id],
           );
-        }
-        if (deviceRows[0]) {
           await c.query('DELETE FROM mls_welcomes WHERE user_id = $1 AND device_id = $2 AND acked_at IS NULL', [deviceRows[0].user_id, deviceRows[0].device_id]);
         }
         await c.query('DELETE FROM device_keys WHERE device_key = $1', [deviceKey]);
@@ -1549,6 +1570,7 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
            WHERE device_key = $1 AND status IN ('queued', 'failed', 'processing')`,
           [deviceKey],
         );
+        return terminatedCalls;
       });
     },
 
@@ -3299,9 +3321,14 @@ async mlsPendingRemovalsFor(userId) {
       return rowCount === 1;
     },
 
-    async callCreate({ callId, roomId, callerId, clientCallId, createdAt, expiresAt }) {
+    async callCreate({ callId, roomId, callerId, callerDeviceId, clientCallId, createdAt, expiresAt }) {
       try {
         return await inTransaction(async (client) => {
+          const { rows: activeDevice } = await client.query(
+            'SELECT 1 FROM devices WHERE user_id = $1 AND device_id = $2 AND revoked = FALSE FOR SHARE',
+            [callerId, callerDeviceId],
+          );
+          if (!activeDevice[0]) return { ok: false, reason: 'inactive_device' };
           const { rows: expired } = await client.query("SELECT call_id FROM calls WHERE state IN ('ringing','connecting') AND expires_at <= $1 FOR UPDATE", [createdAt]);
           for (const row of expired) {
             await client.query("UPDATE calls SET state = 'expired', ended_at = $2 WHERE call_id = $1", [row.call_id, createdAt]);
@@ -3309,12 +3336,13 @@ async mlsPendingRemovalsFor(userId) {
             await client.query('DELETE FROM call_signals WHERE call_id = $1', [row.call_id]);
           }
           const { rows: existing } = await client.query(
-            'SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2',
+            'SELECT call_id, room_id, caller_id, callee_id, caller_device_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2',
             [callerId, clientCallId],
           );
           if (existing[0]) {
             const row = existing[0];
             if (row.room_id !== roomId) return { ok: false, reason: 'idempotency_conflict' };
+            if (row.caller_device_id !== callerDeviceId) return { ok: false, reason: 'device_mismatch' };
             const replayAccess = await lockRoomWriteAccess(client, row.room_id, callerId);
             if (replayAccess) return { ok: false, reason: 'not_member' };
             return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
@@ -3336,8 +3364,8 @@ async mlsPendingRemovalsFor(userId) {
           if (participants.length !== 2 || participants[0].user_id !== initialParticipants[0].user_id ||
               participants[1].user_id !== initialParticipants[1].user_id) return { ok: false, reason: 'not_direct_room' };
           await client.query(
-            "INSERT INTO calls (call_id, room_id, caller_id, callee_id, media, state, client_call_id, created_at, expires_at) VALUES ($1,$2,$3,$4,'audio','ringing',$5,$6,$7)",
-            [callId, roomId, callerId, calleeId, clientCallId, createdAt, expiresAt],
+            "INSERT INTO calls (call_id, room_id, caller_id, callee_id, caller_device_id, media, state, client_call_id, created_at, expires_at) VALUES ($1,$2,$3,$4,$5,'audio','ringing',$6,$7,$8)",
+            [callId, roomId, callerId, calleeId, callerDeviceId, clientCallId, createdAt, expiresAt],
           );
           await client.query(
             'INSERT INTO active_call_participants (user_id, call_id) VALUES ($1,$3),($2,$3)',
@@ -3347,9 +3375,13 @@ async mlsPendingRemovalsFor(userId) {
         });
       } catch (error) {
         if (error?.code === '23505') {
-          const { rows } = await pool.query('SELECT call_id, room_id, caller_id, callee_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2', [callerId, clientCallId]);
+          const { rows } = await pool.query('SELECT call_id, room_id, caller_id, callee_id, caller_device_id, state, created_at, expires_at FROM calls WHERE caller_id = $1 AND client_call_id = $2', [callerId, clientCallId]);
           const row = rows[0];
-          if (row) return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
+          if (row) {
+            if (row.room_id !== roomId) return { ok: false, reason: 'idempotency_conflict' };
+            if (row.caller_device_id !== callerDeviceId) return { ok: false, reason: 'device_mismatch' };
+            return { ok: true, replayed: true, call: { callId: row.call_id, roomId: row.room_id, callerId: row.caller_id, calleeId: row.callee_id, state: row.state, createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) } };
+          }
           return { ok: false, reason: 'busy' };
         }
         throw error;
@@ -3386,9 +3418,10 @@ async mlsPendingRemovalsFor(userId) {
       }));
     },
 
-    async callGetForUser(callId, userId) {
+    async callGetForUser(callId, userId, deviceId) {
       const { rows } = await pool.query(
-        `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.state, c.created_at, c.expires_at, c.ended_at
+        `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.caller_device_id, c.callee_device_id,
+                c.state, c.created_at, c.expires_at, c.ended_at
            FROM calls c
            JOIN rooms r ON r.room_id = c.room_id
            JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
@@ -3398,15 +3431,29 @@ async mlsPendingRemovalsFor(userId) {
         [callId, userId],
       );
       const r = rows[0];
-      return r ? {
+      if (!r) return null;
+      let deviceStatus = 'available';
+      if (r.state === 'connecting') {
+        if (!r.caller_device_id || !r.callee_device_id) deviceStatus = 'device_binding_required';
+        else if (r.caller_id === userId && r.caller_device_id !== deviceId ||
+                 r.callee_id === userId && r.callee_device_id !== deviceId) deviceStatus = 'answered_elsewhere';
+      } else if (r.state === 'ringing' && r.caller_id === userId && r.caller_device_id !== deviceId) {
+        deviceStatus = 'device_mismatch';
+      }
+      return {
         callId: r.call_id, roomId: r.room_id, callerId: r.caller_id, calleeId: r.callee_id,
-        state: r.state, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at),
+        state: r.state, deviceStatus, createdAt: Number(r.created_at), expiresAt: Number(r.expires_at),
         endedAt: r.ended_at === null ? null : Number(r.ended_at),
-      } : null;
+      };
     },
 
-    async callTransition(callId, userId, action, at) {
+    async callTransition(callId, userId, deviceId, action, at) {
       return inTransaction(async (client) => {
+        const { rows: activeDevice } = await client.query(
+          'SELECT 1 FROM devices WHERE user_id = $1 AND device_id = $2 AND revoked = FALSE FOR SHARE',
+          [userId, deviceId],
+        );
+        if (!activeDevice[0]) return { ok: false, reason: 'inactive_device' };
         const { rows: initialRows } = await client.query(
           'SELECT room_id, caller_id, callee_id FROM calls WHERE call_id = $1',
           [callId],
@@ -3418,13 +3465,33 @@ async mlsPendingRemovalsFor(userId) {
         const { rows } = await client.query('SELECT * FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
         if (!call || call.room_id !== initial.room_id || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
-        if (action === 'answer' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
+        if (action === 'answer') {
+          if (call.callee_id !== userId) return { ok: false, reason: 'invalid_state' };
+          if (call.state === 'connecting') {
+            if (!call.caller_device_id || !call.callee_device_id) return { ok: false, reason: 'device_binding_required' };
+            return call.callee_device_id === deviceId
+              ? { ok: true, replayed: true, call: { callId, roomId: call.room_id, callerId: call.caller_id, calleeId: call.callee_id, state: call.state, createdAt: Number(call.created_at), expiresAt: Number(call.expires_at), endedAt: null } }
+              : { ok: false, reason: 'answered_elsewhere' };
+          }
+          if (call.state !== 'ringing') return { ok: false, reason: 'invalid_state' };
+          if (!call.caller_device_id) return { ok: false, reason: 'device_binding_required' };
+        }
         if (action === 'decline' && (call.callee_id !== userId || call.state !== 'ringing')) return { ok: false, reason: 'invalid_state' };
-        if (action === 'end' && !['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+        if (action === 'end') {
+          if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
+          if (call.state === 'ringing') {
+            if (call.caller_device_id && (call.caller_id !== userId || call.caller_device_id !== deviceId)) return { ok: false, reason: 'device_mismatch' };
+          } else if (call.caller_device_id && call.callee_device_id) {
+            if (call.caller_id === userId && call.caller_device_id !== deviceId ||
+                call.callee_id === userId && call.callee_device_id !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+          }
+        }
         const nextState = action === 'answer' ? 'connecting' : action === 'decline' ? 'declined' : 'ended';
         const nextExpiry = nextState === 'connecting' ? at + 4 * 60 * 60_000 : Number(call.expires_at);
-        await client.query('UPDATE calls SET state = $2, expires_at = $4, ended_at = $3 WHERE call_id = $1', [callId, nextState, nextState === 'connecting' ? null : at, nextExpiry]);
-        if (nextState !== 'connecting') {
+        if (nextState === 'connecting') {
+          await client.query('UPDATE calls SET state = $2, callee_device_id = $3, expires_at = $4, ended_at = NULL WHERE call_id = $1', [callId, nextState, deviceId, nextExpiry]);
+        } else {
+          await client.query('UPDATE calls SET state = $2, expires_at = $4, ended_at = $3 WHERE call_id = $1', [callId, nextState, at, nextExpiry]);
           await client.query('DELETE FROM active_call_participants WHERE call_id = $1', [callId]);
           await client.query('DELETE FROM call_signals WHERE call_id = $1', [callId]);
         }
@@ -3432,8 +3499,13 @@ async mlsPendingRemovalsFor(userId) {
       });
     },
 
-    async callSignalAppend(callId, userId, signal, createdAt) {
+    async callSignalAppend(callId, userId, deviceId, signal, createdAt) {
       return inTransaction(async (client) => {
+        const { rows: activeDevice } = await client.query(
+          'SELECT 1 FROM devices WHERE user_id = $1 AND device_id = $2 AND revoked = FALSE FOR SHARE',
+          [userId, deviceId],
+        );
+        if (!activeDevice[0]) return { ok: false, reason: 'inactive_device' };
         const { rows: initialRows } = await client.query(
           'SELECT room_id, caller_id, callee_id FROM calls WHERE call_id = $1',
           [callId],
@@ -3442,30 +3514,65 @@ async mlsPendingRemovalsFor(userId) {
         if (!initial || (initial.caller_id !== userId && initial.callee_id !== userId)) return { ok: false, reason: 'not_found' };
         const access = await lockRoomWriteAccess(client, initial.room_id, userId);
         if (access) return { ok: false, reason: 'not_found' };
-        const { rows } = await client.query('SELECT caller_id, callee_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
+        const { rows } = await client.query('SELECT caller_id, callee_id, caller_device_id, callee_device_id, state FROM calls WHERE call_id = $1 FOR UPDATE', [callId]);
         const call = rows[0];
         if (!call || (call.caller_id !== userId && call.callee_id !== userId)) return { ok: false, reason: 'not_found' };
+        if (!call.caller_device_id) return { ok: false, reason: 'device_binding_required' };
+        if (call.caller_id === userId && call.caller_device_id !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+        if (call.callee_id === userId && (!call.callee_device_id || call.callee_device_id !== deviceId)) return { ok: false, reason: 'answered_elsewhere' };
+        if (call.state === 'connecting' && !call.callee_device_id) return { ok: false, reason: 'device_binding_required' };
         if (!['ringing', 'connecting'].includes(call.state)) return { ok: false, reason: 'invalid_state' };
-        if (signal.type === 'offer' && call.caller_id !== userId || signal.type === 'answer' && call.callee_id !== userId) return { ok: false, reason: 'invalid_role' };
+        if (signal.type === 'offer' && (call.caller_id !== userId || call.caller_device_id !== deviceId) ||
+            signal.type === 'answer' && (call.callee_id !== userId || call.callee_device_id !== deviceId || call.state !== 'connecting') ||
+            signal.type === 'ice' && call.state !== 'connecting' && call.caller_id !== userId) return { ok: false, reason: 'invalid_role' };
         const { rows: seqRows } = await client.query('SELECT COALESCE(MAX(sequence), 0)::bigint AS sequence FROM call_signals WHERE call_id = $1', [callId]);
         const sequence = Number(seqRows[0].sequence) + 1;
         if (sequence > 128) return { ok: false, reason: 'signal_limit' };
         await client.query(
-          'INSERT INTO call_signals (call_id, sequence, sender_id, signal, created_at) VALUES ($1,$2,$3,$4::jsonb,$5)',
-          [callId, sequence, userId, JSON.stringify(signal), createdAt],
+          'INSERT INTO call_signals (call_id, sequence, sender_id, sender_device_id, signal, created_at) VALUES ($1,$2,$3,$4,$5::jsonb,$6)',
+          [callId, sequence, userId, deviceId, JSON.stringify(signal), createdAt],
         );
         return { ok: true, sequence };
       });
     },
 
-    async callSignalsFor(callId, userId, after) {
-      const call = await this.callGetForUser(callId, userId);
-      if (!call) return null;
-      const { rows } = await pool.query(
-        'SELECT sequence, signal, created_at FROM call_signals WHERE call_id = $1 AND sender_id <> $2 AND sequence > $3 ORDER BY sequence LIMIT 100',
-        [callId, userId, after],
-      );
-      return { call, signals: rows.map((r) => ({ sequence: Number(r.sequence), signal: r.signal, createdAt: Number(r.created_at) })) };
+    async callSignalsFor(callId, userId, deviceId, after) {
+      return inTransaction(async (client) => {
+        const { rows: activeDevice } = await client.query(
+          'SELECT 1 FROM devices WHERE user_id = $1 AND device_id = $2 AND revoked = FALSE FOR SHARE',
+          [userId, deviceId],
+        );
+        if (!activeDevice[0]) return { ok: false, reason: 'inactive_device' };
+        const { rows: callsForUser } = await client.query(
+          `SELECT c.call_id, c.room_id, c.caller_id, c.callee_id, c.caller_device_id, c.callee_device_id,
+                  c.state, c.created_at, c.expires_at, c.ended_at
+             FROM calls c
+             JOIN rooms r ON r.room_id = c.room_id
+             JOIN organizations o ON o.org_id = r.org_id AND o.status = 'approved'
+             JOIN room_members rm ON rm.room_id = c.room_id AND rm.user_id = $2
+            WHERE c.call_id = $1 AND (c.caller_id = $2 OR c.callee_id = $2)
+              AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.target_user_id = $2 AND p.room_ids @> jsonb_build_array(c.room_id) AND p.state IN ('awaiting_mls','awaiting_device_purge'))`,
+          [callId, userId],
+        );
+        const binding = callsForUser[0];
+        if (!binding) return null;
+        if (!binding.caller_device_id || !binding.callee_device_id) return { ok: false, reason: 'device_binding_required' };
+        if (binding.state !== 'connecting') return { ok: false, reason: 'invalid_state' };
+        const localDevice = binding.caller_id === userId ? binding.caller_device_id : binding.callee_device_id;
+        if (localDevice !== deviceId) return { ok: false, reason: 'answered_elsewhere' };
+        const remoteUser = binding.caller_id === userId ? binding.callee_id : binding.caller_id;
+        const remoteDevice = binding.caller_id === userId ? binding.callee_device_id : binding.caller_device_id;
+        const { rows } = await client.query(
+          'SELECT sequence, signal, created_at FROM call_signals WHERE call_id = $1 AND sender_id = $2 AND sender_device_id = $3 AND sequence > $4 ORDER BY sequence LIMIT 100',
+          [callId, remoteUser, remoteDevice, after],
+        );
+        const call = {
+          callId: binding.call_id, roomId: binding.room_id, callerId: binding.caller_id, calleeId: binding.callee_id,
+          state: binding.state, deviceStatus: 'available', createdAt: Number(binding.created_at),
+          expiresAt: Number(binding.expires_at), endedAt: binding.ended_at === null ? null : Number(binding.ended_at),
+        };
+        return { ok: true, call, signals: rows.map((r) => ({ sequence: Number(r.sequence), signal: r.signal, createdAt: Number(r.created_at) })) };
+      });
     },
 
     async activityList(userId, before, limit) {
