@@ -89,3 +89,11 @@
 - Report: `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`.
 - Design-only; no runtime route or crypto implementation. Exact signed-message encoding remains blocked on independent review.
 - Previous exact SHA `b513157c` had all functional checks green; acceptance gate was still running when checked. New commits require a fresh exact-SHA validation run.
+
+## 2026-12-20 — F-01 enrollment lifecycle follow-up
+
+- Completed API lifecycle review after fixing the challenge proof request.
+- Added `POST /identity/enrollments/{enrollmentId}/deny` for the AIRK-authorized primary device; state transition is atomic and only applies while awaiting primary approval.
+- Bounded own root-history response to 256 entries.
+- Updated report: `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`.
+- New OpenAPI revision is awaiting exact-SHA CI. No runtime changes; independent crypto review remains a hard gate.
