@@ -860,3 +860,21 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 8. Continue F-06 signed keepalive/revocation liveness, F-09 TURN policy, F-10 device/IP rate limits, and F-11 safe logging/retention as separate work packages. Do not provision paid infrastructure without owner permission.
 9. Do not change WBS v1.1 or baseline 42% implementation / 31% verification. Do not assign Calls progress without accepted implementation and verification evidence.
 10. Obtain a signed independent cryptographer review before cryptographic acceptance or media activation. Physical-device and exact-SHA CI evidence remain separate gates.
+
+
+---
+
+## F-01 next-stage instructions — Account Identity Root Key (2026-12-20)
+
+1. Read `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md` in full. It supersedes the earlier unresolved candidate list in the Calls review response where the two conflict; it does not supersede the requirement for independent cryptographic review.
+2. Treat the selected structure as design-only: AIRK remains on the primary device, RAK is an offline recovery authority, each device has a separate DIK, and the backend stores public records only.
+3. Obtain an independent cryptographer review before selecting signature algorithms, canonical encoding, recovery mnemonic derivation, transparency witness quorum, platform floor or implementing production cryptography.
+4. Next perform a source-backed Engine B audit for existing account/device identity tables, auth/device lifecycle and migration numbering. Define contracts from existing source; do not invent routes or schema fields without that audit.
+5. Keep PR #304 Draft/open/unmerged. Re-fetch its exact head and inspect all applicable GitHub Actions after the latest documentation commit. Do not reuse checks from earlier SHAs.
+6. Keep PR #303 and #305 open unless their own lifecycle and supersession evidence is reviewed. No merge without explicit owner authorization.
+7. Do not reuse MLS, biometric, cleanup, session, SQLCipher or push keys. Keep primary-root signing inside native platform APIs; no private key bytes in Dart or logs.
+8. Keep call UI visible. Calls media remains fail-closed per unverified peer/device until signed identity and actual DTLS fingerprint verification pass.
+9. Do not change WBS weights or Beta 1.0 baseline. No implementation/verification progress increase from this design-only stage.
+10. Complete adversarial recovery, replay, rollback, equivocation, concurrency and physical Android/iOS test plans before claiming F-01 acceptance.
+
+Report: [F-01 Account Identity Root Key architecture](../../development/reports/2026-12-20-f01-account-identity-root-architecture.md).
