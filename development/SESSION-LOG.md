@@ -7,3 +7,16 @@
 - Exact-head migration integrity caught the duplicate `0046` prefix. Kept `0046-beta1-six-mobile-flows.sql`; renamed notifications inbox to `0047-notifications-inbox.sql`; updated its marker and `SCHEMA_VERSION` to `0047-notifications-inbox`. Both SQL additions remain in `schema.sql`.
 - The failed migration-integrity check belonged to the pre-correction SHA and must not be treated as the final result. Re-run and inspect all applicable Actions on the final SHA after the synchronization report commit.
 - Report: `development/reports/2026-12-18-pr293-pr299-main-sync.md`. Both PRs remain Draft/open/unmerged; no merge to main, branch deletion or force update was performed.
+
+
+## 2026-12-20 — Calls device identity review response
+
+- Preserved the owner-uploaded Claude review verbatim at `development/reports/2026-12-19-independent-review-calls-device-identity-v1.md`; SHA-256 `5554c9f59d7de9553e117b21fb3cfb39d3f01466cb24783a0062fe0d8dd15f01`.
+- Added `development/architecture/calls/CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md` and stage report `development/reports/2026-12-20-calls-device-identity-review-response.md`. Updated Calls README and continuity current-state/next-session/source-of-truth.
+- The review is a preliminary AI-assisted source review, not a signed independent cryptographer opinion; no physical Android/iOS device testing was performed. Protocol proposal v1 remains rejected for implementation/media enablement.
+- F-01 trust anchor, F-04 native non-exportable signer, F-05 physical DTLS fingerprint proof remain open. P-256, fixed binary encoding and AIK/TOFU remain candidates only.
+- PR #305 exact head `78ce39a79f62269fcba3c7c7d7ed77db8d50f010` has 9 returned pull_request workflow runs PASS, including exact-SHA acceptance. PR #305 remains Draft/open/unmerged and is not live-main behavior.
+- PR #304 documentation branch updated; exact head after this session's final commit must be re-fetched and all applicable Actions rerun/inspected. No test/build is claimed for the documentation change itself.
+- No global 503 feature-off guard is accepted as product behavior. Keep call controls visible; keep media fail-closed for each unverified call/device.
+- No merge, production media activation, external cryptographer acceptance or WBS progress change.
+- Report: `development/reports/2026-12-20-calls-device-identity-review-response.md`.
