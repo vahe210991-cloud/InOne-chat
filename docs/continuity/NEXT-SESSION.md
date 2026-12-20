@@ -896,3 +896,21 @@ Report: [F-01 Account Identity Root Key architecture](../../development/reports/
 10. No WBS progress increase until implementation and verification are accepted on one exact SHA.
 
 Report: [F-01 Engine B identity source audit](../../development/reports/2026-12-20-f01-engine-b-identity-source-audit.md).
+
+
+---
+
+## F-01 next-stage instructions — API and SQL contract completed (2026-12-20)
+
+1. Read `ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`, `ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md`, `account-identity.openapi.yaml` and `ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md`.
+2. Re-fetch live `main` and PR #304 exact head before any further edits. The API/SQL files are drafts and do not represent implemented routes/tables.
+3. Obtain independent cryptographic review and freeze the suite registry, canonical signed-byte encoding, recovery derivation, challenge/certificate/rotation payloads, transparency log format and witness quorum.
+4. Reconcile OpenAPI operation body schemas, request byte limits, route auth middleware, error conventions and rate-limit thresholds with the final reviewed protocol. Add explicit OpenAPI validation to CI before calling the contract accepted.
+5. Recheck migration files, migration registry, schema.sql and SCHEMA_VERSION on live main. 0048 is only an expected prefix, not reserved.
+6. After protocol/contract freeze, implement additive migration and PostgreSQL/memory-store parity. Use atomic root locking, one-time nonce consumption, append-only events and signed directory snapshots.
+7. Implement routes only after the reviewed byte codec and native signer interfaces exist. Never accept client-supplied user/device IDs as authority.
+8. Keep legacy login/chat working; do not auto-enroll legacy devices from MLS/biometric/cleanup keys. Preserve visible UI and precise per-device/peer security blockers.
+9. Keep PR #304 Draft/open/unmerged; inspect all exact-head Actions. No merge without explicit owner authorization.
+10. No WBS progress increase until implementation and verification pass on one exact SHA.
+
+Report: [F-01 API and SQL schema contract](../../development/reports/2026-12-20-f01-api-sql-contract.md).
