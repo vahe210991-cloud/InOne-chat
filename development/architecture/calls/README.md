@@ -45,3 +45,6 @@
 Новые решения оформляются отдельными ADR или версионированными изменениями. Предложения нельзя выдавать за утверждённые решения. Любая реализация должна сверяться с актуальным main, AGENTS.md, AI-AGENT-MANDATE.md, WORKING-RULES.md и main-first integration policy.
 
 - [Calls device-scoped control design v1](CALLS-DEVICE-SCOPED-CONTROL-DESIGN-v1.md) — additive backend plan for caller/callee device binding, atomic first-device Answer, per-device signaling and revocation; not cryptographic peer authentication.
+
+- [Independent device identity review (verbatim)](../../reports/2026-12-19-independent-review-calls-device-identity-v1.md) — owner-uploaded Claude preliminary review, preserved with source SHA-256; not a signed cryptographer report.
+- [Device identity review response and revised work plan](CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md) — finding-by-finding disposition, trust-anchor questions and implementation gates; proposal only, not cryptographic approval.
