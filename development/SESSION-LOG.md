@@ -20,3 +20,15 @@
 - No global 503 feature-off guard is accepted as product behavior. Keep call controls visible; keep media fail-closed for each unverified call/device.
 - No merge, production media activation, external cryptographer acceptance or WBS progress change.
 - Report: `development/reports/2026-12-20-calls-device-identity-review-response.md`.
+
+
+## 2026-12-20 — F-01 Account Identity Root Key architecture
+
+- Continued PR #304 from its exact main-based branch; before work it was 17 commits ahead / 0 behind, with merge base equal to main `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Added `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`: primary-device-only non-exportable AIRK, independent offline RAK recovery phrase, per-device DIK certificates, QR first-contact verification, signed monotonic directory, transparency witnesses, recovery rotation and explicit lost-all-credentials behavior.
+- CTO selected the architecture structure; signature suite, encoding, mnemonic derivation, witness quorum and platform floor remain pending independent cryptographic review.
+- Added stage report `development/reports/2026-12-20-f01-account-identity-root-architecture.md`. No product code, schema, API, native provider or runtime guard changed. No builds/tests run.
+- PR #304 remains Draft/open/unmerged. PR #303 and #305 remain separate open candidates; no merge was performed.
+- No WBS progress increase, cryptographic approval, physical-device acceptance or media enablement.
+- Exact-SHA Actions must be inspected on the final PR head after all documentation commits.
+- Report: `development/reports/2026-12-20-f01-account-identity-root-architecture.md`.
