@@ -71,3 +71,10 @@
 - Report: `development/reports/2026-12-20-f01-api-contract-hardening.md`.
 - Latest recorded SHA before continuity updates: `e48a4a72734a128efa816cee44b3dac7f383f0f7`; recheck exact head and Actions after all commits.
 - No runtime route, SQL DDL, migration 0048, native key provider or cryptographic implementation. Independent AIRK/RAK review remains outstanding. PR #304 Draft/open/unmerged.
+
+## F-01 enrollment proof contract correction — 2026-12-20
+
+- `ProofRequest` now echoes the exact one-time challenge as well as the DIK signature. This reconciles the API with the SQL rule that only a challenge hash is stored.
+- Server must hash/compare the supplied challenge, verify state/expiry and DIK signature, then atomically consume it to prevent replay.
+- Report: `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`.
+- Design-only. No runtime implementation or crypto choices. Independent AIRK/RAK review remains outstanding. New exact-SHA checks are required.
