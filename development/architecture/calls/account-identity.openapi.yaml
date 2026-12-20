@@ -57,7 +57,14 @@ paths:
             schema: { $ref: '#/components/schemas/IdentityGenesisRequest' }
       responses:
         '201':
-          description: Identity genesis persisted.
+          description: Identity genesis persisted and transparency evidence verified.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityRecord' }
+        '202':
+          description: Identity genesis persisted; independent transparency evidence is pending. The identity is not yet trusted by peers.
           headers:
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
@@ -177,7 +184,14 @@ paths:
             schema: { $ref: '#/components/schemas/DirectoryUpdateRequest' }
       responses:
         '200':
-          description: Enrollment committed.
+          description: Enrollment committed and transparency evidence verified.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectorySnapshot' }
+        '202':
+          description: Enrollment committed; independent transparency evidence is pending. The device is not yet peer-verifiable.
           headers:
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
@@ -222,7 +236,14 @@ paths:
             schema: { $ref: '#/components/schemas/DirectoryUpdateRequest' }
       responses:
         '200':
-          description: Directory update committed.
+          description: Directory update committed and transparency evidence verified.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectorySnapshot' }
+        '202':
+          description: Directory update committed; independent transparency evidence is pending. Clients must not treat it as peer-verified.
           headers:
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
@@ -250,7 +271,14 @@ paths:
             schema: { $ref: '#/components/schemas/RootRotationRequest' }
       responses:
         '200':
-          description: Root rotation committed.
+          description: Root rotation committed and transparency evidence verified.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityRecord' }
+        '202':
+          description: Root rotation committed; independent transparency evidence is pending. Peers must not trust the new root yet.
           headers:
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
@@ -308,6 +336,39 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/subjects/{identitySubjectId}/roots:
+    parameters:
+      - name: identitySubjectId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+    get:
+      tags: [Account Identity]
+      operationId: getPeerIdentityRootHistory
+      summary: Fetch another account's root rotation chain for an authorized relationship
+      description: |
+        Requires an authenticated session and the same contact or individual-chat
+        authorization as peer directory reads. Missing and unauthorized subjects
+        return the same 404. The client verifies every RAK-signed rotation entry
+        against the preceding registered RAK and its transparency inclusion proof.
+      responses:
+        '200':
+          description: Peer root history, oldest first.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 256
+                    items: { $ref: '#/components/schemas/RootHistoryEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /identity/transparency/checkpoint:
     get:
       tags: [Transparency]
@@ -322,9 +383,15 @@ paths:
           in: query
           required: true
           schema: { $ref: '#/components/schemas/OpaqueId' }
+        - name: eventId
+          in: query
+          required: true
+          description: Exact identity event whose inclusion must be proven.
+          schema: { $ref: '#/components/schemas/OpaqueId' }
         - name: afterTreeSize
           in: query
           required: false
+          description: Previously accepted tree size for a consistency proof.
           schema: { type: integer, minimum: 0 }
       responses:
         '200':
@@ -374,7 +441,7 @@ components:
     IdentityRecord:
       type: object
       additionalProperties: false
-      required: [identitySubjectId, rootEpoch, protocolVersion, suiteId, airkPublicKey, rakPublicKey, directoryVersion, directoryHash]
+      required: [identitySubjectId, rootEpoch, protocolVersion, suiteId, airkPublicKey, rakPublicKey, directoryVersion, directoryHash, transparencyEventId, transparencyState]
       properties:
         identitySubjectId: { $ref: '#/components/schemas/OpaqueId' }
         rootEpoch: { type: integer, minimum: 0 }
@@ -384,6 +451,8 @@ components:
         rakPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
         directoryVersion: { type: integer, minimum: 1 }
         directoryHash: { $ref: '#/components/schemas/EncodedBytes' }
+        transparencyEventId: { $ref: '#/components/schemas/OpaqueId' }
+        transparencyState: { type: string, enum: [pending, verified, unavailable] }
         transparencyLogId: { type: string, maxLength: 128 }
         createdAt: { type: string, format: date-time }
     IdentityGenesisRequest:
@@ -453,7 +522,7 @@ components:
     DirectorySnapshot:
       type: object
       additionalProperties: false
-      required: [identitySubjectId, rootEpoch, directoryVersion, previousDirectoryHash, directoryHash, directoryPayload, signature, issuedAt, expiresAt]
+      required: [identitySubjectId, rootEpoch, directoryVersion, previousDirectoryHash, directoryHash, directoryPayload, signature, issuedAt, expiresAt, transparencyEventId, transparencyState]
       properties:
         identitySubjectId: { $ref: '#/components/schemas/OpaqueId' }
         rootEpoch: { type: integer, minimum: 0 }
@@ -464,6 +533,8 @@ components:
         signature: { $ref: '#/components/schemas/EncodedBytes' }
         issuedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+        transparencyEventId: { $ref: '#/components/schemas/OpaqueId' }
+        transparencyState: { type: string, enum: [pending, verified, unavailable] }
         checkpointRef: { type: string, maxLength: 256 }
     RootRotationRequest:
       type: object
@@ -484,7 +555,7 @@ components:
     RootHistoryEntry:
       type: object
       additionalProperties: false
-      required: [rootEpoch, airkPublicKey, rakPublicKey, createdAt, rotationStatement, rakSignature]
+      required: [rootEpoch, airkPublicKey, rakPublicKey, createdAt, rotationStatement, rakSignature, transparencyEventId, transparencyState]
       properties:
         rootEpoch: { type: integer, minimum: 0 }
         airkPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
@@ -492,17 +563,32 @@ components:
         createdAt: { type: string, format: date-time }
         rotationStatement: { $ref: '#/components/schemas/EncodedBytes' }
         rakSignature: { $ref: '#/components/schemas/EncodedBytes' }
+        transparencyEventId: { $ref: '#/components/schemas/OpaqueId' }
+        transparencyState: { type: string, enum: [pending, verified, unavailable] }
         transparencyCheckpointRef: { type: string, maxLength: 256 }
     TransparencyCheckpoint:
       type: object
       additionalProperties: false
-      required: [logId, treeSize, rootHash, issuedAt, checkpoint, witnessSignatures, consistencyProof]
+      required: [logId, treeSize, rootHash, issuedAt, checkpoint, witnessSignatures, consistencyFromTreeSize, consistencyProof, inclusionProof]
       properties:
         logId: { type: string, minLength: 1, maxLength: 128 }
         treeSize: { type: integer, minimum: 1 }
         rootHash: { $ref: '#/components/schemas/EncodedBytes' }
         issuedAt: { type: string, format: date-time }
         checkpoint: { $ref: '#/components/schemas/EncodedBytes' }
+        consistencyFromTreeSize: { type: integer, minimum: 0 }
+        inclusionProof:
+          type: object
+          additionalProperties: false
+          required: [eventId, leafIndex, treeSize, auditPath]
+          properties:
+            eventId: { $ref: '#/components/schemas/OpaqueId' }
+            leafIndex: { type: integer, minimum: 0 }
+            treeSize: { type: integer, minimum: 1 }
+            auditPath:
+              type: array
+              maxItems: 256
+              items: { $ref: '#/components/schemas/EncodedBytes' }
         witnessSignatures:
           type: array
           maxItems: 16
