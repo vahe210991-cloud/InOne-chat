@@ -38,3 +38,16 @@
 - Current device revocation revokes operational sessions but does not publish a peer-verifiable root-signed directory update.
 - Current migration version is 0047; next prefix expected 0048 after live-main recheck.
 - Source audit and backend contract design only. No code, migration, route or native key provider implemented; no tests/builds run for this documentation stage.
+
+
+## F-01 API and SQL schema contract — 2026-12-20
+
+- Added OpenAPI 3.1 draft: `development/architecture/calls/account-identity.openapi.yaml`.
+- Added logical SQL contract: `development/architecture/calls/ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md`.
+- Added stage report: `development/reports/2026-12-20-f01-api-sql-contract.md`.
+- Contract operations cover identity genesis/read, enrollment challenge/proof/primary approval, signed directory and revocation update, RAK root rotation/history, authorized peer directory reads and independent transparency checkpoint evidence.
+- SQL contract defines current root, immutable root history, device certificates, enrollment requests, directory snapshots, append-only events and cached external checkpoint/witness evidence.
+- Both contracts are design-only. No API route, SQL DDL, migration 0048, runtime code or crypto implementation was added.
+- Main source baseline audited: `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`; migration 0047 was the latest at that baseline. Recheck live main before reserving 0048.
+- Cryptographic suite, canonical encoding, recovery derivation, transparency format/quorum, payload limits and final rate thresholds remain open pending independent review and implementation-level source reconciliation.
+- PR #304 remains Draft/open/unmerged. No tests/builds run for this documentation-only stage.
