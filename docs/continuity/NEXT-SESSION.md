@@ -844,3 +844,19 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
 4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
 5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.
+
+
+---
+
+## Calls next-stage instructions — device identity review response (2026-12-20)
+
+1. Start from live `main` and re-fetch PR #303, #304 and #305 heads before editing. Keep all PRs Draft/unmerged unless the owner explicitly authorizes a specific merge.
+2. Read `development/reports/2026-12-19-independent-review-calls-device-identity-v1.md` and `development/architecture/calls/CALL-DEVICE-IDENTITY-REVIEW-RESPONSE-v1.md`. The Claude report is preliminary AI review, not a signed cryptographer opinion and not physical-device acceptance.
+3. PR #305 device-scoped control candidate head `78ce39a79f62269fcba3c7c7d7ed77db8d50f010` has 9 returned exact-head workflows PASS. It is not merged; do not represent its behavior as live-main behavior.
+4. Resolve F-01 trust-root bootstrap, multi-device authorization, root recovery/rotation and anti-equivocation before implementing call identity. Do not treat AIK + TOFU, QR verification, P-256 or fixed binary encoding as approved decisions.
+5. Do not reuse MLS, biometric, cleanup or session keys. Native call signing must use purpose-specific platform signing APIs; generic Keychain/Keystore secret-byte storage is not sufficient proof of non-exportability.
+6. Validate actual DTLS certificate/fingerprint stats on physical Android and iOS devices, including ICE restart, renegotiation, TURN and certificate correlation. Keep audio/video tracks disabled until signed peer identity and fingerprint verification both pass.
+7. Preserve visible call screens and controls. Do not merge global 503/identity-false feature-off guards as product behavior. Keep per-call/device security errors precise and media fail-closed for unverified peers.
+8. Continue F-06 signed keepalive/revocation liveness, F-09 TURN policy, F-10 device/IP rate limits, and F-11 safe logging/retention as separate work packages. Do not provision paid infrastructure without owner permission.
+9. Do not change WBS v1.1 or baseline 42% implementation / 31% verification. Do not assign Calls progress without accepted implementation and verification evidence.
+10. Obtain a signed independent cryptographer review before cryptographic acceptance or media activation. Physical-device and exact-SHA CI evidence remain separate gates.
