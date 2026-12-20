@@ -1,0 +1,563 @@
+openapi: 3.1.0
+info:
+  title: InOne Account Identity API
+  version: 0.1.0-draft
+  summary: F-01 logical API contract
+  description: |
+    DESIGN ONLY. These operations are not implemented routes.
+    Contract freezes transport responsibilities and validation boundaries only.
+    Cryptographic suite, canonical encoding, payload schemas, recovery derivation,
+    witness quorum and platform capability policy remain blocked on independent review.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Account Identity
+    description: AIRK/RAK account identity and root history.
+  - name: Device Enrollment
+    description: Primary-device-authorized DIK enrollment.
+  - name: Device Directory
+    description: Root-signed device directory and revocation.
+  - name: Transparency
+    description: Independently witnessed append-only log evidence.
+paths:
+  /identity:
+    get:
+      tags: [Account Identity]
+      operationId: getOwnIdentity
+      summary: Read the authenticated account's public identity record
+      description: |
+        Account is resolved only from the bearer session. Returns no internal user ID,
+        email, phone, nickname, device label or private key material.
+      responses:
+        '200':
+          description: Identity record exists.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/IdentityNotInitialized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Account Identity]
+      operationId: initializeIdentity
+      summary: Initialize identity genesis on the authenticated primary device
+      description: |
+        One-time operation. Server binds the record to the account and current device
+        resolved from the bearer session. It validates a versioned genesis statement,
+        AIRK signature, RAK possession proof and primary DIK proof using the finalized
+        reviewed codec. Client-supplied account/device identifiers are never authority.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IdentityGenesisRequest' }
+      responses:
+        '201':
+          description: Identity genesis persisted.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidProof' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/enrollments:
+    get:
+      tags: [Device Enrollment]
+      operationId: listPendingIdentityEnrollments
+      summary: List pending enrollment requests for the authenticated primary device
+      description: Only the current AIRK-authorized primary device may list pending requests.
+      responses:
+        '200':
+          description: Pending requests.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/EnrollmentRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Device Enrollment]
+      operationId: startIdentityEnrollment
+      summary: Start enrollment from a new authenticated device
+      description: |
+        The server binds the request to the current session device, issues a
+        single-use server challenge and stores only public DIK material and hashes.
+        A normal login approval does not complete cryptographic enrollment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnrollmentStartRequest' }
+      responses:
+        '201':
+          description: Enrollment challenge created.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnrollmentChallenge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/enrollments/{enrollmentId}:
+    parameters:
+      - $ref: '#/components/parameters/EnrollmentId'
+    get:
+      tags: [Device Enrollment]
+      operationId: getIdentityEnrollment
+      summary: Read an enrollment request visible to the account's primary device
+      responses:
+        '200':
+          description: Enrollment request.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnrollmentRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /identity/enrollments/{enrollmentId}/proof:
+    parameters:
+      - $ref: '#/components/parameters/EnrollmentId'
+    post:
+      tags: [Device Enrollment]
+      operationId: proveIdentityEnrollment
+      summary: Submit the new device's proof of possession
+      description: The server verifies the challenge against the DIK submitted by the session-bound target device.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProofRequest' }
+      responses:
+        '204':
+          description: Proof accepted.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidProof' }
+  /identity/enrollments/{enrollmentId}/approve:
+    parameters:
+      - $ref: '#/components/parameters/EnrollmentId'
+    post:
+      tags: [Device Enrollment]
+      operationId: approveIdentityEnrollment
+      summary: Approve enrollment using the current AIRK
+      description: |
+        Requires a valid AIRK-signed device certificate and complete next directory
+        snapshot. The server verifies subject, exact server-resolved target device,
+        DIK, root epoch, purpose, nonce, expiry, current directory version and
+        previous hash, then commits certificate, directory and event atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectoryUpdateRequest' }
+      responses:
+        '200':
+          description: Enrollment committed.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectorySnapshot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidProof' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/directory:
+    get:
+      tags: [Device Directory]
+      operationId: getOwnIdentityDirectory
+      summary: Fetch the authenticated account's signed device directory
+      responses:
+        '200':
+          description: Current signed directory and transparency reference.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectorySnapshot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/IdentityNotInitialized' }
+  /identity/directory/updates:
+    post:
+      tags: [Device Directory]
+      operationId: publishIdentityDirectoryUpdate
+      summary: Publish an AIRK-signed directory update, including device revocation
+      description: |
+        A regular update must be signed by the current AIRK. Revocation is not
+        complete as peer-verifiable identity state until the signed directory
+        transition is committed. Existing session/device revocation remains a
+        separate operational control.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectoryUpdateRequest' }
+      responses:
+        '200':
+          description: Directory update committed.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectorySnapshot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidProof' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/recovery/rotations:
+    post:
+      tags: [Account Identity]
+      operationId: rotateIdentityRoot
+      summary: Rotate AIRK using the registered recovery authority
+      description: |
+        Authenticated account session is necessary but insufficient. The request
+        must include a RAK-signed rotation statement and proof of possession of
+        the new AIRK. Server validates the prior registered RAK, exact next root
+        epoch, nonce, expiry and transparency publication before committing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RootRotationRequest' }
+      responses:
+        '200':
+          description: Root rotation committed.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidProof' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/roots:
+    get:
+      tags: [Account Identity]
+      operationId: getIdentityRootHistory
+      summary: Read the authenticated account's root rotation history
+      responses:
+        '200':
+          description: Append-only root history.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RootHistoryEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/IdentityNotInitialized' }
+  /identity/subjects/{identitySubjectId}/directory:
+    parameters:
+      - name: identitySubjectId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+    get:
+      tags: [Device Directory]
+      operationId: getPeerIdentityDirectory
+      summary: Fetch another account's signed directory for an authorized relationship
+      description: |
+        Requires authenticated session and existing server-side contact or
+        individual-chat authorization. Missing and unauthorized subjects return
+        the same 404 response to prevent account enumeration. Public IDs are
+        opaque random identifiers and never derived from personal data.
+      responses:
+        '200':
+          description: Peer directory.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectorySnapshot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /identity/transparency/checkpoint:
+    get:
+      tags: [Transparency]
+      operationId: getIdentityTransparencyCheckpoint
+      summary: Fetch current checkpoint and witness evidence
+      description: |
+        Engine B is a cache/distribution point only, not the sole transparency
+        witness. The client must validate witness signatures and consistency
+        proofs under the independently reviewed quorum policy.
+      parameters:
+        - name: identitySubjectId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/OpaqueId' }
+        - name: afterTreeSize
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Checkpoint evidence.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransparencyCheckpoint' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/TransparencyUnavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-session-token
+  headers:
+    NoStore:
+      schema: { type: string, const: no-store }
+      description: Prevents caching of identity and enrollment responses.
+  parameters:
+    EnrollmentId:
+      name: enrollmentId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+  schemas:
+    OpaqueId:
+      type: string
+      minLength: 22
+      maxLength: 128
+      pattern: '^[A-Za-z0-9_-]+$'
+      description: Random opaque identifier; no PII and no embedded account/device IDs.
+    EncodedBytes:
+      type: string
+      minLength: 1
+      maxLength: 32768
+      pattern: '^[A-Za-z0-9_-]+$'
+      description: Base64url without padding. Encoding is transport-only; signed-byte codec remains pending review.
+    CryptoSuiteId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: Identifier from the reviewed, versioned suite registry. No suite is selected by this draft.
+    IdentityRecord:
+      type: object
+      additionalProperties: false
+      required: [identitySubjectId, rootEpoch, protocolVersion, suiteId, airkPublicKey, rakPublicKey, directoryVersion, directoryHash]
+      properties:
+        identitySubjectId: { $ref: '#/components/schemas/OpaqueId' }
+        rootEpoch: { type: integer, minimum: 0 }
+        protocolVersion: { type: integer, minimum: 1 }
+        suiteId: { $ref: '#/components/schemas/CryptoSuiteId' }
+        airkPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        rakPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        directoryVersion: { type: integer, minimum: 1 }
+        directoryHash: { $ref: '#/components/schemas/EncodedBytes' }
+        transparencyLogId: { type: string, maxLength: 128 }
+        createdAt: { type: string, format: date-time }
+    IdentityGenesisRequest:
+      type: object
+      additionalProperties: false
+      required: [protocolVersion, suiteId, identitySubjectId, airkPublicKey, rakPublicKey, primaryDeviceCertificate, genesisStatement, airkSignature, rakProof, dikProof]
+      properties:
+        protocolVersion: { type: integer, minimum: 1 }
+        suiteId: { $ref: '#/components/schemas/CryptoSuiteId' }
+        identitySubjectId: { $ref: '#/components/schemas/OpaqueId' }
+        airkPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        rakPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        primaryDeviceCertificate: { $ref: '#/components/schemas/EncodedBytes' }
+        genesisStatement: { $ref: '#/components/schemas/EncodedBytes' }
+        airkSignature: { $ref: '#/components/schemas/EncodedBytes' }
+        rakProof: { $ref: '#/components/schemas/EncodedBytes' }
+        dikProof: { $ref: '#/components/schemas/EncodedBytes' }
+    EnrollmentStartRequest:
+      type: object
+      additionalProperties: false
+      required: [protocolVersion, suiteId, dikPublicKey]
+      properties:
+        protocolVersion: { type: integer, minimum: 1 }
+        suiteId: { $ref: '#/components/schemas/CryptoSuiteId' }
+        dikPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        capabilityEvidence: { type: object, additionalProperties: false }
+    EnrollmentChallenge:
+      type: object
+      additionalProperties: false
+      required: [enrollmentId, challenge, expiresAt, state]
+      properties:
+        enrollmentId: { $ref: '#/components/schemas/OpaqueId' }
+        challenge: { $ref: '#/components/schemas/EncodedBytes' }
+        expiresAt: { type: string, format: date-time }
+        state: { type: string, const: proof_required }
+    EnrollmentRequest:
+      type: object
+      additionalProperties: false
+      required: [enrollmentId, dikPublicKey, createdAt, expiresAt, state]
+      properties:
+        enrollmentId: { $ref: '#/components/schemas/OpaqueId' }
+        dikPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        capabilityEvidence: { type: object, additionalProperties: false }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        state: { type: string, enum: [proof_required, pending_primary_approval, approved, denied, expired] }
+    ProofRequest:
+      type: object
+      additionalProperties: false
+      required: [signature]
+      properties:
+        signature: { $ref: '#/components/schemas/EncodedBytes' }
+    DirectoryUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [protocolVersion, suiteId, rootEpoch, directoryVersion, previousDirectoryHash, directoryPayload, signature]
+      properties:
+        protocolVersion: { type: integer, minimum: 1 }
+        suiteId: { $ref: '#/components/schemas/CryptoSuiteId' }
+        rootEpoch: { type: integer, minimum: 0 }
+        directoryVersion: { type: integer, minimum: 1 }
+        previousDirectoryHash: { $ref: '#/components/schemas/EncodedBytes' }
+        directoryPayload: { $ref: '#/components/schemas/EncodedBytes' }
+        signature: { $ref: '#/components/schemas/EncodedBytes' }
+        enrollmentId: { $ref: '#/components/schemas/OpaqueId' }
+        operation: { type: string, enum: [enroll, revoke] }
+    DirectorySnapshot:
+      type: object
+      additionalProperties: false
+      required: [identitySubjectId, rootEpoch, directoryVersion, previousDirectoryHash, directoryHash, directoryPayload, signature, issuedAt, expiresAt]
+      properties:
+        identitySubjectId: { $ref: '#/components/schemas/OpaqueId' }
+        rootEpoch: { type: integer, minimum: 0 }
+        directoryVersion: { type: integer, minimum: 1 }
+        previousDirectoryHash: { $ref: '#/components/schemas/EncodedBytes' }
+        directoryHash: { $ref: '#/components/schemas/EncodedBytes' }
+        directoryPayload: { $ref: '#/components/schemas/EncodedBytes' }
+        signature: { $ref: '#/components/schemas/EncodedBytes' }
+        issuedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        checkpointRef: { type: string, maxLength: 256 }
+    RootRotationRequest:
+      type: object
+      additionalProperties: false
+      required: [protocolVersion, suiteId, identitySubjectId, previousRootEpoch, nextRootEpoch, newAirkPublicKey, newRakPublicKey, rotationStatement, rakSignature, newAirkProof, initialDirectory]
+      properties:
+        protocolVersion: { type: integer, minimum: 1 }
+        suiteId: { $ref: '#/components/schemas/CryptoSuiteId' }
+        identitySubjectId: { $ref: '#/components/schemas/OpaqueId' }
+        previousRootEpoch: { type: integer, minimum: 0 }
+        nextRootEpoch: { type: integer, minimum: 1 }
+        newAirkPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        newRakPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        rotationStatement: { $ref: '#/components/schemas/EncodedBytes' }
+        rakSignature: { $ref: '#/components/schemas/EncodedBytes' }
+        newAirkProof: { $ref: '#/components/schemas/EncodedBytes' }
+        initialDirectory: { $ref: '#/components/schemas/EncodedBytes' }
+    RootHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [rootEpoch, airkPublicKey, rakPublicKey, createdAt, rotationStatement, rakSignature]
+      properties:
+        rootEpoch: { type: integer, minimum: 0 }
+        airkPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        rakPublicKey: { $ref: '#/components/schemas/EncodedBytes' }
+        createdAt: { type: string, format: date-time }
+        rotationStatement: { $ref: '#/components/schemas/EncodedBytes' }
+        rakSignature: { $ref: '#/components/schemas/EncodedBytes' }
+        transparencyCheckpointRef: { type: string, maxLength: 256 }
+    TransparencyCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [logId, treeSize, rootHash, issuedAt, checkpoint, witnessSignatures, consistencyProof]
+      properties:
+        logId: { type: string, minLength: 1, maxLength: 128 }
+        treeSize: { type: integer, minimum: 1 }
+        rootHash: { $ref: '#/components/schemas/EncodedBytes' }
+        issuedAt: { type: string, format: date-time }
+        checkpoint: { $ref: '#/components/schemas/EncodedBytes' }
+        witnessSignatures:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [witnessId, signature]
+            properties:
+              witnessId: { type: string, maxLength: 128 }
+              signature: { $ref: '#/components/schemas/EncodedBytes' }
+        consistencyProof: { type: array, maxItems: 256, items: { $ref: '#/components/schemas/EncodedBytes' } }
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string, enum: [bad_request, unauthorized, forbidden, not_found, identity_not_initialized, conflict, invalid_proof, rate_limited, transparency_unavailable] }
+        message: { type: string, maxLength: 240 }
+        requestId: { type: string, maxLength: 128 }
+  responses:
+    BadRequest:
+      description: Invalid request shape or size.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Unauthorized:
+      description: Missing, expired or revoked account session.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Forbidden:
+      description: Session is valid but lacks primary-device or operation authority.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    NotFound:
+      description: Resource absent or caller not authorized to discover it.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    IdentityNotInitialized:
+      description: Account has no F-01 identity record.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Conflict:
+      description: Stale root/directory version, replay, duplicate genesis or state conflict.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    InvalidProof:
+      description: Signature, proof-of-possession, nonce, expiry or certificate validation failed.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    RateLimited:
+      description: Rate limit exceeded; Retry-After is required and automatic retries are prohibited.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    TransparencyUnavailable:
+      description: Required independent checkpoint or witness evidence is unavailable; no trust upgrade is allowed.
+      headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
