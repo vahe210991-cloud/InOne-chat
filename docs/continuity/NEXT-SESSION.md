@@ -844,3 +844,18 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
 4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
 5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.
+
+
+---
+
+## 2026-12-20 — F-01 existing-controls test branch
+
+1. Fetch live `main` and this branch head; verify the branch ancestry and complete diff.
+2. Inspect exact-SHA Actions for `calls/f01-existing-device-controls-tests-2026-12-20`: repository integrity, recovered P0 source (Backend Node suite), PostgreSQL integration suite, backend Compose acceptance and exact-SHA acceptance gate. Check every job, including skipped/cancelled/queued jobs.
+3. If a test fails, inspect its runner logs, fix only the evidenced issue, and rerun all applicable workflows on the new exact SHA.
+4. Keep this PR Draft and unmerged until exact-SHA checks and review are complete. No merge without explicit owner authorization.
+5. Keep AIRK/RAK/DIK, signed directory, rollback/equivocation, transparency and DTLS binding cases BLOCKED until implementation, approved protocol parameters, test vectors and independent review exist.
+6. Continue with existing authenticated enrollment/replay and per-device call-control tests only where the actual Engine B contract is verified.
+7. Do not change WBS weights or progress from authored tests alone.
+
+Report: [F-01 existing device controls](../../development/reports/2026-12-20-f01-existing-device-controls-tests.md).
