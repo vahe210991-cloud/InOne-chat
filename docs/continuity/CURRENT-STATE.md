@@ -48,3 +48,12 @@
 - Android emulator integration test added for native flutter_webrtc local/remote SDP retrieval and fingerprint parity. DTLS handshake/mismatch behavior and iOS runtime remain unverified.
 - SDP parser has 19 unit-test cases; exact-SHA CI was queued at source checkpoint `074c44d3b0abe252d0bd1374efafcd9eee6c7fbb`. No test pass is claimed yet.
 - Full report: `development/reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md`.
+
+
+## PR #303 FRB lockfile artifact correction — 2026-12-20
+
+- Previous exact-SHA CI failed because the Android job could rewrite the working-tree Flutter lockfile before the iOS artifact was packaged.
+- Corrected `.github/workflows/openmls-frb-codegen.yml` to package the exact `mobile/pubspec.lock` blob from the validated source SHA, matching the existing Cargo.lock provenance check.
+- Fix commit: `d683a9dcb49673786dfd97ab6fb4c2f44525669a`; workflow file read-back blob matches live main.
+- New-head Actions: NOT RUN (zero check-runs/workflow runs visible at report time). This is a source correction, not a passing validation.
+- PR #303 remains Draft/open/unmerged. Report: `development/reports/2026-12-20-pr303-frb-lockfile-correction.md`.
