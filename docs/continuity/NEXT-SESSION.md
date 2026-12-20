@@ -931,3 +931,5 @@ Report: [F-01 API and SQL schema contract](../../development/reports/2026-12-20-
 Report: [F-01 independent cryptographic review package](../../development/reports/2026-12-20-f01-independent-crypto-review-package.md).
 
 F-01 enrollment proof correction: `ProofRequest` now requires the issued challenge bytes and signature so the server can compare the challenge hash and verify/consume it atomically. See `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`. Recheck latest exact-SHA Actions after this commit chain. Continue design-level threat review only; no crypto/runtime implementation until independent AIRK/RAK review is received.
+
+F-01 enrollment lifecycle follow-up: the OpenAPI contract now echoes the one-time challenge in `ProofRequest`, provides a primary-device denial operation, and bounds own root history to 256 entries. See `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`. Validate the latest exact PR SHA in GitHub Actions. Do not start runtime/crypto implementation until independent AIRK/RAK review is received.
