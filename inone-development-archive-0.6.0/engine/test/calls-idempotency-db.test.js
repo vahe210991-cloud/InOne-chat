@@ -99,7 +99,7 @@ test('call idempotency key is bound to the originating device', async () => {
       media: 'audio',
       clientCallId: 'calls-idempotency-device-01',
     });
-    assert.equal(replayFromOtherDevice.status, 403);
+    assert.equal(replayFromOtherDevice.status, 409);
     assert.equal(replayFromOtherDevice.body.code, 'call_device_mismatch');
   } finally {
     await s.stop();
