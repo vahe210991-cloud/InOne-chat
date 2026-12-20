@@ -273,3 +273,14 @@ The product split does not automatically imply separate or shared identity servi
 - Selected architecture structure: primary-device-only AIRK, offline RAK recovery authority, per-device DIK certificates, QR first-contact verification, signed monotonic device directory and independent transparency witnesses.
 - Design-only; no crypto suite, wire encoding, mnemonic derivation, witness topology or platform floor approved. Independent cryptographic review remains mandatory.
 - No product source, API, schema, native key provider or physical-device acceptance was added. No WBS progress changed.
+
+
+## F-01 Engine B integration source-of-truth — 2026-12-20
+
+- Root architecture: `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`.
+- Engine B source-backed integration design: `development/architecture/calls/ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md`.
+- Stage report: `development/reports/2026-12-20-f01-engine-b-identity-source-audit.md`.
+- Source baseline: main `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`.
+- Existing login approvals are session authorization only. Biometric, cleanup and MLS keys remain purpose-specific and must not be reused.
+- Engine B schema/migration version at the audited baseline: 0047-notifications-inbox; next prefix expected 0048 after revalidation.
+- No F-01 runtime implementation, migration or cryptographic approval exists yet. PR #304 is the Draft continuation containing the design/audit documents.
