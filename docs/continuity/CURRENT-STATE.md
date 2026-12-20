@@ -78,3 +78,10 @@
 - Server must hash/compare the supplied challenge, verify state/expiry and DIK signature, then atomically consume it to prevent replay.
 - Report: `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`.
 - Design-only. No runtime implementation or crypto choices. Independent AIRK/RAK review remains outstanding. New exact-SHA checks are required.
+
+## F-01 enrollment lifecycle contract — follow-up
+
+- Enrollment proof now echoes challenge + signature; server must compare challenge hash, validate state/expiry and consume atomically.
+- Added primary-device enrollment denial operation and bounded own root-history response.
+- Report: `development/reports/2026-12-20-f01-enrollment-proof-contract-review.md`.
+- Latest contract change: `8893a83`; follow-up report: `0d4a294`. Recheck PR head and exact-SHA checks after continuity commits.
