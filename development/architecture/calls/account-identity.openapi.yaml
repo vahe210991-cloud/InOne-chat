@@ -165,6 +165,27 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/InvalidProof' }
+  /identity/enrollments/{enrollmentId}/deny:
+    parameters:
+      - $ref: '#/components/parameters/EnrollmentId'
+    post:
+      tags: [Device Enrollment]
+      operationId: denyIdentityEnrollment
+      summary: Deny a pending enrollment from the authenticated primary device
+      description: |
+        Only the current AIRK-authorized primary device may deny a request.
+        The transition is atomic and only applies while the enrollment is awaiting
+        primary approval. Denial does not create or revoke any device certificate.
+      responses:
+        '204':
+          description: Enrollment denied.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /identity/enrollments/{enrollmentId}/approve:
     parameters:
       - $ref: '#/components/parameters/EnrollmentId'
@@ -307,6 +328,7 @@ paths:
                 properties:
                   items:
                     type: array
+                    maxItems: 256
                     items: { $ref: '#/components/schemas/RootHistoryEntry' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/IdentityNotInitialized' }
