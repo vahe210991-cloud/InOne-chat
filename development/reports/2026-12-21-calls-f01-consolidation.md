@@ -29,3 +29,7 @@ The Beta 1 six-flow backend, migration 0046, the Beta 1 flow integration test an
 ## Verification
 
 All checks must execute in GitHub Actions against the final PR head SHA. No local clone, local build or local test execution is used. This PR must remain unmerged until every required exact-head check is green and review is complete.
+
+## CI repair
+
+- Removed trailing whitespace identified by the first exact-SHA integrity run. The updated branch head must pass a fresh complete Actions run group.
