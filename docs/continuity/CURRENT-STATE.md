@@ -16,3 +16,14 @@
 - PR #304 remains the documentation/review continuation. Its new review response does not approve an algorithm, trust anchor, wire format, native key provider or media activation.
 - Do not merge the blanket 503/global identity-false guard as a permanent product solution. Keep approved call controls visible and report precise per-call/device errors; media remains fail-closed until signed device identity and actual DTLS fingerprint verification pass.
 - Calls WBS internal weights 18/14/20/10/18/10/10 remain approved. Top-level WBS v1.1 and Beta 1.0 baseline 42% implementation / 31% verification are unchanged; no progress percentage is raised by this review.
+
+
+## F-01 Account Identity Root Key architecture — 2026-12-20
+
+- CTO-selected design is documented in `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`.
+- Architecture: primary-device-only AIRK private key, separate offline Recovery Authority Key (RAK), per-device DIK certificates, QR first-contact verification, signed monotonic device directory, independently witnessed transparency checkpoints, and RAK-authorized root rotation after primary-device loss.
+- This is design-only. Signature suite, encoding, recovery mnemonic derivation, witness quorum and platform floor await independent cryptographic review.
+- PR #304 remains Draft/open/unmerged and contains this continuation. PR #303 and #305 remain separate open candidates; none was merged by this stage.
+- No product code, migration, API route, native provider or runtime behavior changed. No builds/tests or physical-device checks were run.
+- No cryptographic approval, Calls media enablement or WBS progress increase is claimed.
+- Stage report: `development/reports/2026-12-20-f01-account-identity-root-architecture.md`.
