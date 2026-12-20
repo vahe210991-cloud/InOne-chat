@@ -202,7 +202,11 @@ jobs:
           # working-tree copy between generation and artifact packaging.
           git show "$EXPECTED_SHA:mobile/rust/Cargo.lock" > "$artifact/rust/Cargo.lock"
           cp mobile/rust/src/lib.rs mobile/rust/src/frb_generated.rs "$artifact/rust/src/"
-          cp mobile/pubspec.yaml mobile/pubspec.lock "$artifact/"
+          cp mobile/pubspec.yaml "$artifact/"
+          # The Android build may resolve platform-specific Flutter packages and
+          # rewrite the working-tree lockfile. Ship the exact committed lockfile
+          # from the validated source SHA, just as we do for Cargo.lock.
+          git show "$EXPECTED_SHA:mobile/pubspec.lock" > "$artifact/pubspec.lock"
           printf '%s\n' "$EXPECTED_SHA" > "$artifact/source.sha"
           (
             cd "$artifact"
