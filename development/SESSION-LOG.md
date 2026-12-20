@@ -61,3 +61,14 @@
 - No tests/builds were run for this documentation-only stage. Independent cryptographic review remains mandatory before implementation.
 - PR #304 remains Draft/open/unmerged. Exact head and Actions status must be rechecked after the final continuity/PR metadata updates.
 - Report: `development/reports/2026-12-20-f01-api-sql-contract.md`.
+
+
+## 2026-12-20 — F-01 independent AIRK/RAK cryptographic review package
+
+- Added `development/architecture/calls/F-01-AIRK-RAK-INDEPENDENT-CRYPTO-REVIEW-BRIEF-v1.md`, a targeted review request for the CTO-selected AIRK/RAK/DIK model and its OpenAPI/SQL contracts.
+- Scope includes trust bootstrap/account takeover, AIRK non-exportability, RAK entropy/mnemonic/KDF/recovery theft, enrollment and root-rotation races, signed directory/revocation, transparency witnesses, API/database authority boundaries, QR first contact, native Android/iOS key custody and actual WebRTC DTLS fingerprint binding.
+- Requires an attributable report by a qualified reviewer independent of the design author/implementer, with verdict, ranked findings, source paths/line ranges/exact SHAs, platform evidence and cross-platform adversarial test vectors.
+- Earlier owner-uploaded AI review remains preliminary context only. The prior generic Calls identity review brief is historical context and does not itself review AIRK/RAK.
+- Added report `development/reports/2026-12-20-f01-independent-crypto-review-package.md`.
+- This work prepares the request only. No reviewer was contacted, no independent report was received, and no crypto choice is approved. No runtime code, migration, tests or physical-device checks were added/run.
+- PR #304 remains Draft/open/unmerged; no WBS progress increase or Calls media enablement.
