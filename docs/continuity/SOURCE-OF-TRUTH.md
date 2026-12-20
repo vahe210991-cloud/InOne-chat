@@ -284,3 +284,18 @@ The product split does not automatically imply separate or shared identity servi
 - Existing login approvals are session authorization only. Biometric, cleanup and MLS keys remain purpose-specific and must not be reused.
 - Engine B schema/migration version at the audited baseline: 0047-notifications-inbox; next prefix expected 0048 after revalidation.
 - No F-01 runtime implementation, migration or cryptographic approval exists yet. PR #304 is the Draft continuation containing the design/audit documents.
+
+
+## F-01 API and SQL contract source-of-truth — 2026-12-20
+
+- OpenAPI draft: `development/architecture/calls/account-identity.openapi.yaml`.
+- SQL schema contract: `development/architecture/calls/ACCOUNT-IDENTITY-SQL-SCHEMA-CONTRACT-v0.1.md`.
+- Stage report: `development/reports/2026-12-20-f01-api-sql-contract.md`.
+- Parent architecture: `development/architecture/calls/ACCOUNT-IDENTITY-ROOT-KEY-ADR-v1.md`.
+- Engine B source audit: `development/architecture/calls/ACCOUNT-IDENTITY-ENGINE-B-INTEGRATION-DESIGN-v1.md`.
+- Source baseline: main `da4b8b2bbd01cf00f6510cc61e03d94082385ba1`; existing migration head at that baseline: `0047-notifications-inbox`.
+- API is a logical REST contract only. No route is implemented. Peer identity directory access is authenticated and relationship-authorized; unauthorized and absent subjects are indistinguishable.
+- SQL contract is logical only. No DDL/migration 0048 is implemented or reserved.
+- Engine B remains a public-record verifier/distribution service; independent transparency log/witnesses are outside its sole trust boundary.
+- Cryptographic suite, canonical encoding, recovery derivation, certificate/rotation serialization, witness quorum, platform floor, request size and final rate thresholds remain unresolved pending independent review.
+- PR #304 remains Draft/open/unmerged; no tests/builds or runtime acceptance are claimed for this docs-only stage.
