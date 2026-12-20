@@ -20,11 +20,11 @@ This stage adds executable HTTP-level acceptance tests for existing Engine B cal
 
 - PR: https://github.com/vahe210991-cloud/InOne-chat/pull/310
 - Branch: `calls/f01-call-idempotency-db-tests-2026-12-20`
-- Exact head at report creation: `dc1b680eeb1f1511afc3444446c53f4e9c1706d7`
+- Initial exact head `dc1b680eeb1f1511afc3444446c53f4e9c1706d7`; corrected test head `c45c181ca586bf030104fdd526636a449415835b`.
 - Base: current main `e5fdc43cf2c8bc5257d947ee6bf149037b6f0503`
 - Tests exact HTTP retry returns the same call ID, clientCallId reuse for another room is rejected, and the idempotency key is bound to the originating device.
 - Included in backend Node and PostgreSQL test commands.
-- Exact-SHA Actions were queued/in progress at report creation; no result is claimed.
+- First exact-SHA run caught an incorrect expected HTTP status in the new-device replay assertion: the API correctly returns HTTP 409 with `call_device_mismatch`. The assertion was corrected. Fresh exact-SHA Actions on `c45c181ca586bf030104fdd526636a449415835b` are required; no pass is claimed.
 
 ## Security boundary
 
