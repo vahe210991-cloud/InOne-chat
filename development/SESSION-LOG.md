@@ -17,3 +17,11 @@
 - Fix commit: `8eaddf9eb243cc65f69114a3425de93717ce07ea`; report: `development/reports/2026-12-20-ios-frb-lockfile-artifact-fix.md`.
 - Branch `ci/fix-ios-frb-lockfile-artifact-2026-12-20` is based on live main `8c8c7290c84f17c5eebbf2afd3cc2d61ea06dc60`. Exact-SHA validation pending.
 - This fixes the artifact lockfile mismatch only; it does not establish iOS compilation or full PR #303 acceptance. No WBS change and no merge.
+
+
+## 2026-12-20 — Current-main port of call idempotency tests
+
+- Created `calls/f01-idempotency-current-main-2026-12-20` from main `f436510200c1936b2272938be19ae6f276ebd51d`.
+- Ported the test source from PR #310 as a new file, without merging or rewriting the stale PR branch. The test covers exact retry replay, cross-room idempotency-key conflict, and originating-device binding.
+- Registered the test in both backend Node and PostgreSQL test scripts; added report `development/reports/2026-12-20-f01-call-idempotency-current-main.md`.
+- Fresh exact-SHA CI is required. No pass or merge readiness is claimed.
