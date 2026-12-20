@@ -63,6 +63,10 @@ jobs:
             const mobile = "mobile/";
             const mobileRust = "mobile/rust/";
 
+            if (workflowChanged("f01-openapi-contract.yml") ||
+                paths.includes("development/architecture/calls/account-identity.openapi.yaml")) {
+              expected.add("F-01 OpenAPI 3.1 validation");
+            }
             if (workflowChanged("validate-published-p0.yml") ||
                 starts(engine) || starts(mobileRust) ||
                 starts("development/prototypes/openmls-0.10-sqlcipher-compat/") ||
