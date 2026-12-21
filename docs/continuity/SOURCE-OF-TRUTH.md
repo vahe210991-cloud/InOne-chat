@@ -15,8 +15,8 @@ Fetch the live `main` branch before any further work. The dated header below (20
 
 # InOne — current source of truth (2026-11-23)
 
-**Current `main` SHA:** `2430b0365ab71c60b0926b27854d17a9090e1fba`  
-**Last major merge:** PR #131 — G2 organization requests, canonical Engine B MLS and Beta 1.0 screen/backend integration.  
+**Current `main` SHA:** `2430b0365ab71c60b0926b27854d17a9090e1fba`
+**Last major merge:** PR #131 — G2 organization requests, canonical Engine B MLS and Beta 1.0 screen/backend integration.
 **Current audit branch:** `work/mls-production-acceptance-2026-11-23` (draft PR #132), based directly on the current main SHA.
 
 ## Authority order
@@ -280,8 +280,8 @@ Fetch the live `main` branch before any further work. The dated header below (20
 
 # InOne — current source of truth (2026-11-23)
 
-**Current `main` SHA:** `2430b0365ab71c60b0926b27854d17a9090e1fba`  
-**Last major merge:** PR #131 — G2 organization requests, canonical Engine B MLS and Beta 1.0 screen/backend integration.  
+**Current `main` SHA:** `2430b0365ab71c60b0926b27854d17a9090e1fba`
+**Last major merge:** PR #131 — G2 organization requests, canonical Engine B MLS and Beta 1.0 screen/backend integration.
 **Current audit branch:** `work/mls-production-acceptance-2026-11-23` (draft PR #132), based directly on the current main SHA.
 
 ## Authority order
