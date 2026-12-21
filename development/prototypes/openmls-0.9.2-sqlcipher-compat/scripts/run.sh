@@ -40,7 +40,7 @@ PY
 
 (
   cd "$ROOT/current-reader"
-  cargo tree -i crypto-bigint@0.7.11
+  cargo tree -i crypto-bigint
   cargo tree -i libsqlite3-sys@0.40.0
 )
 
