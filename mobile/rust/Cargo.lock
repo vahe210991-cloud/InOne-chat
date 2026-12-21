@@ -1366,15 +1366,17 @@ dependencies = [
 name = "inone_mls_frb"
 version = "0.1.0"
 dependencies = [
- "android-native-keyring-store", "p256", "base64",
+ "android-native-keyring-store",
  "apple-native-keyring-store",
+ "base64",
  "flutter_rust_bridge",
  "getrandom 0.3.4",
  "jni",
  "keyring-core",
  "mls-client",
  "ndk-context",
- "rusqlite",
+ "p256",
+ "rusqlite 0.43.0",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -1832,7 +1834,7 @@ dependencies = [
  "openmls_sqlite_storage",
  "openmls_sqlite_storage_0_8_1",
  "openmls_traits 0.6.0",
- "rusqlite",
+ "rusqlite 0.42.0",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2026,7 +2028,7 @@ version = "0.3.0"
 dependencies = [
  "openmls_traits 0.6.0",
  "refinery",
- "rusqlite",
+ "rusqlite 0.42.0",
  "serde",
 ]
 
@@ -2037,7 +2039,7 @@ dependencies = [
  "log",
  "openmls_traits 0.5.0",
  "refinery",
- "rusqlite",
+ "rusqlite 0.42.0",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -2411,7 +2413,7 @@ dependencies = [
  "cfg-if",
  "log",
  "regex",
- "rusqlite",
+ "rusqlite 0.42.0",
  "serde",
  "siphasher",
  "thiserror 2.0.21",
@@ -2502,6 +2504,21 @@ name = "rusqlite"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a4edff0039f148731aee2fd80f76dbfeb12d204ab3d1c544838d34e02151049b"
+dependencies = [
+ "bitflags",
+ "fallible-iterator",
+ "fallible-streaming-iterator",
+ "hashlink",
+ "libsqlite3-sys",
+ "smallvec",
+ "sqlite-wasm-rs",
+]
+
+[[package]]
+name = "rusqlite"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f172c4812a19b26d1c23cdb0070e69db335503dfa378b910eb857386e5b8beba"
 dependencies = [
  "bitflags",
  "fallible-iterator",
