@@ -51,7 +51,7 @@ async function fixture(t, overrides = {}) {
     randomJobId: () => jobId,
   });
   const source = Readable.from([Buffer.from('source-media')]);
-  return { processor, source, getCleanupCount: () => cleanupCount };
+  return { processor, source, scratchDir, getCleanupCount: () => cleanupCount };
 }
 
 test('isolated media processor streams verified candidates and exposes idempotent cleanup', async (t) => {
@@ -132,12 +132,11 @@ test('isolated media processor rejects candidate bytes that differ from the work
 
 test('isolated media processor rejects a symlink candidate without reading its target', async (t) => {
   const state = await fixture(t);
-  const outside = path.join(path.dirname(state.source.path ?? os.tmpdir()), 'inone-feed-outside-' + jobId);
+  const outside = path.join(os.tmpdir(), 'inone-feed-outside-' + jobId);
   await writeFile(outside, bytes, { flag: 'wx', mode: 0o600 });
   t.after(() => rm(outside, { force: true }));
-  const scratchDir = path.dirname(outside);
   // Replace the fixture candidate with a symlink to a separately-created file.
-  const candidate = path.join(scratchDir, 'preview.webp');
+  const candidate = path.join(state.scratchDir, 'preview.webp');
   await unlink(candidate).catch(() => {});
   await symlink(outside, candidate);
   const result = await state.processor.process({
