@@ -213,7 +213,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _activityCursor;
   bool _activityLoading = false;
   InOneProject? _activeProject;
-  String _screenBeforeProject = 'chatThread';
+  String _screenBeforeBeta1Project = 'beta1Activity';
   InOneAudioCall? _activeCall;
   bool _outgoingCall = false;
   String _screenBeforeCall = 'workspace';
@@ -1130,47 +1130,6 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _openActivityEvent(InOneActivityEvent event) async {
-    final targetId = event.targetId;
-    final targetType = event.targetType;
-    if (targetId == null || targetType == null) return;
-    if (targetType == 'room') {
-      final matches = _mlsChats.where((chat) => chat.id == targetId).toList(growable: false);
-      if (matches.isNotEmpty) {
-        await _openMlsChat(matches.first);
-      } else {
-        _notice('Переписка больше недоступна.');
-      }
-      return;
-    }
-    if (targetType == 'project') {
-      try {
-        final project = await _repositories.project(targetId);
-        if (!mounted) return;
-        setState(() {
-          _activeProject = project;
-          _screenBeforeProject = 'activity';
-          _screen = 'project';
-        });
-      } catch (error) {
-        _notice('Проект больше недоступен: ${_toFailure(error).message}');
-      }
-      return;
-    }
-    if (targetType == 'organization') {
-      final matches = _organizations.where((org) => org.orgId == targetId).toList(growable: false);
-      if (matches.isNotEmpty) {
-        setState(() => _selectedOrganization = matches.first);
-        await _openOrganization();
-      }
-    }
-  }
-
-  Future<void> _openActivity() async {
-    setState(() => _screen = 'activity');
-    if (_activityEvents.isEmpty) await _loadActivityPage(reset: true);
-  }
-
   Future<void> _customizeWorkspace() async {
     final initial = _workspacePreferences;
     final order = List<String>.from(initial?.moduleOrder ?? beta1WorkspaceModuleIds);
@@ -1347,10 +1306,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   void _openLinkedProject() {
-    if (_activeProject == null) return;
+    final project = _activeProject;
+    if (project == null) return;
     setState(() {
-      _screenBeforeProject = 'chatThread';
-      _screen = 'project';
+      _selectedBeta1Project = project;
+      _screenBeforeBeta1Project = 'chatThread';
+      _screen = 'beta1ProjectOverview';
     });
   }
 
@@ -3823,6 +3784,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void> _openBeta1ActivityTarget(InOneActivityEvent event) async {
     if (event.targetType != 'project' || event.targetId == null) return;
     setState(() {
+      _screenBeforeBeta1Project = 'beta1Activity';
       _screen = 'beta1ProjectLoading';
       _selectedBeta1Project = null;
     });
@@ -4051,31 +4013,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       case 'beta1ProjectOverview':
         final project = _selectedBeta1Project;
         if (project == null) {
-          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'beta1Activity'));
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = _screenBeforeBeta1Project));
         }
         return InOneProjectOverviewScreen(
           project: project,
-          onBack: () => setState(() => _screen = 'beta1Activity'),
+          onBack: () => setState(() => _screen = _screenBeforeBeta1Project),
         );
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
-          modules: [
-            InOneModuleTile(label: 'Messages', icon: Icons.forum_outlined, onTap: () => setState(() => _screen = 'messages')),
-            InOneModuleTile(label: 'People search', icon: Icons.person_search_outlined, onTap: () => setState(() => _screen = 'peopleSearch')),
-            InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
-            InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
-            InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
-            InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
-            InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openNotifications())),
-            InOneModuleTile(label: 'Activity', icon: Icons.history, onTap: () => unawaited(_openBeta1Activity())),
-            if (_pushLifecycle != null)
-              InOneModuleTile(label: 'Push settings', icon: Icons.notifications_active_outlined, onTap: () => unawaited(_openPushSettings())),
-          ],
-          activity: const [],
+          modules: _workspaceModuleTiles,
+          activity: _workspaceActivityItems,
           onSwitchWorkspace: _chooseOrganization,
           onNotifications: () => unawaited(_openNotifications()),
-          onCustomize: null,
+          onCustomize: _customizeWorkspace,
           onSeeAll: () => unawaited(_openBeta1Activity()),
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
@@ -4181,6 +4132,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onSearch: () => unawaited(_discoverPublicRooms()),
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
+        );
+      case 'call':
+        return InOneAudioCallScreen(
+          repositories: _repositories,
+          roomId: _activeMlsRoomId ?? '',
+          outgoing: _outgoingCall,
+          initialCall: _activeCall,
+          onBack: _finishAudioCall,
         );
       case 'chatThread':
         return InOneChatThreadScreen(
