@@ -11,6 +11,7 @@ class InOneProfile {
     required this.securityHints,
     this.locale = 'hy',
     this.platformRole,
+    this.avatarAssetId,
   });
 
   final String userId;
@@ -22,6 +23,7 @@ class InOneProfile {
   final List<String> securityHints;
   final String locale;
   final String? platformRole;
+  final String? avatarAssetId;
 
   bool get canViewPlatformRequests =>
       platformRole == 'owner' || platformRole == 'admin';
@@ -41,6 +43,7 @@ class InOneProfile {
     final securityHints = json['securityHints'];
     final locale = json['locale'] ?? 'hy';
     final platformRole = json['platformRole'];
+    final avatarAssetId = json['avatarAssetId'];
 
     if (!json.containsKey('userId') ||
         !json.containsKey('nickname') ||
@@ -63,6 +66,7 @@ class InOneProfile {
         locale is! String ||
         !const ['hy', 'ru', 'en'].contains(locale) ||
         (platformRole != null && !const ['owner', 'admin'].contains(platformRole)) ||
+        (avatarAssetId != null && (avatarAssetId is! String || avatarAssetId.isEmpty)) ||
         securityHints.any((hint) => hint is! String)) {
       throw const ApiException(
         code: 'invalid_response',
@@ -96,6 +100,7 @@ class InOneProfile {
       securityHints: List<String>.unmodifiable(securityHints.cast<String>()),
       locale: locale,
       platformRole: platformRole as String?,
+      avatarAssetId: avatarAssetId as String?,
     );
   }
 }

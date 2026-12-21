@@ -32,6 +32,33 @@ for platform in "${requested_platforms[@]}"; do
   cp -a "$generated_app/$platform/." "$app_root/$platform/"
 done
 
+# Audio-only WebRTC calls require microphone permission; no camera permission is requested.
+if [[ ",$platforms," == *",android,"* ]]; then
+  manifest="$app_root/android/app/src/main/AndroidManifest.xml"
+  test -s "$manifest" || { echo "Generated Android manifest is missing" >&2; exit 1; }
+  grep -q 'android.permission.RECORD_AUDIO' "$manifest" || sed -i '/<manifest[^>]*>/a\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' "$manifest"
+  grep -q 'android.permission.MODIFY_AUDIO_SETTINGS' "$manifest" || sed -i '/<manifest[^>]*>/a\    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' "$manifest"
+fi
+if [[ ",$platforms," == *",ios,"* ]]; then
+  plist="$app_root/ios/Runner/Info.plist"
+  test -s "$plist" || { echo "Generated iOS Info.plist is missing" >&2; exit 1; }
+  # Use Python's plistlib so this scaffold step works on both Linux CI and macOS.
+  python3 - "$plist" <<'PY'
+import plistlib
+import sys
+
+plist_path = sys.argv[1]
+with open(plist_path, "rb") as source:
+    document = plistlib.load(source)
+document.setdefault(
+    "NSMicrophoneUsageDescription",
+    "InOne uses the microphone for audio calls.",
+)
+with open(plist_path, "wb") as target:
+    plistlib.dump(document, target, fmt=plistlib.FMT_XML, sort_keys=False)
+PY
+fi
+
 # Install only the checked-in, validated Firebase client config for each requested
 # native platform. This runs after scaffold generation and before any build step.
 node "$app_root/tool/prepare_firebase_platforms.mjs" "$platforms" "$repo_root" "$app_root"

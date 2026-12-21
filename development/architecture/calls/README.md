@@ -21,6 +21,7 @@
 7. [Дорожная карта Beta 1.0 / 2.0 / 3.0](CALLS-ROADMAP.md)
 8. [Ролевые workstreams и ответственность](CALLS-AGENT-WORKSTREAMS.md)
 9. [Черновые API и signaling-контракты](CALLS-API-CONTRACTS-DRAFT.md)
+10. [Проверенный текущий Engine B API contract и gap register](CALLS-API-CONTRACTS-VERIFIED.md)
 
 ## Утверждённые продуктовые границы
 
@@ -38,8 +39,19 @@
 - В mobile/pubspec.yaml на исходном SHA не обнаружена зависимость Flutter WebRTC. Подключение SDK требует отдельного compatibility/security review.
 - Существующая push-система сообщений на FCM/FID сохраняется. VoIP PushKit для iOS должен быть отдельным call-specific delivery path и не должен ломать ADR-004.
 - Beta 1.0 использует P2P WebRTC и собственный coturn как relay; SFU не требуется для звонков 1:1. Собственный SFU вводится для конференций Beta 2.0.
-- WBS v1.1 и её веса не изменены этим архивом. До начала реализации владелец должен утвердить версионированное дополнение WBS, чтобы Calls получили корректные веса и измеримые критерии.
+- WBS v1.1 и её веса не изменены этим архивом. Внутреннее WBS-дополнение Calls Beta 1.0 утверждено владельцем 2026-12-19; см. запись решения ниже.
 
 ## Порядок изменения
 
 Новые решения оформляются отдельными ADR или версионированными изменениями. Предложения нельзя выдавать за утверждённые решения. Любая реализация должна сверяться с актуальным main, AGENTS.md, AI-AGENT-MANDATE.md, WORKING-RULES.md и main-first integration policy.
+
+
+## Текущие versioned proposals — 2026-12-19
+
+- [Calls Beta 1.0 WBS addendum v1](CALLS-WBS-ADDENDUM-PROPOSAL-v1.md) — семь work packages; owner-approved 2026-12-19, внутренний denominator 100%, не изменяет WBS v1.1.
+- [Owner approval record](CALLS-WBS-OWNER-APPROVAL-2026-12-19.md) — зафиксированное решение владельца о весах и критериях.
+- [Call device identity and DTLS binding protocol proposal v1](CALL-DEVICE-IDENTITY-PROTOCOL-PROPOSAL-v1.md) — отдельный call-key lifecycle, signed endpoint binding, mutual transcript confirmation и открытые P0 вопросы; требует независимого cryptographic review.
+- [Independent cryptographic review brief v1](CALL-DEVICE-IDENTITY-INDEPENDENT-REVIEW-BRIEF-v1.md) — требования и вопросы независимому аудитору; не является результатом review.
+- [WBS/protocol design stage report](../../reports/2026-12-19-calls-wbs-protocol-design-stage.md) — фактический результат и статус приёмки.
+- [SDK compatibility and SDP fingerprint-binding spike](../../reports/2026-12-19-calls-sdk-compatibility-and-sdp-binding-spike.md) — source-based Flutter WebRTC 1.8.0 assessment, 19 parser unit cases and Android native SDP smoke test; native/crypto acceptance remains open.
+- [Native call signing provider design v1](CALL-DEVICE-NATIVE-SIGNING-PROVIDER-DESIGN-v1.md) — opaque signing-provider contract for Android Keystore and Apple Secure Enclave; no algorithm selected and not implemented.
