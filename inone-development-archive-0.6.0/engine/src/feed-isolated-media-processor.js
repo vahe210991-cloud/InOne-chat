@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, rm } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { open, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 const JOB_ID = /^[a-f0-9]{32}$/u;
@@ -46,13 +46,27 @@ function validateManifest(manifest, kind) {
 }
 
 async function* readVerifiedArtifact(filePath, expected) {
-  const info = await lstat(filePath);
-  if (!info.isFile() || info.isSymbolicLink() || info.size !== expected.byteLength) {
-    throw new Error('Feed decoder candidate file does not match its manifest');
+  // Open the final path component without following symlinks. O_NONBLOCK
+  // prevents a hostile FIFO replacement from hanging the host before fstat.
+  const flags = fsConstants.O_RDONLY
+    | (fsConstants.O_NOFOLLOW ?? 0)
+    | (fsConstants.O_NONBLOCK ?? 0);
+  const handle = await open(filePath, flags);
+  let stream;
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.nlink !== 1 || info.size !== expected.byteLength) {
+      throw new Error('Feed decoder candidate file does not match its manifest');
+    }
+    stream = handle.createReadStream({ autoClose: true });
+  } catch (error) {
+    await handle.close().catch(() => {});
+    throw error;
   }
+
   const hash = createHash('sha256');
   let byteLength = 0;
-  for await (const chunk of createReadStream(filePath, { flags: 'r' })) {
+  for await (const chunk of stream) {
     byteLength += chunk.byteLength;
     if (byteLength > expected.byteLength) {
       throw new Error('Feed decoder candidate exceeded its declared size');
