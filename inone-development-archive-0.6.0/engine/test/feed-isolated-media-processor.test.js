@@ -101,7 +101,18 @@ test('isolated media processor cleans scratch when the worker manifest is invali
 });
 
 test('isolated media processor rejects candidate bytes that differ from the worker receipt', async (t) => {
-  const state = await fixture(t);
+  const state = await fixture(t, {
+    artifacts: [{
+      variant: 'preview',
+      contentType: 'image/webp',
+      fileName: 'preview.webp',
+      byteLength: bytes.length,
+      sha256: 'f'.repeat(64),
+      width: 2,
+      height: 2,
+      durationMs: null,
+    }],
+  });
   const result = await state.processor.process({
     source: state.source,
     kind: 'image',
