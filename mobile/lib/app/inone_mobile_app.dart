@@ -1300,12 +1300,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('Отклонить'),
             ),
-            if (InOneAudioCallScreen.identityBindingVerified)
-              FilledButton.icon(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                icon: const Icon(Icons.call),
-                label: const Text('Ответить'),
-              ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.call),
+              label: const Text('Ответить'),
+            ),
           ],
         ),
       );
