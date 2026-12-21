@@ -13,7 +13,7 @@ import 'package:inone_contact_card/inone_contact_card.dart';
 import '../core/data/inone_beta1_flows.dart';
 
 import '../core/data/inone_device.dart';
-import '../core/data/inone_beta1_flows.dart' as beta1;
+
 import '../approved_ui/host/approved_org_journal_screen_adapter.dart';
 import '../core/data/inone_notification.dart';
 import '../core/data/inone_profile.dart';
@@ -193,10 +193,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneDocument> _adminDocuments = const [];
   List<InOneChatPreview> _mlsChats = const [];
   List<InOneNotificationRecord> _notificationRecords = const [];
-  List<beta1.InOneActivityEvent> _beta1Activity = const [];
+  List<InOneActivityEvent> _beta1Activity = const [];
   String? _beta1ActivityCursor;
   bool _beta1ActivityLoading = false;
-  beta1.InOneProject? _selectedBeta1Project;
+  InOneProject? _selectedBeta1Project;
   String? _notificationCursor;
   String _notificationFilter = 'all';
   int _notificationRequestGeneration = 0;
@@ -3808,7 +3808,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _beta1Activity = append
-            ? List<beta1.InOneActivityEvent>.unmodifiable([..._beta1Activity, ...page.items])
+            ? List<InOneActivityEvent>.unmodifiable([..._beta1Activity, ...page.items])
             : page.items;
         _beta1ActivityCursor = page.nextCursor;
         _beta1ActivityLoading = false;
@@ -3820,7 +3820,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _openBeta1ActivityTarget(beta1.InOneActivityEvent event) async {
+  Future<void> _openBeta1ActivityTarget(InOneActivityEvent event) async {
     if (event.targetType != 'project' || event.targetId == null) return;
     setState(() {
       _screen = 'beta1ProjectLoading';
