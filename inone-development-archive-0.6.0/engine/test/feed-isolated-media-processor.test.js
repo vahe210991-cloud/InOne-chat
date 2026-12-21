@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -126,5 +126,83 @@ test('isolated media processor rejects candidate bytes that differ from the work
   await assert.rejects(async () => {
     for await (const _chunk of artifact.stream) { /* consume and verify */ }
   }, /checksum does not match/);
+  await result.cleanup();
+});
+
+
+test('isolated media processor rejects a symlink candidate without reading its target', async (t) => {
+  const state = await fixture(t);
+  const outside = path.join(path.dirname(state.source.path ?? os.tmpdir()), 'inone-feed-outside-' + jobId);
+  await writeFile(outside, bytes, { flag: 'wx', mode: 0o600 });
+  t.after(() => rm(outside, { force: true }));
+  const scratchDir = path.dirname(outside);
+  // Replace the fixture candidate with a symlink to a separately-created file.
+  const candidate = path.join(scratchDir, 'preview.webp');
+  await unlink(candidate).catch(() => {});
+  await symlink(outside, candidate);
+  const result = await state.processor.process({
+    source: state.source,
+    kind: 'image',
+    signal: new AbortController().signal,
+  });
+  const [artifact] = await (async () => {
+    const values = [];
+    for await (const value of result.artifacts) values.push(value);
+    return values;
+  })();
+  await assert.rejects(async () => {
+    for await (const _chunk of artifact.stream) { /* consume and verify */ }
+  });
+  await result.cleanup();
+});
+
+test('isolated media processor rejects hard-linked candidate files', async (t) => {
+  const state = await fixture(t);
+  const scratchDir = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-hardlink-'));
+  t.after(() => rm(scratchDir, { recursive: true, force: true }));
+  const candidate = path.join(scratchDir, 'preview.webp');
+  await writeFile(candidate, bytes, { flag: 'wx', mode: 0o600 });
+  const alias = path.join(scratchDir, 'alias.webp');
+  await link(candidate, alias);
+  // A fresh supervisor result points at a file with nlink=2.
+  const hardlinkProcessor = createFeedIsolatedMediaProcessor({
+    supervisor: {
+      async run() {
+        return {
+          manifest: {
+            version: 1,
+            detectedContentType: 'image/png',
+            metadata: { width: 2, height: 2, frameCount: 1 },
+            artifacts: [{
+              variant: 'preview',
+              contentType: 'image/webp',
+              fileName: 'preview.webp',
+              byteLength: bytes.length,
+              sha256,
+              width: 2,
+              height: 2,
+              durationMs: null,
+            }],
+          },
+          scratchDir,
+          async cleanup() {},
+        };
+      },
+    },
+    randomJobId: () => jobId,
+  });
+  const result = await hardlinkProcessor.process({
+    source: Readable.from([Buffer.from('source-media')]),
+    kind: 'image',
+    signal: new AbortController().signal,
+  });
+  const [artifact] = await (async () => {
+    const values = [];
+    for await (const value of result.artifacts) values.push(value);
+    return values;
+  })();
+  await assert.rejects(async () => {
+    for await (const _chunk of artifact.stream) { /* consume and verify */ }
+  }, /does not match its manifest/u);
   await result.cleanup();
 });
