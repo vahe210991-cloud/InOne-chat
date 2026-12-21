@@ -61,7 +61,7 @@ jobs:
         run: rm -f test/widget_test.dart
 
       - name: Install Rust toolchain and Android targets
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master snapshot verified 2026-11-25
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master snapshot verified 2026-11-25
         with:
           toolchain: "1.94.0"
           components: rustfmt
@@ -73,7 +73,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Install Node.js and canonical Engine B dependencies for real-server Rust tests
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
           cache: npm
