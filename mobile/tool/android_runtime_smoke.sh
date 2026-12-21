@@ -31,6 +31,13 @@ set +e
 # The instrumentation test needs the VM service, not DDS, so disable DDS here.
 timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
 smoke_status=$?
+if [ "$smoke_status" -eq 0 ]; then
+  # Exercise the actual native WebRTC plugin on the API 35 emulator. This
+  # verifies local/remote SDP access and fingerprint extraction before any
+  # production call flow is wired to the helper.
+  timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/calls_webrtc_fingerprint_test.dart -d emulator-5554
+  smoke_status=$?
+fi
 set -e
 
 kill "$logcat_pid" 2>/dev/null || true

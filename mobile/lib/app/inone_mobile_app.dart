@@ -10,8 +10,10 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
+import '../core/data/inone_beta1_flows.dart';
+
 import '../core/data/inone_device.dart';
-import '../core/data/inone_beta1_flows.dart' as beta1;
+
 import '../approved_ui/host/approved_org_journal_screen_adapter.dart';
 import '../core/data/inone_notification.dart';
 import '../core/data/inone_profile.dart';
@@ -191,10 +193,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneDocument> _adminDocuments = const [];
   List<InOneChatPreview> _mlsChats = const [];
   List<InOneNotificationRecord> _notificationRecords = const [];
-  List<beta1.InOneActivityEvent> _beta1Activity = const [];
+  List<InOneActivityEvent> _beta1Activity = const [];
   String? _beta1ActivityCursor;
   bool _beta1ActivityLoading = false;
-  beta1.InOneProject? _selectedBeta1Project;
+  InOneProject? _selectedBeta1Project;
   String? _notificationCursor;
   String _notificationFilter = 'all';
   int _notificationRequestGeneration = 0;
@@ -204,6 +206,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   String? _activeMlsRoomId;
   String _activeMlsRoomName = '';
   List<InOneThreadItem> _activeMlsThread = const [];
+  Uint8List? _profileAvatarBytes;
+  Uint8List? _organizationCoverBytes;
+  InOneWorkspacePreferences? _workspacePreferences;
+  List<InOneActivityEvent> _activityEvents = const [];
+  String? _activityCursor;
+  bool _activityLoading = false;
+  InOneProject? _activeProject;
+  String _screenBeforeBeta1Project = 'beta1Activity';
+  InOneAudioCall? _activeCall;
+  bool _outgoingCall = false;
+  String _screenBeforeCall = 'workspace';
+  Timer? _incomingCallTimer;
+  bool _incomingCallDialogOpen = false;
+  final Set<String> _handledIncomingCallIds = <String>{};
   bool _messagesLoading = false;
   String? _messagesError;
   bool _darkMode = false;
@@ -302,6 +318,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
     }
     if (state != AppLifecycleState.resumed) return;
+    unawaited(_pollIncomingCalls());
     final pushLifecycle = _pushLifecycle;
     if (pushLifecycle != null) {
       unawaited(pushLifecycle.refreshRegistration().catchError((Object _) {}));
@@ -431,6 +448,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_handleSessionStateChanged);
     unawaited(_clearDocumentPreviewCache().catchError((Object _) {}));
+    _incomingCallTimer?.cancel();
     _pushLifecycle?.dispose();
     unawaited(_pushReceiveLifecycle?.dispose() ?? Future<void>.value());
     _session.dispose();
@@ -555,6 +573,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       setState(() {
         _documentOwnerId = null;
         _profile = null;
+        _profileAvatarBytes = null;
+        _organizationCoverBytes = null;
+        _workspacePreferences = null;
+        _activityEvents = const [];
+        _activityCursor = null;
+        _activeProject = null;
+        _activeCall = null;
+        _handledIncomingCallIds.clear();
+        _incomingCallTimer?.cancel();
         _organizations = const [];
         _selectedOrganization = null;
         _organizationMemberCount = null;
@@ -922,6 +949,372 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
 
+  String? _profileImageMimeType(String filename) {
+    final extension = filename.split('.').last.toLowerCase();
+    return switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => null,
+    };
+  }
+
+  Future<Uint8List?> _loadProtectedImage(String? assetId) async {
+    if (assetId == null || assetId.isEmpty) return null;
+    final response = await _session.requestRaw(
+      'GET', '/files/${Uri.encodeComponent(assetId)}/url',
+    );
+    if (response.statusCode != 200 || response.json is! Map) {
+      throw ApiException(
+        code: 'image_url_failed',
+        statusCode: response.statusCode,
+        retryable: response.statusCode >= 500 || response.statusCode == 429,
+      );
+    }
+    final downloadUrl = (response.json as Map)['downloadUrl'];
+    if (downloadUrl is! String) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+    final uri = Uri.tryParse(downloadUrl);
+    final apiOrigin = Uri.parse(_session.baseUrl);
+    if (uri == null ||
+        uri.scheme != apiOrigin.scheme ||
+        uri.origin != apiOrigin.origin ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.pathSegments.length != 2 ||
+        uri.pathSegments.first != 'objects' ||
+        uri.pathSegments.last.isEmpty ||
+        !uri.hasQuery) {
+      throw const ApiException(code: 'invalid_download_url', statusCode: 502, retryable: false);
+    }
+    // The API signs same-origin /objects URLs. Convert to a relative path because
+    // the session client intentionally rejects arbitrary absolute URLs.
+    final signedPath = '${uri.path}?${uri.query}';
+    final downloaded = await _session.download(signedPath, authenticated: false);
+    if (downloaded.bodyBytes.isEmpty || downloaded.bodyBytes.length > 20 * 1024 * 1024) {
+      throw const ApiException(code: 'invalid_image_size', statusCode: 502, retryable: false);
+    }
+    return Uint8List.fromList(downloaded.bodyBytes);
+  }
+
+  Future<void> _editProfileAvatar() async {
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.image, allowMultiple: false, withData: true);
+      if (picked == null || picked.files.isEmpty) return;
+      final file = picked.files.single;
+      final contentType = _profileImageMimeType(file.name);
+      final source = file.bytes;
+      if (contentType == null || source == null || source.isEmpty || source.length > 5 * 1024 * 1024) {
+        _notice('Выберите изображение JPEG, PNG или WebP размером не более 5 МиБ.');
+        return;
+      }
+      final bytes = Uint8List.fromList(source);
+      try {
+        final updated = await _repositories.setProfileAvatar(bytes, contentType: contentType);
+        final image = await _loadProtectedImage(updated.avatarAssetId);
+        if (!mounted) return;
+        setState(() {
+          _profile = updated;
+          _profileAvatarBytes = image;
+        });
+        _notice('Аватар профиля обновлён.');
+      } finally {
+        bytes.fillRange(0, bytes.length, 0);
+      }
+    } catch (error) {
+      if (error is ApiException && error.statusCode == 401) {
+        await _handleUnauthorizedSession(_documentOwnerId ?? _session.userId);
+        return;
+      }
+      _notice('Не удалось обновить аватар: ${_toFailure(error).message}');
+    }
+  }
+
+  Future<void> _editOrganizationCover() async {
+    final organization = _selectedOrganization;
+    if (organization == null || !['owner', 'admin'].contains(organization.role)) return;
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.image, allowMultiple: false, withData: true);
+      if (picked == null || picked.files.isEmpty) return;
+      final file = picked.files.single;
+      final contentType = _profileImageMimeType(file.name);
+      final source = file.bytes;
+      if (contentType == null || source == null || source.isEmpty || source.length > 20 * 1024 * 1024) {
+        _notice('Выберите изображение JPEG, PNG или WebP размером не более 20 МиБ.');
+        return;
+      }
+      final bytes = Uint8List.fromList(source);
+      try {
+        await _repositories.setOrganizationCover(organization.orgId, bytes, contentType: contentType);
+        final updatedOrganizations = await _repositories.myOrganizations();
+        final parsed = InOneOrganizationList.fromJson(updatedOrganizations).orgs;
+        final updated = parsed.firstWhere((item) => item.orgId == organization.orgId);
+        final image = await _loadProtectedImage(updated.coverAssetId);
+        if (!mounted) return;
+        setState(() {
+          _organizations = parsed;
+          _selectedOrganization = updated;
+          _organizationCoverBytes = image;
+        });
+        _notice('Обложка организации обновлена.');
+      } finally {
+        bytes.fillRange(0, bytes.length, 0);
+      }
+    } catch (error) {
+      if (error is ApiException && error.statusCode == 401) {
+        await _handleUnauthorizedSession(_documentOwnerId ?? _session.userId);
+        return;
+      }
+      _notice('Не удалось обновить обложку: ${_toFailure(error).message}');
+    }
+  }
+
+  List<InOneModuleTile> get _workspaceModuleTiles {
+    final prefs = _workspacePreferences;
+    final order = prefs?.moduleOrder ?? beta1WorkspaceModuleIds;
+    final hidden = prefs?.hiddenModuleIds.toSet() ?? <String>{};
+    final tiles = <String, InOneModuleTile>{
+      'messages': InOneModuleTile(label: 'Messages', icon: Icons.forum_outlined, onTap: () => setState(() => _screen = 'messages')),
+      'organization': InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
+      'profile': InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
+      'system_status': InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
+    };
+    final ordered = order.where((id) => !hidden.contains(id)).map((id) => tiles[id]).whereType<InOneModuleTile>();
+    // Preserve the newer main-only Workspace shortcuts. The approved preferences
+    // contract customizes the four canonical modules; these shortcuts remain visible.
+    final additional = <InOneModuleTile>[
+      InOneModuleTile(label: 'People search', icon: Icons.person_search_outlined, onTap: () => setState(() => _screen = 'peopleSearch')),
+      InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
+      InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openNotifications())),
+      if (_pushLifecycle != null) InOneModuleTile(label: 'Push settings', icon: Icons.notifications_active_outlined, onTap: () => unawaited(_openPushSettings())),
+    ];
+    return [...ordered, ...additional];
+  }
+
+  String _activityTimeLabel(int timestamp) {
+    final elapsed = DateTime.now().millisecondsSinceEpoch - timestamp;
+    if (elapsed < 60_000) return 'now';
+    if (elapsed < 3_600_000) return '${elapsed ~/ 60_000}m';
+    if (elapsed < 86_400_000) return '${elapsed ~/ 3_600_000}h';
+    return '${elapsed ~/ 86_400_000}d';
+  }
+
+  List<InOneActivityItem> get _workspaceActivityItems => _activityEvents.take(4).map((event) {
+        final icon = event.type == 'room_message' ? Icons.chat_bubble_outline
+            : event.type.startsWith('call_') ? Icons.call_outlined
+            : event.type.startsWith('project_') ? Icons.folder_outlined
+            : Icons.business_outlined;
+        return InOneActivityItem(
+          title: event.title,
+          subtitle: event.summary,
+          time: _activityTimeLabel(event.createdAt),
+          icon: icon,
+        );
+      }).toList(growable: false);
+
+  Future<void> _loadActivityPage({bool reset = false}) async {
+    if (_activityLoading || (!reset && _activityCursor == null && _activityEvents.isNotEmpty)) return;
+    if (mounted) setState(() => _activityLoading = true);
+    try {
+      final page = await _repositories.activity(cursor: reset ? null : _activityCursor);
+      if (!mounted) return;
+      setState(() {
+        _activityEvents = reset ? page.items : [..._activityEvents, ...page.items];
+        _activityCursor = page.nextCursor;
+      });
+    } catch (error) {
+      if (mounted) _notice('Не удалось загрузить ленту активности: ${_toFailure(error).message}');
+    } finally {
+      if (mounted) setState(() => _activityLoading = false);
+    }
+  }
+
+  Future<void> _customizeWorkspace() async {
+    final initial = _workspacePreferences;
+    final order = List<String>.from(initial?.moduleOrder ?? beta1WorkspaceModuleIds);
+    final hidden = <String>{...?initial?.hiddenModuleIds};
+    var saving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Customize modules'),
+          content: SizedBox(
+            width: 380,
+            height: 340,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Drag to reorder. Messages and Profile are always visible.'),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: ReorderableListView.builder(
+                    itemCount: order.length,
+                    onReorderItem: (oldIndex, newIndex) {
+                      setDialogState(() {
+                        final item = order.removeAt(oldIndex);
+                        order.insert(newIndex, item);
+                      });
+                    },
+                    itemBuilder: (context, index) {
+                      final id = order[index];
+                      final label = switch (id) {
+                        'messages' => 'Messages',
+                        'organization' => 'Organization',
+                        'profile' => 'Profile',
+                        _ => 'System status',
+                      };
+                      final mandatory = id == 'messages' || id == 'profile';
+                      return ListTile(
+                        key: ValueKey(id),
+                        dense: true,
+                        title: Text(label),
+                        leading: const Icon(Icons.drag_handle),
+                        trailing: mandatory
+                            ? const Icon(Icons.lock_outline, size: 18)
+                            : Checkbox(
+                                value: !hidden.contains(id),
+                                onChanged: (visible) => setDialogState(() {
+                                  if (visible == true) {
+                                    hidden.remove(id);
+                                  } else {
+                                    hidden.add(id);
+                                  }
+                                }),
+                              ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving ? null : () async {
+                setDialogState(() => saving = true);
+                try {
+                  final updated = await _repositories.updateWorkspacePreferences(
+                    moduleOrder: order,
+                    hiddenModuleIds: hidden.toList(growable: false),
+                  );
+                  if (!mounted || !dialogContext.mounted) return;
+                  setState(() => _workspacePreferences = updated);
+                  Navigator.of(dialogContext).pop();
+                  _notice('Workspace modules saved.');
+                } catch (error) {
+                  setDialogState(() => saving = false);
+                  _notice('Could not save Workspace modules: ${_toFailure(error).message}');
+                }
+              },
+              child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _startAudioCall() {
+    final roomId = _activeMlsRoomId;
+    if (roomId == null || roomId.isEmpty) {
+      _notice('Откройте переписку, чтобы начать аудиозвонок.');
+      return;
+    }
+    _screenBeforeCall = _screen;
+    setState(() {
+      _activeCall = null;
+      _outgoingCall = true;
+      _screen = 'call';
+    });
+  }
+
+  Future<void> _pollIncomingCalls() async {
+    if (!_session.isAuthenticated || _incomingCallDialogOpen || _screen == 'call' || !mounted) return;
+    try {
+      final calls = await _repositories.incomingAudioCalls();
+      if (!mounted || _incomingCallDialogOpen || _screen == 'call') return;
+      final pending = calls.where((call) => !_handledIncomingCallIds.contains(call.callId)).toList(growable: false);
+      if (pending.isEmpty) return;
+      final incoming = pending.first;
+      _handledIncomingCallIds.add(incoming.callId);
+      _incomingCallDialogOpen = true;
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Входящий аудиозвонок'),
+          content: Text(
+            InOneAudioCallScreen.identityBindingVerified
+                ? 'Вам звонят. Ответить на аудиозвонок?'
+                : 'Входящий звонок пока заблокирован: не принята криптографическая привязка DTLS к идентичности устройства.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отклонить'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.call),
+              label: const Text('Ответить'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (accepted == true) {
+        _screenBeforeCall = _screen;
+        setState(() {
+          _activeCall = incoming;
+          _outgoingCall = false;
+          _screen = 'call';
+        });
+      } else {
+        try {
+          await _repositories.transitionAudioCall(incoming.callId, 'decline');
+        } catch (_) {
+          // The caller may have ended or expired the call while the prompt was open.
+        }
+      }
+    } catch (_) {
+      // Incoming-call polling is best-effort and retries on the next interval.
+    } finally {
+      _incomingCallDialogOpen = false;
+    }
+  }
+
+  void _startIncomingCallPolling() {
+    _incomingCallTimer?.cancel();
+    _incomingCallTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      unawaited(_pollIncomingCalls());
+    });
+    unawaited(_pollIncomingCalls());
+  }
+
+  void _finishAudioCall() {
+    if (!mounted) return;
+    setState(() {
+      _activeCall = null;
+      _screen = _screenBeforeCall;
+    });
+  }
+
+  void _openLinkedProject() {
+    final project = _activeProject;
+    if (project == null) return;
+    setState(() {
+      _selectedBeta1Project = project;
+      _screenBeforeBeta1Project = 'chatThread';
+      _screen = 'beta1ProjectOverview';
+    });
+  }
+
   Future<void> _loadAuthenticatedData() async {
     if (!_session.isAuthenticated) {
       setState(() => _screen = 'login');
@@ -936,6 +1329,21 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       final profile = await _repositories.profile();
       final organizationResponse = await _repositories.myOrganizations();
       final organizations = InOneOrganizationList.fromJson(organizationResponse).orgs;
+      final workspacePreferences = await _repositories.workspacePreferences();
+      Uint8List? avatarBytes;
+      Uint8List? coverBytes;
+      try {
+        avatarBytes = await _loadProtectedImage(profile.avatarAssetId);
+      } catch (_) {
+        avatarBytes = null;
+      }
+      if (organizations.isNotEmpty) {
+        try {
+          coverBytes = await _loadProtectedImage(organizations.first.coverAssetId);
+        } catch (_) {
+          coverBytes = null;
+        }
+      }
       var notificationUnreadCount = 0;
       try {
         notificationUnreadCount = await _repositories.notificationUnreadCount();
@@ -945,6 +1353,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _profile = profile;
+        _profileAvatarBytes = avatarBytes;
+        _organizationCoverBytes = coverBytes;
+        _workspacePreferences = workspacePreferences;
+        _activityEvents = const [];
+        _activityCursor = null;
+        _activeProject = null;
         _documentOwnerId = profile.userId;
         _wasAuthenticated = true;
         _organizations = organizations;
@@ -964,6 +1378,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         unawaited(_refreshOrganizationMemberCount(organizations.first));
       }
       await _loadMlsRooms();
+      _startIncomingCallPolling();
+      unawaited(_loadActivityPage(reset: true));
       if (_pendingPushRoutes.next != null) {
         unawaited(_processPendingPushRoute());
       }
@@ -1313,6 +1729,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       activity: '—',
       projects: '—',
       verified: profile.verificationLevel > 0,
+      avatar: _profileAvatarBytes == null ? null : MemoryImage(_profileAvatarBytes!),
     );
   }
 
@@ -1349,6 +1766,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       teams: null,
       about: null,
       verified: false,
+      cover: _organizationCoverBytes == null ? null : MemoryImage(_organizationCoverBytes!),
     );
   }
 
@@ -1607,6 +2025,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         return;
       }
       final messages = await _session.loadMlsRoomHistory(chat.id);
+      InOneProject? linkedProject;
+      try {
+        linkedProject = await _repositories.linkedProjectForRoom(chat.id);
+      } catch (_) {
+        linkedProject = null;
+      }
       await _markMlsRoomReadAfterPersistence(chat.id, messages);
       final pending = await _session.pendingMlsOutbox(chat.id);
       final items = messages.map((message) => message.isAttachment
@@ -1643,6 +2067,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       setState(() {
         _activeMlsRoomId = chat.id;
         _activeMlsRoomName = chat.name;
+        _activeProject = linkedProject;
         _activeMlsThread = items;
         _screen = 'chatThread';
       });
@@ -2475,10 +2900,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   Future<void> _refreshOrganizationMemberCount(InOneOrganization org) async {
     try {
       final members = await _readOrganizationMembers(org.orgId);
+      Uint8List? coverBytes;
+      try {
+        coverBytes = await _loadProtectedImage(org.coverAssetId);
+      } catch (_) {
+        coverBytes = null;
+      }
       if (!mounted || _selectedOrganization?.orgId != org.orgId) return;
       setState(() {
         _organizationMembers = members;
         _organizationMemberCount = members.length;
+        _organizationCoverBytes = coverBytes;
       });
     } catch (_) {
       // Keep the roster unknown when access is denied or the server is offline.
@@ -3085,6 +3517,18 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+  Future<void> _loadSelectedOrganizationCover(InOneOrganization organization) async {
+    try {
+      final bytes = await _loadProtectedImage(organization.coverAssetId);
+      if (!mounted || _selectedOrganization?.orgId != organization.orgId) return;
+      setState(() => _organizationCoverBytes = bytes);
+    } catch (_) {
+      if (mounted && _selectedOrganization?.orgId == organization.orgId) {
+        setState(() => _organizationCoverBytes = null);
+      }
+    }
+  }
+
   Future<void> _chooseOrganization() async {
     if (!mounted) return;
     setState(() => _screen = 'organizations');
@@ -3093,11 +3537,13 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   void _selectOrganizationFromPicker(InOneOrganization organization) {
     setState(() {
       _selectedOrganization = organization;
+      _organizationCoverBytes = null;
       _organizationMemberCount = null;
       _organizationMembers = const [];
       _screen = 'workspace';
     });
     unawaited(_refreshOrganizationMemberCount(organization));
+    unawaited(_loadSelectedOrganizationCover(organization));
   }
 
   Future<void> _leaveOrganization() async {
@@ -3323,7 +3769,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       if (!mounted) return;
       setState(() {
         _beta1Activity = append
-            ? List<beta1.InOneActivityEvent>.unmodifiable([..._beta1Activity, ...page.items])
+            ? List<InOneActivityEvent>.unmodifiable([..._beta1Activity, ...page.items])
             : page.items;
         _beta1ActivityCursor = page.nextCursor;
         _beta1ActivityLoading = false;
@@ -3335,9 +3781,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _openBeta1ActivityTarget(beta1.InOneActivityEvent event) async {
+  Future<void> _openBeta1ActivityTarget(InOneActivityEvent event) async {
     if (event.targetType != 'project' || event.targetId == null) return;
     setState(() {
+      _screenBeforeBeta1Project = 'beta1Activity';
       _screen = 'beta1ProjectLoading';
       _selectedBeta1Project = null;
     });
@@ -3566,31 +4013,20 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       case 'beta1ProjectOverview':
         final project = _selectedBeta1Project;
         if (project == null) {
-          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'beta1Activity'));
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = _screenBeforeBeta1Project));
         }
         return InOneProjectOverviewScreen(
           project: project,
-          onBack: () => setState(() => _screen = 'beta1Activity'),
+          onBack: () => setState(() => _screen = _screenBeforeBeta1Project),
         );
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
-          modules: [
-            InOneModuleTile(label: 'Messages', icon: Icons.forum_outlined, onTap: () => setState(() => _screen = 'messages')),
-            InOneModuleTile(label: 'People search', icon: Icons.person_search_outlined, onTap: () => setState(() => _screen = 'peopleSearch')),
-            InOneModuleTile(label: 'Organization', icon: Icons.business_outlined, onTap: _openOrganization),
-            InOneModuleTile(label: 'Profile', icon: Icons.person_outline, onTap: () => setState(() => _screen = 'profile')),
-            InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
-            InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
-            InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openNotifications())),
-            InOneModuleTile(label: 'Activity', icon: Icons.history, onTap: () => unawaited(_openBeta1Activity())),
-            if (_pushLifecycle != null)
-              InOneModuleTile(label: 'Push settings', icon: Icons.notifications_active_outlined, onTap: () => unawaited(_openPushSettings())),
-          ],
-          activity: const [],
+          modules: _workspaceModuleTiles,
+          activity: _workspaceActivityItems,
           onSwitchWorkspace: _chooseOrganization,
           onNotifications: () => unawaited(_openNotifications()),
-          onCustomize: null,
+          onCustomize: _customizeWorkspace,
           onSeeAll: () => unawaited(_openBeta1Activity()),
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
@@ -3619,7 +4055,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           profile: _organizationProfile,
           onBack: () => setState(() => _screen = 'workspace'),
           onMore: () => unawaited(_showOrganizationSettings()),
-          onEditCover: null,
+          onEditCover: (_selectedOrganization?.role == 'owner' || _selectedOrganization?.role == 'admin') ? _editOrganizationCover : null,
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
           onAddMember: _organizationProfile.canAddMembers ? _addOrganizationMember : null,
@@ -3697,12 +4133,22 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
         );
+      case 'call':
+        return InOneAudioCallScreen(
+          repositories: _repositories,
+          roomId: _activeMlsRoomId ?? '',
+          outgoing: _outgoingCall,
+          initialCall: _activeCall,
+          onBack: _finishAudioCall,
+        );
       case 'chatThread':
         return InOneChatThreadScreen(
           header: InOneThreadHeader(
             name: _activeMlsRoomName,
             statusLabel: 'Сквозное шифрование · MLS',
             online: false,
+            projectTitle: _activeProject?.title,
+            projectSubtitle: _activeProject?.status,
           ),
           items: _activeMlsThread,
           onSend: _sendMlsMessage,
@@ -3710,6 +4156,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onMore: () => unawaited(_showMlsRoomDetails()),
           onAttach: () => unawaited(_pickAndSendMlsAttachment()),
           onDownloadAttachment: (fileId) => unawaited(_downloadMlsAttachment(fileId)),
+          onCall: _startAudioCall,
+          onViewProject: _activeProject == null ? null : _openLinkedProject,
         );
       case 'profile':
         if (_profile == null) {
@@ -3775,7 +4223,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             ),
           ],
           onToggleTheme: () => setState(() => _darkMode = !_darkMode),
-          onEditAvatar: null,
+          onEditAvatar: _editProfileAvatar,
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
           onOpenMyContactCard: _contactCardEnabled

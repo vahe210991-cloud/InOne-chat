@@ -47,10 +47,12 @@ class InOneWorkspaceScreen extends StatelessWidget {
             _sectionHeader(context, 'Modules', onCustomize == null ? null : 'Customize', onCustomize),
             const SizedBox(height: 11),
             _modulesGrid(context),
-            if (activity.isNotEmpty) ...[
+            if (activity.isNotEmpty || onSeeAll != null) ...[
               const SizedBox(height: 20),
               _sectionHeader(context, 'Recent activity', onSeeAll == null ? null : 'See all', onSeeAll),
               const SizedBox(height: 10),
+              if (activity.isEmpty)
+                Text('No recent activity yet', style: InOneText.style(11.5, FontWeight.w400, context.inone.muted)),
               for (var i = 0; i < activity.length; i++) ...[
                 if (i > 0) const SizedBox(height: 12),
                 _activityRow(context, activity[i]),
