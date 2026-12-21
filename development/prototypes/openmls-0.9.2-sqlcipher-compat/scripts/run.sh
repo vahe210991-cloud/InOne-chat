@@ -24,7 +24,15 @@ lock = tomllib.loads(Path(sys.argv[1]).read_text())
 packages = lock["package"]
 versions = {(p["name"], p["version"]) for p in packages}
 assert ("crypto-bigint", "0.5.5") not in versions, "vulnerable crypto-bigint 0.5.5 remains in candidate lockfile"
-assert ("crypto-bigint", "0.7.11") in versions, "expected patched crypto-bigint 0.7.11 is missing"
+crypto_bigint_versions = sorted(
+    tuple(int(part) for part in version.split(".")[:3])
+    for name, version in versions
+    if name == "crypto-bigint"
+)
+assert crypto_bigint_versions, "crypto-bigint is missing from candidate lockfile"
+assert min(crypto_bigint_versions) >= (0, 7, 11), (
+    f"crypto-bigint is below the patched 0.7.11 security floor: {crypto_bigint_versions}"
+)
 assert ("libsqlite3-sys", "0.40.0") in versions, "expected patched libsqlite3-sys 0.40.0 is missing"
 assert any(name == "sqlcipher-src" and version.startswith("420.0.0+") for name, version in versions), "SQLCipher 4.20.0 source is missing"
 print("dependency_floor=verified")
