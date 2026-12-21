@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
 
 import '../core/data/inone_device.dart';
+import '../core/data/inone_beta1_flows.dart' as beta1;
 import '../approved_ui/host/approved_org_journal_screen_adapter.dart';
 import '../core/data/inone_notification.dart';
 import '../core/data/inone_profile.dart';
@@ -190,6 +191,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneDocument> _adminDocuments = const [];
   List<InOneChatPreview> _mlsChats = const [];
   List<InOneNotificationRecord> _notificationRecords = const [];
+  List<beta1.InOneActivityEvent> _beta1Activity = const [];
+  String? _beta1ActivityCursor;
+  bool _beta1ActivityLoading = false;
+  beta1.InOneProject? _selectedBeta1Project;
   String? _notificationCursor;
   String _notificationFilter = 'all';
   int _notificationRequestGeneration = 0;
@@ -3296,6 +3301,60 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
+
+  Future<void> _openBeta1Activity() async {
+    setState(() {
+      _screen = 'beta1Activity';
+      _beta1Activity = const [];
+      _beta1ActivityCursor = null;
+      _beta1ActivityLoading = true;
+    });
+    await _loadBeta1Activity();
+  }
+
+  Future<void> _loadBeta1Activity({bool append = false}) async {
+    if (_beta1ActivityLoading && append) return;
+    setState(() => _beta1ActivityLoading = true);
+    try {
+      final page = await _repositories.activity(
+        cursor: append ? _beta1ActivityCursor : null,
+        limit: 20,
+      );
+      if (!mounted) return;
+      setState(() {
+        _beta1Activity = append
+            ? List<beta1.InOneActivityEvent>.unmodifiable([..._beta1Activity, ...page.items])
+            : page.items;
+        _beta1ActivityCursor = page.nextCursor;
+        _beta1ActivityLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _beta1ActivityLoading = false);
+      _notice('Не удалось загрузить активность. Проверьте соединение и повторите попытку.');
+    }
+  }
+
+  Future<void> _openBeta1ActivityTarget(beta1.InOneActivityEvent event) async {
+    if (event.targetType != 'project' || event.targetId == null) return;
+    setState(() {
+      _screen = 'beta1ProjectLoading';
+      _selectedBeta1Project = null;
+    });
+    try {
+      final project = await _repositories.project(event.targetId!);
+      if (!mounted) return;
+      setState(() {
+        _selectedBeta1Project = project;
+        _screen = 'beta1ProjectOverview';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _screen = 'beta1Activity');
+      _notice('Не удалось открыть проект. Возможно, у вас больше нет доступа к нему.');
+    }
+  }
+
   void _selectTab(InOneTab tab) {
     switch (tab) {
       case InOneTab.messages:
@@ -3492,6 +3551,27 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
               ? (userId) => unawaited(_createMlsRoomAndInviteUser(userId))
               : null,
         );
+      case 'beta1Activity':
+        return InOneActivityScreen(
+          items: _beta1Activity,
+          loading: _beta1ActivityLoading,
+          hasMore: _beta1ActivityCursor != null,
+          onBack: () => setState(() => _screen = 'workspace'),
+          onLoadMore: () => unawaited(_loadBeta1Activity(append: true)),
+          onTab: _selectTab,
+          onOpenEvent: (event) => unawaited(_openBeta1ActivityTarget(event)),
+        );
+      case 'beta1ProjectLoading':
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      case 'beta1ProjectOverview':
+        final project = _selectedBeta1Project;
+        if (project == null) {
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'beta1Activity'));
+        }
+        return InOneProjectOverviewScreen(
+          project: project,
+          onBack: () => setState(() => _screen = 'beta1Activity'),
+        );
       case 'workspace':
         return InOneWorkspaceScreen(
           summary: _workspaceSummary,
@@ -3503,6 +3583,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             InOneModuleTile(label: 'System status', icon: Icons.settings_outlined, onTap: () => unawaited(_loadSystemStatus())),
             InOneModuleTile(label: 'Banners and states', icon: Icons.campaign_outlined, onTap: () => setState(() => _screen = 'bannersStates')),
             InOneModuleTile(label: 'Notifications', icon: Icons.notifications_outlined, onTap: () => unawaited(_openNotifications())),
+            InOneModuleTile(label: 'Activity', icon: Icons.history, onTap: () => unawaited(_openBeta1Activity())),
             if (_pushLifecycle != null)
               InOneModuleTile(label: 'Push settings', icon: Icons.notifications_active_outlined, onTap: () => unawaited(_openPushSettings())),
           ],
@@ -3510,7 +3591,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onSwitchWorkspace: _chooseOrganization,
           onNotifications: () => unawaited(_openNotifications()),
           onCustomize: null,
-          onSeeAll: null,
+          onSeeAll: () => unawaited(_openBeta1Activity()),
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
         );
