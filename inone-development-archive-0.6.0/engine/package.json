@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
-    "libphonenumber-js": "1.13.15",
-    "nodemailer": "10.3.1",
+    "libphonenumber-js": "1.13.19",
+    "nodemailer": "10.6.7",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "firebase-admin": "14.6.0"
@@ -28,8 +28,8 @@
   "devDependencies": {
     "@noble/ciphers": "2.1.1",
     "@noble/curves": "2.0.1",
-    "@noble/hashes": "2.4.0",
-    "smtp-server": "3.21.3",
+    "@noble/hashes": "2.5.1",
+    "smtp-server": "3.22.0",
     "ts-mls": "1.6.4"
   },
   "overrides": {
