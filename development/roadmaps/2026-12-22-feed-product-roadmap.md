@@ -14,14 +14,14 @@
 | Feed storage/security | Есть отдельные Feed storage primitives, шифрование, quarantine/output и учёт хранения |
 | Upload intake | Есть authenticated POST /feed/media, quarantine и durable job creation; это ещё не полный upload-to-READY пользовательский lifecycle |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
-| Worker runtime | Продолжается в Draft PR #332; runtime composition добавлена, но PR не слит |
+| Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации добавлены в Draft PR #332; не слит и не развёрнут |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и real-host acceptance |
 | Post domain | Нет полноценной модели публикаций и post-media association |
 | Feed API | Нет полного create/read/list/edit/delete API и защищённой media delivery |
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Вывод:** сейчас реализована техническая основа движка и часть media intake. Пользовательская функция Feed ещё не собрана.
+**Текущее evidence PR #332:** HEAD `91927398b8339e0c6b2f0dd71255afb8e2ebc748`; exact-SHA CI и исправленный Docker/cgroup acceptance ещё выполняются. Ранее зелёный SHA `c837776c687343151ef0e1db4ffa68d502ad8830` не является доказательством для нового HEAD.\n\n**Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
 
 ## 2. Продуктовые и архитектурные границы
 
@@ -79,8 +79,8 @@
 - Утвердить rendition policy: original, preview/thumbnail и необходимые варианты отображения.
 - Определить измеренные finite limits: bytes, dimensions, duration, CPU, RAM, scratch, concurrency и timeout.
 - Собрать production worker image из digest-pinned base, выполнить SBOM/vulnerability scan и опубликовать immutable digest.
-- Добавить отдельный worker process entrypoint и deployment manifest. API server не запускает decoder.
-- Подключить отдельные Feed volumes и scratch tmpfs. Worker не получает DB и encryption credentials.
+- Отдельный worker process entrypoint и строгий parser обязательной deployment-конфигурации добавлены в Draft PR #332 (`npm run start:feed-worker`). Осталось подготовить отдельный deployment manifest после утверждения production decoder и лимитов. API server не запускает decoder.
+- Подключить отдельные Feed volumes и scratch tmpfs. Родительский worker process получает только необходимые DB credentials и отдельные Feed keyrings; decoder container не получает ни DB credentials, ни Feed encryption keys, ни Chat/MLS mounts.
 - Добавить adversarial fixtures: malformed/polyglot, EXIF/GPS stripping, decompression bombs, truncated media, unsupported codecs, timeout/OOM, cancellation и stale fencing.
 - Провести real-host acceptance на Linux с Docker/cgroup v2, не ограничиваясь fake spawn/unit tests.
 
@@ -211,7 +211,7 @@
 | 7 | test/feed-beta1-e2e-acceptance | Security, PostgreSQL, worker, Flutter и E2E evidence |
 | 8 | ops/feed-beta1-production-readiness | Deployment, observability, runbooks, rollback |
 
-PR #332 остаётся текущим worker-runtime workstream. Он не закрывает этап 1, пока нет production decoder, process entrypoint, deployment и real-host acceptance.
+PR #332 остаётся текущим worker-runtime workstream. Process entrypoint добавлен, но этап 1 не закрыт до появления утверждённого production decoder/image digest, deployment manifest и успешного real-host acceptance.
 
 ## 6. Правила исполнения
 
