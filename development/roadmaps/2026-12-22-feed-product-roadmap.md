@@ -134,7 +134,7 @@
 
 ### Этап 4. Реализовать чтение Feed и media delivery
 
-**Статус:** IN PROGRESS. Basic authenticated Feed/mine/detail reads and HMAC keyset cursor are in PR #343. Protected rendition streaming is NOT STARTED. No media URL is exposed yet.
+**Статус:** IN PROGRESS. Basic authenticated Feed/mine/detail reads and HMAC keyset cursor are in PR #343. Protected rendition streaming is implemented in PR #343: authenticated GET by media ID + server-owned variant, rechecks active session, READY state and published-post association per request, streams with `private, no-store`, and never exposes object keys. Under exact-SHA CI validation.
 
 **Работы**
 - Реализовать GET /feed, GET /posts/:postId, GET /posts/mine и own-profile gallery в рамках утверждённого контракта.
@@ -289,3 +289,10 @@ Post lifecycle, Feed read API, authenticated rendition delivery, Flutter product
 PR #343 is a draft stacked on PR #342. Current HEAD `241a063f91fc6a5fb148256cec9fc835ab6f843f`. Node suite PASS (579/0/14). Backend Compose, Feed isolated Docker acceptance, Contact Card canonical authorization and repository integrity are PASS on this exact SHA. PostgreSQL integration, P0, OpenMLS, Native MLS, Dev Container and aggregate exact-SHA gate are pending. The previous HEAD `b29a39d0e8d2c74446588f5f25174def05cb161a` exposed a migration registry/version mismatch; this was fixed by registering migration 0050, updating `SCHEMA_VERSION` and including migration 0050 in `src/schema.sql`. The corrected schema has passed Node migration-integrity tests. Do not mark PR #343 accepted until its latest exact HEAD completes all required checks.
 
 The PR deliberately does not claim media rendition delivery or physical post artifact cleanup. HTTP editing remains disabled pending owner approval of the editable-field contract. Media maximum cardinality remains unapproved and unenforced.
+
+
+## 10. Protected media delivery update (2026-12-22)
+
+PR #343 latest HEAD `3e0913fb23520da60025f6fa3584c81d1a58b108` adds authenticated rendition streaming. The service validates the stored artifact manifest and resolves opaque object IDs only on the server. Every request rechecks the active device session and that the READY media remains attached to a published post. Responses are non-cacheable and do not expose object keys or long-lived public URLs. Tests cover anonymous denial, authorized cross-account viewing of published media, and access revocation after post deletion. CI for this exact SHA is running; do not mark it PASS until complete.
+
+Post artifact physical cleanup remains incomplete: delete writes a durable cleanup outbox and immediately hides the post, but no post cleanup worker consumes that outbox yet. Post editing remains disabled pending owner approval. Media cardinality remains unapproved and unenforced.
