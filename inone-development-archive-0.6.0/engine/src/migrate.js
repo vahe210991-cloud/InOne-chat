@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_FILE = path.join(here, 'schema.sql');
 export const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 /** Последняя миграция, уже включённая в schema.sql. Обновляется вместе с каждой новой миграцией. */
-export const SCHEMA_VERSION = '0049-calls-inbox-stream';
+export const SCHEMA_VERSION = '0051-feed-post-cleanup-leases';
 const LOCK_KEY = 727001;
 
 /** Признак того, что миграция уже применена в базе, созданной до появления таблицы миграций. */
@@ -64,6 +64,8 @@ const MARKERS = {
   '0047-notifications-inbox': "to_regclass('notifications') IS NOT NULL AND to_regclass('notifications_recipient_created') IS NOT NULL",
   '0048-calls-device-scoped-control': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'calls' AND column_name = 'caller_device_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'calls' AND column_name = 'callee_device_id') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'call_signals' AND column_name = 'sender_device_id')",
   '0049-calls-inbox-stream': "EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'inbox'::regclass AND conname = 'inbox_stream_check' AND pg_get_constraintdef(oid) LIKE '%calls%')",
+  '0050-feed-post-lifecycle': "to_regclass('feed_posts') IS NOT NULL AND to_regclass('feed_post_media') IS NOT NULL AND to_regclass('feed_post_cleanup_outbox') IS NOT NULL",
+  '0051-feed-post-cleanup-leases': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_post_cleanup_outbox' AND column_name = 'fencing_token') AND to_regclass('feed_post_cleanup_claimable') IS NOT NULL",
 
 };
 
