@@ -32,6 +32,14 @@ test('Feed comments inherit live post audience, support idempotency, pagination,
       );
     }
 
+    await assert.rejects(
+      store.createComment({
+        postId: allPostId, authorId: commenterId, body: 'bad\\u0000text',
+        idempotencyKey: 'feed-comment-null-byte-key-01',
+      }),
+      (error) => error?.code === 'FEED_COMMENT_INVALID',
+    );
+
     const first = await store.createComment({
       postId: allPostId, authorId: commenterId, body: ' First comment ',
       idempotencyKey: 'feed-comment-create-key-0001',
