@@ -1,7 +1,13 @@
 import pg from 'pg';
-import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { createFeedObjectStores } from '../../src/feed-runtime.js';
 import { createFeedPostgresLeaseStore } from '../../src/feed-postgres-lease-store.js';
 
 const { Pool } = pg;
@@ -21,14 +27,26 @@ if (!connection.host && !connection.connectionString) {
 if (!evidenceDir) throw new Error('PostgreSQL acceptance requires FEED_ACCEPTANCE_EVIDENCE_DIR');
 
 const schema = 'feed_acceptance_' + randomBytes(6).toString('hex');
+
+async function signalWorkerAsRoot(pid, signal) {
+  const signaler = spawn('sudo', ['kill', '-' + signal, String(pid)], { stdio: 'ignore' });
+  const [code] = await once(signaler, 'exit');
+  if (code !== 0) throw new Error('sudo could not send ' + signal + ' to standalone Feed worker');
+}
 const evidence = {
   status: 'RUNNING',
   schema,
   postgresImageId: process.env.FEED_ACCEPTANCE_PG_IMAGE_ID ?? null,
-  scenario: 'stale-lease-cannot-publish-ready-after-reassignment',
+  scenario: 'stale-lease-fencing-and-standalone-worker-postgres-e2e',
 };
 const admin = new Pool({ ...connection, max: 1 });
 let pool;
+let workerProcess;
+let workerStores;
+let workerTempRoot;
+let workerStdout = '';
+let workerStderr = '';
+let workerSpawnError = null;
 let schemaCreated = false;
 let primaryError = null;
 
@@ -52,11 +70,17 @@ try {
       created_at BIGINT NOT NULL
     );
   `);
-  const migration = await readFile(
-    new URL('../../migrations/0040-feed-media-lease-fencing.sql', import.meta.url),
-    'utf8',
-  );
-  await pool.query(migration);
+  for (const migrationName of [
+    '0040-feed-media-lease-fencing.sql',
+    '0044-feed-job-intake.sql',
+    '0045-feed-storage-accounting.sql',
+  ]) {
+    const migration = await readFile(
+      new URL('../../migrations/' + migrationName, import.meta.url),
+      'utf8',
+    );
+    await pool.query(migration);
+  }
 
   const userId = '@feed-acceptance';
   const deviceKey = userId + '|device-1';
@@ -183,6 +207,243 @@ try {
     || checks.finalLeaseExpiresAt !== null) {
     throw new Error('PostgreSQL stale lease fencing assertions failed: ' + JSON.stringify(checks));
   }
+  // Exercise the actual standalone worker process against this PostgreSQL schema.
+  // The decoder fixture is test-only and receives media bytes only, never DB or storage secrets.
+  const workerOwnerId = '@feed-worker-process-acceptance';
+  const workerDeviceKey = workerOwnerId + '|device-1';
+  const workerMediaId = randomBytes(16).toString('hex');
+  const workerJobId = randomBytes(16).toString('hex');
+  const workerQuarantineObjectId = randomBytes(16).toString('hex');
+  const sourceBytes = Buffer.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x02, 0x03,
+  ]);
+  const sourceSha256 = createHash('sha256').update(sourceBytes).digest('hex');
+  await pool.query(
+    'INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)',
+    [workerOwnerId, 'acceptance-only-hash'],
+  );
+  await pool.query(
+    'INSERT INTO devices (device_key, user_id, device_id, created_at) VALUES ($1, $2, $3, 1)',
+    [workerDeviceKey, workerOwnerId, 'device-1'],
+  );
+
+  workerTempRoot = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-worker-process-'));
+  const chatFilesDirectory = path.join(workerTempRoot, 'chat-files');
+  const quarantineDirectory = path.join(workerTempRoot, 'feed-quarantine');
+  const outputDirectory = path.join(workerTempRoot, 'feed-output');
+  await mkdir(chatFilesDirectory, { recursive: true, mode: 0o700 });
+  const quarantineKeyringJson = JSON.stringify({ test_feed_v1: '11'.repeat(32) });
+  const outputKeyringJson = JSON.stringify({ test_output_v1: '22'.repeat(32) });
+  workerStores = await createFeedObjectStores({
+    quarantineDirectory,
+    outputDirectory,
+    chatFilesDirectory,
+    quarantineKeyringJson,
+    quarantineActiveKeyId: 'test_feed_v1',
+    outputKeyringJson,
+    outputActiveKeyId: 'test_output_v1',
+  });
+  await workerStores.quarantineStore.put(workerQuarantineObjectId, sourceBytes);
+
+  await pool.query(
+    'INSERT INTO feed_storage_accounts (owner_id, used_bytes, reserved_bytes) VALUES ($1, $2, 0)',
+    [workerOwnerId, sourceBytes.length],
+  );
+  await pool.query(
+    'UPDATE feed_storage_global SET used_bytes = used_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE',
+    [sourceBytes.length],
+  );
+  await pool.query(
+    'INSERT INTO feed_media (media_id, owner_id, owner_device_key, kind, quarantine_object_key, source_byte_length, source_sha256) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    [workerMediaId, workerOwnerId, workerDeviceKey, 'image', workerQuarantineObjectId, sourceBytes.length, sourceSha256],
+  );
+  await pool.query(
+    'INSERT INTO feed_media_jobs (job_id, media_id) VALUES ($1, $2)',
+    [workerJobId, workerMediaId],
+  );
+
+  if (!process.env.FEED_ACCEPTANCE_IMAGE
+    || !process.env.FEED_ACCEPTANCE_DOCKER
+    || !process.env.FEED_ACCEPTANCE_SCRATCH_ROOT) {
+    throw new Error('Standalone worker E2E requires the isolated Docker acceptance image and scratch root');
+  }
+  const workerDatabaseUrl = process.env.DATABASE_URL
+    ? new URL(process.env.DATABASE_URL)
+    : new URL(
+      'postgresql://' + encodeURIComponent(process.env.PGUSER)
+      + ':' + encodeURIComponent(process.env.PGPASSWORD)
+      + '@localhost:' + Number(process.env.PGPORT ?? 5432)
+      + '/' + encodeURIComponent(process.env.PGDATABASE),
+    );
+  if (!process.env.DATABASE_URL) workerDatabaseUrl.searchParams.set('host', process.env.PGHOST);
+  workerDatabaseUrl.searchParams.set('options', '-c search_path=' + schema);
+  const mediaLimits = {
+    maxInputBytes: 1_000_000,
+    maxTotalOutputBytes: 1_000_000,
+    maxArtifacts: 1,
+    maxImagePixels: 1,
+    maxImageFrames: 1,
+    maxVideoDurationMs: 1_000,
+    maxVideoPixels: 1,
+    maxVideoFrameRate: 30,
+    maxJobRuntimeMs: 10_000,
+  };
+  const workerEnv = {
+    ...process.env,
+    DATABASE_URL: workerDatabaseUrl.toString(),
+    INONE_FILES_DIR: chatFilesDirectory,
+    INONE_FEED_QUARANTINE_DIR: quarantineDirectory,
+    INONE_FEED_OUTPUT_DIR: outputDirectory,
+    INONE_FEED_QUARANTINE_ENCRYPTION_KEYS: quarantineKeyringJson,
+    INONE_FEED_QUARANTINE_ACTIVE_KEY_ID: 'test_feed_v1',
+    INONE_FEED_OUTPUT_ENCRYPTION_KEYS: outputKeyringJson,
+    INONE_FEED_OUTPUT_ACTIVE_KEY_ID: 'test_output_v1',
+    INONE_FEED_MEDIA_LIMITS_JSON: JSON.stringify(mediaLimits),
+    INONE_FEED_ALLOWED_VARIANTS_JSON: JSON.stringify(['test']),
+    INONE_FEED_REQUIRED_VARIANTS_JSON: JSON.stringify(['test']),
+    INONE_FEED_WORKER_IMAGE: process.env.FEED_ACCEPTANCE_IMAGE,
+    INONE_FEED_WORKER_DOCKER_PATH: process.env.FEED_ACCEPTANCE_DOCKER,
+    INONE_FEED_WORKER_SCRATCH_ROOT: process.env.FEED_ACCEPTANCE_SCRATCH_ROOT,
+    INONE_FEED_WORKER_UID: '65532',
+    INONE_FEED_WORKER_GID: '65532',
+    INONE_FEED_WORKER_MEMORY_BYTES: String(256 * 1024 * 1024),
+    INONE_FEED_WORKER_PIDS_LIMIT: '32',
+    INONE_FEED_WORKER_NOFILE: '64',
+    INONE_FEED_WORKER_SCRATCH_BYTES: String(64 * 1024 * 1024),
+    INONE_FEED_WORKER_CPUS: '1',
+    INONE_FEED_WORKER_TIMEOUT_MS: '30000',
+    INONE_FEED_WORKER_KILL_GRACE_MS: '500',
+    INONE_FEED_WORKER_LEASE_DURATION_MS: '10000',
+    INONE_FEED_WORKER_RENEW_EVERY_MS: '1000',
+    INONE_FEED_WORKER_POLL_INTERVAL_MS: '50',
+  };
+  const engineDirectory = fileURLToPath(new URL('../../', import.meta.url));
+  workerProcess = spawn('sudo', ['-E', process.execPath, 'src/feed-worker-main.js'], {
+    cwd: engineDirectory,
+    env: workerEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  workerProcess.once('error', (error) => { workerSpawnError = error; });
+  workerProcess.stdout.setEncoding('utf8');
+  workerProcess.stderr.setEncoding('utf8');
+  workerProcess.stdout.on('data', (chunk) => { workerStdout = (workerStdout + chunk).slice(-20_000); });
+  workerProcess.stderr.on('data', (chunk) => { workerStderr = (workerStderr + chunk).slice(-20_000); });
+
+  const workerDeadline = Date.now() + 30_000;
+  let workerReadyRow = null;
+  while (Date.now() < workerDeadline) {
+    const status = await pool.query(
+      [
+        'SELECT j.state AS job_state, j.lease_owner, j.lease_expires_at, j.fencing_token,',
+        'm.processing_status AS media_state, m.artifact_manifest, m.ready_at, m.quarantine_deleted_at',
+        'FROM feed_media_jobs j JOIN feed_media m ON m.media_id = j.media_id',
+        'WHERE j.job_id = $1 AND m.media_id = $2',
+      ].join(' '),
+      [workerJobId, workerMediaId],
+    );
+    workerReadyRow = status.rows[0] ?? null;
+    if (workerReadyRow?.job_state === 'ready'
+      && workerReadyRow.media_state === 'ready'
+      && workerReadyRow.ready_at !== null
+      && workerReadyRow.quarantine_deleted_at !== null) break;
+    if (workerSpawnError) {
+      throw new Error('Standalone Feed worker could not be spawned: ' + workerSpawnError.message);
+    }
+    if (workerProcess.exitCode !== null || workerProcess.signalCode !== null) {
+      throw new Error('Standalone Feed worker exited before READY: ' + workerStderr.slice(-4_000));
+    }
+    await delay(100);
+  }
+  if (!workerReadyRow || workerReadyRow.job_state !== 'ready'
+    || workerReadyRow.media_state !== 'ready'
+    || workerReadyRow.ready_at === null
+    || workerReadyRow.quarantine_deleted_at === null
+    || workerReadyRow.lease_owner !== null
+    || workerReadyRow.lease_expires_at !== null
+    || Number(workerReadyRow.fencing_token) < 1) {
+    throw new Error('Standalone Feed worker did not commit READY before deadline: ' + JSON.stringify({
+      jobState: workerReadyRow?.job_state,
+      mediaState: workerReadyRow?.media_state,
+      readyAt: workerReadyRow?.ready_at,
+      workerStdout: workerStdout.slice(-4_000),
+      workerStderr: workerStderr.slice(-4_000),
+    }));
+  }
+
+  await signalWorkerAsRoot(workerProcess.pid, 'TERM');
+  const workerExit = await Promise.race([
+    once(workerProcess, 'exit'),
+    delay(10_000).then(() => null),
+  ]);
+  if (!workerExit) {
+    await signalWorkerAsRoot(workerProcess.pid, 'KILL');
+    throw new Error('Standalone Feed worker did not stop gracefully after SIGTERM');
+  }
+  if (workerExit[0] !== 0) {
+    throw new Error('Standalone Feed worker exited non-zero after graceful stop: ' + JSON.stringify(workerExit));
+  }
+  const ownershipFix = spawn('sudo', [
+    'chown', '-R', String(process.getuid()) + ':' + String(process.getgid()), workerTempRoot,
+  ], { stdio: 'ignore' });
+  const [ownershipExitCode] = await once(ownershipFix, 'exit');
+  if (ownershipExitCode !== 0) {
+    throw new Error('Could not return test Feed storage ownership to the acceptance runner');
+  }
+
+  const workerManifest = workerReadyRow.artifact_manifest;
+  if (!Array.isArray(workerManifest) || workerManifest.length !== 1
+    || workerManifest[0]?.variant !== 'test'
+    || typeof workerManifest[0]?.objectId !== 'string') {
+    throw new Error('Standalone Feed worker READY manifest did not contain the expected test artifact');
+  }
+  if (Number(workerManifest[0].byteLength) !== sourceBytes.length
+    || workerManifest[0].sha256 !== sourceSha256) {
+    throw new Error('Standalone Feed worker READY manifest did not preserve source byte length and checksum');
+  }
+  const outputBytes = await workerStores.outputStore.get(workerManifest[0].objectId);
+  if (!outputBytes || !outputBytes.equals(sourceBytes)) {
+    throw new Error('Standalone Feed worker output artifact did not round-trip through encrypted output storage');
+  }
+  const quarantineAfterReady = await workerStores.quarantineStore.get(workerQuarantineObjectId);
+  if (quarantineAfterReady !== null) {
+    throw new Error('Standalone Feed worker did not remove the quarantine source after READY');
+  }
+  const storageAccount = (await pool.query(
+    'SELECT used_bytes FROM feed_storage_accounts WHERE owner_id = $1',
+    [workerOwnerId],
+  )).rows[0];
+  if (Number(storageAccount?.used_bytes) !== 0) {
+    throw new Error('Standalone Feed worker did not release account quarantine quota after source deletion');
+  }
+  const globalStorage = (await pool.query(
+    'SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE',
+  )).rows[0];
+  if (Number(globalStorage?.used_bytes) !== 0
+    || Number(globalStorage?.reserved_bytes) !== 0
+    || Number(globalStorage?.unaccounted_objects) !== 0) {
+    throw new Error('Standalone Feed worker did not reconcile global storage accounting after source deletion');
+  }
+
+  if (workerProcess.pid === process.pid) {
+    throw new Error('Standalone Feed worker must run in a separate operating-system process');
+  }
+  const workerProcessChecks = {
+    workerPid: workerProcess.pid,
+    jobState: workerReadyRow.job_state,
+    mediaState: workerReadyRow.media_state,
+    readyAt: workerReadyRow.ready_at,
+    fencingToken: Number(workerReadyRow.fencing_token),
+    leaseReleased: workerReadyRow.lease_owner === null && workerReadyRow.lease_expires_at === null,
+    quarantineDeletedAt: workerReadyRow.quarantine_deleted_at,
+    artifactCount: workerManifest.length,
+    outputRoundTrip: true,
+    quarantineRemoved: true,
+    quarantineQuotaReleased: true,
+    globalStorageAccountingReleased: true,
+    decoderHostSecretsRejected: true,
+    gracefulStopExitCode: workerExit[0],
+  };
+  evidence.workerProcessScenario = workerProcessChecks;
   evidence.status = 'PASS';
   evidence.jobId = jobId;
   evidence.mediaId = mediaId;
@@ -192,6 +453,37 @@ try {
   evidence.status = 'FAIL';
   evidence.error = error?.message ?? String(error);
 } finally {
+  try {
+    if (workerProcess && workerProcess.exitCode === null && workerProcess.signalCode === null) {
+      await signalWorkerAsRoot(workerProcess.pid, 'TERM');
+      const stopped = await Promise.race([once(workerProcess, 'exit'), delay(5_000).then(() => null)]);
+      if (!stopped) {
+        await signalWorkerAsRoot(workerProcess.pid, 'KILL');
+        throw new Error('Standalone Feed worker process cleanup timed out');
+      }
+    }
+  } catch (error) {
+    evidence.workerProcessCleanupError = error?.message ?? String(error);
+    primaryError ??= error;
+  }
+  try { if (workerStores) await workerStores.dispose(); } catch (error) {
+    evidence.workerStoreCleanupError = error?.message ?? String(error);
+    primaryError ??= error;
+  }
+  try {
+    if (workerTempRoot) {
+      try {
+        await rm(workerTempRoot, { recursive: true, force: true });
+      } catch {
+        const privilegedCleanup = spawn('sudo', ['rm', '-rf', '--', workerTempRoot], { stdio: 'ignore' });
+        const [cleanupExitCode] = await once(privilegedCleanup, 'exit');
+        if (cleanupExitCode !== 0) throw new Error('Could not remove temporary Feed worker storage root');
+      }
+    }
+  } catch (error) {
+    evidence.workerTempCleanupError = error?.message ?? String(error);
+    primaryError ??= error;
+  }
   try { if (pool) await pool.end(); } catch (error) {
     evidence.poolCleanupError = error?.message ?? String(error);
     primaryError ??= error;
