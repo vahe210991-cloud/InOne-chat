@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const MAGIC = Buffer.from('INONEF01', 'ascii');
 const FORMAT_VERSION = 1;
@@ -64,6 +65,23 @@ function nonceFor(prefix, counter) {
   prefix.copy(nonce, 0);
   nonce.writeUInt32BE(counter, 8);
   return nonce;
+}
+
+
+async function* transformedSource(source, transform, signal) {
+  const output = new PassThrough();
+  const completion = pipeline(source, transform, output, signal ? { signal } : {});
+  try {
+    for await (const chunk of output) yield chunk;
+    await completion;
+  } catch (error) {
+    output.destroy(error);
+    await completion.catch(() => {});
+    throw error;
+  } finally {
+    if (!output.destroyed) output.destroy();
+    await completion.catch(() => {});
+  }
 }
 
 async function* encryptedRecords(source, objectKey, keyProvider, chunkBytes) {
@@ -265,11 +283,20 @@ export function createEncryptedFeedObjectStore(innerStore, keyProvider, {
 
   const putStream = async (key, source, options = {}) => {
     validateObjectKey(key);
+    const plaintext = options.transform
+      ? Readable.from(
+        transformedSource(source, options.transform, options.signal),
+        options.signal ? { signal: options.signal } : {},
+      )
+      : source;
     const encrypted = Readable.from(
-      encryptedRecords(source, key, keyProvider, chunkBytes),
+      encryptedRecords(plaintext, key, keyProvider, chunkBytes),
       options.signal ? { signal: options.signal } : {},
     );
-    return innerStore.putStream(key, encrypted, options);
+    // The verification transform consumes plaintext. Never pass it to the
+    // backing store, where it would otherwise inspect ciphertext records.
+    const { transform: _transform, ...storageOptions } = options;
+    return innerStore.putStream(key, encrypted, storageOptions);
   };
   const getStream = async (key, options = {}) => {
     validateObjectKey(key);
@@ -282,6 +309,8 @@ export function createEncryptedFeedObjectStore(innerStore, keyProvider, {
   };
 
   return {
+    // Expose only the private filesystem root for startup/quota checks; object keys remain opaque.
+    root: innerStore.root,
     async put(key, bytes) {
       return putStream(key, Readable.from([Buffer.from(bytes)]));
     },
