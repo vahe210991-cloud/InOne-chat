@@ -431,11 +431,14 @@ try {
   const stopWorkerProcess = async () => {
     const child = workerProcess;
     if (!child) throw new Error('Standalone Feed worker process was not started');
-    const exitPromise = child.exitCode !== null || child.signalCode !== null
+    const alreadyExited = child.exitCode !== null || child.signalCode !== null;
+    const exitPromise = alreadyExited
       ? Promise.resolve([child.exitCode, child.signalCode])
       : once(child, 'exit');
-    await signalWorkerAsRoot(child.pid, 'TERM');
-    const exit = await Promise.race([exitPromise, delay(10_000).then(() => null)]);
+    if (!alreadyExited) await signalWorkerAsRoot(child.pid, 'TERM');
+    const exit = alreadyExited
+      ? await exitPromise
+      : await Promise.race([exitPromise, delay(10_000).then(() => null)]);
     if (!exit) {
       await signalWorkerAsRoot(child.pid, 'KILL');
       throw new Error('Standalone Feed worker did not stop gracefully after SIGTERM');
