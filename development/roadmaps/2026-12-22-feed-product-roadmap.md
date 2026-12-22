@@ -115,6 +115,8 @@
 
 ### Этап 3. Реализовать публикации
 
+**Статус:** IN PROGRESS. Draft PR #343 (`feat/feed-post-lifecycle-beta1-2026-12-22`) adds migration 0050, transactional READY-media publication, idempotency, keyset Feed/mine/detail reads, nickname-only DTO and owner delete with durable cleanup outbox. Exact-SHA Node suite on `241a063f91fc6a5fb148256cec9fc835ab6f843f`: 579 passed / 0 failed / 14 skipped. PostgreSQL lifecycle suite and aggregate checks are still running. HTTP edit is intentionally disabled pending owner approval of editable fields; physical cleanup worker remains outstanding.
+
 **Работы**
 - Добавить миграции для posts, post_media и необходимых reservation/outbox связей.
 - Ввести opaque random post IDs, server-owned author/time/status и revision.
@@ -131,6 +133,8 @@
 **Приёмка:** create/edit/delete транзакционны; повтор идемпотентен; foreign owner получает non-enumerating 404; concurrent mutation проверяется revision; удалённый пост сразу недоступен для чтения.
 
 ### Этап 4. Реализовать чтение Feed и media delivery
+
+**Статус:** IN PROGRESS. Basic authenticated Feed/mine/detail reads and HMAC keyset cursor are in PR #343. Protected rendition streaming is NOT STARTED. No media URL is exposed yet.
 
 **Работы**
 - Реализовать GET /feed, GET /posts/:postId, GET /posts/mine и own-profile gallery в рамках утверждённого контракта.
@@ -278,3 +282,10 @@ PR #332 остаётся текущим worker-runtime workstream. Process entry
 PR #342 HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113`: Feed isolated Docker/PostgreSQL acceptance PASS (`50976911054`), Node 579 passed / 0 failed / 13 skipped, and all nine required workflows completed `success` on this SHA. PostgreSQL full suite, RustSec, P0, Native MLS, OpenMLS, Backend Compose, Dev Container Compose, repository integrity and aggregate exact-SHA gate are PASS. This does not approve production deployment or establish production codec support.
 
 Post lifecycle, Feed read API, authenticated rendition delivery, Flutter production integration and two-session Feed E2E remain NOT STARTED / IN PROGRESS. Do not report Feed Beta 1.0 as accepted.
+
+
+## 9. Post Lifecycle current evidence (2026-12-22)
+
+PR #343 is a draft stacked on PR #342. Current HEAD `241a063f91fc6a5fb148256cec9fc835ab6f843f`. Node suite PASS (579/0/14). Backend Compose, Feed isolated Docker acceptance, Contact Card canonical authorization and repository integrity are PASS on this exact SHA. PostgreSQL integration, P0, OpenMLS, Native MLS, Dev Container and aggregate exact-SHA gate are pending. The previous HEAD `b29a39d0e8d2c74446588f5f25174def05cb161a` exposed a migration registry/version mismatch; this was fixed by registering migration 0050, updating `SCHEMA_VERSION` and including migration 0050 in `src/schema.sql`. The corrected schema has passed Node migration-integrity tests. Do not mark PR #343 accepted until its latest exact HEAD completes all required checks.
+
+The PR deliberately does not claim media rendition delivery or physical post artifact cleanup. HTTP editing remains disabled pending owner approval of the editable-field contract. Media maximum cardinality remains unapproved and unenforced.
