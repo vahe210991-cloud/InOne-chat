@@ -87,11 +87,13 @@ async function inspectCandidate(root, artifact) {
 }
 
 async function* candidateStream(root, artifact) {
-  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+  const flags = fsConstants.O_RDONLY
+    | (fsConstants.O_NOFOLLOW ?? 0)
+    | (fsConstants.O_NONBLOCK ?? 0);
   const handle = await open(path.join(root, artifact.fileName), flags);
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size !== artifact.byteLength) {
+    if (!info.isFile() || info.nlink !== 1 || info.size !== artifact.byteLength) {
       throw new Error('Feed worker candidate changed after validation');
     }
     for await (const chunk of handle.createReadStream({ autoClose: false })) yield chunk;
