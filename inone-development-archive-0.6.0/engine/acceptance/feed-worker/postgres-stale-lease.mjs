@@ -520,6 +520,10 @@ try {
     gracefulStopExitCode: workerExit[0],
   };
   evidence.workerProcessScenario = workerProcessChecks;
+  evidence.workerJobId = workerJobId;
+  evidence.workerMediaId = workerMediaId;
+  evidence.httpUploadIdempotencyVerified = true;
+  evidence.encryptedApiQuarantineVerified = true;
   evidence.status = 'PASS';
   evidence.jobId = jobId;
   evidence.mediaId = mediaId;
@@ -598,10 +602,11 @@ try {
   const summaryPath = path.join(evidenceDir, 'RESULT.json');
   try {
     const summary = JSON.parse(await readFile(summaryPath, 'utf8'));
-    summary.scenarios = [...new Set([...(summary.scenarios ?? []), 'postgres-stale-lease-fencing'])];
+    summary.scenarios = [...new Set([...(summary.scenarios ?? []), 'postgres-stale-lease-fencing', 'http-upload-worker-e2e'])];
     summary.excludedManualGates = (summary.excludedManualGates ?? [])
       .filter((gate) => gate !== 'postgres-stale-fence');
     summary.postgresStaleLeaseStatus = evidence.status;
+    summary.httpUploadWorkerStatus = evidence.status;
     await writeFile(summaryPath, JSON.stringify(summary, null, 2));
   } catch (error) {
     evidence.summaryUpdateError = error?.message ?? String(error);
