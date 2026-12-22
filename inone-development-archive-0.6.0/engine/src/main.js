@@ -69,8 +69,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
   }
   let feedObjectStoreRuntime = null;
-  if (config.feedQuarantineDirectory) {
-    if (!feedJobStore) throw new Error('Feed quarantine requires PostgreSQL storage');
+  if (config.feedQuarantineDirectory && feedJobStore) {
     feedObjectStoreRuntime = await createFeedObjectStore({
       feedDirectory: config.feedQuarantineDirectory,
       chatFilesDirectory: config.filesDir,
