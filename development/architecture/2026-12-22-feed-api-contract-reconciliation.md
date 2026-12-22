@@ -175,7 +175,7 @@ The baseline findings above remain accurate for the referenced `main` SHA. The f
 
 - **PR #336** implements the existing `POST /feed/media` intake and Feed cleanup against the dedicated encrypted Feed quarantine object store, using the quarantine root/keyring contract shared with the standalone worker. This addresses the Chat-files-store vs Feed-quarantine mismatch identified in section 6. Exact-SHA acceptance is still pending.
 - **PR #335** adds the owner-scoped `GET /feed/media/:mediaId` route in the existing `/feed/media` namespace. It reads `feed_media` and `feed_media_jobs` from PostgreSQL, derives owner from the active device session, returns the same 404 for unknown and foreign-owner media, and exposes only an allowlisted status DTO. It does not create a second upload API.
-- PR #335's PostgreSQL test drives queued → processing → READY through the trusted lease/finalizer path. This validates status projection, not decoder/output-object acceptance. The current exact head's Node and PostgreSQL suites are being validated with the test harness setting `INONE_FEED_UPLOAD_ENABLED=true`.
+- PR #335's PostgreSQL test drives queued → processing → READY through the trusted lease/finalizer path. This validates status projection, not decoder/output-object acceptance. On exact head `2759069950d0086a1a01559e8a58703acf7dcf2a`, the complete Node engine suite passed (539 passed, 0 failed, 13 skipped) and the PostgreSQL migration/durable queue suite passed in workflow run `50953877882`; the package scripts preload the test harness that sets `INONE_FEED_UPLOAD_ENABLED=true`. The broader P0 PostgreSQL suite, Native MLS validation and exact-SHA gate remain in progress, so overall PR acceptance is not yet PASS.
 
 ### Public status projection
 
