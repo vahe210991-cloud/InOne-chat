@@ -117,6 +117,13 @@ test('Docker supervisor applies isolation flags and copies only manifest-listed 
   assert.equal(result.dockerCliProcessGroupDrained, true);
   const run = state.calls.find((call) => call.args[0] === 'run');
   assert.ok(run);
+  const decoderEnvironment = run.args.flatMap((arg, index) => (
+    arg === '--env' ? [run.args[index + 1]] : []
+  ));
+  assert.deepEqual(decoderEnvironment, [
+    'INONE_FEED_JOB_ID=' + 'c'.repeat(32),
+    'INONE_FEED_KIND=image',
+  ], 'decoder receives only the opaque job ID and media kind, never host credentials or storage configuration');
   for (const flag of [
     '--network=none',
     '--read-only',
