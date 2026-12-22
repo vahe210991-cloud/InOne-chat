@@ -112,6 +112,9 @@ export function createFeedIsolatedMediaProcessor({ supervisor, randomJobId = () 
         signal,
         openInput: async () => source,
       });
+      if (!isRecord(result) || typeof result.cleanup !== 'function') {
+        throw new Error('Feed isolated supervisor returned no usable cleanup contract');
+      }
       let cleaned = false;
       const cleanup = async () => {
         if (cleaned) return;
@@ -120,11 +123,10 @@ export function createFeedIsolatedMediaProcessor({ supervisor, randomJobId = () 
       };
 
       try {
-        const manifest = validateManifest(result.manifest, kind);
-        if (typeof result.scratchDir !== 'string' || !path.isAbsolute(result.scratchDir)
-          || typeof result.cleanup !== 'function') {
-          throw new Error('Feed isolated supervisor returned an incomplete result');
+        if (typeof result.scratchDir !== 'string' || !path.isAbsolute(result.scratchDir)) {
+          throw new Error('Feed isolated supervisor returned an invalid scratch directory');
         }
+        const manifest = validateManifest(result.manifest, kind);
         const artifacts = async function* () {
           for (const artifact of manifest.artifacts) {
             yield {
