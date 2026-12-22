@@ -11,19 +11,21 @@
 
 | Слой | Фактическое состояние |
 |---|---|
-| Feed storage/security | Есть отдельные Feed storage primitives, шифрование, quarantine/output и учёт хранения |
+| Feed storage/security | Есть Feed-specific encrypted storage primitives, quarantine/output и учёт хранения; API intake пока не подключён к отдельному Feed quarantine root |
 | Upload intake | Есть authenticated POST /feed/media, quarantine и durable job creation; это ещё не полный upload-to-READY пользовательский lifecycle |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
-| Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации добавлены в Draft PR #332; не слит и не развёрнут |
+| Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации добавлены в Draft PR #332 (HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`); не слит и не развёрнут |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и real-host acceptance |
 | Post domain | Нет полноценной модели публикаций и post-media association |
 | Feed API | Нет полного create/read/list/edit/delete API и защищённой media delivery |
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332:** HEAD `91927398b8339e0c6b2f0dd71255afb8e2ebc748`; exact-SHA CI и исправленный Docker/cgroup acceptance ещё выполняются. Ранее зелёный SHA `c837776c687343151ef0e1db4ffa68d502ad8830` не является доказательством для нового HEAD.
+**Текущее evidence PR #332:** HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`; isolated Docker/cgroup acceptance на этом SHA PASS, repository integrity PASS, exact-SHA acceptance gate ещё выполняется. Backend Node/PostgreSQL suite с `INONE_FEED_UPLOAD_ENABLED=true` включён в test workflow; окончательный результат требуется подтвердить на текущем HEAD.
 
 **Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
+
+**Критический integration gap, найденный 2026-12-22:** текущий `POST /feed/media` использует generic object store из `INONE_FILES_DIR` (Chat files), а отдельный worker открывает encrypted `INONE_FEED_QUARANTINE_DIR`. Следовательно, API и worker пока не используют общий Feed quarantine object. Contract reconciliation вынесен в PR #334; отдельное исправление API intake/storage handoff выполняется в PR #336. До encrypted API→worker handoff acceptance upload lifecycle не считать интегрированным.
 
 ## 2. Продуктовые и архитектурные границы
 
