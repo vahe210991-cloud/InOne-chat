@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -171,4 +171,47 @@ test('Feed dual-store runtime disposes the first key provider if second-store se
     outputKeyringJson: '{}',
     outputActiveKeyId: 'output_k1',
   }), /1..16 keys/u);
+});
+
+
+test('Feed runtime rejects a symlinked parent that resolves inside Chat storage', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-runtime-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const chatDirectory = path.join(root, 'chat');
+  const feedAlias = path.join(root, 'feed-alias');
+  await mkdir(chatDirectory, { recursive: true });
+  await symlink(chatDirectory, feedAlias, 'dir');
+
+  await assert.rejects(
+    () => createFeedObjectStore({
+      feedDirectory: path.join(feedAlias, 'quarantine'),
+      chatFilesDirectory: chatDirectory,
+      keyringJson: KEYRING,
+      activeKeyId: 'feed_k1',
+    }),
+    /non-overlapping directories/u,
+  );
+  await assert.rejects(() => stat(path.join(chatDirectory, 'quarantine')), { code: 'ENOENT' });
+});
+
+test('Feed dual-store runtime rejects output roots aliased into quarantine through symlink parents', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-dual-runtime-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const chatDirectory = path.join(root, 'chat');
+  const quarantineDirectory = path.join(root, 'quarantine');
+  const outputAlias = path.join(root, 'output-alias');
+  await mkdir(chatDirectory, { recursive: true });
+  await mkdir(quarantineDirectory, { recursive: true });
+  await symlink(quarantineDirectory, outputAlias, 'dir');
+
+  await assert.rejects(() => createFeedObjectStores({
+    quarantineDirectory,
+    outputDirectory: path.join(outputAlias, 'output'),
+    chatFilesDirectory: chatDirectory,
+    quarantineKeyringJson: KEYRING,
+    quarantineActiveKeyId: 'feed_k1',
+    outputKeyringJson: OUTPUT_KEYRING,
+    outputActiveKeyId: 'output_k1',
+  }), /pairwise non-overlapping directories/u);
+  await assert.rejects(() => stat(path.join(quarantineDirectory, 'output')), { code: 'ENOENT' });
 });

@@ -1,7 +1,7 @@
 // Feed-only filesystem object store with atomic create-if-absent publication.
 // The shared chat object store deliberately keeps its existing overwrite semantics.
-import { createWriteStream } from 'node:fs';
-import { link, mkdir, open, rm, readFile } from 'node:fs/promises';
+import { constants as fsConstants, createWriteStream } from 'node:fs';
+import { link, mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -16,6 +16,29 @@ export function createFeedFsObjectStore(directory) {
       throw new TypeError('Feed object key must be a 32-character lowercase hex ID');
     }
     return path.join(root, key);
+  };
+
+  const unsafeObjectError = (cause) => {
+    const error = new Error('Feed object must be a private regular file with a single hard link', { cause });
+    error.code = 'FEED_OBJECT_UNSAFE';
+    return error;
+  };
+
+  const openObject = async (key) => {
+    let handle;
+    try {
+      const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+      handle = await open(fileOf(key), flags);
+      const info = await handle.stat();
+      if (!info.isFile() || info.nlink !== 1) {
+        throw unsafeObjectError();
+      }
+      return handle;
+    } catch (error) {
+      await handle?.close().catch(() => {});
+      if (error.code === 'ELOOP') throw unsafeObjectError(error);
+      throw error;
+    }
   };
 
   const syncDirectory = async () => {
@@ -53,7 +76,7 @@ export function createFeedFsObjectStore(directory) {
       await rm(temporary, { force: true });
       await syncDirectory();
 
-      const stored = await open(target, 'r');
+      const stored = await openObject(key);
       try {
         return { size: (await stored.stat()).size };
       } finally {
@@ -96,17 +119,21 @@ export function createFeedFsObjectStore(directory) {
     },
     putStream,
     async get(key) {
+      let handle;
       try {
-        return await readFile(fileOf(key));
+        handle = await openObject(key);
+        return await handle.readFile();
       } catch (error) {
         if (error.code === 'ENOENT') return null;
         throw error;
+      } finally {
+        await handle?.close().catch(() => {});
       }
     },
     async getStream(key, { signal } = {}) {
       let handle;
       try {
-        handle = await open(fileOf(key), 'r');
+        handle = await openObject(key);
         return handle.createReadStream({ signal });
       } catch (error) {
         await handle?.close().catch(() => {});
@@ -115,6 +142,14 @@ export function createFeedFsObjectStore(directory) {
       }
     },
     async remove(key) {
+      let handle;
+      try {
+        handle = await openObject(key);
+      } catch (error) {
+        if (error.code === 'ENOENT') return;
+        throw error;
+      }
+      await handle.close();
       await rm(fileOf(key), { force: true });
       await syncDirectory();
     },
