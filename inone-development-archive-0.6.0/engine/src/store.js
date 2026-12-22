@@ -2638,7 +2638,7 @@ async mlsPendingRemovalsFor(userId) {
     },
 
     async notificationList(userId, { filter = 'all', cursor = null, limit = 30 } = {}) {
-      const visible = \`WITH visible AS (
+      const visible = `WITH visible AS (
         SELECT n.notification_id, n.type, n.title, n.body, n.created_at, n.read_at, n.mention, n.target_type, n.target_id
           FROM notifications n
           JOIN rooms r ON r.room_id = n.target_id
@@ -2652,12 +2652,12 @@ async mlsPendingRemovalsFor(userId) {
         SELECT n.notification_id, n.type, n.title, n.body, n.created_at, n.read_at, n.mention, n.target_type, n.target_id
           FROM notifications n JOIN feed_posts p ON p.post_id = n.target_id
          WHERE n.recipient_id = $1 AND n.type = 'feed_comment' AND p.status = 'published' AND p.owner_id = n.recipient_id
-      )\`;
+      )`;
       const { rows } = await pool.query(
-        visible + \` SELECT * FROM visible
+        visible + ` SELECT * FROM visible
           WHERE ($2::text = 'all' OR ($2 = 'unread' AND read_at IS NULL) OR ($2 = 'mentions' AND mention = TRUE))
             AND ($3::timestamptz IS NULL OR (created_at, notification_id) < ($3::timestamptz, $4::text))
-          ORDER BY created_at DESC, notification_id DESC LIMIT $5\`,
+          ORDER BY created_at DESC, notification_id DESC LIMIT $5`,
         [userId, filter, cursor?.createdAt ?? null, cursor?.id ?? null, limit + 1],
       );
       const hasMore = rows.length > limit;
@@ -2673,7 +2673,7 @@ async mlsPendingRemovalsFor(userId) {
 
     async notificationUnreadCount(userId) {
       const { rows } = await pool.query(
-        \`WITH visible AS (
+        `WITH visible AS (
           SELECT n.notification_id FROM notifications n
           JOIN rooms r ON r.room_id = n.target_id
           JOIN room_members m ON m.room_id = n.target_id AND m.user_id = n.recipient_id AND n.source_event_seq > m.joined_seq
@@ -2685,7 +2685,7 @@ async mlsPendingRemovalsFor(userId) {
           UNION ALL
           SELECT n.notification_id FROM notifications n JOIN feed_posts p ON p.post_id = n.target_id
           WHERE n.recipient_id = $1 AND n.type = 'feed_comment' AND n.read_at IS NULL AND p.status = 'published' AND p.owner_id = n.recipient_id
-        ) SELECT COUNT(*)::bigint AS count FROM visible\`,
+        ) SELECT COUNT(*)::bigint AS count FROM visible`,
         [userId],
       );
       return Number(rows[0].count);
@@ -2693,7 +2693,7 @@ async mlsPendingRemovalsFor(userId) {
 
     async notificationMarkRead(userId, notificationId, nowMs) {
       const { rows } = await pool.query(
-        \`UPDATE notifications SET read_at = COALESCE(read_at, to_timestamp($3 / 1000.0))
+        `UPDATE notifications SET read_at = COALESCE(read_at, to_timestamp($3 / 1000.0))
           WHERE recipient_id = $1 AND notification_id = $2
             AND (
               (type = 'room_message' AND EXISTS (
@@ -2710,7 +2710,7 @@ async mlsPendingRemovalsFor(userId) {
                   AND p.status = 'published' AND p.owner_id = notifications.recipient_id
               ))
             )
-          RETURNING read_at\`,
+          RETURNING read_at`,
         [userId, notificationId, nowMs],
       );
       return rows[0]?.read_at?.toISOString() ?? null;
