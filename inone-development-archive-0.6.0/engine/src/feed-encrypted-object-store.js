@@ -282,6 +282,8 @@ export function createEncryptedFeedObjectStore(innerStore, keyProvider, {
   };
 
   return {
+    // Expose only the private filesystem root for startup/quota checks; object keys remain opaque.
+    root: innerStore.root,
     async put(key, bytes) {
       return putStream(key, Readable.from([Buffer.from(bytes)]));
     },
