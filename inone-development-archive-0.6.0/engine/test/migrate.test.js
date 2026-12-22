@@ -14,6 +14,20 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const LEGACY_SCHEMA = readFileSync(path.join(here, 'fixtures', 'schema-alpha21.sql'), 'utf8');
 const URL_ = process.env.DATABASE_URL;
 
+async function assertFeedAudienceSchema(pool) {
+  const { rows } = await pool.query(
+    "SELECT column_name, column_default FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_posts' AND column_name IN ('audience', 'audience_target_id') ORDER BY column_name",
+  );
+  assert.deepEqual(rows.map((row) => row.column_name), ['audience', 'audience_target_id']);
+  assert.equal(rows.find((row) => row.column_name === 'audience').column_default, "'ONLY_ME'::text");
+  const constraints = (await pool.query(
+    "SELECT conname FROM pg_constraint WHERE conrelid = 'feed_posts'::regclass AND conname IN ('feed_posts_audience_check', 'feed_posts_audience_target_consistency') ORDER BY conname",
+  )).rows.map((row) => row.conname);
+  assert.deepEqual(constraints, ['feed_posts_audience_check', 'feed_posts_audience_target_consistency']);
+  const index = await pool.query("SELECT to_regclass('feed_posts_audience_timeline') IS NOT NULL AS present");
+  assert.equal(index.rows[0].present, true);
+}
+
 async function assertOrgRequestDocumentMetadata(pool) {
   const { rows } = await pool.query(
     "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_request_documents' AND column_name IN ('filename', 'mime_type') ORDER BY column_name",
@@ -246,6 +260,7 @@ test('новая база создаётся из schema.sql и получает
     await assertContactCardOwnerPublicationSchema(db.pool);
     await assertBeta1SixFlowsSchema(db.pool);
     await assertBeta1ActivityAuthorization(db.pool);
+    await assertFeedAudienceSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();

@@ -1047,6 +1047,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
 
       const feedPostError = (error) => {
         if (error?.code === 'FEED_POST_INVALID') return send(res, 400, { error: 'invalid post request', code: 'invalid_post' });
+        if (error?.code === 'FEED_AUDIENCE_UNAVAILABLE') return send(res, 409, { error: 'contacts audience is unavailable until canonical contacts are implemented', code: 'audience_unavailable' });
+        if (error?.code === 'FEED_AUDIENCE_NOT_AVAILABLE') return send(res, 404, { error: 'audience target not found', code: 'audience_target_not_found' });
         if (error?.code === 'FEED_POST_MEDIA_NOT_READY') return send(res, 409, { error: 'media not ready or unavailable', code: 'media_not_ready' });
         if (error?.code === 'FEED_POST_IDEMPOTENCY_CONFLICT') return send(res, 409, { error: 'idempotency key conflict', code: 'idempotency_conflict' });
         if (error?.code === 'FEED_POST_REVISION_CONFLICT') return send(res, 409, { error: 'post revision is stale', code: 'revision_conflict' });
@@ -1054,13 +1056,14 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         throw error;
       };
       if (p === '/feed/posts' && req.method === 'POST') {
+        if (!feedUploadEnabled) return send(res, 503, { error: 'Feed publishing is disabled until media intake is approved', code: 'feed_unavailable' });
         if (!feedPostStore) return send(res, 503, { error: 'Feed post lifecycle unavailable', code: 'feed_unavailable' });
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
         if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
-        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !['caption', 'mediaIds'].includes(k))) return send(res, 400, { error: 'only caption and mediaIds are accepted', code: 'invalid_post' });
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !['caption', 'mediaIds', 'audience', 'audienceTargetId'].includes(k)) || typeof body.audience !== 'string') return send(res, 400, { error: 'caption, mediaIds and an explicit audience are required', code: 'invalid_post' });
         try {
-          const result = await feedPostStore.create({ ownerId: d.userId, caption: body.caption, mediaIds: body.mediaIds, idempotencyKey: req.headers['idempotency-key'] });
+          const result = await feedPostStore.create({ ownerId: d.userId, caption: body.caption, mediaIds: body.mediaIds, audience: body.audience, audienceTargetId: body.audienceTargetId ?? null, idempotencyKey: req.headers['idempotency-key'] });
           return send(res, result.replayed ? 200 : 201, result.post);
         } catch (error) { return feedPostError(error); }
       }
@@ -1078,7 +1081,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
         let artifact;
-        try { artifact = await feedPostStore.getMediaArtifact(feedMediaReadMatch[1], feedMediaReadMatch[2]); }
+        try { artifact = await feedPostStore.getMediaArtifact(feedMediaReadMatch[1], feedMediaReadMatch[2], d.userId); }
         catch { return send(res, 503, { error: 'media storage unavailable', code: 'media_unavailable' }); }
         if (!artifact) return send(res, 404, { error: 'media not found', code: 'not_found' });
         let stream;
