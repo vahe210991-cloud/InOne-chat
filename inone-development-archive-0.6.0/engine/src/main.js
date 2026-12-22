@@ -109,48 +109,69 @@ export async function startServer({ config, logger = createLogger({ level: confi
       maxAttempts: config.emailMaxAttempts,
     })
     : undefined;
-  const app = createServer({
-    pinPepper: config.pinPepper,
-    docsSecret: config.docsSecret || null,
-    testUi: config.testUi,
-    store,
-    feedJobStore,
-    feedObjectStore: feedObjectStoreRuntime?.objectStore ?? null,
-    feedUploadEnabled: config.feedUploadEnabled,
-    feedStorageMaxBytes: config.feedStorageMaxBytes,
-    feedStorageMinFreeBytes: config.feedStorageMinFreeBytes,
-    trustProxy: config.trustProxy,
-    trustedProxyIps: config.trustedProxyIps,
-    objectSecret: config.objectSigningSecret || undefined,
-    filesDir: config.filesDir || null,
-    quotaBytes: config.fileQuotaBytes ?? null,
-    registrationMode: config.registrationMode,
-    publicUrl: config.publicUrl,
-    bodyLimit: config.bodyLimitBytes,
-        requirePhone: config.requirePhone,
-    mailer,
-    pushDelivery,
-    devEmailCode: config.devEmailCode,
-        smsEnabled: config.smsEnabled,
-        phoneBlockedCountries: config.phoneBlockedCountries,
-    phoneAllowedCountries: config.phoneAllowedCountries,
-    logger,
-    contactCardPool: pool,
-    contactCardEnabled: Boolean(pool) && process.env.INONE_CONTACT_CARD_ENABLED !== 'false',
-  });
-  app.server.requestTimeout = config.requestTimeoutMs;
-  app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
+  let app;
   let cleanupTimer = null;
-  await new Promise((resolve, reject) => {
-    app.server.once('error', reject);
-    app.server.listen(config.port, config.host, () => {
-      cleanupTimer = setInterval(() => {
-        app.sweepExpired().catch(() => {});
-      }, 10 * 60_000);
-      cleanupTimer.unref();
-      resolve();
+  try {
+    app = createServer({
+      pinPepper: config.pinPepper,
+      docsSecret: config.docsSecret || null,
+      testUi: config.testUi,
+      store,
+      feedJobStore,
+      feedObjectStore: feedObjectStoreRuntime?.objectStore ?? null,
+      feedUploadEnabled: config.feedUploadEnabled,
+      feedStorageMaxBytes: config.feedStorageMaxBytes,
+      feedStorageMinFreeBytes: config.feedStorageMinFreeBytes,
+      trustProxy: config.trustProxy,
+      trustedProxyIps: config.trustedProxyIps,
+      objectSecret: config.objectSigningSecret || undefined,
+      filesDir: config.filesDir || null,
+      quotaBytes: config.fileQuotaBytes ?? null,
+      registrationMode: config.registrationMode,
+      publicUrl: config.publicUrl,
+      bodyLimit: config.bodyLimitBytes,
+          requirePhone: config.requirePhone,
+      mailer,
+      pushDelivery,
+      devEmailCode: config.devEmailCode,
+          smsEnabled: config.smsEnabled,
+          phoneBlockedCountries: config.phoneBlockedCountries,
+      phoneAllowedCountries: config.phoneAllowedCountries,
+      logger,
+      contactCardPool: pool,
+      contactCardEnabled: Boolean(pool) && process.env.INONE_CONTACT_CARD_ENABLED !== 'false',
     });
-  });
+    app.server.requestTimeout = config.requestTimeoutMs;
+    app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
+    let cleanupTimer = null;
+    await new Promise((resolve, reject) => {
+      app.server.once('error', reject);
+      app.server.listen(config.port, config.host, () => {
+        cleanupTimer = setInterval(() => {
+          app.sweepExpired().catch(() => {});
+        }, 10 * 60_000);
+        cleanupTimer.unref();
+        resolve();
+      });
+    });
+      app.server.requestTimeout = config.requestTimeoutMs;
+    app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
+    await new Promise((resolve, reject) => {
+      app.server.once('error', reject);
+      app.server.listen(config.port, config.host, () => {
+        cleanupTimer = setInterval(() => {
+          app.sweepExpired().catch(() => {});
+        }, 10 * 60_000);
+        cleanupTimer.unref();
+        resolve();
+      });
+    });
+  } catch (error) {
+    if (cleanupTimer) clearInterval(cleanupTimer);
+    await feedCleanupWorker?.stop?.().catch(() => {});
+    feedObjectStoreRuntime?.dispose();
+    throw error;
+  }
   const port = app.server.address().port;
   mailer?.start?.();
   pushDelivery?.start?.();
