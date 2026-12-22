@@ -17,7 +17,9 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
   const store = createFeedPostStore({ pool: db.pool, cursorSecret: PEPPER });
   const orgId = 'feed-audience-' + id();
   const groupId = id();
-  const postIds = { all: id(), onlyMe: id(), organization: id(), group: id(), contacts: id() };
+  const directRoomId = id();
+  const conversationId = 'dc_' + id();
+  const postIds = { all: id(), onlyMe: id(), organization: id(), group: id(), directChat: id(), contacts: id() };
 
   try {
     for (const userId of [ownerId, memberId, outsiderId]) {
@@ -45,11 +47,33 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
       [groupId, ownerId, memberId],
     );
 
+    await db.pool.query(
+      "INSERT INTO direct_conversations(conversation_id, state, binding_generation, created_at, updated_at) VALUES($1, 'active', 1, 1, 1)",
+      [conversationId],
+    );
+    await db.pool.query(
+      "INSERT INTO direct_conversation_members(conversation_id, user_id, state, joined_at) VALUES($1, $2, 'active', 1), ($1, $3, 'active', 1)",
+      [conversationId, ownerId, memberId],
+    );
+    await db.pool.query(
+      "INSERT INTO rooms(room_id, owner, name, visibility, join_policy, description, kind, org_id) VALUES($1, $2, NULL, 'private', 'approval', '', 'group', 'org-default')",
+      [directRoomId, ownerId],
+    );
+    await db.pool.query(
+      'INSERT INTO room_members(room_id, user_id, is_admin, joined_seq) VALUES($1, $2, TRUE, 0), ($1, $3, FALSE, 0)',
+      [directRoomId, ownerId, memberId],
+    );
+    await db.pool.query(
+      'INSERT INTO direct_conversation_backings(conversation_id, room_id, binding_generation, created_at) VALUES($1, $2, 1, 1)',
+      [conversationId, directRoomId],
+    );
+
     const rows = [
       [postIds.all, 'ALL', null],
       [postIds.onlyMe, 'ONLY_ME', null],
       [postIds.organization, 'ORGANIZATION', orgId],
       [postIds.group, 'GROUP', groupId],
+      [postIds.directChat, 'GROUP', directRoomId],
       [postIds.contacts, 'CONTACTS', null],
     ];
     for (let index = 0; index < rows.length; index += 1) {
@@ -67,6 +91,7 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
     assert.ok(await store.get(postIds.organization, memberId));
     assert.equal(await store.get(postIds.organization, outsiderId), null);
     assert.ok(await store.get(postIds.group, memberId));
+    assert.equal(await store.get(postIds.directChat, memberId), null);
     assert.equal(await store.get(postIds.group, outsiderId), null);
     assert.equal(await store.get(postIds.contacts, memberId), null);
     assert.ok(await store.get(postIds.contacts, ownerId));
@@ -92,6 +117,13 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
     await db.pool.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [groupId, memberId]);
     assert.equal(await store.get(postIds.group, memberId), null);
 
+    await assert.rejects(
+      store.create({
+        ownerId, caption: 'Direct chats are not Feed groups', mediaIds: [id()],
+        idempotencyKey: 'feed-audience-direct-chat-create-01', audience: 'GROUP', audienceTargetId: directRoomId,
+      }),
+      (error) => error?.code === 'FEED_AUDIENCE_NOT_AVAILABLE',
+    );
     await assert.rejects(
       store.create({
         ownerId, caption: 'Contacts must not be approximated', mediaIds: [id()],
