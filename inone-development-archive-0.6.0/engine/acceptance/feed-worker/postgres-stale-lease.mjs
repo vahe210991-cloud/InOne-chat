@@ -255,6 +255,29 @@ try {
     warn: (...args) => apiLogEntries.push({ level: 'warn', args }),
     error: (...args) => apiLogEntries.push({ level: 'error', args }),
   };
+  const apiDbErrors = [];
+  const recordApiDbError = (error, queryArgs) => {
+    apiDbErrors.push({
+      code: error?.code ?? null,
+      message: error?.message ?? String(error),
+      query: typeof queryArgs?.[0] === 'string' ? queryArgs[0] : queryArgs?.[0]?.text ?? null,
+    });
+  };
+  const originalPoolQuery = pool.query.bind(pool);
+  pool.query = async (...args) => {
+    try { return await originalPoolQuery(...args); }
+    catch (error) { recordApiDbError(error, args); throw error; }
+  };
+  const originalPoolConnect = pool.connect.bind(pool);
+  pool.connect = async (...args) => {
+    const client = await originalPoolConnect(...args);
+    const originalClientQuery = client.query.bind(client);
+    client.query = async (...queryArgs) => {
+      try { return await originalClientQuery(...queryArgs); }
+      catch (error) { recordApiDbError(error, queryArgs); throw error; }
+    };
+    return client;
+  };
   const feedJobStore = createFeedPostgresJobStore({ pool });
   await feedJobStore.assertStorageReady({ globalCeilingBytes: 100 * 1024 * 1024 });
   const quarantineFs = await statfs(workerStores.quarantineStore.root);
@@ -307,7 +330,8 @@ try {
     throw new Error('Authenticated Feed upload did not return 202: ' + uploadResponse.status
       + '; body=' + responseBody + '; ledger=' + JSON.stringify(ledger)
       + '; quarantineFreeBytes=' + quarantineFreeBytes
-      + '; apiLogs=' + JSON.stringify(apiLogEntries.filter((entry) => entry.level === 'error')));
+      + '; apiLogs=' + JSON.stringify(apiLogEntries.filter((entry) => entry.level === 'error'))
+      + '; apiDbErrors=' + JSON.stringify(apiDbErrors));
   }
   const acceptedUpload = await uploadResponse.json();
   if (acceptedUpload.state !== 'queued' || acceptedUpload.kind !== 'image'
