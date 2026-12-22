@@ -110,7 +110,7 @@ export function loadFeedWorkerConfig(env = process.env) {
     throw new Error('Feed media job runtime limit must not exceed the Docker supervisor hard deadline');
   }
 
-  const leaseDurationMs = positiveInteger(env, 'INONE_FEED_WORKER_LEASE_DURATION_MS', { min: 1000 });
+  const leaseDurationMs = positiveInteger(env, 'INONE_FEED_WORKER_LEASE_DURATION_MS', { min: 1000, max: 15 * 60 * 1000 });
   const renewEveryMs = positiveInteger(env, 'INONE_FEED_WORKER_RENEW_EVERY_MS', { min: 50 });
   const pollIntervalMs = positiveInteger(env, 'INONE_FEED_WORKER_POLL_INTERVAL_MS', { min: 50, max: 60_000 });
   if (renewEveryMs >= leaseDurationMs / 2) {
