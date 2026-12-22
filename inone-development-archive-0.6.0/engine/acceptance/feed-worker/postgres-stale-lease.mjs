@@ -414,16 +414,40 @@ try {
     INONE_FEED_WORKER_POLL_INTERVAL_MS: '50',
   };
   const engineDirectory = fileURLToPath(new URL('../../', import.meta.url));
-  workerProcess = spawn('sudo', ['-E', process.execPath, 'src/feed-worker-main.js'], {
-    cwd: engineDirectory,
-    env: workerEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  workerProcess.once('error', (error) => { workerSpawnError = error; });
-  workerProcess.stdout.setEncoding('utf8');
-  workerProcess.stderr.setEncoding('utf8');
-  workerProcess.stdout.on('data', (chunk) => { workerStdout = (workerStdout + chunk).slice(-20_000); });
-  workerProcess.stderr.on('data', (chunk) => { workerStderr = (workerStderr + chunk).slice(-20_000); });
+  const startWorkerProcess = () => {
+    workerSpawnError = null;
+    workerProcess = spawn('sudo', ['-E', process.execPath, 'src/feed-worker-main.js'], {
+      cwd: engineDirectory,
+      env: workerEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    workerProcess.once('error', (error) => { workerSpawnError = error; });
+    workerProcess.stdout.setEncoding('utf8');
+    workerProcess.stderr.setEncoding('utf8');
+    workerProcess.stdout.on('data', (chunk) => { workerStdout = (workerStdout + chunk).slice(-20_000); });
+    workerProcess.stderr.on('data', (chunk) => { workerStderr = (workerStderr + chunk).slice(-20_000); });
+    return workerProcess;
+  };
+  const stopWorkerProcess = async () => {
+    const child = workerProcess;
+    if (!child) throw new Error('Standalone Feed worker process was not started');
+    const exitPromise = child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve([child.exitCode, child.signalCode])
+      : once(child, 'exit');
+    await signalWorkerAsRoot(child.pid, 'TERM');
+    const exit = await Promise.race([exitPromise, delay(10_000).then(() => null)]);
+    if (!exit) {
+      await signalWorkerAsRoot(child.pid, 'KILL');
+      throw new Error('Standalone Feed worker did not stop gracefully after SIGTERM');
+    }
+    if (exit[0] !== 0) {
+      throw new Error('Standalone Feed worker exited non-zero after graceful stop: ' + JSON.stringify(exit));
+    }
+    workerProcess = null;
+    return { pid: child.pid, exitCode: exit[0] };
+  };
+  startWorkerProcess();
+  const firstWorkerPid = workerProcess.pid;
 
   const workerDeadline = Date.now() + 30_000;
   let workerReadyRow = null;
@@ -490,18 +514,141 @@ try {
     || !Number.isFinite(Date.parse(publicStatus.readyAt))) {
     throw new Error('Owner-facing Feed status DTO did not expose the allowlisted READY state');
   }
-  await signalWorkerAsRoot(workerProcess.pid, 'TERM');
-  const workerExit = await Promise.race([
-    once(workerProcess, 'exit'),
-    delay(10_000).then(() => null),
+  // Exercise terminal rejection and an explicit durable requeue without adding
+  // a public retry endpoint or weakening the upload/status authorization boundary.
+  const videoBytes = Buffer.from([
+    0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
+    0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x00,
   ]);
-  if (!workerExit) {
-    await signalWorkerAsRoot(workerProcess.pid, 'KILL');
-    throw new Error('Standalone Feed worker did not stop gracefully after SIGTERM');
+  const videoUpload = await fetch(apiBase + '/feed/media', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + owner.token,
+      'content-type': 'video/mp4',
+      'content-length': String(videoBytes.length),
+      'idempotency-key': 'feed-worker-process-reject-0001',
+    },
+    body: videoBytes,
+  });
+  if (videoUpload.status !== 202) {
+    throw new Error('Test-only video upload for rejection scenario was not accepted: ' + videoUpload.status);
   }
-  if (workerExit[0] !== 0) {
-    throw new Error('Standalone Feed worker exited non-zero after graceful stop: ' + JSON.stringify(workerExit));
+  const acceptedVideo = await videoUpload.json();
+  if (acceptedVideo.state !== 'queued' || acceptedVideo.kind !== 'video'
+    || typeof acceptedVideo.mediaId !== 'string') {
+    throw new Error('Video rejection scenario did not create a queued video job');
   }
+  const videoJobRow = (await pool.query(
+    'SELECT job_id, attempts FROM feed_media_jobs WHERE media_id = $1',
+    [acceptedVideo.mediaId],
+  )).rows[0];
+  if (!videoJobRow) throw new Error('Video rejection scenario did not persist its durable job');
+  const videoJobId = videoJobRow.job_id;
+  const rejectionDeadline = Date.now() + 30_000;
+  let rejectedRow = null;
+  while (Date.now() < rejectionDeadline) {
+    const status = await pool.query(
+      [
+        'SELECT j.state AS job_state, j.attempts, j.fencing_token,',
+        'm.processing_status AS media_state, m.terminal_failed_at,',
+        'm.retention_expires_at, m.quarantine_deleted_at',
+        'FROM feed_media_jobs j JOIN feed_media m ON m.media_id = j.media_id',
+        'WHERE j.job_id = $1 AND m.media_id = $2',
+      ].join(' '),
+      [videoJobId, acceptedVideo.mediaId],
+    );
+    rejectedRow = status.rows[0] ?? null;
+    if (rejectedRow?.job_state === 'failed' && rejectedRow.media_state === 'rejected') break;
+    if (workerSpawnError) throw new Error('Worker spawn failed during rejection scenario: ' + workerSpawnError.message);
+    if (!workerProcess || workerProcess.exitCode !== null || workerProcess.signalCode !== null) {
+      throw new Error('Standalone worker exited before the rejection scenario completed: ' + workerStderr.slice(-4_000));
+    }
+    await delay(100);
+  }
+  if (!rejectedRow || rejectedRow.job_state !== 'failed'
+    || rejectedRow.media_state !== 'rejected'
+    || rejectedRow.terminal_failed_at === null
+    || rejectedRow.retention_expires_at === null
+    || rejectedRow.quarantine_deleted_at !== null
+    || Number(rejectedRow.attempts) !== 1) {
+    throw new Error('Unsupported test decoder did not produce a retained terminal REJECTED state: ' + JSON.stringify(rejectedRow));
+  }
+  const rejectedStatusResponse = await fetch(apiBase + '/feed/media/' + acceptedVideo.mediaId, {
+    headers: { authorization: 'Bearer ' + owner.token },
+  });
+  if (rejectedStatusResponse.status !== 200) {
+    throw new Error('Owner could not read rejected Feed media status: ' + rejectedStatusResponse.status);
+  }
+  const rejectedStatus = await rejectedStatusResponse.json();
+  if (rejectedStatus.state !== 'rejected' || rejectedStatus.readyAt !== null) {
+    throw new Error('Owner-facing status did not expose terminal REJECTED without a READY timestamp');
+  }
+
+  const firstWorkerExit = await stopWorkerProcess();
+  const requeued = await feedJobStore.requeueFailed(videoJobId);
+  if (!requeued) throw new Error('Durable Feed job could not be requeued while quarantine was retained');
+  const requeuedRow = (await pool.query(
+    [
+      'SELECT j.state AS job_state, j.attempts,',
+      'm.processing_status AS media_state, m.terminal_failed_at,',
+      'm.retention_expires_at, m.quarantine_deleted_at',
+      'FROM feed_media_jobs j JOIN feed_media m ON m.media_id = j.media_id',
+      'WHERE j.job_id = $1 AND m.media_id = $2',
+    ].join(' '),
+    [videoJobId, acceptedVideo.mediaId],
+  )).rows[0];
+  if (!requeuedRow || requeuedRow.job_state !== 'queued'
+    || requeuedRow.media_state !== 'quarantined'
+    || requeuedRow.terminal_failed_at !== null
+    || requeuedRow.retention_expires_at !== null
+    || requeuedRow.quarantine_deleted_at !== null
+    || Number(requeuedRow.attempts) !== 1) {
+    throw new Error('Durable Feed retry did not atomically restore the retained job to queued');
+  }
+
+  startWorkerProcess();
+  const retryWorkerPid = workerProcess.pid;
+  const retryDeadline = Date.now() + 30_000;
+  let retriedRejectedRow = null;
+  while (Date.now() < retryDeadline) {
+    const status = await pool.query(
+      [
+        'SELECT j.state AS job_state, j.attempts, j.fencing_token,',
+        'm.processing_status AS media_state, m.terminal_failed_at,',
+        'm.retention_expires_at, m.quarantine_deleted_at',
+        'FROM feed_media_jobs j JOIN feed_media m ON m.media_id = j.media_id',
+        'WHERE j.job_id = $1 AND m.media_id = $2',
+      ].join(' '),
+      [videoJobId, acceptedVideo.mediaId],
+    );
+    retriedRejectedRow = status.rows[0] ?? null;
+    if (retriedRejectedRow?.job_state === 'failed'
+      && retriedRejectedRow.media_state === 'rejected'
+      && Number(retriedRejectedRow.attempts) === 2) break;
+    if (workerSpawnError) throw new Error('Retry worker spawn failed: ' + workerSpawnError.message);
+    if (!workerProcess || workerProcess.exitCode !== null || workerProcess.signalCode !== null) {
+      throw new Error('Retry worker exited before the second rejection: ' + workerStderr.slice(-4_000));
+    }
+    await delay(100);
+  }
+  if (!retriedRejectedRow || retriedRejectedRow.job_state !== 'failed'
+    || retriedRejectedRow.media_state !== 'rejected'
+    || Number(retriedRejectedRow.attempts) !== 2
+    || Number(retriedRejectedRow.fencing_token) < 2
+    || retriedRejectedRow.terminal_failed_at === null
+    || retriedRejectedRow.quarantine_deleted_at !== null) {
+    throw new Error('Requeued Feed job did not execute a second fenced attempt and return to REJECTED');
+  }
+  const retriedStatusResponse = await fetch(apiBase + '/feed/media/' + acceptedVideo.mediaId, {
+    headers: { authorization: 'Bearer ' + owner.token },
+  });
+  if (retriedStatusResponse.status !== 200
+    || (await retriedStatusResponse.json()).state !== 'rejected') {
+    throw new Error('Owner-facing status did not remain REJECTED after the second failed attempt');
+  }
+  const retryWorkerExit = await stopWorkerProcess();
+  const workerExit = [firstWorkerExit.exitCode, retryWorkerExit.exitCode];
+
   const ownershipFix = spawn('sudo', [
     'chown', '-R', String(process.getuid()) + ':' + String(process.getgid()), workerTempRoot,
   ], { stdio: 'ignore' });
@@ -548,7 +695,8 @@ try {
     throw new Error('Standalone Feed worker must run in a separate operating-system process');
   }
   const workerProcessChecks = {
-    workerPid: workerProcess.pid,
+    workerPid: firstWorkerPid,
+    retryWorkerPid,
     jobState: workerReadyRow.job_state,
     mediaState: workerReadyRow.media_state,
     readyAt: workerReadyRow.ready_at,
@@ -561,6 +709,11 @@ try {
     quarantineQuotaReleased: true,
     globalStorageAccountingReleased: true,
     ownerStatusReadyVerified: true,
+    rejectedStatusVerified: true,
+    durableRequeueVerified: true,
+    retryAttemptCount: Number(retriedRejectedRow.attempts),
+    retryFencingToken: Number(retriedRejectedRow.fencing_token),
+    rejectedQuarantineRetained: retriedRejectedRow.quarantine_deleted_at === null,
     publicStatusKeys,
     decoderHostSecretsRejected: true,
     gracefulStopExitCode: workerExit[0],
