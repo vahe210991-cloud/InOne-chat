@@ -991,6 +991,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           throw error;
         }
       }
+      if (pathOnly.startsWith('/feed/media/')) {
+        if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+        if (!feedUploadEnabled || typeof feedJobStore?.getUploadStatus !== 'function') {
+          return send(res, 503, { error: 'Feed media status is unavailable' });
+        }
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized' });
+        const match = /^\/feed\/media\/([a-f0-9]{32})$/u.exec(pathOnly);
+        if (!match) return send(res, 404, { error: 'not found' });
+        const status = await feedJobStore.getUploadStatus({ mediaId: match[1], ownerId: d.userId });
+        if (!status) return send(res, 404, { error: 'not found' });
+        return send(res, 200, status);
+      }
       if (req.method === 'GET' && pathOnly === '/readyz') {
         try {
           await storage.ping();
