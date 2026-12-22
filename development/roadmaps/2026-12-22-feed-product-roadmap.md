@@ -12,7 +12,7 @@
 | Слой | Фактическое состояние |
 |---|---|
 | Feed storage/security | Есть Feed-specific encrypted storage primitives, quarantine/output и учёт хранения; API intake пока не подключён к отдельному Feed quarantine root |
-| Upload intake | Есть authenticated POST /feed/media, quarantine и durable job creation; это ещё не полный upload-to-READY пользовательский lifecycle |
+| Upload intake | `POST /feed/media` и durable job creation существуют; encrypted Feed quarantine handoff находится в PR #336, owner-scoped status `GET /feed/media/:mediaId` — в PR #335. Оба PR ещё не приняты; полный upload-to-READY lifecycle не подтверждён |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
 | Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации добавлены в Draft PR #332 (HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`); не слит и не развёрнут |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и real-host acceptance |
@@ -21,11 +21,11 @@
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332:** HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`; isolated Docker/cgroup acceptance на этом SHA PASS, repository integrity PASS, exact-SHA acceptance gate ещё выполняется. Backend Node/PostgreSQL suite с `INONE_FEED_UPLOAD_ENABLED=true` включён в test workflow; окончательный результат требуется подтвердить на текущем HEAD.
+**Текущее evidence PR #332:** HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`; isolated Docker/cgroup acceptance PASS на exact SHA (run `50951016251`), backend Docker Compose PASS (`50951016246`), Dev Container Compose PASS (`50951016286`), repository integrity PASS (`50951016195`), OpenMLS PASS (`50951016308`). Exact-SHA acceptance gate не получил PASS: обязательные P0/email workflow runs не были подтверждены на этом SHA и gate завершился без успешного итогового статуса. Поэтому полного exact-head Node/PostgreSQL PASS для PR #332 пока не заявляем. PR #336 и PR #335 запускают объединённые upload/API проверки на своих собственных exact SHA.
 
 **Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
 
-**Критический integration gap, найденный 2026-12-22:** текущий `POST /feed/media` использует generic object store из `INONE_FILES_DIR` (Chat files), а отдельный worker открывает encrypted `INONE_FEED_QUARANTINE_DIR`. Следовательно, API и worker пока не используют общий Feed quarantine object. Contract reconciliation вынесен в PR #334; отдельное исправление API intake/storage handoff выполняется в PR #336. До encrypted API→worker handoff acceptance upload lifecycle не считать интегрированным.
+**Критический integration gap, найденный 2026-12-22:** исходный `POST /feed/media` использовал generic object store из `INONE_FILES_DIR` (Chat files), а worker ожидает encrypted `INONE_FEED_QUARANTINE_DIR`. Contract reconciliation находится в PR #334; PR #336 реализует encrypted API intake/cleanup handoff, но ожидает exact-SHA acceptance. PR #335 добавляет owner-scoped status API поверх этого storage handoff. До принятия #336 и подтверждения API→worker read compatibility upload lifecycle не считать интегрированным.
 
 ## 2. Продуктовые и архитектурные границы
 
@@ -97,7 +97,7 @@
 ### Этап 2. Завершить upload lifecycle
 
 **Работы**
-- Стабилизировать существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.
+- Стабилизировать существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.\n- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; PostgreSQL/API/security exact-SHA acceptance ещё pending. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path.
 - Реализовать или завершить endpoint чтения статуса media job для владельца.
 - Связать intake → encrypted quarantine → durable job → worker dispatch → READY/REJECTED.
 - Исключить выдачу quarantine keys/source objects через generic object API.
