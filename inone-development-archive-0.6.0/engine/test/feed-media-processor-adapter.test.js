@@ -102,6 +102,48 @@ async function seed(store, bytes = INPUT) {
   ]));
 }
 
+test('processor adapter exposes idempotent cleanup for outputs until READY is committed', async () => {
+  const state = setup();
+  await seed(state.quarantineStore);
+  const result = await state.adapter.process(QUARANTINE_ID);
+
+  assert.equal(typeof result.cleanup, 'function');
+  assert.equal(typeof result.markCommitted, 'function');
+  assert.deepEqual(await state.outputStore.get('b'.repeat(32)), OUTPUT);
+  await result.cleanup();
+  await result.cleanup();
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+});
+
+test('processor adapter permits retry after an output cleanup failure', async () => {
+  const state = setup();
+  await seed(state.quarantineStore);
+  const result = await state.adapter.process(QUARANTINE_ID);
+  const remove = state.outputStore.remove.bind(state.outputStore);
+  let attempts = 0;
+  state.outputStore.remove = async (key) => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('temporary output-store failure');
+    return remove(key);
+  };
+
+  await assert.rejects(() => result.cleanup(), (error) => error instanceof AggregateError
+    && error.errors.some((cause) => cause.message === 'temporary output-store failure'));
+  assert.deepEqual(await state.outputStore.get('b'.repeat(32)), OUTPUT);
+  await result.cleanup();
+  assert.equal(await state.outputStore.get('b'.repeat(32)), null);
+  assert.equal(attempts, 2);
+});
+
+test('processor adapter preserves outputs after the READY transaction commits', async () => {
+  const state = setup();
+  await seed(state.quarantineStore);
+  const result = await state.adapter.process(QUARANTINE_ID);
+  result.markCommitted();
+  await result.cleanup();
+  assert.deepEqual(await state.outputStore.get('b'.repeat(32)), OUTPUT);
+});
+
 test('processor adapter streams quarantine input and returns a verified stored manifest', async () => {
   const state = setup();
   await seed(state.quarantineStore);
@@ -233,9 +275,19 @@ test('processor adapter reports artifact cleanup failures without hiding process
   await seed(state.quarantineStore);
   await assert.rejects(
     () => state.adapter.process(QUARANTINE_ID),
-    (error) => error instanceof AggregateError
-      && error.errors.some((item) => /invalid_artifact_manifest/u.test(item.message))
-      && error.errors.some((item) => /artifact cleanup failed/u.test(item.message)),
+    (error) => {
+      const causes = [];
+      const collect = (item) => {
+        causes.push(item);
+        if (item instanceof AggregateError) {
+          for (const nested of item.errors) collect(nested);
+        }
+      };
+      collect(error);
+      return error instanceof AggregateError
+        && causes.some((item) => /invalid_artifact_manifest/u.test(item?.message ?? ''))
+        && causes.some((item) => /artifact cleanup failed/u.test(item?.message ?? ''));
+    },
   );
 });
 
