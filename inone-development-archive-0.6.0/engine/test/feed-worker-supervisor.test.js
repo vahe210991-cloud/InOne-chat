@@ -215,6 +215,92 @@ test('hard deadline kills the detached Docker CLI process group and releases scr
   assert.ok(Date.now() - startedAt < 8_000, 'hard-timeout cleanup must remain bounded');
 });
 
+test('hard deadline drains a TERM-ignoring descendant after the Docker CLI leader exits', async (t) => {
+  const state = await fixture(t);
+  const pidFile = path.join(path.dirname(state.config.scratchRoot), 'descendant.pid');
+  let dockerRunChild = null;
+
+  const spawn = (_executable, args, options) => {
+    if (args[0] === 'run') {
+      const script = [
+        "const { spawn } = require('node:child_process');",
+        "const fs = require('node:fs');",
+        "const child = spawn(process.execPath, ['-e', \"process.on('SIGTERM',()=>{});setInterval(()=>{},1000)\"], { stdio: 'ignore' });",
+        "fs.writeFileSync(" + JSON.stringify(pidFile) + ", String(child.pid));",
+        "process.on('SIGTERM', () => process.exit(0));",
+        "process.stdin.resume();",
+        "setInterval(() => {}, 1000);",
+      ].join(' ');
+      dockerRunChild = nodeSpawn(process.execPath, ['-e', script], options);
+      return dockerRunChild;
+    }
+
+    const child = new EventEmitter();
+    child.pid = process.pid + 100000;
+    child.exitCode = null;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = (signalName) => {
+      child.exitCode = 137;
+      setImmediate(() => child.emit('close', null, signalName ?? 'SIGKILL'));
+      return true;
+    };
+    setImmediate(() => {
+      child.stdout.end();
+      if (args[0] === 'inspect') {
+        child.stderr.end('Error: No such object: ' + args.at(-1) + '\n');
+        child.exitCode = 1;
+        child.emit('close', 1, null);
+        return;
+      }
+      child.stderr.end();
+      child.exitCode = 0;
+      child.emit('close', 0, null);
+    });
+    return child;
+  };
+
+  const supervisor = createFeedWorkerSupervisor({
+    ...state.config,
+    timeoutMs: 1_000,
+    killGraceMs: 100,
+    spawn,
+  });
+  await assert.rejects(
+    () => supervisor.run({
+      jobId: '9'.repeat(32),
+      kind: 'image',
+      openInput: async () => Readable.from([Buffer.from('untrusted-source')]),
+    }),
+    /hard deadline exceeded/u,
+  );
+
+  assert.ok(dockerRunChild, 'Docker CLI leader must have started');
+  const descendantPid = Number(await readFile(pidFile, 'utf8'));
+  assert.ok(Number.isSafeInteger(descendantPid) && descendantPid > 0);
+  const deadline = Date.now() + 2_000;
+  let descendantGone = false;
+  while (Date.now() < deadline) {
+    try {
+      const raw = await readFile('/proc/' + descendantPid + '/stat', 'utf8');
+      const closeParen = raw.lastIndexOf(')');
+      const state = raw.slice(closeParen + 2).trim().split(/\s+/u)[0];
+      if (state === 'Z' || state === 'X') {
+        descendantGone = true;
+        break;
+      }
+    } catch (error) {
+      if (error?.code === 'ENOENT') {
+        descendantGone = true;
+        break;
+      }
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.equal(descendantGone, true, 'TERM-ignoring Docker CLI descendant must be killed and reaped');
+});
+
 test('Docker supervisor refuses a host without required cgroup v2 controllers before spawning Docker', async (t) => {
   const state = await fixture(t);
   await writeFile(state.controllersPath, 'cpu memory');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -89,6 +89,19 @@ test('supervised processor rejects symlink candidates without following them', a
   await symlink(path.join(state.root, 'outside'), path.join(state.root, 'preview.webp'));
   await assert.rejects(
     () => state.processor.process({ source: Readable.from(['input']), kind: 'image', limits }),
+  );
+  assert.equal(state.cleaned, true);
+});
+
+
+test('supervised processor rejects hard-linked candidate files', async () => {
+  const state = await fixture();
+  await rm(path.join(state.root, 'preview.webp'));
+  await writeFile(path.join(state.root, 'outside'), bytes, { flag: 'wx' });
+  await link(path.join(state.root, 'outside'), path.join(state.root, 'preview.webp'));
+  await assert.rejects(
+    () => state.processor.process({ source: Readable.from(['input']), kind: 'image', limits }),
+    /not a regular file of the declared size/u,
   );
   assert.equal(state.cleaned, true);
 });
