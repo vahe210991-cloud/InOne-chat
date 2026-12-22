@@ -189,8 +189,8 @@ The DRAFT API proposal's `GET /media/uploads/:mediaId` route is not being added.
 - Storage handoff: exact-SHA PASS in PR #336; encrypted-at-rest and worker-side read compatibility are covered. PR remains open; production upload stays disabled.
 - Owner status endpoint: exact-SHA PASS in PR #335; owner-scoped and non-enumerating. Public DTO contains no internal IDs or storage secrets.
 - PR #340 exact-SHA PASS covers symlink/hardlink/path-traversal storage alias defenses.
-- PR #341 adds cleanup of uncommitted output artifacts after abort/stale fencing; current exact-SHA CI is running. Ambiguous DB commit outcomes still need durable orphan reconciliation.
-- PR #342 exercises PostgreSQL → separate worker process → isolated test decoder → fenced READY, but seeds the durable job directly. It does not yet prove HTTP `POST /feed/media` → worker process in one E2E run.
+- PR #341 adds cleanup of uncommitted output artifacts after abort/stale fencing and top-level cleanup-error aggregation. On exact HEAD `8526a045f9e2684616d72100991380f59450649c`, Node (573/0/13), PostgreSQL (276/0/0), P0, Docker/cgroup, Compose, OpenMLS and repository integrity PASS; Email/PostgreSQL, Native MLS and exact-SHA gate remain in progress. Ambiguous DB commit outcomes still need durable orphan reconciliation.
+- PR #342 exercises PostgreSQL → separate worker process → isolated test decoder → fenced READY, but seeds the durable job directly. Isolated Docker/cgroup + PostgreSQL worker acceptance PASS (`50970656855`); P0 Node/PostgreSQL PASS (`50970656560`); Compose and repository integrity PASS. Email/PostgreSQL, Native MLS and exact-SHA gate remain in progress. It does not yet prove HTTP `POST /feed/media` → worker process in one E2E run.
 - General-feed visibility is owner-approved in PR #172; author projection, media cardinality and editable-field allowlist remain open contract details.
 - Post lifecycle, Feed read API and Flutter remain later implementation stages.
 
