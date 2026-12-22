@@ -127,8 +127,14 @@ export function createFeedSupervisedMediaProcessor({ supervisor, randomJobId }) 
         openInput: async () => source,
         signal,
       });
+      if (!isRecord(attempt) || typeof attempt.cleanup !== 'function') {
+        throw new Error('Feed worker supervisor returned no usable cleanup contract');
+      }
       let normalized;
       try {
+        if (typeof attempt.scratchDir !== 'string' || !path.isAbsolute(attempt.scratchDir)) {
+          throw new Error('Feed worker supervisor returned an invalid scratch directory');
+        }
         normalized = validateWorkerManifest(attempt.manifest, { kind, limits });
         for (const artifact of normalized.artifacts) {
           await inspectCandidate(attempt.scratchDir, artifact);
