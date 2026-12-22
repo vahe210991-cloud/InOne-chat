@@ -540,6 +540,8 @@ try {
     quarantineRemoved: true,
     quarantineQuotaReleased: true,
     globalStorageAccountingReleased: true,
+    ownerStatusReadyVerified: true,
+    publicStatusKeys,
     decoderHostSecretsRejected: true,
     gracefulStopExitCode: workerExit[0],
   };
