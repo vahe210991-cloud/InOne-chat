@@ -517,6 +517,42 @@ try {
     || !Number.isFinite(Date.parse(publicStatus.readyAt))) {
     throw new Error('Owner-facing Feed status DTO did not expose the allowlisted READY state');
   }
+
+
+  const workerManifest = workerReadyRow.artifact_manifest;
+  if (!Array.isArray(workerManifest) || workerManifest.length !== 1
+    || workerManifest[0]?.variant !== 'test'
+    || typeof workerManifest[0]?.objectId !== 'string') {
+    throw new Error('Standalone Feed worker READY manifest did not contain the expected test artifact');
+  }
+  if (Number(workerManifest[0].byteLength) !== sourceBytes.length
+    || workerManifest[0].sha256 !== sourceSha256) {
+    throw new Error('Standalone Feed worker READY manifest did not preserve source byte length and checksum');
+  }
+  const outputBytes = await workerStores.outputStore.get(workerManifest[0].objectId);
+  if (!outputBytes || !outputBytes.equals(sourceBytes)) {
+    throw new Error('Standalone Feed worker output artifact did not round-trip through encrypted output storage');
+  }
+  const quarantineAfterReady = await workerStores.quarantineStore.get(workerQuarantineObjectId);
+  if (quarantineAfterReady !== null) {
+    throw new Error('Standalone Feed worker did not remove the quarantine source after READY');
+  }
+  const storageAccount = (await pool.query(
+    'SELECT used_bytes FROM feed_storage_accounts WHERE owner_id = $1',
+    [workerOwnerId],
+  )).rows[0];
+  if (Number(storageAccount?.used_bytes) !== 0) {
+    throw new Error('Standalone Feed worker did not release account quarantine quota after source deletion');
+  }
+  const globalStorage = (await pool.query(
+    'SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE',
+  )).rows[0];
+  if (Number(globalStorage?.used_bytes) !== 0
+    || Number(globalStorage?.reserved_bytes) !== 0
+    || Number(globalStorage?.unaccounted_objects) !== 0) {
+    throw new Error('Standalone Feed worker did not reconcile global storage accounting after source deletion');
+  }
+
   // Exercise terminal rejection and an explicit durable requeue without adding
   // a public retry endpoint or weakening the upload/status authorization boundary.
   const videoBytes = Buffer.from([
@@ -658,40 +694,6 @@ try {
   const [ownershipExitCode] = await once(ownershipFix, 'exit');
   if (ownershipExitCode !== 0) {
     throw new Error('Could not return test Feed storage ownership to the acceptance runner');
-  }
-
-  const workerManifest = workerReadyRow.artifact_manifest;
-  if (!Array.isArray(workerManifest) || workerManifest.length !== 1
-    || workerManifest[0]?.variant !== 'test'
-    || typeof workerManifest[0]?.objectId !== 'string') {
-    throw new Error('Standalone Feed worker READY manifest did not contain the expected test artifact');
-  }
-  if (Number(workerManifest[0].byteLength) !== sourceBytes.length
-    || workerManifest[0].sha256 !== sourceSha256) {
-    throw new Error('Standalone Feed worker READY manifest did not preserve source byte length and checksum');
-  }
-  const outputBytes = await workerStores.outputStore.get(workerManifest[0].objectId);
-  if (!outputBytes || !outputBytes.equals(sourceBytes)) {
-    throw new Error('Standalone Feed worker output artifact did not round-trip through encrypted output storage');
-  }
-  const quarantineAfterReady = await workerStores.quarantineStore.get(workerQuarantineObjectId);
-  if (quarantineAfterReady !== null) {
-    throw new Error('Standalone Feed worker did not remove the quarantine source after READY');
-  }
-  const storageAccount = (await pool.query(
-    'SELECT used_bytes FROM feed_storage_accounts WHERE owner_id = $1',
-    [workerOwnerId],
-  )).rows[0];
-  if (Number(storageAccount?.used_bytes) !== 0) {
-    throw new Error('Standalone Feed worker did not release account quarantine quota after source deletion');
-  }
-  const globalStorage = (await pool.query(
-    'SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE',
-  )).rows[0];
-  if (Number(globalStorage?.used_bytes) !== 0
-    || Number(globalStorage?.reserved_bytes) !== 0
-    || Number(globalStorage?.unaccounted_objects) !== 0) {
-    throw new Error('Standalone Feed worker did not reconcile global storage accounting after source deletion');
   }
 
   if (firstWorkerPid === process.pid) {
