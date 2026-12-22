@@ -167,6 +167,18 @@ jobs:
             docker inspect --format 'container_id={{.Id}} state={{.State.Status}} memory={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}' "$PG_NAME"
           } > "$FEED_ACCEPTANCE_EVIDENCE_DIR/postgres-container.txt"
 
+      - name: Pin Feed upload API implementation for combined acceptance
+        shell: bash
+        env:
+          FEED_API_SOURCE_SHA: 2759069950d0086a1a01559e8a58703acf7dcf2a
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$FEED_API_SOURCE_SHA"
+          git show "$FEED_API_SOURCE_SHA:inone-development-archive-0.6.0/engine/src/server.js" > "$RUNNER_TEMP/feed-api-server.js"
+          install -m 0644 "$RUNNER_TEMP/feed-api-server.js" "inone-development-archive-0.6.0/engine/src/server.js"
+          grep -q "feedObjectStore" "inone-development-archive-0.6.0/engine/src/server.js"
+          echo "FEED_ACCEPTANCE_API_SOURCE_SHA=$FEED_API_SOURCE_SHA" >> "$GITHUB_ENV"
+
       - name: Run PostgreSQL stale lease fencing and standalone worker gate
         shell: bash
         working-directory: inone-development-archive-0.6.0/engine
