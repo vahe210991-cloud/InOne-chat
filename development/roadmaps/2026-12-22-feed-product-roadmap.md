@@ -12,16 +12,16 @@
 | Слой | Фактическое состояние |
 |---|---|
 | Feed storage/security | Encrypted API quarantine handoff подключён в PR #336; owner-scoped status API добавлен в PR #335; symlink/hardlink/path-traversal hardening находится в PR #340 |
-| Upload intake | `POST /feed/media` + encrypted quarantine + durable PostgreSQL job + standalone worker + trusted validation + fenced READY + owner-scoped status read доказаны test-only acceptance в PR #342 exact HEAD `54c3a244724d7dc3bf810be7d3c436f0a6607fb4` (workflow `50974248379`: PASS). PR #335 API source pinned at `2759069950d0086a1a01559e8a58703acf7dcf2a`. Не production acceptance |
+| Upload intake | HTTP upload → encrypted quarantine → PostgreSQL job → отдельный worker → trusted validation → fenced READY и owner status, плюс terminal REJECTED → durable requeue → second fenced attempt, доказаны test-only acceptance в PR #342 exact HEAD `b824e7c696bf1c8f6632f0aa5ba279dda7e83b39` (workflow `50976334052`: PASS). PR #335 API source pinned at `2759069950d0086a1a01559e8a58703acf7dcf2a`. Не production acceptance |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
-| Worker runtime | Runtime composition and standalone `feed-worker-main` process in Draft PR #332 (HEAD `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`). Combined real-process PostgreSQL/Docker acceptance passes on stacked PR #342 HEAD `54c3a244724d7dc3bf810be7d3c436f0a6607fb4`; no merge or deployment |
+| Worker runtime | Runtime composition and standalone `feed-worker-main` process in Draft PR #332 (HEAD `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`). Combined real-process PostgreSQL/Docker acceptance, including REJECTED and durable requeue, passes on stacked PR #342 HEAD `b824e7c696bf1c8f6632f0aa5ba279dda7e83b39`; no merge or deployment |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и production-decoder acceptance; test-only Docker/cgroup harness уже проходит |
 | Post domain | Нет полноценной модели публикаций и post-media association |
 | Feed API | Нет полного create/read/list/edit/delete API и защищённой media delivery |
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332 / stacked acceptance:** PR #332 HEAD is `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`. PR #342 HEAD `54c3a244724d7dc3bf810be7d3c436f0a6607fb4` includes the worker stack and passed combined acceptance workflow `50974248379`: authenticated HTTP upload, encrypted quarantine, PostgreSQL durable job, a distinct standalone worker PID, isolated Docker test decoder, trusted output validation, fenced READY, owner-scoped status read, idempotent replay, quota cleanup, decoder environment allowlist and graceful SIGTERM. On that exact PR #342 SHA, Node suite: 579 passed / 0 failed / 13 skipped; PostgreSQL: 276 / 0 / 0; isolated Docker/cgroup: 22 / 0. Backend Compose, Dev Container Compose, Email/PostgreSQL, OpenMLS and repository integrity passed. P0 and Native MLS validations were still running; the aggregate exact-SHA gate therefore remains IN PROGRESS. This is test-only integration evidence, not production readiness.
+**Текущее evidence PR #332 / stacked acceptance:** PR #332 HEAD is `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`. PR #342 exact HEAD `b824e7c696bf1c8f6632f0aa5ba279dda7e83b39` passed workflow `50976334052`: authenticated HTTP upload, encrypted quarantine, PostgreSQL durable job, separate standalone worker, isolated test decoder, trusted validation, fenced READY, owner status, terminal REJECTED, retained quarantine, durable requeue and a second fenced attempt. It also verifies idempotency, quota cleanup, decoder environment allowlist, graceful shutdown and Docker daemon-loss handling. This is test-only integration evidence, not production readiness. P0, Native MLS and aggregate exact-SHA checks are being validated for this exact HEAD; do not infer their status from an earlier SHA.
 
 ## 2. Продуктовые и архитектурные границы
 
@@ -96,7 +96,7 @@
 - Сохранить существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.
 - Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; на exact SHA `2759069950d0086a1a01559e8a58703acf7dcf2a` Node suite PASS (539/0/13 DB-gated skips), PostgreSQL suite PASS (276/0/0), P0 PASS и exact-SHA gate PASS (`50953877963`). Test harness sets `INONE_FEED_UPLOAD_ENABLED=true`. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path. Durable job `failed` maps to public `rejected`, matching the requested `READY / REJECTED` lifecycle.
 - Довести status semantics и проверки revoked session/device; owner-scoped `GET /feed/media/:mediaId` уже реализован в PR #335.
-- Связать intake → encrypted quarantine → durable job → отдельный worker dispatch → READY/REJECTED. PR #342 теперь доказывает реальный HTTP `POST /feed/media` → отдельный worker process → fenced READY; rejected/retry E2E и финальная exact-SHA gate остаются отдельными проверками.
+- Связать intake → encrypted quarantine → durable job → отдельный worker dispatch → READY/REJECTED. PR #342 exact HEAD `b824e7c696bf1c8f6632f0aa5ba279dda7e83b39` доказывает HTTP `POST /feed/media` → отдельный worker → fenced READY, terminal REJECTED, retained quarantine, durable requeue и повторную fenced attempt (workflow `50976334052`: PASS). Aggregate exact-SHA gate и все независимые required workflows должны завершиться на том же HEAD.
 - Исключить выдачу quarantine keys/source objects через generic object API.
 - Реализовать retry, expiry, terminal retention и orphan cleanup по утверждённой storage policy.
 - Обеспечить корректную обработку ambiguous DB commit/write outcomes без потери данных и двойного учёта квоты.
@@ -105,7 +105,7 @@
 
 **Результат:** пользователь загружает файл и получает устойчивый media ID и достоверный статус обработки.
 
-**Приёмка:** PR #342 exact-head acceptance доказывает HTTP intake → encrypted quarantine → отдельный worker → READY и owner status; повтор не создаёт дублей; unauthenticated status read denied; quota и cleanup согласованы. Rejected/retry E2E остаётся отдельной проверкой; decoder fixture не является production decoder.
+**Приёмка:** PR #342 exact-head acceptance доказывает HTTP intake → encrypted quarantine → отдельный worker → READY/REJECTED, owner status, idempotency, durable requeue и второй fenced attempt; unauthenticated status read denied; quota и cleanup согласованы. Decoder fixture остаётся test-only и не является production decoder.
 
 ### Этап 3. Реализовать публикации
 
