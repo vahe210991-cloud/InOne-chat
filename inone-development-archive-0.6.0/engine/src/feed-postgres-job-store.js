@@ -93,6 +93,56 @@ export function createFeedPostgresJobStore({
       });
     },
 
+    async getUploadStatus({ mediaId, ownerId }) {
+      validateId(mediaId, 'media ID');
+      if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128) {
+        throw new TypeError('Invalid Feed status owner');
+      }
+      const { rows } = await pool.query(
+        'SELECT media.media_id, media.kind, media.processing_status, media.source_byte_length, ' +
+        'media.created_at, media.updated_at, media.ready_at, job.state AS job_state ' +
+        'FROM feed_media media JOIN feed_media_jobs job ON job.media_id = media.media_id ' +
+        'WHERE media.media_id = $1 AND media.owner_id = $2 LIMIT 1',
+        [mediaId, ownerId],
+      );
+      const row = rows[0];
+      if (!row) return null;
+
+      const byteLength = Number(row.source_byte_length);
+      if (!['image', 'video'].includes(row.kind)
+        || !Number.isSafeInteger(byteLength) || byteLength <= 0
+        || !['queued', 'processing', 'ready', 'failed', 'cancelled'].includes(row.job_state)) {
+        throw new Error('Feed upload status row is invalid');
+      }
+      const toIso = (value, label) => {
+        if (value === null || value === undefined) return null;
+        const date = value instanceof Date ? value : new Date(value);
+        if (!Number.isFinite(date.getTime())) throw new Error('Feed upload status ' + label + ' is invalid');
+        return date.toISOString();
+      };
+      const state = row.job_state === 'failed' ? 'rejected' : row.job_state;
+      const readyAt = toIso(row.ready_at, 'ready timestamp');
+      if (state === 'ready' && row.processing_status !== 'ready') {
+        throw new Error('Feed READY job does not have READY media state');
+      }
+      if (state === 'ready' && readyAt === null) {
+        throw new Error('Feed READY status is missing its committed timestamp');
+      }
+      const createdAt = toIso(row.created_at, 'creation timestamp');
+      const updatedAt = toIso(row.updated_at, 'update timestamp');
+      if (createdAt === null || updatedAt === null) {
+        throw new Error('Feed upload status is missing its persisted timestamps');
+      }
+      return Object.freeze({
+        mediaId: row.media_id,
+        state,
+        kind: row.kind,
+        byteLength,
+        createdAt,
+        updatedAt,
+        readyAt,
+      });
+    },
     async getQuarantineRecord(objectKey) {
       validateId(objectKey, 'quarantine object ID');
       const { rows } = await pool.query(
