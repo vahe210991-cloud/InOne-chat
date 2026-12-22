@@ -179,6 +179,11 @@ jobs:
           grep -q "feedObjectStore" "inone-development-archive-0.6.0/engine/src/server.js"
           echo "FEED_ACCEPTANCE_API_SOURCE_SHA=$FEED_API_SOURCE_SHA" >> "$GITHUB_ENV"
 
+      - name: Install backend dependencies for HTTP and worker acceptance
+        working-directory: inone-development-archive-0.6.0/engine
+        shell: bash
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Run PostgreSQL stale lease fencing and standalone worker gate
         shell: bash
         working-directory: inone-development-archive-0.6.0/engine
@@ -190,9 +195,6 @@ jobs:
           FEED_ACCEPTANCE_EVIDENCE_DIR: ${{ runner.temp }}/feed-worker-acceptance-${{ github.run_id }}
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/feed-pg" --no-save --ignore-scripts --no-audit --no-fund pg@8.23.1
-          mkdir -p node_modules
-          ln -sfn "$RUNNER_TEMP/feed-pg/node_modules/pg" node_modules/pg
           node acceptance/feed-worker/postgres-stale-lease.mjs
 
       - name: Cleanup isolated PostgreSQL
