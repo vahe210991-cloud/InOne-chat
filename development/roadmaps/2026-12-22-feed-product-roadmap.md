@@ -329,7 +329,7 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 - Проверять доступ при каждом post read, Feed listing, comment/like operation и media request. Скрытая кнопка или ранее выданный post/media ID не дают доступа.
 - Membership/contact eligibility вычислять по актуальному каноническому состоянию при запросе, а не доверять устаревшему клиентскому кэшу. Удаление контакта, выход из организации/группы или отзыв device session немедленно лишает соответствующего доступа к новым запросам.
 - Не кэшировать ответы между пользователями и не создавать публичные/долгоживущие media URLs.
-- Владелец публикации может изменить аудиторию после публикации. Изменение выполняется атомарно, с optimistic concurrency/revision; новая аудитория применяется немедленно ко всем последующим post, comment, like и media reads. Смена аудитории не должна раскрывать данные в ранее созданных уведомлениях или share previews.
+- Возможность изменения аудитории после публикации пока не определена владельцем. Не реализовывать audience PATCH и не менять сохранённый scope после публикации до отдельного решения. До такого решения интерфейс позволяет выбрать аудиторию при создании, а сервер сохраняет её неизменной. Смена аудитории не должна раскрывать данные в ранее созданных уведомлениях или share previews.
 - При выборе «Организация» или «Группа» интерфейс предлагает только доступные автору scope. Сервер повторно валидирует scope при создании и каждом чтении.
 - «Все» означает все аутентифицированные аккаунты, а не доступ без входа.
 
@@ -367,7 +367,7 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 
 - Полная матрица пяти аудиторий для Feed list, post detail, comments, likes и media.
 - Проверка потери доступа после contact removal, organization/group membership removal, audience change и post deletion.
-- Автор может изменить аудиторию; изменение revision-protected и немедленно применяется.
+- Изменение аудитории после публикации не допускается до отдельного решения владельца; если оно будет утверждено, операция должна быть revision-protected и немедленно применяться.
 - Неавторизованный пользователь не может получить сведения о существовании закрытого поста через IDs, pagination, counts, comments, likes, notifications или share previews.
 - Race/idempotency tests для повторного like/unlike и comment create/edit/delete.
 - Два и более независимых аккаунта и устройства подтверждают ожидаемую видимость и отсутствие утечек.
@@ -378,7 +378,7 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 
 1. Завершить и принять базовый Feed foundation: upload/worker, post lifecycle, read/media, Flutter timeline/composer.
 2. Audience schema/API и central authorization policy. Это prerequisite для social endpoints, а не UI-only feature.
-3. Flutter audience picker и post audience editing.
+3. Flutter audience picker при создании публикации. Audience editing после публикации остаётся заблокированным до отдельного product decision.
 4. Comments API + Flutter comments UI + notifications.
 5. Likes API + Flutter like state/count/list.
 6. Chat/MLS share reference + safe preview + authorization checks.
