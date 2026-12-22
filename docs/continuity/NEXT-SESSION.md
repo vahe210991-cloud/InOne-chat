@@ -1,3 +1,17 @@
+# Next execution addendum — Feed comments and likes (2026-12-23)
+
+1. Fetch live `main` and verify the exact SHA before any code work.
+2. Read `development/architecture/FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md` and obtain owner approval for routes/payloads, comment length, pagination, rate limits, notification recipients and liker-list scope.
+3. Do not port PR #346 wholesale. It diverges from current main and has a failing comment pagination test, a cursor account-ID disclosure and a potential post-delete race. Preserve its branch/PR as unaccepted source evidence until every unique change is dispositioned.
+4. After contract approval, create a new isolated branch from exact live main and selectively implement comments, then likes, preserving current Feed audience ACL and post lifecycle.
+5. Add PostgreSQL/API tests for current audience on every operation, cursor precision/viewer binding, ownership, deletion races, idempotency, unique likes, count consistency and notification privacy.
+6. Verify all applicable exact-SHA Actions. Keep the PR Draft and do not merge without the owner's explicit authorization for that PR.
+7. Do not enable production Feed upload/decoder or change the current publishing gate.
+
+Report: `development/reports/2026-12-23-feed-comments-likes-api-contract-stage.md`.
+
+---
+
 ## 2026-12-14 — Next actions after shared add shortcut integration
 
 1. Fetch the final PR #293 branch SHA and live `main`; verify 0 commits behind and record ahead count.

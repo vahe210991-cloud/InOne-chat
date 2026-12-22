@@ -16,9 +16,10 @@
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
 | Worker runtime | Runtime composition and standalone `feed-worker-main` process in Draft PR #332 (HEAD `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`). Combined real-process PostgreSQL/Docker acceptance, including REJECTED and durable requeue, passes on stacked PR #342 HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113`; no merge or deployment |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и production-decoder acceptance; test-only Docker/cgroup harness уже проходит |
-| Post domain | IN PROGRESS: технические контракты подготовлены; runtime schema/API ещё не реализованы |
-| Feed API | IN PROGRESS: upload + owner status реализованы; post lifecycle/read API/media delivery ещё не реализованы |
+| Post domain | IN PROGRESS: post lifecycle and audience ACL are merged; comments/likes domain is the next social stage and its API contract is pending owner approval |
+| Feed API | IN PROGRESS: post lifecycle, authorized Feed reads and protected media delivery are merged; production publishing remains gated; comments/likes API is pending contract approval |
 | Flutter | IN PROGRESS: approved UI screens exist, но backend-connected repository/state и production data flow отсутствуют |
+| Social interactions | IN PROGRESS: owner-approved comments/likes policy; detailed API contract is DRAFT; source PR #346 is unaccepted and has failing exact-SHA checks |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
 **Текущее evidence PR #332 / stacked acceptance:** PR #332 HEAD is `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`. PR #342 exact HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113` passed workflow `50976911054`: authenticated HTTP upload, encrypted quarantine, PostgreSQL durable job, separate standalone worker, isolated test decoder, trusted validation, fenced READY, owner status, terminal REJECTED, retained quarantine, durable requeue and a second fenced attempt. It also verifies idempotency, quota cleanup, decoder environment allowlist, graceful shutdown and Docker daemon-loss handling. On the same exact HEAD, Backend Node suite is 579 passed / 0 failed / 13 skipped. On that same exact HEAD, the nine required workflows subsequently completed successfully: exact-SHA gate, P0 (including RustSec and PostgreSQL integration), OpenMLS, Native MLS, Email/PostgreSQL, Backend Compose, Dev Container Compose, repository integrity and isolated Feed Docker/cgroup acceptance. No status is borrowed from an earlier SHA. This is test-only integration evidence, not production readiness.
@@ -385,3 +386,21 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 7. Расширить E2E/security/performance matrix и пройти Beta release gate.
 
 Социальные функции не должны маскировать незавершённость базового Feed. Production readiness, worker isolation и release gates из предыдущих разделов остаются обязательными.
+
+
+## 12. Comments and likes API contract status — 2026-12-23
+
+The product behavior for comments and likes is approved by the owner in §11.2–11.3 above. The canonical task FEED-INTERACTION-001 is therefore Beta 1.0 / P1; this does not approve unspecified HTTP routes, numeric limits, notification recipients or liker-list behavior.
+
+A separate DRAFT contract is published at `development/architecture/FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md`. Runtime routes, migrations and Flutter wiring remain BLOCKED until the owner approves that contract. Do not treat source PR #346 as an approved API contract or accepted implementation.
+
+### Source candidate audit: PR #346
+
+- PR: https://github.com/vahe210991-cloud/InOne-chat/pull/346
+- Branch/head: `feat/feed-comments-beta1-2026-12-22-v2` / `766a111ffe170b86f158b3a2b89d45125f88d1c4`
+- Compared with live main `8de7802c400235534d80d7edc065ae3c5ce50d1f`: diverged, 35 commits ahead / 1 behind; merge base `fc8dcbdda1d93316edb5eb959cc5ee9899b85c3c`. It is not a safe integration base.
+- Exact-head checks: 6/10 workflows succeeded; PostgreSQL/Email and recovered-P0 workflows failed on the comment pagination test; Native MLS had a cancelled iOS Keychain job; exact-SHA gate failed. See report `development/reports/2026-12-23-feed-comments-likes-api-contract-stage.md`.
+- The pagination regression is at `engine/test/feed-comments.test.js:78` (expected one second-page item, received two). Source audit also found a decodable `viewerId` in the cursor payload and a potential post-delete race in comment update/delete due to missing parent-post row locking.
+- No code from PR #346 is accepted or ported in this documentation stage. Keep PR #346 open as a preserved, unaccepted source candidate until a contract-approved successor accounts for its unique changes.
+
+No WBS v1.1 weights or progress percentages are changed by this status update.
