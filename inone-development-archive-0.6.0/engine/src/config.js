@@ -4,7 +4,6 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 const TEST_PEPPER_MARKERS = ['test-pepper', 'change-me', 'example', 'dev-only'];
 const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
-const isAbsolutePath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isValidAes256Key = (value) => {
   if (typeof value !== 'string') return false;
   if (/^[a-f0-9]{64}$/i.test(value)) return true;
@@ -37,8 +36,11 @@ export function loadConfig(env = process.env) {
     feedStorageMaxBytes: env.INONE_FEED_STORAGE_MAX_BYTES ? Number(env.INONE_FEED_STORAGE_MAX_BYTES) : null,
     feedStorageMinFreeBytes: env.INONE_FEED_STORAGE_MIN_FREE_BYTES ? Number(env.INONE_FEED_STORAGE_MIN_FREE_BYTES) : null,
     feedQuarantineDirectory: env.INONE_FEED_QUARANTINE_DIR ?? '',
-    feedQuarantineEncryptionKeys: env.INONE_FEED_QUARANTINE_ENCRYPTION_KEYS ?? '',
+    feedOutputDirectory: env.INONE_FEED_OUTPUT_DIR ?? '',
+    feedQuarantineKeyringJson: env.INONE_FEED_QUARANTINE_ENCRYPTION_KEYS ?? '',
     feedQuarantineActiveKeyId: env.INONE_FEED_QUARANTINE_ACTIVE_KEY_ID ?? '',
+    feedOutputKeyringJson: env.INONE_FEED_OUTPUT_ENCRYPTION_KEYS ?? '',
+    feedOutputActiveKeyId: env.INONE_FEED_OUTPUT_ACTIVE_KEY_ID ?? '',
   docsSecret: env.INONE_DOCS_SECRET ?? '',
   testUi: env.INONE_TEST_UI === '1',
     fileQuotaBytes: env.INONE_FILE_QUOTA_BYTES ? Number(env.INONE_FILE_QUOTA_BYTES) : null,
@@ -76,24 +78,48 @@ export function loadConfig(env = process.env) {
   if (config.trustProxy && config.trustedProxyIps.length === 0) errors.push('INONE_TRUST_PROXY=true requires INONE_TRUSTED_PROXY_IPS');
   if (!config.trustProxy && config.trustedProxyIps.length > 0) errors.push('INONE_TRUSTED_PROXY_IPS requires INONE_TRUST_PROXY=true');
   if (!['verified', 'open'].includes(config.registrationMode)) errors.push('INONE_REGISTRATION_MODE must be verified or open');
-  const feedQuarantineConfigured = Boolean(
-    config.feedQuarantineDirectory || config.feedQuarantineEncryptionKeys || config.feedQuarantineActiveKeyId,
-  );
-  if (feedQuarantineConfigured) {
-    if (!config.feedQuarantineDirectory || !isAbsolutePath(config.feedQuarantineDirectory)) {
-      errors.push('INONE_FEED_QUARANTINE_DIR must be an absolute path when Feed quarantine is configured');
-    }
-    if (!config.feedQuarantineEncryptionKeys) errors.push('INONE_FEED_QUARANTINE_ENCRYPTION_KEYS is required when Feed quarantine is configured');
-    if (!config.feedQuarantineActiveKeyId) errors.push('INONE_FEED_QUARANTINE_ACTIVE_KEY_ID is required when Feed quarantine is configured');
-    if (!config.filesDir) errors.push('INONE_FILES_DIR is required when Feed quarantine is configured to prove storage separation');
-  }
   if (config.feedUploadEnabled) {
     if (!Number.isSafeInteger(config.feedStorageMaxBytes) || config.feedStorageMaxBytes <= 0) errors.push('INONE_FEED_STORAGE_MAX_BYTES must be a positive safe integer when Feed upload is enabled');
     if (!Number.isSafeInteger(config.feedStorageMinFreeBytes) || config.feedStorageMinFreeBytes <= 0) errors.push('INONE_FEED_STORAGE_MIN_FREE_BYTES must be a positive safe integer when Feed upload is enabled');
-    if (!config.filesDir) errors.push('INONE_FILES_DIR is required when Feed upload is enabled');
-    if (!config.feedQuarantineDirectory) errors.push('INONE_FEED_QUARANTINE_DIR is required when Feed upload is enabled');
-    if (!config.feedQuarantineEncryptionKeys) errors.push('INONE_FEED_QUARANTINE_ENCRYPTION_KEYS is required when Feed upload is enabled');
-    if (!config.feedQuarantineActiveKeyId) errors.push('INONE_FEED_QUARANTINE_ACTIVE_KEY_ID is required when Feed upload is enabled');
+    if (!config.filesDir || !path.isAbsolute(config.filesDir)) errors.push('INONE_FILES_DIR must be an absolute Chat storage path when Feed upload is enabled');
+    for (const [name, value] of [
+      ['INONE_FEED_QUARANTINE_DIR', config.feedQuarantineDirectory],
+      ['INONE_FEED_OUTPUT_DIR', config.feedOutputDirectory],
+    ]) {
+      if (!value || !path.isAbsolute(value)) errors.push(name + ' must be an absolute path when Feed upload is enabled');
+    }
+    for (const [name, value, activeKeyId] of [
+      ['INONE_FEED_QUARANTINE_ENCRYPTION_KEYS', config.feedQuarantineKeyringJson, config.feedQuarantineActiveKeyId],
+      ['INONE_FEED_OUTPUT_ENCRYPTION_KEYS', config.feedOutputKeyringJson, config.feedOutputActiveKeyId],
+    ]) {
+      if (!value || Buffer.byteLength(value, 'utf8') > 16 * 1024) {
+        errors.push(name + ' must be a non-empty key ring no larger than 16 KiB');
+        continue;
+      }
+      let keyring;
+      try { keyring = JSON.parse(value); } catch { errors.push(name + ' must contain valid JSON'); continue; }
+      if (!keyring || typeof keyring !== 'object' || Array.isArray(keyring)
+        || Object.getPrototypeOf(keyring) !== Object.prototype
+        || !/^[A-Za-z0-9_-]{1,32}$/u.test(activeKeyId)
+        || !Object.hasOwn(keyring, activeKeyId)) {
+        errors.push(name + ' must be a JSON key ring containing its active key ID');
+      }
+    }
+    const roots = [config.filesDir, config.feedQuarantineDirectory, config.feedOutputDirectory]
+      .filter((value) => value && path.isAbsolute(value))
+      .map((value) => path.resolve(value));
+    for (let left = 0; left < roots.length; left += 1) {
+      for (let right = left + 1; right < roots.length; right += 1) {
+        const relative = path.relative(roots[left], roots[right]);
+        const reverse = path.relative(roots[right], roots[left]);
+        if (relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))
+          || reverse === '' || (!reverse.startsWith('..' + path.sep) && reverse !== '..' && !path.isAbsolute(reverse))) {
+          errors.push('Chat, Feed quarantine and Feed output storage paths must be pairwise non-overlapping');
+          left = roots.length;
+          break;
+        }
+      }
+    }
   }
   if (!['memory', 'smtp'].includes(config.mailTransport)) errors.push('INONE_MAIL_TRANSPORT must be memory or smtp');
   if (!Number.isInteger(config.port) || config.port < 0 || config.port > 65535) errors.push('PORT must be a port number');

@@ -1,7 +1,7 @@
 // Точка входа сервера: npm start. Настройки — из переменных окружения (см. .env.example).
 import pg from 'pg';
 import { randomBytes } from 'node:crypto';
-import { mkdir, statfs } from 'node:fs/promises';
+import { statfs } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
@@ -13,8 +13,7 @@ import { createEmailDelivery } from './email-delivery.js';
 import { createFirebaseAdminPushSender } from './firebase-admin-push.js';
 import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
-import { createFeedObjectStore } from './feed-runtime.js';
-import { createFeedCleanupWorker } from './feed-cleanup-worker.js';
+import { createFeedObjectStores } from './feed-runtime.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
 export async function startServer({ config, logger = createLogger({ level: config.logLevel }), pool = null }) {
@@ -24,6 +23,9 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  let feedStores = null;
+  // Feed API storage is provisioned only from three dedicated, non-overlapping roots.
+  // The standalone worker owns cleanup; the API never touches Chat files for Feed objects.
   const pushSender = config.firebaseProjectId && pool
     ? await createFirebaseAdminPushSender({
       projectId: config.firebaseProjectId,
@@ -67,81 +69,81 @@ export async function startServer({ config, logger = createLogger({ level: confi
   if (config.feedUploadEnabled) {
     if (!feedJobStore) throw new Error('Feed upload requires PostgreSQL storage');
     await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
-  }
-  let feedObjectStoreRuntime = null;
-  if (config.feedQuarantineDirectory && feedJobStore) {
-    feedObjectStoreRuntime = await createFeedObjectStore({
-      feedDirectory: config.feedQuarantineDirectory,
+    feedStores = await createFeedObjectStores({
+      quarantineDirectory: config.feedQuarantineDirectory,
+      outputDirectory: config.feedOutputDirectory,
       chatFilesDirectory: config.filesDir,
-      keyringJson: config.feedQuarantineEncryptionKeys,
-      activeKeyId: config.feedQuarantineActiveKeyId,
+      quarantineKeyringJson: config.feedQuarantineKeyringJson,
+      quarantineActiveKeyId: config.feedQuarantineActiveKeyId,
+      outputKeyringJson: config.feedOutputKeyringJson,
+      outputActiveKeyId: config.feedOutputActiveKeyId,
     });
-  }
-  if (config.feedUploadEnabled) {
-    if (!feedObjectStoreRuntime) throw new Error('Feed upload requires a dedicated encrypted Feed quarantine store');
     try {
-      await mkdir(config.filesDir, { recursive: true, mode: 0o700 });
-      const filesystem = await statfs(config.feedQuarantineDirectory);
-      const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
-      if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
-        throw new Error('Feed upload cannot start below the configured low-disk watermark');
+      for (const directory of [config.feedQuarantineDirectory, config.feedOutputDirectory]) {
+        const filesystem = await statfs(directory);
+        const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+        if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
+          throw new Error('Feed storage cannot start below the configured low-disk watermark');
+        }
       }
-      const storageProbe = feedObjectStoreRuntime.objectStore;
-      const probeKey = randomBytes(16).toString('hex');
-      await storageProbe.put(probeKey, Buffer.from('feed-storage-probe'));
-      await storageProbe.remove(probeKey);
-      const remainingProbe = await storageProbe.getStream(probeKey);
-      if (remainingProbe) {
-        remainingProbe.destroy();
-        throw new Error('Feed storage startup probe could not confirm physical deletion');
+      for (const objectStore of [feedStores.quarantineStore, feedStores.outputStore]) {
+        const probeKey = randomBytes(16).toString('hex');
+        await objectStore.put(probeKey, Buffer.from('feed-storage-probe'));
+        await objectStore.remove(probeKey);
+        const remainingProbe = await objectStore.getStream(probeKey);
+        if (remainingProbe) {
+          remainingProbe.destroy();
+          throw new Error('Feed storage startup probe could not confirm physical deletion');
+        }
       }
     } catch (error) {
-      feedObjectStoreRuntime.dispose();
-      feedObjectStoreRuntime = null;
+      feedStores.dispose();
+      feedStores = null;
       throw error;
     }
   }
-  const feedCleanupWorker = pool && feedObjectStoreRuntime
-    ? createFeedCleanupWorker({
-      jobStore: feedJobStore,
-      objectStore: feedObjectStoreRuntime.objectStore,
-      logger,
-    })
-    : null;
   let app;
-  let cleanupTimer = null;
   try {
     app = createServer({
-      pinPepper: config.pinPepper,
-      docsSecret: config.docsSecret || null,
-      testUi: config.testUi,
-      store,
-      feedJobStore,
-      feedObjectStore: feedObjectStoreRuntime?.objectStore ?? null,
-      feedUploadEnabled: config.feedUploadEnabled,
-      feedStorageMaxBytes: config.feedStorageMaxBytes,
-      feedStorageMinFreeBytes: config.feedStorageMinFreeBytes,
-      trustProxy: config.trustProxy,
-      trustedProxyIps: config.trustedProxyIps,
-      objectSecret: config.objectSigningSecret || undefined,
-      filesDir: config.filesDir || null,
-      quotaBytes: config.fileQuotaBytes ?? null,
-      registrationMode: config.registrationMode,
-      publicUrl: config.publicUrl,
-      bodyLimit: config.bodyLimitBytes,
-      requirePhone: config.requirePhone,
-      mailer,
-      pushDelivery,
-      devEmailCode: config.devEmailCode,
-      smsEnabled: config.smsEnabled,
-      phoneBlockedCountries: config.phoneBlockedCountries,
-      phoneAllowedCountries: config.phoneAllowedCountries,
-      logger,
-      contactCardPool: pool,
-      contactCardEnabled: Boolean(pool) && process.env.INONE_CONTACT_CARD_ENABLED !== 'false',
-    });
-    app.server.requestTimeout = config.requestTimeoutMs;
-    app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
+    pinPepper: config.pinPepper,
+    docsSecret: config.docsSecret || null,
+    testUi: config.testUi,
+    store,
+    feedJobStore,
+    // Post lifecycle routes stay unavailable in the public runtime until audience ACL is implemented.
+    feedPostEditingEnabled: true,
+    feedUploadEnabled: config.feedUploadEnabled,
+    feedStorageMaxBytes: config.feedStorageMaxBytes,
+    feedStorageMinFreeBytes: config.feedStorageMinFreeBytes,
+    trustProxy: config.trustProxy,
+    trustedProxyIps: config.trustedProxyIps,
+    objectSecret: config.objectSigningSecret || undefined,
+    filesDir: config.filesDir || null,
+    quotaBytes: config.fileQuotaBytes ?? null,
+    registrationMode: config.registrationMode,
+    publicUrl: config.publicUrl,
+    bodyLimit: config.bodyLimitBytes,
+        requirePhone: config.requirePhone,
+    mailer,
+    pushDelivery,
+    devEmailCode: config.devEmailCode,
+        smsEnabled: config.smsEnabled,
+        phoneBlockedCountries: config.phoneBlockedCountries,
+    phoneAllowedCountries: config.phoneAllowedCountries,
+    logger,
+    contactCardPool: pool,
+    contactCardEnabled: Boolean(pool) && process.env.INONE_CONTACT_CARD_ENABLED !== 'false',
+    feedObjectStore: feedStores?.quarantineStore ?? null,
+    feedOutputStore: feedStores?.outputStore ?? null,
+  });
+  } catch (error) {
+    feedStores?.dispose();
+    throw error;
+  }
+  app.server.requestTimeout = config.requestTimeoutMs;
+  app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
+  let cleanupTimer = null;
+  try {
     await new Promise((resolve, reject) => {
       app.server.once('error', reject);
       app.server.listen(config.port, config.host, () => {
@@ -153,15 +155,12 @@ export async function startServer({ config, logger = createLogger({ level: confi
       });
     });
   } catch (error) {
-    if (cleanupTimer) clearInterval(cleanupTimer);
-    await feedCleanupWorker?.stop?.().catch(() => {});
-    feedObjectStoreRuntime?.dispose();
+    feedStores?.dispose();
     throw error;
   }
   const port = app.server.address().port;
   mailer?.start?.();
   pushDelivery?.start?.();
-  feedCleanupWorker?.start?.();
   logger.info('server started', { port, environment: config.nodeEnv });
   if (config.devEmailCode) logger.warn('development email code is enabled: never use this in production', { environment: config.nodeEnv });
   let stopping = null;
@@ -173,8 +172,8 @@ export async function startServer({ config, logger = createLogger({ level: confi
       await new Promise((resolve) => app.server.close(resolve));
       await mailer?.stop?.();
       await pushDelivery?.stop?.();
-      await feedCleanupWorker?.stop?.();
-      feedObjectStoreRuntime?.dispose();
+      feedStores?.dispose();
+      feedStores = null;
       if (pool) await pool.end();
       logger.info('stopped');
     })();
