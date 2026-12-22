@@ -108,4 +108,3 @@
 - Source audit found timestamp precision loss in comment cursors, a decodable internal `viewerId` in cursor payload, and missing parent-post locking for comment edit/delete against concurrent post deletion. PR #346 does not implement likes.
 - No runtime code was ported or changed. PR #346 remains open as an unaccepted source candidate; no predecessor was closed.
 - Report: `development/reports/2026-12-23-feed-comments-likes-api-contract-stage.md`.
-
