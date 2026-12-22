@@ -179,7 +179,7 @@ The baseline findings above remain accurate for the referenced `main` SHA. The f
 
 ### Public status projection
 
-The user-approved upload lifecycle requires READY/REJECTED terminal outcomes. PR #335 maps durable job `failed` to public `rejected`, and returns READY only when both the durable job and media row are READY and a committed `ready_at` timestamp exists. Internal job identifiers, owner/account/device/session identifiers, quarantine keys, checksums, encryption details and filesystem paths are not part of the public DTO.
+The user scope requires handling READY and FAILED processing outcomes. The DRAFT API proposal uses public media state `rejected`; PR #335 follows that draft by mapping durable job `failed` to public `rejected`. This mapping is provisional, not product-approved, and remains a product gate until the owner confirms whether the public DTO should say `failed` or `rejected`. PR #335 returns READY only when both the durable job and media row are READY and a committed `ready_at` timestamp exists. Internal job identifiers, owner/account/device/session identifiers, quarantine keys, checksums, encryption details and filesystem paths are not part of the public DTO.
 
 The DRAFT API proposal's `GET /media/uploads/:mediaId` route is not being added. The implementation retains the existing `POST /feed/media` and uses `GET /feed/media/:mediaId` for owner status, avoiding a parallel upload namespace. Other routes in section 8 remain target proposals until separately implemented and accepted.
 
