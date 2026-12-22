@@ -21,7 +21,7 @@
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332:** HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`; isolated Docker/cgroup acceptance PASS на exact SHA (run `50951016251`), backend Docker Compose PASS (`50951016246`), Dev Container Compose PASS (`50951016286`), repository integrity PASS (`50951016195`), OpenMLS PASS (`50951016308`). Exact-SHA acceptance gate не получил PASS: обязательные P0/email workflow runs не были подтверждены на этом SHA и gate завершился без успешного итогового статуса. Поэтому полного exact-head Node/PostgreSQL PASS для PR #332 пока не заявляем. PR #336 и PR #335 запускают объединённые upload/API проверки на своих собственных exact SHA.
+**Текущее evidence PR #332:** текущий HEAD `8749d08299c39a132146a715ba5a8ce557b61f26` (документальный addendum); последний code-bearing worker SHA `8b6ce59127f047932ed996e4dc35ccf03178e094`. На `8b6ce...` isolated Docker/cgroup acceptance PASS (run `50951016251`), backend Docker Compose PASS (`50951016246`), Dev Container Compose PASS (`50951016286`), repository integrity PASS (`50951016195`), OpenMLS PASS (`50951016308`). Exact-SHA acceptance gate не получил PASS: обязательные P0/email workflow runs не были подтверждены на этом SHA. Полного exact-head Node/PostgreSQL PASS для PR #332 пока нет. PR #336 и PR #335 остаются отдельными workstream и требуют собственных exact-SHA проверок.
 
 **Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
 
