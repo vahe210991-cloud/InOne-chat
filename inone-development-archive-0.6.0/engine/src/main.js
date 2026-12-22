@@ -1,6 +1,6 @@
 // Точка входа сервера: npm start. Настройки — из переменных окружения (см. .env.example).
 import pg from 'pg';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { statfs } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
@@ -13,6 +13,7 @@ import { createEmailDelivery } from './email-delivery.js';
 import { createFirebaseAdminPushSender } from './firebase-admin-push.js';
 import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
+import { createFeedPostStore } from './feed-post-store.js';
 import { createFeedObjectStores } from './feed-runtime.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
@@ -23,6 +24,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  const feedPostStore = pool ? createFeedPostStore({ pool, cursorSecret: createHmac('sha256', config.pinPepper).update('inone:feed-post-cursor:v1').digest('hex') }) : null;
   let feedStores = null;
   // Feed API storage is provisioned only from three dedicated, non-overlapping roots.
   // The standalone worker owns cleanup; the API never touches Chat files for Feed objects.
@@ -110,7 +112,8 @@ export async function startServer({ config, logger = createLogger({ level: confi
     testUi: config.testUi,
     store,
     feedJobStore,
-    // Post lifecycle routes stay unavailable in the public runtime until audience ACL is implemented.
+    feedPostStore,
+    // Public post reads are guarded by server-side audience ACL on every request.
     feedPostEditingEnabled: true,
     feedUploadEnabled: config.feedUploadEnabled,
     feedStorageMaxBytes: config.feedStorageMaxBytes,
