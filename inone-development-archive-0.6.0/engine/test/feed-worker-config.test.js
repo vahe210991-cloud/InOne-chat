@@ -155,3 +155,13 @@ test('worker heartbeat and polling intervals must fit within finite lease bounds
     /outside its supported finite range/u,
   );
 });
+
+test('worker lease duration cannot exceed the PostgreSQL lease-store contract', () => {
+  assert.throws(
+    () => loadFeedWorkerConfig({
+      ...BASE,
+      INONE_FEED_WORKER_LEASE_DURATION_MS: String(15 * 60 * 1000 + 1),
+    }),
+    /INONE_FEED_WORKER_LEASE_DURATION_MS is outside its supported finite range/u,
+  );
+});
