@@ -112,6 +112,38 @@ test('Feed dispatch atomically claims one queued job and returns trusted process
   }
 });
 
+test('Feed worker receipt lookup returns only trusted non-deleted source metadata', { skip: !DATABASE_URL }, async () => {
+  const db = await database();
+  try {
+    const store = createFeedPostgresJobStore({ pool: db.pool });
+    const reservationId = await reserve(store);
+    await store.enqueue({
+      ownerId: '@feed-jobs',
+      ownerDeviceKey: '@feed-jobs|device-1',
+      receipt: RECEIPT,
+      reservationId,
+    });
+
+    assert.deepEqual(await store.getQuarantineRecord(RECEIPT.objectKey), {
+      kind: RECEIPT.kind,
+      byteLength: RECEIPT.byteLength,
+      sha256: RECEIPT.sha256,
+    });
+    assert.equal(await store.getQuarantineRecord('c'.repeat(32)), null);
+    await db.pool.query(
+      'UPDATE feed_media SET quarantine_deleted_at = clock_timestamp() WHERE quarantine_object_key = $1',
+      [RECEIPT.objectKey],
+    );
+    assert.equal(await store.getQuarantineRecord(RECEIPT.objectKey), null);
+    await assert.rejects(
+      store.getQuarantineRecord('../not-an-object-id'),
+      /Invalid Feed quarantine object ID/u,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test('Feed failure is fenced and moves media out of the processing state', { skip: !DATABASE_URL }, async () => {
   const db = await database();
   try {

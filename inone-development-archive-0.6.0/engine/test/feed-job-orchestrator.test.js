@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFeedJobOrchestrator } from '../src/feed-job-orchestrator.js';
+import { FeedLeaseLostError } from '../src/feed-lease-fence.js';
 
 const lease = Object.freeze({
   jobId: 'a'.repeat(32),
@@ -8,7 +9,7 @@ const lease = Object.freeze({
   fencingToken: 1,
 });
 
-function harness({ abort = false, failProcessing = false, processingError = null } = {}) {
+function harness({ abort = false, failProcessing = false, processingError = null, failFinalization = false, finalizationError = null, failQuarantineRemove = false } = {}) {
   const events = [];
   const signalController = new AbortController();
   const jobStore = {
@@ -48,9 +49,8 @@ function harness({ abort = false, failProcessing = false, processingError = null
       events.push('process');
       if (processingError) throw processingError;
       if (failProcessing) throw new Error('processor failed');
-      if (abort) return { artifacts: [] };
       return {
-        artifacts: [{
+        artifacts: abort ? [] : [{
           variant: 'thumbnail',
           objectId: 'd'.repeat(32),
           contentType: 'image/webp',
@@ -60,11 +60,17 @@ function harness({ abort = false, failProcessing = false, processingError = null
           height: 10,
           durationMs: null,
         }],
+        async cleanup() { events.push('cleanup-output'); },
+        markCommitted() { events.push('outputs-committed'); },
       };
     },
   };
   const quarantineStore = {
-    async remove(objectId) { assert.equal(objectId, 'c'.repeat(32)); events.push('remove-source'); },
+    async remove(objectId) {
+      assert.equal(objectId, 'c'.repeat(32));
+      events.push('remove-source');
+      if (failQuarantineRemove) throw new Error('quarantine cleanup failed');
+    },
     async getStream() { return null; },
   };
   const finalizer = {
@@ -72,6 +78,9 @@ function harness({ abort = false, failProcessing = false, processingError = null
       assert.equal(input.lease, lease);
       assert.equal(input.mediaId, 'b'.repeat(32));
       assert.equal(input.artifactManifest[0].objectId, 'd'.repeat(32));
+      events.push('ready-attempt');
+      if (failFinalization) throw new FeedLeaseLostError();
+      if (finalizationError) throw finalizationError;
       events.push('ready');
     },
   };
@@ -87,7 +96,7 @@ test('Feed orchestrator passes heartbeat AbortSignal and publishes only through 
   const h = harness();
   assert.equal(await h.orchestrator.runOne({ ownerId: lease.ownerId }), true);
   assert.deepEqual(h.events, [
-    'claim', 'watch', 'process', 'assert-current', 'ready', 'remove-source', 'account-delete', 'watch-stop', 'release',
+    'claim', 'watch', 'process', 'assert-current', 'ready-attempt', 'ready', 'outputs-committed', 'remove-source', 'account-delete', 'watch-stop', 'release',
   ]);
 });
 
@@ -95,11 +104,50 @@ test('Feed orchestrator never finalizes READY after heartbeat abort', async () =
   const h = harness({ abort: true });
   await assert.rejects(h.orchestrator.runOne({ ownerId: lease.ownerId }), /lease lost/);
   assert.equal(h.events.includes('ready'), false);
+  assert.equal(h.events.includes('cleanup-output'), true);
   assert.equal(h.events.some((event) => Array.isArray(event) && event[0] === 'failed'), false);
   assert.equal(h.events.includes('watch-stop'), true);
   assert.equal(h.events.includes('release'), true);
 });
 
+
+test('Feed orchestrator removes uncommitted output artifacts when READY finalization loses its fencing token', async () => {
+  const h = harness({ failFinalization: true });
+  await assert.rejects(
+    h.orchestrator.runOne({ ownerId: lease.ownerId }),
+    (error) => error instanceof FeedLeaseLostError,
+  );
+  assert.deepEqual(h.events, [
+    'claim', 'watch', 'process', 'assert-current', 'ready-attempt', 'cleanup-output', 'watch-stop', 'release',
+  ]);
+  assert.equal(h.events.includes('outputs-committed'), false);
+  assert.equal(h.events.some((event) => Array.isArray(event) && event[0] === 'failed'), false);
+});
+
+test('Feed orchestrator preserves committed outputs and READY state when quarantine cleanup fails', async () => {
+  const h = harness({ failQuarantineRemove: true });
+  await assert.rejects(h.orchestrator.runOne({ ownerId: lease.ownerId }), /quarantine cleanup failed/u);
+  assert.deepEqual(h.events, [
+    'claim', 'watch', 'process', 'assert-current', 'ready-attempt', 'ready', 'outputs-committed', 'remove-source', 'watch-stop', 'release',
+  ]);
+  assert.equal(h.events.includes('cleanup-output'), false);
+  assert.equal(h.events.some((event) => Array.isArray(event) && event[0] === 'failed'), false);
+  assert.equal(h.events.includes('account-delete'), false);
+});
+
+test('Feed orchestrator preserves output objects when READY commit outcome is ambiguous', async () => {
+  const commitError = new Error('database connection lost during COMMIT');
+  const h = harness({ finalizationError: commitError });
+  await assert.rejects(
+    h.orchestrator.runOne({ ownerId: lease.ownerId }),
+    (error) => error === commitError,
+  );
+  assert.equal(h.events.includes('cleanup-output'), false);
+  assert.equal(h.events.includes('outputs-committed'), false);
+  assert.equal(h.events.includes('ready'), false);
+  assert.equal(h.events.includes('watch-stop'), true);
+  assert.equal(h.events.includes('release'), true);
+});
 
 test('Feed orchestrator marks processing failures and always stops heartbeat', async () => {
   const h = harness({ failProcessing: true });

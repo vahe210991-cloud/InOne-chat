@@ -42,11 +42,14 @@ export function createFeedJobOrchestrator({
       if (!claimed) return false;
       const { lease, mediaId, quarantineObjectId } = claimed;
       let watcher;
+      let result;
+      let finalizerStarted = false;
+      let finalizationCommitted = false;
       try {
         watcher = await leaseCoordinator.watch(lease, {
           leaseDurationMs, renewEveryMs, signal,
         });
-        const result = await processorAdapter.process(quarantineObjectId, {
+        result = await processorAdapter.process(quarantineObjectId, {
           signal: watcher.signal,
           assertLeaseCurrent: () => leaseCoordinator.assertCurrent(lease),
         });
@@ -63,7 +66,10 @@ export function createFeedJobOrchestrator({
           durationMs: artifact.durationMs,
         }));
         // The final artifact must be durably finalized before the source is removed.
+        finalizerStarted = true;
         await finalizer.finalizeReady({ lease, mediaId, artifactManifest });
+        finalizationCommitted = true;
+        result.markCommitted?.();
         await quarantineStore.remove(quarantineObjectId);
         const remaining = await quarantineStore.getStream(quarantineObjectId);
         if (remaining) {
@@ -77,11 +83,29 @@ export function createFeedJobOrchestrator({
         if (!accounted) throw new Error('Feed quarantine deletion was not committed to storage accounting');
         return true;
       } catch (error) {
-        if (!watcher?.signal.aborted && !signal?.aborted
-          && !(error instanceof FeedLeaseLostError) && error?.code !== 'FEED_LEASE_LOST') {
+        const staleLease = error instanceof FeedLeaseLostError || error?.code === 'FEED_LEASE_LOST';
+        let propagatedError = error;
+        // If the finalizer started and failed without an explicit fencing rejection,
+        // its commit outcome may be ambiguous (for example, a lost DB response after
+        // COMMIT). Preserve output objects rather than risk deleting a READY manifest.
+        // A later orphan-reconciliation pass is required for that infrastructure case.
+        const safeToCleanArtifacts = result && !finalizationCommitted
+          && typeof result.cleanup === 'function'
+          && (!finalizerStarted || staleLease);
+        if (safeToCleanArtifacts) {
+          try {
+            await result.cleanup();
+          } catch (cleanupError) {
+            propagatedError = new AggregateError(
+              [error, cleanupError],
+              'Feed job failed before READY and uncommitted output cleanup was unsuccessful',
+            );
+          }
+        }
+        if (!finalizationCommitted && !watcher?.signal.aborted && !signal?.aborted && !staleLease) {
           await jobStore.markFailed(lease).catch(() => false);
         }
-        throw error;
+        throw propagatedError;
       } finally {
         // Stop and drain an in-flight heartbeat before releasing the lease.
         await watcher?.stop();

@@ -67,11 +67,13 @@ function validateWorkerManifest(manifest, { kind, limits }) {
 
 async function inspectCandidate(root, artifact) {
   const candidatePath = path.join(root, artifact.fileName);
-  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+  const flags = fsConstants.O_RDONLY
+    | (fsConstants.O_NOFOLLOW ?? 0)
+    | (fsConstants.O_NONBLOCK ?? 0);
   const handle = await open(candidatePath, flags);
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size !== artifact.byteLength) {
+    if (!info.isFile() || info.nlink !== 1 || info.size !== artifact.byteLength) {
       throw new Error('Feed worker candidate is not a regular file of the declared size');
     }
     const hash = createHash('sha256');
@@ -85,11 +87,13 @@ async function inspectCandidate(root, artifact) {
 }
 
 async function* candidateStream(root, artifact) {
-  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+  const flags = fsConstants.O_RDONLY
+    | (fsConstants.O_NOFOLLOW ?? 0)
+    | (fsConstants.O_NONBLOCK ?? 0);
   const handle = await open(path.join(root, artifact.fileName), flags);
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size !== artifact.byteLength) {
+    if (!info.isFile() || info.nlink !== 1 || info.size !== artifact.byteLength) {
       throw new Error('Feed worker candidate changed after validation');
     }
     for await (const chunk of handle.createReadStream({ autoClose: false })) yield chunk;
@@ -123,8 +127,14 @@ export function createFeedSupervisedMediaProcessor({ supervisor, randomJobId }) 
         openInput: async () => source,
         signal,
       });
+      if (!isRecord(attempt) || typeof attempt.cleanup !== 'function') {
+        throw new Error('Feed worker supervisor returned no usable cleanup contract');
+      }
       let normalized;
       try {
+        if (typeof attempt.scratchDir !== 'string' || !path.isAbsolute(attempt.scratchDir)) {
+          throw new Error('Feed worker supervisor returned an invalid scratch directory');
+        }
         normalized = validateWorkerManifest(attempt.manifest, { kind, limits });
         for (const artifact of normalized.artifacts) {
           await inspectCandidate(attempt.scratchDir, artifact);
