@@ -541,6 +541,16 @@ try {
     evidence.workerProcessCleanupError = error?.message ?? String(error);
     primaryError ??= error;
   }
+  try {
+    if (apiSrv?.server?.listening) {
+      await new Promise((resolve, reject) => {
+        apiSrv.server.close((error) => error ? reject(error) : resolve());
+      });
+    }
+  } catch (error) {
+    evidence.apiServerCleanupError = error?.message ?? String(error);
+    primaryError ??= error;
+  }
   try { if (workerStores) await workerStores.dispose(); } catch (error) {
     evidence.workerStoreCleanupError = error?.message ?? String(error);
     primaryError ??= error;
