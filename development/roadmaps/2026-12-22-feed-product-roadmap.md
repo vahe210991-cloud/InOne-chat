@@ -180,7 +180,7 @@
 **CI**
 - Включить все Feed unit suites в стандартные Node scripts.
 - Включить Feed PostgreSQL suites в обязательный DB job.
-- API integration и dedicated worker acceptance jobs добавлены. PR #340 (base PR #336, HEAD `109d11fb...`) усиливает symlink-parent alias rejection через realpath, `O_NOFOLLOW`, hardlink `nlink=1` и path-traversal tests; Email workflow PASS, P0/Native MLS/exact gate ещё выполняются. PR #341 (base PR #332, HEAD `e01cda38...`) очищает uncommitted output artifacts при pre-finalizer abort/stale fencing; его exact-SHA CI выполняется. Ambiguous DB finalizer outcome сохраняет output objects, поэтому durable orphan reconciliation остаётся отдельной задачей.
+- API integration и dedicated worker acceptance jobs добавлены. PR #340 (base PR #336, HEAD `109d11fb...`) усиливает symlink-parent alias rejection через realpath, `O_NOFOLLOW`, hardlink `nlink=1` и path-traversal tests; Email workflow PASS, P0/Native MLS/exact gate ещё выполняются. PR #341 (base PR #332, HEAD `8c17e978...`) очищает uncommitted output artifacts при pre-finalizer abort/stale fencing; его exact-SHA CI выполняется. Ambiguous DB finalizer outcome сохраняет output objects, поэтому durable orphan reconciliation остаётся отдельной задачей.
 - Real-host Docker/cgroup acceptance выполнять в подходящей Linux среде.
 - Проверять exact head SHA и публиковать PASS/FAIL/BLOCKED/NOT RUN.
 - Не считать наличие тестового файла или source review доказательством PASS.
