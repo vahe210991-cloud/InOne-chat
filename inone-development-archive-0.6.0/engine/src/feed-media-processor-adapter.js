@@ -171,7 +171,6 @@ export function createFeedMediaProcessorAdapter({
       const deadline = setTimeout(() => {
         controller.abort(new Error('Feed media processing exceeded maxJobRuntimeMs'));
       }, checkedLimits.limits.maxJobRuntimeMs);
-      deadline.unref?.();
       const { signal } = controller;
       const sourceHash = createHash('sha256');
       let sourceByteLength = 0;
