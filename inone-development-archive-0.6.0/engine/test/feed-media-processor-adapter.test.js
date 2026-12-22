@@ -275,9 +275,19 @@ test('processor adapter reports artifact cleanup failures without hiding process
   await seed(state.quarantineStore);
   await assert.rejects(
     () => state.adapter.process(QUARANTINE_ID),
-    (error) => error instanceof AggregateError
-      && error.errors.some((item) => /invalid_artifact_manifest/u.test(item.message))
-      && error.errors.some((item) => /artifact cleanup failed/u.test(item.message)),
+    (error) => {
+      const causes = [];
+      const collect = (item) => {
+        causes.push(item);
+        if (item instanceof AggregateError) {
+          for (const nested of item.errors) collect(nested);
+        }
+      };
+      collect(error);
+      return error instanceof AggregateError
+        && causes.some((item) => /invalid_artifact_manifest/u.test(item?.message ?? ''))
+        && causes.some((item) => /artifact cleanup failed/u.test(item?.message ?? ''));
+    },
   );
 });
 
