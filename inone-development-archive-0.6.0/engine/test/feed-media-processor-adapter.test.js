@@ -275,7 +275,16 @@ test('processor adapter aborts cooperatively when maxJobRuntimeMs expires', asyn
           // Consume the source before waiting on the cooperative cancellation contract.
         }
         await new Promise((_resolve, reject) => {
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          const onAbort = () => reject(signal.reason);
+          if (signal.aborted) {
+            onAbort();
+            return;
+          }
+          signal.addEventListener('abort', onAbort, { once: true });
+          if (signal.aborted) {
+            signal.removeEventListener('abort', onAbort);
+            onAbort();
+          }
         });
       },
     },
