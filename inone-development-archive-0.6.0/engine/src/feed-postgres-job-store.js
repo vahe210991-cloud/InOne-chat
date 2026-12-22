@@ -93,6 +93,33 @@ export function createFeedPostgresJobStore({
       });
     },
 
+    async getQuarantineRecord(objectKey) {
+      validateId(objectKey, 'quarantine object ID');
+      const { rows } = await pool.query(
+        `SELECT kind, source_byte_length, source_sha256
+           FROM feed_media
+          WHERE quarantine_object_key = $1
+            AND quarantine_deleted_at IS NULL
+          LIMIT 1`,
+        [objectKey],
+      );
+      if (!rows[0]) return null;
+      const byteLength = Number(rows[0].source_byte_length);
+      if (!['image', 'video'].includes(rows[0].kind)
+        || !Number.isSafeInteger(byteLength) || byteLength <= 0
+        || typeof rows[0].source_sha256 !== 'string'
+        || !SHA256.test(rows[0].source_sha256)) {
+        const error = new Error('Feed quarantine receipt is missing or invalid');
+        error.code = 'FEED_QUARANTINE_RECEIPT_INVALID';
+        throw error;
+      }
+      return Object.freeze({
+        kind: rows[0].kind,
+        byteLength,
+        sha256: rows[0].source_sha256,
+      });
+    },
+
     async getUploadStatus({ mediaId, ownerId }) {
       validateId(mediaId, 'media ID');
       if (typeof ownerId !== 'string' || ownerId.length < 1 || ownerId.length > 128) {
