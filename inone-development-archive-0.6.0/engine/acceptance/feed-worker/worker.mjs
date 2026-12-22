@@ -32,6 +32,10 @@ const waitForCopyAck = async () => {
 const isAcceptanceInput = input && typeof input === 'object' && !Array.isArray(input)
   && typeof input.mode === 'string';
 if (!isAcceptanceInput) {
+  if (process.env.INONE_FEED_MEDIA_KIND !== 'image'
+    || !/^[a-f0-9]{32}$/u.test(process.env.INONE_FEED_JOB_ID ?? '')) {
+    throw new Error('Decoder did not receive the expected minimal job identity');
+  }
   const forbiddenEnvironment = [
     'DATABASE_URL',
     'PGPASSWORD',
