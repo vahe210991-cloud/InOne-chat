@@ -34,6 +34,16 @@ The worker runner and processor pipeline are not started by the public API serve
 
 This closes the receipt-lookup interface needed by the processor adapter without trusting client metadata or exposing owner/device identifiers.
 
+### Follow-up implementation (2026-12-22)
+
+- Hardened the existing `feed-supervised-media-processor.js` bridge. Candidate files are opened with `O_NOFOLLOW` and `O_NONBLOCK`; regular-file checks reject hard links (`nlink !== 1)) on both validation and streaming opens.
+- Added adapter integration coverage using the existing supervised processor. It verifies artifact publication/read-back, scratch cleanup on success, cleanup after a worker-receipt integrity failure, and cleanup after an ambiguous object-store publication acknowledgement.
+- Added `createFeedWorkerRuntime()` as an explicit composition factory for the PostgreSQL job/lease stores, fencing coordinator, READY finalizer, supervised processor, encrypted-store adapters, orchestrator and single-flight runner.
+- Added a lifecycle test proving the runtime remains stopped until explicitly started, drains on stop, and does not start a decoder when the queue is empty.
+- Registered the adapter, supervised processor and runtime lifecycle tests in the backend `npm test` script.
+
+The new runtime factory is not a production process entrypoint. It deliberately accepts pre-provisioned PostgreSQL, separate Feed stores, a digest-pinned supervisor, finite media limits and operator-owned IDs/configuration. It reads no environment variables, invents no deployment values and is not imported by API startup. A real production worker process, its startup validation and deployment manifest remain outstanding.
+
 ## Blocking production dependencies
 
 The repository does not yet contain a production-ready decoder image or deployment contract:
@@ -51,7 +61,7 @@ Do not point the supervisor at the acceptance image, use a mutable image tag, in
 1. Select and document the production decoder stack and supported image/video formats. Candidate Sharp and FFmpeg remain proposals until exact versions, native dependencies, codecs and security posture are pinned.
 2. Define operator-approved finite decode limits and required rendition variants. Do not invent production values.
 3. Build a production-only worker image from a digest-pinned base, add adversarial media fixtures, scan the resulting image and publish it to the approved registry. Record the immutable image digest.
-4. Add a dedicated worker process entrypoint that composes the existing encrypted stores, PostgreSQL lease/finalizer, processor adapter, Docker supervisor, orchestrator and runner. It must be a separate service from the public API.
+4. Add a dedicated worker process entrypoint around the new runtime composition factory. It must be a separate service from the public API and must construct only from approved deployment configuration.
 5. Add startup validation for separate quarantine/output/chat roots, Feed keyrings, scratch tmpfs, Docker/cgroup v2, image digest, and all finite media limits. Fail closed on any missing dependency.
 6. Add integration tests for actual decoding, EXIF/GPS stripping, malformed/polyglot media, decompression bombs, output policy, stale lease, shutdown, worker crash, artifact cleanup and READY fencing.
 7. Add a dedicated deployment manifest with narrowly scoped shared Feed volumes and no chat/MLS mounts. Do not grant the decoder container database or encryption credentials.
