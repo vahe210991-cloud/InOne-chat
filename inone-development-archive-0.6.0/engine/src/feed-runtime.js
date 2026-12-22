@@ -19,15 +19,17 @@ async function resolveRealPath(candidate) {
   const missingSegments = [];
   while (true) {
     try {
-      const resolved = await realpath(current);
-      return path.resolve(resolved, ...missingSegments.reverse());
+      await lstat(current);
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
       const parent = path.dirname(current);
       if (parent === current) throw error;
       missingSegments.push(path.basename(current));
       current = parent;
+      continue;
     }
+    const resolved = await realpath(current);
+    return path.resolve(resolved, ...missingSegments.reverse());
   }
 }
 
