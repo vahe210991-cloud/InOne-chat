@@ -1047,6 +1047,10 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
 
       const feedPostError = (error) => {
         if (error?.code === 'FEED_POST_INVALID') return send(res, 400, { error: 'invalid post request', code: 'invalid_post' });
+        if (error?.code === 'FEED_COMMENT_INVALID') return send(res, 400, { error: 'invalid comment request', code: 'invalid_comment' });
+        if (error?.code === 'FEED_COMMENT_IDEMPOTENCY_CONFLICT') return send(res, 409, { error: 'comment idempotency key conflict', code: 'idempotency_conflict' });
+        if (error?.code === 'FEED_COMMENT_REVISION_CONFLICT') return send(res, 409, { error: 'comment revision is stale', code: 'revision_conflict' });
+        if (error?.code === 'FEED_COMMENT_NOT_FOUND') return send(res, 404, { error: 'comment not found', code: 'not_found' });
         if (error?.code === 'FEED_AUDIENCE_UNAVAILABLE') return send(res, 409, { error: 'contacts audience is unavailable until canonical contacts are implemented', code: 'audience_unavailable' });
         if (error?.code === 'FEED_AUDIENCE_NOT_AVAILABLE') return send(res, 404, { error: 'audience target not found', code: 'audience_target_not_found' });
         if (error?.code === 'FEED_POST_MEDIA_NOT_READY') return send(res, 409, { error: 'media not ready or unavailable', code: 'media_not_ready' });
@@ -1102,6 +1106,45 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         stream.once('error', (error) => { if (!res.headersSent) send(res, 503, { error: 'media stream failed', code: 'media_unavailable' }); else res.destroy(error); });
         stream.pipe(res);
         return;
+      }
+      const feedCommentsMatch = p.match(/^\/feed\/posts\/([a-f0-9]{32})\/comments$/u);
+      if (feedCommentsMatch) {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed comments unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const postId = feedCommentsMatch[1];
+        if (req.method === 'GET') {
+          try { return send(res, 200, await feedPostStore.listComments({ postId, viewerId: d.userId, cursor: url.searchParams.get('cursor') })); }
+          catch (error) { return feedPostError(error); }
+        }
+        if (req.method === 'POST') {
+          if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+          if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => key !== 'body')) return send(res, 400, { error: 'only body is accepted', code: 'invalid_comment' });
+          try {
+            const result = await feedPostStore.createComment({ postId, authorId: d.userId, body: body.body, idempotencyKey: req.headers['idempotency-key'] });
+            return send(res, result.replayed ? 200 : 201, result.comment);
+          } catch (error) { return feedPostError(error); }
+        }
+        return send(res, 405, { error: 'method not allowed' });
+      }
+      const feedCommentMatch = p.match(/^\/feed\/comments\/([a-f0-9]{32})$/u);
+      if (feedCommentMatch) {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed comments unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const commentId = feedCommentMatch[1];
+        if (req.method === 'PATCH') {
+          if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+          if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !['body', 'expectedRevision'].includes(key))) return send(res, 400, { error: 'body and expectedRevision are required', code: 'invalid_comment' });
+          try { return send(res, 200, await feedPostStore.updateComment({ commentId, authorId: d.userId, body: body.body, expectedRevision: body.expectedRevision })); }
+          catch (error) { return feedPostError(error); }
+        }
+        if (req.method === 'DELETE') {
+          if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+          try { return send(res, 200, await feedPostStore.deleteComment({ commentId, authorId: d.userId })); }
+          catch (error) { return feedPostError(error); }
+        }
+        return send(res, 405, { error: 'method not allowed' });
       }
       const feedPostMatch = p.match(/^\/feed\/posts\/([a-f0-9]{32})$/u);
       if (feedPostMatch) {
