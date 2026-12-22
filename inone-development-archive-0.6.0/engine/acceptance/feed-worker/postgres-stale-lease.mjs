@@ -249,11 +249,18 @@ try {
   );
 
   const chatObjectStore = createMemoryObjectStore();
+  const feedJobStore = createFeedPostgresJobStore({ pool });
+  await feedJobStore.assertStorageReady({ globalCeilingBytes: 100 * 1024 * 1024 });
+  const quarantineFs = await statfs(workerStores.quarantineStore.root);
+  const quarantineFreeBytes = Number(quarantineFs.bavail) * Number(quarantineFs.bsize);
+  if (!Number.isSafeInteger(quarantineFreeBytes) || quarantineFreeBytes <= sourceBytes.length + 1) {
+    throw new Error('Feed quarantine filesystem does not have a safe free-space watermark');
+  }
   apiSrv = createServer({
     pinPepper: randomBytes(24).toString('hex'),
     objectStore: chatObjectStore,
     feedObjectStore: workerStores.quarantineStore,
-    feedJobStore: createFeedPostgresJobStore({ pool }),
+    feedJobStore,
     feedUploadEnabled: true,
     feedStorageMaxBytes: 100 * 1024 * 1024,
     feedStorageMinFreeBytes: 1,
@@ -288,7 +295,11 @@ try {
     body: sourceBytes,
   });
   if (uploadResponse.status !== 202) {
-    throw new Error('Authenticated Feed upload did not return 202: ' + uploadResponse.status);
+    const responseBody = await uploadResponse.text();
+    const ledger = (await pool.query('SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE')).rows[0];
+    throw new Error('Authenticated Feed upload did not return 202: ' + uploadResponse.status
+      + '; body=' + responseBody + '; ledger=' + JSON.stringify(ledger)
+      + '; quarantineFreeBytes=' + quarantineFreeBytes);
   }
   const acceptedUpload = await uploadResponse.json();
   if (acceptedUpload.state !== 'queued' || acceptedUpload.kind !== 'image'
