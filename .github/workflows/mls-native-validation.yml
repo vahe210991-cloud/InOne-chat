@@ -23,7 +23,8 @@ permissions:
 
 concurrency:
   group: native-mls-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a running macOS validation when a newer PR run is queued.
+  cancel-in-progress: false
 
 env:
   INONE_ENGINE_DIR: ${{ github.workspace }}/inone-development-archive-0.6.0/engine
