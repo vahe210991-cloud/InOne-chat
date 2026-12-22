@@ -21,7 +21,7 @@
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332:** HEAD `8749d08299c39a132146a715ba5a8ce557b61f26` (документальный addendum). На exact SHA `8749...`: isolated Docker/cgroup v2 acceptance PASS (run `50953087428`, artifact `feed-worker-acceptance-8749`), backend Docker Compose PASS (`50953087368`), Dev Container Compose PASS (`50953087462`), repository integrity PASS (`50953087361`), OpenMLS PASS (`50953087419`); Native MLS и exact-SHA acceptance gate ещё IN PROGRESS. P0/email workflow evidence для PR #332 не подтверждено, поэтому полного Node/PostgreSQL PASS не заявляем. PR #335 запускает отдельные Node/PostgreSQL/P0 проверки на своём exact HEAD.
+**Текущее evidence PR #332:** HEAD `53c42356650254209d3edf18a30460257313424f`. Добавлен общий test preloader, поэтому и `npm test`, и `npm run test:db` выставляют `INONE_FEED_UPLOAD_ENABLED=true` с отдельными временными Chat/Feed roots и test-only keyring. На текущем SHA repository integrity PASS (`50954275270`); Email validation run `50954259184` QUEUED, P0 run `50954259634` QUEUED (PostgreSQL job rerun queued; Backend Node job ещё не подтверждён), isolated worker acceptance `50954259187` QUEUED, exact-SHA gate rerun `50954275351` PENDING, Backend Docker Compose `50954275248` IN PROGRESS и Native MLS `50954275335` IN PROGRESS. Ранее PASS на `8749...` не переносится на текущий SHA. Полного PASS на `53c423...` пока нет. PR #335 также запускает отдельные проверки на своём exact HEAD.
 
 **Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
 
