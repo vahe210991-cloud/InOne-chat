@@ -73,7 +73,8 @@ try {
       device_key TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES accounts (user_id),
       device_id TEXT NOT NULL,
-      created_at BIGINT NOT NULL
+      created_at BIGINT NOT NULL,
+      revoked BOOLEAN NOT NULL DEFAULT FALSE
     );
   `);
   for (const migrationName of [
