@@ -1,26 +1,18 @@
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { access, readFile, stat, writeFile } from 'node:fs/promises';
 
-const input = await new Promise((resolve, reject) => {
-  let value = '';
-  process.stdin.setEncoding('utf8');
-  process.stdin.on('data', (chunk) => { value += chunk; });
+const inputBytes = await new Promise((resolve, reject) => {
+  const chunks = [];
+  process.stdin.on('data', (chunk) => { chunks.push(Buffer.from(chunk)); });
   process.stdin.once('error', reject);
-  process.stdin.once('end', () => {
-    try { resolve(JSON.parse(value)); } catch (error) { reject(error); }
-  });
+  process.stdin.once('end', () => resolve(Buffer.concat(chunks)));
 });
 
-const mode = input?.mode ?? 'normal';
+let input = null;
+try { input = JSON.parse(inputBytes.toString('utf8')); } catch {}
+
 const write = (stream, chunk) => new Promise((resolve) => stream.write(chunk, resolve));
-const read = async (name) => {
-  try { return (await readFile('/sys/fs/cgroup/' + name, 'utf8')).trim(); }
-  catch (error) { return 'unavailable:' + error.code; }
-};
-const emitManifest = async () => write(process.stdout, JSON.stringify({
-  version: 1,
-  artifacts: [{ fileName: 'evidence.json' }, { fileName: 'result.bin' }],
-}) + String.fromCharCode(10));
 const waitForCopyAck = async () => {
   const acknowledgementDeadline = Date.now() + 60_000;
   while (true) {
@@ -36,6 +28,55 @@ const waitForCopyAck = async () => {
     }
   }
 };
+
+const isAcceptanceInput = input && typeof input === 'object' && !Array.isArray(input)
+  && typeof input.mode === 'string';
+if (!isAcceptanceInput) {
+  const forbiddenEnvironment = [
+    'DATABASE_URL',
+    'INONE_FILES_DIR',
+    'INONE_FEED_QUARANTINE_DIR',
+    'INONE_FEED_OUTPUT_DIR',
+    'INONE_FEED_QUARANTINE_ENCRYPTION_KEYS',
+    'INONE_FEED_OUTPUT_ENCRYPTION_KEYS',
+    'INONE_FEED_QUARANTINE_ACTIVE_KEY_ID',
+    'INONE_FEED_OUTPUT_ACTIVE_KEY_ID',
+  ].filter((name) => process.env[name] !== undefined);
+  if (forbiddenEnvironment.length > 0) {
+    throw new Error('Host database, storage or encryption configuration reached the decoder container');
+  }
+  if (inputBytes.length === 0) throw new Error('Feed worker acceptance media input is empty');
+  const sha256 = createHash('sha256').update(inputBytes).digest('hex');
+  await writeFile('/work/result.jpg', inputBytes, { mode: 0o600 });
+  const manifest = {
+    version: 1,
+    detectedContentType: 'image/jpeg',
+    metadata: { width: 1, height: 1, frameCount: 1 },
+    artifacts: [{
+      variant: 'test',
+      contentType: 'image/jpeg',
+      fileName: 'result.jpg',
+      byteLength: inputBytes.length,
+      sha256,
+      width: 1,
+      height: 1,
+      durationMs: null,
+    }],
+  };
+  await write(process.stdout, JSON.stringify(manifest) + String.fromCharCode(10));
+  await waitForCopyAck();
+  process.exit(0);
+}
+
+const mode = input.mode;
+const read = async (name) => {
+  try { return (await readFile('/sys/fs/cgroup/' + name, 'utf8')).trim(); }
+  catch (error) { return 'unavailable:' + error.code; }
+};
+const emitManifest = async () => write(process.stdout, JSON.stringify({
+  version: 1,
+  artifacts: [{ fileName: 'evidence.json' }, { fileName: 'result.bin' }],
+}) + String.fromCharCode(10));
 
 if (mode === 'malformed') {
   await write(process.stdout, '{"version":');
