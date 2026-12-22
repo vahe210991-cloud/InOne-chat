@@ -15,7 +15,7 @@
 | Upload intake | `POST /feed/media` и durable job creation интегрированы с encrypted Feed quarantine в PR #336; owner-scoped `GET /feed/media/:mediaId` добавлен в PR #335. На exact HEAD PR #335 (`2759069...`) Email/PostgreSQL и P0 PASS, Node 539/0/13 DB-gated skips, PostgreSQL 276/0/0; Native MLS и exact-SHA gate PASS. Сквозной API → отдельный worker process → READY ещё не доказан |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
 | Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации находятся в Draft PR #332 (HEAD `18d8e46ba0a59a489b2467adf2017e93133b8e74`); exact-SHA worker Docker/cgroup acceptance PASS, не слит и не развёрнут |
-| Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и real-host acceptance |
+| Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и production-decoder acceptance; test-only Docker/cgroup harness уже проходит |
 | Post domain | Нет полноценной модели публикаций и post-media association |
 | Feed API | Нет полного create/read/list/edit/delete API и защищённой media delivery |
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
@@ -97,13 +97,14 @@
 ### Этап 2. Завершить upload lifecycle
 
 **Работы**
-- Сохранить существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.\n- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; на exact SHA `2759069950d0086a1a01559e8a58703acf7dcf2a` Node suite PASS (539/0/13 DB-gated skips), PostgreSQL suite PASS (276/0/0), P0 PASS и exact-SHA gate PASS (`50953877963`). Test harness sets `INONE_FEED_UPLOAD_ENABLED=true`. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path. Public `failed` vs `rejected` mapping остаётся product gate; PR #335 следует DRAFT proposal только provisional.
-- Реализовать или завершить endpoint чтения статуса media job для владельца.
+- Сохранить существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.
+- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; на exact SHA `2759069950d0086a1a01559e8a58703acf7dcf2a` Node suite PASS (539/0/13 DB-gated skips), PostgreSQL suite PASS (276/0/0), P0 PASS и exact-SHA gate PASS (`50953877963`). Test harness sets `INONE_FEED_UPLOAD_ENABLED=true`. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path. Public `failed` vs `rejected` mapping остаётся product gate; PR #335 следует DRAFT proposal только provisional.
+- Довести status semantics и проверки revoked session/device; owner-scoped `GET /feed/media/:mediaId` уже реализован в PR #335.
 - Связать intake → encrypted quarantine → durable job → отдельный worker dispatch → READY/FAILED; public terminal DTO mapping (`failed` или `rejected`) требует продуктового подтверждения.
 - Исключить выдачу quarantine keys/source objects через generic object API.
 - Реализовать retry, expiry, terminal retention и orphan cleanup по утверждённой storage policy.
 - Обеспечить корректную обработку ambiguous DB commit/write outcomes без потери данных и двойного учёта квоты.
-- Проверить fail-closed конфигурацию storage roots, quotas и free-space watermark.
+- Проверить fail-closed конфигурацию storage roots, quotas и free-space watermark; symlink/hardlink/path-traversal hardening находится в PR #340.
 - Сохранить зелёные Node/PostgreSQL suites с INONE_FEED_UPLOAD_ENABLED=true в тестовом профиле.
 
 **Результат:** пользователь загружает файл и получает устойчивый media ID и достоверный статус обработки.
