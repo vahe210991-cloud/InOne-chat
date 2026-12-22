@@ -11,21 +11,21 @@
 
 | Слой | Фактическое состояние |
 |---|---|
-| Feed storage/security | Есть Feed-specific encrypted storage primitives, quarantine/output и учёт хранения; API intake пока не подключён к отдельному Feed quarantine root |
-| Upload intake | `POST /feed/media` и durable job creation существуют; encrypted Feed quarantine handoff находится в PR #336, owner-scoped status `GET /feed/media/:mediaId` — в PR #335. На exact head PR #335 Node suite (539 passed, 0 failed, 13 skipped) и PostgreSQL migration/integration suite PASS с `INONE_FEED_UPLOAD_ENABLED=true` (run `50953877882`); P0 regression PASS; Native MLS/exact-SHA gate ещё pending, полный upload-to-READY lifecycle не принят |
+| Feed storage/security | Encrypted API quarantine handoff подключён в PR #336; owner-scoped status API добавлен в PR #335; symlink/hardlink/path-traversal hardening находится в PR #340 |
+| Upload intake | `POST /feed/media` и durable job creation интегрированы с encrypted Feed quarantine в PR #336; owner-scoped `GET /feed/media/:mediaId` добавлен в PR #335. На exact HEAD PR #335 (`2759069...`) Email/PostgreSQL и P0 PASS, Node 539/0/13 DB-gated skips, PostgreSQL 276/0/0; Native MLS и exact-SHA gate PASS. Сквозной API → отдельный worker process → READY ещё не доказан |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
-| Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации добавлены в Draft PR #332 (HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`); не слит и не развёрнут |
+| Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации находятся в Draft PR #332 (HEAD `18d8e46ba0a59a489b2467adf2017e93133b8e74`); exact-SHA worker Docker/cgroup acceptance PASS, не слит и не развёрнут |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и real-host acceptance |
 | Post domain | Нет полноценной модели публикаций и post-media association |
 | Feed API | Нет полного create/read/list/edit/delete API и защищённой media delivery |
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332:** current HEAD `18d8e46ba0a59a489b2467adf2017e93133b8e74`; the latest commit only corrects the stale worker-policy module comment. Previous behavior-equivalent SHA `11eb253278a311bcf9fe9226f32f541334f4fc09` had Node suite PASS (572 passed, 0 failed, 13 skipped; run `50954525665`), email/PostgreSQL PASS (`50954525800`, `INONE_FEED_UPLOAD_ENABLED=true`), isolated Docker/cgroup PASS (`50954525629`), backend Compose PASS (`50954525700`), Dev Container PASS (`50954525711`), repository integrity PASS (`50954525759`) and OpenMLS PASS (`50954525704`). Its cgroup artifact proves token A=1/B=2 fencing and daemon-loss recovery cleanup, but is `HARNESS_COMPLETED_REVIEW_REQUIRED`, not production acceptance. On new exact HEAD `18d8...`, cgroup acceptance (`50955820603`), P0 (`50955820633`), email/PostgreSQL (`50955820612`), Native MLS (`50955820677`) and exact-SHA gate (`50955820638`) have been triggered and are IN PROGRESS/QUEUED. Do not carry forward the previous SHA's PASS results as current-head acceptance until these reruns finish.
+**Текущее evidence PR #332:** exact HEAD `18d8e46ba0a59a489b2467adf2017e93133b8e74`. На этом SHA: Node suite PASS (572/0/13 DB-gated skips) и PostgreSQL suite PASS (276/0/0) через Email workflow `50955820612`, обе команды с `INONE_FEED_UPLOAD_ENABLED=true`; P0 PASS `50955820633` (Backend Node и PostgreSQL jobs PASS); isolated Docker/cgroup v2 worker acceptance PASS `50955820603`; Backend Compose PASS `50955820779`; Dev Container PASS `50955820807`; repository integrity PASS `50955821121`; OpenMLS PASS `50955820645`. Native MLS `50955820677` и exact-SHA gate `50955820638` ещё IN PROGRESS. Acceptance harness подтверждает изоляцию decoder container, fencing, bounded cleanup и daemon-loss recovery, но это test-only image, не production decoder acceptance.
 
 **Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
 
-**Критический integration gap, найденный 2026-12-22:** исходный `POST /feed/media` использовал generic object store из `INONE_FILES_DIR` (Chat files), а worker ожидает encrypted `INONE_FEED_QUARANTINE_DIR`. Contract reconciliation находится в PR #334; PR #336 реализует encrypted API intake/cleanup handoff, но ожидает exact-SHA acceptance. PR #335 добавляет owner-scoped status API поверх этого storage handoff. До принятия #336 и подтверждения API→worker read compatibility upload lifecycle не считать интегрированным.
+**Integration update:** исходный разрыв Chat generic store ↔ Feed quarantine устранён в коде PR #336. На его exact HEAD `e9d5f184...` Email/PostgreSQL и P0 PASS; API upload test подтверждает encrypted quarantine handoff и worker-side read compatibility. Его Native MLS check ещё QUEUED, exact-SHA gate IN PROGRESS. PR #335 поверх этого base прошёл полный exact-SHA gate. Полный отдельный worker-process E2E до READY остаётся незакрытым.
 
 ## 2. Продуктовые и архитектурные границы
 
@@ -97,9 +97,9 @@
 ### Этап 2. Завершить upload lifecycle
 
 **Работы**
-- Стабилизировать существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.\n- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; Node suite PASS (539/0/13) и PostgreSQL migration/integration suite PASS на exact SHA `2759069950d0086a1a01559e8a58703acf7dcf2a` (run `50953877882`, test harness sets `INONE_FEED_UPLOAD_ENABLED=true`). P0 regression PASS; Native MLS и итоговый exact-SHA gate остаются IN PROGRESS. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path.
+- Сохранить существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.\n- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; на exact SHA `2759069950d0086a1a01559e8a58703acf7dcf2a` Node suite PASS (539/0/13 DB-gated skips), PostgreSQL suite PASS (276/0/0), P0 PASS и exact-SHA gate PASS (`50953877963`). Test harness sets `INONE_FEED_UPLOAD_ENABLED=true`. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path. Public `failed` vs `rejected` mapping остаётся product gate; PR #335 следует DRAFT proposal только provisional.
 - Реализовать или завершить endpoint чтения статуса media job для владельца.
-- Связать intake → encrypted quarantine → durable job → worker dispatch → READY/REJECTED.
+- Связать intake → encrypted quarantine → durable job → отдельный worker dispatch → READY/FAILED; public terminal DTO mapping (`failed` или `rejected`) требует продуктового подтверждения.
 - Исключить выдачу quarantine keys/source objects через generic object API.
 - Реализовать retry, expiry, terminal retention и orphan cleanup по утверждённой storage policy.
 - Обеспечить корректную обработку ambiguous DB commit/write outcomes без потери данных и двойного учёта квоты.
@@ -108,7 +108,7 @@
 
 **Результат:** пользователь загружает файл и получает устойчивый media ID и достоверный статус обработки.
 
-**Приёмка:** PostgreSQL integration доказывает intake → worker → READY/REJECTED; повтор не создаёт дублей; revoked device не продолжает загрузку; quota и cleanup согласованы.
+**Приёмка:** PostgreSQL/worker acceptance доказывает intake → отдельный worker → READY/FAILED; повтор не создаёт дублей; revoked device не продолжает загрузку; quarantine quota и cleanup согласованы; public terminal DTO mapping утверждён отдельно.
 
 ### Этап 3. Реализовать публикации
 
@@ -179,7 +179,7 @@
 **CI**
 - Включить все Feed unit suites в стандартные Node scripts.
 - Включить Feed PostgreSQL suites в обязательный DB job.
-- Добавить API integration и dedicated worker acceptance jobs.
+- API integration и dedicated worker acceptance jobs добавлены. PR #340 (base PR #336, HEAD `109d11fb...`) усиливает symlink-parent alias rejection через realpath, `O_NOFOLLOW`, hardlink `nlink=1` и path-traversal tests; Email workflow PASS, P0/Native MLS/exact gate ещё выполняются. PR #341 (base PR #332, HEAD `e01cda38...`) очищает uncommitted output artifacts при pre-finalizer abort/stale fencing; его exact-SHA CI выполняется. Ambiguous DB finalizer outcome сохраняет output objects, поэтому durable orphan reconciliation остаётся отдельной задачей.
 - Real-host Docker/cgroup acceptance выполнять в подходящей Linux среде.
 - Проверять exact head SHA и публиковать PASS/FAIL/BLOCKED/NOT RUN.
 - Не считать наличие тестового файла или source review доказательством PASS.
@@ -235,7 +235,7 @@ PR #332 остаётся текущим worker-runtime workstream. Process entry
 - [ ] Единый API/product contract согласован.
 - [ ] Production worker image опубликован и закреплён immutable digest.
 - [ ] Реальная обработка поддерживаемых фото/видео доказана на изолированном worker.
-- [ ] Upload, job lifecycle, retry, READY/REJECTED и cleanup работают сквозным образом.
+- [ ] Upload, job lifecycle, retry, READY/FAILED и cleanup работают сквозным образом; public terminal DTO mapping утверждён.
 - [ ] Post create/edit/delete и media associations транзакционны и защищены.
 - [ ] Feed, own posts, detail и authenticated media delivery реализованы.
 - [ ] Cursor pagination стабильна и проверена.
