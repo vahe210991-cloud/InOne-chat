@@ -163,9 +163,7 @@ Engineering может реализовывать безопасные внут�
 - [ ] Owner/product contract утверждает editable-field allowlist.
 - [ ] Versioned API contract фиксирует DTO, statuses, idempotency, revision, errors и pagination semantics.
 
-**Stage 0 disposition: PARTIALLY COMPLETE / BLOCKED on explicit product contract decisions and storage handoff correction.**
-
-Следующий технически безопасный implementation slice: dedicated encrypted Feed quarantine integration for the existing `POST /feed/media`, с API/worker shared storage contract и PostgreSQL acceptance. Это не требует добавлять новый upload endpoint и не включает production decoder.
+**Stage 0 disposition: PARTIALLY COMPLETE / BLOCKED only on explicit product contract decisions.** Storage handoff correction is implemented in PR #336 and test-only end-to-end HTTP → encrypted quarantine → PostgreSQL → standalone worker acceptance passes in PR #342. Remaining Stage 0 blockers: media cardinality per post, editable-field allowlist, author projection, and the versioned DTO/status/idempotency/revision/error/pagination contract. Do not encode these unresolved choices into public APIs or Flutter.
 
 
 ---
@@ -190,7 +188,7 @@ The DRAFT API proposal's `GET /media/uploads/:mediaId` route is not being added.
 - Owner status endpoint: exact-SHA PASS in PR #335; owner-scoped and non-enumerating. Public DTO contains no internal IDs or storage secrets.
 - PR #340 exact-SHA PASS covers symlink/hardlink/path-traversal storage alias defenses.
 - PR #341 adds cleanup of uncommitted output artifacts after abort/stale fencing and top-level cleanup-error aggregation. On exact HEAD `8526a045f9e2684616d72100991380f59450649c`, Node (573/0/13), PostgreSQL (276/0/0), P0, Email/PostgreSQL, Docker/cgroup, Compose, OpenMLS, Native MLS, repository integrity and exact-SHA gate PASS. Ambiguous DB commit outcomes still need durable orphan reconciliation.
-- PR #342 current HEAD `54c3a244724d7dc3bf810be7d3c436f0a6607fb4` passes test-only authenticated HTTP `POST /feed/media` → encrypted Feed quarantine → PostgreSQL job → separate worker process → isolated fixture decoder → trusted validation → fenced READY → owner-scoped status read (run `50974248379`). Idempotent replay, ciphertext at rest, no Chat object-store leakage, quota release, exact public DTO allowlist, decoder env isolation and graceful shutdown are verified. Artifact status is `HARNESS_COMPLETED_REVIEW_REQUIRED`, not production acceptance. Rejected/retry end-to-end remains open.
+- PR #342 exact HEAD `b824e7c696bf1c8f6632f0aa5ba279dda7e83b39` passes test-only authenticated HTTP `POST /feed/media` → encrypted Feed quarantine → PostgreSQL job → separate worker process → isolated fixture decoder → trusted validation → fenced READY → owner-scoped status read, plus terminal REJECTED → retained quarantine → durable requeue → second fenced attempt (workflow `50976334052`). Idempotent replay, ciphertext at rest, no Chat object-store leakage, quota release, public DTO allowlist, decoder env isolation, graceful shutdown and Docker daemon-loss acceptance are verified. This is test-only harness evidence, not production acceptance; aggregate exact-SHA validation is separate.
 - General-feed visibility is owner-approved in PR #172; author projection, media cardinality and editable-field allowlist remain open contract details.
 - Post lifecycle, Feed read API and Flutter remain later implementation stages.
 
