@@ -13,7 +13,7 @@ import { createEmailDelivery } from './email-delivery.js';
 import { createFirebaseAdminPushSender } from './firebase-admin-push.js';
 import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
-import { createFsObjectStore } from './object-store.js';
+import { createFeedObjectStore } from './feed-runtime.js';
 import { createFeedCleanupWorker } from './feed-cleanup-worker.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
@@ -24,29 +24,42 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  let feedObjectStoreRuntime = null;
+  if (config.feedQuarantineDirectory) {
+    if (!feedJobStore) throw new Error('Feed quarantine requires PostgreSQL storage');
+    feedObjectStoreRuntime = await createFeedObjectStore({
+      feedDirectory: config.feedQuarantineDirectory,
+      chatFilesDirectory: config.filesDir,
+      keyringJson: config.feedQuarantineEncryptionKeys,
+      activeKeyId: config.feedQuarantineActiveKeyId,
+    });
+  }
   if (config.feedUploadEnabled) {
     if (!feedJobStore) throw new Error('Feed upload requires PostgreSQL storage');
+    if (!feedObjectStoreRuntime) throw new Error('Feed upload requires a dedicated encrypted Feed quarantine store');
     await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
     await mkdir(config.filesDir, { recursive: true, mode: 0o700 });
-    const filesystem = await statfs(config.filesDir);
+    const filesystem = await statfs(config.feedQuarantineDirectory);
     const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
     if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
+      feedObjectStoreRuntime.dispose();
       throw new Error('Feed upload cannot start below the configured low-disk watermark');
     }
-    const storageProbe = createFsObjectStore(config.filesDir);
+    const storageProbe = feedObjectStoreRuntime.objectStore;
     const probeKey = randomBytes(16).toString('hex');
     await storageProbe.put(probeKey, Buffer.from('feed-storage-probe'));
     await storageProbe.remove(probeKey);
     const remainingProbe = await storageProbe.getStream(probeKey);
     if (remainingProbe) {
       remainingProbe.destroy();
+      feedObjectStoreRuntime.dispose();
       throw new Error('Feed storage startup probe could not confirm physical deletion');
     }
   }
-  const feedCleanupWorker = pool && config.filesDir
+  const feedCleanupWorker = pool && feedObjectStoreRuntime
     ? createFeedCleanupWorker({
       jobStore: feedJobStore,
-      objectStore: createFsObjectStore(config.filesDir),
+      objectStore: feedObjectStoreRuntime.objectStore,
       logger,
     })
     : null;
@@ -96,6 +109,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     testUi: config.testUi,
     store,
     feedJobStore,
+    feedObjectStore: feedObjectStoreRuntime?.objectStore ?? null,
     feedUploadEnabled: config.feedUploadEnabled,
     feedStorageMaxBytes: config.feedStorageMaxBytes,
     feedStorageMinFreeBytes: config.feedStorageMinFreeBytes,
@@ -147,6 +161,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
       await mailer?.stop?.();
       await pushDelivery?.stop?.();
       await feedCleanupWorker?.stop?.();
+      feedObjectStoreRuntime?.dispose();
       if (pool) await pool.end();
       logger.info('stopped');
     })();
