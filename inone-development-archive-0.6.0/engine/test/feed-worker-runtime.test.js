@@ -87,9 +87,11 @@ test('standalone Feed worker runtime composes dependencies but remains stopped u
   const running = runtime.start();
   assert.equal(runtime.isRunning, true);
   await runtime.stop();
+  await runtime.stop();
   await running;
 
   assert.equal(runtime.isRunning, false);
+  assert.throws(() => runtime.start(), /already stopped/u);
   assert.equal(deps.getClaims(), 1);
   assert.equal(deps.getDecoderStarts(), 0);
 });
