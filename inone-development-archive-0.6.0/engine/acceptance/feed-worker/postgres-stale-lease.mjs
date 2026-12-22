@@ -519,24 +519,6 @@ try {
   }
 
 
-  const workerManifest = workerReadyRow.artifact_manifest;
-  if (!Array.isArray(workerManifest) || workerManifest.length !== 1
-    || workerManifest[0]?.variant !== 'test'
-    || typeof workerManifest[0]?.objectId !== 'string') {
-    throw new Error('Standalone Feed worker READY manifest did not contain the expected test artifact');
-  }
-  if (Number(workerManifest[0].byteLength) !== sourceBytes.length
-    || workerManifest[0].sha256 !== sourceSha256) {
-    throw new Error('Standalone Feed worker READY manifest did not preserve source byte length and checksum');
-  }
-  const outputBytes = await workerStores.outputStore.get(workerManifest[0].objectId);
-  if (!outputBytes || !outputBytes.equals(sourceBytes)) {
-    throw new Error('Standalone Feed worker output artifact did not round-trip through encrypted output storage');
-  }
-  const quarantineAfterReady = await workerStores.quarantineStore.get(workerQuarantineObjectId);
-  if (quarantineAfterReady !== null) {
-    throw new Error('Standalone Feed worker did not remove the quarantine source after READY');
-  }
   const storageAccount = (await pool.query(
     'SELECT used_bytes FROM feed_storage_accounts WHERE owner_id = $1',
     [workerOwnerId],
@@ -698,6 +680,24 @@ try {
 
   if (firstWorkerPid === process.pid) {
     throw new Error('Standalone Feed worker must run in a separate operating-system process');
+  }
+  const workerManifest = workerReadyRow.artifact_manifest;
+  if (!Array.isArray(workerManifest) || workerManifest.length !== 1
+    || workerManifest[0]?.variant !== 'test'
+    || typeof workerManifest[0]?.objectId !== 'string') {
+    throw new Error('Standalone Feed worker READY manifest did not contain the expected test artifact');
+  }
+  if (Number(workerManifest[0].byteLength) !== sourceBytes.length
+    || workerManifest[0].sha256 !== sourceSha256) {
+    throw new Error('Standalone Feed worker READY manifest did not preserve source byte length and checksum');
+  }
+  const outputBytes = await workerStores.outputStore.get(workerManifest[0].objectId);
+  if (!outputBytes || !outputBytes.equals(sourceBytes)) {
+    throw new Error('Standalone Feed worker output artifact did not round-trip through encrypted output storage');
+  }
+  const quarantineAfterReady = await workerStores.quarantineStore.get(workerQuarantineObjectId);
+  if (quarantineAfterReady !== null) {
+    throw new Error('Standalone Feed worker did not remove the quarantine source after READY');
   }
   const workerProcessChecks = {
     workerPid: firstWorkerPid,
