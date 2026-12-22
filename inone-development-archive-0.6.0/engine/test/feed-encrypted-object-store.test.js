@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 
 import { createMemoryObjectStore } from '../src/object-store.js';
 import { createEncryptedFeedObjectStore } from '../src/feed-encrypted-object-store.js';
@@ -40,6 +40,24 @@ test('Feed object store encrypts at rest and streams authenticated plaintext on 
   assert.notDeepEqual(stored, plain);
   assert.equal(stored.subarray(0, 8).toString('ascii'), 'INONEF01');
   assert.deepEqual(await collect(await encrypted.getStream(OBJECT_A)), plain);
+  assert.deepEqual(await encrypted.get(OBJECT_A), plain);
+});
+
+test('Feed encrypted store applies upload verification transforms to plaintext before encryption', async () => {
+  const rawStore = createMemoryObjectStore();
+  const encrypted = createEncryptedFeedObjectStore(rawStore, provider(), { chunkBytes: 16 * 1024 });
+  const plain = Buffer.from([0xff, 0xd8, 0xff, ...Buffer.from('verified-upload-payload')]);
+  let inspected = Buffer.alloc(0);
+  const verifier = new Transform({
+    transform(chunk, _encoding, callback) {
+      if (inspected.length < 3) inspected = Buffer.concat([inspected, chunk]).subarray(0, 3);
+      callback(null, chunk);
+    },
+  });
+  await encrypted.putStream(OBJECT_A, Readable.from([plain]), { transform: verifier });
+  const stored = await rawStore.get(OBJECT_A);
+  assert.equal(stored.subarray(0, 8).toString('ascii'), 'INONEF01');
+  assert.deepEqual(inspected, Buffer.from([0xff, 0xd8, 0xff]));
   assert.deepEqual(await encrypted.get(OBJECT_A), plain);
 });
 
