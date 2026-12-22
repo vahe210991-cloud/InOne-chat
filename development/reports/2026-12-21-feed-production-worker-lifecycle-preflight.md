@@ -74,3 +74,50 @@ Do not point the supervisor at the acceptance image, use a mutable image tag, in
 - No production decoder or image is claimed.
 - No existing PR is merged, closed or rewritten.
 - This preflight is not production acceptance and does not authorize Beta activation.
+
+
+---
+
+## Addendum 2026-12-22: standalone process entrypoint and real-host supervisor evidence
+
+This addendum supersedes the earlier preflight statement that the worker process entrypoint was absent. The earlier findings remain the historical pre-implementation snapshot.
+
+### Standalone process entrypoint
+
+Added:
+
+- `inone-development-archive-0.6.0/engine/src/feed-worker-main.js`
+- `inone-development-archive-0.6.0/engine/src/feed-worker-config.js`
+- `inone-development-archive-0.6.0/engine/test/feed-worker-config.test.js`
+- `npm run start:feed-worker`
+
+The entrypoint is a separate Node process. It is not imported or started by API bootstrap. It connects to PostgreSQL, creates separate encrypted quarantine/output Feed stores, constructs the Docker supervisor and worker runtime, starts the durable polling loop, and drains on SIGTERM/SIGINT.
+
+The configuration parser requires operator-supplied values for the database URL, disjoint Chat/Feed paths, separate keyrings, immutable decoder image digest, media limits, allowed/required renditions, Docker path, scratch root, UID/GID, memory/PID/FD/scratch/CPU limits, hard timeout, kill grace and lease/poll timing. It does not invent production values or default an unpinned image. Lease duration is capped to the PostgreSQL lease-store contract.
+
+The parent worker process holds DB credentials and Feed keyrings. The decoder container receives only the explicit job ID/media-kind environment allowlist; it does not receive DB credentials, Feed encryption keys, Chat/MLS mounts or chat data.
+
+### Isolated Docker/cgroup v2 acceptance
+
+Exact worker branch SHA: `8b6ce59127f047932ed996e4dc35ccf03178e094`
+
+- Workflow run: `50951016251`
+- Artifact: `feed-worker-acceptance-50951016251`
+- Artifact digest: `sha256:a5a4ee5dcd9d0ca1ebb61d3bcf167567a54c6fb6ede6d97b084317710f087ee7`
+- Host: Linux x86_64, Docker 28.0.4, cgroup v2, systemd driver.
+- Acceptance image digest: `sha256:40a3009c91f2352c79e665d8cb4d1018867214f32a95927b9242d51e709b9aae`. This is a test-only acceptance image, not a production decoder image.
+
+The raw artifact records successful completion of the configured isolated scenarios: normal protocol, malformed manifest, stdout/stderr overflow, hard timeout, OOM, PID exhaustion, external cancellation/process-tree drain, PostgreSQL stale-lease fencing and Docker-daemon-loss recovery.
+
+PostgreSQL fencing evidence: token A=1, token B=2; stale finalize/renew/release all rejected; current token finalization accepted; final job/media state READY with token 2.
+
+Daemon-loss evidence: supervisor rejected the operation while Docker was unavailable; cleanup was correctly treated as unconfirmed; READY was not attempted. After daemon recovery the container and cgroup were absent, the Docker CLI process group was drained, and the scratch directory was absent.
+
+The artifact's overall status is `HARNESS_COMPLETED_REVIEW_REQUIRED`, not production acceptance. The resource values in the harness are test fixture values and must not be copied into production configuration.
+
+### Remaining validation and production blockers
+
+- The exact-SHA acceptance gate did not produce PASS on `8b6ce...`: required P0/email workflow evidence was not confirmed on that SHA. Do not claim the complete Node/PostgreSQL exact-head suite passed.
+- The isolated Docker/cgroup harness validates the supervisor and fencing behavior with a test image; it does not validate an approved production decoder.
+- No production decoder image/digest, codec matrix, rendition policy, production CPU/RAM/PID/scratch/time/storage limits, deployment manifest or real production-host acceptance has been approved.
+- Production deployment remains blocked. This addendum does not enable production Feed upload.
