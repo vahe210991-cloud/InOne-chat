@@ -2,8 +2,6 @@ name: Feed worker isolated Docker acceptance
 
 on:
   pull_request:
-    branches:
-      - main
     paths:
       - '.github/workflows/feed-worker-cgroup-acceptance.yml'
       - 'inone-development-archive-0.6.0/engine/acceptance/feed-worker/**'
@@ -169,10 +167,14 @@ jobs:
             docker inspect --format 'container_id={{.Id}} state={{.State.Status}} memory={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}' "$PG_NAME"
           } > "$FEED_ACCEPTANCE_EVIDENCE_DIR/postgres-container.txt"
 
-      - name: Run PostgreSQL stale lease fencing gate
+      - name: Run PostgreSQL stale lease fencing and standalone worker gate
         shell: bash
         working-directory: inone-development-archive-0.6.0/engine
         env:
+          FEED_ACCEPTANCE_DOCKER: /usr/bin/docker
+          FEED_ACCEPTANCE_SCRATCH_ROOT: /var/lib/inone-feed-acceptance
+          FEED_ACCEPTANCE_UID: '65532'
+          FEED_ACCEPTANCE_GID: '65532'
           FEED_ACCEPTANCE_EVIDENCE_DIR: ${{ runner.temp }}/feed-worker-acceptance-${{ github.run_id }}
         run: |
           set -euo pipefail
