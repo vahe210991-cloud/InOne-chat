@@ -41,6 +41,15 @@ jobs:
           --health-retries 20
     env:
       NODE_ENV: test
+      # Exercise the real Feed upload-enabled configuration in both Node and PostgreSQL suites.
+      # All values below are test-only and do not alter any production environment.
+      INONE_FEED_UPLOAD_ENABLED: 'true'
+      INONE_FEED_STORAGE_MAX_BYTES: '21474836480'
+      INONE_FEED_STORAGE_MIN_FREE_BYTES: '2147483648'
+      INONE_FILES_DIR: ${{ runner.temp }}/inone-feed-test-files
+      INONE_FEED_QUARANTINE_DIR: ${{ runner.temp }}/inone-feed-test-quarantine
+      INONE_FEED_QUARANTINE_ENCRYPTION_KEYS: '{"ci_feed_v1":"1111111111111111111111111111111111111111111111111111111111111111"}'
+      INONE_FEED_QUARANTINE_ACTIVE_KEY_ID: ci_feed_v1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,6 +68,11 @@ jobs:
         run: |
           set -euo pipefail
           while IFS= read -r -d '' file; do node --check "$file"; done < <(find src test -type f -name '*.js' -print0)
+      - name: Prepare isolated Feed test storage roots
+        shell: bash
+        run: |
+          mkdir -p "$INONE_FILES_DIR" "$INONE_FEED_QUARANTINE_DIR"
+          test "$INONE_FILES_DIR" != "$INONE_FEED_QUARANTINE_DIR"
       - name: Run complete Node engine suite
         run: npm test
         working-directory: inone-development-archive-0.6.0/engine
