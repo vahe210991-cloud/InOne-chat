@@ -115,6 +115,13 @@ test('Feed comments inherit live post audience, support idempotency, pagination,
     assert.equal(deleted.state, 'deleted');
     assert.equal((await store.get(allPostId, ownerId)).commentsCount, 20);
     assert.equal((await notificationStore.notificationList(ownerId)).items.length, 0);
+    await store.delete({ postId: allPostId, ownerId });
+    assert.equal(await store.get(allPostId, ownerId), null);
+    await assert.rejects(
+      store.listComments({ postId: allPostId, viewerId: ownerId }),
+      (error) => error?.code === 'FEED_POST_NOT_FOUND',
+    );
+    assert.equal((await notificationStore.notificationList(ownerId)).items.length, 0);
   } finally {
     await db.close();
   }
