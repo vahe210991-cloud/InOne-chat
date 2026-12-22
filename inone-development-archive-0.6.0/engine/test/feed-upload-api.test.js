@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createServer } from '../src/server.js';
 import { createMemoryObjectStore } from '../src/object-store.js';
 import { createFeedPostgresJobStore } from '../src/feed-postgres-job-store.js';
+import { createFeedPostgresLeaseStore } from '../src/feed-postgres-lease-store.js';
 import { createFeedObjectStore, createFeedObjectStores } from '../src/feed-runtime.js';
 import { ChatClient, DEFAULT_PASSWORD } from '../src/client.js';
 import { storeForTest } from './helpers.js';
@@ -162,6 +163,85 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
       headers: { authorization: `Bearer ${s.owner.token}` },
     });
     assert.equal(directObjectRead.status, 404);
+    const unauthenticatedStatus = await fetch(`${s.base}/feed/media/${accepted.mediaId}`);
+    assert.equal(unauthenticatedStatus.status, 401);
+
+    const statusResponse = await fetch(`${s.base}/feed/media/${accepted.mediaId}`, {
+      headers: { authorization: `Bearer ${s.owner.token}` },
+    });
+    assert.equal(statusResponse.status, 200);
+    const statusMutation = await fetch(`${s.base}/feed/media/${accepted.mediaId}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${s.owner.token}` },
+    });
+    assert.equal(statusMutation.status, 405);
+    const status = await statusResponse.json();
+    assert.deepEqual(Object.keys(status).sort(), [
+      'byteLength', 'createdAt', 'kind', 'mediaId', 'readyAt', 'state', 'updatedAt',
+    ]);
+    assert.equal(status.mediaId, accepted.mediaId);
+    assert.equal(status.state, 'queued');
+    assert.equal(status.kind, 'image');
+    assert.equal(status.byteLength, JPEG.length);
+    assert.equal(status.readyAt, null);
+    assert.ok(Number.isFinite(Date.parse(status.createdAt)));
+    assert.ok(Number.isFinite(Date.parse(status.updatedAt)));
+
+    // Exercise the public state projection through the trusted PostgreSQL lease/finalizer path.
+    // This validates status mapping, not decoder or output-object acceptance.
+    const leaseStore = createFeedPostgresLeaseStore({ pool: s.db.pool });
+    const workerOwner = 'feed-status-worker';
+    const lease = await leaseStore.acquireLease({
+      jobId: accepted.jobId, ownerId: workerOwner, leaseDurationMs: 30_000,
+    });
+    assert.ok(lease);
+    const processingResponse = await fetch(`${s.base}/feed/media/${accepted.mediaId}`, {
+      headers: { authorization: `Bearer ${s.owner.token}` },
+    });
+    assert.equal(processingResponse.status, 200);
+    assert.equal((await processingResponse.json()).state, 'processing');
+    const finalized = await leaseStore.finalizeReadyIfCurrent({
+      jobId: accepted.jobId,
+      ownerId: workerOwner,
+      fencingToken: lease.fencingToken,
+      mediaId: accepted.mediaId,
+      artifactManifest: [{ variant: 'preview', contentType: 'image/jpeg', byteLength: 1, sha256: 'a'.repeat(64) }],
+    });
+    assert.equal(finalized, true);
+    const readyResponse = await fetch(`${s.base}/feed/media/${accepted.mediaId}`, {
+      headers: { authorization: `Bearer ${s.owner.token}` },
+    });
+    assert.equal(readyResponse.status, 200);
+    const readyStatus = await readyResponse.json();
+    assert.equal(readyStatus.state, 'ready');
+    assert.ok(Number.isFinite(Date.parse(readyStatus.readyAt)));
+
+    const secondDevice = await ChatClient.loginFromNewDevice(
+      s.base, OWNER, DEFAULT_PASSWORD, 'feed-upload-second-device', s.owner,
+    );
+    const secondDeviceStatus = await fetch(`${s.base}/feed/media/${accepted.mediaId}`, {
+      headers: { authorization: `Bearer ${secondDevice.token}` },
+    });
+    assert.equal(secondDeviceStatus.status, 200);
+    assert.equal((await secondDeviceStatus.json()).mediaId, accepted.mediaId);
+
+    const other = await ChatClient.create(
+      s.base, '@feed-upload-other:example.test', 'feed-upload-other-device', DEFAULT_PASSWORD,
+    );
+    const foreignStatus = await fetch(`${s.base}/feed/media/${accepted.mediaId}`, {
+      headers: { authorization: `Bearer ${other.token}` },
+    });
+    assert.equal(foreignStatus.status, 404);
+    assert.deepEqual(await foreignStatus.json(), { error: 'not found' });
+
+    const unknownStatus = await fetch(`${s.base}/feed/media/${'f'.repeat(32)}`, {
+      headers: { authorization: `Bearer ${s.owner.token}` },
+    });
+    assert.equal(unknownStatus.status, 404);
+    const malformedStatus = await fetch(`${s.base}/feed/media/not-an-id`, {
+      headers: { authorization: `Bearer ${s.owner.token}` },
+    });
+    assert.equal(malformedStatus.status, 404);
   } finally {
     await s.stop();
   }
