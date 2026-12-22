@@ -1,9 +1,10 @@
 // Настройки сервера из переменных окружения. Неверная конфигурация останавливает запуск до открытия порта.
 import { DEFAULT_PHONE_COUNTRIES } from './phone-international.js';
 import { isIP } from 'node:net';
+import path from 'node:path';
 const TEST_PEPPER_MARKERS = ['test-pepper', 'change-me', 'example', 'dev-only'];
 const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
-const isAbsolutePath = (value) => typeof value === 'string' && value.length > 0 && (value.startsWith('/') || /^[A-Za-z]:[\\\\/]/u.test(value));
+const isAbsolutePath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isValidAes256Key = (value) => {
   if (typeof value !== 'string') return false;
   if (/^[a-f0-9]{64}$/i.test(value)) return true;
