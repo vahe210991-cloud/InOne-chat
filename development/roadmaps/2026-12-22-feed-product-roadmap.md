@@ -16,12 +16,12 @@
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
 | Worker runtime | Runtime composition and standalone `feed-worker-main` process in Draft PR #332 (HEAD `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`). Combined real-process PostgreSQL/Docker acceptance, including REJECTED and durable requeue, passes on stacked PR #342 HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113`; no merge or deployment |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и production-decoder acceptance; test-only Docker/cgroup harness уже проходит |
-| Post domain | Нет полноценной модели публикаций и post-media association |
-| Feed API | Нет полного create/read/list/edit/delete API и защищённой media delivery |
-| Flutter | Нет подключённого нативного Feed, composer и typed repository |
+| Post domain | IN PROGRESS: технические контракты подготовлены; runtime schema/API ещё не реализованы |
+| Feed API | IN PROGRESS: upload + owner status реализованы; post lifecycle/read API/media delivery ещё не реализованы |
+| Flutter | IN PROGRESS: approved UI screens exist, но backend-connected repository/state и production data flow отсутствуют |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332 / stacked acceptance:** PR #332 HEAD is `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`. PR #342 exact HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113` passed workflow `50976911054`: authenticated HTTP upload, encrypted quarantine, PostgreSQL durable job, separate standalone worker, isolated test decoder, trusted validation, fenced READY, owner status, terminal REJECTED, retained quarantine, durable requeue and a second fenced attempt. It also verifies idempotency, quota cleanup, decoder environment allowlist, graceful shutdown and Docker daemon-loss handling. On the same exact HEAD, Backend Node suite is 579 passed / 0 failed / 13 skipped. PostgreSQL full suite, P0/OpenMLS, Native MLS and aggregate exact-SHA checks are still running; do not infer their status from an earlier SHA. This is test-only integration evidence, not production readiness.
+**Текущее evidence PR #332 / stacked acceptance:** PR #332 HEAD is `de2dba740b2b27d66e7ed789a0a47a58b46bac3c`. PR #342 exact HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113` passed workflow `50976911054`: authenticated HTTP upload, encrypted quarantine, PostgreSQL durable job, separate standalone worker, isolated test decoder, trusted validation, fenced READY, owner status, terminal REJECTED, retained quarantine, durable requeue and a second fenced attempt. It also verifies idempotency, quota cleanup, decoder environment allowlist, graceful shutdown and Docker daemon-loss handling. On the same exact HEAD, Backend Node suite is 579 passed / 0 failed / 13 skipped. On that same exact HEAD, the nine required workflows subsequently completed successfully: exact-SHA gate, P0 (including RustSec and PostgreSQL integration), OpenMLS, Native MLS, Email/PostgreSQL, Backend Compose, Dev Container Compose, repository integrity and isolated Feed Docker/cgroup acceptance. No status is borrowed from an earlier SHA. This is test-only integration evidence, not production readiness.
 
 ## 2. Продуктовые и архитектурные границы
 
@@ -59,6 +59,8 @@
 
 ### Этап 0. Единый API и продуктовый контракт
 
+**Статус:** IN PROGRESS. PR #334 records non-binding proposals, explicitly marked NOT PRODUCT DECISIONS: (a) media cardinality recommendation 1–10 image/video items, not enforced pending owner approval; current intake accepts one upload per request, with 20 MiB image and 100 MiB general per-upload limits; (b) minimal author projection `{ nickname }` only; (c) caption-only editing with revision-based optimistic concurrency. No unresolved proposal is silently converted into a product rule.
+
 **Работы**
 - Свести upload, upload status, публикацию, общую ленту, собственные посты, post detail, edit, delete и media delivery в один контракт.
 - Зафиксировать допустимые типы публикаций, обязательность медиа, caption, количество вложений и статусы upload/media/post.
@@ -71,6 +73,8 @@
 **Приёмка:** контракт не противоречит существующему intake и продуктовым решениям; все неутверждённые правила явно помечены.
 
 ### Этап 1. Завершить production media worker
+
+**Статус:** IN PROGRESS. CI-only isolated worker acceptance is PASS on PR #342 exact HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113`; production decoder and real-host acceptance remain BLOCKED by unapproved image digest, codec/rendition policy, resource limits and deployment configuration.
 
 **Работы**
 - Закончить wiring PostgreSQL job store, heartbeat, fencing, orchestrator, processor adapter и Docker supervisor.
@@ -91,6 +95,8 @@
 **Gate:** до выполнения требований не активировать production decoder.
 
 ### Этап 2. Завершить upload lifecycle
+
+**Статус:** PASS for upload intake/status and test-only worker processing acceptance on exact PR #342 HEAD; NOT ACCEPTED for production decoder/deployment.
 
 **Работы**
 - Сохранить существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.
@@ -265,3 +271,10 @@ PR #332 остаётся текущим worker-runtime workstream. Process entry
 - PR #340: https://github.com/vahe210991-cloud/InOne-chat/pull/340
 - PR #341: https://github.com/vahe210991-cloud/InOne-chat/pull/341
 - PR #342: https://github.com/vahe210991-cloud/InOne-chat/pull/342
+
+
+## 8. Текущий exact-SHA статус (2026-12-22)
+
+PR #342 HEAD `4fb1d1ef12f1b5d2afdcbb87175cd96eaa16c113`: Feed isolated Docker/PostgreSQL acceptance PASS (`50976911054`), Node 579 passed / 0 failed / 13 skipped, and all nine required workflows completed `success` on this SHA. PostgreSQL full suite, RustSec, P0, Native MLS, OpenMLS, Backend Compose, Dev Container Compose, repository integrity and aggregate exact-SHA gate are PASS. This does not approve production deployment or establish production codec support.
+
+Post lifecycle, Feed read API, authenticated rendition delivery, Flutter production integration and two-session Feed E2E remain NOT STARTED / IN PROGRESS. Do not report Feed Beta 1.0 as accepted.
