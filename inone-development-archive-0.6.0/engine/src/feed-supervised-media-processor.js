@@ -67,11 +67,13 @@ function validateWorkerManifest(manifest, { kind, limits }) {
 
 async function inspectCandidate(root, artifact) {
   const candidatePath = path.join(root, artifact.fileName);
-  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+  const flags = fsConstants.O_RDONLY
+    | (fsConstants.O_NOFOLLOW ?? 0)
+    | (fsConstants.O_NONBLOCK ?? 0);
   const handle = await open(candidatePath, flags);
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size !== artifact.byteLength) {
+    if (!info.isFile() || info.nlink !== 1 || info.size !== artifact.byteLength) {
       throw new Error('Feed worker candidate is not a regular file of the declared size');
     }
     const hash = createHash('sha256');
