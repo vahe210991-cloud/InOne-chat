@@ -96,3 +96,13 @@
 - Fix commit: `d683a9dcb49673786dfd97ab6fb4c2f44525669a`; workflow file read-back blob matches live main.
 - New-head Actions: NOT RUN (zero check-runs/workflow runs visible at report time). This is a source correction, not a passing validation.
 - PR #303 remains Draft/open/unmerged. Report: `development/reports/2026-12-20-pr303-frb-lockfile-correction.md`.
+
+
+## Feed comments and likes contract stage — 2026-12-23
+
+- Owner-approved comments/likes scope is now mapped to FEED-INTERACTION-001 as Beta 1.0 / P1. WBS v1.1 weights and the 42% / 31% baseline are unchanged.
+- Detailed API routes, comment limits, pagination, rate limits, notification recipients and liker-list scope remain pending owner approval. DRAFT: `development/architecture/FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md`.
+- Source candidate PR #346 (`766a111ffe170b86f158b3a2b89d45125f88d1c4`) is Draft/open/unmerged, diverges from current main (35 ahead / 1 behind), and is not mergeable. It is not accepted or ported.
+- PR #346 exact-SHA checks: 6/10 workflows passed; PostgreSQL/Email and recovered-P0 failed on the comment pagination assertion, Native MLS had a cancelled iOS Keychain job, and the exact-SHA gate failed.
+- Audit findings: cursor timestamp precision regression; cursor payload exposes a decodable viewer ID; comment edit/delete need parent-post locking against post deletion; likes are not implemented.
+- No runtime code was changed in this contract stage. Await owner contract approval before creating comments/likes routes or migrations.
