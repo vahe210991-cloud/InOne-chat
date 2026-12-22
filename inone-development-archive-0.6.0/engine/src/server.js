@@ -989,7 +989,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         }
       }
 
-      const feedUploadStatusMatch = /^\\/feed\\/media\\/([a-f0-9]{32})$/u.exec(pathOnly);
+      const feedUploadStatusMatch = /^\/feed\/media\/([a-f0-9]{32})$/u.exec(pathOnly);
       if (feedUploadStatusMatch) {
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
