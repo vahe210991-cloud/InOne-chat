@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { link, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -13,7 +13,7 @@ async function withStore(run) {
   const directory = await mkdtemp(path.join(tmpdir(), 'inone-feed-store-'));
   const store = createFeedFsObjectStore(directory);
   try {
-    await run(store);
+    await run(store, directory);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -68,6 +68,46 @@ test('Feed filesystem store never publishes an incomplete stream', async () => {
       () => store.putStream(OBJECT_ID, Readable.from(broken())),
       /source interrupted/u,
     );
+    assert.equal(await store.get(OBJECT_ID), null);
+  });
+});
+
+
+test('Feed filesystem store refuses symlink object paths and never follows them', async () => {
+  await withStore(async (store, directory) => {
+    const outside = path.join(directory, 'outside-object');
+    const target = path.join(directory, OBJECT_ID);
+    const original = Buffer.from('outside private file');
+    await writeFile(outside, original, { mode: 0o600 });
+    await symlink(outside, target);
+
+    await assert.rejects(() => store.get(OBJECT_ID), (error) => error.code === 'FEED_OBJECT_UNSAFE');
+    await assert.rejects(() => store.getStream(OBJECT_ID), (error) => error.code === 'FEED_OBJECT_UNSAFE');
+    await assert.rejects(() => store.remove(OBJECT_ID), (error) => error.code === 'FEED_OBJECT_UNSAFE');
+    await assert.rejects(
+      () => store.putStream(OBJECT_ID, Readable.from([Buffer.from('replacement')])),
+      (error) => error.code === 'FEED_OBJECT_EXISTS',
+    );
+    assert.deepEqual(await readFile(outside), original);
+  });
+});
+
+test('Feed filesystem store refuses hardlinked objects until the external link is removed', async () => {
+  await withStore(async (store, directory) => {
+    const bytes = Buffer.from('encrypted private object');
+    const objectPath = path.join(directory, OBJECT_ID);
+    const externalLink = path.join(directory, 'external-hardlink');
+    await store.put(OBJECT_ID, bytes);
+    await link(objectPath, externalLink);
+
+    await assert.rejects(() => store.get(OBJECT_ID), (error) => error.code === 'FEED_OBJECT_UNSAFE');
+    await assert.rejects(() => store.getStream(OBJECT_ID), (error) => error.code === 'FEED_OBJECT_UNSAFE');
+    await assert.rejects(() => store.remove(OBJECT_ID), (error) => error.code === 'FEED_OBJECT_UNSAFE');
+    assert.deepEqual(await readFile(externalLink), bytes);
+
+    await rm(externalLink);
+    assert.deepEqual(await store.get(OBJECT_ID), bytes);
+    await store.remove(OBJECT_ID);
     assert.equal(await store.get(OBJECT_ID), null);
   });
 });
