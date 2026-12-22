@@ -1056,6 +1056,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         throw error;
       };
       if (p === '/feed/posts' && req.method === 'POST') {
+        if (!feedUploadEnabled) return send(res, 503, { error: 'Feed publishing is disabled until media intake is approved', code: 'feed_unavailable' });
         if (!feedPostStore) return send(res, 503, { error: 'Feed post lifecycle unavailable', code: 'feed_unavailable' });
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
