@@ -111,3 +111,16 @@ test('Feed filesystem store refuses hardlinked objects until the external link i
     assert.equal(await store.get(OBJECT_ID), null);
   });
 });
+
+
+test('Feed filesystem store rejects path traversal object keys', async () => {
+  await withStore(async (store) => {
+    const invalidKeys = ['../outside', '..', '/etc/passwd', 'a'.repeat(31) + '/x'];
+    for (const key of invalidKeys) {
+      await assert.rejects(() => store.get(key), /32-character lowercase hex ID/u);
+      await assert.rejects(() => store.getStream(key), /32-character lowercase hex ID/u);
+      await assert.rejects(() => store.put(key, Buffer.from('must not write')), /32-character lowercase hex ID/u);
+      await assert.rejects(() => store.remove(key), /32-character lowercase hex ID/u);
+    }
+  });
+});
