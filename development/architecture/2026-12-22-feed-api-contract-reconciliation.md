@@ -1,8 +1,8 @@
 # Feed Beta 1.0: API contract reconciliation
 
-**Дата:** 2026-12-22 (UTC+4)  
-**Статус:** техническая сверка; не является owner approval продуктовых решений  
-**Base:** `main` at `2ac67d912790322958aa1d95ac2c2fe4831822b2`  
+**Дата:** 2026-12-22 (UTC+4)
+**Статус:** техническая сверка; не является owner approval продуктовых решений
+**Base:** `main` at `2ac67d912790322958aa1d95ac2c2fe4831822b2`
 **Связанные workstreams:** PR #332 (worker runtime), PR #333 (roadmap)
 
 ## 1. Назначение
