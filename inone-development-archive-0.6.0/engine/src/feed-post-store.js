@@ -127,24 +127,24 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
     };
   };
 
-  const sign = (payload) => {
+  const cursorKey = (viewerId) => createHmac('sha256', cursorSecret).update('inone:feed-post-cursor-viewer:v1:').update(viewerId).digest();
+  const sign = (payload, viewerId) => {
     const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    return encoded + '.' + createHmac('sha256', cursorSecret).update(encoded).digest('base64url');
+    return encoded + '.' + createHmac('sha256', cursorKey(viewerId)).update(encoded).digest('base64url');
   };
 
-  const parse = (token, scope, ownerId, viewerId) => {
+  const parse = (token, scope, viewerId) => {
     if (token == null) return null;
     if (typeof token !== 'string' || token.length > 1024) fail('FEED_POST_INVALID');
     const parts = token.split('.');
     if (parts.length !== 2) fail('FEED_POST_INVALID');
-    const expected = createHmac('sha256', cursorSecret).update(parts[0]).digest();
+    const expected = createHmac('sha256', cursorKey(viewerId)).update(parts[0]).digest();
     const actual = Buffer.from(parts[1], 'base64url');
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) fail('FEED_POST_INVALID');
     let payload;
     try { payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString()); }
     catch { fail('FEED_POST_INVALID'); }
-    if (payload?.v !== 1 || payload.scope !== scope || payload.viewerId !== viewerId
-      || (scope === 'mine' && payload.ownerId !== ownerId)
+    if (payload?.v !== 1 || payload.scope !== scope
       || typeof payload.createdAt !== 'string' || !Number.isFinite(Date.parse(payload.createdAt))
       || !ID.test(payload.postId ?? '')) fail('FEED_POST_INVALID');
     return payload;
@@ -244,7 +244,7 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
     async list({ scope, ownerId = null, viewerId = null, cursor = null }) {
       if (!['feed', 'mine'].includes(scope) || typeof viewerId !== 'string' || !viewerId
         || (scope === 'mine' && (!ownerId || ownerId !== viewerId))) fail('FEED_POST_INVALID');
-      const before = parse(cursor, scope, ownerId, viewerId);
+      const before = parse(cursor, scope, viewerId);
       const values = [viewerId];
       let where = "p.status = 'published' AND " + visibilitySql('p', '$1');
       if (scope === 'mine') {
@@ -272,9 +272,8 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
       return {
         posts,
         nextCursor: hasMore && last ? sign({
-          v: 1, scope, viewerId, ...(scope === 'mine' ? { ownerId } : {}),
-          createdAt: last.created_at.toISOString(), postId: last.post_id,
-        }) : null,
+          v: 1, scope, createdAt: last.created_at.toISOString(), postId: last.post_id,
+        }, viewerId) : null,
       };
     },
 
