@@ -299,7 +299,9 @@ test('hard deadline drains a TERM-ignoring descendant after the Docker CLI leade
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   assert.equal(descendantGone, true, 'TERM-ignoring Docker CLI descendant must be killed and reaped');
-});\n\ntest('Docker supervisor refuses a host without required cgroup v2 controllers before spawning Docker', async (t) => {
+});
+
+test('Docker supervisor refuses a host without required cgroup v2 controllers before spawning Docker', async (t) => {
   const state = await fixture(t);
   await writeFile(state.controllersPath, 'cpu memory');
   const supervisor = createFeedWorkerSupervisor(state.config);
