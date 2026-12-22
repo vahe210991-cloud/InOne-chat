@@ -80,6 +80,7 @@ async function* transformedSource(source, transform, signal) {
     throw error;
   } finally {
     if (!output.destroyed) output.destroy();
+    await completion.catch(() => {});
   }
 }
 
