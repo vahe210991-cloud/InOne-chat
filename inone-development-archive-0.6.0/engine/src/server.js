@@ -1118,6 +1118,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           catch (error) { return feedPostError(error); }
         }
         if (req.method === 'POST') {
+          const commentRate = await checkRate('feedCommentsPerAccount', d.userId);
+          if (!commentRate.allowed) return send(res, 429, { error: 'too many comment requests', code: 'rate_limited', retryAt: new Date(commentRate.retryAt).toISOString() });
           if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
           if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => key !== 'body')) return send(res, 400, { error: 'only body is accepted', code: 'invalid_comment' });
           try {
@@ -1134,12 +1136,16 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
         const commentId = feedCommentMatch[1];
         if (req.method === 'PATCH') {
+          const commentRate = await checkRate('feedCommentsPerAccount', d.userId);
+          if (!commentRate.allowed) return send(res, 429, { error: 'too many comment requests', code: 'rate_limited', retryAt: new Date(commentRate.retryAt).toISOString() });
           if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
           if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !['body', 'expectedRevision'].includes(key))) return send(res, 400, { error: 'body and expectedRevision are required', code: 'invalid_comment' });
           try { return send(res, 200, await feedPostStore.updateComment({ commentId, authorId: d.userId, body: body.body, expectedRevision: body.expectedRevision })); }
           catch (error) { return feedPostError(error); }
         }
         if (req.method === 'DELETE') {
+          const commentRate = await checkRate('feedCommentsPerAccount', d.userId);
+          if (!commentRate.allowed) return send(res, 429, { error: 'too many comment requests', code: 'rate_limited', retryAt: new Date(commentRate.retryAt).toISOString() });
           if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
           try { return send(res, 200, await feedPostStore.deleteComment({ commentId, authorId: d.userId })); }
           catch (error) { return feedPostError(error); }
