@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../src/server.js';
@@ -127,6 +127,7 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
     const encryptedBytes = await readFile(path.join(s.quarantineDirectory, row.rows[0].quarantine_object_key));
     assert.equal(encryptedBytes.subarray(0, 8).toString('ascii'), 'INONEF01');
     assert.equal(encryptedBytes.equals(JPEG), false);
+    assert.deepEqual(await readdir(s.chatFilesDirectory), []);
     const workerStoreRuntime = await createFeedObjectStore({
       feedDirectory: s.quarantineDirectory,
       chatFilesDirectory: s.chatFilesDirectory,
