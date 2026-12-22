@@ -28,7 +28,7 @@ const limits = Object.freeze({
   maxJobRuntimeMs: 10_000,
 });
 
-async function setup(t, { corruptOutputReceipt = false } = {}) {
+async function setup(t, { corruptOutputReceipt = false, failAfterOutputPublish = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-adapter-integration-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const scratchDir = path.join(root, 'scratch');
@@ -36,7 +36,17 @@ async function setup(t, { corruptOutputReceipt = false } = {}) {
   await writeFile(path.join(scratchDir, 'preview.webp'), OUTPUT, { flag: 'wx', mode: 0o600 });
 
   const quarantineStore = createMemoryObjectStore();
-  const outputStore = createMemoryObjectStore();
+  const outputBacking = createMemoryObjectStore();
+  const outputStore = failAfterOutputPublish ? {
+    async putStream(key, stream) {
+      await outputBacking.putStream(key, stream);
+      const error = new Error('simulated encrypted output publication acknowledgement loss');
+      error.code = 'FEED_OBJECT_PUBLISHED';
+      throw error;
+    },
+    getStream: outputBacking.getStream,
+    remove: outputBacking.remove,
+  } : outputBacking;
   await quarantineStore.putStream(QUARANTINE_ID, Readable.from([INPUT]));
   let cleanupCount = 0;
   const isolatedProcessor = createFeedSupervisedMediaProcessor({
@@ -115,5 +125,17 @@ test('media adapter removes partial publication and cleans scratch on isolated o
     /checksum does not match/u,
   );
   assert.equal(await state.outputStore.get(OUTPUT_ID), null);
+  assert.equal(state.getCleanupCount(), 1);
+});
+
+
+test('media adapter removes an ambiguously published artifact and cleans scratch', async (t) => {
+  const state = await setup(t, { failAfterOutputPublish: true });
+
+  await assert.rejects(
+    () => state.adapter.process(QUARANTINE_ID),
+    /publication acknowledgement loss/u,
+  );
+  assert.equal(await state.outputStore.getStream(OUTPUT_ID), null);
   assert.equal(state.getCleanupCount(), 1);
 });
