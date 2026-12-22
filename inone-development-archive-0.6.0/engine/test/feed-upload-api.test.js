@@ -47,7 +47,7 @@ async function start() {
   try {
     const owner = await ChatClient.create(base, OWNER, 'feed-upload-device', DEFAULT_PASSWORD);
     return {
-      db, srv, base, owner, objectStore, feedObjectStore, quarantineDirectory,
+      db, srv, base, owner, objectStore, feedObjectStore, quarantineDirectory, chatFilesDirectory,
       async stop() {
         let cleanupError = null;
         try {
@@ -127,6 +127,17 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
     const encryptedBytes = await readFile(path.join(s.quarantineDirectory, row.rows[0].quarantine_object_key));
     assert.equal(encryptedBytes.subarray(0, 8).toString('ascii'), 'INONEF01');
     assert.equal(encryptedBytes.equals(JPEG), false);
+    const workerStoreRuntime = await createFeedObjectStore({
+      feedDirectory: s.quarantineDirectory,
+      chatFilesDirectory: s.chatFilesDirectory,
+      keyringJson: JSON.stringify({ test_feed_v1: '11'.repeat(32) }),
+      activeKeyId: 'test_feed_v1',
+    });
+    try {
+      assert.equal((await workerStoreRuntime.objectStore.get(row.rows[0].quarantine_object_key)).equals(JPEG), true);
+    } finally {
+      workerStoreRuntime.dispose();
+    }
 
     const replay = await fetch(`${s.base}/feed/media`, {
       method: 'POST',
