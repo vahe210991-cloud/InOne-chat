@@ -131,23 +131,6 @@ export async function createFeedObjectStore({
 }
 
 
-function validateDisjointRoots(directories) {
-  const roots = directories.map((directory) => {
-    if (typeof directory !== 'string' || !path.isAbsolute(directory)) {
-      throw new TypeError('Feed quarantine, output and chat directories must be absolute paths');
-    }
-    return path.resolve(directory);
-  });
-  for (let left = 0; left < roots.length; left += 1) {
-    for (let right = left + 1; right < roots.length; right += 1) {
-      if (isSameOrWithin(roots[left], roots[right])
-        || isSameOrWithin(roots[right], roots[left])) {
-        throw new Error('Feed quarantine, output and chat stores must use pairwise non-overlapping directories');
-      }
-    }
-  }
-}
-
 /**
  * Creates independent encrypted Feed quarantine and final-output stores.
  * Each store has its own root and keyring; neither can overlap chat storage.
