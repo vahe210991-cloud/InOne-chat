@@ -4,7 +4,7 @@ name: Email delivery and PostgreSQL validation
 on:
   # Validate every stacked PR head directly; prior-head successes are not reused after branch updates.
   push:
-    branches: [main]
+    branches: [main, "feat/feed-*"]
     paths:
       - "inone-development-archive-0.6.0/engine/**"
       - ".github/workflows/email-delivery-validation.yml"
