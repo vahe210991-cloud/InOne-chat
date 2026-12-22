@@ -165,3 +165,28 @@ Engineering может реализовывать безопасные внут�
 **Stage 0 disposition: PARTIALLY COMPLETE / BLOCKED on explicit product contract decisions and storage handoff correction.**
 
 Следующий технически безопасный implementation slice: dedicated encrypted Feed quarantine integration for the existing `POST /feed/media`, с API/worker shared storage contract и PostgreSQL acceptance. Это не требует добавлять новый upload endpoint и не включает production decoder.
+
+
+---
+
+## Addendum 2026-12-22: current implementation PRs
+
+The baseline findings above remain accurate for the referenced `main` SHA. The following open PRs now carry the next implementation slices; they are not merged or accepted:
+
+- **PR #336** implements the existing `POST /feed/media` intake and Feed cleanup against the dedicated encrypted Feed quarantine object store, using the quarantine root/keyring contract shared with the standalone worker. This addresses the Chat-files-store vs Feed-quarantine mismatch identified in section 6. Exact-SHA acceptance is still pending.
+- **PR #335** adds the owner-scoped `GET /feed/media/:mediaId` route in the existing `/feed/media` namespace. It reads `feed_media` and `feed_media_jobs` from PostgreSQL, derives owner from the active device session, returns the same 404 for unknown and foreign-owner media, and exposes only an allowlisted status DTO. It does not create a second upload API.
+- PR #335's PostgreSQL test drives queued → processing → READY through the trusted lease/finalizer path. This validates status projection, not decoder/output-object acceptance. The current exact head's Node and PostgreSQL suites are being validated with the test harness setting `INONE_FEED_UPLOAD_ENABLED=true`.
+
+### Public status projection
+
+The user-approved upload lifecycle requires READY/REJECTED terminal outcomes. PR #335 maps durable job `failed` to public `rejected`, and returns READY only when both the durable job and media row are READY and a committed `ready_at` timestamp exists. Internal job identifiers, owner/account/device/session identifiers, quarantine keys, checksums, encryption details and filesystem paths are not part of the public DTO.
+
+The DRAFT API proposal's `GET /media/uploads/:mediaId` route is not being added. The implementation retains the existing `POST /feed/media` and uses `GET /feed/media/:mediaId` for owner status, avoiding a parallel upload namespace. Other routes in section 8 remain target proposals until separately implemented and accepted.
+
+### Current disposition
+
+- Storage handoff: IN PROGRESS in PR #336; not integrated/accepted until exact-SHA API→worker read compatibility and encrypted-at-rest checks pass.
+- Owner status endpoint: IN PROGRESS in PR #335; Node/PostgreSQL test evidence is being collected on its exact head; exact-SHA gate and remaining regressions are not yet accepted.
+- Post lifecycle, Feed read API and Flutter remain later stages. Visibility, author projection, media cardinality and editable-field questions remain product gates and are not inferred from this implementation.
+
+This addendum records implementation progress only. It does not approve production decoder deployment, new visibility semantics or the DRAFT API proposal as a whole.
