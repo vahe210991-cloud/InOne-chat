@@ -182,7 +182,35 @@ The declared kind/size/hash are validated against actual bytes and are not trust
 
 Caption may be absent, null or normalized non-empty text. Empty/whitespace caption becomes null. Empty mediaIds is always rejected.
 
-## 6. Pagination and cursor integrity
+## 6. Open implementation proposals (NOT PRODUCT DECISIONS)
+
+The following recommendations are technical proposals only. They must not be treated as product rules or enforced as public API limits until the owner approves them. They are recorded here to let independent implementation proceed without silently deciding product behavior.
+
+### 6.1 Media cardinality and types
+
+**Observed evidence:** the existing native composer stores attachments as a list and has no visible cardinality guard. The current upload intake accepts one media object per request, detects image/video from file signatures, and enforces a 20 MiB image ceiling and 100 MiB general upload ceiling. These are per-object transport limits, not a post attachment-count contract. The current model therefore provides no evidence for an already-approved maximum attachment count.
+
+**Recommendation for owner review:** a post contains 1–10 media associations; each association is exactly one validated image or video. Keep upload as one media object per existing `POST /feed/media` request. Do not allow documents, arbitrary files, polls, locations, or client-provided MIME/object keys through the Feed media contract. Treat 20 MiB image and 100 MiB general upload ceilings as current intake implementation facts, not new product-level promises; video codec/duration/rendition policy remains separately blocked on production decoder approval.
+
+**Implementation boundary:** enforce only the already-binding minimum of one READY media item for publication. Keep the maximum count behind a server policy setting that is not enabled for public rollout until approved. Do not silently hardcode 10 as an accepted product limit.
+
+### 6.2 Minimal author projection
+
+**Recommendation:** `author: { nickname: string }` only. The nickname is read from the existing profile record and is required for the Feed author presentation. Do not include avatar URL/asset ID, profile bio, email, phone, provider metadata, account flags, organization membership, or any internal user/account/device/session identifier. Do not create a public profile route or broaden profile visibility. If no valid nickname exists, fail closed rather than falling back to an internal identifier.
+
+### 6.3 Editable fields and concurrency
+
+**Recommendation:** the only user-editable post field is `caption` (nullable normalized plain text). Media associations, order, owner, status, timestamps, idempotency metadata, revision, storage keys, rendition metadata, and deletion state are server-owned and immutable through the user API. Replacing media is not part of the first lifecycle contract.
+
+Use the existing monotonic `revision` as an optimistic-concurrency token: create at revision 1; PATCH requires the caller's expected revision and updates only when it matches, then increments revision atomically. A stale revision returns a conflict without changing data. Keep revision out of the mutable-field allowlist. Delete is an owner-only state transition and is not a PATCH field.
+
+### 6.4 Idempotency and lifecycle response semantics
+
+Creation idempotency is scoped to authenticated owner plus operation. Persist only a cryptographic hash of the idempotency key and a canonical request fingerprint; same key/same request replays the original result, same key/different request conflicts. The owner is always derived from the active device session.
+
+Post deletion first makes the post and its media unavailable transactionally, then schedules idempotent object cleanup. Physical cleanup must not be a prerequisite for revoking read access. A failed cleanup is retried and observable; it must never restore visibility.
+
+## 7. Pagination and cursor integrity
 
 - Default page size 20; proposed maximum 50 pending load testing.
 - Stable order: createdAt DESC, postId DESC.
