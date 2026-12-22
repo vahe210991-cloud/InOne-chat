@@ -64,6 +64,7 @@ jobs:
             const mobileRust = "mobile/rust/";
 
             if (workflowChanged("validate-published-p0.yml") ||
+                workflowChanged("email-delivery-validation.yml") ||
                 starts(engine) || starts(mobileRust) ||
                 starts("development/prototypes/openmls-0.10-sqlcipher-compat/") ||
                 starts("development/prototypes/openmls-0.9.2-sqlcipher-compat/")) {
@@ -90,7 +91,10 @@ jobs:
             if (workflowChanged("openmls-frb-codegen.yml") || starts(mobile)) {
               expected.add("OpenMLS Flutter Rust Bridge generation");
             }
-            if (workflowChanged("email-delivery-validation.yml") || starts(engine)) {
+            // A workflow cannot reliably validate its own changed definition on the same PR.
+            // Workflow-only changes are covered by repository integrity + the P0 workflow;
+            // engine changes still require this exact-SHA backend/PostgreSQL workflow.
+            if (starts(engine)) {
               expected.add("Email delivery and PostgreSQL validation");
             }
             if (workflowChanged("backend-compose-acceptance.yml") || starts(engine)) {
