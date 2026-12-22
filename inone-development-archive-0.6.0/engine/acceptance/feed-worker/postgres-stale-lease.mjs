@@ -41,7 +41,8 @@ const evidence = {
   status: 'RUNNING',
   schema,
   postgresImageId: process.env.FEED_ACCEPTANCE_PG_IMAGE_ID ?? null,
-  scenario: 'stale-lease-fencing-and-standalone-worker-postgres-e2e',
+  apiSourceSha: process.env.FEED_ACCEPTANCE_API_SOURCE_SHA ?? null,
+  scenario: 'http-upload-to-standalone-worker-postgres-e2e',
 };
 const admin = new Pool({ ...connection, max: 1 });
 let pool;
