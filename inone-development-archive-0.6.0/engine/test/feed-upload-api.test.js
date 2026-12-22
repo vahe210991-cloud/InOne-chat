@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createServer } from '../src/server.js';
 import { createMemoryObjectStore } from '../src/object-store.js';
 import { createFeedPostgresJobStore } from '../src/feed-postgres-job-store.js';
-import { createFeedObjectStore } from '../src/feed-runtime.js';
+import { createFeedObjectStore, createFeedObjectStores } from '../src/feed-runtime.js';
 import { ChatClient, DEFAULT_PASSWORD } from '../src/client.js';
 import { storeForTest } from './helpers.js';
 
@@ -128,14 +128,17 @@ test('authenticated Feed upload creates a durable job but never exposes quaranti
     assert.equal(encryptedBytes.subarray(0, 8).toString('ascii'), 'INONEF01');
     assert.equal(encryptedBytes.equals(JPEG), false);
     assert.deepEqual(await readdir(s.chatFilesDirectory), []);
-    const workerStoreRuntime = await createFeedObjectStore({
-      feedDirectory: s.quarantineDirectory,
+    const workerStoreRuntime = await createFeedObjectStores({
+      quarantineDirectory: s.quarantineDirectory,
+      outputDirectory: path.join(path.dirname(s.quarantineDirectory), 'worker-output'),
       chatFilesDirectory: s.chatFilesDirectory,
-      keyringJson: JSON.stringify({ test_feed_v1: '11'.repeat(32) }),
-      activeKeyId: 'test_feed_v1',
+      quarantineKeyringJson: JSON.stringify({ test_feed_v1: '11'.repeat(32) }),
+      quarantineActiveKeyId: 'test_feed_v1',
+      outputKeyringJson: JSON.stringify({ test_output_v1: '22'.repeat(32) }),
+      outputActiveKeyId: 'test_output_v1',
     });
     try {
-      assert.equal((await workerStoreRuntime.objectStore.get(row.rows[0].quarantine_object_key)).equals(JPEG), true);
+      assert.equal((await workerStoreRuntime.quarantineStore.get(row.rows[0].quarantine_object_key)).equals(JPEG), true);
     } finally {
       workerStoreRuntime.dispose();
     }
