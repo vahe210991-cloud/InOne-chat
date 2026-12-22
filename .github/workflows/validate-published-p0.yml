@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - "security/**"
+      - "feat/feed-*"
     paths:
       - "inone-development-archive-0.6.0/engine/**"
       - "mobile/rust/**"
