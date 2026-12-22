@@ -41,7 +41,7 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
       [groupId, ownerId],
     );
     await db.pool.query(
-      'INSERT INTO room_members(room_id, user_id, joined_seq) VALUES($1, $2, 0), ($1, $3, 0)',
+      'INSERT INTO room_members(room_id, user_id, is_admin, joined_seq) VALUES($1, $2, TRUE, 0), ($1, $3, FALSE, 0)',
       [groupId, ownerId, memberId],
     );
 
