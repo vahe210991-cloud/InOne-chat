@@ -13,7 +13,6 @@ import { createEmailDelivery } from './email-delivery.js';
 import { createFirebaseAdminPushSender } from './firebase-admin-push.js';
 import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
-import { createFeedPostStore } from './feed-post-store.js';
 import { createFeedObjectStores } from './feed-runtime.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
@@ -24,7 +23,6 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
-  const feedPostStore = pool ? createFeedPostStore({ pool, cursorSecret: config.pinPepper }) : null;
   let feedStores = null;
   // Feed API storage is provisioned only from three dedicated, non-overlapping roots.
   // The standalone worker owns cleanup; the API never touches Chat files for Feed objects.
@@ -112,7 +110,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     testUi: config.testUi,
     store,
     feedJobStore,
-    feedPostStore,
+    // Post lifecycle routes stay unavailable in the public runtime until audience ACL is implemented.
     feedPostEditingEnabled: true,
     feedUploadEnabled: config.feedUploadEnabled,
     feedStorageMaxBytes: config.feedStorageMaxBytes,
