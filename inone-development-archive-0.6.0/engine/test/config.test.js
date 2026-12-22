@@ -156,16 +156,24 @@ test('Feed upload remains closed by default and requires operator storage limits
   assert.throws(() => loadConfig({
     ...base,
     INONE_FEED_UPLOAD_ENABLED: 'true',
-    INONE_FILES_DIR: '/var/lib/inone/feed',
-  }), /INONE_FEED_STORAGE_MAX_BYTES/);
+    INONE_FILES_DIR: '/var/lib/inone/chat-files',
+    INONE_FEED_STORAGE_MAX_BYTES: String(20 * 1024 * 1024 * 1024),
+    INONE_FEED_STORAGE_MIN_FREE_BYTES: String(2 * 1024 * 1024 * 1024),
+  }), /INONE_FEED_QUARANTINE_DIR/);
   const enabled = loadConfig({
     ...base,
     INONE_FEED_UPLOAD_ENABLED: 'true',
-    INONE_FILES_DIR: '/var/lib/inone/feed',
+    INONE_FILES_DIR: '/var/lib/inone/chat-files',
     INONE_FEED_STORAGE_MAX_BYTES: String(20 * 1024 * 1024 * 1024),
     INONE_FEED_STORAGE_MIN_FREE_BYTES: String(2 * 1024 * 1024 * 1024),
+    INONE_FEED_QUARANTINE_DIR: '/var/lib/inone/feed/quarantine',
+    INONE_FEED_QUARANTINE_ENCRYPTION_KEYS: JSON.stringify({ ci_feed_v1: '11'.repeat(32) }),
+    INONE_FEED_QUARANTINE_ACTIVE_KEY_ID: 'ci_feed_v1',
   });
   assert.equal(enabled.feedUploadEnabled, true);
   assert.equal(enabled.feedStorageMaxBytes, 20 * 1024 * 1024 * 1024);
   assert.equal(enabled.feedStorageMinFreeBytes, 2 * 1024 * 1024 * 1024);
+  assert.equal(enabled.feedQuarantineDirectory, '/var/lib/inone/feed/quarantine');
+  assert.equal(enabled.feedQuarantineActiveKeyId, 'ci_feed_v1');
+  assert.equal(enabled.feedQuarantineEncryptionKeys, JSON.stringify({ ci_feed_v1: '11'.repeat(32) }));
 });
