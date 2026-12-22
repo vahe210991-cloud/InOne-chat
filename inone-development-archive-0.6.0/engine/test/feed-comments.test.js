@@ -54,12 +54,21 @@ test('Feed comments inherit live post audience, support idempotency, pagination,
       (error) => error?.code === 'FEED_COMMENT_IDEMPOTENCY_CONFLICT',
     );
 
-    assert.equal((await store.get(allPostId, ownerId)).commentsCount, 1);
-    assert.equal((await store.get(allPostId, outsiderId)).commentsCount, 1);
+    for (let index = 0; index < 20; index += 1) {
+      await store.createComment({
+        postId: allPostId, authorId: ownerId, body: 'Owner comment ' + index,
+        idempotencyKey: 'feed-comment-pagination-key-' + String(index).padStart(2, '0'),
+      });
+    }
+    assert.equal((await store.get(allPostId, ownerId)).commentsCount, 21);
+    assert.equal((await store.get(allPostId, outsiderId)).commentsCount, 21);
     const visible = await store.listComments({ postId: allPostId, viewerId: ownerId });
-    assert.equal(visible.items.length, 1);
-    assert.equal(visible.items[0].body, 'First comment');
+    assert.equal(visible.items.length, 20);
+    assert.ok(visible.nextCursor);
     assert.equal(typeof visible.items[0].author.nickname, 'string');
+    const secondPage = await store.listComments({ postId: allPostId, viewerId: ownerId, cursor: visible.nextCursor });
+    assert.equal(secondPage.items.length, 1);
+    assert.equal(secondPage.nextCursor, null);
 
     await assert.rejects(
       store.listComments({ postId: privatePostId, viewerId: outsiderId }),
@@ -104,7 +113,7 @@ test('Feed comments inherit live post audience, support idempotency, pagination,
       commentId: first.comment.commentId, authorId: commenterId,
     });
     assert.equal(deleted.state, 'deleted');
-    assert.equal((await store.get(allPostId, ownerId)).commentsCount, 0);
+    assert.equal((await store.get(allPostId, ownerId)).commentsCount, 20);
     assert.equal((await notificationStore.notificationList(ownerId)).items.length, 0);
   } finally {
     await db.close();
