@@ -24,6 +24,10 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  if (config.feedUploadEnabled) {
+    if (!feedJobStore) throw new Error('Feed upload requires PostgreSQL storage');
+    await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
+  }
   let feedObjectStoreRuntime = null;
   if (config.feedQuarantineDirectory) {
     if (!feedJobStore) throw new Error('Feed quarantine requires PostgreSQL storage');
@@ -35,25 +39,27 @@ export async function startServer({ config, logger = createLogger({ level: confi
     });
   }
   if (config.feedUploadEnabled) {
-    if (!feedJobStore) throw new Error('Feed upload requires PostgreSQL storage');
     if (!feedObjectStoreRuntime) throw new Error('Feed upload requires a dedicated encrypted Feed quarantine store');
-    await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
-    await mkdir(config.filesDir, { recursive: true, mode: 0o700 });
-    const filesystem = await statfs(config.feedQuarantineDirectory);
-    const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
-    if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
+    try {
+      await mkdir(config.filesDir, { recursive: true, mode: 0o700 });
+      const filesystem = await statfs(config.feedQuarantineDirectory);
+      const freeBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+      if (!Number.isSafeInteger(freeBytes) || freeBytes < config.feedStorageMinFreeBytes) {
+        throw new Error('Feed upload cannot start below the configured low-disk watermark');
+      }
+      const storageProbe = feedObjectStoreRuntime.objectStore;
+      const probeKey = randomBytes(16).toString('hex');
+      await storageProbe.put(probeKey, Buffer.from('feed-storage-probe'));
+      await storageProbe.remove(probeKey);
+      const remainingProbe = await storageProbe.getStream(probeKey);
+      if (remainingProbe) {
+        remainingProbe.destroy();
+        throw new Error('Feed storage startup probe could not confirm physical deletion');
+      }
+    } catch (error) {
       feedObjectStoreRuntime.dispose();
-      throw new Error('Feed upload cannot start below the configured low-disk watermark');
-    }
-    const storageProbe = feedObjectStoreRuntime.objectStore;
-    const probeKey = randomBytes(16).toString('hex');
-    await storageProbe.put(probeKey, Buffer.from('feed-storage-probe'));
-    await storageProbe.remove(probeKey);
-    const remainingProbe = await storageProbe.getStream(probeKey);
-    if (remainingProbe) {
-      remainingProbe.destroy();
-      feedObjectStoreRuntime.dispose();
-      throw new Error('Feed storage startup probe could not confirm physical deletion');
+      feedObjectStoreRuntime = null;
+      throw error;
     }
   }
   const feedCleanupWorker = pool && feedObjectStoreRuntime
