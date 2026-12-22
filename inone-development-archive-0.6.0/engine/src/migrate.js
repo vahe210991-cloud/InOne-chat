@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_FILE = path.join(here, 'schema.sql');
 export const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 /** Последняя миграция, уже включённая в schema.sql. Обновляется вместе с каждой новой миграцией. */
-export const SCHEMA_VERSION = '0051-feed-post-cleanup-leases';
+export const SCHEMA_VERSION = '0052-feed-post-audience-acl';
 const LOCK_KEY = 727001;
 
 /** Признак того, что миграция уже применена в базе, созданной до появления таблицы миграций. */
@@ -66,6 +66,7 @@ const MARKERS = {
   '0049-calls-inbox-stream': "EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'inbox'::regclass AND conname = 'inbox_stream_check' AND pg_get_constraintdef(oid) LIKE '%calls%')",
   '0050-feed-post-lifecycle': "to_regclass('feed_posts') IS NOT NULL AND to_regclass('feed_post_media') IS NOT NULL AND to_regclass('feed_post_cleanup_outbox') IS NOT NULL",
   '0051-feed-post-cleanup-leases': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_post_cleanup_outbox' AND column_name = 'fencing_token') AND to_regclass('feed_post_cleanup_claimable') IS NOT NULL",
+  '0052-feed-post-audience-acl': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_posts' AND column_name = 'audience') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_posts' AND column_name = 'audience_target_id') AND to_regclass('feed_posts_audience_timeline') IS NOT NULL",
 
 };
 
