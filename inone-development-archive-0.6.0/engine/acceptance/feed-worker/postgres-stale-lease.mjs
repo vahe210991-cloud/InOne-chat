@@ -446,6 +446,30 @@ try {
     }));
   }
 
+  const unauthenticatedStatus = await fetch(apiBase + '/feed/media/' + workerMediaId);
+  if (unauthenticatedStatus.status !== 401) {
+    throw new Error('Feed media status endpoint accepted an unauthenticated request');
+  }
+  const publicStatusResponse = await fetch(apiBase + '/feed/media/' + workerMediaId, {
+    headers: { authorization: 'Bearer ' + owner.token },
+  });
+  if (publicStatusResponse.status !== 200) {
+    throw new Error('Owner could not read completed Feed media status: ' + publicStatusResponse.status);
+  }
+  const publicStatus = await publicStatusResponse.json();
+  const publicStatusKeys = Object.keys(publicStatus).sort();
+  const expectedStatusKeys = [
+    'byteLength', 'createdAt', 'kind', 'mediaId', 'readyAt', 'state', 'updatedAt',
+  ];
+  if (JSON.stringify(publicStatusKeys) !== JSON.stringify(expectedStatusKeys)
+    || publicStatus.mediaId !== workerMediaId
+    || publicStatus.state !== 'ready'
+    || publicStatus.kind !== 'image'
+    || publicStatus.byteLength !== sourceBytes.length
+    || typeof publicStatus.readyAt !== 'string'
+    || !Number.isFinite(Date.parse(publicStatus.readyAt))) {
+    throw new Error('Owner-facing Feed status DTO did not expose the allowlisted READY state');
+  }
   await signalWorkerAsRoot(workerProcess.pid, 'TERM');
   const workerExit = await Promise.race([
     once(workerProcess, 'exit'),
