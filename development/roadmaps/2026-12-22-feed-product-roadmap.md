@@ -49,11 +49,11 @@
 - обновить ленту и получить согласованное состояние на другом устройстве;
 - получить понятную ошибку при неподдерживаемом файле, потере сети, истечении сессии или отказе обработки.
 
-Единый API/product contract должен закрепить обязательность медиа, формат подписи, количество вложений, статусы и лимиты. Общая видимость уже определена owner decision PR #172: опубликованные элементы, намеренно включённые в общую ленту, читаются всеми зарегистрированными и аутентифицированными аккаунтами; anonymous access запрещён; вложения наследуют eligibility публикации и повторно авторизуются при каждом скачивании. Это не делает публичными профили, drafts или приватные данные. Текущий API proposal остаётся DRAFT для остальных неутверждённых деталей, включая author projection и attachment count.
+Единый API/product contract должен закрепить обязательность медиа, формат подписи, количество вложений, статусы и лимиты. Ранее утверждённая общая видимость из FEED-PRIVACY-001 уточняется настоящим owner decision: каждая публикация получает явную аудиторию из пяти вариантов, описанных в разделе 11. Anonymous access запрещён; все проверки выполняются сервером при каждом чтении, включая media delivery. Это не делает публичными профили, drafts или приватные данные. Текущий API proposal остаётся DRAFT для остальных неутверждённых деталей, включая author projection и attachment count.
 
 ### Не включать в первый релиз без отдельного решения владельца
 
-Комментарии, реакции/лайки, репосты, подписки/follow, социальный граф, блокировки, новые visibility controls, алгоритмическое ранжирование, stories, scheduled posts, drafts, публичный web Feed и anonymous access.
+Подписки/follow, социальный граф, блокировки, алгоритмическое ранжирование, stories, scheduled posts, публичный web Feed и anonymous access. Комментарии, лайки, выбор аудитории и sharing утверждены владельцем и входят в согласованный scope; их реализация описана в этапах 8–10 и разделе 11.
 
 ## 4. Этапы разработки
 
@@ -64,7 +64,7 @@
 **Работы**
 - Свести upload, upload status, публикацию, общую ленту, собственные посты, post detail, edit, delete и media delivery в один контракт.
 - Зафиксировать допустимые типы публикаций, обязательность медиа, caption, количество вложений и статусы upload/media/post.
-- Утвердить правила общей ленты и безопасное представление автора.
+- Утвердить правила аудитории публикаций, доступа к комментариям/лайкам и безопасное представление автора.
 - Уточнить редактируемые поля, idempotency, revision semantics и error codes.
 - Свести текущий POST /feed/media и draft API proposal без дублирования маршрутов.
 
@@ -138,6 +138,7 @@
 
 **Работы**
 - Реализовать GET /feed, GET /posts/:postId, GET /posts/mine и own-profile gallery в рамках утверждённого контракта.
+- Добавить server-side audience authorization для All / Contacts / Organization / Group / Only me; не доверять audience/member IDs из клиента.
 - Использовать keyset pagination с детерминированным порядком и composite cursor, не глубокий OFFSET.
 - Подписывать cursor HMAC и проверять scope/version/integrity.
 - Возвращать только published и не удалённые записи.
@@ -157,7 +158,8 @@
 - Подключить Feed tab вместо placeholder.
 - Создать timeline с loading, empty, error, pull-to-refresh и pagination states.
 - Создать composer: выбор фото/видео, preview, caption, upload progress и processing state.
-- Создать post card/detail с автором, подписью и просмотром медиа.
+- Создать post card/detail с автором, подписью, индикатором аудитории и просмотром медиа.
+- Добавить выбор аудитории в composer и корректное отображение/изменение её при редактировании согласно серверной политике.
 - Добавить собственные публикации и меню edit/delete.
 - Обработать restart приложения, offline, expired session и смену устройства.
 - Использовать нативные Flutter/Dart экраны. Не возвращать WebView/HTML и не использовать mock data в production.
@@ -182,6 +184,9 @@
 - отсутствие private account fields/internal identifiers в DTO;
 - Chat/MLS/file regression;
 - Flutter offline/restart/two-device scenarios.
+- Audience matrix: owner/non-owner, contact/non-contact, organization member/non-member, group member/non-member, Only me, removed membership and revoked device.
+- Comment/like authorization, concurrency, idempotency, pagination, deletion and notification delivery.
+- Share reference cannot widen audience; recipient without permission receives non-enumerating denial.
 
 **CI**
 - Включить все Feed unit suites в стандартные Node scripts.
@@ -220,7 +225,10 @@
 | 5 | feat/flutter-feed-composer | Typed repository, composer, upload/processing states |
 | 6 | feat/flutter-feed-timeline | Timeline, post detail, own posts, edit/delete |
 | 7 | test/feed-beta1-e2e-acceptance | Security, PostgreSQL, worker, Flutter и E2E evidence |
-| 8 | ops/feed-beta1-production-readiness | Deployment, observability, runbooks, rollback |
+| 8 | feat/feed-audience-authorization | Five audience scopes, server-side policy and membership checks |
+| 9 | feat/feed-comments-likes | Audience-scoped comments and likes, counts, pagination and notifications |
+| 10 | feat/feed-chat-sharing | Share post reference and safe preview through existing Chat/MLS |
+| 11 | ops/feed-beta1-production-readiness | Deployment, observability, runbooks, rollback |
 
 PR #332 остаётся текущим worker-runtime workstream. Process entrypoint добавлен, но этап 1 не закрыт до появления утверждённого production decoder/image digest, deployment manifest и успешного real-host acceptance.
 
@@ -296,3 +304,84 @@ The PR deliberately does not claim media rendition delivery or physical post art
 PR #343 latest HEAD `3e0913fb23520da60025f6fa3584c81d1a58b108` adds authenticated rendition streaming. The service validates the stored artifact manifest and resolves opaque object IDs only on the server. Every request rechecks the active device session and that the READY media remains attached to a published post. Responses are non-cacheable and do not expose object keys or long-lived public URLs. Tests cover anonymous denial, authorized cross-account viewing of published media, and access revocation after post deletion. CI for this exact SHA is running; do not mark it PASS until complete.
 
 Post artifact physical cleanup remains incomplete: delete writes a durable cleanup outbox and immediately hides the post, but no post cleanup worker consumes that outbox yet. Post editing remains disabled pending owner approval. Media cardinality remains unapproved and unenforced.
+
+
+## 11. Owner-approved social Feed policy (2026-12-22)
+
+**Статус:** PRODUCT POLICY APPROVED BY OWNER. Реализация ещё не считается выполненной; требуется отдельная схема, API, Flutter и acceptance work.
+
+### 11.1 Аудитория публикации
+
+При создании публикации автор выбирает ровно один режим:
+
+| Значение | Правило доступа |
+|---|---|
+| `ALL` / «Все» | Любой зарегистрированный и аутентифицированный аккаунт InOne. Anonymous access запрещён. |
+| `CONTACTS` / «Контакты» | Автор и пользователи, являющиеся контактами автора согласно существующему каноническому состоянию контактов InOne. |
+| `ORGANIZATION` / «Организация» | Автор и действующие участники организации, к которой публикация привязана. Организация выбирается из доступных автору организаций; membership проверяется сервером. |
+| `GROUP` / «Группа» | Автор и действующие участники выбранной группы. Группа выбирается из доступных автору групп; membership проверяется сервером. |
+| `ONLY_ME` / «Только я» | Только автор. |
+
+Требования реализации:
+- Сохранять audience type и server-resolved organization/group scope как часть post record. Не принимать от клиента owner, membership или произвольный scope identifier без проверки.
+- Для `ORGANIZATION` и `GROUP` требовать ровно один валидный scope соответствующего типа; для остальных режимов scope должен отсутствовать.
+- Автор всегда сохраняет доступ к собственной публикации, пока она существует.
+- Проверять доступ при каждом post read, Feed listing, comment/like operation и media request. Скрытая кнопка или ранее выданный post/media ID не дают доступа.
+- Membership/contact eligibility вычислять по актуальному каноническому состоянию при запросе, а не доверять устаревшему клиентскому кэшу. Удаление контакта, выход из организации/группы или отзыв device session немедленно лишает соответствующего доступа к новым запросам.
+- Не кэшировать ответы между пользователями и не создавать публичные/долгоживущие media URLs.
+- Аудитория выбирается только при создании публикации и после публикации неизменяема. Автор не может изменить, расширить или сузить круг получателей. После публикации разрешены только редактирование описания и удаление публикации. Запрет изменения аудитории должен обеспечиваться серверным контрактом и API (не только отсутствием кнопки в UI). Смена аудитории не должна раскрывать данные в ранее созданных уведомлениях или share previews.
+- При выборе «Организация» или «Группа» интерфейс предлагает только доступные автору scope. Сервер повторно валидирует scope при создании и каждом чтении.
+- «Все» означает все аутентифицированные аккаунты, а не доступ без входа.
+
+### 11.2 Комментарии
+
+- Комментировать может любой пользователь, который в момент операции имеет доступ к публикации по её текущей аудитории.
+- Автор публикации также может комментировать собственную публикацию.
+- Комментарии не имеют самостоятельной более широкой аудитории: каждый read/write/edit/delete проходит post audience authorization.
+- Начальная версия: обычный текст без вложений и без вложенных веток/replies.
+- Поддержать создание, чтение с пагинацией, редактирование и удаление собственного комментария; сервер назначает автора и время.
+- При изменении аудитории или membership комментарии автоматически наследуют новую доступность публикации.
+- Удаление публикации немедленно скрывает её комментарии и запрещает дальнейшие операции.
+- Реализовать счётчик комментариев, устойчивую сортировку, idempotency создания и защиту от конкурентных изменений.
+- Уведомления о новых комментариях отправлять через существующую notification architecture с учётом privacy/access checks; не раскрывать текст комментария или сам факт закрытой публикации пользователям без доступа.
+
+### 11.3 Лайки
+
+- Лайки и их количество видны всем пользователям, имеющим доступ к публикации по её текущей аудитории.
+- Один пользователь может иметь не более одного активного лайка на публикацию.
+- Поддержать add/remove, idempotency, защиту от гонок и согласованный счётчик.
+- Feed/post DTO возвращает count и состояние текущего пользователя (`likedByMe`) только после успешной audience authorization.
+- Если будет список пользователей, поставивших лайк, он подчиняется той же аудитории и не раскрывает внутренние user/account/device/session IDs.
+- После удаления публикации лайки скрываются и дальнейшие операции запрещаются.
+
+### 11.4 Поделиться публикацией через контакты
+
+- Sharing выполняется через существующий InOne Chat/MLS, не через новый транспорт и не через копирование медиа.
+- В чат отправляется opaque post reference и минимальная safe preview card. Не включать приватные поля автора, storage keys, media URLs или содержимое, которое может быть видно за пределами исходной аудитории.
+- Share не меняет аудиторию и не предоставляет получателю дополнительных прав.
+- При открытии ссылки Feed заново проверяет текущую аудиторию и membership. Получатель без доступа получает безопасный non-enumerating отказ; удалённая публикация не открывается.
+- Если доступ есть только у части участников чата, это не должно приводить к утечке preview в общий чат. До отправки UI/API должны либо проверить доступ всех адресатов, либо отправлять share только в допустимый персональный диалог/контекст. Конкретная UX-модель группового чата должна быть закреплена в реализации без ослабления ACL.
+- Не менять MLS, room membership, chat attachment model или общий /files API ради Feed sharing.
+
+### 11.5 Acceptance gates для social scope
+
+- Полная матрица пяти аудиторий для Feed list, post detail, comments, likes и media.
+- Проверка потери доступа после contact removal, organization/group membership removal, audience change и post deletion.
+- Аудитория неизменяема после публикации. Проверить невозможность изменить её через API, повторный запрос, подмену полей и конкурентные запросы. Редактирование описания не должно менять audience или scope.
+- Неавторизованный пользователь не может получить сведения о существовании закрытого поста через IDs, pagination, counts, comments, likes, notifications или share previews.
+- Race/idempotency tests для повторного like/unlike и comment create/edit/delete.
+- Два и более независимых аккаунта и устройства подтверждают ожидаемую видимость и отсутствие утечек.
+- Sharing через Chat/MLS сохраняет исходную ACL; получатель без доступа не видит содержимое.
+- Feed/Chat/MLS regression suite остаётся зелёным.
+
+### 11.6 Обновлённая последовательность реализации
+
+1. Завершить и принять базовый Feed foundation: upload/worker, post lifecycle, read/media, Flutter timeline/composer.
+2. Audience schema/API и central authorization policy. Это prerequisite для social endpoints, а не UI-only feature.
+3. Flutter audience picker только при создании публикации. В режиме редактирования показывать текущую аудиторию как неизменяемое значение; доступны только описание и удаление.
+4. Comments API + Flutter comments UI + notifications.
+5. Likes API + Flutter like state/count/list.
+6. Chat/MLS share reference + safe preview + authorization checks.
+7. Расширить E2E/security/performance matrix и пройти Beta release gate.
+
+Социальные функции не должны маскировать незавершённость базового Feed. Production readiness, worker isolation и release gates из предыдущих разделов остаются обязательными.
