@@ -1,8 +1,10 @@
 // Настройки сервера из переменных окружения. Неверная конфигурация останавливает запуск до открытия порта.
 import { DEFAULT_PHONE_COUNTRIES } from './phone-international.js';
 import { isIP } from 'node:net';
+import path from 'node:path';
 const TEST_PEPPER_MARKERS = ['test-pepper', 'change-me', 'example', 'dev-only'];
 const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
+const isAbsolutePath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isValidAes256Key = (value) => {
   if (typeof value !== 'string') return false;
   if (/^[a-f0-9]{64}$/i.test(value)) return true;
@@ -34,6 +36,9 @@ export function loadConfig(env = process.env) {
     feedUploadEnabled: env.INONE_FEED_UPLOAD_ENABLED === 'true',
     feedStorageMaxBytes: env.INONE_FEED_STORAGE_MAX_BYTES ? Number(env.INONE_FEED_STORAGE_MAX_BYTES) : null,
     feedStorageMinFreeBytes: env.INONE_FEED_STORAGE_MIN_FREE_BYTES ? Number(env.INONE_FEED_STORAGE_MIN_FREE_BYTES) : null,
+    feedQuarantineDirectory: env.INONE_FEED_QUARANTINE_DIR ?? '',
+    feedQuarantineEncryptionKeys: env.INONE_FEED_QUARANTINE_ENCRYPTION_KEYS ?? '',
+    feedQuarantineActiveKeyId: env.INONE_FEED_QUARANTINE_ACTIVE_KEY_ID ?? '',
   docsSecret: env.INONE_DOCS_SECRET ?? '',
   testUi: env.INONE_TEST_UI === '1',
     fileQuotaBytes: env.INONE_FILE_QUOTA_BYTES ? Number(env.INONE_FILE_QUOTA_BYTES) : null,
@@ -71,10 +76,24 @@ export function loadConfig(env = process.env) {
   if (config.trustProxy && config.trustedProxyIps.length === 0) errors.push('INONE_TRUST_PROXY=true requires INONE_TRUSTED_PROXY_IPS');
   if (!config.trustProxy && config.trustedProxyIps.length > 0) errors.push('INONE_TRUSTED_PROXY_IPS requires INONE_TRUST_PROXY=true');
   if (!['verified', 'open'].includes(config.registrationMode)) errors.push('INONE_REGISTRATION_MODE must be verified or open');
+  const feedQuarantineConfigured = Boolean(
+    config.feedQuarantineDirectory || config.feedQuarantineEncryptionKeys || config.feedQuarantineActiveKeyId,
+  );
+  if (feedQuarantineConfigured) {
+    if (!config.feedQuarantineDirectory || !isAbsolutePath(config.feedQuarantineDirectory)) {
+      errors.push('INONE_FEED_QUARANTINE_DIR must be an absolute path when Feed quarantine is configured');
+    }
+    if (!config.feedQuarantineEncryptionKeys) errors.push('INONE_FEED_QUARANTINE_ENCRYPTION_KEYS is required when Feed quarantine is configured');
+    if (!config.feedQuarantineActiveKeyId) errors.push('INONE_FEED_QUARANTINE_ACTIVE_KEY_ID is required when Feed quarantine is configured');
+    if (!config.filesDir) errors.push('INONE_FILES_DIR is required when Feed quarantine is configured to prove storage separation');
+  }
   if (config.feedUploadEnabled) {
     if (!Number.isSafeInteger(config.feedStorageMaxBytes) || config.feedStorageMaxBytes <= 0) errors.push('INONE_FEED_STORAGE_MAX_BYTES must be a positive safe integer when Feed upload is enabled');
     if (!Number.isSafeInteger(config.feedStorageMinFreeBytes) || config.feedStorageMinFreeBytes <= 0) errors.push('INONE_FEED_STORAGE_MIN_FREE_BYTES must be a positive safe integer when Feed upload is enabled');
     if (!config.filesDir) errors.push('INONE_FILES_DIR is required when Feed upload is enabled');
+    if (!config.feedQuarantineDirectory) errors.push('INONE_FEED_QUARANTINE_DIR is required when Feed upload is enabled');
+    if (!config.feedQuarantineEncryptionKeys) errors.push('INONE_FEED_QUARANTINE_ENCRYPTION_KEYS is required when Feed upload is enabled');
+    if (!config.feedQuarantineActiveKeyId) errors.push('INONE_FEED_QUARANTINE_ACTIVE_KEY_ID is required when Feed upload is enabled');
   }
   if (!['memory', 'smtp'].includes(config.mailTransport)) errors.push('INONE_MAIL_TRANSPORT must be memory or smtp');
   if (!Number.isInteger(config.port) || config.port < 0 || config.port > 65535) errors.push('PORT must be a port number');
