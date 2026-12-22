@@ -193,7 +193,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -476,11 +476,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     return rec && !rec.revoked ? rec : null;
   };
   if (!objectStore) objectStore = filesDir ? createFsObjectStore(filesDir) : createMemoryObjectStore();
-  if (feedUploadEnabled && !feedJobStore) {
-    throw new Error('Feed upload requires a durable PostgreSQL job store');
-  }
-  if (feedUploadEnabled && (!feedObjectStore || feedObjectStore === objectStore)) {
-    throw new Error('Feed upload requires a dedicated encrypted Feed quarantine object store');
+  if (feedUploadEnabled && (!feedJobStore || !feedObjectStore || feedObjectStore === objectStore)) {
+    throw new Error('Feed upload requires PostgreSQL and a dedicated encrypted Feed quarantine object store');
   }
   const feedUploadIntake = feedJobStore && feedObjectStore ? createFeedUploadIntake({
     objectStore: feedObjectStore,
@@ -991,19 +988,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           throw error;
         }
       }
-      if (pathOnly.startsWith('/feed/media/')) {
-        if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+
+      const feedUploadStatusMatch = /^\/feed\/media\/([a-f0-9]{32})$/u.exec(pathOnly);
+      if (feedUploadStatusMatch && req.method === 'GET') {
         if (!feedUploadEnabled || typeof feedJobStore?.getUploadStatus !== 'function') {
           return send(res, 503, { error: 'Feed media status is unavailable' });
         }
         const d = await authed(req);
         if (!d) return send(res, 401, { error: 'unauthorized' });
-        const match = /^\/feed\/media\/([a-f0-9]{32})$/u.exec(pathOnly);
-        if (!match) return send(res, 404, { error: 'not found' });
-        const status = await feedJobStore.getUploadStatus({ mediaId: match[1], ownerId: d.userId });
+        const status = await feedJobStore.getUploadStatus({ mediaId: feedUploadStatusMatch[1], ownerId: d.userId });
         if (!status) return send(res, 404, { error: 'not found' });
         return send(res, 200, status);
       }
+
       if (req.method === 'GET' && pathOnly === '/readyz') {
         try {
           await storage.ping();
@@ -1041,6 +1038,92 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       } catch { return send(res, 400, { error: 'bad json' }); }
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
+
+      // Preserve the maintenance write lock for Feed mutations without adding a flag read to unrelated routes.
+      if (['POST', 'PATCH', 'DELETE'].includes(req.method) && p.startsWith('/feed/posts')
+        && (await currentFlags())['maintenance.enabled']) {
+        return send(res, 503, { error: 'maintenance', code: 'maintenance' });
+      }
+
+      const feedPostError = (error) => {
+        if (error?.code === 'FEED_POST_INVALID') return send(res, 400, { error: 'invalid post request', code: 'invalid_post' });
+        if (error?.code === 'FEED_POST_MEDIA_NOT_READY') return send(res, 409, { error: 'media not ready or unavailable', code: 'media_not_ready' });
+        if (error?.code === 'FEED_POST_IDEMPOTENCY_CONFLICT') return send(res, 409, { error: 'idempotency key conflict', code: 'idempotency_conflict' });
+        if (error?.code === 'FEED_POST_REVISION_CONFLICT') return send(res, 409, { error: 'post revision is stale', code: 'revision_conflict' });
+        if (error?.code === 'FEED_POST_NOT_FOUND') return send(res, 404, { error: 'post not found', code: 'not_found' });
+        throw error;
+      };
+      if (p === '/feed/posts' && req.method === 'POST') {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed post lifecycle unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !['caption', 'mediaIds'].includes(k))) return send(res, 400, { error: 'only caption and mediaIds are accepted', code: 'invalid_post' });
+        try {
+          const result = await feedPostStore.create({ ownerId: d.userId, caption: body.caption, mediaIds: body.mediaIds, idempotencyKey: req.headers['idempotency-key'] });
+          return send(res, result.replayed ? 200 : 201, result.post);
+        } catch (error) { return feedPostError(error); }
+      }
+      if ((p === '/feed' || p === '/feed/posts/mine') && req.method === 'GET') {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed read API unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        try { return send(res, 200, await feedPostStore.list({ scope: p === '/feed' ? 'feed' : 'mine', ownerId: d.userId, viewerId: d.userId, cursor: url.searchParams.get('cursor') })); }
+        catch (error) { return feedPostError(error); }
+      }
+      const feedMediaReadMatch = p.match(/^\/feed\/media\/([a-f0-9]{32})\/([a-z][a-z0-9_-]{0,31})$/u);
+      if (feedMediaReadMatch) {
+        if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
+        if (!feedPostStore || !feedOutputStore || feedOutputStore === objectStore) return send(res, 503, { error: 'Feed media delivery unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        let artifact;
+        try { artifact = await feedPostStore.getMediaArtifact(feedMediaReadMatch[1], feedMediaReadMatch[2]); }
+        catch { return send(res, 503, { error: 'media storage unavailable', code: 'media_unavailable' }); }
+        if (!artifact) return send(res, 404, { error: 'media not found', code: 'not_found' });
+        let stream;
+        try { stream = await feedOutputStore.getStream(artifact.objectId); }
+        catch { return send(res, 503, { error: 'media storage unavailable', code: 'media_unavailable' }); }
+        if (!stream) return send(res, 404, { error: 'media not found', code: 'not_found' });
+        res.writeHead(200, {
+          'content-type': artifact.contentType,
+          'content-length': String(artifact.byteLength),
+          'content-disposition': 'inline',
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'no-referrer',
+          'cross-origin-resource-policy': 'same-origin',
+          'accept-ranges': 'none',
+        });
+        res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
+        stream.once('error', (error) => { if (!res.headersSent) send(res, 503, { error: 'media stream failed', code: 'media_unavailable' }); else res.destroy(error); });
+        stream.pipe(res);
+        return;
+      }
+      const feedPostMatch = p.match(/^\/feed\/posts\/([a-f0-9]{32})$/u);
+      if (feedPostMatch) {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed post API unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const postId = feedPostMatch[1];
+        if (req.method === 'GET') {
+          try { const post = await feedPostStore.get(postId, d.userId); return post ? send(res, 200, post) : send(res, 404, { error: 'post not found', code: 'not_found' }); }
+          catch (error) { return feedPostError(error); }
+        }
+        if (req.method === 'PATCH') {
+          if (!feedPostEditingEnabled) return send(res, 503, { error: 'post editing contract awaits owner approval', code: 'post_editing_contract_pending' });
+          if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+          if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !['caption', 'expectedRevision'].includes(k))) return send(res, 400, { error: 'only caption and expectedRevision are accepted', code: 'invalid_post' });
+          try { return send(res, 200, await feedPostStore.update({ postId, ownerId: d.userId, caption: body.caption, expectedRevision: body.expectedRevision })); }
+          catch (error) { return feedPostError(error); }
+        }
+        if (req.method === 'DELETE') {
+          if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+          try { return send(res, 200, await feedPostStore.delete({ postId, ownerId: d.userId })); }
+          catch (error) { return feedPostError(error); }
+        }
+        return send(res, 405, { error: 'method not allowed' });
+      }
 
       // Режим обслуживания: записи отключены; чтение, выход, обновление сессии и операторские маршруты работают.
       if (req.method !== 'GET' && !['/logout', '/token/refresh'].includes(p) && (await currentFlags())['maintenance.enabled']) {
