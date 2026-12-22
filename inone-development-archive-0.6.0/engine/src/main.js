@@ -130,31 +130,18 @@ export async function startServer({ config, logger = createLogger({ level: confi
       registrationMode: config.registrationMode,
       publicUrl: config.publicUrl,
       bodyLimit: config.bodyLimitBytes,
-          requirePhone: config.requirePhone,
+      requirePhone: config.requirePhone,
       mailer,
       pushDelivery,
       devEmailCode: config.devEmailCode,
-          smsEnabled: config.smsEnabled,
-          phoneBlockedCountries: config.phoneBlockedCountries,
+      smsEnabled: config.smsEnabled,
+      phoneBlockedCountries: config.phoneBlockedCountries,
       phoneAllowedCountries: config.phoneAllowedCountries,
       logger,
       contactCardPool: pool,
       contactCardEnabled: Boolean(pool) && process.env.INONE_CONTACT_CARD_ENABLED !== 'false',
     });
     app.server.requestTimeout = config.requestTimeoutMs;
-    app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
-    let cleanupTimer = null;
-    await new Promise((resolve, reject) => {
-      app.server.once('error', reject);
-      app.server.listen(config.port, config.host, () => {
-        cleanupTimer = setInterval(() => {
-          app.sweepExpired().catch(() => {});
-        }, 10 * 60_000);
-        cleanupTimer.unref();
-        resolve();
-      });
-    });
-      app.server.requestTimeout = config.requestTimeoutMs;
     app.server.headersTimeout = Math.min(config.requestTimeoutMs, 60000);
     await new Promise((resolve, reject) => {
       app.server.once('error', reject);
