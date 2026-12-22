@@ -12,7 +12,7 @@ const fail = (code) => { const error = new Error(code); error.code = code; throw
 const normalizeCommentBody = (value) => {
   if (typeof value !== 'string') return null;
   const normalized = value.normalize('NFC').replace(/\r\n?/gu, '\n').trim();
-  return normalized.length >= 1 && normalized.length <= 4000 ? normalized : null;
+  return normalized.length >= 1 && normalized.length <= 4000 && !normalized.includes('\u0000') ? normalized : null;
 };
 const normalizeCaption = (value) => {
   if (value === undefined || value === null) return null;
