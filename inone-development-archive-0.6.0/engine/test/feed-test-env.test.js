@@ -19,6 +19,10 @@ test('full Node and PostgreSQL suites run with isolated Feed upload enabled', ()
   };
   assert.equal(isWithin(process.env.INONE_FILES_DIR, process.env.INONE_FEED_QUARANTINE_DIR), false);
   assert.equal(isWithin(process.env.INONE_FEED_QUARANTINE_DIR, process.env.INONE_FILES_DIR), false);
+  assert.equal(isWithin(process.env.INONE_FILES_DIR, process.env.INONE_FEED_OUTPUT_DIR), false);
+  assert.equal(isWithin(process.env.INONE_FEED_OUTPUT_DIR, process.env.INONE_FILES_DIR), false);
+  assert.equal(isWithin(process.env.INONE_FEED_QUARANTINE_DIR, process.env.INONE_FEED_OUTPUT_DIR), false);
+  assert.equal(isWithin(process.env.INONE_FEED_OUTPUT_DIR, process.env.INONE_FEED_QUARANTINE_DIR), false);
   assert.equal(statSync(process.env.INONE_FILES_DIR).isDirectory(), true);
   assert.equal(statSync(process.env.INONE_FEED_QUARANTINE_DIR).isDirectory(), true);
   assert.equal(statSync(process.env.INONE_FEED_OUTPUT_DIR).isDirectory(), true);
