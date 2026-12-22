@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir } from 'node:fs/promises';
+import { chmod, lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import { createFeedFsObjectStore } from './feed-object-store.js';
@@ -14,7 +14,35 @@ function isSameOrWithin(parent, candidate) {
   );
 }
 
-function validateDirectories(feedDirectory, chatFilesDirectory) {
+async function resolveRealPath(candidate) {
+  let current = path.resolve(candidate);
+  const missingSegments = [];
+  while (true) {
+    try {
+      const resolved = await realpath(current);
+      return path.resolve(resolved, ...missingSegments.reverse());
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      const parent = path.dirname(current);
+      if (parent === current) throw error;
+      missingSegments.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+async function rejectFeedRootSymlink(directory) {
+  try {
+    const info = await lstat(directory);
+    if (info.isSymbolicLink()) {
+      throw new Error('Feed object-store root must not be a symlink');
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+async function validateDirectories(feedDirectory, chatFilesDirectory) {
   if (typeof feedDirectory !== 'string' || !path.isAbsolute(feedDirectory)) {
     throw new TypeError('INONE_FEED_FILES_DIR must be an absolute path');
   }
@@ -27,7 +55,34 @@ function validateDirectories(feedDirectory, chatFilesDirectory) {
   if (isSameOrWithin(feedRoot, chatRoot) || isSameOrWithin(chatRoot, feedRoot)) {
     throw new Error('Feed and chat object stores must use non-overlapping directories');
   }
-  return feedRoot;
+
+  await rejectFeedRootSymlink(feedRoot);
+  const [realFeedRoot, realChatRoot] = await Promise.all([
+    resolveRealPath(feedRoot),
+    resolveRealPath(chatRoot),
+  ]);
+  if (isSameOrWithin(realFeedRoot, realChatRoot) || isSameOrWithin(realChatRoot, realFeedRoot)) {
+    throw new Error('Feed and chat object stores must use non-overlapping directories');
+  }
+  return realFeedRoot;
+}
+
+async function validateDisjointRoots(directories) {
+  const roots = await Promise.all(directories.map(async (directory, index) => {
+    if (typeof directory !== 'string' || !path.isAbsolute(directory)) {
+      throw new TypeError('Feed quarantine, output and chat directories must be absolute paths');
+    }
+    if (index < 2) await rejectFeedRootSymlink(path.resolve(directory));
+    return resolveRealPath(directory);
+  }));
+  for (let left = 0; left < roots.length; left += 1) {
+    for (let right = left + 1; right < roots.length; right += 1) {
+      if (isSameOrWithin(roots[left], roots[right])
+        || isSameOrWithin(roots[right], roots[left])) {
+        throw new Error('Feed quarantine, output and chat stores must use pairwise non-overlapping directories');
+      }
+    }
+  }
 }
 
 /**
@@ -44,11 +99,10 @@ export async function createFeedObjectStore({
   activeKeyId,
   chunkBytes,
 }) {
-  const root = validateDirectories(feedDirectory, chatFilesDirectory);
-
   // Parse and validate all key material before touching the filesystem.
   const keyProvider = createFeedEncryptionKeyProvider({ keyringJson, activeKeyId });
   try {
+    const root = await validateDirectories(feedDirectory, chatFilesDirectory);
     await mkdir(root, { recursive: true, mode: 0o700 });
     const info = await lstat(root);
     if (!info.isDirectory() || info.isSymbolicLink()) {
@@ -108,7 +162,7 @@ export async function createFeedObjectStores({
   quarantineChunkBytes,
   outputChunkBytes,
 }) {
-  validateDisjointRoots([quarantineDirectory, outputDirectory, chatFilesDirectory]);
+  await validateDisjointRoots([quarantineDirectory, outputDirectory, chatFilesDirectory]);
 
   let quarantine;
   let output;
