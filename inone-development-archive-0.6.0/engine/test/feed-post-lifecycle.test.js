@@ -26,10 +26,10 @@ test('Feed post lifecycle enforces READY ownership, idempotency, revision fencin
   const artifact=[{variant:'preview',contentType:'image/jpeg',byteLength:JPEG.length,sha256:createHash('sha256').update(JPEG).digest('hex'),width:null,height:null,durationMs:null,objectId}];
   await db.pool.query('UPDATE feed_media SET artifact_manifest=$2::jsonb WHERE media_id=$1',[mediaId,JSON.stringify(artifact)]);
   await db.pool.query("UPDATE feed_upload_reservations SET state='committed' WHERE media_id=$1",[mediaId]);
-  const created=await request(base,'POST','/feed/posts',owner.token,{caption:'First post',mediaIds:[mediaId]},{'idempotency-key':'feed-post-create-key-0001'});
+  const created=await request(base,'POST','/feed/posts',owner.token,{caption:'First post',mediaIds:[mediaId],audience:'ALL'},{'idempotency-key':'feed-post-create-key-0001'});
   assert.equal(created.status,201);assert.equal(created.json.author.nickname,'Feed Owner');assert.equal(created.json.revision,1);assert.equal(created.json.media.length,1);assert.equal('ownerId' in created.json,false);
-  const replay=await request(base,'POST','/feed/posts',owner.token,{caption:'First post',mediaIds:[mediaId]},{'idempotency-key':'feed-post-create-key-0001'});assert.equal(replay.status,200);assert.equal(replay.json.postId,created.json.postId);
-  const conflict=await request(base,'POST','/feed/posts',owner.token,{caption:'different',mediaIds:[mediaId]},{'idempotency-key':'feed-post-create-key-0001'});assert.equal(conflict.status,409);
+  const replay=await request(base,'POST','/feed/posts',owner.token,{caption:'First post',mediaIds:[mediaId],audience:'ALL'},{'idempotency-key':'feed-post-create-key-0001'});assert.equal(replay.status,200);assert.equal(replay.json.postId,created.json.postId);
+  const conflict=await request(base,'POST','/feed/posts',owner.token,{caption:'different',mediaIds:[mediaId],audience:'ALL'},{'idempotency-key':'feed-post-create-key-0001'});assert.equal(conflict.status,409);
   const foreign=await request(base,'GET',`/feed/posts/${created.json.postId}`,other.token);assert.equal(foreign.status,200);
   const anonymous=await fetch(base+`/feed/media/${mediaId}/preview`);assert.equal(anonymous.status,401);await anonymous.arrayBuffer();
   const delivered=await fetch(base+`/feed/media/${mediaId}/preview`,{headers:{authorization:`Bearer ${other.token}`}});
