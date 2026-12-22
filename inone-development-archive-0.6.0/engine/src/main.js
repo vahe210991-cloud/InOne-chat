@@ -24,6 +24,46 @@ export async function startServer({ config, logger = createLogger({ level: confi
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
+  const pushSender = config.firebaseProjectId && pool
+    ? await createFirebaseAdminPushSender({
+      projectId: config.firebaseProjectId,
+      serviceAccountJson: config.firebaseServiceAccountJson,
+    })
+    : null;
+  const pushDelivery = pushSender
+    ? createPushDelivery({
+      pool,
+      sender: pushSender,
+      encryptionKey: config.pushEncryptionKey,
+      logger,
+      pollIntervalMs: config.pushWorkerPollMs,
+      maxAttempts: config.pushMaxAttempts,
+    })
+    : undefined;
+  if (pushDelivery) await pushDelivery.backfillLegacyRegistrations();
+  const smtpMailer = config.mailTransport === 'smtp'
+    ? createSmtpMailer({
+      host: config.smtpHost,
+      port: config.smtpPort,
+      secure: config.smtpSecure,
+      requireTls: config.smtpRequireTls,
+      user: config.smtpUser,
+      password: config.smtpPassword,
+      from: config.smtpFrom,
+      logger,
+    })
+    : null;
+  if (smtpMailer && !pool) throw new Error('SMTP email delivery requires PostgreSQL');
+  const mailer = smtpMailer
+    ? createEmailDelivery({
+      pool,
+      smtpMailer,
+      encryptionKey: config.emailEncryptionKey,
+      logger,
+      pollIntervalMs: config.emailWorkerPollMs,
+      maxAttempts: config.emailMaxAttempts,
+    })
+    : undefined;
   if (config.feedUploadEnabled) {
     if (!feedJobStore) throw new Error('Feed upload requires PostgreSQL storage');
     await feedJobStore.assertStorageReady({ globalCeilingBytes: config.feedStorageMaxBytes });
@@ -69,46 +109,6 @@ export async function startServer({ config, logger = createLogger({ level: confi
       logger,
     })
     : null;
-  const pushSender = config.firebaseProjectId && pool
-    ? await createFirebaseAdminPushSender({
-      projectId: config.firebaseProjectId,
-      serviceAccountJson: config.firebaseServiceAccountJson,
-    })
-    : null;
-  const pushDelivery = pushSender
-    ? createPushDelivery({
-      pool,
-      sender: pushSender,
-      encryptionKey: config.pushEncryptionKey,
-      logger,
-      pollIntervalMs: config.pushWorkerPollMs,
-      maxAttempts: config.pushMaxAttempts,
-    })
-    : undefined;
-  if (pushDelivery) await pushDelivery.backfillLegacyRegistrations();
-  const smtpMailer = config.mailTransport === 'smtp'
-    ? createSmtpMailer({
-      host: config.smtpHost,
-      port: config.smtpPort,
-      secure: config.smtpSecure,
-      requireTls: config.smtpRequireTls,
-      user: config.smtpUser,
-      password: config.smtpPassword,
-      from: config.smtpFrom,
-      logger,
-    })
-    : null;
-  if (smtpMailer && !pool) throw new Error('SMTP email delivery requires PostgreSQL');
-  const mailer = smtpMailer
-    ? createEmailDelivery({
-      pool,
-      smtpMailer,
-      encryptionKey: config.emailEncryptionKey,
-      logger,
-      pollIntervalMs: config.emailWorkerPollMs,
-      maxAttempts: config.emailMaxAttempts,
-    })
-    : undefined;
   let app;
   let cleanupTimer = null;
   try {
