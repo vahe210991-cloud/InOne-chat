@@ -34,6 +34,12 @@ const isAcceptanceInput = input && typeof input === 'object' && !Array.isArray(i
 if (!isAcceptanceInput) {
   const forbiddenEnvironment = [
     'DATABASE_URL',
+    'PGPASSWORD',
+    'PGUSER',
+    'PGHOST',
+    'PGDATABASE',
+    'PGOPTIONS',
+    'PGPORT',
     'INONE_FILES_DIR',
     'INONE_FEED_QUARANTINE_DIR',
     'INONE_FEED_OUTPUT_DIR',
