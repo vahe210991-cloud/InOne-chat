@@ -691,7 +691,7 @@ try {
     throw new Error('Standalone Feed worker did not reconcile global storage accounting after source deletion');
   }
 
-  if (workerProcess.pid === process.pid) {
+  if (firstWorkerPid === process.pid) {
     throw new Error('Standalone Feed worker must run in a separate operating-system process');
   }
   const workerProcessChecks = {
