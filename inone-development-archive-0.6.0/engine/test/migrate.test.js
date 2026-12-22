@@ -14,6 +14,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const LEGACY_SCHEMA = readFileSync(path.join(here, 'fixtures', 'schema-alpha21.sql'), 'utf8');
 const URL_ = process.env.DATABASE_URL;
 
+async function assertFeedCommentsSchema(pool) {
+  const { rows } = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_comments' AND column_name IN ('comment_id', 'post_id', 'author_id', 'body', 'revision', 'status', 'idempotency_key_hash', 'request_fingerprint') ORDER BY column_name");
+  assert.deepEqual(rows.map((row) => row.column_name), ['author_id', 'body', 'comment_id', 'idempotency_key_hash', 'post_id', 'request_fingerprint', 'revision', 'status']);
+  const notificationColumns = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'notifications' AND column_name = 'source_feed_comment_id'");
+  assert.equal(notificationColumns.rowCount, 1);
+  const typeConstraint = await pool.query("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = 'notifications'::regclass AND conname = 'notifications_type_check'");
+  assert.match(typeConstraint.rows[0].definition, /feed_comment/u);
+}
+
 async function assertFeedAudienceSchema(pool) {
   const { rows } = await pool.query(
     "SELECT column_name, column_default FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_posts' AND column_name IN ('audience', 'audience_target_id') ORDER BY column_name",
@@ -261,6 +270,7 @@ test('новая база создаётся из schema.sql и получает
     await assertBeta1SixFlowsSchema(db.pool);
     await assertBeta1ActivityAuthorization(db.pool);
     await assertFeedAudienceSchema(db.pool);
+    await assertFeedCommentsSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
@@ -288,6 +298,7 @@ test('старая база из выпуска alpha.21 обновляется,
     await assertContactCardOwnerPublicationSchema(db.pool);
     await assertBeta1SixFlowsSchema(db.pool);
     await assertBeta1ActivityAuthorization(db.pool);
+    await assertFeedCommentsSchema(db.pool);
   } finally {
     await db.close();
   }
