@@ -21,7 +21,9 @@
 | Flutter | Нет подключённого нативного Feed, composer и typed repository |
 | End-to-end | Не доказан сценарий upload → process → publish → feed → media read на двух устройствах |
 
-**Текущее evidence PR #332:** HEAD `91927398b8339e0c6b2f0dd71255afb8e2ebc748`; exact-SHA CI и исправленный Docker/cgroup acceptance ещё выполняются. Ранее зелёный SHA `c837776c687343151ef0e1db4ffa68d502ad8830` не является доказательством для нового HEAD.\n\n**Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
+**Текущее evidence PR #332:** HEAD `91927398b8339e0c6b2f0dd71255afb8e2ebc748`; exact-SHA CI и исправленный Docker/cgroup acceptance ещё выполняются. Ранее зелёный SHA `c837776c687343151ef0e1db4ffa68d502ad8830` не является доказательством для нового HEAD.
+
+**Вывод:** сейчас реализована техническая основа движка, часть media intake и отдельный worker process entrypoint. Пользовательская функция Feed ещё не собрана.
 
 ## 2. Продуктовые и архитектурные границы
 
