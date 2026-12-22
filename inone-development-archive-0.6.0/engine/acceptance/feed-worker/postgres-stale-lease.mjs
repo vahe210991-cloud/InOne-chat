@@ -8,7 +8,11 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createFeedObjectStores } from '../../src/feed-runtime.js';
+import { createFeedPostgresJobStore } from '../../src/feed-postgres-job-store.js';
 import { createFeedPostgresLeaseStore } from '../../src/feed-postgres-lease-store.js';
+import { createServer } from '../../src/server.js';
+import { createMemoryObjectStore } from '../../src/object-store.js';
+import { ChatClient, DEFAULT_PASSWORD } from '../../src/client.js';
 
 const { Pool } = pg;
 const evidenceDir = process.env.FEED_ACCEPTANCE_EVIDENCE_DIR;
@@ -42,6 +46,7 @@ const evidence = {
 const admin = new Pool({ ...connection, max: 1 });
 let pool;
 let workerProcess;
+let apiSrv;
 let workerStores;
 let workerTempRoot;
 let workerStdout = '';
@@ -207,25 +212,14 @@ try {
     || checks.finalLeaseExpiresAt !== null) {
     throw new Error('PostgreSQL stale lease fencing assertions failed: ' + JSON.stringify(checks));
   }
-  // Exercise the actual standalone worker process against this PostgreSQL schema.
-  // The decoder fixture is test-only and receives media bytes only, never DB or storage secrets.
-  const workerOwnerId = '@feed-worker-process-acceptance';
+  // Exercise the real HTTP upload route and then the actual standalone worker process.
+  // The API route implementation is pinned by the acceptance workflow to PR #335's exact SHA.
+  const workerOwnerId = '@feed-worker-process-acceptance:example.test';
   const workerDeviceKey = workerOwnerId + '|device-1';
-  const workerMediaId = randomBytes(16).toString('hex');
-  const workerJobId = randomBytes(16).toString('hex');
-  const workerQuarantineObjectId = randomBytes(16).toString('hex');
   const sourceBytes = Buffer.from([
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x02, 0x03,
   ]);
   const sourceSha256 = createHash('sha256').update(sourceBytes).digest('hex');
-  await pool.query(
-    'INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)',
-    [workerOwnerId, 'acceptance-only-hash'],
-  );
-  await pool.query(
-    'INSERT INTO devices (device_key, user_id, device_id, created_at) VALUES ($1, $2, $3, 1)',
-    [workerDeviceKey, workerOwnerId, 'device-1'],
-  );
 
   workerTempRoot = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-worker-process-'));
   const chatFilesDirectory = path.join(workerTempRoot, 'chat-files');
@@ -243,25 +237,106 @@ try {
     outputKeyringJson,
     outputActiveKeyId: 'test_output_v1',
   });
-  await workerStores.quarantineStore.put(workerQuarantineObjectId, sourceBytes);
 
   await pool.query(
-    'INSERT INTO feed_storage_accounts (owner_id, used_bytes, reserved_bytes) VALUES ($1, $2, 0)',
-    [workerOwnerId, sourceBytes.length],
+    'INSERT INTO accounts (user_id, password_hash) VALUES ($1, $2)',
+    [workerOwnerId, 'acceptance-only-hash'],
   );
   await pool.query(
-    'UPDATE feed_storage_global SET used_bytes = used_bytes + $1, updated_at = clock_timestamp() WHERE singleton = TRUE',
-    [sourceBytes.length],
-  );
-  await pool.query(
-    'INSERT INTO feed_media (media_id, owner_id, owner_device_key, kind, quarantine_object_key, source_byte_length, source_sha256) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-    [workerMediaId, workerOwnerId, workerDeviceKey, 'image', workerQuarantineObjectId, sourceBytes.length, sourceSha256],
-  );
-  await pool.query(
-    'INSERT INTO feed_media_jobs (job_id, media_id) VALUES ($1, $2)',
-    [workerJobId, workerMediaId],
+    'INSERT INTO devices (device_key, user_id, device_id, created_at) VALUES ($1, $2, $3, 1)',
+    [workerDeviceKey, workerOwnerId, 'device-1'],
   );
 
+  const chatObjectStore = createMemoryObjectStore();
+  apiSrv = createServer({
+    pinPepper: randomBytes(24).toString('hex'),
+    objectStore: chatObjectStore,
+    feedObjectStore: workerStores.quarantineStore,
+    feedJobStore: createFeedPostgresJobStore({ pool }),
+    feedUploadEnabled: true,
+    feedStorageMaxBytes: 100 * 1024 * 1024,
+    feedStorageMinFreeBytes: 1,
+    registrationMode: 'open',
+    requirePhone: false,
+  });
+  await new Promise((resolve) => apiSrv.server.listen(0, '127.0.0.1', resolve));
+  const apiBase = 'http://127.0.0.1:' + apiSrv.server.address().port;
+  const owner = await ChatClient.create(apiBase, workerOwnerId, 'device-1', DEFAULT_PASSWORD);
+
+  const unauthenticatedUpload = await fetch(apiBase + '/feed/media', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': String(sourceBytes.length),
+    },
+    body: sourceBytes,
+  });
+  if (unauthenticatedUpload.status !== 401) {
+    throw new Error('Feed upload accepted a request without an active device session');
+  }
+
+  const uploadHeaders = {
+    authorization: 'Bearer ' + owner.token,
+    'content-type': 'application/octet-stream',
+    'content-length': String(sourceBytes.length),
+    'idempotency-key': 'feed-worker-process-e2e-0001',
+  };
+  const uploadResponse = await fetch(apiBase + '/feed/media', {
+    method: 'POST',
+    headers: uploadHeaders,
+    body: sourceBytes,
+  });
+  if (uploadResponse.status !== 202) {
+    throw new Error('Authenticated Feed upload did not return 202: ' + uploadResponse.status);
+  }
+  const acceptedUpload = await uploadResponse.json();
+  if (acceptedUpload.state !== 'queued' || acceptedUpload.kind !== 'image'
+    || typeof acceptedUpload.mediaId !== 'string') {
+    throw new Error('Feed upload returned an invalid queued media response');
+  }
+
+  const replayResponse = await fetch(apiBase + '/feed/media', {
+    method: 'POST',
+    headers: uploadHeaders,
+    body: sourceBytes,
+  });
+  if (replayResponse.status !== 202
+    || (await replayResponse.json()).mediaId !== acceptedUpload.mediaId) {
+    throw new Error('Idempotent Feed upload replay did not return the original media ID');
+  }
+
+  const uploadedRow = (await pool.query(
+    [
+      'SELECT m.owner_id, m.owner_device_key, m.quarantine_object_key,',
+      'm.source_byte_length, m.source_sha256, j.job_id, j.state',
+      'FROM feed_media m JOIN feed_media_jobs j ON j.media_id = m.media_id',
+      'WHERE m.media_id = $1',
+    ].join(' '),
+    [acceptedUpload.mediaId],
+  )).rows[0];
+  if (!uploadedRow
+    || uploadedRow.owner_id !== workerOwnerId
+    || uploadedRow.owner_device_key !== workerDeviceKey
+    || Number(uploadedRow.source_byte_length) !== sourceBytes.length
+    || uploadedRow.source_sha256 !== sourceSha256
+    || uploadedRow.state !== 'queued') {
+    throw new Error('HTTP Feed upload did not persist the expected owner-bound durable job');
+  }
+  const workerMediaId = acceptedUpload.mediaId;
+  const workerJobId = uploadedRow.job_id;
+  const workerQuarantineObjectId = uploadedRow.quarantine_object_key;
+  const encryptedQuarantine = await readFile(path.join(quarantineDirectory, workerQuarantineObjectId));
+  if (encryptedQuarantine.subarray(0, 8).toString('ascii') !== 'INONEF01'
+    || encryptedQuarantine.equals(sourceBytes)) {
+    throw new Error('HTTP Feed upload did not persist encrypted quarantine bytes');
+  }
+  if (await chatObjectStore.get(workerQuarantineObjectId) !== null) {
+    throw new Error('Feed quarantine object leaked into the generic Chat object store');
+  }
+  const quarantineRoundTrip = await workerStores.quarantineStore.get(workerQuarantineObjectId);
+  if (!quarantineRoundTrip || !quarantineRoundTrip.equals(sourceBytes)) {
+    throw new Error('Encrypted Feed quarantine adapter could not read the API-uploaded object');
+  }
   if (!process.env.FEED_ACCEPTANCE_IMAGE
     || !process.env.FEED_ACCEPTANCE_DOCKER
     || !process.env.FEED_ACCEPTANCE_SCRATCH_ROOT) {
