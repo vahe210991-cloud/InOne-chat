@@ -18,11 +18,12 @@
 | `2026-12-13-feed-beta-1-storage-quota-retention-policy.md` | Approved storage policy и обязательные reservation/retention invariants |
 | `FEED-BETA1-API-CONTRACT-PROPOSAL.md` | DRAFT; не считать утверждённым контрактом API, DTO, pagination или media policy |
 | `FEED-PROFILE-BETA-1.0-IMPLEMENTATION-PLAN.md` | Канонический implementation backlog; задачи остаются открытыми до exact-SHA evidence и acceptance |
+| PR #172 (`docs/feed-beta1-scope-approval-20261126`) | Records owner-approved FEED-PRIVACY-001: published general-feed items are readable by all authenticated accounts; anonymous reads are denied; attachments inherit eligibility and require per-download authorization. PR remains an unmerged draft, but the recorded owner decision is explicit |
 
 ## 3. Подтверждённые продуктовые и security constraints
 
 1. Feed входит в Beta 1.0, но не считается принятым или готовым к выпуску.
-2. Сохраняется существующая privacy variant В. Нельзя вводить публичные профили, follow/block, новые visibility controls или расширять раскрытие данных аккаунта.
+2. Сохраняется существующая privacy variant В для профилей, drafts, приватных account data и остальных доменов. Узкое исключение, явно утверждённое FEED-PRIVACY-001 в PR #172: опубликованный элемент, намеренно включённый в общую Feed, читается всеми зарегистрированными и аутентифицированными аккаунтами; anonymous access запрещён; вложения наследуют eligibility и повторно авторизуются при каждом скачивании. Это не вводит публичные профили, follow/block, социальный граф или user-controlled visibility settings.
 3. Feed storage и media processing должны быть отделены от Chat/MLS storage и cryptographic material.
 4. Автор и права доступа определяются сервером по текущей authenticated device session. В Feed DTO не возвращаются внутренние user/account/device/session IDs, email, телефон и приватные поля профиля.
 5. READY выставляется только серверной атомарной финализацией с действующим fencing token.
@@ -62,7 +63,7 @@ Global storage ceiling и low-disk watermark обязательны, но их p
 
 В `src/feed-upload-intake.js` реализованы streaming byte-count verification, basic signature sniffing, SHA-256 receipt, quota reservation, idempotent replay handling, device re-check и cleanup с подтверждением физического удаления.
 
-Отдельного status endpoint для владельца media job в текущем HTTP router не найден. Полный upload → processing → READY/FAILED пользовательский контракт не завершён.
+Отдельного status endpoint для владельца media job в baseline main router не найден. Это историческое состояние на baseline SHA; owner-scoped `GET /feed/media/:mediaId` добавлен позднее в PR #335. Полный HTTP upload → отдельный worker process → READY/REJECTED пока не доказан одним acceptance run.
 
 ### 5.2 Несовпадение с DRAFT API proposal
 
@@ -89,9 +90,9 @@ DRAFT proposal описывает другой upload flow:
 
 При этом PR #332 добавляет отдельный worker process, который открывает Feed quarantine/output stores из отдельных `INONE_FEED_QUARANTINE_DIR` и `INONE_FEED_OUTPUT_DIR` и отдельных keyrings.
 
-**Следствие:** текущий API intake пишет исходный объект в generic `INONE_FILES_DIR`, тогда как отдельный worker читает другой Feed quarantine root. Эти stores не соединены одним storage contract. Более того, текущая композиция intake не применяет Feed envelope encryption и не доказывает физическое разделение Chat/MLS storage.
+**Следствие на baseline main:** API intake писал исходный объект в generic `INONE_FILES_DIR`, тогда как worker читал отдельный Feed quarantine root. Эти stores не были соединены одним storage contract; Feed envelope encryption и физическое разделение не были доказаны.
 
-Это не косметическое расхождение документации. Пока оно не устранено, существующий upload endpoint не может надёжно передать тот же объект отдельному worker, а обязательная граница Feed ↔ Chat storage не доказана.
+**Current status:** PR #336 реализует dedicated encrypted Feed quarantine для существующего `POST /feed/media`, cleanup и worker-side read compatibility. На exact HEAD `e9d5f1847ec71849820dd112c8ad52e4e9a71141` Node (539/0/13 DB-gated skips), PostgreSQL (276/0/0), P0, Email/PostgreSQL, Backend/Dev Container Compose, OpenMLS, Native MLS и exact-SHA gate PASS. PR остаётся открытым и не развёрнутым; этот historical blocker закрыт в коде PR #336, но не означает production activation.
 
 ### Требуемое исправление на следующем implementation этапе
 
@@ -127,7 +128,7 @@ READY media не является опубликованным post. Удале�
 | POST | `/feed/media` | Единственный streaming upload intake; сохраняет idempotency и quota rules | Active session + bound active device |
 | GET | `/feed/media/:mediaId` | Статус media processing для владельца | Active session + media owner |
 | POST | `/posts` | Создать post из одного или нескольких READY media IDs и optional caption | Active author; ownership/reservation checked in transaction |
-| GET | `/feed` | Общая опубликованная лента | Active session; exact visibility rule remains a product gate |
+| GET | `/feed` | Общая опубликованная лента | Active authenticated session; published items intentionally included in general Feed are readable by every authenticated account per FEED-PRIVACY-001; anonymous access denied |
 | GET | `/posts/mine` | Собственные публикации | Active author |
 | GET | `/posts/:postId` | Детали опубликованного post | Active session + post read eligibility |
 | PATCH | `/posts/:postId` | Редактирование только согласованных полей | Author + expected revision |
@@ -140,14 +141,14 @@ READY media не является опубликованным post. Удале�
 
 | Вопрос | Текущее состояние | Почему блокирует |
 |---|---|---|
-| Видимость общей ленты | DRAFT proposal говорит: все зарегистрированные accounts с active session | SCOPE-001 сохраняет privacy model, но не утверждает точное Feed visibility rule |
+| Видимость общей ленты | OWNER DECISION APPROVED в FEED-PRIVACY-001 / PR #172 | Published general-feed items are readable by every registered/authenticated account; anonymous access denied; attachments inherit eligibility and are re-authorized on every download. Profiles, drafts and private account data remain private |
 | Число media на post | DRAFT допускает один или несколько | UI request описывает выбор фото или видео; точное cardinality не зафиксировано |
 | Editable fields | DRAFT предлагает caption only | Пользовательский scope говорит «разрешённые поля», но allowlist требует закрепления |
 | Поддерживаемые форматы/codecs | Не утверждены | Нельзя выпускать decoder policy |
 | Rendition variants/quality | Не утверждены | Нельзя объявлять media pipeline product-complete |
 | Video duration/resolution и post limits | Не утверждены | Нужны измерения и owner approval |
 | Pagination page-size maximum и snapshot semantics | DRAFT предлагает значения, часть помечена pending load test | Нельзя выдавать proposal за контракт |
-| Public terminal media state | DRAFT API proposal maps durable job `failed` to media `rejected`; current implementation follows that projection | The user scope explicitly requires READY/FAILED handling. Confirm whether the public DTO should expose `rejected` (policy outcome) or `failed` (processing outcome) before freezing the public contract |
+| Public terminal media state | `READY / REJECTED` per requested upload lifecycle; PR #335 maps durable job `failed` to public `rejected` | Keep internal job failure details private; expose only the allowlisted public status DTO. Do not leak internal job/error metadata |
 
 Engineering может реализовывать безопасные внутренние primitives и тесты, не фиксируя эти продуктовые значения. Публичные DTO, пользовательское поведение и Flutter integration не должны кодировать неподтверждённые варианты.
 
@@ -157,7 +158,7 @@ Engineering может реализовывать безопасные внут�
 - [x] Approved scope, quota/retention policy и DRAFT API proposal разделены по authority.
 - [x] Конфликт upload route naming зафиксирован; второй upload API не добавлен.
 - [x] Обнаружено несоответствие между API intake storage root и worker Feed quarantine root.
-- [ ] Owner/product contract утверждает общую Feed visibility rule.
+- [x] Owner/product contract утверждает общую Feed visibility rule (FEED-PRIVACY-001, PR #172; PR remains draft/unmerged).
 - [ ] Owner/product contract утверждает media cardinality per post.
 - [ ] Owner/product contract утверждает editable-field allowlist.
 - [ ] Versioned API contract фиксирует DTO, statuses, idempotency, revision, errors и pagination semantics.
@@ -173,20 +174,24 @@ Engineering может реализовывать безопасные внут�
 
 The baseline findings above remain accurate for the referenced `main` SHA. The following open PRs now carry the next implementation slices; they are not merged or accepted:
 
-- **PR #336** implements the existing `POST /feed/media` intake and Feed cleanup against the dedicated encrypted Feed quarantine object store, using the quarantine root/keyring contract shared with the standalone worker. This addresses the Chat-files-store vs Feed-quarantine mismatch identified in section 6. Exact-SHA acceptance is still pending.
+- **PR #336** implements the existing `POST /feed/media` intake and Feed cleanup against the dedicated encrypted Feed quarantine object store, using the quarantine root/keyring contract shared with the standalone worker. This addresses the historical Chat-files-store vs Feed-quarantine mismatch identified in section 6. On exact HEAD `e9d5f1847ec71849820dd112c8ad52e4e9a71141`, Node/PostgreSQL, P0, Email/PostgreSQL, Compose, OpenMLS, Native MLS and exact-SHA gate all PASS. PR remains open and production upload remains default-disabled.
 - **PR #335** adds the owner-scoped `GET /feed/media/:mediaId` route in the existing `/feed/media` namespace. It reads `feed_media` and `feed_media_jobs` from PostgreSQL, derives owner from the active device session, returns the same 404 for unknown and foreign-owner media, and exposes only an allowlisted status DTO. It does not create a second upload API.
-- PR #335's PostgreSQL test drives queued → processing → READY through the trusted lease/finalizer path. This validates status projection, not decoder/output-object acceptance. On exact head `2759069950d0086a1a01559e8a58703acf7dcf2a`, the complete Node engine suite passed (539 passed, 0 failed, 13 skipped) and the PostgreSQL migration/durable queue suite passed in workflow run `50953877882`; the package scripts preload the test harness that sets `INONE_FEED_UPLOAD_ENABLED=true`. The broader P0 workflow completed PASS on this exact head (run `50953877682`); Native MLS validation is queued and the exact-SHA gate remains in progress, so overall PR acceptance is not yet PASS.
+- PR #335's PostgreSQL test drives queued → processing → READY through the trusted lease/finalizer path. This validates status projection, not decoder/output-object acceptance. On exact head `2759069950d0086a1a01559e8a58703acf7dcf2a`, Node (539/0/13 DB-gated skips), PostgreSQL (276/0/0), P0, Email/PostgreSQL, Backend/Dev Container Compose, Contact Card, OpenMLS, Native MLS and exact-SHA gate all PASS. Both full-suite scripts set `INONE_FEED_UPLOAD_ENABLED=true`.
 
 ### Public status projection
 
-The user scope requires handling READY and FAILED processing outcomes. The DRAFT API proposal uses public media state `rejected`; PR #335 follows that draft by mapping durable job `failed` to public `rejected`. This mapping is provisional, not product-approved, and remains a product gate until the owner confirms whether the public DTO should say `failed` or `rejected`. PR #335 returns READY only when both the durable job and media row are READY and a committed `ready_at` timestamp exists. Internal job identifiers, owner/account/device/session identifiers, quarantine keys, checksums, encryption details and filesystem paths are not part of the public DTO.
+The requested upload lifecycle exposes `READY / REJECTED`; PR #335 maps durable job `failed` to public `rejected`. PR #335 returns READY only when both the durable job and media row are READY and a committed `ready_at` timestamp exists. Internal job identifiers, owner/account/device/session identifiers, quarantine keys, checksums, encryption details and filesystem paths are not part of the public DTO.
 
-The DRAFT API proposal's `GET /media/uploads/:mediaId` route is not being added. The implementation retains the existing `POST /feed/media` and uses `GET /feed/media/:mediaId` for owner status, avoiding a parallel upload namespace. Other routes in section 8 remain target proposals until separately implemented and accepted.
+The DRAFT API proposal's `GET /media/uploads/:mediaId` route is not being added. The implementation retains the existing `POST /feed/media` and uses `GET /feed/media/:mediaId` for owner status, avoiding a parallel upload namespace. The public state projection `failed` → `rejected` follows the requested READY/REJECTED lifecycle. Other routes in section 8 remain target proposals until separately implemented and accepted.
 
 ### Current disposition
 
-- Storage handoff: IN PROGRESS in PR #336; not integrated/accepted until exact-SHA API→worker read compatibility and encrypted-at-rest checks pass.
-- Owner status endpoint: IN PROGRESS in PR #335; Node/PostgreSQL test evidence is being collected on its exact head; exact-SHA gate and remaining regressions are not yet accepted.
-- Post lifecycle, Feed read API and Flutter remain later stages. Visibility, author projection, media cardinality and editable-field questions remain product gates and are not inferred from this implementation.
+- Storage handoff: exact-SHA PASS in PR #336; encrypted-at-rest and worker-side read compatibility are covered. PR remains open; production upload stays disabled.
+- Owner status endpoint: exact-SHA PASS in PR #335; owner-scoped and non-enumerating. Public DTO contains no internal IDs or storage secrets.
+- PR #340 exact-SHA PASS covers symlink/hardlink/path-traversal storage alias defenses.
+- PR #341 adds cleanup of uncommitted output artifacts after abort/stale fencing; current exact-SHA CI is running. Ambiguous DB commit outcomes still need durable orphan reconciliation.
+- PR #342 exercises PostgreSQL → separate worker process → isolated test decoder → fenced READY, but seeds the durable job directly. It does not yet prove HTTP `POST /feed/media` → worker process in one E2E run.
+- General-feed visibility is owner-approved in PR #172; author projection, media cardinality and editable-field allowlist remain open contract details.
+- Post lifecycle, Feed read API and Flutter remain later implementation stages.
 
 This addendum records implementation progress only. It does not approve production decoder deployment, new visibility semantics or the DRAFT API proposal as a whole.
