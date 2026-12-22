@@ -170,7 +170,7 @@ jobs:
       - name: Pin Feed API and encrypted storage adapter for combined acceptance
         shell: bash
         env:
-          FEED_API_SOURCE_SHA: 2759069950d0086a1a01559e8a58703acf7dcf2a
+          FEED_API_SOURCE_SHA: 8a2ac9ba41fb0fadaeb9e01fe9676c21e627fe32
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$FEED_API_SOURCE_SHA"
