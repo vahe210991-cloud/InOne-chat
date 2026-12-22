@@ -147,6 +147,7 @@ READY media не является опубликованным post. Удале�
 | Rendition variants/quality | Не утверждены | Нельзя объявлять media pipeline product-complete |
 | Video duration/resolution и post limits | Не утверждены | Нужны измерения и owner approval |
 | Pagination page-size maximum и snapshot semantics | DRAFT предлагает значения, часть помечена pending load test | Нельзя выдавать proposal за контракт |
+| Public terminal media state | DRAFT API proposal maps durable job `failed` to media `rejected`; current implementation follows that projection | The user scope explicitly requires READY/FAILED handling. Confirm whether the public DTO should expose `rejected` (policy outcome) or `failed` (processing outcome) before freezing the public contract |
 
 Engineering может реализовывать безопасные внутренние primitives и тесты, не фиксируя эти продуктовые значения. Публичные DTO, пользовательское поведение и Flutter integration не должны кодировать неподтверждённые варианты.
 
