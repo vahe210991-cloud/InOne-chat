@@ -249,6 +249,12 @@ try {
   );
 
   const chatObjectStore = createMemoryObjectStore();
+  const apiLogEntries = [];
+  const apiLogger = {
+    info: (...args) => apiLogEntries.push({ level: 'info', args }),
+    warn: (...args) => apiLogEntries.push({ level: 'warn', args }),
+    error: (...args) => apiLogEntries.push({ level: 'error', args }),
+  };
   const feedJobStore = createFeedPostgresJobStore({ pool });
   await feedJobStore.assertStorageReady({ globalCeilingBytes: 100 * 1024 * 1024 });
   const quarantineFs = await statfs(workerStores.quarantineStore.root);
@@ -264,6 +270,7 @@ try {
     feedUploadEnabled: true,
     feedStorageMaxBytes: 100 * 1024 * 1024,
     feedStorageMinFreeBytes: 1,
+    logger: apiLogger,
     registrationMode: 'open',
     requirePhone: false,
   });
@@ -285,7 +292,7 @@ try {
 
   const uploadHeaders = {
     authorization: 'Bearer ' + owner.token,
-    'content-type': 'application/octet-stream',
+    'content-type': 'image/jpeg',
     'content-length': String(sourceBytes.length),
     'idempotency-key': 'feed-worker-process-e2e-0001',
   };
@@ -299,7 +306,8 @@ try {
     const ledger = (await pool.query('SELECT used_bytes, reserved_bytes, unaccounted_objects FROM feed_storage_global WHERE singleton = TRUE')).rows[0];
     throw new Error('Authenticated Feed upload did not return 202: ' + uploadResponse.status
       + '; body=' + responseBody + '; ledger=' + JSON.stringify(ledger)
-      + '; quarantineFreeBytes=' + quarantineFreeBytes);
+      + '; quarantineFreeBytes=' + quarantineFreeBytes
+      + '; apiLogs=' + JSON.stringify(apiLogEntries.filter((entry) => entry.level === 'error')));
   }
   const acceptedUpload = await uploadResponse.json();
   if (acceptedUpload.state !== 'queued' || acceptedUpload.kind !== 'image'
