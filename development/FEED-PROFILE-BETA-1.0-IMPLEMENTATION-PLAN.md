@@ -659,17 +659,17 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Релиз:** before any feed media release.
 - **Статус:** NOT STARTED.
 
-### FEED-INTERACTION-001 — Comments and reactions
+### FEED-INTERACTION-001 — Comments and likes
 
-- **Приоритет:** P2; raise to P1 only if included in approved Beta 1.0.
-- **Описание:** add minimal interaction model only after product scope; enforce ownership, uniqueness and transactional counters.
-- **Файлы:** future schema/service/routes/repository/UI.
-- **Ожидаемое изменение:** authorized comment/reaction operations.
-- **Зависимости:** FEED-CORE-001, FEED-SEC-001.
-- **Тесты:** foreign edit/delete, repeat reaction, concurrent counts, deleted/hidden post, spam limits.
-- **Acceptance:** no duplicate logical reaction; counts equal persisted rows.
-- **Релиз:** Beta 2.0 unless approved.
-- **Статус:** NOT STARTED.
+- **Приоритет:** P1; owner-approved Beta 1.0 scope under `development/roadmaps/2026-12-22-feed-product-roadmap.md` §11.2–11.3 (2026-12-22).
+- **Описание:** implement the minimal comments and likes model exactly to the approved social Feed policy. Comments inherit the post's current audience; likes/counts are visible only to viewers currently authorized for the post. No new public-profile, follow, block, or social-graph semantics.
+- **Файлы:** canonical Engine backend schema/migrations/store/routes/tests; verified typed Flutter repository and Feed interaction UI after API contract approval.
+- **Ожидаемое изменение:** create/list/edit/delete own comments; add/remove one active like per account/post; authorized DTO counters and `likedByMe`; existing notification architecture for new comments.
+- **Зависимости:** FEED-CORE-001 and FEED-SEC-001. Current post lifecycle and audience ACL are merged; exact comments/likes API contract remains pending owner approval.
+- **Тесты:** five-audience authorization matrix; foreign edit/delete; repeat comment idempotency; repeat/concurrent like/unlike; stable cursor pagination; comment/post deletion; membership/contact revocation; notification privacy; spam limits; count-to-row consistency.
+- **Acceptance:** no duplicate logical like; counters equal persisted rows; every comment/like operation rechecks current post ACL; hidden/deleted posts reveal no existence, comments, likes, counts or notifications.
+- **Релиз:** Beta 1.0 (owner-approved 2026-12-22).
+- **Статус:** BLOCKED — detailed API routes, limits, notification recipients and liker-list scope require contract approval before runtime implementation. Draft source PR #346 is NOT ACCEPTED.
 
 ### PROFILE-EDIT-001 — Profile edit fields
 
@@ -762,7 +762,7 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 3. **Gate 2 — FEED-CORE-001:** post lifecycle and database integrity.
 4. **Gate 3 — FEED-LIST-001 + FEED-PAGINATION-001:** stable feed query and deterministic traversal.
 5. **Gate 4 — FEED-MEDIA-001 / PROFILE-MEDIA-001:** validated file pipeline and ownership/visibility.
-6. **Gate 5 — FEED-INTERACTION-001:** comments/reactions only if approved.
+6. **Gate 5 — FEED-INTERACTION-001:** comments and likes are owner-approved Beta 1.0 scope (roadmap §11.2–11.3); implement only after the detailed API contract is approved.
 7. **Gate 6 — FLUTTER-FEED-001 / FLUTTER-PROFILE-001:** integrate native Dart screens only after backend contracts and security gates.
 8. **Gate 7 — FEED-TESTS-001 / FEED-PERFORMANCE-001:** exact-SHA test matrix, PostgreSQL query plan, mobile analysis/widget/integration tests.
 9. **Gate 8 — FEED-ACCEPTANCE-001:** owner acceptance; no open P0/P1 and no unresolved security/privacy blockers.
