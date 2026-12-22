@@ -85,6 +85,15 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
       );
     }
 
+    for (let index = 0; index < 21; index += 1) {
+      const extraId = id();
+      await db.pool.query(
+        "INSERT INTO feed_posts(post_id, owner_id, caption, audience, idempotency_key_hash, request_fingerprint, created_at, updated_at) "
+        + "VALUES($1, $2, 'older public post', 'ALL', $3, $4, clock_timestamp() - interval '1 hour', clock_timestamp() - interval '1 hour')",
+        [extraId, ownerId, String(index + 101).padStart(64, '0'), String(index + 201).padStart(64, '0')],
+      );
+    }
+
     assert.ok(await store.get(postIds.all, memberId));
     assert.equal(await store.get(postIds.onlyMe, memberId), null);
     assert.ok(await store.get(postIds.onlyMe, ownerId));
@@ -104,6 +113,15 @@ test('Feed audience ACL is checked live for ALL, ONLY_ME, organization, group an
     assert.ok(!visibleIds.has(postIds.onlyMe));
     assert.ok(!visibleIds.has(postIds.contacts));
     assert.equal('audienceTargetId' in feed.posts[0], false);
+    assert.equal(feed.posts.length, 20);
+    assert.ok(feed.nextCursor);
+    const cursorPayload = JSON.parse(Buffer.from(feed.nextCursor.split('.')[0], 'base64url').toString());
+    assert.equal('viewerId' in cursorPayload, false);
+    assert.equal('ownerId' in cursorPayload, false);
+    await assert.rejects(
+      store.list({ scope: 'feed', viewerId: outsiderId, cursor: feed.nextCursor }),
+      (error) => error?.code === 'FEED_POST_INVALID',
+    );
 
     const purgeId = 'feed-purge-' + id();
     await db.pool.query(
