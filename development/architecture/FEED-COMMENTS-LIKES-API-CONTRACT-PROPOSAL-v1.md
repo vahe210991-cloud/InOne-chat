@@ -1,9 +1,9 @@
 # Feed Beta 1.0 comments and likes API contract proposal
 
-**Status:** DRAFT — owner approval required before runtime routes, migrations, notifications or Flutter integration.  
-**Product scope:** APPROVED by owner in `development/roadmaps/2026-12-22-feed-product-roadmap.md` §11.2–11.3 (2026-12-22).  
-**Canonical task:** FEED-INTERACTION-001.  
-**Baseline:** `main` at `8de7802c400235534d80d7edc065ae3c5ce50d1f` (2026-12-23).  
+**Status:** DRAFT — owner approval required before runtime routes, migrations, notifications or Flutter integration.
+**Product scope:** APPROVED by owner in `development/roadmaps/2026-12-22-feed-product-roadmap.md` §11.2–11.3 (2026-12-22).
+**Canonical task:** FEED-INTERACTION-001.
+**Baseline:** `main` at `8de7802c400235534d80d7edc065ae3c5ce50d1f` (2026-12-23).
 **Source candidate reviewed:** PR [#346](https://github.com/vahe210991-cloud/InOne-chat/pull/346), head `766a111ffe170b86f158b3a2b89d45125f88d1c4`. Its implementation is not accepted and is not the contract.
 
 ## 1. Binding product rules
@@ -40,7 +40,8 @@ These are proposed route names, not existing main-branch endpoints. They must no
 
 ### 3.1 Comment create
 
-Request body: `{ "body": "plain text" }`  
+Request body: `{ "body": "plain text" }`
+
 Required header: `Idempotency-Key`.
 
 Response: comment DTO. First creation returns 201; exact replay of the same canonical request returns 200. Reuse of the same key for a different post/body returns 409.
