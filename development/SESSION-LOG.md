@@ -97,3 +97,15 @@
 - Exact-SHA Actions for the new head: NOT RUN; GitHub returned zero check-runs and zero workflow runs. No CI pass is claimed.
 - PR #303 remains Draft/open/unmerged. No main change, merge, or product acceptance.
 - Report: `development/reports/2026-12-20-pr303-frb-lockfile-correction.md`.
+
+
+## 2026-12-23 — Feed comments and likes API contract stage
+
+- Mapped the owner-approved 2026-12-22 social Feed policy (§11.2–11.3) into canonical task FEED-INTERACTION-001 as P1 / Beta 1.0. WBS v1.1 weights and the 42% / 31% historical baseline are unchanged.
+- Published the DRAFT `development/architecture/FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md`; exact routes, request/response contract, numeric limits, notification recipients and liker-list scope require owner approval before implementation.
+- Audited source PR #346 (head `766a111ffe170b86f158b3a2b89d45125f88d1c4`). It diverges from live main `8de7802c400235534d80d7edc065ae3c5ce50d1f` (35 ahead / 1 behind; merge base `fc8dcbdda1d93316edb5eb959cc5ee9899b85c3c`) and is not mergeable.
+- Exact-SHA checks on PR #346: 6/10 workflows succeeded; PostgreSQL/Email and recovered-P0 failed on a comment pagination assertion (expected 1, received 2); Native MLS had a cancelled iOS Keychain job; exact-SHA gate failed.
+- Source audit found timestamp precision loss in comment cursors, a decodable internal `viewerId` in cursor payload, and missing parent-post locking for comment edit/delete against concurrent post deletion. PR #346 does not implement likes.
+- No runtime code was ported or changed. PR #346 remains open as an unaccepted source candidate; no predecessor was closed.
+- Report: `development/reports/2026-12-23-feed-comments-likes-api-contract-stage.md`.
+
