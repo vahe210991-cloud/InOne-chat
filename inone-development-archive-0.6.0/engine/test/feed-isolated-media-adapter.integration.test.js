@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 
 import { createMemoryObjectStore } from '../src/object-store.js';
-import { createFeedIsolatedMediaProcessor } from '../src/feed-isolated-media-processor.js';
+import { createFeedSupervisedMediaProcessor } from '../src/feed-supervised-media-processor.js';
 import { createFeedMediaProcessorAdapter } from '../src/feed-media-processor-adapter.js';
 
 const QUARANTINE_ID = 'a'.repeat(32);
@@ -39,7 +39,7 @@ async function setup(t, { corruptOutputReceipt = false } = {}) {
   const outputStore = createMemoryObjectStore();
   await quarantineStore.putStream(QUARANTINE_ID, Readable.from([INPUT]));
   let cleanupCount = 0;
-  const isolatedProcessor = createFeedIsolatedMediaProcessor({
+  const isolatedProcessor = createFeedSupervisedMediaProcessor({
     randomJobId: () => JOB_ID,
     supervisor: {
       async run({ jobId, kind, openInput, signal }) {
