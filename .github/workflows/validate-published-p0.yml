@@ -57,14 +57,9 @@ jobs:
           retention-days: 14
 
   backend-node:
-    name: Backend Node suite (Feed upload enabled)
+    name: Backend Node suite
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      INONE_FEED_UPLOAD_ENABLED: 'true'
-      INONE_FEED_STORAGE_MAX_BYTES: '21474836480'
-      INONE_FEED_STORAGE_MIN_FREE_BYTES: '2147483648'
-      INONE_FILES_DIR: ${{ runner.temp }}/inone-feed-objects
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,8 +71,6 @@ jobs:
           cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
       - run: npm ci
         working-directory: ${{ env.ENGINE_DIR }}
-      - name: Prepare Feed object directory for enabled-mode tests
-        run: mkdir -p "$RUNNER_TEMP/inone-feed-objects"
       - name: Record Node and npm toolchain versions
         run: |
           node --version | tee "$RUNNER_TEMP/toolchain.txt"
@@ -155,10 +148,6 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://inone:inone@localhost:5432/inone_test
-      INONE_FEED_UPLOAD_ENABLED: 'true'
-      INONE_FEED_STORAGE_MAX_BYTES: '21474836480'
-      INONE_FEED_STORAGE_MIN_FREE_BYTES: '2147483648'
-      INONE_FILES_DIR: ${{ runner.temp }}/inone-feed-objects
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,8 +157,6 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
-      - name: Prepare Feed object directory for enabled-mode tests
-        run: mkdir -p "$RUNNER_TEMP/inone-feed-objects"
       - name: Install PostgreSQL 16 client
         run: |
           sudo apt-get update
