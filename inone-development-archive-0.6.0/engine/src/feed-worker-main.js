@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 
 import { createFeedObjectStores } from './feed-runtime.js';
@@ -56,7 +57,7 @@ async function runFeedWorker() {
       quarantineStore: stores.quarantineStore,
       outputStore: stores.outputStore,
       supervisor,
-      ownerId: 'feed-worker-' + process.pid + '-' + Math.random().toString(16).slice(2),
+      ownerId: 'feed-worker-' + process.pid + '-' + randomBytes(12).toString('hex'),
       limits: config.limits,
       allowedVariants: config.allowedVariants,
       requiredVariants: config.requiredVariants,
