@@ -2,8 +2,9 @@
  * Pure policy checks for the isolated Feed media-processing boundary.
  *
  * This module deliberately performs no I/O, decoding, queue access, persistence,
- * or state mutation. Callers must supply finite deployment limits and trusted
- * processor metadata. It is not wired into production routes or a worker yet.
+ * or state mutation. The standalone worker uses it to validate operator-supplied
+ * limits and isolated-processor metadata; API upload routes never trust client
+ * metadata or execute decoder policy. It does not invent deployment values.
  */
 
 export const FEED_MEDIA_JOB_SCHEMA_VERSION = 1;
