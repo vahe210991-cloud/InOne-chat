@@ -12,7 +12,7 @@
 | Слой | Фактическое состояние |
 |---|---|
 | Feed storage/security | Есть Feed-specific encrypted storage primitives, quarantine/output и учёт хранения; API intake пока не подключён к отдельному Feed quarantine root |
-| Upload intake | `POST /feed/media` и durable job creation существуют; encrypted Feed quarantine handoff находится в PR #336, owner-scoped status `GET /feed/media/:mediaId` — в PR #335. Оба PR ещё не приняты; полный upload-to-READY lifecycle не подтверждён |
+| Upload intake | `POST /feed/media` и durable job creation существуют; encrypted Feed quarantine handoff находится в PR #336, owner-scoped status `GET /feed/media/:mediaId` — в PR #335. На exact head PR #335 Node suite (539 passed, 0 failed, 13 skipped) и PostgreSQL migration/integration suite PASS с `INONE_FEED_UPLOAD_ENABLED=true` (run `50953877882`); P0/Native MLS/exact-SHA gate ещё pending, полный upload-to-READY lifecycle не принят |
 | PostgreSQL leases/fencing | Есть durable lease, fencing и persistence-level READY finalizer |
 | Worker runtime | Runtime composition, отдельный process entrypoint и строгая проверка env-конфигурации добавлены в Draft PR #332 (HEAD `8b6ce59127f047932ed996e4dc35ccf03178e094`); не слит и не развёрнут |
 | Production decoder | Не готов: нет утверждённого production image digest, согласованной codec/rendition policy и real-host acceptance |
@@ -97,7 +97,7 @@
 ### Этап 2. Завершить upload lifecycle
 
 **Работы**
-- Стабилизировать существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.\n- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; PostgreSQL/API/security exact-SHA acceptance ещё pending. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path.
+- Стабилизировать существующий POST /feed/media: active session/device, recovery restrictions, bounded Content-Length, idempotency, quotas и owner/device binding.\n- Owner-scoped `GET /feed/media/:mediaId` реализован в PR #335 поверх PR #336; Node suite PASS (539/0/13) и PostgreSQL migration/integration suite PASS на exact SHA `2759069950d0086a1a01559e8a58703acf7dcf2a` (run `50953877882`, test harness sets `INONE_FEED_UPLOAD_ENABLED=true`). P0 PostgreSQL, Native MLS и итоговый exact-SHA gate остаются IN PROGRESS. DTO не раскрывает job ID, owner/account/device/session IDs, object key, checksum или storage path.
 - Реализовать или завершить endpoint чтения статуса media job для владельца.
 - Связать intake → encrypted quarantine → durable job → worker dispatch → READY/REJECTED.
 - Исключить выдачу quarantine keys/source objects через generic object API.
