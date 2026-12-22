@@ -67,7 +67,7 @@ async function verifyStoredArtifact(store, objectKey, expectedByteLength, expect
   }
 }
 
-async function removeWrittenObjects(store, keys, originalError) {
+async function removeWrittenObjects(store, keys) {
   const cleanupErrors = [];
   for (const key of [...keys].reverse()) {
     try {
@@ -78,11 +78,10 @@ async function removeWrittenObjects(store, keys, originalError) {
   }
   if (cleanupErrors.length) {
     throw new AggregateError(
-      [originalError, ...cleanupErrors],
-      'Feed processing failed and one or more artifact cleanup operations failed',
+      cleanupErrors,
+      'One or more Feed artifact cleanup operations failed',
     );
   }
-  throw originalError;
 }
 
 /**
@@ -171,7 +170,6 @@ export function createFeedMediaProcessorAdapter({
       const deadline = setTimeout(() => {
         controller.abort(new Error('Feed media processing exceeded maxJobRuntimeMs'));
       }, checkedLimits.limits.maxJobRuntimeMs);
-      deadline.unref?.();
       const { signal } = controller;
       const sourceHash = createHash('sha256');
       let sourceByteLength = 0;
@@ -200,7 +198,21 @@ export function createFeedMediaProcessorAdapter({
       let processorCleanup;
       let cleanupFailure;
       let processingFailure;
-      let outputCleanupAttempted = false;
+      let outputCommitted = false;
+      let outputCleanupCompleted = false;
+      let outputCleanupInFlight = null;
+      const cleanupOutputs = async () => {
+        if (outputCommitted || outputCleanupCompleted) return;
+        if (outputCleanupInFlight) return outputCleanupInFlight;
+        outputCleanupInFlight = removeWrittenObjects(outputStore, writtenKeys).then(() => {
+          outputCleanupCompleted = true;
+        });
+        try {
+          await outputCleanupInFlight;
+        } finally {
+          outputCleanupInFlight = null;
+        }
+      };
 
       try {
         processorResult = await processor.process({
@@ -326,18 +338,24 @@ export function createFeedMediaProcessorAdapter({
             Object.freeze({ ...entry, objectId: storedKeys[index] })
           ))),
           totalOutputBytes: checkedManifest.totalBytes,
+          cleanup: cleanupOutputs,
+          markCommitted() { outputCommitted = true; },
         });
       } catch (error) {
         if (error.code === 'FEED_OBJECT_PUBLISHED' && pendingObjectKey
           && !writtenKeys.includes(pendingObjectKey)) writtenKeys.push(pendingObjectKey);
         processorInput.destroy();
-        outputCleanupAttempted = true;
         try {
-          await removeWrittenObjects(outputStore, writtenKeys, signal.aborted ? signal.reason : error);
+          await cleanupOutputs();
         } catch (failure) {
-          processingFailure = failure;
-          throw failure;
+          const cleanupCauses = failure instanceof AggregateError ? failure.errors : [failure];
+          processingFailure = new AggregateError(
+            [error, ...cleanupCauses],
+            'Feed processing failed and one or more artifact cleanup operations failed',
+          );
+          throw processingFailure;
         }
+        throw error;
       } finally {
         clearTimeout(deadline);
         externalSignal?.removeEventListener('abort', abortFromCaller);
@@ -347,11 +365,17 @@ export function createFeedMediaProcessorAdapter({
           catch (error) { cleanupFailure = error; }
         }
         if (cleanupFailure) {
-          const errors = processingFailure ? [processingFailure, cleanupFailure] : [cleanupFailure];
-          if (!outputCleanupAttempted) {
-            for (const key of [...writtenKeys].reverse()) {
-              try { await outputStore.remove(key); }
-              catch (error) { errors.push(error); }
+          // Preserve both the original processing failure and every cleanup failure
+          // at the top level so callers can classify/log them without recursively
+          // unpacking nested AggregateErrors.
+          const errors = processingFailure instanceof AggregateError
+            ? [...processingFailure.errors]
+            : processingFailure ? [processingFailure] : [];
+          errors.push(cleanupFailure);
+          if (!outputCleanupCompleted) {
+            try { await cleanupOutputs(); }
+            catch (error) {
+              errors.push(...(error instanceof AggregateError ? error.errors : [error]));
             }
           }
           throw new AggregateError(
