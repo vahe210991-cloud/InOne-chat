@@ -200,6 +200,33 @@ void main() {
     session.dispose();
   });
 
+  testWidgets('Feed comment retries reuse the same idempotency key', (tester) async {
+    final session = _FeedDetailSession(failCommentPostOnce: true);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: app_theme.InOneTheme.light(),
+      home: InOneFeedPostDetailScreen(
+        repository: InOneRepositories(session),
+        initialPost: InOneFeedPost.fromJson(_postJson()),
+        onBack: () {},
+        onTab: (_) {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Retry this comment');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+    expect(session.idempotencyKeys, hasLength(1));
+
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+    expect(session.idempotencyKeys, hasLength(2));
+    expect(session.idempotencyKeys.first, session.idempotencyKeys.last);
+    expect(find.text('Retry this comment'), findsOneWidget);
+    session.dispose();
+  });
+
   testWidgets('Feed post detail retries when the post read is temporarily unavailable', (tester) async {
     final session = _FeedDetailSession(failPostReadOnce: true);
 
@@ -241,10 +268,15 @@ void main() {
 }
 
 class _FeedDetailSession extends InOneSession {
-  _FeedDetailSession({this.failPostReadOnce = false}) : super(baseUrl: 'https://api.inone.test');
+  _FeedDetailSession({
+    this.failPostReadOnce = false,
+    this.failCommentPostOnce = false,
+  }) : super(baseUrl: 'https://api.inone.test');
 
   bool failPostReadOnce;
+  bool failCommentPostOnce;
   final List<String> calls = [];
+  final List<String> idempotencyKeys = [];
 
   Map<String, dynamic> _comment(String id, String body, int revision) => {
     'commentId': id,
@@ -302,7 +334,13 @@ class _FeedDetailSession extends InOneSession {
     expect(authenticated, isTrue);
     calls.add('$method $path');
     if (method == 'POST' && path == '/feed/posts/$_postId/comments') {
-      expect(headers['idempotency-key'], isNotEmpty);
+      final key = headers['idempotency-key'];
+      expect(key, isNotEmpty);
+      idempotencyKeys.add(key!);
+      if (failCommentPostOnce) {
+        failCommentPostOnce = false;
+        throw StateError('temporary response failure after request send');
+      }
       final requestBody = body as Map<String, dynamic>;
       return _comment(_newCommentId, requestBody['body'] as String, 1);
     }
