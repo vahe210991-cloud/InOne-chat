@@ -248,9 +248,8 @@ class ApiClient {
     if (extraHeaders != null) {
       for (final entry in extraHeaders.entries) {
         final name = entry.key.toLowerCase();
-        if (!RegExp(r'^[a-z0-9-]+$').hasMatch(name) ||
-            const {'authorization', 'content-type', 'host', 'cookie'}.contains(name) ||
-            entry.value.contains('\r') || entry.value.contains('\n')) {
+        if (name != 'idempotency-key' ||
+            entry.value.contains('\\r') || entry.value.contains('\\n')) {
           throw ArgumentError.value(entry.key, 'extraHeaders', 'Header is not permitted');
         }
         headers[name] = entry.value;
