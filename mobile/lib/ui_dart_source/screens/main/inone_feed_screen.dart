@@ -9,6 +9,7 @@ import '../../../approved_ui/inone/widgets/inone_post_card.dart' show InOnePostC
 import '../../../core/data/inone_feed_posts.dart';
 import '../../../core/data/inone_repositories.dart';
 import '../../models/inone_models.dart';
+import '../../widgets/inone_bottom_nav.dart' show InOneTab;
 
 class InOneFeedHostScreen extends StatefulWidget {
   const InOneFeedHostScreen({
@@ -175,4 +176,3 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
     );
   }
 }
-
