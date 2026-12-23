@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../approved_ui/inone/models/inone_social_models.dart' as approved_models;
@@ -8,10 +9,6 @@ import '../../../approved_ui/inone/widgets/inone_post_card.dart' show InOnePostC
 import '../../../core/data/inone_feed_posts.dart';
 import '../../../core/data/inone_repositories.dart';
 import '../../models/inone_models.dart';
-import '../../theme/inone_theme.dart';
-import '../../widgets/inone_bottom_nav.dart';
-import '../../widgets/inone_ds_widgets.dart';
-import '../../widgets/inone_icons.dart';
 
 class InOneFeedHostScreen extends StatefulWidget {
   const InOneFeedHostScreen({
