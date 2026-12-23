@@ -133,6 +133,94 @@ void main() {
     session.dispose();
   });
 
+  test('loads a typed Feed comments page with an opaque cursor', () async {
+    final session = _ProfileSession({
+      'items': [{
+        'commentId': 'a' * 32,
+        'postId': 'b' * 32,
+        'body': 'Hello',
+        'author': {'nickname': 'Author'},
+        'createdAt': '2026-12-23T10:00:00Z',
+        'updatedAt': '2026-12-23T10:00:00Z',
+        'revision': 1,
+        'isMine': true,
+      }],
+      'nextCursor': 'signed.cursor',
+    });
+    final page = await InOneRepositories(session).feedComments('b' * 32, cursor: 'opaque+cursor');
+    expect(session.method, 'GET');
+    expect(session.path, '/feed/posts/${'b' * 32}/comments?cursor=opaque%2Bcursor');
+    expect(page.items.single.body, 'Hello');
+    expect(page.items.single.authorNickname, 'Author');
+    expect(page.items.single.isMine, isTrue);
+    expect(page.nextCursor, 'signed.cursor');
+    session.dispose();
+  });
+
+  test('creates a Feed comment with the required idempotency header', () async {
+    final session = _ProfileSession({
+      'commentId': 'a' * 32,
+      'postId': 'b' * 32,
+      'body': 'Hello',
+      'author': {'nickname': 'Author'},
+      'createdAt': '2026-12-23T10:00:00Z',
+      'updatedAt': '2026-12-23T10:00:00Z',
+      'revision': 1,
+      'isMine': true,
+    });
+    final comment = await InOneRepositories(session).createFeedComment(
+      'b' * 32,
+      body: 'Hello',
+      idempotencyKey: 'feed-comment-key-000001',
+    );
+    expect(session.method, 'POST');
+    expect(session.path, '/feed/posts/${'b' * 32}/comments');
+    expect(session.body, {'body': 'Hello'});
+    expect(session.headers, {'idempotency-key': 'feed-comment-key-000001'});
+    expect(comment.commentId, 'a' * 32);
+    session.dispose();
+  });
+
+  test('updates and deletes only the requested Feed comment', () async {
+    final session = _ProfileSession({
+      'commentId': 'a' * 32,
+      'postId': 'b' * 32,
+      'body': 'Updated',
+      'author': {'nickname': 'Author'},
+      'createdAt': '2026-12-23T10:00:00Z',
+      'updatedAt': '2026-12-23T10:01:00Z',
+      'revision': 2,
+      'isMine': true,
+    });
+    final comment = await InOneRepositories(session).updateFeedComment(
+      'a' * 32, body: 'Updated', expectedRevision: 1,
+    );
+    expect(session.method, 'PATCH');
+    expect(session.path, '/feed/comments/${'a' * 32}');
+    expect(session.body, {'body': 'Updated', 'expectedRevision': 1});
+    expect(comment.revision, 2);
+    session.response = {'commentId': 'a' * 32, 'deleted': true};
+    await InOneRepositories(session).deleteFeedComment('a' * 32);
+    expect(session.method, 'DELETE');
+    expect(session.path, '/feed/comments/${'a' * 32}');
+    session.dispose();
+  });
+
+  test('sets and removes a Feed post like using idempotent routes', () async {
+    final session = _ProfileSession({
+      'postId': 'b' * 32, 'likedByMe': true, 'likesCount': 4,
+    });
+    final liked = await InOneRepositories(session).likeFeedPost('b' * 32);
+    expect(session.method, 'PUT');
+    expect(session.path, '/feed/posts/${'b' * 32}/like');
+    expect(liked.likesCount, 4);
+    session.response = {'postId': 'b' * 32, 'likedByMe': false, 'likesCount': 3};
+    final unliked = await InOneRepositories(session).unlikeFeedPost('b' * 32);
+    expect(session.method, 'DELETE');
+    expect(unliked.likedByMe, isFalse);
+    session.dispose();
+  });
+
   test('propagates unauthorized responses from the existing session', () async {
     final session = _ProfileSession(
       const {},
@@ -285,12 +373,13 @@ class _ProfileSession extends InOneSession {
   _ProfileSession(this.response, {this.error})
       : super(baseUrl: 'https://api.inone.test');
 
-  final Map<String, dynamic> response;
+  Map<String, dynamic> response;
   final ApiException? error;
   String? method;
   String? path;
   bool? authenticated;
   Object? body;
+  Map<String, String>? headers;
   String _selectedLocale = 'hy';
 
   @override
@@ -304,6 +393,23 @@ class _ProfileSession extends InOneSession {
     body = {'locale': locale};
     if (error != null) throw error!;
     _selectedLocale = locale;
+  }
+
+  @override
+  Future<Map<String, dynamic>> requestWithHeaders(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const <String, String>{},
+    bool authenticated = true,
+  }) async {
+    this.method = method;
+    this.path = path;
+    this.body = body;
+    this.headers = headers;
+    this.authenticated = authenticated;
+    if (error != null) throw error!;
+    return response;
   }
 
   @override
