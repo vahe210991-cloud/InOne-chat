@@ -221,10 +221,11 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
     }
     return payload;
   };
-  const lockVisiblePost = async (client, postId, viewerId) => {
+  const lockVisiblePost = async (client, postId, viewerId, lockMode = 'UPDATE') => {
+    const lockClause = lockMode === 'SHARE' ? ' FOR SHARE OF p' : ' FOR UPDATE OF p';
     const result = await client.query(
       "SELECT p.post_id, p.owner_id FROM feed_posts p WHERE p.post_id = $1 AND p.status = 'published' AND "
-      + visibilitySql('p', '$2') + " FOR UPDATE OF p",
+      + visibilitySql('p', '$2') + lockClause,
       [postId, viewerId],
     );
     if (!result.rows[0]) fail('FEED_POST_NOT_FOUND');
@@ -318,7 +319,7 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
       if (!ID.test(postId ?? '') || typeof viewerId !== 'string' || !viewerId) fail('FEED_COMMENT_INVALID');
       const before = parseCommentCursor(cursor, viewerId, postId);
       return tx(async (client) => {
-        await lockVisiblePost(client, postId, viewerId);
+        await lockVisiblePost(client, postId, viewerId, 'SHARE');
         const values = [postId];
         let where = "c.post_id = $1 AND c.status = 'active'";
         if (before) {
