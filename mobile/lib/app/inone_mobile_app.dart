@@ -4122,7 +4122,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onMenu: () => setState(() => _screen = 'workspace'),
         );
       case 'feed':
-        return InOneFeedScreen(
+        return InOneFeedHostScreen(
           repository: _repositories,
           onOpenPost: (post) => setState(() {
             _selectedFeedPost = post;
