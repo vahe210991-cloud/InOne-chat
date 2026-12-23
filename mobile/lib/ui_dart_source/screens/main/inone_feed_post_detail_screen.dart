@@ -38,6 +38,8 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
   bool _sendingComment = false;
   bool _loadingMoreComments = false;
   bool _likeBusy = false;
+  String? _pendingCommentIdempotencyKey;
+  String? _pendingCommentBody;
 
   @override
   void initState() {
@@ -135,20 +137,26 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
 
   Future<void> _sendComment() async {
     final post = _post;
-    final body = _commentController.text;
-    if (post == null || body.trim().isEmpty || _sendingComment) return;
+    final body = _commentController.text.trim();
+    if (post == null || body.isEmpty || _sendingComment) return;
+    if (_pendingCommentBody != body) {
+      _pendingCommentBody = body;
+      _pendingCommentIdempotencyKey = _newIdempotencyKey();
+    }
     setState(() => _sendingComment = true);
     try {
       final comment = await widget.repository.createFeedComment(
         post.postId,
         body: body,
-        idempotencyKey: _newIdempotencyKey(),
+        idempotencyKey: _pendingCommentIdempotencyKey!,
       );
       if (!mounted) return;
       setState(() {
         _comments = [..._comments, comment];
         _post = post.copyWith(commentsCount: post.commentsCount + 1);
         _commentController.clear();
+        _pendingCommentBody = null;
+        _pendingCommentIdempotencyKey = null;
         _sendingComment = false;
       });
     } catch (_) {
