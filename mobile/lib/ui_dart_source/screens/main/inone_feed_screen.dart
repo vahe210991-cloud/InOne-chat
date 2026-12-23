@@ -590,7 +590,7 @@ class _FeedPostCard extends StatelessWidget {
                     radius: 18,
                     backgroundColor: c.soft,
                     child: Text(
-                      post.authorNickname.substring(0, 1).toUpperCase(),
+                      String.fromCharCode(post.authorNickname.trim().runes.first).toUpperCase(),
                       style: InOneText.style(13, FontWeight.w700, c.text),
                     ),
                   ),
