@@ -111,15 +111,15 @@ void main() {
         print('IOS_WEBRTC_PROBE_OK: fingerprint parity assertion');
       } finally {
         if (channel != null) {
-          await _cleanupStep('close data channel', channel!.close);
+          await _cleanupStep('close data channel', channel.close);
         }
         if (offerer != null) {
-          await _cleanupStep('close offerer', offerer!.close);
-          await _cleanupStep('dispose offerer', offerer!.dispose);
+          await _cleanupStep('close offerer', offerer.close);
+          await _cleanupStep('dispose offerer', offerer.dispose);
         }
         if (verifier != null) {
-          await _cleanupStep('close verifier', verifier!.close);
-          await _cleanupStep('dispose verifier', verifier!.dispose);
+          await _cleanupStep('close verifier', verifier.close);
+          await _cleanupStep('dispose verifier', verifier.dispose);
         }
       }
     },
