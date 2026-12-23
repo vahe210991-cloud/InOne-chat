@@ -464,6 +464,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
     if (!_wasAuthenticated) return;
     _wasAuthenticated = false;
+    _selectedFeedPost = null;
     if (_manualLogoutInProgress) return;
     final owner = _documentOwnerId ?? _profile?.userId ?? _session.userId;
     _documentOwnerId = null;
