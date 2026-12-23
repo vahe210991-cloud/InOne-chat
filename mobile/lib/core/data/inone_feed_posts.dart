@@ -71,6 +71,26 @@ class InOneFeedPost {
   final int revision;
   final bool isMine;
 
+  InOneFeedPost copyWith({
+    int? commentsCount,
+    int? likesCount,
+    bool? likedByMe,
+  }) =>
+      InOneFeedPost(
+        postId: postId,
+        caption: caption,
+        audience: audience,
+        authorNickname: authorNickname,
+        media: media,
+        commentsCount: commentsCount ?? this.commentsCount,
+        likesCount: likesCount ?? this.likesCount,
+        likedByMe: likedByMe ?? this.likedByMe,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        revision: revision,
+        isMine: isMine,
+      );
+
   factory InOneFeedPost.fromJson(Map<String, dynamic> json) {
     final author = json['author'];
     final rawMedia = json['media'];
