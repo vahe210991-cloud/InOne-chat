@@ -168,6 +168,7 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
       onTab: widget.onTab,
       onAdd: () => _notice('Հրապարակումների ստեղծումը կմիանա production media pipeline-ի ընդունումից հետո։'),
       showFilters: false,
+      showSearch: false,
       availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
       onLoadMore: _loadingMore ? null : () => _load(append: true),
       hasMore: _cursor != null,
