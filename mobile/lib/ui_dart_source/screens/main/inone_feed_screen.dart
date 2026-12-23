@@ -175,6 +175,7 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
       loading: _loading,
       error: _error,
       onRetry: () => _load(),
+      onRefresh: () => _load(),
       ),
     );
   }
