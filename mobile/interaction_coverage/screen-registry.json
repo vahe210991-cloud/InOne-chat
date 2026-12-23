@@ -1663,7 +1663,7 @@
         },
         {
           "id": "FEED-DETAIL.edit-dialog.save",
-          "sourcePattern": "onPressed: () => Navigator.of(context).pop(controller.text),",
+          "sourcePattern": "onPressed: () => Navigator.of(context).pop(_controller.text),",
           "expectedBehavior": "Submit the edited comment text to the revision-checked API.",
           "disposition": "tested",
           "testFile": "test/interaction/inone_feed_screen_test.dart",
