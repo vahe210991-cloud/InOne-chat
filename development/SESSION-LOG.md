@@ -97,3 +97,14 @@
 - Exact-SHA Actions for the new head: NOT RUN; GitHub returned zero check-runs and zero workflow runs. No CI pass is claimed.
 - PR #303 remains Draft/open/unmerged. No main change, merge, or product acceptance.
 - Report: `development/reports/2026-12-20-pr303-frb-lockfile-correction.md`.
+
+
+## 2026-12-23 — Feed comments and likes implementation
+
+- Owner approved the complete comments/likes API contract on 2026-12-23. FEED-INTERACTION-001 is P1 / Beta 1.0.
+- Created clean implementation branch `feat/feed-comments-likes-beta1-2026-12-23` from live main `8de7802c400235534d80d7edc065ae3c5ce50d1f`; compare initially showed 24 ahead / 0 behind.
+- Added migration 0053, comments and likes persistence, authenticated API routes, parent-post locking, ACL checks, idempotent comment create, microsecond-precision viewer/post-bound cursor, unique likes, counters and privacy-safe generic owner notifications through the existing inbox.
+- Added typed Flutter DTO/repository operations and authenticated idempotency-header transport; added Engine PostgreSQL/API tests, migration assertions and Flutter tests.
+- Feed production publishing/upload gate remains disabled. No Chat/MLS changes and no WBS weight/progress changes.
+- Implementation report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
+- Exact-SHA CI has not yet run at this log entry. Mobile host navigation/UI activation remains unclaimed; the typed repository is in place, but no new Feed tab is enabled.
