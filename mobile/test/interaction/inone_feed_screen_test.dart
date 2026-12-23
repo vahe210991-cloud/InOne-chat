@@ -46,6 +46,10 @@ void main() {
     expect(find.text('Author'), findsOneWidget);
     expect(session.paths, ['/feed']);
 
+    await tester.tap(find.bySemanticsLabel('Ավելացնել հրապարակում'));
+    await tester.pump();
+    expect(find.textContaining('Հրապարակումների ստեղծումը կմիանա'), findsOneWidget);
+
     await tester.tap(find.bySemanticsLabel('Մեկնաբանություններ'));
     await tester.pumpAndSettle();
     expect(opened?.postId, _postId);
