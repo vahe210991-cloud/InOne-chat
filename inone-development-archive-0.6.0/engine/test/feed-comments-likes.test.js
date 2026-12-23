@@ -38,11 +38,105 @@ test('Feed comments and likes enforce live ACL, ownership, idempotency, precisio
       await db.store.setNicknameForTests(userId, nickname);
     }
 
+    const orgId = 'feed-interactions-' + id();
+    const groupId = id();
+    const directRoomId = id();
+    const conversationId = 'dc_' + id();
+    await db.pool.query(
+      "INSERT INTO organizations(org_id, name, status, created_by, created_at) VALUES($1, 'Feed interaction audience', 'approved', $2, 1)",
+      [orgId, OWNER],
+    );
+    await db.pool.query(
+      "INSERT INTO org_members(org_id, user_id, role, joined_at) VALUES($1, $2, 'owner', 1), ($1, $3, 'member', 1)",
+      [orgId, OWNER, AUTHOR],
+    );
+    await db.pool.query(
+      "INSERT INTO org_members(org_id, user_id, role, joined_at) VALUES('org-default', $1, 'member', 1), ('org-default', $2, 'member', 1) ON CONFLICT (org_id, user_id) DO NOTHING",
+      [OWNER, AUTHOR],
+    );
+    await db.pool.query(
+      "INSERT INTO rooms(room_id, owner, name, kind, org_id) VALUES($1, $2, 'Feed interaction group', 'group', 'org-default')",
+      [groupId, OWNER],
+    );
+    await db.pool.query(
+      'INSERT INTO room_members(room_id, user_id, is_admin, joined_seq) VALUES($1, $2, TRUE, 0), ($1, $3, FALSE, 0)',
+      [groupId, OWNER, AUTHOR],
+    );
+    await db.pool.query(
+      "INSERT INTO direct_conversations(conversation_id, state, binding_generation, created_at, updated_at) VALUES($1, 'active', 1, 1, 1)",
+      [conversationId],
+    );
+    await db.pool.query(
+      "INSERT INTO direct_conversation_members(conversation_id, user_id, state, joined_at) VALUES($1, $2, 'active', 1), ($1, $3, 'active', 1)",
+      [conversationId, OWNER, AUTHOR],
+    );
+    await db.pool.query(
+      "INSERT INTO rooms(room_id, owner, name, visibility, join_policy, description, kind, org_id) VALUES($1, $2, NULL, 'private', 'approval', '', 'group', 'org-default')",
+      [directRoomId, OWNER],
+    );
+    await db.pool.query(
+      'INSERT INTO room_members(room_id, user_id, is_admin, joined_seq) VALUES($1, $2, TRUE, 0), ($1, $3, FALSE, 0)',
+      [directRoomId, OWNER, AUTHOR],
+    );
+    await db.pool.query(
+      'INSERT INTO direct_conversation_backings(conversation_id, room_id, binding_generation, created_at) VALUES($1, $2, 1, 1)',
+      [conversationId, directRoomId],
+    );
+
     const postId = id();
     await db.pool.query(
       "INSERT INTO feed_posts(post_id, owner_id, caption, audience, status, revision, idempotency_key_hash, request_fingerprint) "
       + "VALUES($1, $2, 'interaction test', 'ALL', 'published', 1, $3, $4)",
       [postId, OWNER, 'a'.repeat(64), 'b'.repeat(64)],
+    );
+
+    const audienceCases = [
+      { name: 'organization', audience: 'ORGANIZATION', target: orgId, allowed: true },
+      { name: 'group', audience: 'GROUP', target: groupId, allowed: true },
+      { name: 'contacts', audience: 'CONTACTS', target: null, allowed: false },
+      { name: 'direct-chat-backing', audience: 'GROUP', target: directRoomId, allowed: false },
+    ];
+    for (const item of audienceCases) {
+      const scopedPostId = id();
+      await db.pool.query(
+        "INSERT INTO feed_posts(post_id, owner_id, caption, audience, audience_target_id, status, revision, idempotency_key_hash, request_fingerprint) "
+        + "VALUES($1, $2, $3, $4, $5, 'published', 1, $6, $7)",
+        [scopedPostId, OWNER, item.name, item.audience, item.target, id().padEnd(64, '0'), id().padEnd(64, '1')],
+      );
+      if (item.allowed) {
+        const result = await feedStore.createComment({
+          postId: scopedPostId, authorId: AUTHOR, body: 'authorized ' + item.name,
+          idempotencyKey: 'feed-acl-' + item.name + '-comment-0001',
+        });
+        assert.equal(result.comment.body, 'authorized ' + item.name);
+        const like = await feedStore.setLike({ postId: scopedPostId, viewerId: AUTHOR, liked: true });
+        assert.equal(like.likedByMe, true);
+        assert.equal(like.likesCount, 1);
+      } else {
+        await assert.rejects(
+          feedStore.createComment({
+            postId: scopedPostId, authorId: AUTHOR, body: 'must be denied',
+            idempotencyKey: 'feed-acl-' + item.name + '-comment-0001',
+          }),
+          (error) => error.code === 'FEED_POST_NOT_FOUND',
+        );
+        await assert.rejects(
+          feedStore.setLike({ postId: scopedPostId, viewerId: AUTHOR, liked: true }),
+          (error) => error.code === 'FEED_POST_NOT_FOUND',
+        );
+      }
+    }
+    await db.pool.query('DELETE FROM org_members WHERE org_id = $1 AND user_id = $2', [orgId, AUTHOR]);
+    const orgScopedPost = await db.pool.query("SELECT post_id FROM feed_posts WHERE owner_id = $1 AND audience = 'ORGANIZATION' AND audience_target_id = $2", [OWNER, orgId]);
+    await assert.rejects(
+      feedStore.setLike({ postId: orgScopedPost.rows[0].post_id, viewerId: AUTHOR, liked: true }),
+      (error) => error.code === 'FEED_POST_NOT_FOUND',
+    );
+    await db.pool.query('DELETE FROM room_members WHERE room_id = $1 AND user_id = $2', [groupId, AUTHOR]);
+    const groupScopedPost = await db.pool.query("SELECT post_id FROM feed_posts WHERE owner_id = $1 AND audience = 'GROUP' AND audience_target_id = $2", [OWNER, groupId]);
+    await assert.rejects(
+      feedStore.setLike({ postId: groupScopedPost.rows[0].post_id, viewerId: AUTHOR, liked: true }),
+      (error) => error.code === 'FEED_POST_NOT_FOUND',
     );
 
     const createHeaders = { 'idempotency-key': 'feed-comment-idempotency-000001' };
