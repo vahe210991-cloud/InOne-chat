@@ -56,6 +56,12 @@ test('Feed comments and likes enforce live ACL, ownership, idempotency, precisio
     assert.equal(replay.json.commentId, created.json.commentId);
     const conflict = await request(base, 'POST', `/feed/posts/${postId}/comments`, author.token, { body: 'different' }, createHeaders);
     assert.equal(conflict.status, 409);
+    const tooLong = await request(base, 'POST', `/feed/posts/${postId}/comments`, author.token,
+      { body: '😀'.repeat(4001) }, { 'idempotency-key': 'feed-comment-too-long-000001' });
+    assert.equal(tooLong.status, 400);
+    const controlCharacter = await request(base, 'POST', `/feed/posts/${postId}/comments`, author.token,
+      { body: 'bad\\u0001text' }, { 'idempotency-key': 'feed-comment-control-00001' });
+    assert.equal(controlCharacter.status, 400);
 
     const foreignEdit = await request(base, 'PATCH', `/feed/comments/${created.json.commentId}`, outsider.token, { body: 'takeover', expectedRevision: 1 });
     assert.equal(foreignEdit.status, 404);
