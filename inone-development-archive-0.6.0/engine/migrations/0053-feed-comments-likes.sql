@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS feed_comments (
   comment_id TEXT PRIMARY KEY CHECK (comment_id ~ '^[a-f0-9]{32}$'),
   post_id TEXT NOT NULL REFERENCES feed_posts(post_id) ON DELETE CASCADE,
   author_id TEXT NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
-  body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),
+  body TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deleted')),
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
   idempotency_key_hash CHAR(64) NOT NULL CHECK (idempotency_key_hash ~ '^[a-f0-9]{64}$'),
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS feed_comments (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   deleted_at TIMESTAMPTZ,
   CONSTRAINT feed_comments_author_idempotency_unique UNIQUE (author_id, idempotency_key_hash),
-  CHECK ((status = 'active' AND deleted_at IS NULL) OR (status = 'deleted' AND deleted_at IS NOT NULL))
+  CHECK ((status = 'active' AND char_length(body) BETWEEN 1 AND 4000 AND deleted_at IS NULL) OR (status = 'deleted' AND body = '' AND deleted_at IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS feed_comments_post_timeline
