@@ -51,7 +51,7 @@ void main() {
     expect(find.text('Author'), findsOneWidget);
     expect(session.paths, ['/feed']);
 
-    await tester.tap(find.bySemanticsLabel('Добавить публикацию'));
+    await tester.tap(find.bySemanticsLabel('Ավելացնել հրապարակում'));
     await tester.pump();
     expect(find.textContaining('Հրապարակումների ստեղծումը կմիանա'), findsOneWidget);
 
@@ -77,7 +77,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Сообщения'));
+    await tester.tap(find.text('Հաղորդագրություններ'));
     expect(selected, InOneTab.messages);
     await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
     expect(notificationsOpened, isTrue);
