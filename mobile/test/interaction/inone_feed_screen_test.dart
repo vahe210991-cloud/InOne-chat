@@ -43,7 +43,6 @@ void main() {
     expect(find.text('Լրահոս'), findsOneWidget);
     expect(find.text('A real Feed post'), findsOneWidget);
     expect(find.text('Author'), findsOneWidget);
-    expect(find.text('A real Feed post'), findsOneWidget);
     expect(session.paths, ['/feed']);
 
     await tester.tap(find.bySemanticsLabel('Մեկնաբանություններ'));
@@ -56,8 +55,8 @@ void main() {
     final session = _FeedSession({'posts': [], 'nextCursor': null});
 
     await tester.pumpWidget(MaterialApp(
-      theme: InOneTheme.light(),
-      home: InOneFeedScreen(
+      theme: approved_theme.InOneTheme.light(),
+      home: InOneFeedHostScreen(
         repository: InOneRepositories(session),
         onOpenPost: (_) {},
         onTab: (_) {},
