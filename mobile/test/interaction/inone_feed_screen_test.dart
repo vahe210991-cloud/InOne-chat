@@ -35,6 +35,7 @@ void main() {
       home: InOneFeedHostScreen(
         repository: InOneRepositories(session),
         onOpenPost: (post) => opened = post,
+        onNotifications: () {},
         onTab: (_) {},
       ),
     ));
@@ -59,6 +60,7 @@ void main() {
       home: InOneFeedHostScreen(
         repository: InOneRepositories(session),
         onOpenPost: (_) {},
+        onNotifications: () {},
         onTab: (_) {},
       ),
     ));
