@@ -5,8 +5,17 @@ const KEY = /^[A-Za-z0-9._~-]{16,128}$/u;
 const AUDIENCES = new Set(['ALL', 'CONTACTS', 'ORGANIZATION', 'GROUP', 'ONLY_ME']);
 const PAGE_SIZE = 20;
 const MAX_CAPTION = 2000;
+const COMMENT_PAGE_SIZE = 20;
+const MAX_COMMENT_LENGTH = 4000;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const fail = (code) => { const error = new Error(code); error.code = code; throw error; };
+
+const normalizeCommentBody = (value) => {
+  if (typeof value !== 'string') return null;
+  const normalized = value.normalize('NFC').replace(/\\r\\n?/gu, '\\n').trim();
+  const length = [...normalized].length;
+  return length >= 1 && length <= MAX_COMMENT_LENGTH ? normalized : null;
+};
 
 const normalizeCaption = (value) => {
   if (value === undefined || value === null) return null;
@@ -109,8 +118,17 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
       + "WHERE post_media.post_id = $1 AND media.processing_status = 'ready' ORDER BY post_media.position",
       [id],
     );
+    const interactionCounts = await client.query(
+      "SELECT (SELECT COUNT(*) FROM feed_comments c WHERE c.post_id = $1 AND c.status = 'active')::bigint AS comments_count, "
+      + "(SELECT COUNT(*) FROM feed_post_likes l WHERE l.post_id = $1)::bigint AS likes_count, "
+      + "EXISTS (SELECT 1 FROM feed_post_likes l WHERE l.post_id = $1 AND l.user_id = $2) AS liked_by_me",
+      [id, viewerId],
+    );
     return {
       postId: post.post_id,
+      commentsCount: Number(interactionCounts.rows[0].comments_count),
+      likesCount: Number(interactionCounts.rows[0].likes_count),
+      likedByMe: Boolean(interactionCounts.rows[0].liked_by_me),
       caption: post.caption,
       audience: post.audience,
       author: { nickname: post.nickname },
@@ -178,6 +196,60 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
     }
   };
 
+  const commentCursorKey = (viewerId, postId) => createHmac('sha256', cursorSecret)
+    .update('inone:feed-comments-cursor:v1:').update(viewerId).update('|').update(postId).digest();
+  const signCommentCursor = (payload, viewerId, postId) => {
+    const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    return encoded + '.' + createHmac('sha256', commentCursorKey(viewerId, postId)).update(encoded).digest('base64url');
+  };
+  const parseCommentCursor = (token, viewerId, postId) => {
+    if (token == null) return null;
+    if (typeof token !== 'string' || token.length > 1024) fail('FEED_COMMENT_INVALID');
+    const parts = token.split('.');
+    if (parts.length !== 2) fail('FEED_COMMENT_INVALID');
+    const expected = createHmac('sha256', commentCursorKey(viewerId, postId)).update(parts[0]).digest();
+    const actual = Buffer.from(parts[1], 'base64url');
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) fail('FEED_COMMENT_INVALID');
+    let payload;
+    try { payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')); }
+    catch { fail('FEED_COMMENT_INVALID'); }
+    if (payload?.v !== 1 || typeof payload.createdAt !== 'string'
+      || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z$/u.test(payload.createdAt)
+      || !Number.isFinite(Date.parse(payload.createdAt)) || !ID.test(payload.commentId ?? '')) {
+      fail('FEED_COMMENT_INVALID');
+    }
+    return payload;
+  };
+  const lockVisiblePost = async (client, postId, viewerId) => {
+    const result = await client.query(
+      "SELECT p.post_id, p.owner_id FROM feed_posts p WHERE p.post_id = $1 AND p.status = 'published' AND "
+      + visibilitySql('p', '$2') + " FOR UPDATE OF p",
+      [postId, viewerId],
+    );
+    if (!result.rows[0]) fail('FEED_POST_NOT_FOUND');
+    return result.rows[0];
+  };
+  const commentDto = async (client, commentId, viewerId) => {
+    const result = await client.query(
+      "SELECT c.comment_id, c.post_id, c.body, c.created_at, c.updated_at, c.revision, c.author_id, profile.nickname "
+      + "FROM feed_comments c JOIN profiles profile ON profile.user_id = c.author_id "
+      + "WHERE c.comment_id = $1 AND c.status = 'active'",
+      [commentId],
+    );
+    const row = result.rows[0];
+    if (!row || typeof row.nickname !== 'string' || !row.nickname.trim()) return null;
+    return {
+      commentId: row.comment_id,
+      postId: row.post_id,
+      body: row.body,
+      author: { nickname: row.nickname },
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+      revision: Number(row.revision),
+      isMine: row.author_id === viewerId,
+    };
+  };
+
   return Object.freeze({
     async create({ ownerId, caption: rawCaption, mediaIds, idempotencyKey, audience, audienceTargetId = null }) {
       const caption = normalizeCaption(rawCaption);
@@ -239,6 +311,156 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
     async get(id, viewerId) {
       if (!ID.test(id ?? '')) return null;
       return dto(pool, id, viewerId);
+    },
+
+    async listComments({ postId, viewerId, cursor = null }) {
+      if (!ID.test(postId ?? '') || typeof viewerId !== 'string' || !viewerId) fail('FEED_COMMENT_INVALID');
+      const before = parseCommentCursor(cursor, viewerId, postId);
+      return tx(async (client) => {
+        await lockVisiblePost(client, postId, viewerId);
+        const values = [postId];
+        let where = "c.post_id = $1 AND c.status = 'active'";
+        if (before) {
+          values.push(before.createdAt, before.commentId);
+          where += ' AND (c.created_at, c.comment_id) > ($2::timestamptz, $3::text)';
+        }
+        values.push(COMMENT_PAGE_SIZE + 1);
+        const query = await client.query(
+          "SELECT c.comment_id, c.post_id, c.body, c.created_at, c.updated_at, c.revision, c.author_id, profile.nickname, "
+          + "to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.US\\"Z\\"') AS cursor_created_at "
+          + "FROM feed_comments c JOIN profiles profile ON profile.user_id = c.author_id "
+          + "WHERE " + where + " ORDER BY c.created_at ASC, c.comment_id ASC LIMIT $"
+          + values.length,
+          values,
+        );
+        const hasMore = query.rows.length > COMMENT_PAGE_SIZE;
+        const rows = query.rows.slice(0, COMMENT_PAGE_SIZE);
+        const items = rows.map((row) => ({
+          commentId: row.comment_id,
+          postId: row.post_id,
+          body: row.body,
+          author: { nickname: row.nickname },
+          createdAt: row.created_at.toISOString(),
+          updatedAt: row.updated_at.toISOString(),
+          revision: Number(row.revision),
+          isMine: row.author_id === viewerId,
+        }));
+        const last = rows.at(-1);
+        return {
+          items,
+          nextCursor: hasMore && last ? signCommentCursor({
+            v: 1, createdAt: last.cursor_created_at, commentId: last.comment_id,
+          }, viewerId, postId) : null,
+        };
+      });
+    },
+
+    async createComment({ postId, authorId, body: rawBody, idempotencyKey }) {
+      const body = normalizeCommentBody(rawBody);
+      if (!ID.test(postId ?? '') || !body || !KEY.test(idempotencyKey ?? '')) fail('FEED_COMMENT_INVALID');
+      const keyHash = hash(idempotencyKey);
+      const fingerprint = hash(JSON.stringify({ v: 1, postId, body }));
+      return tx(async (client) => {
+        const post = await lockVisiblePost(client, postId, authorId);
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [authorId + '|feed-comment|' + keyHash]);
+        const existing = await client.query(
+          'SELECT comment_id, request_fingerprint, status FROM feed_comments WHERE author_id = $1 AND idempotency_key_hash = $2 FOR UPDATE',
+          [authorId, keyHash],
+        );
+        if (existing.rows[0]) {
+          if (existing.rows[0].request_fingerprint !== fingerprint) fail('FEED_COMMENT_IDEMPOTENCY_CONFLICT');
+          if (existing.rows[0].status !== 'active') fail('FEED_COMMENT_NOT_FOUND');
+          const replay = await commentDto(client, existing.rows[0].comment_id, authorId);
+          if (!replay) fail('FEED_COMMENT_NOT_FOUND');
+          return { comment: replay, replayed: true };
+        }
+        const commentId = randomId();
+        if (!ID.test(commentId ?? '')) throw new TypeError('Invalid comment ID');
+        await client.query(
+          "INSERT INTO feed_comments(comment_id, post_id, author_id, body, status, revision, idempotency_key_hash, request_fingerprint) "
+          + "VALUES($1, $2, $3, $4, 'active', 1, $5, $6)",
+          [commentId, postId, authorId, body, keyHash, fingerprint],
+        );
+        if (post.owner_id !== authorId) {
+          await client.query(
+            "INSERT INTO notifications(recipient_id, type, title, body, mention, target_type, target_id, source_event_seq, source_key) "
+            + "VALUES($1, 'feed_comment', 'New comment', 'Someone commented on your post', FALSE, 'feed_post', $2, NULL, $3) "
+            + "ON CONFLICT (recipient_id, source_key) WHERE source_key IS NOT NULL DO NOTHING",
+            [post.owner_id, postId, 'feed_comment:' + commentId],
+          );
+        }
+        const comment = await commentDto(client, commentId, authorId);
+        if (!comment) fail('FEED_COMMENT_NOT_FOUND');
+        return { comment, replayed: false };
+      });
+    },
+
+    async updateComment({ commentId, authorId, body: rawBody, expectedRevision }) {
+      const body = normalizeCommentBody(rawBody);
+      if (!ID.test(commentId ?? '') || !body || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) fail('FEED_COMMENT_INVALID');
+      return tx(async (client) => {
+        const lookup = await client.query('SELECT post_id FROM feed_comments WHERE comment_id = $1', [commentId]);
+        if (!lookup.rows[0]) fail('FEED_COMMENT_NOT_FOUND');
+        await lockVisiblePost(client, lookup.rows[0].post_id, authorId);
+        const existing = await client.query(
+          "SELECT author_id, revision FROM feed_comments WHERE comment_id = $1 AND status = 'active' FOR UPDATE",
+          [commentId],
+        );
+        if (!existing.rows[0] || existing.rows[0].author_id !== authorId) fail('FEED_COMMENT_NOT_FOUND');
+        if (Number(existing.rows[0].revision) !== expectedRevision) fail('FEED_COMMENT_REVISION_CONFLICT');
+        await client.query(
+          "UPDATE feed_comments SET body = $2, revision = revision + 1, updated_at = clock_timestamp() "
+          + "WHERE comment_id = $1 AND status = 'active'",
+          [commentId, body],
+        );
+        const updated = await commentDto(client, commentId, authorId);
+        if (!updated) fail('FEED_COMMENT_NOT_FOUND');
+        return updated;
+      });
+    },
+
+    async deleteComment({ commentId, authorId }) {
+      if (!ID.test(commentId ?? '')) fail('FEED_COMMENT_INVALID');
+      return tx(async (client) => {
+        const lookup = await client.query('SELECT post_id FROM feed_comments WHERE comment_id = $1', [commentId]);
+        if (!lookup.rows[0]) fail('FEED_COMMENT_NOT_FOUND');
+        await lockVisiblePost(client, lookup.rows[0].post_id, authorId);
+        const existing = await client.query(
+          "SELECT author_id FROM feed_comments WHERE comment_id = $1 AND status = 'active' FOR UPDATE",
+          [commentId],
+        );
+        if (!existing.rows[0] || existing.rows[0].author_id !== authorId) fail('FEED_COMMENT_NOT_FOUND');
+        await client.query(
+          "UPDATE feed_comments SET body = '', status = 'deleted', revision = revision + 1, updated_at = clock_timestamp(), deleted_at = clock_timestamp() "
+          + "WHERE comment_id = $1 AND status = 'active'",
+          [commentId],
+        );
+        await client.query(
+          "DELETE FROM notifications WHERE target_type = 'feed_post' AND source_key = $1",
+          ['feed_comment:' + commentId],
+        );
+        return { commentId, deleted: true };
+      });
+    },
+
+    async setLike({ postId, viewerId, liked }) {
+      if (!ID.test(postId ?? '') || typeof liked !== 'boolean' || typeof viewerId !== 'string' || !viewerId) fail('FEED_COMMENT_INVALID');
+      return tx(async (client) => {
+        await lockVisiblePost(client, postId, viewerId);
+        if (liked) {
+          await client.query(
+            'INSERT INTO feed_post_likes(post_id, user_id) VALUES($1, $2) ON CONFLICT(post_id, user_id) DO NOTHING',
+            [postId, viewerId],
+          );
+        } else {
+          await client.query('DELETE FROM feed_post_likes WHERE post_id = $1 AND user_id = $2', [postId, viewerId]);
+        }
+        const counts = await client.query(
+          'SELECT COUNT(*)::bigint AS likes_count FROM feed_post_likes WHERE post_id = $1',
+          [postId],
+        );
+        return { postId, likedByMe: liked, likesCount: Number(counts.rows[0].likes_count) };
+      });
     },
 
     async list({ scope, ownerId = null, viewerId = null, cursor = null }) {
@@ -349,6 +571,7 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
           "INSERT INTO feed_post_cleanup_outbox(post_id, state) VALUES($1, 'queued') ON CONFLICT(post_id) DO NOTHING",
           [postId],
         );
+        await client.query("DELETE FROM notifications WHERE target_type = 'feed_post' AND target_id = $1", [postId]);
         return { postId, state: 'deleting' };
       });
     },
