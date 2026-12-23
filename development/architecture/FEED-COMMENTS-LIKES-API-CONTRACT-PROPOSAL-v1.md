@@ -21,11 +21,11 @@ The following behavior is already approved and is not reopened by this proposal:
 - Post deletion immediately hides comments and likes and denies further operations.
 - No follow/block/subscription semantics, public profiles, anonymous access, Chat/MLS changes, or broader social graph are introduced.
 
-## 2. Proposed HTTP routes
+## 2. Approved HTTP routes
 
 All routes require a currently active authenticated device session. Author/user IDs are derived exclusively from the session and are never accepted from request bodies.
 
-| Method | Proposed route | Purpose |
+| Method | Approved route | Purpose |
 |---|---|---|
 | GET | `/feed/posts/:postId/comments?cursor=:cursor` | Read one authorized post's comments |
 | POST | `/feed/posts/:postId/comments` | Create a comment |
@@ -36,7 +36,7 @@ All routes require a currently active authenticated device session. Author/user 
 
 These routes are the approved implementation contract. They are added on the Feed interaction branch and remain unavailable on main until merge.
 
-## 3. Proposed request and response shapes
+## 3. Approved request and response shapes
 
 ### 3.1 Comment create
 
@@ -90,7 +90,7 @@ For DELETE, `likedByMe` is false. The post DTO also gains `commentsCount`, `like
 
 No liker-list route is proposed in this minimal contract. See the open decision in §7 because roadmap §11.6 mentions a list while §11.3 makes a liker list conditional.
 
-## 4. Proposed persistence and transaction rules
+## 4. Approved persistence and transaction rules
 
 - `feed_comments`: opaque comment ID, post FK, author FK, normalized body, published/deleted state, revision, create-idempotency hash/fingerprint, server timestamps and deletion timestamp.
 - `feed_post_likes`: post FK, authenticated user FK, server timestamp, unique constraint on `(post_id, user_id)`. Unlike removes the active row; post cleanup cascades only after the post is already inaccessible.
@@ -121,11 +121,11 @@ The approved requirement is to use the existing notification architecture with p
 
 The notification recipient rule and the no-like-notification rule are proposals requiring owner confirmation.
 
-## 7. Decisions required before implementation
+## 7. Approved contract decisions
 
 Owner approval recorded 2026-12-23: the following contract details are binding for this implementation.
 
-1. **Routes and payloads:** accept the six routes and request/response shapes in §2–3, or provide corrections.
+1. **Routes and payloads:** approved six routes and request/response shapes in §2–3.
 2. **Comment length:** approved maximum is 4,000 Unicode code points after NFC normalization and trimming.
 3. **Pagination:** approved page size is 20 comments, oldest-first chronological ordering.
 4. **Rate limits:** use the existing centralized per-account rate limiter. The implementation reuses the established `notificationsPerAccount` limiter; no new numeric limits are introduced. PR #346's candidate values (60/minute and 1,000/hour) remain rejected.
@@ -134,7 +134,7 @@ Owner approval recorded 2026-12-23: the following contract details are binding f
 
 ## 8. Error semantics
 
-Proposed stable outcomes:
+Stable outcomes:
 
 - 400: malformed body, invalid ID/cursor or unsupported fields.
 - 404: post/comment absent, deleted, or inaccessible under current ACL.
@@ -150,7 +150,7 @@ Exact error names and response envelope should follow the existing Engine API co
 - No new notification transport or changes to Chat/MLS.
 - No public or long-lived media URLs.
 - No production upload/decoder activation or change to the existing Feed publishing gate.
-- No Flutter implementation before the backend contract is approved and verified.
+- No new Feed tab or host-level UI activation until the API, session, media and end-to-end acceptance gates are complete.
 
 ## 10. Source candidate audit
 
