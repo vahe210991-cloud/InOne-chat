@@ -111,6 +111,34 @@ test('CH-02 message delivery uses MLS and rejects legacy room-event POST', () =>
   assert.match(server, /epoch is outdated/u);
 });
 
+test('Feed comments and likes are authenticated, ACL-scoped operations with durable idempotency', () => {
+  assert.match(server, /const feedCommentsMatch = p\.match\(\/\^\\\\\/feed\\\\\/posts/u);
+  assert.match(server, /const feedCommentMatch = p\.match\(\/\^\\\\\/feed\\\\\/comments/u);
+  assert.match(server, /const feedLikeMatch = p\.match\(\/\^\\\\\/feed\\\\\/posts/u);
+  assert.match(server, /feedPostStore\.createComment/u);
+  assert.match(server, /feedPostStore\.listComments/u);
+  assert.match(server, /feedPostStore\.updateComment/u);
+  assert.match(server, /feedPostStore\.deleteComment/u);
+  assert.match(server, /feedPostStore\.setLike/u);
+  const schema = read('../src/schema.sql');
+  const migration = read('../migrations/0053-feed-comments-likes.sql');
+  const migrate = read('../src/migrate.js');
+  const feedStore = read('../src/feed-post-store.js');
+  const notificationStore = read('../src/store.js');
+  assert.match(schema, /CREATE TABLE feed_comments/u);
+  assert.match(schema, /CREATE TABLE feed_post_likes/u);
+  assert.match(migration, /UNIQUE \(recipient_id, source_key\)/u);
+  assert.ok(migrate.includes("'0053-feed-comments-likes':"));
+  assert.match(feedStore, /FOR UPDATE OF p/u);
+  assert.match(feedStore, /to_char\(c\.created_at AT TIME ZONE 'UTC'/u);
+  assert.match(feedStore, /commentCursorKey\(viewerId, postId\)/u);
+  assert.match(feedStore, /ON CONFLICT\(post_id, user_id\) DO NOTHING/u);
+  assert.match(notificationStore, /target_type = 'feed_post'/u);
+  assert.match(notificationStore, /fp\.owner_id = n\.recipient_id/u);
+  assert.match(feedStore, /Someone commented on your post/u);
+  assert.doesNotMatch(feedStore, /body: rawBody[^\n]*notification/u);
+});
+
 test('organization and room role gates remain backend-owned', () => {
   assert.match(server, /not_platform_owner/u);
   assert.match(server, /missing capability: invite_members/u);
