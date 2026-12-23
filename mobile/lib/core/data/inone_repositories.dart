@@ -799,7 +799,6 @@ class InOneRepositories {
   }) async {
     if (!_feedOpaqueId.hasMatch(postId) ||
         body.trim().isEmpty ||
-        body.runes.length > 4000 ||
         !_feedIdempotencyKey.hasMatch(idempotencyKey)) {
       throw ArgumentError('Invalid Feed comment');
     }
