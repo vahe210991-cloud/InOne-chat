@@ -249,7 +249,7 @@ class ApiClient {
       for (final entry in extraHeaders.entries) {
         final name = entry.key.toLowerCase();
         if (name != 'idempotency-key' ||
-            entry.value.contains('\\r') || entry.value.contains('\\n')) {
+            entry.value.contains('\r') || entry.value.contains('\n')) {
           throw ArgumentError.value(entry.key, 'extraHeaders', 'Header is not permitted');
         }
         headers[name] = entry.value;
