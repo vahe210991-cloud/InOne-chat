@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_repositories.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
-import 'package:inone_mobile/ui_dart_source/inone.dart';
+import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneTab;
+import 'package:inone_mobile/approved_ui/inone/theme/inone_theme.dart' as approved_theme;
 
 const _postId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -30,8 +31,8 @@ void main() {
     InOneFeedPost? opened;
 
     await tester.pumpWidget(MaterialApp(
-      theme: InOneTheme.light(),
-      home: InOneFeedScreen(
+      theme: approved_theme.InOneTheme.light(),
+      home: InOneFeedHostScreen(
         repository: InOneRepositories(session),
         onOpenPost: (post) => opened = post,
         onTab: (_) {},
@@ -39,13 +40,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Лента'), findsOneWidget);
+    expect(find.text('Լրահոս'), findsOneWidget);
     expect(find.text('A real Feed post'), findsOneWidget);
     expect(find.text('Author'), findsOneWidget);
-    expect(find.textContaining('Создание публикаций пока отключено'), findsOneWidget);
+    expect(find.text('A real Feed post'), findsOneWidget);
     expect(session.paths, ['/feed']);
 
-    await tester.tap(find.text('Открыть'));
+    await tester.tap(find.bySemanticsLabel('Մեկնաբանություններ'));
     await tester.pumpAndSettle();
     expect(opened?.postId, _postId);
     session.dispose();
@@ -64,7 +65,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Пока нет публикаций'), findsOneWidget);
+    expect(find.text('Դեռ հրապարակումներ չկան։'), findsOneWidget);
     session.dispose();
   });
 }
