@@ -8,6 +8,7 @@ import '../session/inone_session.dart';
 import 'inone_beta1_flows.dart' as beta1;
 import 'inone_device.dart';
 import 'inone_feed_interactions.dart';
+import 'inone_feed_posts.dart';
 import 'inone_notification.dart';
 import 'inone_organization.dart';
 import 'inone_profile.dart';
@@ -15,6 +16,7 @@ import 'inone_room.dart';
 import 'inone_user_search.dart';
 
 export 'inone_feed_interactions.dart';
+export 'inone_feed_posts.dart';
 
 /// Typed read repositories shared by approved screens and the test-screen host.
 class InOneRepositories {
@@ -756,6 +758,25 @@ class InOneRepositories {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     return count;
+  }
+
+  Future<InOneFeedPage> feed({String? cursor}) async {
+    final query = Uri(queryParameters: {if (cursor != null) 'cursor': cursor}).query;
+    final path = '/feed${query.isEmpty ? '' : '?$query'}';
+    return InOneFeedPage.fromJson(await session.request('GET', path));
+  }
+
+  Future<InOneFeedPage> myFeedPosts({String? cursor}) async {
+    final query = Uri(queryParameters: {if (cursor != null) 'cursor': cursor}).query;
+    final path = '/feed/posts/mine${query.isEmpty ? '' : '?$query'}';
+    return InOneFeedPage.fromJson(await session.request('GET', path));
+  }
+
+  Future<InOneFeedPost> feedPost(String postId) async {
+    if (!_feedOpaqueId.hasMatch(postId)) throw ArgumentError.value(postId, 'postId');
+    return InOneFeedPost.fromJson(await session.request(
+      'GET', '/feed/posts/${Uri.encodeComponent(postId)}',
+    ));
   }
 
   static final RegExp _feedOpaqueId = RegExp(r'^[a-f0-9]{32}$');
