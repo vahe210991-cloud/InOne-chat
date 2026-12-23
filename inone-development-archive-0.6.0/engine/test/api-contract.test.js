@@ -127,7 +127,7 @@ test('Feed comments and likes are authenticated, ACL-scoped operations with dura
   const notificationStore = read('../src/store.js');
   assert.match(schema, /CREATE TABLE feed_comments/u);
   assert.match(schema, /CREATE TABLE feed_post_likes/u);
-  assert.match(migration, /UNIQUE \(recipient_id, source_key\)/u);
+  assert.match(migration, /notifications_recipient_source_key_unique/u);
   assert.ok(migrate.includes("'0053-feed-comments-likes':"));
   assert.match(feedStore, /FOR UPDATE OF p/u);
   assert.match(feedStore, /to_char\(c\.created_at AT TIME ZONE 'UTC'/u);
@@ -159,7 +159,7 @@ test('D06 notification routes are backed by account-scoped durable inbox storage
   const store = read('../src/store.js');
   assert.match(schema, /CREATE TABLE notifications/u);
   assert.ok(migrate.includes("'0047-notifications-inbox': \"to_regclass('notifications') IS NOT NULL"));
-  assert.match(migration, /UNIQUE \(recipient_id, source_event_seq\)/u);
+  assert.match(migration, /notifications_recipient_source_key_unique/u);
   assert.match(store, /INSERT INTO notifications/u);
   assert.match(store, /WHERE recipient_id = \$1/u);
   assert.match(store, /ON CONFLICT \(recipient_id, source_event_seq\) DO NOTHING/u);
