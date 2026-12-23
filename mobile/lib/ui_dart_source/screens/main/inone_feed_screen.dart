@@ -120,7 +120,7 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
   approved_models.InOnePost _toApprovedPost(InOneFeedPost post) {
     final created = post.createdAt.toLocal().toString();
     final date = created.length >= 16 ? created.substring(0, 16) : created;
-    final first = post.authorNickname.substring(0, 1).toUpperCase();
+    final first = String.fromCharCode(post.authorNickname.runes.first).toUpperCase();
     final mediaKinds = post.media.map((media) => media.kind).toSet();
     final mediaLabel = post.media.length > 1
         ? 'Մեդիաֆայլեր՝ ${post.media.length}'
