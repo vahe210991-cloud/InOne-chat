@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_repositories.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
-import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen;
+import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneTab;
 import 'package:inone_mobile/approved_ui/inone/theme/inone_theme.dart' as approved_theme;
 
 const _postId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -56,6 +56,75 @@ void main() {
     session.dispose();
   });
 
+  testWidgets('D100 Feed dispatches navigation and notification actions', (tester) async {
+    final session = _FeedSession({'posts': [], 'nextCursor': null});
+    InOneTab? selected;
+    var notificationsOpened = false;
+
+    await tester.pumpWidget(MaterialApp(
+      theme: approved_theme.InOneTheme.light(),
+      home: InOneFeedHostScreen(
+        repository: InOneRepositories(session),
+        onOpenPost: (_) {},
+        onNotifications: () => notificationsOpened = true,
+        onTab: (tab) => selected = tab,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Сообщения'));
+    expect(selected, InOneTab.messages);
+    await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
+    expect(notificationsOpened, isTrue);
+    session.dispose();
+  });
+
+  testWidgets('D100 hides unsupported search and filters', (tester) async {
+    final session = _FeedSession({'posts': [], 'nextCursor': null});
+
+    await tester.pumpWidget(MaterialApp(
+      theme: approved_theme.InOneTheme.light(),
+      home: InOneFeedHostScreen(
+        repository: InOneRepositories(session),
+        onOpenPost: (_) {},
+        onNotifications: () {},
+        onTab: (_) {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('Որոնում'), findsNothing);
+    expect(find.text('Բոլորը'), findsNothing);
+    expect(find.text('Կազմակերպություն'), findsNothing);
+    expect(find.text('Խմբեր'), findsNothing);
+    session.dispose();
+  });
+
+  testWidgets('D100 retry action reloads the authenticated timeline', (tester) async {
+    final session = _FeedSession(
+      {'posts': [_postJson()], 'nextCursor': null},
+      failFirstRequests: 1,
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      theme: approved_theme.InOneTheme.light(),
+      home: InOneFeedHostScreen(
+        repository: InOneRepositories(session),
+        onOpenPost: (_) {},
+        onNotifications: () {},
+        onTab: (_) {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Չհաջողվեց բեռնել հրապարակումները։ Ստուգեք կապը և կրկին փորձեք։'), findsOneWidget);
+    await tester.tap(find.text('Կրկին փորձել'));
+    await tester.pumpAndSettle();
+    expect(find.text('A real Feed post'), findsOneWidget);
+    expect(session.paths, ['/feed', '/feed']);
+    session.dispose();
+  });
+
   testWidgets('Feed timeline shows an empty state for an empty server response', (tester) async {
     final session = _FeedSession({'posts': [], 'nextCursor': null});
 
@@ -76,9 +145,12 @@ void main() {
 }
 
 class _FeedSession extends InOneSession {
-  _FeedSession(this.response) : super(baseUrl: 'https://api.inone.test');
+  _FeedSession(this.response, {this.failFirstRequests = 0})
+      : super(baseUrl: 'https://api.inone.test');
 
   final Map<String, dynamic> response;
+  final int failFirstRequests;
+  int _requestCount = 0;
   final List<String> paths = [];
 
   @override
@@ -91,6 +163,9 @@ class _FeedSession extends InOneSession {
     expect(method, 'GET');
     expect(authenticated, isTrue);
     paths.add(path);
+    if (_requestCount++ < failFirstRequests) {
+      throw StateError('temporary network failure');
+    }
     return response;
   }
 }
