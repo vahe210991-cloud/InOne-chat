@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_repositories.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
-import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneTab;
+import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen;
 import 'package:inone_mobile/approved_ui/inone/theme/inone_theme.dart' as approved_theme;
 
 const _postId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
