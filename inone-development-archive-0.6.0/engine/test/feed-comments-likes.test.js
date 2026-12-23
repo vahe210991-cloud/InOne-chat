@@ -139,6 +139,8 @@ test('Feed comments and likes enforce live ACL, ownership, idempotency, precisio
     const deleteComment = await request(base, 'DELETE', `/feed/comments/${created.json.commentId}`, author.token);
     assert.equal(deleteComment.status, 200);
     assert.equal(await db.store.notificationUnreadCount(OWNER), 0);
+    const afterCommentDelete = await db.store.notificationList(OWNER, { filter: 'all', limit: 20 });
+    assert.equal(afterCommentDelete.items.some((item) => item.type === 'feed_comment'), false);
 
     const racePostId = id();
     await db.pool.query(
