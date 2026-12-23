@@ -334,6 +334,7 @@ class ApiClient {
     }
     try {
       request.headers.remove('authorization');
+      request.headers.remove('idempotency-key');
     } catch (_) {
       // Keep cleanup best-effort for finalized request implementations.
     }
