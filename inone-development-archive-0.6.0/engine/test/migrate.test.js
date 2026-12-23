@@ -43,6 +43,10 @@ async function assertFeedInteractionSchema(pool) {
     "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN ('feed_comments_post_timeline', 'feed_post_likes_user_created', 'notifications_recipient_source_key_unique') ORDER BY indexname",
   )).rows.map((row) => row.indexname);
   assert.deepEqual(indexes, ['feed_comments_post_timeline', 'feed_post_likes_user_created', 'notifications_recipient_source_key_unique']);
+  const pairingConstraint = await pool.query(
+    "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'notifications_source_target_kind_check') AS present",
+  );
+  assert.equal(pairingConstraint.rows[0].present, true);
   const marker = await pool.query("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '0053-feed-comments-likes') AS applied");
   assert.equal(marker.rows[0].applied, true);
 }
