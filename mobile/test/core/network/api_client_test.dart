@@ -91,8 +91,8 @@ void main() {
       extraHeaders: {'Idempotency-Key': 'feed-comment-key-0001'},
     );
     expect(response['ok'], isTrue);
-    expect(
-      () => client.request(
+    await expectLater(
+      client.request(
         'GET',
         '/profile',
         extraHeaders: {'Authorization': 'Bearer injected'},
