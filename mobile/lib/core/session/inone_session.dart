@@ -923,6 +923,46 @@ class InOneSession extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, dynamic>> requestWithHeaders(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const <String, String>{},
+    bool authenticated = true,
+  }) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    if (authenticated && _localeSyncPending && path != '/profile/locale') {
+      await _syncLocaleAfterAuthentication();
+      if (_localeSyncPending) {
+        throw const ApiException(code: 'locale_sync_pending', statusCode: 503, retryable: true);
+      }
+    }
+    final gate = _handoffGate;
+    if (gate != null) await gate.future;
+    try {
+      return await _client.request(
+        method, path, body: body, authenticated: authenticated, extraHeaders: headers,
+      );
+    } on ApiException catch (error) {
+      if (_loggingOut) {
+        throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      }
+      if (!authenticated || error.statusCode != 401) rethrow;
+      final native = _mlsBridge;
+      if (native != null) {
+        final token = await _refreshNativeOrInvalidate(native);
+        _accessToken = token;
+        notifyListeners();
+        return _client.request(method, path, body: body, authenticated: true, extraHeaders: headers);
+      }
+      if (_refreshToken == null) rethrow;
+      await _refreshOnce();
+      return _client.request(method, path, body: body, authenticated: true, extraHeaders: headers);
+    }
+  }
+
   Future<String> _refreshNativeOrInvalidate(MlsSessionBridge bridge) async {
     try {
       final token = await _refreshNativeOnce(bridge);
