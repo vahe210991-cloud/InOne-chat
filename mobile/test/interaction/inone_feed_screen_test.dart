@@ -151,7 +151,7 @@ void main() {
     expect(session.calls, contains('GET /feed/posts/$_postId'));
     expect(session.calls, contains('GET /feed/posts/$_postId/comments'));
 
-    await tester.tap(find.bySemanticsLabel('Сообщения'));
+    await tester.tap(find.text('Сообщения'));
     expect(selectedTab, InOneTab.messages);
 
     await tester.tap(find.widgetWithText(TextButton, '3'));
