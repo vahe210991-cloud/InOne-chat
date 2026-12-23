@@ -22,15 +22,27 @@ flutter devices --device-timeout 60
 # The integration test emits a bounded START/OK/FAILED marker around every
 # native bridge call, making simulator-only stalls attributable to one API.
 # A command timeout is a final safety net; it is not treated as a passing probe.
-set +e
-timeout --signal=TERM --kill-after=30s 12m flutter drive \
-  --verbose \
-  --no-dds \
-  --driver=test_driver/integration_test.dart \
-  --target=integration_test/calls_webrtc_fingerprint_test.dart \
-  -d "$simulator_id"
-smoke_status=$?
-set -e
+python3 - "$simulator_id" <<'PY'
+import subprocess
+import sys
+
+command = [
+    "flutter",
+    "drive",
+    "--verbose",
+    "--no-dds",
+    "--driver=test_driver/integration_test.dart",
+    "--target=integration_test/calls_webrtc_fingerprint_test.dart",
+    "-d",
+    sys.argv[1],
+]
+try:
+    result = subprocess.run(command, check=False, timeout=12 * 60)
+    smoke_status = result.returncode
+except subprocess.TimeoutExpired:
+    print("::error::iOS WebRTC fingerprint probe exceeded its 12-minute command timeout.")
+    smoke_status = 124
+PY
 
 if [ "$smoke_status" -ne 0 ]; then
   echo "::error::iOS WebRTC fingerprint probe failed with exit code $smoke_status."
