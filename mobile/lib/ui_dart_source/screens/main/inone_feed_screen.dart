@@ -686,7 +686,7 @@ class _FeedCommentTile extends StatelessWidget {
             radius: 15,
             backgroundColor: c.soft,
             child: Text(
-              comment.authorNickname.substring(0, 1).toUpperCase(),
+              String.fromCharCode(comment.authorNickname.runes.first).toUpperCase(),
               style: InOneText.style(11, FontWeight.w700, c.text),
             ),
           ),
