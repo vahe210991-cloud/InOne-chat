@@ -659,17 +659,17 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Релиз:** before any feed media release.
 - **Статус:** NOT STARTED.
 
-### FEED-INTERACTION-001 — Comments and reactions
+### FEED-INTERACTION-001 — Comments and likes
 
-- **Приоритет:** P2; raise to P1 only if included in approved Beta 1.0.
-- **Описание:** add minimal interaction model only after product scope; enforce ownership, uniqueness and transactional counters.
-- **Файлы:** future schema/service/routes/repository/UI.
-- **Ожидаемое изменение:** authorized comment/reaction operations.
-- **Зависимости:** FEED-CORE-001, FEED-SEC-001.
-- **Тесты:** foreign edit/delete, repeat reaction, concurrent counts, deleted/hidden post, spam limits.
-- **Acceptance:** no duplicate logical reaction; counts equal persisted rows.
-- **Релиз:** Beta 2.0 unless approved.
-- **Статус:** NOT STARTED.
+- **Приоритет:** P1; owner-approved Beta 1.0 scope (2026-12-22), detailed API contract approved 2026-12-23.
+- **Описание:** implement the approved comments/likes contract with current post ACL checks on every operation, idempotent comment creation, revision fencing, stable microsecond-precision pagination, unique active likes and privacy-safe owner notifications.
+- **Файлы:** migration 0053, Feed PostgreSQL store, authenticated Engine routes, existing notification inbox integration, typed Flutter DTO/repository and tests.
+- **Ожидаемое изменение:** GET/POST comments, PATCH/DELETE own comment, PUT/DELETE like; commentsCount, likesCount, likedByMe; no replies, comment likes or liker list.
+- **Зависимости:** FEED-CORE-001 and FEED-SEC-001. Post lifecycle and audience ACL are merged. Exact contract: development/architecture/FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md.
+- **Тесты:** five-audience ACL; foreign edit/delete; comment idempotency; Unicode 4,000-code-point limit; 20-item oldest-first pagination with exact PostgreSQL microseconds; cursor viewer/post binding and no account IDs; concurrent like/unlike; count consistency; post-delete race; notification privacy and deletion; Flutter repository/API header tests.
+- **Acceptance:** hidden/deleted posts reveal no interaction data; no comment or like mutation can win a race against post deletion; counts equal persisted rows; cursor is signed and viewer/post-bound without embedding account IDs; notification contains no comment text and is visible only to the post owner while the post remains published.
+- **Релиз:** Beta 1.0.
+- **Статус:** IN PROGRESS — implementation branch feat/feed-comments-likes-beta1-2026-12-23; exact-SHA CI pending.
 
 ### PROFILE-EDIT-001 — Profile edit fields
 
