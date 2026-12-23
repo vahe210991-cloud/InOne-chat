@@ -25,6 +25,7 @@ class InOneFeedScreen extends StatefulWidget {
     this.onLoadMore,
     this.hasMore = false,
     this.showFilters = true,
+    this.showSearch = true,
     this.availableTabs = const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
     this.loading = false,
     this.error,
@@ -46,6 +47,7 @@ class InOneFeedScreen extends StatefulWidget {
   final VoidCallback? onLoadMore;
   final bool hasMore;
   final bool showFilters;
+  final bool showSearch;
   final Set<InOneTab> availableTabs;
   final bool loading;
   final String? error;
@@ -102,7 +104,8 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
                       Expanded(
                         child: Text('Լրահոս', style: InOneText.style(24, FontWeight.w600, c.text, letterSpacing: -0.48)),
                       ),
-                      InOneIconAction(icon: InOneIcons.search, semanticLabel: 'Որոնում', onTap: widget.onSearch),
+                      if (widget.showSearch)
+                        InOneIconAction(icon: InOneIcons.search, semanticLabel: 'Որոնում', onTap: widget.onSearch),
                       InOneIconAction(icon: InOneIcons.bell, semanticLabel: 'Ծանուցումներ', onTap: widget.onNotifications),
                     ],
                   ),
