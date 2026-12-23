@@ -30,6 +30,7 @@ class InOneFeedScreen extends StatefulWidget {
     this.loading = false,
     this.error,
     this.onRetry,
+    this.onRefresh,
   });
 
   final List<InOnePost> posts;
@@ -52,6 +53,7 @@ class InOneFeedScreen extends StatefulWidget {
   final bool loading;
   final String? error;
   final VoidCallback? onRetry;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<InOneFeedScreen> createState() => _InOneFeedScreenState();
@@ -89,8 +91,11 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
     const labels = ['Բոլորը', 'Կազմակերպություն', 'Խմբեր', 'Պահպանված'];
     return InOneShell(
       nav: InOneBottomNav(selected: InOneTab.feed, onSelected: widget.onTab, onAdd: widget.onAdd, availableTabs: widget.availableTabs),
-      body: ListView.builder(
-        controller: _scroll,
+      body: RefreshIndicator(
+        onRefresh: widget.onRefresh ?? () async {},
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          controller: _scroll,
         itemCount: widget.posts.length + 1 + (widget.posts.isEmpty ? 1 : 0),
         itemBuilder: (context, i) {
           if (i == 0) {
@@ -155,7 +160,8 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
             );
           }
           return InOnePostCard(post: widget.posts[i - 1], callbacks: widget.callbacks);
-        },
+          },
+        ),
       ),
     );
   }
