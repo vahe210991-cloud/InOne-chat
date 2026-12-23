@@ -4128,6 +4128,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
             _selectedFeedPost = post;
             _screen = 'feedPost';
           }),
+          onNotifications: () => setState(() => _screen = 'notifications'),
           onTab: _selectTab,
         );
       case 'feedPost':
