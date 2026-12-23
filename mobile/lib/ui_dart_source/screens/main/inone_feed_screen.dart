@@ -719,26 +719,6 @@ class _FeedCommentTile extends StatelessWidget {
   }
 }
 
-class _FeedPublishingNotice extends StatelessWidget {
-  const _FeedPublishingNotice({required this.color, required this.background});
-
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          'Создание публикаций пока отключено: production-загрузка медиа не прошла обязательную проверку.',
-          style: InOneText.style(11, FontWeight.w500, color),
-        ),
-      );
-}
-
 class _FeedLoadError extends StatelessWidget {
   const _FeedLoadError({required this.message, required this.onRetry});
 
