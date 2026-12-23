@@ -818,7 +818,6 @@ class InOneRepositories {
   }) async {
     if (!_feedOpaqueId.hasMatch(commentId) ||
         body.trim().isEmpty ||
-        body.runes.length > 4000 ||
         expectedRevision < 1) {
       throw ArgumentError('Invalid Feed comment update');
     }
