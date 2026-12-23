@@ -138,6 +138,10 @@ test('Feed comments and likes enforce live ACL, ownership, idempotency, precisio
       feedStore.setLike({ postId: groupScopedPost.rows[0].post_id, viewerId: AUTHOR, liked: true }),
       (error) => error.code === 'FEED_POST_NOT_FOUND',
     );
+    await db.pool.query(
+      "DELETE FROM notifications WHERE target_type = 'feed_post' AND target_id IN (SELECT post_id FROM feed_posts WHERE owner_id = $1 AND caption IN ('organization', 'group'))",
+      [OWNER],
+    );
 
     const createHeaders = { 'idempotency-key': 'feed-comment-idempotency-000001' };
     const created = await request(base, 'POST', `/feed/posts/${postId}/comments`, author.token, { body: '  Hello, InOne!  ' }, createHeaders);
