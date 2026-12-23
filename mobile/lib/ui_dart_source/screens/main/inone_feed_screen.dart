@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../approved_ui/inone/models/inone_social_models.dart' as approved_models;
 import '../../../approved_ui/inone/screens/feed/inone_feed_screen.dart' as approved_feed;
 import '../../../approved_ui/inone/theme/inone_theme.dart' as approved_theme;
-import '../../../approved_ui/inone/widgets/inone_bottom_nav.dart' show InOneTab;
+import '../../../approved_ui/inone/widgets/inone_bottom_nav.dart' as approved_nav;
+import '../../widgets/inone_bottom_nav.dart' as host_nav;
 import '../../../approved_ui/inone/widgets/inone_post_card.dart' show InOnePostCallbacks;
 import '../../../core/data/inone_repositories.dart';
 
@@ -21,7 +22,7 @@ class InOneFeedHostScreen extends StatefulWidget {
   final InOneRepositories repository;
   final ValueChanged<InOneFeedPost> onOpenPost;
   final VoidCallback onNotifications;
-  final ValueChanged<InOneTab> onTab;
+  final ValueChanged<host_nav.InOneTab> onTab;
 
   @override
   State<InOneFeedHostScreen> createState() => _InOneFeedHostScreenState();
@@ -159,11 +160,20 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
         onFilterChanged: (_) {},
         onSearch: () => _notice('Որոնումը դեռ հասանելի չէ։'),
         onNotifications: widget.onNotifications,
-        onTab: widget.onTab,
+        onTab: (tab) => widget.onTab(switch (tab) {
+          approved_nav.InOneTab.feed => host_nav.InOneTab.feed,
+          approved_nav.InOneTab.calls => host_nav.InOneTab.calls,
+          approved_nav.InOneTab.messages => host_nav.InOneTab.messages,
+          approved_nav.InOneTab.profile => host_nav.InOneTab.profile,
+        }),
         onAdd: () => _notice('Հրապարակումների ստեղծումը կմիանա production media pipeline-ի ընդունումից հետո։'),
         showFilters: false,
         showSearch: false,
-        availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+        availableTabs: const {
+          approved_nav.InOneTab.feed,
+          approved_nav.InOneTab.messages,
+          approved_nav.InOneTab.profile,
+        },
         onLoadMore: _loadingMore ? null : () => _load(append: true),
         hasMore: _cursor != null,
         loading: _loading,
