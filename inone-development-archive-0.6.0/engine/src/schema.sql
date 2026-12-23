@@ -1424,7 +1424,6 @@ ALTER TABLE notifications DROP CONSTRAINT notifications_target_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_target_type_check CHECK (target_type IN ('room', 'feed_post'));
 CREATE UNIQUE INDEX notifications_recipient_source_key_unique ON notifications(recipient_id, source_key) WHERE source_key IS NOT NULL;
 CREATE INDEX notifications_feed_post_target ON notifications(target_id, recipient_id, created_at DESC) WHERE target_type = 'feed_post';
-ALTER TABLE notifications DROP CONSTRAINT notifications_source_target_kind_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_source_target_kind_check CHECK (
   (type = 'room_message' AND target_type = 'room' AND source_event_seq IS NOT NULL AND source_key IS NULL)
   OR
