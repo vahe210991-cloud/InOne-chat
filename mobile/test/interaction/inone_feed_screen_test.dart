@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_repositories.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
-import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneTab;
+import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneFeedPostDetailScreen, InOneTab;
+import 'package:inone_mobile/ui_dart_source/theme/inone_theme.dart' as app_theme;
 import 'package:inone_mobile/approved_ui/inone/theme/inone_theme.dart' as approved_theme;
 
 const _postId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+const _commentId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const _secondCommentId = 'dddddddddddddddddddddddddddddddd';
+const _newCommentId = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
 Map<String, dynamic> _postJson() => {
   'postId': _postId,
@@ -125,6 +129,61 @@ void main() {
     session.dispose();
   });
 
+  testWidgets('Feed post detail supports comments, likes and owner comment controls', (tester) async {
+    final session = _FeedDetailSession();
+    var returnedToFeed = false;
+
+    await tester.pumpWidget(MaterialApp(
+      theme: app_theme.InOneTheme.light(),
+      home: InOneFeedPostDetailScreen(
+        repository: InOneRepositories(session),
+        initialPost: InOneFeedPost.fromJson(_postJson()),
+        onBack: () => returnedToFeed = true,
+        onTab: (_) {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Публикация'), findsOneWidget);
+    expect(find.text('First comment'), findsOneWidget);
+    expect(session.calls, contains('GET /feed/posts/$_postId'));
+    expect(session.calls, contains('GET /feed/posts/$_postId/comments'));
+
+    await tester.tap(find.widgetWithText(TextButton, '3'));
+    await tester.pumpAndSettle();
+    expect(session.calls, contains('PUT /feed/posts/$_postId/like'));
+    expect(find.widgetWithText(TextButton, '4'), findsOneWidget);
+
+    await tester.tap(find.text('Показать следующие комментарии'));
+    await tester.pumpAndSettle();
+    expect(find.text('Second comment'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'New comment');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+    expect(find.text('New comment'), findsOneWidget);
+    expect(session.calls, contains('POST /feed/posts/$_postId/comments'));
+
+    await tester.tap(find.text('Изменить').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Edited comment');
+    await tester.tap(find.widgetWithText(FilledButton, 'Сохранить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edited comment'), findsOneWidget);
+    expect(session.calls, contains('PATCH /feed/comments/$_commentId'));
+
+    await tester.tap(find.text('Удалить').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Удалить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edited comment'), findsNothing);
+    expect(session.calls, contains('DELETE /feed/comments/$_commentId'));
+
+    await tester.tap(find.bySemanticsLabel('Назад к ленте'));
+    expect(returnedToFeed, isTrue);
+    session.dispose();
+  });
+
   testWidgets('Feed timeline shows an empty state for an empty server response', (tester) async {
     final session = _FeedSession({'posts': [], 'nextCursor': null});
 
@@ -142,6 +201,69 @@ void main() {
     expect(find.text('Դեռ հրապարակումներ չկան։'), findsOneWidget);
     session.dispose();
   });
+}
+
+class _FeedDetailSession extends InOneSession {
+  _FeedDetailSession() : super(baseUrl: 'https://api.inone.test');
+
+  final List<String> calls = [];
+
+  Map<String, dynamic> _comment(String id, String body, int revision) => {
+    'commentId': id,
+    'postId': _postId,
+    'body': body,
+    'author': {'nickname': 'Commenter'},
+    'createdAt': '2026-12-23T10:00:00Z',
+    'updatedAt': '2026-12-23T10:00:00Z',
+    'revision': revision,
+    'isMine': true,
+  };
+
+  @override
+  Future<Map<String, dynamic>> request(
+    String method,
+    String path, {
+    Object? body,
+    bool authenticated = true,
+  }) async {
+    expect(authenticated, isTrue);
+    calls.add('$method $path');
+    if (method == 'GET' && path == '/feed/posts/$_postId') return _postJson();
+    if (method == 'GET' && path == '/feed/posts/$_postId/comments?cursor=next') {
+      return {'items': [_comment(_secondCommentId, 'Second comment', 1)], 'nextCursor': null};
+    }
+    if (method == 'GET' && path == '/feed/posts/$_postId/comments') {
+      return {'items': [_comment(_commentId, 'First comment', 1)], 'nextCursor': 'next'};
+    }
+    if (method == 'PUT' && path == '/feed/posts/$_postId/like') {
+      return {'postId': _postId, 'likedByMe': true, 'likesCount': 4};
+    }
+    if (method == 'PATCH' && path == '/feed/comments/$_commentId') {
+      return _comment(_commentId, 'Edited comment', 2);
+    }
+    if (method == 'DELETE' && path == '/feed/comments/$_commentId') {
+      return {'commentId': _commentId, 'deleted': true};
+    }
+    throw StateError('Unexpected Feed request: $method $path');
+  }
+
+  @override
+  Future<Map<String, dynamic>> requestWithHeaders(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const <String, String>{},
+    bool authenticated = true,
+  }) async {
+    expect(authenticated, isTrue);
+    calls.add('$method $path');
+    if (method == 'POST' && path == '/feed/posts/$_postId/comments') {
+      expect(headers['idempotency-key'], isNotEmpty);
+      final requestBody = body as Map<String, dynamic>;
+      return _comment(_newCommentId, requestBody['body'] as String, 1);
+    }
+    throw StateError('Unexpected Feed request with headers: $method $path');
+  }
 }
 
 class _FeedSession extends InOneSession {
