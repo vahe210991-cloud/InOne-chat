@@ -96,3 +96,12 @@
 - Fix commit: `d683a9dcb49673786dfd97ab6fb4c2f44525669a`; workflow file read-back blob matches live main.
 - New-head Actions: NOT RUN (zero check-runs/workflow runs visible at report time). This is a source correction, not a passing validation.
 - PR #303 remains Draft/open/unmerged. Report: `development/reports/2026-12-20-pr303-frb-lockfile-correction.md`.
+
+
+## Feed comments and likes — 2026-12-23
+
+- Complete API contract approved by owner. Canonical task FEED-INTERACTION-001 is P1 / Beta 1.0.
+- Implementation branch `feat/feed-comments-likes-beta1-2026-12-23` was created from live main SHA `8de7802c400235534d80d7edc065ae3c5ce50d1f` (0 commits behind at the last compare).
+- Implemented migration 0053, server-side comments/likes store and routes, current post ACL checks, parent-row locks against delete races, idempotent comments, precise signed cursors, unique likes, persisted counters, privacy-safe inbox notifications, and typed Flutter repository methods/tests.
+- New Engine DB test and Flutter tests are included. They have not yet been run on an exact PR SHA.
+- Feed upload/publishing remains disabled by default. No Chat/MLS changes. Report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
