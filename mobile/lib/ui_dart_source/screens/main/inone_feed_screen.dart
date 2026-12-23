@@ -5,11 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../approved_ui/inone/models/inone_social_models.dart' as approved_models;
 import '../../../approved_ui/inone/screens/feed/inone_feed_screen.dart' as approved_feed;
 import '../../../approved_ui/inone/theme/inone_theme.dart' as approved_theme;
+import '../../../approved_ui/inone/widgets/inone_bottom_nav.dart' show InOneTab;
 import '../../../approved_ui/inone/widgets/inone_post_card.dart' show InOnePostCallbacks;
-import '../../../core/data/inone_feed_posts.dart';
 import '../../../core/data/inone_repositories.dart';
-import '../../models/inone_models.dart';
-import '../../widgets/inone_bottom_nav.dart' show InOneTab;
 
 class InOneFeedHostScreen extends StatefulWidget {
   const InOneFeedHostScreen({
@@ -150,28 +148,28 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
     return Theme(
       data: theme,
       child: approved_feed.InOneFeedScreen(
-      posts: cards,
-      callbacks: InOnePostCallbacks(
-        onLike: (post) => unawaited(_toggleLike(post)),
-        onComments: (post) {
-          final selected = _posts.where((item) => item.postId == post.id);
-          if (selected.isNotEmpty) widget.onOpenPost(selected.first);
-        },
-      ),
-      onFilterChanged: (_) {},
-      onSearch: () => _notice('Որոնումը դեռ հասանելի չէ։'),
-      onNotifications: widget.onNotifications,
-      onTab: widget.onTab,
-      onAdd: () => _notice('Հրապարակումների ստեղծումը կմիանա production media pipeline-ի ընդունումից հետո։'),
-      showFilters: false,
-      showSearch: false,
-      availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
-      onLoadMore: _loadingMore ? null : () => _load(append: true),
-      hasMore: _cursor != null,
-      loading: _loading,
-      error: _error,
-      onRetry: () => _load(),
-      onRefresh: () => _load(),
+        posts: cards,
+        callbacks: InOnePostCallbacks(
+          onLike: (post) => unawaited(_toggleLike(post)),
+          onComments: (post) {
+            final selected = _posts.where((item) => item.postId == post.id);
+            if (selected.isNotEmpty) widget.onOpenPost(selected.first);
+          },
+        ),
+        onFilterChanged: (_) {},
+        onSearch: () => _notice('Որոնումը դեռ հասանելի չէ։'),
+        onNotifications: widget.onNotifications,
+        onTab: widget.onTab,
+        onAdd: () => _notice('Հրապարակումների ստեղծումը կմիանա production media pipeline-ի ընդունումից հետո։'),
+        showFilters: false,
+        showSearch: false,
+        availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+        onLoadMore: _loadingMore ? null : () => _load(append: true),
+        hasMore: _cursor != null,
+        loading: _loading,
+        error: _error,
+        onRetry: () => _load(),
+        onRefresh: () => _load(),
       ),
     );
   }
