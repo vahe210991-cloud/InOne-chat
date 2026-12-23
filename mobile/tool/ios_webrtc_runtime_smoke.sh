@@ -19,9 +19,22 @@ xcrun simctl bootstatus "$simulator_id" -b
 flutter devices --device-timeout 60
 
 # Exercise the native flutter_webrtc plugin and the exact SDP parser on iOS.
-# This probe reads local/remote SDP but deliberately does not enable media.
-flutter drive \
+# The integration test emits a bounded START/OK/FAILED marker around every
+# native bridge call, making simulator-only stalls attributable to one API.
+# A command timeout is a final safety net; it is not treated as a passing probe.
+set +e
+timeout --signal=TERM --kill-after=30s 12m flutter drive \
+  --verbose \
   --no-dds \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/calls_webrtc_fingerprint_test.dart \
   -d "$simulator_id"
+smoke_status=$?
+set -e
+
+if [ "$smoke_status" -ne 0 ]; then
+  echo "::error::iOS WebRTC fingerprint probe failed with exit code $smoke_status."
+  echo "Recent Runner simulator logs:"
+  xcrun simctl spawn "$simulator_id" log show --last 5m --style compact --predicate 'process == "Runner"' 2>/dev/null | tail -n 200 || true
+  exit "$smoke_status"
+fi
