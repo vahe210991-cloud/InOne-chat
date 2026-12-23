@@ -1582,6 +1582,67 @@
         }
       ],
       "apiContractId": "GR-04"
+    },
+    {
+      "screenId": "D100",
+      "sourceId": "D100",
+      "file": "lib/approved_ui/inone/screens/feed/inone_feed_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "contractStatus": "APPROVED",
+      "integrationStatus": "INTEGRATED",
+      "actions": [
+        {
+          "id": "D100.navigation.tab",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Dispatch the selected main-navigation tab through the host callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 Feed dispatches navigation and notification actions"
+        },
+        {
+          "id": "D100.publishing.disabled",
+          "sourcePattern": "onAdd: widget.onAdd",
+          "expectedBehavior": "Keep publishing behind the approved production media pipeline gate and show the disabled-state notice.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed timeline renders server data and keeps publishing disabled"
+        },
+        {
+          "id": "D100.search.disabled",
+          "sourcePattern": "onTap: widget.onSearch",
+          "expectedBehavior": "Search is hidden until a Feed search API contract is implemented.",
+          "disposition": "not_wired",
+          "reason": "The host passes showSearch: false because Feed search is not part of this stage.",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 hides unsupported search and filters"
+        },
+        {
+          "id": "D100.notifications",
+          "sourcePattern": "onTap: widget.onNotifications",
+          "expectedBehavior": "Open the authenticated in-app notifications screen from the Feed header.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 Feed dispatches navigation and notification actions"
+        },
+        {
+          "id": "D100.filters.disabled",
+          "sourcePattern": "onChanged: (index) {",
+          "expectedBehavior": "Audience filters remain hidden until each filter has a supported API contract.",
+          "disposition": "not_wired",
+          "reason": "The host passes showFilters: false because organization, group and saved-feed filters are not implemented by the current Feed API.",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 hides unsupported search and filters"
+        },
+        {
+          "id": "D100.retry",
+          "sourcePattern": "onPressed: widget.onRetry",
+          "expectedBehavior": "Retry the authenticated timeline request after a loading failure.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 retry action reloads the authenticated timeline"
+        }
+      ]
     }
   ],
   "releaseScope": "all_registered_screens"
