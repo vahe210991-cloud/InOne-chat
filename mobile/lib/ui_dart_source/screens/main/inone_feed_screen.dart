@@ -104,7 +104,7 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
                   ),
                 ),
                 InOneIconAction(
-                  icon: InOneIcons.refresh,
+                  icon: Icons.refresh,
                   semanticLabel: 'Обновить ленту',
                   onTap: _loading ? null : () => _load(),
                 ),
@@ -388,7 +388,7 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
         _comments = _comments.where((item) => item.commentId != comment.commentId).toList();
         final post = _post;
         if (post != null) {
-          _post = post.copyWith(commentsCount: math.max(0, post.commentsCount - 1));
+          _post = post.copyWith(commentsCount: post.commentsCount > 0 ? post.commentsCount - 1 : 0);
         }
       });
     } catch (_) {
@@ -580,7 +580,7 @@ class _FeedPostCard extends StatelessWidget {
                     radius: 18,
                     backgroundColor: c.soft,
                     child: Text(
-                      post.authorNickname.characters.first.toUpperCase(),
+                      post.authorNickname.substring(0, 1).toUpperCase(),
                       style: InOneText.style(13, FontWeight.w700, c.text),
                     ),
                   ),
@@ -672,7 +672,7 @@ class _FeedCommentTile extends StatelessWidget {
             radius: 15,
             backgroundColor: c.soft,
             child: Text(
-              comment.authorNickname.characters.first.toUpperCase(),
+              comment.authorNickname.substring(0, 1).toUpperCase(),
               style: InOneText.style(11, FontWeight.w700, c.text),
             ),
           ),
