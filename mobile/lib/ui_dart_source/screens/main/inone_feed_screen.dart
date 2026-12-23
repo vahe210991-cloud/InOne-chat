@@ -123,10 +123,10 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
     final first = String.fromCharCode(post.authorNickname.runes.first).toUpperCase();
     final mediaKinds = post.media.map((media) => media.kind).toSet();
     final mediaLabel = post.media.length > 1
-        ? 'Մեդիաֆայլեր՝ ${post.media.length}'
+        ? 'Մեդիաֆայլեր՝ ${post.media.length} · նախադիտումը հասանելի չէ'
         : mediaKinds.contains('video')
-            ? 'Տեսանյութ'
-            : 'Նկար';
+            ? 'Տեսանյութ · նախադիտումը հասանելի չէ'
+            : 'Նկար · նախադիտումը հասանելի չէ';
     return approved_models.InOnePost(
       id: post.postId,
       authorName: post.authorNickname,
