@@ -26,6 +26,9 @@ class InOneFeedScreen extends StatefulWidget {
     this.hasMore = false,
     this.showFilters = true,
     this.availableTabs = const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+    this.loading = false,
+    this.error,
+    this.onRetry,
   });
 
   final List<InOnePost> posts;
@@ -44,6 +47,9 @@ class InOneFeedScreen extends StatefulWidget {
   final bool hasMore;
   final bool showFilters;
   final Set<InOneTab> availableTabs;
+  final bool loading;
+  final String? error;
+  final VoidCallback? onRetry;
 
   @override
   State<InOneFeedScreen> createState() => _InOneFeedScreenState();
@@ -83,7 +89,7 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
       nav: InOneBottomNav(selected: InOneTab.feed, onSelected: widget.onTab, onAdd: widget.onAdd, availableTabs: widget.availableTabs),
       body: ListView.builder(
         controller: _scroll,
-        itemCount: widget.posts.length + 1,
+        itemCount: widget.posts.length + 1 + (widget.posts.isEmpty ? 1 : 0),
         itemBuilder: (context, i) {
           if (i == 0) {
             return Column(
@@ -119,6 +125,30 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
                   const SizedBox(height: 8),
                 ],
               ],
+            );
+          }
+          if (widget.posts.isEmpty) {
+            if (widget.loading) {
+              return const Padding(
+                padding: EdgeInsets.only(top: 72),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (widget.error != null) {
+              return Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Text(widget.error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    TextButton(onPressed: widget.onRetry, child: const Text('Կրկին փորձել')),
+                  ],
+                ),
+              );
+            }
+            return const Padding(
+              padding: EdgeInsets.only(top: 72),
+              child: Center(child: Text('Դեռ հրապարակումներ չկան։')),
             );
           }
           return InOnePostCard(post: widget.posts[i - 1], callbacks: widget.callbacks);
