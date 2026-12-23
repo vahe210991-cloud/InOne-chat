@@ -192,6 +192,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   List<InOneOrgRequest> _adminRequests = const [];
   List<InOneDocument> _adminDocuments = const [];
   List<InOneChatPreview> _mlsChats = const [];
+  InOneFeedPost? _selectedFeedPost;
   List<InOneNotificationRecord> _notificationRecords = const [];
   List<InOneActivityEvent> _beta1Activity = const [];
   String? _beta1ActivityCursor;
@@ -3804,15 +3805,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   void _selectTab(InOneTab tab) {
     switch (tab) {
+      case InOneTab.feed:
+        setState(() => _screen = 'feed');
+        return;
       case InOneTab.messages:
         setState(() => _screen = 'messages');
         return;
       case InOneTab.profile:
         setState(() => _screen = 'profile');
         return;
-      case InOneTab.feed:
       case InOneTab.calls:
-        _notice('Этот раздел пока не входит в подключённый объём Beta 1.0.');
+        _notice('Звонки пока не входят в подключённый объём Beta 1.0.');
         return;
     }
   }
@@ -4117,6 +4120,26 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onEnable: _enablePushNotifications,
           onDisable: _disablePushNotifications,
           onMenu: () => setState(() => _screen = 'workspace'),
+        );
+      case 'feed':
+        return InOneFeedScreen(
+          repository: _repositories,
+          onOpenPost: (post) => setState(() {
+            _selectedFeedPost = post;
+            _screen = 'feedPost';
+          }),
+          onTab: _selectTab,
+        );
+      case 'feedPost':
+        final post = _selectedFeedPost;
+        if (post == null) {
+          return InOneLoadingErrorScreen(onRetry: () => setState(() => _screen = 'feed'));
+        }
+        return InOneFeedPostDetailScreen(
+          repository: _repositories,
+          initialPost: post,
+          onBack: () => setState(() => _screen = 'feed'),
+          onTab: _selectTab,
         );
       case 'messages':
         if (_messagesLoading) {
