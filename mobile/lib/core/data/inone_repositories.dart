@@ -7,6 +7,7 @@ import '../network/api_exception.dart';
 import '../session/inone_session.dart';
 import 'inone_beta1_flows.dart' as beta1;
 import 'inone_device.dart';
+import 'inone_feed_interactions.dart';
 import 'inone_notification.dart';
 import 'inone_organization.dart';
 import 'inone_profile.dart';
@@ -753,6 +754,105 @@ class InOneRepositories {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     return count;
+  }
+
+  static final RegExp _feedOpaqueId = RegExp(r'^[a-f0-9]{32}
+
+  Future<Map<String, dynamic>> get(
+    String path, {
+    bool authenticated = true,
+  }) =>
+      session.request('GET', path, authenticated: authenticated);
+  /// Returns the validated room-list DTO for the authenticated account.
+  Future<InOneRoomList> myRooms() async =>
+      InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
+}
+);
+  static final RegExp _feedIdempotencyKey = RegExp(r'^[A-Za-z0-9._~-]{16,128}
+
+  Future<Map<String, dynamic>> get(
+    String path, {
+    bool authenticated = true,
+  }) =>
+      session.request('GET', path, authenticated: authenticated);
+  /// Returns the validated room-list DTO for the authenticated account.
+  Future<InOneRoomList> myRooms() async =>
+      InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
+}
+);
+
+  Future<InOneFeedCommentPage> feedComments(
+    String postId, {
+    String? cursor,
+  }) async {
+    if (!_feedOpaqueId.hasMatch(postId)) throw ArgumentError.value(postId, 'postId');
+    final query = Uri(queryParameters: {if (cursor != null) 'cursor': cursor}).query;
+    final path = '/feed/posts/${Uri.encodeComponent(postId)}/comments'
+        '${query.isEmpty ? '' : '?$query'}';
+    return InOneFeedCommentPage.fromJson(await session.request('GET', path));
+  }
+
+  Future<InOneFeedComment> createFeedComment(
+    String postId, {
+    required String body,
+    required String idempotencyKey,
+  }) async {
+    if (!_feedOpaqueId.hasMatch(postId) ||
+        body.trim().isEmpty ||
+        body.runes.length > 4000 ||
+        !_feedIdempotencyKey.hasMatch(idempotencyKey)) {
+      throw ArgumentError('Invalid Feed comment');
+    }
+    final response = await session.requestWithHeaders(
+      'POST',
+      '/feed/posts/${Uri.encodeComponent(postId)}/comments',
+      body: {'body': body},
+      headers: {'idempotency-key': idempotencyKey},
+    );
+    return InOneFeedComment.fromJson(response);
+  }
+
+  Future<InOneFeedComment> updateFeedComment(
+    String commentId, {
+    required String body,
+    required int expectedRevision,
+  }) async {
+    if (!_feedOpaqueId.hasMatch(commentId) ||
+        body.trim().isEmpty ||
+        body.runes.length > 4000 ||
+        expectedRevision < 1) {
+      throw ArgumentError('Invalid Feed comment update');
+    }
+    final response = await session.request(
+      'PATCH',
+      '/feed/comments/${Uri.encodeComponent(commentId)}',
+      body: {'body': body, 'expectedRevision': expectedRevision},
+    );
+    return InOneFeedComment.fromJson(response);
+  }
+
+  Future<void> deleteFeedComment(String commentId) async {
+    if (!_feedOpaqueId.hasMatch(commentId)) throw ArgumentError.value(commentId, 'commentId');
+    final response = await session.request(
+      'DELETE', '/feed/comments/${Uri.encodeComponent(commentId)}',
+    );
+    if (response['deleted'] != true || response['commentId'] != commentId) {
+      throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
+    }
+  }
+
+  Future<InOneFeedLikeState> likeFeedPost(String postId) =>
+      _setFeedPostLike(postId, liked: true);
+
+  Future<InOneFeedLikeState> unlikeFeedPost(String postId) =>
+      _setFeedPostLike(postId, liked: false);
+
+  Future<InOneFeedLikeState> _setFeedPostLike(String postId, {required bool liked}) async {
+    if (!_feedOpaqueId.hasMatch(postId)) throw ArgumentError.value(postId, 'postId');
+    return InOneFeedLikeState.fromJson(await session.request(
+      liked ? 'PUT' : 'DELETE',
+      '/feed/posts/${Uri.encodeComponent(postId)}/like',
+    ));
   }
 
   Future<Map<String, dynamic>> publicConfig() =>
