@@ -758,30 +758,8 @@ class InOneRepositories {
     return count;
   }
 
-  static final RegExp _feedOpaqueId = RegExp(r'^[a-f0-9]{32}
-
-  Future<Map<String, dynamic>> get(
-    String path, {
-    bool authenticated = true,
-  }) =>
-      session.request('GET', path, authenticated: authenticated);
-  /// Returns the validated room-list DTO for the authenticated account.
-  Future<InOneRoomList> myRooms() async =>
-      InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
-}
-);
-  static final RegExp _feedIdempotencyKey = RegExp(r'^[A-Za-z0-9._~-]{16,128}
-
-  Future<Map<String, dynamic>> get(
-    String path, {
-    bool authenticated = true,
-  }) =>
-      session.request('GET', path, authenticated: authenticated);
-  /// Returns the validated room-list DTO for the authenticated account.
-  Future<InOneRoomList> myRooms() async =>
-      InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
-}
-);
+  static final RegExp _feedOpaqueId = RegExp(r'^[a-f0-9]{32}$');
+  static final RegExp _feedIdempotencyKey = RegExp(r'^[A-Za-z0-9._~-]{16,128}$');
 
   Future<InOneFeedCommentPage> feedComments(
     String postId, {
@@ -789,8 +767,8 @@ class InOneRepositories {
   }) async {
     if (!_feedOpaqueId.hasMatch(postId)) throw ArgumentError.value(postId, 'postId');
     final query = Uri(queryParameters: {if (cursor != null) 'cursor': cursor}).query;
-    final path = '/feed/posts/${Uri.encodeComponent(postId)}/comments'
-        '${query.isEmpty ? '' : '?$query'}';
+    final path = '/feed/posts/\${Uri.encodeComponent(postId)}/comments'
+        '\${query.isEmpty ? '' : '?$query'}';
     return InOneFeedCommentPage.fromJson(await session.request('GET', path));
   }
 
@@ -806,7 +784,7 @@ class InOneRepositories {
     }
     final response = await session.requestWithHeaders(
       'POST',
-      '/feed/posts/${Uri.encodeComponent(postId)}/comments',
+      '/feed/posts/\${Uri.encodeComponent(postId)}/comments',
       body: {'body': body},
       headers: {'idempotency-key': idempotencyKey},
     );
@@ -825,7 +803,7 @@ class InOneRepositories {
     }
     final response = await session.request(
       'PATCH',
-      '/feed/comments/${Uri.encodeComponent(commentId)}',
+      '/feed/comments/\${Uri.encodeComponent(commentId)}',
       body: {'body': body, 'expectedRevision': expectedRevision},
     );
     return InOneFeedComment.fromJson(response);
@@ -834,7 +812,7 @@ class InOneRepositories {
   Future<void> deleteFeedComment(String commentId) async {
     if (!_feedOpaqueId.hasMatch(commentId)) throw ArgumentError.value(commentId, 'commentId');
     final response = await session.request(
-      'DELETE', '/feed/comments/${Uri.encodeComponent(commentId)}',
+      'DELETE', '/feed/comments/\${Uri.encodeComponent(commentId)}',
     );
     if (response['deleted'] != true || response['commentId'] != commentId) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
@@ -851,7 +829,7 @@ class InOneRepositories {
     if (!_feedOpaqueId.hasMatch(postId)) throw ArgumentError.value(postId, 'postId');
     return InOneFeedLikeState.fromJson(await session.request(
       liked ? 'PUT' : 'DELETE',
-      '/feed/posts/${Uri.encodeComponent(postId)}/like',
+      '/feed/posts/\${Uri.encodeComponent(postId)}/like',
     ));
   }
 
@@ -863,6 +841,7 @@ class InOneRepositories {
     bool authenticated = true,
   }) =>
       session.request('GET', path, authenticated: authenticated);
+
   /// Returns the validated room-list DTO for the authenticated account.
   Future<InOneRoomList> myRooms() async =>
       InOneRoomList.fromJson(await session.request('GET', '/rooms/mine'));
