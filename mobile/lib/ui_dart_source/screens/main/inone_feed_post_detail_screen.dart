@@ -157,6 +157,7 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
         _pendingCommentIdempotencyKey = null;
         _sendingComment = false;
       });
+      FocusScope.of(context).unfocus();
     } catch (_) {
       if (!mounted) return;
       setState(() => _sendingComment = false);
@@ -165,35 +166,12 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
   }
 
   Future<void> _editComment(InOneFeedComment comment) async {
-    final controller = TextEditingController(text: comment.body);
     final edited = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Изменить комментарий'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 4,
-          maxLength: 4000,
-          decoration: const InputDecoration(hintText: 'Текст комментария'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
+      builder: (context) => _FeedCommentEditDialog(initialBody: comment.body),
     );
     final body = edited?.trim();
-    if (body == null || body.isEmpty || body == comment.body) {
-      controller.dispose();
-      return;
-    }
+    if (body == null || body.isEmpty || body == comment.body) return;
     try {
       final updated = await widget.repository.updateFeedComment(
         comment.commentId,
@@ -207,8 +185,6 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
       });
     } catch (_) {
       _notice('Комментарий не удалось изменить. Возможно, он уже обновлён.');
-    } finally {
-      controller.dispose();
     }
   }
 
@@ -565,5 +541,48 @@ class _FeedLoadError extends StatelessWidget {
             ],
           ),
         ),
+      );
+}
+
+
+class _FeedCommentEditDialog extends StatefulWidget {
+  const _FeedCommentEditDialog({required this.initialBody});
+
+  final String initialBody;
+
+  @override
+  State<_FeedCommentEditDialog> createState() => _FeedCommentEditDialogState();
+}
+
+class _FeedCommentEditDialogState extends State<_FeedCommentEditDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialBody);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Изменить комментарий'),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLines: 4,
+          maxLength: 4000,
+          decoration: const InputDecoration(hintText: 'Текст комментария'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(_controller.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
       );
 }
