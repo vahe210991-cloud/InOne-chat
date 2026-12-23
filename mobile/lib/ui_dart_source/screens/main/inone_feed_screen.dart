@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../approved_ui/inone/models/inone_social_models.dart' as approved_models;
+import '../../../approved_ui/inone/screens/feed/inone_feed_screen.dart' as approved_feed;
+import '../../../approved_ui/inone/widgets/inone_post_card.dart' show InOnePostCallbacks;
 import '../../../core/data/inone_feed_posts.dart';
 import '../../../core/data/inone_repositories.dart';
 import '../../models/inone_models.dart';
@@ -10,8 +14,8 @@ import '../../widgets/inone_bottom_nav.dart';
 import '../../widgets/inone_ds_widgets.dart';
 import '../../widgets/inone_icons.dart';
 
-class InOneFeedScreen extends StatefulWidget {
-  const InOneFeedScreen({
+class InOneFeedHostScreen extends StatefulWidget {
+  const InOneFeedHostScreen({
     super.key,
     required this.repository,
     required this.onOpenPost,
@@ -23,10 +27,10 @@ class InOneFeedScreen extends StatefulWidget {
   final ValueChanged<InOneTab> onTab;
 
   @override
-  State<InOneFeedScreen> createState() => _InOneFeedScreenState();
+  State<InOneFeedHostScreen> createState() => _InOneFeedHostScreenState();
 }
 
-class _InOneFeedScreenState extends State<InOneFeedScreen> {
+class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
   List<InOneFeedPost> _posts = const [];
   String? _cursor;
   String? _error;
@@ -72,96 +76,96 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
       setState(() {
         _loading = false;
         _loadingMore = false;
-        _error = 'Не удалось загрузить ленту. Проверьте соединение и повторите попытку.';
+        _error = 'Չհաջողվեց բեռնել հրապարակումները։ Ստուգեք կապը և կրկին փորձեք։';
       });
     }
   }
 
+  Future<void> _toggleLike(approved_models.InOnePost card) async {
+    final index = _posts.indexWhere((post) => post.postId == card.id);
+    if (index < 0) return;
+    final post = _posts[index];
+    try {
+      final state = post.likedByMe
+          ? await widget.repository.unlikeFeedPost(post.postId)
+          : await widget.repository.likeFeedPost(post.postId);
+      if (!mounted) return;
+      setState(() {
+        _posts = _posts.map((item) => item.postId == post.postId
+            ? item.copyWith(
+                likedByMe: state.likedByMe,
+                likesCount: state.likesCount,
+              )
+            : item).toList(growable: false);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Չհաջողվեց փոխել հավանման նշումը։')),
+      );
+    }
+  }
+
+  String _audienceLabel(String audience) => switch (audience) {
+        'ALL' => 'Բոլորի համար',
+        'CONTACTS' => 'Կոնտակտներ',
+        'ORGANIZATION' => 'Կազմակերպություն',
+        'GROUP' => 'Խումբ',
+        _ => 'Միայն ես',
+      };
+
+  approved_models.InOnePost _toApprovedPost(InOneFeedPost post) {
+    final created = post.createdAt.toLocal().toString();
+    final date = created.length >= 16 ? created.substring(0, 16) : created;
+    final first = post.authorNickname.substring(0, 1).toUpperCase();
+    final mediaKinds = post.media.map((media) => media.kind).toSet();
+    final mediaLabel = post.media.length > 1
+        ? 'Մեդիաֆայլեր՝ ${post.media.length}'
+        : mediaKinds.contains('video')
+            ? 'Տեսանյութ'
+            : 'Նկար';
+    return approved_models.InOnePost(
+      id: post.postId,
+      authorName: post.authorNickname,
+      authorInitials: first,
+      meta: '$date · ${_audienceLabel(post.audience)}',
+      text: post.caption,
+      hasPhoto: post.media.isNotEmpty,
+      photoLabel: mediaLabel,
+      likes: post.likesCount,
+      comments: post.commentsCount,
+      liked: post.likedByMe,
+    );
+  }
+
+  void _notice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = context.inone;
-    return InOneShell(
-      nav: InOneBottomNav(
-        selected: InOneTab.feed,
-        onSelected: widget.onTab,
-        availableTabs: const {
-          InOneTab.feed,
-          InOneTab.messages,
-          InOneTab.profile,
+    final cards = _posts.map(_toApprovedPost).toList(growable: false);
+    return approved_feed.InOneFeedScreen(
+      posts: cards,
+      callbacks: InOnePostCallbacks(
+        onLike: (post) => unawaited(_toggleLike(post)),
+        onComments: (post) {
+          final selected = _posts.where((item) => item.postId == post.id);
+          if (selected.isNotEmpty) widget.onOpenPost(selected.first);
         },
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Лента',
-                    style: InOneText.style(24, FontWeight.w600, c.text, letterSpacing: -0.48),
-                  ),
-                ),
-                InOneIconAction(
-                  icon: Icons.refresh,
-                  semanticLabel: 'Обновить ленту',
-                  onTap: _loading ? null : () => _load(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Публикации, доступные вашему аккаунту',
-              style: InOneText.style(12, FontWeight.w400, c.muted),
-            ),
-            const SizedBox(height: 14),
-            _FeedPublishingNotice(color: c.muted, background: c.soft),
-            const SizedBox(height: 12),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                      ? _FeedLoadError(message: _error!, onRetry: () => _load())
-                      : RefreshIndicator(
-                          onRefresh: () => _load(),
-                          child: _posts.isEmpty
-                              ? ListView(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  children: const [
-                                    SizedBox(height: 90),
-                                    InOneEmptyState(
-                                      icon: InOneIcons.feed,
-                                      title: 'Пока нет публикаций',
-                                      text: 'Здесь появятся публикации, доступные вашему аккаунту.',
-                                    ),
-                                  ],
-                                )
-                              : ListView.separated(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  itemCount: _posts.length + (_cursor == null ? 0 : 1),
-                                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                                  itemBuilder: (context, index) {
-                                    if (index == _posts.length) {
-                                      return Center(
-                                        child: TextButton(
-                                          onPressed: _loadingMore ? null : () => _load(append: true),
-                                          child: Text(_loadingMore ? 'Загрузка…' : 'Загрузить ещё'),
-                                        ),
-                                      );
-                                    }
-                                    final post = _posts[index];
-                                    return _FeedPostCard(
-                                      post: post,
-                                      onTap: () => widget.onOpenPost(post),
-                                    );
-                                  },
-                                ),
-                        ),
-            ),
-          ],
-        ),
-      ),
+      onFilterChanged: (_) {},
+      onSearch: () => _notice('Որոնումը դեռ հասանելի չէ։'),
+      onNotifications: () => _notice('Ծանուցումները բացվում են հիմնական ցանկից։'),
+      onTab: widget.onTab,
+      onAdd: () => _notice('Հրապարակումների ստեղծումը կմիանա production media pipeline-ի ընդունումից հետո։'),
+      showFilters: false,
+      availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+      onLoadMore: _loadingMore ? null : () => _load(append: true),
+      hasMore: _cursor != null,
+      loading: _loading,
+      error: _error,
+      onRetry: () => _load(),
     );
   }
 }
