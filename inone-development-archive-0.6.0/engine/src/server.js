@@ -1040,7 +1040,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       const p = url.pathname;
 
       // Preserve the maintenance write lock for Feed mutations without adding a flag read to unrelated routes.
-      if (['POST', 'PATCH', 'DELETE'].includes(req.method)
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
         && (p.startsWith('/feed/posts') || p.startsWith('/feed/comments'))
         && (await currentFlags())['maintenance.enabled']) {
         return send(res, 503, { error: 'maintenance', code: 'maintenance' });
