@@ -112,9 +112,9 @@ test('CH-02 message delivery uses MLS and rejects legacy room-event POST', () =>
 });
 
 test('Feed comments and likes are authenticated, ACL-scoped operations with durable idempotency', () => {
-  assert.match(server, /const feedCommentsMatch = p\.match\(\/\^\\\\\/feed\\\\\/posts/u);
-  assert.match(server, /const feedCommentMatch = p\.match\(\/\^\\\\\/feed\\\\\/comments/u);
-  assert.match(server, /const feedLikeMatch = p\.match\(\/\^\\\\\/feed\\\\\/posts/u);
+  assert.ok(server.includes(String.raw`const feedCommentsMatch = p.match(/^\/feed\/posts`));
+  assert.ok(server.includes(String.raw`const feedCommentMatch = p.match(/^\/feed\/comments`));
+  assert.ok(server.includes(String.raw`const feedLikeMatch = p.match(/^\/feed\/posts`));
   assert.match(server, /feedPostStore\.createComment/u);
   assert.match(server, /feedPostStore\.listComments/u);
   assert.match(server, /feedPostStore\.updateComment/u);
