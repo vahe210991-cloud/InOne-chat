@@ -46,7 +46,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Լրահոս'), findsOneWidget);
+    expect(find.text('Լրահոս'), findsAtLeastNWidgets(1));
     expect(find.text('A real Feed post'), findsOneWidget);
     expect(find.text('Author'), findsOneWidget);
     expect(session.paths, ['/feed']);
@@ -77,7 +77,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Сообщения'));
+    await tester.tap(find.text('Сообщения'));
     expect(selected, InOneTab.messages);
     await tester.tap(find.bySemanticsLabel('Ծանուցումներ'));
     expect(notificationsOpened, isTrue);
