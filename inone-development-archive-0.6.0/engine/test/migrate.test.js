@@ -28,6 +28,25 @@ async function assertFeedAudienceSchema(pool) {
   assert.equal(index.rows[0].present, true);
 }
 
+async function assertFeedInteractionSchema(pool) {
+  const columns = (await pool.query(
+    "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('feed_comments', 'feed_post_likes', 'notifications') AND column_name IN ('comment_id', 'post_id', 'author_id', 'body', 'revision', 'idempotency_key_hash', 'user_id', 'source_key', 'source_event_seq') ORDER BY table_name, column_name",
+  )).rows;
+  assert.ok(columns.some((row) => row.table_name === 'feed_comments' && row.column_name === 'comment_id'));
+  assert.ok(columns.some((row) => row.table_name === 'feed_post_likes' && row.column_name === 'user_id'));
+  assert.ok(columns.some((row) => row.table_name === 'notifications' && row.column_name === 'source_key'));
+  const sourceEvent = (await pool.query(
+    "SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'notifications' AND column_name = 'source_event_seq'",
+  )).rows[0];
+  assert.equal(sourceEvent.is_nullable, 'YES');
+  const indexes = (await pool.query(
+    "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN ('feed_comments_post_timeline', 'feed_post_likes_user_created', 'notifications_recipient_source_key_unique') ORDER BY indexname",
+  )).rows.map((row) => row.indexname);
+  assert.deepEqual(indexes, ['feed_comments_post_timeline', 'feed_post_likes_user_created', 'notifications_recipient_source_key_unique']);
+  const marker = await pool.query("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '0053-feed-comments-likes') AS applied");
+  assert.equal(marker.rows[0].applied, true);
+}
+
 async function assertOrgRequestDocumentMetadata(pool) {
   const { rows } = await pool.query(
     "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'org_request_documents' AND column_name IN ('filename', 'mime_type') ORDER BY column_name",
@@ -261,6 +280,7 @@ test('новая база создаётся из schema.sql и получает
     await assertBeta1SixFlowsSchema(db.pool);
     await assertBeta1ActivityAuthorization(db.pool);
     await assertFeedAudienceSchema(db.pool);
+    await assertFeedInteractionSchema(db.pool);
     assert.deepEqual(await migrate(db.pool), [], 'повторный запуск ничего не меняет');
   } finally {
     await db.close();
