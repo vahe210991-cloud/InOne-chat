@@ -705,7 +705,8 @@ The repository contains both `inone-development-archive-0.6.0/engine` and `inone
 - **Тесты:** repository, widget, state, refresh, pagination and offline tests.
 - **Acceptance:** complete Flutter → API → DB → Flutter path proven; no HTML/WebView restoration.
 - **Релиз:** conditional Beta 1.0; otherwise Beta 2.0.
-- **Статус:** NOT STARTED.
+- **Статус:** IN PROGRESS — implementation branch `feat/flutter-feed-ui-beta1-2026-12-23`, Draft PR #349 stacked on comments/likes PR #348; exact-SHA CI pending.
+- **Scope guard:** timeline, post detail, comments and likes use authenticated APIs. Composer and media preview remain unavailable until production worker/image/rendition/deployment acceptance is complete. No fake media or upload fallback.
 
 ### FLUTTER-PROFILE-001 — Stabilize profile read and future edit screens
 
