@@ -128,6 +128,7 @@ test('Feed comments and likes are authenticated, ACL-scoped operations with dura
   assert.match(schema, /CREATE TABLE feed_comments/u);
   assert.match(schema, /CREATE TABLE feed_post_likes/u);
   assert.match(migration, /notifications_recipient_source_key_unique/u);
+  assert.match(migration, /notifications_source_target_kind_check/u);
   assert.ok(migrate.includes("'0053-feed-comments-likes':"));
   assert.match(feedStore, /FOR UPDATE OF p/u);
   assert.match(feedStore, /to_char\(c\.created_at AT TIME ZONE 'UTC'/u);
