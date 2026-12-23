@@ -93,6 +93,7 @@ class InOneFeedPost {
 
   factory InOneFeedPost.fromJson(Map<String, dynamic> json) {
     final author = json['author'];
+    final caption = json['caption'];
     final rawMedia = json['media'];
     final createdAt = DateTime.tryParse(
       json['createdAt'] is String ? json['createdAt'] as String : '',
@@ -102,7 +103,7 @@ class InOneFeedPost {
     );
     if (json['postId'] is! String ||
         !RegExp(r'^[a-f0-9]{32}$').hasMatch(json['postId'] as String) ||
-        json['caption'] is! String ||
+        (caption != null && caption is! String) ||
         !const {'ALL', 'CONTACTS', 'ORGANIZATION', 'GROUP', 'ONLY_ME'}
             .contains(json['audience']) ||
         author is! Map ||
@@ -142,7 +143,7 @@ class InOneFeedPost {
     }
     return InOneFeedPost(
       postId: json['postId'] as String,
-      caption: json['caption'] as String,
+      caption: caption as String? ?? '',
       audience: json['audience'] as String,
       authorNickname: author['nickname'] as String,
       media: List<InOneFeedMedia>.unmodifiable(media),
