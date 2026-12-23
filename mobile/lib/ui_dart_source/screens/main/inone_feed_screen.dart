@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../approved_ui/inone/models/inone_social_models.dart' as approved_models;
 import '../../../approved_ui/inone/screens/feed/inone_feed_screen.dart' as approved_feed;
+import '../../../approved_ui/inone/theme/inone_theme.dart' as approved_theme;
 import '../../../approved_ui/inone/widgets/inone_post_card.dart' show InOnePostCallbacks;
 import '../../../core/data/inone_feed_posts.dart';
 import '../../../core/data/inone_repositories.dart';
@@ -145,7 +146,12 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
   @override
   Widget build(BuildContext context) {
     final cards = _posts.map(_toApprovedPost).toList(growable: false);
-    return approved_feed.InOneFeedScreen(
+    final theme = Theme.of(context).brightness == Brightness.dark
+        ? approved_theme.InOneTheme.dark()
+        : approved_theme.InOneTheme.light();
+    return Theme(
+      data: theme,
+      child: approved_feed.InOneFeedScreen(
       posts: cards,
       callbacks: InOnePostCallbacks(
         onLike: (post) => unawaited(_toggleLike(post)),
@@ -166,6 +172,7 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
       loading: _loading,
       error: _error,
       onRetry: () => _load(),
+      ),
     );
   }
 }
