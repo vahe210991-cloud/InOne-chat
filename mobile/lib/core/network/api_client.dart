@@ -338,6 +338,7 @@ class ApiClient {
       // Keep cleanup best-effort for finalized request implementations.
     }
     headers.remove('authorization');
+    headers.remove('idempotency-key');
   }
 
   Uri _resolve(String path) {
