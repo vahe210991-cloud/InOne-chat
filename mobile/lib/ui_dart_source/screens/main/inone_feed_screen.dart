@@ -20,11 +20,13 @@ class InOneFeedHostScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.onOpenPost,
+    required this.onNotifications,
     required this.onTab,
   });
 
   final InOneRepositories repository;
   final ValueChanged<InOneFeedPost> onOpenPost;
+  final VoidCallback onNotifications;
   final ValueChanged<InOneTab> onTab;
 
   @override
@@ -162,7 +164,7 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
       ),
       onFilterChanged: (_) {},
       onSearch: () => _notice('Որոնումը դեռ հասանելի չէ։'),
-      onNotifications: () => _notice('Ծանուցումները բացվում են հիմնական ցանկից։'),
+      onNotifications: widget.onNotifications,
       onTab: widget.onTab,
       onAdd: () => _notice('Հրապարակումների ստեղծումը կմիանա production media pipeline-ի ընդունումից հետո։'),
       showFilters: false,
