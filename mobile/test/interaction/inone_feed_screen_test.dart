@@ -132,6 +132,7 @@ void main() {
   testWidgets('Feed post detail supports comments, likes and owner comment controls', (tester) async {
     final session = _FeedDetailSession();
     var returnedToFeed = false;
+    InOneTab? selectedTab;
 
     await tester.pumpWidget(MaterialApp(
       theme: app_theme.InOneTheme.light(),
@@ -139,7 +140,7 @@ void main() {
         repository: InOneRepositories(session),
         initialPost: InOneFeedPost.fromJson(_postJson()),
         onBack: () => returnedToFeed = true,
-        onTab: (_) {},
+        onTab: (tab) => selectedTab = tab,
       ),
     ));
     await tester.pumpAndSettle();
@@ -148,6 +149,9 @@ void main() {
     expect(find.text('First comment'), findsOneWidget);
     expect(session.calls, contains('GET /feed/posts/$_postId'));
     expect(session.calls, contains('GET /feed/posts/$_postId/comments'));
+
+    await tester.tap(find.bySemanticsLabel('Сообщения'));
+    expect(selectedTab, InOneTab.messages);
 
     await tester.tap(find.widgetWithText(TextButton, '3'));
     await tester.pumpAndSettle();
@@ -166,11 +170,23 @@ void main() {
 
     await tester.tap(find.text('Изменить').first);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(find.text('First comment'), findsOneWidget);
+
+    await tester.tap(find.text('Изменить').first);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Edited comment');
     await tester.tap(find.widgetWithText(FilledButton, 'Сохранить'));
     await tester.pumpAndSettle();
     expect(find.text('Edited comment'), findsOneWidget);
     expect(session.calls, contains('PATCH /feed/comments/$_commentId'));
+
+    await tester.tap(find.text('Удалить').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edited comment'), findsOneWidget);
 
     await tester.tap(find.text('Удалить').first);
     await tester.pumpAndSettle();
@@ -181,6 +197,27 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Назад к ленте'));
     expect(returnedToFeed, isTrue);
+    session.dispose();
+  });
+
+  testWidgets('Feed post detail retries when the post read is temporarily unavailable', (tester) async {
+    final session = _FeedDetailSession(failPostReadOnce: true);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: app_theme.InOneTheme.light(),
+      home: InOneFeedPostDetailScreen(
+        repository: InOneRepositories(session),
+        initialPost: InOneFeedPost.fromJson(_postJson()),
+        onBack: () {},
+        onTab: (_) {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Публикация недоступна или больше не существует.'), findsOneWidget);
+    await tester.tap(find.text('Повторить'));
+    await tester.pumpAndSettle();
+    expect(find.text('First comment'), findsOneWidget);
     session.dispose();
   });
 
@@ -204,8 +241,9 @@ void main() {
 }
 
 class _FeedDetailSession extends InOneSession {
-  _FeedDetailSession() : super(baseUrl: 'https://api.inone.test');
+  _FeedDetailSession({this.failPostReadOnce = false}) : super(baseUrl: 'https://api.inone.test');
 
+  bool failPostReadOnce;
   final List<String> calls = [];
 
   Map<String, dynamic> _comment(String id, String body, int revision) => {
@@ -228,7 +266,13 @@ class _FeedDetailSession extends InOneSession {
   }) async {
     expect(authenticated, isTrue);
     calls.add('$method $path');
-    if (method == 'GET' && path == '/feed/posts/$_postId') return _postJson();
+    if (method == 'GET' && path == '/feed/posts/$_postId') {
+      if (failPostReadOnce) {
+        failPostReadOnce = false;
+        throw StateError('temporary post read failure');
+      }
+      return _postJson();
+    }
     if (method == 'GET' && path == '/feed/posts/$_postId/comments?cursor=next') {
       return {'items': [_comment(_secondCommentId, 'Second comment', 1)], 'nextCursor': null};
     }
