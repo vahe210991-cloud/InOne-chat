@@ -464,7 +464,7 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
                             Expanded(
                               child: ListView(
                                 children: [
-                                  _FeedPostCard(post: post, onTap: () {}),
+                                  _FeedPostCard(post: post),
                                   const SizedBox(height: 16),
                                   Row(
                                     children: [
@@ -556,11 +556,9 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
 }
 
 class _FeedPostCard extends StatelessWidget {
-  const _FeedPostCard({required this.post, required this.onTap});
+  const _FeedPostCard({required this.post});
 
   final InOneFeedPost post;
-  final VoidCallback onTap;
-
   String _audienceLabel() => switch (post.audience) {
         'ALL' => 'Все',
         'CONTACTS' => 'Контакты',
@@ -577,10 +575,7 @@ class _FeedPostCard extends StatelessWidget {
     return Material(
       color: c.bg,
       borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             border: Border.all(color: c.border),
@@ -651,8 +646,6 @@ class _FeedPostCard extends StatelessWidget {
                   Icon(Icons.mode_comment_outlined, size: 17, color: c.muted),
                   const SizedBox(width: 5),
                   Text(post.commentsCount.toString(), style: InOneText.style(12, FontWeight.w500, c.muted)),
-                  const Spacer(),
-                  Text('Открыть', style: InOneText.style(12, FontWeight.w700, c.brand)),
                 ],
               ),
             ],
