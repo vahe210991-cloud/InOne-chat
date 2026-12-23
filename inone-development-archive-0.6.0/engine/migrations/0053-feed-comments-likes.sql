@@ -46,3 +46,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS notifications_recipient_source_key_unique
 CREATE INDEX IF NOT EXISTS notifications_feed_post_target
   ON notifications(target_id, recipient_id, created_at DESC)
   WHERE target_type = 'feed_post';
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_source_target_kind_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_source_target_kind_check CHECK (
+  (type = 'room_message' AND target_type = 'room' AND source_event_seq IS NOT NULL AND source_key IS NULL)
+  OR
+  (type = 'feed_comment' AND target_type = 'feed_post' AND source_event_seq IS NULL AND source_key IS NOT NULL)
+);
