@@ -14,6 +14,7 @@ const normalizeCommentBody = (value) => {
   if (typeof value !== 'string') return null;
   const normalized = value.normalize('NFC').replace(/\r\n?/gu, '\n').trim();
   const length = [...normalized].length;
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(normalized)) return null;
   return length >= 1 && length <= MAX_COMMENT_LENGTH ? normalized : null;
 };
 
