@@ -308,6 +308,8 @@ test('старая база из выпуска alpha.21 обновляется,
     await assertContactCardOwnerPublicationSchema(db.pool);
     await assertBeta1SixFlowsSchema(db.pool);
     await assertBeta1ActivityAuthorization(db.pool);
+    await assertFeedAudienceSchema(db.pool);
+    await assertFeedInteractionSchema(db.pool);
   } finally {
     await db.close();
   }
