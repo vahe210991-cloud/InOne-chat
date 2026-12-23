@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inone_mobile/core/data/inone_repositories.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
-import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneFeedPostDetailScreen, InOneTab;
+import 'package:inone_mobile/ui_dart_source/inone.dart' show InOneFeedHostScreen, InOneFeedPostDetailScreen;
+import 'package:inone_mobile/ui_dart_source/widgets/inone_bottom_nav.dart' show InOneTab;
 import 'package:inone_mobile/ui_dart_source/theme/inone_theme.dart' as app_theme;
 import 'package:inone_mobile/approved_ui/inone/theme/inone_theme.dart' as approved_theme;
 
