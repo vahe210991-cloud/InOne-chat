@@ -12,7 +12,7 @@ const fail = (code) => { const error = new Error(code); error.code = code; throw
 
 const normalizeCommentBody = (value) => {
   if (typeof value !== 'string') return null;
-  const normalized = value.normalize('NFC').replace(/\\r\\n?/gu, '\\n').trim();
+  const normalized = value.normalize('NFC').replace(/\r\n?/gu, '\n').trim();
   const length = [...normalized].length;
   return length >= 1 && length <= MAX_COMMENT_LENGTH ? normalized : null;
 };
@@ -214,7 +214,7 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
     try { payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')); }
     catch { fail('FEED_COMMENT_INVALID'); }
     if (payload?.v !== 1 || typeof payload.createdAt !== 'string'
-      || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z$/u.test(payload.createdAt)
+      || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(payload.createdAt)
       || !Number.isFinite(Date.parse(payload.createdAt)) || !ID.test(payload.commentId ?? '')) {
       fail('FEED_COMMENT_INVALID');
     }
@@ -327,7 +327,7 @@ export function createFeedPostStore({ pool, cursorSecret, randomId = () => rando
         values.push(COMMENT_PAGE_SIZE + 1);
         const query = await client.query(
           "SELECT c.comment_id, c.post_id, c.body, c.created_at, c.updated_at, c.revision, c.author_id, profile.nickname, "
-          + "to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS.US\\"Z\\"') AS cursor_created_at "
+          + `to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at `
           + "FROM feed_comments c JOIN profiles profile ON profile.user_id = c.author_id "
           + "WHERE " + where + " ORDER BY c.created_at ASC, c.comment_id ASC LIMIT $"
           + values.length,
