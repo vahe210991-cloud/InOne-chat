@@ -1,3 +1,17 @@
+# Next execution — Feed comments and likes (2026-12-23)
+
+1. Fetch the current head of `feat/feed-comments-likes-beta1-2026-12-23`, open/update its Draft PR against live main and verify the compare is 0 commits behind.
+2. Run exact-head Engine Node, PostgreSQL migration/integration, Flutter tests and static analysis. Do not claim success until the corresponding exact-SHA GitHub Actions workflows report success.
+3. Diagnose failures from exact job logs, fix the source branch and rerun checks on the new SHA. Do not weaken ACL, migration, native MLS or acceptance gates.
+4. Verify the migration 0053 fresh-schema and legacy-upgrade paths; test comment cursor microsecond precision, viewer/post binding and absence of account IDs; test concurrent likes and parent-post deletion races.
+5. Audit whether the approved Feed comments screen is actually reachable from the active Flutter host. Do not claim UI E2E until host navigation and screen callbacks use the typed repository.
+6. Keep PR Draft until exact-SHA checks and review are complete. No merge without explicit owner authorization for this PR.
+7. Keep Feed production upload/decoder disabled and do not modify Chat/MLS.
+
+Report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
+
+---
+
 ## 2026-12-14 — Next actions after shared add shortcut integration
 
 1. Fetch the final PR #293 branch SHA and live `main`; verify 0 commits behind and record ahead count.
