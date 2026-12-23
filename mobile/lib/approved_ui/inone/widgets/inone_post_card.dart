@@ -140,6 +140,8 @@ class _Action extends StatelessWidget {
       container: true,
       button: true,
       label: semantic,
+      onTap: onTap,
+      enabled: onTap != null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
