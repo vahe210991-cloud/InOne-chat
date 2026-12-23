@@ -24,6 +24,8 @@ class InOneFeedScreen extends StatefulWidget {
     this.initialFilter = InOneFeedFilter.all,
     this.onLoadMore,
     this.hasMore = false,
+    this.showFilters = true,
+    this.availableTabs = const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
   });
 
   final List<InOnePost> posts;
@@ -40,6 +42,8 @@ class InOneFeedScreen extends StatefulWidget {
   /// Подгрузка следующей страницы (вызывается один раз, когда список близок к концу).
   final VoidCallback? onLoadMore;
   final bool hasMore;
+  final bool showFilters;
+  final Set<InOneTab> availableTabs;
 
   @override
   State<InOneFeedScreen> createState() => _InOneFeedScreenState();
@@ -76,7 +80,7 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
     final c = context.inone;
     const labels = ['Բոլորը', 'Կազմակերպություն', 'Խմբեր', 'Պահպանված'];
     return InOneShell(
-      nav: InOneBottomNav(selected: InOneTab.feed, onSelected: widget.onTab, onAdd: widget.onAdd),
+      nav: InOneBottomNav(selected: InOneTab.feed, onSelected: widget.onTab, onAdd: widget.onAdd, availableTabs: widget.availableTabs),
       body: ListView.builder(
         controller: _scroll,
         itemCount: widget.posts.length + 1,
@@ -97,21 +101,23 @@ class _InOneFeedScreenState extends State<InOneFeedScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: InOneFilterChips(
-                    labels: labels,
-                    selectedIndex: _filter.index,
-                    horizontalPadding: 13,
-                    fontSize: 12,
-                    onChanged: (index) {
-                      setState(() => _filter = InOneFeedFilter.values[index]);
-                      widget.onFilterChanged(_filter);
-                    },
+                if (widget.showFilters) ...[
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: InOneFilterChips(
+                      labels: labels,
+                      selectedIndex: _filter.index,
+                      horizontalPadding: 13,
+                      fontSize: 12,
+                      onChanged: (index) {
+                        setState(() => _filter = InOneFeedFilter.values[index]);
+                        widget.onFilterChanged(_filter);
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 8),
+                ],
               ],
             );
           }
