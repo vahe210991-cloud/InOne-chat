@@ -261,11 +261,14 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     nowMs: () => now(),
   });
   const now = () => Date.now() + offset;
-  // Synthetic identities are minted once per server process. Callers cannot choose subject or email.
+  // Stable, environment-scoped synthetic identities are derived with a domain-separated HMAC.
+  // Callers cannot choose subject/email; the server-only PIN pepper never leaves this process.
   // This route is unreachable unless the runtime config explicitly enables non-production TEST_STUB mode.
   const providerTestStubIdentities = providerTestStubEnabled === true
     ? Object.fromEntries(['google', 'apple'].map((provider) => {
-      const id = randomUUID();
+      const id = createHmac('sha256', pinPepper)
+        .update(`inone-provider-test-stub-v1|${publicUrl}|${provider}`)
+        .digest('hex');
       return [provider, {
         provider,
         sub: `inone-test-stub:${provider}:${id}`,
