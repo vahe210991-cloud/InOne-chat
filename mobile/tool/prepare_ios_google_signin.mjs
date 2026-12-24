@@ -189,7 +189,7 @@ import UIKit
     let callback = pendingAppleResult
     pendingAppleResult = nil
     pendingAppleController = nil
-    let cancelled = (error as? ASAuthorizationError) == .canceled
+    let cancelled = (error as? ASAuthorizationError)?.code == .canceled
     callback?(FlutterError(
       code: cancelled ? "provider_cancelled" : "apple_sign_in_failed",
       message: cancelled ? "Apple sign-in was cancelled." : "Apple sign-in did not complete.",
