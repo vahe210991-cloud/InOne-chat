@@ -1,15 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, generateKeyPairSync } from 'node:crypto';
+import { randomBytes, generateKeyPairSync, createSign } from 'node:crypto';
 import { createProviderConfigService } from '../src/provider-config.js';
 import { createMemoryStore } from '../src/store-memory.js';
 
 const KEY = randomBytes(32);
 const KEYRING = JSON.stringify({ v1: KEY.toString('base64') });
-const serviceFor = (fetchImpl) => {
+const serviceFor = (fetchImpl, extra = {}) => {
   const store = createMemoryStore({ pinPepper: 'test-pepper-0123456789-0123456789-abcd' });
-  return { store, service: createProviderConfigService({ store, keyringJson: KEYRING, activeKeyId: 'v1', fetchImpl }) };
+  return { store, service: createProviderConfigService({ store, keyringJson: KEYRING, activeKeyId: 'v1', fetchImpl, ...extra }) };
 };
+const base64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const providerKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const providerJwks = {
+  keys: [{
+    ...providerKeyPair.publicKey.export({ format: 'jwk' }),
+    kid: 'provider-config-test-key',
+    alg: 'RS256',
+    use: 'sig',
+  }],
+};
+function signedProviderToken(claims) {
+  const header = base64url({ alg: 'RS256', kid: 'provider-config-test-key', typ: 'JWT' });
+  const payload = base64url(claims);
+  const signature = createSign('RSA-SHA256')
+    .update(`${header}.${payload}`)
+    .sign(providerKeyPair.privateKey)
+    .toString('base64url');
+  return `${header}.${payload}.${signature}`;
+}
 
 test('provider config saves encrypted secrets and never returns them; validation is scoped honestly', async () => {
   const { store, service } = serviceFor(async () => ({
@@ -97,6 +116,64 @@ test('key rotation keeps old decryption key until config is re-saved under activ
     secrets: { clientSecret: 'new-secret-value' },
   }, 'actor', 3);
   assert.equal((await store.providerConfigGet('google')).keyId, 'next');
+});
+
+test('admin-managed provider verification uses enabled validated client IDs and exposes only public IDs', async () => {
+  const discoveryFetch = async () => ({
+    ok: true,
+    headers: { get: () => '120' },
+    text: async () => JSON.stringify({
+      issuer: 'https://accounts.google.com',
+      jwks_uri: 'https://www.googleapis.com/oauth2/v3/certs',
+    }),
+  });
+  const { store, service } = serviceFor(discoveryFetch, {
+    providerKeysSource: async () => providerJwks,
+  });
+  await service.save('google', {
+    clientIds: ['google-native-client.apps.googleusercontent.com'],
+    secrets: { clientSecret: 'valid-google-client-secret' },
+  }, 'actor', 10);
+
+  const beforeEnable = await service.verifyIdentity('google', 'not-a-token', 'server-nonce');
+  assert.deepEqual(beforeEnable, { ok: false, reason: 'provider-disabled' });
+  assert.deepEqual(await service.clientConfig(), { providers: [] });
+
+  assert.equal((await service.validate('google', 'actor', 20)).ok, true);
+  await store.providerConfigSetEnabled({ provider: 'google', enabled: true, actor: 'test-only', at: 30 });
+  const nonce = 'server-issued-one-use-nonce';
+  const now = Math.floor(Date.now() / 1000);
+  const token = signedProviderToken({
+    iss: 'https://accounts.google.com',
+    aud: 'google-native-client.apps.googleusercontent.com',
+    sub: 'verified-provider-subject',
+    email: 'verified@example.test',
+    email_verified: true,
+    nonce,
+    iat: now,
+    exp: now + 300,
+  });
+  const verified = await service.verifyIdentity('google', token, nonce);
+  assert.equal(verified.ok, true);
+  assert.deepEqual(verified.identity, {
+    provider: 'google',
+    sub: 'verified-provider-subject',
+    email: 'verified@example.test',
+    relay: false,
+  });
+
+  const publicConfig = await service.clientConfig();
+  assert.deepEqual(publicConfig.providers, [{
+    provider: 'google',
+    clientIds: ['google-native-client.apps.googleusercontent.com'],
+  }]);
+  assert.equal(JSON.stringify(publicConfig).includes('valid-google-client-secret'), false);
+
+  await store.providerConfigSetEnabled({ provider: 'google', enabled: false, actor: 'test-only', at: 40 });
+  assert.deepEqual(await service.verifyIdentity('google', token, nonce), {
+    ok: false,
+    reason: 'provider-disabled',
+  });
 });
 
 test('provider enable remains blocked until native SDK callbacks exist', async () => {
