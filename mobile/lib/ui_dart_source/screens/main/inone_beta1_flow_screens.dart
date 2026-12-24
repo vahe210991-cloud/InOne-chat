@@ -38,7 +38,7 @@ class InOneActivityScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.inone;
     return InOneShell(
-      nav: InOneBottomNav(selected: null, onSelected: onTab, availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile}),
+      nav: InOneBottomNav(selected: null, onSelected: onTab, availableTabs: const {InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile}),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
