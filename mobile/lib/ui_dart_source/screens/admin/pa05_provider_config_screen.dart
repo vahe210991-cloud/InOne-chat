@@ -289,7 +289,8 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                 Text('Current status: ${_statusLabel()}', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
                 if (_config != null) ...[
-                  Text('Masked client IDs: ${_config!.clientIds.join(', ')}'),
+                  Text('Android client ID (masked): ${_config!.clientIdsByPlatform['android']?.join(', ') ?? 'not configured'}'),
+                  Text('iOS client ID (masked): ${_config!.clientIdsByPlatform['ios']?.join(', ') ?? 'not configured'}'),
                   Text('Saved: ${_date(_config!.savedAt)}'),
                   Text('Last validation: ${_date(_config!.validatedAt)}'),
                   Text('Validation: ${_config!.validationResult ?? 'not run'}'),
