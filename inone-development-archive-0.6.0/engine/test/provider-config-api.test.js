@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, generateKeyPairSync, createSign } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
@@ -10,6 +10,25 @@ const PEPPER = randomBytes(24).toString('hex');
 const KEYRING = JSON.stringify({ v1: randomBytes(32).toString('base64') });
 const USER = '@provider-admin-api:inone.test';
 const OTHER = '@provider-admin-user:inone.test';
+const providerKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const providerJwks = {
+  keys: [{
+    ...providerKeyPair.publicKey.export({ format: 'jwk' }),
+    kid: 'provider-api-test-key',
+    alg: 'RS256',
+    use: 'sig',
+  }],
+};
+const base64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+function signedProviderToken(claims) {
+  const header = base64url({ alg: 'RS256', kid: 'provider-api-test-key', typ: 'JWT' });
+  const payload = base64url(claims);
+  const signature = createSign('RSA-SHA256')
+    .update(`${header}.${payload}`)
+    .sign(providerKeyPair.privateKey)
+    .toString('base64url');
+  return `${header}.${payload}.${signature}`;
+}
 
 async function start() {
   const store = createMemoryStore({ pinPepper: PEPPER });
@@ -17,6 +36,7 @@ async function start() {
     store,
     keyringJson: KEYRING,
     activeKeyId: 'v1',
+    providerKeysSource: async () => providerJwks,
     fetchImpl: async () => ({
       ok: true,
       headers: { get: () => '100' },
@@ -33,7 +53,7 @@ async function start() {
   const member = await ChatClient.create(base, OTHER, 'provider-member-device', DEFAULT_PASSWORD);
   await store.setPlatformRole(USER, 'owner');
   return {
-    base, store, admin, member,
+    base, store, admin, member, providerConfigService,
     stop: () => new Promise((resolve) => srv.server.close(resolve)),
   };
 }
@@ -46,6 +66,65 @@ async function call(base, method, path, token, body) {
   });
   return { status: response.status, body: await response.json() };
 }
+
+
+test('provider verification API uses enabled admin-managed config and exposes only public client IDs', async () => {
+  const s = await start();
+  try {
+    const saved = await call(s.base, 'PUT', '/platform/providers/google', s.admin.token, {
+      password: DEFAULT_PASSWORD,
+      clientIds: ['google-native.apps.googleusercontent.com'],
+      secrets: { clientSecret: 'google-client-secret-never-return' },
+    });
+    assert.equal(saved.status, 200);
+    const validated = await call(s.base, 'POST', '/platform/providers/google/validate', s.admin.token, {
+      password: DEFAULT_PASSWORD,
+    });
+    assert.equal(validated.status, 200);
+    assert.equal(validated.body.credentialExchangeVerified, false);
+
+    // Test-only store setup exercises the verifier route. Production Enable
+    // remains blocked by providerConfigService.setEnabled until native callbacks exist.
+    await s.store.providerConfigSetEnabled({
+      provider: 'google',
+      enabled: true,
+      actor: 'test-only-fixture',
+      at: Date.now(),
+    });
+    const publicConfig = await call(s.base, 'GET', '/auth/provider/config');
+    assert.equal(publicConfig.status, 200);
+    assert.deepEqual(publicConfig.body.providers, [{
+      provider: 'google',
+      clientIds: ['google-native.apps.googleusercontent.com'],
+    }]);
+    assert.equal(JSON.stringify(publicConfig.body).includes('google-client-secret-never-return'), false);
+
+    const nonceResponse = await call(s.base, 'POST', '/auth/nonce', '', {});
+    const nonce = nonceResponse.body.nonce;
+    const now = Math.floor(Date.now() / 1000);
+    const idToken = signedProviderToken({
+      iss: 'https://accounts.google.com',
+      aud: 'google-native.apps.googleusercontent.com',
+      sub: 'admin-config-provider-subject',
+      email: 'provider-user@example.test',
+      email_verified: true,
+      nonce,
+      iat: now,
+      exp: now + 300,
+    });
+    const verified = await call(s.base, 'POST', '/auth/provider/verify', '', {
+      provider: 'google',
+      nonce,
+      idToken,
+    });
+    assert.equal(verified.status, 200);
+    assert.equal(verified.body.status, 'new');
+    assert.equal(verified.body.email, 'provider-user@example.test');
+    assert.equal(typeof verified.body.ticket, 'string');
+  } finally {
+    await s.stop();
+  }
+});
 
 test('platform provider config API requires platform role and step-up, never returns secrets', async () => {
   const s = await start();
