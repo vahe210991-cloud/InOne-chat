@@ -132,7 +132,7 @@ class _InOneProviderAdminScreenState extends State<InOneProviderAdminScreen> {
                   warning: true,
                 ),
               const SizedBox(height: 20),
-              if (widget.isDebugBuild)
+              if (widget.isDebugBuild || (overview?.testStubEnabled ?? false))
                 const _WarningPanel(
                   title: 'TEST STUB · development only',
                   body: 'Temporary test authentication is available only when the '
