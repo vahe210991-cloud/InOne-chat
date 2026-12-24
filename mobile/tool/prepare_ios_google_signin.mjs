@@ -339,7 +339,8 @@ if (!verifiedProject.includes(packageUrl) ||
     !verifiedSwift.includes('GIDSignIn.sharedInstance.handle(url)') ||
     !verifiedSwift.includes('GIDServerClientID') ||
     !verifiedSwift.includes('ASAuthorizationAppleIDProvider') ||
-    !verifiedSwift.includes('request.nonce = sha256Hex(nonce)') ||\n    !fs.readFileSync(entitlementsFile, 'utf8').includes('com.apple.developer.applesignin')) {
+    !verifiedSwift.includes('request.nonce = sha256Hex(nonce)') ||
+    !fs.readFileSync(entitlementsFile, 'utf8').includes('com.apple.developer.applesignin')) {
   throw new Error('Generated Google iOS callback or SwiftPM dependency failed verification');
 }
 console.log('Configured nonce-bound Google Sign-In and Sign in with Apple iOS callbacks through SwiftPM.');
