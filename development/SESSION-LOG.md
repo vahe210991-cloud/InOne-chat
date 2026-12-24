@@ -108,3 +108,13 @@
 - Feed production publishing/upload gate remains disabled. No Chat/MLS changes and no WBS weight/progress changes.
 - Implementation report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
 - Exact-SHA CI has not yet run at this log entry. Mobile host navigation/UI activation remains unclaimed; the typed repository is in place, but no new Feed tab is enabled.
+
+
+## 2026-12-24 — PA-04 provider administration screen entry point
+
+- Continued PR #353 on work/inone-five-priority-remediation-2026-12-24 after checking the provider-admin specification and current backend/mobile admin architecture.
+- Added a real Flutter PA-04 screen reachable from the authenticated profile menu for platform roles that can view platform requests. It shows Google and Apple provider cards, TEST STUB warning in debug mode, and production sign-in blocked state otherwise.
+- Added PA-04 widget tests for visibility and warning copy. Tests are authored but not yet executed.
+- PA-05 credential editing and backend persistence remain BLOCKED pending a verified server-side provider configuration contract and approved secret store. The screen does not collect credentials or claim Save success. No secret is stored in mobile or source.
+- Existing backend config remains environment-based; the admin-managed provider configuration service, validation lifecycle and audit history are not implemented.
+- Current commit at report start: 5d823142fdb5854b1f01b0bfb8b097e6e18bab18. PR #353 remains Draft/open/unmerged. No main merge or deployment.
