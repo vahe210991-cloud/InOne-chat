@@ -858,3 +858,17 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
 4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
 5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.
+
+
+## Next actions — owner-requested five-priority remediation (2026-12-24)
+
+1. Refresh PR #353 head SHA after this continuity update and wait for exact-head iOS simulator/device build, OpenMLS FRB, Native MLS iOS target, Flutter mobile, backend PostgreSQL and exact-SHA acceptance. Report failed/cancelled/in-progress separately.
+2. Do not merge MLS default-enabled. Ordinary builds must remain `INONE_MLS_NATIVE_ENABLED=false`; validation-only opt-in is explicit and does not constitute acceptance.
+3. Schedule real Android and iOS devices (at least two distinct devices) and execute the MLS/Keystore/Keychain/SQLCipher purge/recovery/revocation acceptance matrix. CI cannot replace this.
+4. Obtain Google OAuth Web/iOS client IDs and Apple Services ID / bundle audience from the owner/provider console; configure both providers, wire native credential SDK callbacks, and test nonce, ID-token verification, linked login and new-account registration on physical devices.
+5. Obtain owner decision on first-contact block scope and direct-conversation backing (direct-only vs calls/groups/discovery, unblock semantics). Then implement one canonical relationship/block service, migration, server ACLs, recipient-side Accept/Block controls, delivery-preserving first message, and cross-account negative/race tests.
+6. Calls: keep the visible blocked state; do not remove `identityBindingVerified=false` until AIRK/RAK/DIK trust-anchor and signed DTLS transcript receive independent cryptographic approval, native call signing and physical Android/iOS verification.
+7. Feed: preserve comments/likes integration; do not enable upload, worker or decoder until separate production storage/retention/decoder approval.
+8. Complete all 92 screen route/API/backend crosswalk rows and update the interaction registry from its stale base SHA. Add host navigation and runtime tests for every in-scope screen.
+9. Keep PR #353 Draft/open until all applicable exact-SHA checks and owner-specific acceptance gates pass; no merge without explicit owner approval.
+
