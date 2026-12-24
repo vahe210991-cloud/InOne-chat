@@ -7,7 +7,7 @@ CREATE TABLE provider_auth_configs (
   secret_auth_tag BYTEA NOT NULL CHECK (octet_length(secret_auth_tag) = 16),
   encryption_key_id TEXT NOT NULL CHECK (encryption_key_id ~ '^[A-Za-z0-9_-]{1,32}$'),
   enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  saved_by TEXT NOT NULL REFERENCES accounts(user_id),
+  saved_by TEXT NOT NULL,
   saved_at BIGINT NOT NULL,
   validated_at BIGINT,
   validation_result TEXT CHECK (validation_result IN ('passed', 'failed')),
@@ -19,7 +19,7 @@ CREATE TABLE provider_auth_configs (
 CREATE TABLE provider_auth_config_audit (
   audit_id BIGSERIAL PRIMARY KEY,
   provider TEXT NOT NULL CHECK (provider IN ('google', 'apple')),
-  actor TEXT NOT NULL REFERENCES accounts(user_id),
+  actor TEXT NOT NULL,
   action TEXT NOT NULL CHECK (action IN ('saved', 'validation_passed', 'validation_failed', 'disabled')),
   outcome TEXT NOT NULL CHECK (outcome IN ('success', 'failure')),
   detail TEXT NOT NULL CHECK (char_length(detail) <= 160),
