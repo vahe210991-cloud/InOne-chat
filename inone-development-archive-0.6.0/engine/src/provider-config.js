@@ -180,7 +180,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       if (!row || row.enabled !== true || row.validationResult !== 'passed') {
         return { ok: false, reason: 'provider-disabled' };
       }
-      const fingerprint = String(row.updatedAt) + ':' + row.clientIds.join('|');
+      const fingerprint = String(row.savedAt) + ':' + row.clientIds.join('|');
       let cached = verifierCache.get(provider);
       if (!cached || cached.fingerprint !== fingerprint) {
         const verify = createProviderVerifier({
