@@ -25,6 +25,37 @@ test('production requires a persistent object URL signing secret', () => {
   assert.equal(loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'memory', NODE_ENV: 'development' }).objectSigningSecret, GOOD.INONE_OBJECT_SIGNING_SECRET);
 });
 
+test('Google and Apple provider client IDs are configured as a validated pair', () => {
+  const base = { NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' };
+  const disabled = loadConfig(base);
+  assert.deepEqual(disabled.googleClientIds, []);
+  assert.deepEqual(disabled.appleClientIds, []);
+  const configured = loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'google-web.apps.exampleusercontent.com, google-ios.apps.exampleusercontent.com',
+    INONE_APPLE_CLIENT_IDS: 'com.inone.app,com.inone.app.signin',
+  });
+  assert.deepEqual(configured.googleClientIds, [
+    'google-web.apps.exampleusercontent.com',
+    'google-ios.apps.exampleusercontent.com',
+  ]);
+  assert.deepEqual(configured.appleClientIds, ['com.inone.app', 'com.inone.app.signin']);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'google.apps.exampleusercontent.com',
+  }), /must be configured together/);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'google.apps.exampleusercontent.com,google.apps.exampleusercontent.com',
+    INONE_APPLE_CLIENT_IDS: 'com.inone.app',
+  }), /up to 10 unique provider client IDs/);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'bad client id',
+    INONE_APPLE_CLIENT_IDS: 'com.inone.app',
+  }), /up to 10 unique provider client IDs/);
+});
+
 test('trusted proxy mode requires an explicit valid IP allowlist', () => {
   const testEnv = { ...GOOD, NODE_ENV: 'development', INONE_MAIL_TRANSPORT: 'memory' };
   assert.throws(() => loadConfig({ ...testEnv, INONE_TRUST_PROXY: 'true' }), /INONE_TRUSTED_PROXY_IPS/);
