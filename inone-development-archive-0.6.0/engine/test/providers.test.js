@@ -438,3 +438,31 @@ test('P16: createServer refuses TEST_STUB even if production callers bypass load
     /Provider TEST_STUB mode is allowed only in development or test/,
   );
 });
+
+test('P17: TEST_STUB identity remains stable across backend restarts in the same environment', async () => {
+  const firstServer = await start({ providerTestStubEnabled: true, providers: {} });
+  let firstEmail;
+  try {
+    const nonce = await nonceOf(firstServer.base);
+    const response = await call(firstServer.base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(response.status, 200);
+    firstEmail = response.body.email;
+  } finally {
+    await firstServer.stop();
+  }
+
+  const secondServer = await start({ providerTestStubEnabled: true, providers: {} });
+  try {
+    const nonce = await nonceOf(secondServer.base);
+    const response = await call(secondServer.base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.email, firstEmail);
+  } finally {
+    await secondServer.stop();
+  }
+});
+
