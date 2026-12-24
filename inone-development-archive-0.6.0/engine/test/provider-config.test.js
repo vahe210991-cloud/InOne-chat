@@ -160,6 +160,33 @@ test('Apple Android Services ID authorization uses state, nonce, server-signed c
   assert.equal(JSON.stringify(await service.get('apple')).includes(pem), false);
 });
 
+test('Apple Android OAuth refuses a non-HTTPS callback origin', async () => {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const { store, service } = serviceFor(async () => { throw new Error('not used'); }, {
+    publicUrl: 'http://api.inone.example',
+  });
+  await service.save('apple', {
+    clientIdsByPlatform: {
+      android: ['com.inone.android.service'],
+      ios: ['com.inone.app'],
+    },
+    secrets: { teamId: 'ABCDE12345', keyId: 'FGHIJ67890', privateKey: pem },
+  }, 'actor', 1);
+  await store.providerConfigValidation({
+    provider: 'apple', actor: 'actor', at: 2, ok: true,
+    detail: 'oidc_metadata_and_configuration_only',
+  });
+  await store.providerConfigSetEnabled({ provider: 'apple', enabled: true, actor: 'fixture', at: 3 });
+  await assert.rejects(
+    service.appleAuthorization({
+      state: randomBytes(32).toString('base64url'),
+      nonce: randomBytes(32).toString('base64url'),
+    }),
+    /public HTTPS callback URL/,
+  );
+});
+
 test('provider metadata validation rejects issuer and JWKS host mismatch', async () => {
   const { service } = serviceFor(async () => ({
     ok: true, headers: { get: () => '20' },
