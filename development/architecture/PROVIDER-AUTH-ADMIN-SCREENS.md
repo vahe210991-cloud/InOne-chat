@@ -46,7 +46,7 @@ The screen must clearly distinguish **saved** from **validated** and **enabled**
 - The current first implementation exposes `POST /auth/provider/test-stub` only when the backend non-production flag is enabled. It requires a one-use server nonce and accepts only the provider name. The server mints one random synthetic identity per provider per process in the reserved `.test.invalid` domain; caller-supplied subject, email, JWT and claims are ignored. This process-scoped identity supports repeat linked sign-in during one backend process.
 - Stub identities use a reserved test namespace and cannot collide with or link to real provider identities.
 - The stub must not contact Google or Apple and must not be represented as real OAuth.
-- The stub is enabled by default outside production, can be explicitly disabled, and is always disabled in production. Production configuration rejects an explicit enable flag. The route returns 404 when disabled and fails closed if configuration is invalid.
+- The stub is enabled by default only in development/test, can be explicitly disabled, and is rejected in staging/production unless the runtime is explicitly a development/test environment. Production configuration rejects an explicit enable flag. The route returns 404 when disabled and fails closed if configuration is invalid.
 - No hard-coded client IDs, secrets, private keys, or test identities are added to source code.
 
 ## Server/API contract to implement
