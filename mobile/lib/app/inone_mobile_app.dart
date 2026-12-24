@@ -3992,6 +3992,17 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onCancel: () => setState(() => _screen = 'profile'),
           onDone: _finishLogout,
         );
+      case 'providerAdmin':
+        if (!(_profile?.canViewPlatformRequests ?? false)) {
+          return InOneLoadingErrorScreen(onRetry: () => unawaited(_loadAuthenticatedData()));
+        }
+        return InOneProviderAdminScreen(
+          isDebugBuild: kDebugMode,
+          onBack: () => setState(() => _screen = 'profile'),
+          onOpenDetails: (provider) => _notice(
+            '${provider == 'google' ? 'Google' : 'Apple'}: PA-05 credential editing is blocked until the protected provider configuration API and secret store are implemented.',
+          ),
+        );
       case 'adminRequestsLoading':
       case 'adminRequestLoading':
       case 'loading':
@@ -4314,6 +4325,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                 label: 'Настройки карточки организации',
                 icon: Icons.contact_page_outlined,
                 onTap: () => setState(() => _screen = 'organizationContactCardSettings'),
+              ),
+            if (_profile?.canViewPlatformRequests == true)
+              InOneProfileMenuItem(
+                label: 'Authentication providers',
+                icon: Icons.verified_user_outlined,
+                onTap: () => setState(() => _screen = 'providerAdmin'),
               ),
             if (_profile?.canViewPlatformRequests == true)
               InOneProfileMenuItem(
