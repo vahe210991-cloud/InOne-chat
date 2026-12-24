@@ -241,14 +241,14 @@ const credentialDependencies = [
   '    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")',
 ];
 if (!gradle.includes('androidx.credentials:credentials:')) {
-  const dependencyBlock = gradle.match(/dependencies\\s*\\{[\\s\\S]*?\\n\\}/);
+  const dependencyBlock = gradle.match(/dependencies\s*\{[\s\S]*?\n\}/);
   if (dependencyBlock) {
-    const updatedBlock = dependencyBlock[0].replace(/\\n\\}/, '\\n' + credentialDependencies.join('\\n') + '\\n}');
+    const updatedBlock = dependencyBlock[0].replace(/\n\}/, '\n' + credentialDependencies.join('\n') + '\n}');
     gradle = gradle.replace(dependencyBlock[0], updatedBlock);
   } else {
     // Flutter 3.47's Kotlin DSL app template omits a dependencies block.
     // Add the verified native-auth dependencies instead of failing on a valid scaffold.
-    gradle += '\\n\\ndependencies {\\n' + credentialDependencies.join('\\n') + '\\n}\\n';
+    gradle += '\n\ndependencies {\n' + credentialDependencies.join('\n') + '\n}\n';
   }
   fs.writeFileSync(gradleFile, gradle, 'utf8');
   const verifiedGradle = fs.readFileSync(gradleFile, 'utf8');
