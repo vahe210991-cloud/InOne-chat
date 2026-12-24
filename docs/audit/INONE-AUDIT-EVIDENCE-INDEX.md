@@ -111,3 +111,10 @@ Evidence rules: historical CI applies only to its recorded SHA; widget imports a
 - [INONE-RELEASE-BLOCKERS.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-RELEASE-BLOCKERS.md)
 - [INONE-FULL-AUDIT-EXECUTIVE-SUMMARY.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-FULL-AUDIT-EXECUTIVE-SUMMARY.md)
 - [INONE-AUDIT-EVIDENCE-INDEX.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-AUDIT-EVIDENCE-INDEX.md)
+
+
+## Audit publication
+
+- [Draft PR #352](https://github.com/vahe210991-cloud/InOne-chat/pull/352)
+- Created from audit branch audit/inone-full-project-inventory-2026-12-24; base main SHA 5d5627db7e7cd7f827a2d4344ddbb0e486779ff4.
+- PR remains Draft and unmerged. The 56-PR inventory is the pre-publication snapshot; after creating #352, the open-PR total is one higher.
