@@ -15,6 +15,7 @@ import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
 import { createFeedPostStore } from './feed-post-store.js';
 import { createFeedObjectStores } from './feed-runtime.js';
+import { createProviderConfigService } from './provider-config.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
 export async function startServer({ config, logger = createLogger({ level: config.logLevel }), pool = null }) {
@@ -23,6 +24,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     if (config.runMigrations) await migrate(pool, { logger });
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
+  const providerConfigService = store ? createProviderConfigService({ store, keyringJson: config.providerConfigKeyringJson, activeKeyId: config.providerConfigActiveKeyId }) : null;
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
   const feedPostStore = pool ? createFeedPostStore({ pool, cursorSecret: createHmac('sha256', config.pinPepper).update('inone:feed-post-cursor:v1').digest('hex') }) : null;
   let feedStores = null;
@@ -111,6 +113,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     docsSecret: config.docsSecret || null,
     testUi: config.testUi,
     store,
+    providerConfigService,
     feedJobStore,
     feedPostStore,
     // Public post reads are guarded by server-side audience ACL on every request.
