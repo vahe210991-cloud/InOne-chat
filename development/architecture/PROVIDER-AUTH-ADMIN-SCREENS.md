@@ -118,3 +118,8 @@ All provider-admin reads are `Cache-Control: no-store`. Mutations require owner/
 ### Explicit remaining boundary
 
 The API and storage are implemented, but the Flutter PA-05 form/repository is not connected yet. PA-04 now reports that the admin API is available and that PA-05 UI wiring remains pending. Provider metadata validation is not an OAuth client-secret exchange test. Native SDK callbacks and real end-to-end sign-in remain blocked; provider enable is therefore intentionally unavailable.
+
+
+## PA-05 Flutter screen wiring follow-up
+
+The API, encrypted storage and Flutter PA-04/PA-05 screens are now connected on the remediation branch. PA-04 reads protected status and opens PA-05. PA-05 accepts provider-specific credentials, obtains password or one-use email step-up, saves write-only secrets, validates provider metadata, disables providers and reads redacted audit. Secret controllers are cleared after successful save. Full client IDs are re-entered when replacing configuration because reads return masked summaries. No production keyring or live OAuth secret is configured. No provider can be enabled until native callbacks exist.
