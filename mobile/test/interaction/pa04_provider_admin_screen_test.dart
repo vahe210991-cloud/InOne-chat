@@ -99,6 +99,8 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.pumpAndSettle();
 
     expect(find.text('Google OAuth client secret'), findsOneWidget);
     expect(find.text('Save encrypted configuration'), findsOneWidget);
