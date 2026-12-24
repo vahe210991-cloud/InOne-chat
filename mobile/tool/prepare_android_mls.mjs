@@ -51,6 +51,7 @@ class MainActivity : FlutterActivity() {
     private var pendingAppleResult: MethodChannel.Result? = null
     private var pendingAppleCodeVerifier: String? = null
     private var pendingAppleRedirect: Uri? = null
+    private var appleBrowserWasPaused = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         captureAppleRedirect(intent)
@@ -77,6 +78,22 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         captureAppleRedirect(intent)
         completeAppleRedirectIfReady()
+    }
+
+    override fun onPause() {
+        if (pendingAppleResult != null) appleBrowserWasPaused = true
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appleBrowserWasPaused && pendingAppleResult != null && pendingAppleRedirect == null) {
+            val callback = pendingAppleResult
+            pendingAppleResult = null
+            pendingAppleCodeVerifier = null
+            appleBrowserWasPaused = false
+            callback?.error("provider_cancelled", "Apple sign-in was cancelled.", null)
+        }
     }
 
     private fun captureAppleRedirect(intent: Intent?) {
@@ -110,9 +127,13 @@ class MainActivity : FlutterActivity() {
         }
         pendingAppleResult = result
         pendingAppleCodeVerifier = codeVerifier
+        appleBrowserWasPaused = false
+        if (pendingAppleRedirect != null) {
+            completeAppleRedirectIfReady()
+            return
+        }
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
-            completeAppleRedirectIfReady()
         } catch (_: Exception) {
             pendingAppleResult = null
             pendingAppleCodeVerifier = null
