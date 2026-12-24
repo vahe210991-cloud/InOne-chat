@@ -98,6 +98,35 @@ export function loadConfig(env = process.env) {
   if (Boolean(config.providerConfigKeyringJson) !== Boolean(config.providerConfigActiveKeyId)) errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON and INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID must be configured together');
   if (config.providerConfigKeyringJson && Buffer.byteLength(config.providerConfigKeyringJson, 'utf8') > 16 * 1024) errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must be no larger than 16 KiB');
   if (config.providerConfigActiveKeyId && !/^[A-Za-z0-9_-]{1,32}$/u.test(config.providerConfigActiveKeyId)) errors.push('INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID is invalid');
+  if (config.providerConfigKeyringJson && config.providerConfigActiveKeyId) {
+    let keyring;
+    try { keyring = JSON.parse(config.providerConfigKeyringJson); }
+    catch { errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must contain valid JSON'); }
+    if (keyring !== undefined) {
+      if (!keyring || typeof keyring !== 'object' || Array.isArray(keyring) || Object.getPrototypeOf(keyring) !== Object.prototype) {
+        errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must be an object');
+      } else {
+        const entries = Object.entries(keyring);
+        if (entries.length < 1 || entries.length > 8 || !Object.hasOwn(keyring, config.providerConfigActiveKeyId)) {
+          errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must contain 1..8 keys including the active key ID');
+        }
+        for (const [id, encoded] of entries) {
+          if (!/^[A-Za-z0-9_-]{1,32}$/u.test(id) || typeof encoded !== 'string') {
+            errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON contains an invalid key entry');
+            continue;
+          }
+          let valid = false;
+          if (/^[a-f0-9]{64}$/iu.test(encoded)) valid = true;
+          else if (/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) {
+            const decoded = Buffer.from(encoded, 'base64');
+            valid = decoded.length === 32 && decoded.toString('base64') === encoded;
+            decoded.fill(0);
+          }
+          if (!valid) errors.push('provider encryption keys must be 32-byte hex or canonical base64');
+        }
+      }
+    }
+  }
   if (Boolean(config.googleClientIds.length) !== Boolean(config.appleClientIds.length)) {
     errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
   }
