@@ -1,0 +1,193 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+
+const PROVIDERS = new Set(['google', 'apple']);
+const CLIENT_ID_RE = /^[A-Za-z0-9._-]{3,255}$/u;
+const KEY_ID_RE = /^[A-Za-z0-9_-]{1,32}$/u;
+const MAX_SECRET_BYTES = 16 * 1024;
+const DISCOVERY = {
+  google: 'https://accounts.google.com/.well-known/openid-configuration',
+  apple: 'https://appleid.apple.com/.well-known/openid-configuration',
+};
+
+function parseKeyring(json, activeKeyId) {
+  if (!json || !activeKeyId || !KEY_ID_RE.test(activeKeyId)) return { keys: new Map(), activeKeyId: null };
+  let value;
+  try { value = JSON.parse(json); } catch { throw new Error('provider encryption key ring must be valid JSON'); }
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) {
+    throw new Error('provider encryption key ring must be an object');
+  }
+  const entries = Object.entries(value);
+  if (entries.length < 1 || entries.length > 8) throw new Error('provider encryption key ring must contain 1..8 keys');
+  const keys = new Map();
+  for (const [id, encoded] of entries) {
+    if (!KEY_ID_RE.test(id) || typeof encoded !== 'string') throw new Error('provider encryption key ring entry is invalid');
+    let key;
+    if (/^[a-f0-9]{64}$/iu.test(encoded)) key = Buffer.from(encoded, 'hex');
+    else {
+      key = Buffer.from(encoded, 'base64');
+      if (key.length !== 32 || key.toString('base64') !== encoded) throw new Error('provider encryption keys must be 32-byte hex or canonical base64');
+    }
+    if (key.length !== 32) throw new Error('provider encryption keys must be 32 bytes');
+    keys.set(id, key);
+  }
+  if (!keys.has(activeKeyId)) throw new Error('active provider encryption key ID is missing from key ring');
+  return { keys, activeKeyId };
+}
+
+function normalizeConfig(provider, input) {
+  if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('configuration must be an object');
+  const clientIds = input.clientIds;
+  if (!Array.isArray(clientIds) || clientIds.length < 1 || clientIds.length > 10
+    || clientIds.some((id) => typeof id !== 'string' || !CLIENT_ID_RE.test(id))
+    || new Set(clientIds).size !== clientIds.length) throw new Error('clientIds must contain 1..10 unique valid identifiers');
+  const secrets = input.secrets;
+  if (!secrets || typeof secrets !== 'object' || Array.isArray(secrets)) throw new Error('provider secrets are required');
+  let safeSecrets;
+  if (provider === 'google') {
+    if (Object.keys(secrets).some((key) => key !== 'clientSecret')
+      || typeof secrets.clientSecret !== 'string'
+      || secrets.clientSecret.length < 8
+      || Buffer.byteLength(secrets.clientSecret, 'utf8') > 4096) {
+      throw new Error('Google requires a valid clientSecret');
+    }
+    safeSecrets = { clientSecret: secrets.clientSecret };
+  } else {
+    if (Object.keys(secrets).some((key) => !['teamId', 'keyId', 'privateKey'].includes(key))
+      || typeof secrets.teamId !== 'string' || !/^[A-Z0-9]{10}$/u.test(secrets.teamId)
+      || typeof secrets.keyId !== 'string' || !/^[A-Z0-9]{10}$/u.test(secrets.keyId)
+      || typeof secrets.privateKey !== 'string'
+      || !secrets.privateKey.startsWith('-----BEGIN PRIVATE KEY-----')
+      || !secrets.privateKey.includes('-----END PRIVATE KEY-----')
+      || Buffer.byteLength(secrets.privateKey, 'utf8') > 8192) {
+      throw new Error('Apple requires Team ID, Key ID and a valid private key PEM');
+    }
+    safeSecrets = { teamId: secrets.teamId, keyId: secrets.keyId, privateKey: secrets.privateKey };
+  }
+  const bytes = Buffer.from(JSON.stringify(safeSecrets), 'utf8');
+  if (bytes.length > MAX_SECRET_BYTES) throw new Error('provider secrets are too large');
+  return { clientIds: [...clientIds], secretBytes: bytes };
+}
+
+function publicConfig(row) {
+  if (!row) return null;
+  return {
+    provider: row.provider,
+    clientIds: row.clientIds,
+    status: row.enabled ? 'enabled' : row.validatedAt ? 'validated' : 'saved',
+    enabled: Boolean(row.enabled),
+    savedAt: row.savedAt,
+    validatedAt: row.validatedAt ?? null,
+    validationResult: row.validationResult ?? null,
+    validationScope: row.validationScope ?? null,
+    keyId: row.keyId,
+  };
+}
+
+export function createProviderConfigService({ store, keyringJson = '', activeKeyId = '', fetchImpl = globalThis.fetch }) {
+  if (!store) throw new Error('provider config store is required');
+  const ring = parseKeyring(keyringJson, activeKeyId);
+  const ready = ring.keys.has(ring.activeKeyId);
+
+  function encrypt(provider, bytes) {
+    const key = ring.keys.get(ring.activeKeyId);
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, nonce);
+    cipher.setAAD(Buffer.from('inone-provider-config:v1:' + provider));
+    const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return { ciphertext, nonce, tag, keyId: ring.activeKeyId };
+  }
+
+  function decrypt(provider, row) {
+    const key = ring.keys.get(row.keyId);
+    if (!key) throw new Error('provider encryption key is unavailable for this key ID');
+    const decipher = createDecipheriv('aes-256-gcm', key, row.nonce);
+    decipher.setAAD(Buffer.from('inone-provider-config:v1:' + provider));
+    decipher.setAuthTag(row.tag);
+    return Buffer.concat([decipher.update(row.ciphertext), decipher.final()]);
+  }
+
+  return {
+    ready,
+    async list() {
+      const rows = await store.providerConfigList();
+      return rows.map(publicConfig);
+    },
+    async get(provider) {
+      if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
+      return publicConfig(await store.providerConfigGet(provider));
+    },
+    async save(provider, input, actor, at = Date.now()) {
+      if (!ready) throw Object.assign(new Error('provider encryption key ring is not configured'), { code: 'provider_encryption_unavailable' });
+      const normalized = normalizeConfig(provider, input);
+      try {
+        const encrypted = encrypt(provider, normalized.secretBytes);
+        await store.providerConfigSave({
+          provider, clientIds: normalized.clientIds, ...encrypted, actor, at,
+        });
+      } finally {
+        normalized.secretBytes.fill(0);
+      }
+      return this.get(provider);
+    },
+    async validate(provider, actor, at = Date.now()) {
+      if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
+      const row = await store.providerConfigGet(provider);
+      if (!row) return { ok: false, code: 'not_configured' };
+      let secret;
+      try {
+        secret = JSON.parse(decrypt(provider, row).toString('utf8'));
+      } catch {
+        await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'secret_decryption_failed' });
+        return { ok: false, code: 'secret_decryption_failed' };
+      }
+      const secretValid = provider === 'google'
+        ? typeof secret.clientSecret === 'string' && secret.clientSecret.length >= 8
+        : typeof secret.teamId === 'string' && typeof secret.keyId === 'string' && typeof secret.privateKey === 'string';
+      if (!secretValid || typeof fetchImpl !== 'function') {
+        await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'secret_or_fetch_invalid' });
+        return { ok: false, code: 'secret_or_fetch_invalid' };
+      }
+      let response;
+      try {
+        response = await fetchImpl(DISCOVERY[provider], { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(5000), headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('metadata_unavailable');
+        const length = Number(response.headers?.get?.('content-length') ?? 0);
+        if (length > 128 * 1024) throw new Error('metadata_too_large');
+        const raw = await response.text();
+        if (Buffer.byteLength(raw, 'utf8') > 128 * 1024) throw new Error('metadata_too_large');
+        const metadata = JSON.parse(raw);
+        const expectedIssuer = provider === 'google' ? 'https://accounts.google.com' : 'https://appleid.apple.com';
+        const jwks = new URL(metadata.jwks_uri);
+        if (metadata.issuer !== expectedIssuer || jwks.protocol !== 'https:' || jwks.hostname !== new URL(expectedIssuer).hostname) {
+          throw new Error('metadata_invalid');
+        }
+      } catch {
+        await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'provider_metadata_unavailable_or_invalid' });
+        return { ok: false, code: 'provider_metadata_unavailable_or_invalid' };
+      } finally {
+        if (secret && typeof secret === 'object') {
+          for (const value of Object.values(secret)) if (typeof value === 'string') { /* strings are immutable; never log or retain */ }
+        }
+      }
+      await store.providerConfigValidation({ provider, actor, at, ok: true, detail: 'oidc_metadata_and_configuration_only' });
+      return {
+        ok: true,
+        validationScope: 'oidc_metadata_and_configuration_only',
+        credentialExchangeVerified: false,
+        note: 'Provider metadata and configuration shape validated. Client-secret/private-key acceptance and native sign-in callback are not verified by this check.',
+      };
+    },
+    async setEnabled(provider, enabled, actor, at = Date.now()) {
+      if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
+      if (enabled) throw Object.assign(new Error('native Google/Apple SDK callbacks are not integrated; provider cannot be enabled'), { code: 'native_callbacks_pending' });
+      await store.providerConfigSetEnabled({ provider, enabled: false, actor, at });
+      return this.get(provider);
+    },
+    async audit(provider, limit = 50) {
+      if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
+      return store.providerConfigAuditList(provider, limit);
+    },
+  };
+}
