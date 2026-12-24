@@ -118,3 +118,13 @@
 - PA-05 credential editing and backend persistence remain BLOCKED pending a verified server-side provider configuration contract and approved secret store. The screen does not collect credentials or claim Save success. No secret is stored in mobile or source.
 - Existing backend config remains environment-based; the admin-managed provider configuration service, validation lifecycle and audit history are not implemented.
 - Current commit at report start: 5d823142fdb5854b1f01b0bfb8b097e6e18bab18. PR #353 remains Draft/open/unmerged. No main merge or deployment.
+
+
+## 2026-12-24 — PA-05 provider configuration backend
+
+- Added AES-256-GCM provider secret encryption, external infrastructure keyring config, PostgreSQL migration 0054, memory/PostgreSQL store operations and append-only audit protected against update/delete/truncate.
+- Added owner/admin provider configuration APIs with dedicated step-up and rate limiting. Reads are no-store and mask client IDs; secrets are write-only and not present in audit.
+- Added bounded OIDC metadata validation, honestly scoped as metadata/configuration validation only. Native provider token exchange is not claimed.
+- Provider enable returns 409 until native Google/Apple callbacks exist; production provider verify is fail-closed when the persistent provider-config service is active.
+- Added service/API/PostgreSQL/keyring/rotation tests and registered them in package scripts. Tests have not yet run; wait for exact-SHA CI.
+- PA-05 Flutter UI is still not wired. No production keyring/credentials configured. PR #353 stays Draft/unmerged.
