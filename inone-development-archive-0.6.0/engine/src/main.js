@@ -128,6 +128,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
       google: { clientIds: config.googleClientIds },
       apple: { clientIds: config.appleClientIds },
     },
+    providerTestStubEnabled: config.providerTestStubEnabled,
     publicUrl: config.publicUrl,
     bodyLimit: config.bodyLimitBytes,
         requirePhone: config.requirePhone,
@@ -170,6 +171,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
   pushDelivery?.start?.();
   logger.info('server started', { port, environment: config.nodeEnv });
   if (config.devEmailCode) logger.warn('development email code is enabled: never use this in production', { environment: config.nodeEnv });
+  if (config.providerTestStubEnabled) logger.warn('provider authentication is running in TEST STUB mode; replace with real Google/Apple credentials in the InOne Admin Panel before production', { environment: config.nodeEnv, mode: 'TEST_STUB' });
   let stopping = null;
   const stop = () => {
     stopping ??= (async () => {
