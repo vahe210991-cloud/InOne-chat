@@ -55,7 +55,7 @@ class InOneMyOrganizationsScreen extends StatelessWidget {
       nav: InOneBottomNav(
         selected: null,
         onSelected: onTab,
-        availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+        availableTabs: const {InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile},
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
