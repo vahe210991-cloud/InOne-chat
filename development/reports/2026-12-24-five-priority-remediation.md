@@ -244,3 +244,4 @@ Implemented on the existing remediation branch:
 - PostgreSQL and memory stores persist the platform map while preserving the combined audience allow-list for token verification. Legacy configurations remain readable with the previous combined list mapped to both platforms.
 - `GET /auth/provider/config` exposes the platform-specific public identifiers only when a provider is enabled and metadata-validated. Enable remains blocked and no real provider is enabled.
 - Added service, API and PostgreSQL assertions for platform separation, invalid/missing platform IDs, persistence and correct audience verification. CI for this new migration/UI change is pending.
+- Added `InOneSession.providerClientIds(provider)` to read only the enabled provider's Android/iOS public IDs from `/auth/provider/config`; the typed mobile test verifies no Authorization header or secret data is sent/returned.
