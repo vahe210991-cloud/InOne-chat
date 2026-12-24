@@ -3998,10 +3998,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         }
         return InOneProviderAdminScreen(
           isDebugBuild: kDebugMode,
+          repository: InOneProviderAdminRepository(_session),
           onBack: () => setState(() => _screen = 'profile'),
-          onOpenDetails: (provider) => _notice(
-            '${provider == 'google' ? 'Google' : 'Apple'}: The protected provider API is available; the PA-05 credential form and typed Flutter repository are the remaining UI work.',
-          ),
+          onOpenDetails: (provider) => _notice('Provider detail is unavailable. Please retry.'),
         );
       case 'adminRequestsLoading':
       case 'adminRequestLoading':
