@@ -46,3 +46,8 @@ Beta 1.0 NOT ACCEPTED. Beta 2.0 remains within approved preliminary WBS. Approve
 Complete 92-screen runtime/navigation; per-endpoint IDOR/ACL matrix; external crypto review and live pen test; physical Android/iOS MLS/recovery/purge/calls; production backup/restore and deployment; all branch ages and PR patch supersession; desktop/web runtime; required branch protection details (API 403). These gaps prevent audit completion.
 
 No production code, API, schema, migration, CI rule, branch protection, PR or branch lifecycle was changed.
+
+
+## Draft PR
+
+To be published as a Draft PR from the audit branch after the documentation and link checks complete.
