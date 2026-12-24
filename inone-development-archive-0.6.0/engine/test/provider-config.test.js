@@ -380,7 +380,7 @@ test('provider verifier cache follows admin credential replacement and rejects t
   }]);
 });
 
-test('provider enable remains blocked until native SDK callbacks exist', async () => {
+test('provider enable remains blocked until exact-SHA CI and device acceptance', async () => {
   const { service } = serviceFor(async () => { throw new Error('not used'); });
   await assert.rejects(service.setEnabled('apple', true, 'actor'), { code: 'native_callbacks_pending' });
 });
