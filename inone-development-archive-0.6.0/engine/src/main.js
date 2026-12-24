@@ -124,6 +124,10 @@ export async function startServer({ config, logger = createLogger({ level: confi
     filesDir: config.filesDir || null,
     quotaBytes: config.fileQuotaBytes ?? null,
     registrationMode: config.registrationMode,
+    providers: {
+      google: { clientIds: config.googleClientIds },
+      apple: { clientIds: config.appleClientIds },
+    },
     publicUrl: config.publicUrl,
     bodyLimit: config.bodyLimitBytes,
         requirePhone: config.requirePhone,
