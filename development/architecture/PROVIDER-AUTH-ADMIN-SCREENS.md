@@ -1,0 +1,92 @@
+# Provider authentication administration - physical screen specification
+
+**Date:** 2026-12-24  
+**Status:** Owner-approved product direction; implementation contract required  
+**Scope:** InOne platform administration, Google and Apple sign-in
+
+## Product requirement
+
+Provider setup is operated from the real InOne platform-admin screens. Operators must not need to edit application source code, rebuild the mobile app, or commit credentials to Git to configure Google or Apple sign-in.
+
+This is a server-side administration feature. The mobile client may display a non-secret status, but it must never receive provider secrets or be the source of truth.
+
+## Physical screens
+
+### PA-04 - Provider authentication overview
+
+Add a dedicated **Authentication providers** entry to the existing platform administration area. The screen contains two provider cards: Google and Sign in with Apple.
+
+Each card shows:
+- Status: **TEST STUB (temporary)**, **Configured**, **Disabled**, or **Configuration error**.
+- Last validation time and result.
+- Public client identifier summary only, masked where appropriate.
+- A visible production-readiness warning while stubbed or incomplete.
+- Actions: Configure, Validate configuration, Disable (role-gated).
+
+The test-stub warning must remain visible on the overview and detail screen:
+
+> TEST STUB - temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.
+
+### PA-05 - Provider configuration detail
+
+Fields are provider-specific and must be driven by the server's provider contract. Public OAuth client IDs may be displayed in masked form. Any client secret, private key, signing key, or other secret is write-only after save and must never be returned by read APIs.
+
+Actions:
+- Save configuration.
+- Validate credentials against provider metadata/JWKS and configured audience/callback policy.
+- Enable or disable the provider.
+- View immutable audit history (actor, timestamp, provider, action, validation outcome; never secret values).
+
+The screen must clearly distinguish **saved** from **validated** and **enabled**. Saving credentials alone must not enable sign-in.
+
+## Test stub behavior
+
+- Development/test only. Production configuration must reject stub mode at startup and at every relevant provider-auth entry point.
+- The stub is labelled in UI, API status and audit history as TEST_STUB.
+- Only synthetic test identities issued by the local test harness are accepted. No arbitrary subject, email, JWT, or provider claim may be supplied by a caller to impersonate an account.
+- Stub identities use a reserved test namespace and cannot collide with or link to real provider identities.
+- The stub must not contact Google or Apple and must not be represented as real OAuth.
+- The stub must be disabled by default in production and must fail closed if environment/configuration is ambiguous.
+- No hard-coded client IDs, secrets, private keys, or test identities are added to source code.
+
+## Server/API contract to implement
+
+The following are proposed logical operations; stable route names and schemas must be assigned during implementation after reconciling the existing /platform/* authorization and audit conventions:
+
+1. Read provider status (no secret material).
+2. Create/update provider configuration (platform owner/admin permission, server-side validation, secret write-only).
+3. Validate saved provider configuration (server-side network validation with bounded timeout/response size).
+4. Enable/disable a provider (server-side role check and production readiness guard).
+5. Read provider configuration audit history (redacted).
+
+All mutations require authenticated platform administration, CSRF/origin protections consistent with existing admin routes, idempotency where retries are possible, and append-only audit events. A client must not be able to elevate its role by sending a role field.
+
+## Storage and secret handling
+
+- Persist non-secret settings and secret references in the canonical backend store.
+- Store secret bytes only in the approved server-side secret facility/encrypted secret store. Do not return them from GET endpoints, logs, metrics, exception messages, exports or audit records.
+- Rotation must support replacing a secret without first reading the old value.
+- Restrict access to the provider configuration service to platform-authorized backend code.
+- Do not use mobile secure storage as the shared provider secret store.
+
+## Native app integration
+
+Google and Apple SDK callbacks remain a separate mobile integration task. The admin screen must not claim that provider login works end-to-end merely because credentials validate server-side.
+
+The mobile login screen should show only providers that are enabled and whose server-side status is CONFIGURED and validated. In a development environment, an explicitly enabled TEST_STUB may expose a clearly labelled test-only action; it must never be styled or named as Google/Apple sign-in.
+
+## Acceptance criteria
+
+- A platform administrator can reach PA-04/PA-05 from the physical InOne admin UI.
+- Stub status and warning are visible without opening details.
+- Production rejects stub mode, including attempts to call provider verification directly.
+- Stub mode accepts only server-issued synthetic test identities; caller-supplied arbitrary identities are rejected.
+- Real credentials can be entered, saved, validated, rotated and disabled from the admin UI without source changes.
+- Secrets are never returned after save and never appear in logs/audit.
+- Unauthorized roles cannot read or mutate configuration.
+- Provider login is not shown as production-ready until real credentials, validation and native SDK callback integration are complete.
+- Tests cover role denial, production stub rejection, arbitrary-identity rejection, secret redaction, audit behavior and provider enable/disable lifecycle.
+
+## Current implementation boundary
+
+This document records the approved product behavior and implementation contract. The current PR branch has provider audience allowlists sourced from environment variables and a Flutter typed provider-auth flow, but it does not yet have a persistent admin-managed provider configuration store, PA-04/PA-05 physical screens, real native Google/Apple SDK callbacks, or a safe synthetic identity issuer. Do not claim those capabilities until implemented and tested.
