@@ -58,7 +58,12 @@ test('platform provider config API requires platform role and step-up, never ret
     const publicProviderConfig = await call(s.base, 'GET', '/auth/provider/config');
     assert.equal(publicProviderConfig.status, 200);
     assert.deepEqual(publicProviderConfig.body, { providers: [] });
-    const providerVerify = await call(s.base, 'POST', '/auth/provider/verify', '', { provider: 'google', nonce: 'unused', idToken: 'unused' });
+    const nonceResponse = await call(s.base, 'POST', '/auth/nonce', '', {});
+    const providerVerify = await call(s.base, 'POST', '/auth/provider/verify', '', {
+      provider: 'google',
+      nonce: nonceResponse.body.nonce,
+      idToken: 'unused',
+    });
     assert.equal(providerVerify.status, 503);
     assert.equal(providerVerify.body.code, 'provider_not_enabled');
     const saved = await call(s.base, 'PUT', '/platform/providers/google', s.admin.token, {
