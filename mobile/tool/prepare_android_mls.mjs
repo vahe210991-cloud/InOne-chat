@@ -21,6 +21,8 @@ if (!fs.existsSync(mainActivity)) {
 const source = `package com.inone.app
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -46,7 +48,12 @@ class MainActivity : FlutterActivity() {
         private const val PROVIDER_CHANNEL = "com.inone.app/provider_auth"
     }
 
+    private var pendingAppleResult: MethodChannel.Result? = null
+    private var pendingAppleCodeVerifier: String? = null
+    private var pendingAppleRedirect: Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        captureAppleRedirect(intent)
         init_android(applicationContext)
         super.onCreate(savedInstanceState)
     }
@@ -59,9 +66,78 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "googleSignIn" -> beginGoogleSignIn(call.argument<String>("nonce"), call.argument<String>("serverClientId"), result)
+                "appleSignIn" -> beginAppleSignIn(call.argument<String>("authorizationUrl"), call.argument<String>("codeVerifier"), result)
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureAppleRedirect(intent)
+        completeAppleRedirectIfReady()
+    }
+
+    private fun captureAppleRedirect(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "inone" && uri.host == "auth" && uri.path == "/apple") {
+            pendingAppleRedirect = uri
+        }
+    }
+
+    private fun beginAppleSignIn(
+        authorizationUrl: String?,
+        codeVerifier: String?,
+        result: MethodChannel.Result
+    ) {
+        if (pendingAppleResult != null) {
+            result.error("provider_auth_in_progress", "Another Apple sign-in request is already active.", null)
+            return
+        }
+        if (authorizationUrl.isNullOrBlank() || authorizationUrl.length > 4096 ||
+            codeVerifier.isNullOrBlank() || !codeVerifier.matches(Regex("^[A-Za-z0-9_-]{43,128}$"))
+        ) {
+            result.error("invalid_provider_request", "A valid Apple authorization URL and PKCE verifier are required.", null)
+            return
+        }
+        val uri = try { Uri.parse(authorizationUrl) } catch (_: Exception) { null }
+        if (uri == null || uri.scheme != "https" || uri.host != "appleid.apple.com" ||
+            uri.path != "/auth/authorize"
+        ) {
+            result.error("invalid_provider_request", "Apple authorization URL is not trusted.", null)
+            return
+        }
+        pendingAppleResult = result
+        pendingAppleCodeVerifier = codeVerifier
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            completeAppleRedirectIfReady()
+        } catch (_: Exception) {
+            pendingAppleResult = null
+            pendingAppleCodeVerifier = null
+            result.error("apple_browser_unavailable", "Apple sign-in could not open the system browser.", null)
+        }
+    }
+
+    private fun completeAppleRedirectIfReady() {
+        val callback = pendingAppleResult ?: return
+        val uri = pendingAppleRedirect ?: return
+        val verifier = pendingAppleCodeVerifier ?: return
+        pendingAppleRedirect = null
+        pendingAppleResult = null
+        pendingAppleCodeVerifier = null
+        val error = uri.getQueryParameter("error")
+        if (error != null) {
+            callback.error("apple_authorization_failed", "Apple sign-in was not completed.", null)
+            return
+        }
+        val ticket = uri.getQueryParameter("ticket")
+        if (ticket.isNullOrBlank() || ticket.length > 256) {
+            callback.error("invalid_apple_redirect", "Apple sign-in returned an invalid callback.", null)
+            return
+        }
+        callback.success(mapOf("ticket" to ticket, "codeVerifier" to verifier))
     }
 
     private fun beginGoogleSignIn(
