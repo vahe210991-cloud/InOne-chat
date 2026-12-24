@@ -1466,6 +1466,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           return send(res, 200, { events: await providerConfigService.audit(provider, 50) });
         }
         if (req.method === 'PUT' && provider && !action) {
+          const stepupRate = await checkRate('stepupPerAccount', d.userId);
+          if (!stepupRate.allowed) return send(res, 429, { error: 'too many provider configuration attempts, try later' });
           const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
           if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
           try {
@@ -1473,16 +1475,21 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             return send(res, 200, { provider: saved, secretsReturned: false });
           } catch (error) {
             if (error.code === 'provider_encryption_unavailable') return send(res, 503, { error: error.message, code: error.code });
+            if (typeof error.code === 'string' && /^\\d{5}$/u.test(error.code)) return send(res, 503, { error: 'provider configuration storage failed', code: 'provider_config_storage_failed' });
             return send(res, 400, { error: error.message || 'provider configuration is invalid' });
           }
         }
         if (req.method === 'POST' && provider && action === 'validate') {
+          const stepupRate = await checkRate('stepupPerAccount', d.userId);
+          if (!stepupRate.allowed) return send(res, 429, { error: 'too many provider configuration attempts, try later' });
           const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
           if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
           const result = await providerConfigService.validate(provider, d.userId, now());
           return send(res, result.ok ? 200 : 422, result);
         }
         if (req.method === 'POST' && provider && (action === 'enable' || action === 'disable')) {
+          const stepupRate = await checkRate('stepupPerAccount', d.userId);
+          if (!stepupRate.allowed) return send(res, 429, { error: 'too many provider configuration attempts, try later' });
           const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
           if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
           try {
