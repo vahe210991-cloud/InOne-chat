@@ -112,7 +112,7 @@ All provider-admin reads are `Cache-Control: no-store`. Mutations require owner/
 - Secret payloads are encrypted with AES-256-GCM, a fresh 96-bit nonce, 128-bit authentication tag and provider/version AAD. Only ciphertext, nonce, tag and key ID are persisted.
 - The key ring is supplied through infrastructure secrets as `INONE_PROVIDER_CONFIG_KEYRING_JSON`, with `INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID` selecting the write key. Each value is a 32-byte base64 or 64-character hex key. Do not commit this key ring or place it in the mobile app.
 - During rotation, retain old key IDs in the ring while existing records still reference them. Set the new active key ID, then re-save each provider's credentials from PA-05 so ciphertext is written under the new key. Verify all provider records reference the new key ID before removing an old key.
-- The audit table stores actor, provider, action, outcome, fixed redacted detail and timestamp only. PostgreSQL triggers reject UPDATE, DELETE and TRUNCATE.
+- The audit table stores actor, provider, action, outcome, fixed redacted detail and timestamp only. Blocked Enable attempts are recorded as failure events; no secret values enter the audit. PostgreSQL triggers reject UPDATE, DELETE and TRUNCATE.
 - Secret replacement is write-only: GET, audit, logs and status responses never return secret bytes. Save does not enable a provider.
 
 ### Explicit remaining boundary
