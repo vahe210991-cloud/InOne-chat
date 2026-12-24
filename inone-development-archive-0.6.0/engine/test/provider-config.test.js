@@ -176,6 +176,55 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   });
 });
 
+test('provider verifier cache follows admin credential replacement and rejects the old audience', async () => {
+  const discoveryFetch = async () => ({
+    ok: true,
+    headers: { get: () => '120' },
+    text: async () => JSON.stringify({
+      issuer: 'https://accounts.google.com',
+      jwks_uri: 'https://www.googleapis.com/oauth2/v3/certs',
+    }),
+  });
+  const { store, service } = serviceFor(discoveryFetch, {
+    providerKeysSource: async () => providerJwks,
+  });
+  await service.save('google', {
+    clientIds: ['first-google-client.apps.googleusercontent.com'],
+    secrets: { clientSecret: 'first-google-client-secret' },
+  }, 'actor', 10);
+  assert.equal((await service.validate('google', 'actor', 20)).ok, true);
+  await store.providerConfigSetEnabled({ provider: 'google', enabled: true, actor: 'test-only', at: 21 });
+
+  const nonce = 'cache-invalidation-nonce';
+  const now = Math.floor(Date.now() / 1000);
+  const firstToken = signedProviderToken({
+    iss: 'https://accounts.google.com',
+    aud: 'first-google-client.apps.googleusercontent.com',
+    sub: 'stable-provider-subject',
+    email: 'cache@example.test',
+    email_verified: true,
+    nonce,
+    iat: now,
+    exp: now + 300,
+  });
+  assert.equal((await service.verifyIdentity('google', firstToken, nonce)).ok, true);
+
+  await service.save('google', {
+    clientIds: ['second-google-client.apps.googleusercontent.com'],
+    secrets: { clientSecret: 'second-google-client-secret' },
+  }, 'actor', 30);
+  assert.equal((await service.validate('google', 'actor', 40)).ok, true);
+  await store.providerConfigSetEnabled({ provider: 'google', enabled: true, actor: 'test-only', at: 41 });
+  assert.deepEqual(await service.verifyIdentity('google', firstToken, nonce), {
+    ok: false,
+    reason: 'audience',
+  });
+  assert.deepEqual((await service.clientConfig()).providers, [{
+    provider: 'google',
+    clientIds: ['second-google-client.apps.googleusercontent.com'],
+  }]);
+});
+
 test('provider enable remains blocked until native SDK callbacks exist', async () => {
   const { service } = serviceFor(async () => { throw new Error('not used'); });
   await assert.rejects(service.setEnabled('apple', true, 'actor'), { code: 'native_callbacks_pending' });
