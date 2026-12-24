@@ -290,6 +290,9 @@ class InOneSession extends ChangeNotifier {
     required String provider,
     required String idToken,
   }) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
     if (!const {'google', 'apple'}.contains(provider) ||
         idToken.trim().isEmpty ||
         idToken.length > 16 * 1024) {
@@ -321,6 +324,9 @@ class InOneSession extends ChangeNotifier {
       return {'status': 'linked', 'userId': userId};
     }
     if (status == 'new') {
+      if (_loggingOut) {
+        throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      }
       final ticket = verified['ticket'];
       final email = verified['email'];
       final relay = verified['relay'];
@@ -336,6 +342,9 @@ class InOneSession extends ChangeNotifier {
   /// Completes the one-use provider registration ticket, then creates the
   /// authenticated session with the returned one-use provider proof.
   Future<Map<String, dynamic>> registerProviderAccount({required String nickname}) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
     final ticket = _providerRegistrationTicket;
     if (ticket == null || ticket.isEmpty) {
       throw const ApiException(code: 'provider_registration_required', statusCode: 409, retryable: false);
