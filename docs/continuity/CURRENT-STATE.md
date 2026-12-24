@@ -163,3 +163,7 @@ A server-level integration test now exercises the full admin-configured provider
 Migration 0055 adds `client_ids_by_platform` to provider auth config. PA-05 collects Android and iOS OAuth identifiers separately; the public config endpoint exposes those IDs only for enabled and metadata-validated providers. PostgreSQL/memory stores and service tests cover the platform map. Legacy configs remain readable by mapping their old allow-list to both platforms. Native SDK callback wiring and real-device acceptance are still pending; provider Enable remains blocked.
 The mobile session now exposes `providerClientIds(provider)` to fetch the enabled provider's platform-specific public IDs without sending an access token. It validates the Android/iOS map shape and returns `null` for providers that are not enabled.
 For Google, PA-05 also collects a shared Web server client ID. New Google configurations require Android app ID, iOS app ID and Web server ID; backend ID-token verification accepts only the Web server ID as Google audience. Legacy records remain compatible until re-saved.
+
+### Native provider build config follow-up
+
+The generated iOS scaffold now accepts Google iOS client ID, Web server client ID and reversed URL scheme only from protected build variables. It validates the mapping, preserves the InOne recovery URL scheme and leaves the app unconfigured when values are missing. Python tests are wired into iOS scaffold generation. This does not add native callbacks or enable sign-in.
