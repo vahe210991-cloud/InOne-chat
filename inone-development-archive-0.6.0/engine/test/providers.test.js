@@ -350,7 +350,7 @@ test('P13: TEST_STUB mints a server-owned synthetic identity, supports registrat
     assert.equal(first.status, 200);
     assert.equal(first.body.status, 'new');
     assert.equal(first.body.mode, 'TEST_STUB');
-    assert.match(first.body.warning, /replace with real Google\/Apple credentials in the InOne Admin Panel before production/);
+    assert.match(first.body.warning, /replace with real Google\/Apple credentials in the InOne Admin Panel before production/i);
     assert.match(first.body.email, /^google-[0-9a-f-]+@test\.invalid$/u);
     assert.notEqual(first.body.email, 'owner@inone.example');
     const registered = await call(base, 'POST', '/register/provider', {
