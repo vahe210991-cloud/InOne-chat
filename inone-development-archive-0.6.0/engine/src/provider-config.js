@@ -56,8 +56,8 @@ function normalizeConfig(provider, input) {
     clientIdsByPlatform = { android: [...legacyIds], ios: [...legacyIds] };
   } else {
     if (!rawPlatformIds || typeof rawPlatformIds !== 'object' || Array.isArray(rawPlatformIds)
-      || Object.keys(rawPlatformIds).some((key) => !['android', 'ios'].includes(key))) {
-      throw new Error('clientIdsByPlatform must contain only android and ios');
+      || Object.keys(rawPlatformIds).some((key) => !['android', 'ios', 'server'].includes(key))) {
+      throw new Error('clientIdsByPlatform must contain only android, ios and server');
     }
     clientIdsByPlatform = {};
     for (const platform of ['android', 'ios']) {
@@ -69,8 +69,26 @@ function normalizeConfig(provider, input) {
       }
       clientIdsByPlatform[platform] = [...ids];
     }
+    if (rawPlatformIds.server !== undefined) {
+      const serverIds = rawPlatformIds.server;
+      if (!Array.isArray(serverIds) || serverIds.length !== 1
+        || serverIds.some((id) => typeof id !== 'string' || !CLIENT_ID_RE.test(id))) {
+        throw new Error('clientIdsByPlatform.server must contain exactly one valid server client identifier');
+      }
+      clientIdsByPlatform.server = [...serverIds];
+    }
+    if (provider === 'google' && !Array.isArray(clientIdsByPlatform.server)) {
+      throw new Error('Google requires a separate server web client ID for token audience binding');
+    }
+    if (provider === 'apple' && rawPlatformIds.server !== undefined) {
+      throw new Error('Apple does not use a Google-style server client ID');
+    }
   }
-  const clientIds = [...new Set([...clientIdsByPlatform.android, ...clientIdsByPlatform.ios])];
+  const clientIds = [...new Set([
+    ...clientIdsByPlatform.android,
+    ...clientIdsByPlatform.ios,
+    ...(clientIdsByPlatform.server ?? []),
+  ])];
   if (clientIds.length > 10) throw new Error('combined platform client IDs must not exceed 10 unique identifiers');
   const secrets = input.secrets;
   if (!secrets || typeof secrets !== 'object' || Array.isArray(secrets)) throw new Error('provider secrets are required');
@@ -211,7 +229,9 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       let cached = verifierCache.get(provider);
       if (!cached || cached.fingerprint !== fingerprint) {
         const verify = createProviderVerifier({
-          providers: { [provider]: { clientIds: [...row.clientIds] } },
+          providers: { [provider]: { clientIds: provider === 'google' && row.clientIdsByPlatform?.server?.length
+            ? [...row.clientIdsByPlatform.server]
+            : [...row.clientIds] } },
           keysSource: providerKeysSource,
           nowMs,
         });
