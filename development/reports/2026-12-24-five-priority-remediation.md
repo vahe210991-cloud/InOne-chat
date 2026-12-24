@@ -278,3 +278,8 @@ Implemented on the existing remediation branch:
 - Runner entitlements now declare `com.apple.developer.applesignin = Default`. This is only the Xcode capability declaration; the Apple Developer App ID and provisioning profile must also enable Sign in with Apple.
 - Flutter routes release Apple sign-in through the native callback on iOS and verifies the returned token with the backend. Tests cover nonce/client-ID propagation and relay-email registration result.
 - Android Apple remains pending because it requires the Services ID + HTTPS redirect/callback path. Provider Enable remains blocked pending that work and device acceptance.
+
+
+### GoogleSignIn 10.1.0 dependency alignment
+
+GoogleSignIn was upgraded from 9.2.0 to 10.1.0 after checking its official release notes: 10.1.0 adds AppCheckCore 12.x compatibility for Firebase 13 under SwiftPM, while 9.2.0 had a GTMSessionFetcher constraint conflict with the app's Firebase 13.1.1 line. The generated Xcode project now sets all build configurations to iOS 15.0, matching the current Firebase/MLS minimum and GoogleSignIn 10.1.0. The generator syntax issue in the verification block was caught by CI and corrected; fresh exact-SHA validation is running.
