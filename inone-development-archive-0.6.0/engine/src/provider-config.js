@@ -201,6 +201,13 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
   const ring = parseKeyring(keyringJson, activeKeyId);
   const ready = ring.keys.has(ring.activeKeyId);
   const verifierCache = new Map();
+  const appleCallbackUri = () => {
+    const callback = new URL('/auth/provider/apple/callback', publicUrl);
+    if (callback.protocol !== 'https:' || !callback.hostname || callback.username || callback.password) {
+      throw new Error('Apple OAuth requires a public HTTPS callback URL');
+    }
+    return callback.toString();
+  };
 
   function encrypt(provider, bytes) {
     const key = ring.keys.get(ring.activeKeyId);
@@ -236,7 +243,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       if (typeof clientId !== 'string' || !clientId || clientId.length > 255) {
         throw Object.assign(new Error('Apple Android Services ID is not configured'), { code: 'apple_services_id_missing' });
       }
-      const redirectUri = new URL('/auth/provider/apple/callback', publicUrl).toString();
+      const redirectUri = appleCallbackUri();
       const authorize = new URL('https://appleid.apple.com/auth/authorize');
       authorize.searchParams.set('client_id', clientId);
       authorize.searchParams.set('redirect_uri', redirectUri);
@@ -249,7 +256,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
     },
     async exchangeAppleCode({ code, redirectUri }) {
       if (typeof code !== 'string' || code.length < 1 || code.length > 4096 ||
-          typeof redirectUri !== 'string' || redirectUri !== new URL('/auth/provider/apple/callback', publicUrl).toString()) {
+          typeof redirectUri !== 'string' || redirectUri !== appleCallbackUri()) {
         throw new Error('Apple authorization code or redirect URI is invalid');
       }
       const row = await store.providerConfigGet('apple');
