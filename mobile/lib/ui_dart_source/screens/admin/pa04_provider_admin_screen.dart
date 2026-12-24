@@ -111,7 +111,7 @@ class _InOneProviderAdminScreenState extends State<InOneProviderAdminScreen> {
               const SizedBox(height: 12),
               _ProviderCard(
                 name: 'Sign in with Apple',
-                icon: Icons.apple,
+                icon: Icons.phone_iphone,
                 status: _status(overview, 'apple'),
                 onTap: () => _openProvider('apple'),
               ),
