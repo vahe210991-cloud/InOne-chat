@@ -871,3 +871,12 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 7. Feed: preserve comments/likes integration; do not enable upload, worker or decoder until separate production storage/retention/decoder approval.
 8. Complete all 92 screen route/API/backend crosswalk rows and update the interaction registry from its stale base SHA. Add host navigation and runtime tests for every in-scope screen.
 9. Keep PR #353 Draft/open until all applicable exact-SHA checks and owner-specific acceptance gates pass; no merge without explicit owner approval.
+
+## Owner clarifications — 2026-12-24
+- Block scope approved: block direct personal messages and 1:1 calls only. First incoming message remains delivered and exposes Accept/Block for non-contacts. Shared groups, group messages, Feed, discovery/search and all other behavior stay unchanged. Do not invent unblock semantics.
+- Provider setup must move from source/env editing to physical InOne platform-admin screens. Temporary provider stubs must be visibly marked as TEST STUB and explicitly instruct admins to replace them with real Google/Apple credentials in the InOne Admin Panel before production.
+- Decision details: docs/continuity/DECISIONS.md.
+- Provider physical screen/backend specification: development/architecture/PROVIDER-AUTH-ADMIN-SCREENS.md (PA-04 overview, PA-05 provider detail).
+- Current state remains partial: no contact graph/block backend, no PA-04/PA-05 UI or admin-managed secret store, no safe synthetic identity issuer, and no native Google/Apple SDK callbacks.
+- Next: implement a non-production-only synthetic provider test mode with server-issued test identities and production rejection tests; then admin backend configuration/secret storage and physical PA-04/PA-05; separately implement the approved contact/block domain with message and call enforcement. Preserve current fail-closed MLS/Calls gates.
+
