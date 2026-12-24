@@ -26,7 +26,7 @@ class InOneFeedScreen extends StatefulWidget {
     this.hasMore = false,
     this.showFilters = true,
     this.showSearch = true,
-    this.availableTabs = const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+    this.availableTabs = const {InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile},
     this.loading = false,
     this.error,
     this.onRetry,
