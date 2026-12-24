@@ -284,21 +284,13 @@ class InOneSession extends ChangeNotifier {
     });
   }
 
-  /// Verifies a native Google/Apple ID token through the backend's one-use nonce.
-  /// Provider ID tokens and registration tickets remain in this session only.
-  Future<Map<String, dynamic>> verifyProviderIdentity({
-    required String provider,
-    required String idToken,
-  }) async {
+  /// Obtains the one-use nonce that must be passed into the native provider SDK
+  /// before it creates an ID token. The exact returned value is later verified by
+  /// the backend against the signed token's nonce claim.
+  Future<String> issueProviderNonce() async {
     if (_loggingOut) {
       throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
     }
-    if (!const {'google', 'apple'}.contains(provider) ||
-        idToken.trim().isEmpty ||
-        idToken.length > 16 * 1024) {
-      throw ArgumentError('Invalid provider identity response');
-    }
-    _providerRegistrationTicket = null;
     await initialize();
     final nonceResponse = await _client.post(
       '/auth/nonce',
@@ -309,6 +301,30 @@ class InOneSession extends ChangeNotifier {
     if (nonce is! String || nonce.isEmpty || nonce.length > 256) {
       throw const ApiException(code: 'invalid_provider_nonce', statusCode: 502, retryable: false);
     }
+    return nonce;
+  }
+
+  /// Verifies a native Google/Apple ID token using the same server nonce that
+  /// was supplied to the SDK before authentication. Never mint the nonce here,
+  /// after the token has already been created.
+  /// Provider ID tokens and registration tickets remain in this session only.
+  Future<Map<String, dynamic>> verifyProviderIdentity({
+    required String provider,
+    required String idToken,
+    required String nonce,
+  }) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    if (!const {'google', 'apple'}.contains(provider) ||
+        idToken.trim().isEmpty ||
+        idToken.length > 16 * 1024 ||
+        nonce.trim().isEmpty ||
+        nonce.length > 256) {
+      throw ArgumentError('Invalid provider identity response');
+    }
+    _providerRegistrationTicket = null;
+    await initialize();
     final verified = await _client.post(
       '/auth/provider/verify',
       authenticated: false,
