@@ -19,7 +19,8 @@ class InOneProviderConfigScreen extends StatefulWidget {
 }
 
 class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
-  final _clientIds = TextEditingController();
+  final _androidClientId = TextEditingController();
+  final _iosClientId = TextEditingController();
   final _googleSecret = TextEditingController();
   final _appleTeamId = TextEditingController();
   final _appleKeyId = TextEditingController();
@@ -48,7 +49,8 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
 
   @override
   void dispose() {
-    _clientIds.dispose();
+    _androidClientId.dispose();
+    _iosClientId.dispose();
     _googleSecret.dispose();
     _appleTeamId.dispose();
     _appleKeyId.dispose();
@@ -125,8 +127,11 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
 
   Future<void> _save() => _runMutation(() async {
     if (!_encryptionReady) throw StateError('Provider encryption key ring is not configured on the backend infrastructure.');
-    final ids = _clientIds.text.split(',').map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
-    if (ids.isEmpty) throw ArgumentError('Enter one or more full provider client IDs.');
+    final androidId = _androidClientId.text.trim();
+    final iosId = _iosClientId.text.trim();
+    if (androidId.isEmpty || iosId.isEmpty) {
+      throw ArgumentError('Enter the full Android and iOS provider client IDs separately.');
+    }
     if (_password.text.isEmpty && (_stepupToken == null || _stepupToken!.isEmpty)) {
       throw StateError('Confirm this action with your password or an email step-up token.');
     }
@@ -134,7 +139,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     _stepupToken = null;
     final saved = await widget.repository.save(
       provider: widget.provider,
-      clientIds: ids,
+      clientIdsByPlatform: {'android': [androidId], 'ios': [iosId]},
       secrets: _secretPayload(),
       password: _password.text,
       stepupToken: stepupToken,
@@ -301,6 +306,15 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                     helperText: 'Read API returns masked IDs. Re-enter the full values when replacing a configuration.',
                     border: OutlineInputBorder(),
                   ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _iosClientId,
+                  decoration: InputDecoration(
+                    labelText: _isGoogle ? 'Google iOS OAuth client ID' : 'Apple iOS App ID (Bundle ID)',
+                    helperText: 'Public identifier registered for the iOS app. Never enter a client secret here.',
+                  ),
+                  textInputAction: TextInputAction.next,
                 ),
                 const SizedBox(height: 12),
                 if (_isGoogle)
