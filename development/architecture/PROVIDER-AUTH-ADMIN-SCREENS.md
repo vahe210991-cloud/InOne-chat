@@ -145,3 +145,16 @@ For Google specifically, PA-05 also requires the shared **Web server client ID**
 - **Apple Android:** use the Apple Services ID and an HTTPS return URL registered with Apple. The app's web callback and secure return-to-app handoff must be implemented before Android Apple sign-in can be enabled.
 
 The server-issued nonce remains the only nonce source. Each native attempt must fetch a fresh nonce before opening the provider UI and pass that exact nonce into the SDK. Native callbacks and the corresponding platform registration are not yet implemented; this section is the implementation contract, not a claim of completed sign-in.
+
+
+## Protected iOS provider build configuration
+
+The generated iOS scaffold now has a build-time configuration hook for Google Sign-In. A protected build environment may supply all three public values:
+
+- `INONE_GOOGLE_IOS_CLIENT_ID`
+- `INONE_GOOGLE_SERVER_CLIENT_ID`
+- `INONE_GOOGLE_REVERSED_CLIENT_ID`
+
+The scaffold script validates that the reversed URL scheme corresponds to the iOS client ID, then writes `GIDClientID`, `GIDServerClientID` and the URL scheme into the generated `Runner/Info.plist`. It preserves the existing `inone` recovery scheme and refuses partial or mismatched values. If the values are absent, it leaves the app unconfigured and emits a clear warning. The values are public OAuth identifiers, not client secrets; they are not committed to Git. The encrypted provider secret remains server-side in PA-05.
+
+This is build-time registration groundwork only. It does not implement Google Sign-In callbacks, does not enable provider login, and does not replace the requirement to obtain a fresh backend nonce before every native authentication attempt. The build pipeline must be supplied with the matching public IDs from PA-05; the native callback implementation and device acceptance remain separate gates.
