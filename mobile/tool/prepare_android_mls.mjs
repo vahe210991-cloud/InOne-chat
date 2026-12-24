@@ -87,6 +87,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Android may deliver the new deep-link intent immediately before onResume.
+        captureAppleRedirect(intent)
+        completeAppleRedirectIfReady()
         if (appleBrowserWasPaused && pendingAppleResult != null && pendingAppleRedirect == null) {
             val callback = pendingAppleResult
             pendingAppleResult = null
