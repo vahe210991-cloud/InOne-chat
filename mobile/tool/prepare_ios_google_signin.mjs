@@ -72,8 +72,8 @@ if (!project.includes(packageUrl)) {
 \t\t\tisa = XCRemoteSwiftPackageReference;
 \t\t\trepositoryURL = "${packageUrl}";
 \t\t\trequirement = {
-\t\t\t\tkind = upToNextMajorVersion;
-\t\t\t\tminimumVersion = ${packageVersion};
+\t\t\t\tkind = exactVersion;
+\t\t\t\tversion = ${packageVersion};
 \t\t\t};
 \t\t};
 /* End XCRemoteSwiftPackageReference section */
