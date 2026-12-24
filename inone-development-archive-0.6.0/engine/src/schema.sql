@@ -1469,4 +1469,3 @@ CREATE TRIGGER provider_auth_config_audit_immutable
 CREATE TRIGGER provider_auth_config_audit_no_truncate
   BEFORE TRUNCATE ON provider_auth_config_audit
   FOR EACH STATEMENT EXECUTE FUNCTION prevent_provider_auth_audit_mutation();
-
