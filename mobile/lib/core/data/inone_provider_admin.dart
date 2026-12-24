@@ -5,6 +5,7 @@ class InOneProviderAdminProvider {
   const InOneProviderAdminProvider({
     required this.provider,
     required this.clientIds,
+    required this.clientIdsByPlatform,
     required this.status,
     required this.enabled,
     required this.savedAt,
@@ -16,6 +17,7 @@ class InOneProviderAdminProvider {
 
   final String provider;
   final List<String> clientIds;
+  final Map<String, List<String>> clientIdsByPlatform;
   final String status;
   final bool enabled;
   final int savedAt;
@@ -27,17 +29,24 @@ class InOneProviderAdminProvider {
   factory InOneProviderAdminProvider.fromJson(Map<String, dynamic> json) {
     final provider = json['provider'];
     final ids = json['clientIds'];
+    final rawPlatformIds = json['clientIdsByPlatform'];
     final status = json['status'];
     final enabled = json['enabled'];
     final savedAt = json['savedAt'];
     if (!const {'google', 'apple'}.contains(provider) ||
         ids is! List || ids.any((id) => id is! String) ||
-        status is! String || enabled is! bool || savedAt is! int) {
+        status is! String || enabled is! bool || savedAt is! int ||
+        (rawPlatformIds != null && (rawPlatformIds is! Map || rawPlatformIds.entries.any((entry) =>
+          !const {'android', 'ios'}.contains(entry.key) || entry.value is! List ||
+          (entry.value as List).any((id) => id is! String))))) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     return InOneProviderAdminProvider(
       provider: provider as String,
       clientIds: List<String>.unmodifiable(ids.cast<String>()),
+      clientIdsByPlatform: rawPlatformIds is Map
+          ? Map<String, List<String>>.unmodifiable(rawPlatformIds.map((key, value) => MapEntry(key as String, List<String>.unmodifiable((value as List).cast<String>()))))
+          : Map<String, List<String>>.unmodifiable({'android': List<String>.unmodifiable(ids.cast<String>()), 'ios': List<String>.unmodifiable(ids.cast<String>())}),
       status: status,
       enabled: enabled,
       savedAt: savedAt,
@@ -131,14 +140,14 @@ class InOneProviderAdminRepository {
 
   Future<InOneProviderAdminProvider> save({
     required String provider,
-    required List<String> clientIds,
+    required Map<String, List<String>> clientIdsByPlatform,
     required Map<String, String> secrets,
     String? password,
     String? stepupToken,
   }) async {
     _checkProvider(provider);
     final response = await session.request('PUT', '/platform/providers/$provider', body: {
-      'clientIds': clientIds,
+      'clientIdsByPlatform': clientIdsByPlatform,
       'secrets': secrets,
       if (password != null && password.isNotEmpty) 'password': password,
       if (stepupToken != null && stepupToken.isNotEmpty) 'stepupToken': stepupToken,
