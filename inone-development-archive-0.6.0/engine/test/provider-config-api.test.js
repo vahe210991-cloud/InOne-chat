@@ -7,6 +7,7 @@ import { createProviderConfigService } from '../src/provider-config.js';
 import { ChatClient, DEFAULT_PASSWORD } from '../src/client.js';
 
 const PEPPER = randomBytes(24).toString('hex');
+let appleNonceForExchange = null;
 const KEYRING = JSON.stringify({ v1: randomBytes(32).toString('base64') });
 const USER = '@provider-admin-api:inone.test';
 const OTHER = '@provider-admin-user:inone.test';
@@ -37,14 +38,46 @@ async function start() {
     keyringJson: KEYRING,
     activeKeyId: 'v1',
     providerKeysSource: async () => providerJwks,
-    fetchImpl: async () => ({
-      ok: true,
-      headers: { get: () => '100' },
-      text: async () => JSON.stringify({
-        issuer: 'https://accounts.google.com',
-        jwks_uri: 'https://accounts.google.com/.well-known/jwks.json',
-      }),
-    }),
+    fetchImpl: async (url, options = {}) => {
+      if (String(url) === 'https://appleid.apple.com/.well-known/openid-configuration') {
+        return {
+          ok: true,
+          headers: { get: () => '100' },
+          text: async () => JSON.stringify({
+            issuer: 'https://appleid.apple.com',
+            jwks_uri: 'https://appleid.apple.com/auth/keys',
+          }),
+        };
+      }
+      if (String(url) === 'https://appleid.apple.com/auth/token') {
+        const tokenRequest = new URLSearchParams(options.body);
+        assert.equal(tokenRequest.get('client_id'), 'com.inone.android.service');
+        const now = Math.floor(Date.now() / 1000);
+        return {
+          ok: true,
+          headers: { get: () => '100' },
+          text: async () => JSON.stringify({
+            id_token: signedProviderToken({
+              iss: 'https://appleid.apple.com',
+              aud: 'com.inone.android.service',
+              sub: 'apple-android-user-1',
+              email: 'apple.person@privaterelay.appleid.com',
+              email_verified: true,
+              nonce: appleNonceForExchange,
+              exp: now + 300,
+            }),
+          }),
+        };
+      }
+      return {
+        ok: true,
+        headers: { get: () => '100' },
+        text: async () => JSON.stringify({
+          issuer: 'https://accounts.google.com',
+          jwks_uri: 'https://accounts.google.com/.well-known/jwks.json',
+        }),
+      };
+    },
   });
   const srv = createServer({ pinPepper: PEPPER, store, providerConfigService, registrationMode: 'open', requirePhone: false });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
@@ -67,6 +100,86 @@ async function call(base, method, path, token, body) {
   return { status: response.status, body: await response.json() };
 }
 
+
+test('Apple Android Services ID OAuth callback is state-once and PKCE-bound', async () => {
+  const s = await start();
+  try {
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const saved = await s.providerConfigService.save('apple', {
+      clientIdsByPlatform: {
+        android: ['com.inone.android.service'],
+        ios: ['com.inone.app'],
+      },
+      secrets: {
+        teamId: 'ABCDE12345',
+        keyId: 'FGHIJ67890',
+        privateKey: privateKeyPem,
+      },
+    }, USER);
+    assert.equal(saved.provider, 'apple');
+    const validation = await s.providerConfigService.validate('apple', USER);
+    assert.equal(validation.ok, true);
+    await s.store.providerConfigSetEnabled({
+      provider: 'apple',
+      enabled: true,
+      actor: 'test-only-fixture',
+      at: Date.now(),
+    });
+
+    const codeVerifier = randomBytes(32).toString('base64url');
+    const codeChallenge = Buffer.from(
+      await import('node:crypto').then(({ createHash }) =>
+        createHash('sha256').update(codeVerifier).digest(),
+      ),
+    ).toString('base64url');
+    const started = await call(s.base, 'POST', '/auth/provider/apple/start', '', { codeChallenge });
+    assert.equal(started.status, 200);
+    const authorization = new URL(started.body.authorizationUrl);
+    assert.equal(authorization.origin, 'https://appleid.apple.com');
+    assert.equal(authorization.searchParams.get('client_id'), 'com.inone.android.service');
+    assert.equal(authorization.searchParams.get('response_mode'), 'form_post');
+    const state = authorization.searchParams.get('state');
+    appleNonceForExchange = authorization.searchParams.get('nonce');
+    assert.ok(state);
+    assert.ok(appleNonceForExchange);
+
+    const callback = await fetch(s.base + '/auth/provider/apple/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ state, code: 'one-time-apple-code' }),
+      redirect: 'manual',
+    });
+    assert.equal(callback.status, 303);
+    const redirect = new URL(callback.headers.get('location'));
+    assert.equal(redirect.protocol, 'inone:');
+    assert.equal(redirect.host, 'auth');
+    assert.equal(redirect.pathname, '/apple');
+    const ticket = redirect.searchParams.get('ticket');
+    assert.ok(ticket);
+
+    const completed = await call(s.base, 'POST', '/auth/provider/apple/complete', '', {
+      ticket,
+      codeVerifier,
+    });
+    assert.equal(completed.status, 200);
+    assert.equal(completed.body.status, 'new');
+    assert.equal(completed.body.email, 'apple.person@privaterelay.appleid.com');
+    assert.equal(completed.body.relay, true);
+    assert.equal(JSON.stringify(completed.body).includes(privateKeyPem), false);
+
+    const replay = await fetch(s.base + '/auth/provider/apple/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ state, code: 'replayed-code' }),
+      redirect: 'manual',
+    });
+    assert.equal(replay.status, 400);
+  } finally {
+    appleNonceForExchange = null;
+    await s.stop();
+  }
+});
 
 test('provider verification API uses enabled admin-managed config and exposes only public client IDs', async () => {
   const s = await start();
