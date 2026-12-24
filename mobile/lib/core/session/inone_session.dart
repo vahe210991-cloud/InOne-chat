@@ -85,6 +85,7 @@ class InOneSession extends ChangeNotifier {
   String? _userId;
   String? _savedMlsUserId;
   String? _registrationToken;
+  String? _providerRegistrationTicket;
   String _locale = 'hy';
   bool _localeSyncPending = false;
   bool _localeSyncInFlight = false;
@@ -283,9 +284,118 @@ class InOneSession extends ChangeNotifier {
     });
   }
 
+  /// Verifies a native Google/Apple ID token through the backend's one-use nonce.
+  /// Provider ID tokens and registration tickets remain in this session only.
+  Future<Map<String, dynamic>> verifyProviderIdentity({
+    required String provider,
+    required String idToken,
+  }) async {
+    if (!const {'google', 'apple'}.contains(provider) ||
+        idToken.trim().isEmpty ||
+        idToken.length > 16 * 1024) {
+      throw ArgumentError('Invalid provider identity response');
+    }
+    await initialize();
+    final nonceResponse = await _client.post(
+      '/auth/nonce',
+      authenticated: false,
+      body: const <String, dynamic>{},
+    );
+    final nonce = nonceResponse['nonce'];
+    if (nonce is! String || nonce.isEmpty || nonce.length > 256) {
+      throw const ApiException(code: 'invalid_provider_nonce', statusCode: 502, retryable: false);
+    }
+    final verified = await _client.post(
+      '/auth/provider/verify',
+      authenticated: false,
+      body: {'provider': provider, 'idToken': idToken, 'nonce': nonce},
+    );
+    final status = verified['status'];
+    if (status == 'linked') {
+      final userId = verified['userId'];
+      final proof = verified['proof'];
+      if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+        throw const ApiException(code: 'invalid_provider_proof', statusCode: 502, retryable: false);
+      }
+      await _loginWithProviderProof(userId: userId, proof: proof);
+      return {'status': 'linked', 'userId': userId};
+    }
+    if (status == 'new') {
+      final ticket = verified['ticket'];
+      final email = verified['email'];
+      final relay = verified['relay'];
+      if (ticket is! String || ticket.isEmpty || email is! String || email.isEmpty || relay is! bool) {
+        throw const ApiException(code: 'invalid_provider_registration_ticket', statusCode: 502, retryable: false);
+      }
+      _providerRegistrationTicket = ticket;
+      return {'status': 'registration_required', 'email': email, 'relay': relay};
+    }
+    throw const ApiException(code: 'invalid_provider_verification_response', statusCode: 502, retryable: false);
+  }
+
+  /// Completes the one-use provider registration ticket, then creates the
+  /// authenticated session with the returned one-use provider proof.
+  Future<Map<String, dynamic>> registerProviderAccount({required String nickname}) async {
+    final ticket = _providerRegistrationTicket;
+    if (ticket == null || ticket.isEmpty) {
+      throw const ApiException(code: 'provider_registration_required', statusCode: 409, retryable: false);
+    }
+    final registered = await _client.post(
+      '/register/provider',
+      authenticated: false,
+      body: {'ticket': ticket, 'nickname': nickname.trim(), 'locale': _locale},
+    );
+    final userId = registered['userId'];
+    final proof = registered['proof'];
+    if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+      throw const ApiException(code: 'invalid_provider_registration_response', statusCode: 502, retryable: false);
+    }
+    _providerRegistrationTicket = null;
+    await _loginWithProviderProof(userId: userId, proof: proof);
+    return {
+      'status': 'registered',
+      'userId': userId,
+      'nickname': registered['nickname'],
+      'verificationLevel': registered['verificationLevel'],
+    };
+  }
+
+  Future<Map<String, dynamic>> _loginWithProviderProof({
+    required String userId,
+    required String proof,
+  }) {
+    if (_loggingOut) {
+      return Future<Map<String, dynamic>>.error(const ApiException(
+        code: 'session_logging_out',
+        statusCode: 409,
+        retryable: false,
+      ));
+    }
+    final active = _loginInFlight;
+    if (active != null) {
+      return Future<Map<String, dynamic>>.error(const ApiException(
+        code: 'login_in_progress',
+        statusCode: 409,
+        retryable: false,
+      ));
+    }
+    final operation = _loginOnce(
+      email: '',
+      password: '',
+      userId: userId,
+      providerProof: proof,
+    );
+    _loginInFlight = operation;
+    return operation.whenComplete(() {
+      if (identical(_loginInFlight, operation)) _loginInFlight = null;
+    });
+  }
+
   Future<Map<String, dynamic>> _loginOnce({
     required String email,
     required String password,
+    String? userId,
+    String? providerProof,
   }) async {
     await initialize();
     final platform = Platform.isIOS
@@ -297,8 +407,10 @@ class InOneSession extends ChangeNotifier {
       '/login',
       authenticated: false,
       body: {
-        'email': email.trim(),
-        'password': password,
+        if (email.trim().isNotEmpty) 'email': email.trim(),
+        if (password.isNotEmpty) 'password': password,
+        if (userId != null) 'userId': userId,
+        if (providerProof != null) 'proof': providerProof,
         'deviceId': _deviceId,
         'label': 'InOne Flutter test client',
         'platform': platform,
@@ -1394,6 +1506,7 @@ class InOneSession extends ChangeNotifier {
 
   Future<void> _logoutOnce() async {
     _registrationToken = null;
+    _providerRegistrationTicket = null;
     final login = _loginInFlight;
     if (login != null) {
       try {
