@@ -132,6 +132,8 @@ test('P3: токен провайдера проверяется полност�
   try {
     const cases = [
       ['чужая аудитория', (n) => googleClaims(n, { aud: 'someone-else.apps.googleusercontent.com' }), 401],
+      ['несколько аудиторий без authorized party', (n) => googleClaims(n, { aud: ['g-client.apps.googleusercontent.com', 'other-client'] }), 401],
+      ['чужой authorized party', (n) => googleClaims(n, { aud: ['g-client.apps.googleusercontent.com', 'other-client'], azp: 'other-client' }), 401],
       ['чужой издатель', (n) => googleClaims(n, { iss: 'https://evil.example' }), 401],
       ['истёкший токен', (n) => googleClaims(n, { exp: nowSec() - 10 }), 401],
       ['почта не подтверждена', (n) => googleClaims(n, { email_verified: false }), 403],
@@ -156,6 +158,14 @@ test('P3: токен провайдера проверяется полност�
     const noneToken = `${b64({ alg: 'none', kid: 'test-key-1', typ: 'JWT' })}.${b64(googleClaims(noneNonce))}.`;
     const none = await call(base, 'POST', '/auth/provider/verify', { body: { provider: 'google', idToken: noneToken, nonce: noneNonce } });
     assert.equal(none.status, 401, 'алгоритм none не принимается');
+    const multiAudienceNonce = await nonceOf(base);
+    const multiAudienceToken = signToken(googleClaims(multiAudienceNonce, {
+      aud: ['g-client.apps.googleusercontent.com', 'other-client'],
+      azp: 'g-client.apps.googleusercontent.com',
+    }));
+    assert.equal((await call(base, 'POST', '/auth/provider/verify', {
+      body: { provider: 'google', idToken: multiAudienceToken, nonce: multiAudienceNonce },
+    })).status, 200, 'multiple audiences require the matching authorized party');
     const nonce = await nonceOf(base);
     const token = signToken(googleClaims(nonce));
     assert.equal((await call(base, 'POST', '/auth/provider/verify', { body: { provider: 'google', idToken: token, nonce } })).status, 200);
