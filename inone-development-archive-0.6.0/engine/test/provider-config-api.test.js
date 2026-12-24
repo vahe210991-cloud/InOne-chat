@@ -76,6 +76,7 @@ test('provider verification API uses enabled admin-managed config and exposes on
       clientIdsByPlatform: {
         android: ['google-android.apps.googleusercontent.com'],
         ios: ['google-ios.apps.googleusercontent.com'],
+        server: ['google-web.apps.googleusercontent.com'],
       },
       secrets: { clientSecret: 'google-client-secret-never-return' },
     });
@@ -98,7 +99,7 @@ test('provider verification API uses enabled admin-managed config and exposes on
     assert.equal(publicConfig.status, 200);
     assert.deepEqual(publicConfig.body.providers, [{
       provider: 'google',
-      clientIds: ['google-android.apps.googleusercontent.com', 'google-ios.apps.googleusercontent.com'],
+      clientIds: ['google-android.apps.googleusercontent.com', 'google-ios.apps.googleusercontent.com', 'google-web.apps.googleusercontent.com'],
       clientIdsByPlatform: {
         android: ['google-android.apps.googleusercontent.com'],
         ios: ['google-ios.apps.googleusercontent.com'],
@@ -111,7 +112,7 @@ test('provider verification API uses enabled admin-managed config and exposes on
     const now = Math.floor(Date.now() / 1000);
     const idToken = signedProviderToken({
       iss: 'https://accounts.google.com',
-      aud: 'google-ios.apps.googleusercontent.com',
+      aud: 'google-web.apps.googleusercontent.com',
       sub: 'admin-config-provider-subject',
       email: 'provider-user@example.test',
       email_verified: true,
