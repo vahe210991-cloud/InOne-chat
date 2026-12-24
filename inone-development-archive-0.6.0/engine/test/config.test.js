@@ -237,7 +237,7 @@ test('provider TEST_STUB defaults on only outside production and production reje
     DATABASE_URL: 'postgresql://db.example/inone',
     INONE_PROVIDER_TEST_STUB_ENABLED: 'yes',
   }), /must be true or false/);
-  const production = loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'memory' });
+  const production = loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'smtp', INONE_SMTP_HOST: 'smtp.provider.test', INONE_SMTP_FROM: 'InOne <noreply@inone.example>' });
   assert.equal(production.providerTestStubEnabled, false);
   assert.throws(() => loadConfig({
     ...GOOD,
