@@ -118,7 +118,7 @@ class InOneNativeProviderAuthenticator {
     }
 
     final config = await _session.providerClientIds('google');
-    final platformIds = _isAndroid ? config?['android'] : config?['ios'];
+    final platformIds = config == null ? null : config[_isAndroid ? 'android' : 'ios'];
     final serverIds = config?['server'];
     if (platformIds == null ||
         platformIds.isEmpty ||
