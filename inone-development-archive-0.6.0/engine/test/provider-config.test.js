@@ -148,7 +148,7 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   const now = Math.floor(Date.now() / 1000);
   const token = signedProviderToken({
     iss: 'https://accounts.google.com',
-    aud: 'google-native-client.apps.googleusercontent.com',
+    aud: 'google-ios.apps.googleusercontent.com',
     sub: 'verified-provider-subject',
     email: 'verified@example.test',
     email_verified: true,
@@ -245,6 +245,10 @@ test('provider verifier cache follows admin credential replacement and rejects t
   assert.deepEqual((await service.clientConfig()).providers, [{
     provider: 'google',
     clientIds: ['second-google-client.apps.googleusercontent.com'],
+    clientIdsByPlatform: {
+      android: ['second-google-client.apps.googleusercontent.com'],
+      ios: ['second-google-client.apps.googleusercontent.com'],
+    },
   }]);
 });
 
