@@ -179,13 +179,13 @@ void main() {
         case '/auth/nonce':
           return http.Response('{"nonce":"stub-nonce"}', 200);
         case '/auth/provider/test-stub':
-          return http.Response(jsonEncode({
+          return http.Response.bytes(utf8.encode(jsonEncode({
             'status': 'linked',
             'userId': 'opaque-stub-user',
             'proof': 'one-use-stub-proof',
             'mode': 'TEST_STUB',
             'warning': warning,
-          }), 200);
+          })), 200);
         case '/login':
           return http.Response(
             '{"userId":"opaque-stub-user","token":"access-secret","refreshToken":"refresh-secret"}',
@@ -230,14 +230,14 @@ void main() {
         case '/auth/nonce':
           return http.Response('{"nonce":"stub-nonce"}', 200);
         case '/auth/provider/test-stub':
-          return http.Response(jsonEncode({
+          return http.Response.bytes(utf8.encode(jsonEncode({
             'status': 'new',
             'ticket': 'private-stub-ticket',
             'email': 'apple-12345678-1234-1234-1234-123456789abc@test.invalid',
             'relay': false,
             'mode': 'TEST_STUB',
             'warning': warning,
-          }), 200);
+          })), 200);
         case '/register/provider':
           return http.Response(
             '{"userId":"stub-new-user","nickname":"Stub.User","verificationLevel":2,"proof":"stub-proof"}',
