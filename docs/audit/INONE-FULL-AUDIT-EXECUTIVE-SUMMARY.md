@@ -50,4 +50,4 @@ No production code, API, schema, migration, CI rule, branch protection, PR or br
 
 ## Draft PR
 
-To be published as a Draft PR from the audit branch after the documentation and link checks complete.
+Published as [Draft PR #352](https://github.com/vahe210991-cloud/InOne-chat/pull/352). It remains open and unmerged for owner review.
