@@ -64,3 +64,50 @@ REST pages 1–4 returned 306 branches. Main is marked protected. Branch protect
 10. INONE-AUDIT-EVIDENCE-INDEX.md
 
 Evidence rules: historical CI applies only to its recorded SHA; widget imports are not navigation proof; workflow existence is not execution; PR-head green does not validate main; no security test is called clean without explicit evidence.
+
+
+## Direct source links pinned to target main SHA
+
+- [AGENTS.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/AGENTS.md)
+- [development/AI-AGENT-MANDATE.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/AI-AGENT-MANDATE.md)
+- [development/WORKING-RULES.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/WORKING-RULES.md)
+- [development/PROGRESS-BASELINE.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/PROGRESS-BASELINE.md)
+- [development/AI-AGENT-GIT-INTEGRATION-POLICY.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/AI-AGENT-GIT-INTEGRATION-POLICY.md)
+- [development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/PR-LIFECYCLE-AND-SUPERSESSION-POLICY.md)
+- [development/FEATURE-INTEGRATION-DEFAULTS.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/FEATURE-INTEGRATION-DEFAULTS.md)
+- [docs/continuity/README.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/docs/continuity/README.md)
+- [docs/continuity/CURRENT-STATE.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/docs/continuity/CURRENT-STATE.md)
+- [docs/continuity/NEXT-SESSION.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/docs/continuity/NEXT-SESSION.md)
+- [mobile/lib/app/inone_mobile_app.dart](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/lib/app/inone_mobile_app.dart)
+- [mobile/lib/main.dart](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/lib/main.dart)
+- [mobile/lib/core/network/api_client.dart](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/lib/core/network/api_client.dart)
+- [mobile/lib/core/data/inone_repositories.dart](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/lib/core/data/inone_repositories.dart)
+- [mobile/lib/core/mls/rust_mls_session_bridge.dart](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/lib/core/mls/rust_mls_session_bridge.dart)
+- [mobile/interaction_coverage/screen-registry.json](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/interaction_coverage/screen-registry.json)
+- [mobile/lib/approved_ui/approved_screen_registry.json](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/lib/approved_ui/approved_screen_registry.json)
+- [mobile/API-CONTRACTS-BETA-1.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/mobile/API-CONTRACTS-BETA-1.md)
+- [inone-development-archive-0.6.0/engine/src/server.js](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/src/server.js)
+- [inone-development-archive-0.6.0/engine/src/store.js](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/src/store.js)
+- [inone-development-archive-0.6.0/engine/src/migrate.js](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/src/migrate.js)
+- [inone-development-archive-0.6.0/engine/src/schema.sql](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/src/schema.sql)
+- [inone-development-archive-0.6.0/engine/src/account-rules.js](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/src/account-rules.js)
+- [inone-development-archive-0.6.0/engine/package.json](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/package.json)
+- [inone-development-archive-0.6.0/engine/migrations/0053-feed-comments-likes.sql](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/migrations/0053-feed-comments-likes.sql)
+- [inone-development-archive-0.6.0/engine/test/feed-comments-likes.test.js](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/inone-development-archive-0.6.0/engine/test/feed-comments-likes.test.js)
+- [development/reports/2026-12-19-calls-call00-source-audit.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/reports/2026-12-19-calls-call00-source-audit.md)
+- [development/reports/2026-12-21-feed-production-worker-lifecycle-preflight.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/reports/2026-12-21-feed-production-worker-lifecycle-preflight.md)
+- [development/reports/2026-12-16-approved-92-screen-integration-inventory.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/reports/2026-12-16-approved-92-screen-integration-inventory.md)
+- [development/reports/2026-12-13-mobile-interaction-coverage.md](https://github.com/vahe210991-cloud/InOne-chat/blob/5d5627db7e7cd7f827a2d4344ddbb0e486779ff4/development/reports/2026-12-13-mobile-interaction-coverage.md)
+
+## Direct links to all audit outputs
+
+- [INONE-MASTER-PROJECT-INVENTORY.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-MASTER-PROJECT-INVENTORY.md)
+- [INONE-SCREEN-AND-NAVIGATION-MATRIX.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-SCREEN-AND-NAVIGATION-MATRIX.md)
+- [INONE-API-BACKEND-MATRIX.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-API-BACKEND-MATRIX.md)
+- [INONE-SECURITY-AUDIT.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-SECURITY-AUDIT.md)
+- [INONE-CI-AND-QUALITY-REPORT.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-CI-AND-QUALITY-REPORT.md)
+- [INONE-GITHUB-OPEN-WORK-INVENTORY.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-GITHUB-OPEN-WORK-INVENTORY.md)
+- [INONE-BETA-1-BETA-2-READINESS.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-BETA-1-BETA-2-READINESS.md)
+- [INONE-RELEASE-BLOCKERS.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-RELEASE-BLOCKERS.md)
+- [INONE-FULL-AUDIT-EXECUTIVE-SUMMARY.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-FULL-AUDIT-EXECUTIVE-SUMMARY.md)
+- [INONE-AUDIT-EVIDENCE-INDEX.md](https://github.com/vahe210991-cloud/InOne-chat/blob/audit/inone-full-project-inventory-2026-12-24/docs/audit/INONE-AUDIT-EVIDENCE-INDEX.md)
