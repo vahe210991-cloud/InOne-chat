@@ -246,3 +246,11 @@ Implemented on the existing remediation branch:
 - Added service, API and PostgreSQL assertions for platform separation, invalid/missing platform IDs, persistence and correct audience verification. CI for this new migration/UI change is pending.
 - Added `InOneSession.providerClientIds(provider)` to read only the enabled provider's Android/iOS public IDs from `/auth/provider/config`; the typed mobile test verifies no Authorization header or secret data is sent/returned.
 - PA-05 now also requires the Google Web server client ID. The native clients use their platform IDs for SDK setup and request an ID token with the shared server audience; the backend verifies Google ID tokens against that server ID only. Legacy combined client-ID records remain compatible during rollout.
+
+
+## Native provider build configuration groundwork
+
+- Added a generated-iOS Info.plist configuration hook that accepts the three Google public IDs only through protected build environment variables (`INONE_GOOGLE_IOS_CLIENT_ID`, `INONE_GOOGLE_SERVER_CLIENT_ID`, `INONE_GOOGLE_REVERSED_CLIENT_ID`). It validates the reversed URL scheme, writes the native Google keys and preserves the InOne recovery URL scheme.
+- Partial or mismatched IDs fail the build; missing IDs leave Google iOS unconfigured with an explicit warning. No OAuth IDs, client secrets or Apple signing material are committed to Git.
+- Added Python unit tests for missing/complete/partial/mismatched/duplicate-scheme cases and wired them into iOS scaffold generation.
+- This is build-time registration groundwork, not native SDK callback integration. Google/Apple login remains blocked until callback implementation and device acceptance are complete.
