@@ -1457,10 +1457,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             providers: await providerConfigService.list(),
             encryptionReady: providerConfigService.ready,
             nativeCallbacksReady: false,
+            testStubEnabled: providerTestStubEnabled === true,
           });
         }
         if (req.method === 'GET' && provider && !action) {
-          return send(res, 200, { provider: await providerConfigService.get(provider), encryptionReady: providerConfigService.ready, nativeCallbacksReady: false });
+          return send(res, 200, { provider: await providerConfigService.get(provider), encryptionReady: providerConfigService.ready, nativeCallbacksReady: false, testStubEnabled: providerTestStubEnabled === true });
         }
         if (req.method === 'GET' && provider && action === 'audit') {
           return send(res, 200, { events: await providerConfigService.audit(provider, 50) });
