@@ -19,7 +19,7 @@ const productId = 'A11CE0000000000000000002';
 const packageId = 'A11CE0000000000000000003';
 
 function objectBlock(id) {
-  const marker = new RegExp('^\\s*' + id + '\\s+[^\\n]*= \\{', 'm');
+  const marker = new RegExp('^\\s*' + id + '\\s+[^\n]*= \\{', 'm');
   const match = marker.exec(project);
   if (!match) throw new Error('Required Xcode project object not found: ' + id);
   const open = project.indexOf('{', match.index);
@@ -324,7 +324,7 @@ if (!entitlements.includes('com.apple.developer.applesignin')) {
   const close = entitlements.lastIndexOf('</dict>');
   if (close < 0) throw new Error('Generated iOS entitlements dictionary is malformed');
   entitlements = entitlements.slice(0, close) +
-    '  <key>com.apple.developer.applesignin</key>\\n  <array>\\n    <string>Default</string>\\n  </array>\\n' +
+    '  <key>com.apple.developer.applesignin</key>\n  <array>\n    <string>Default</string>\n  </array>\n' +
     entitlements.slice(close);
 }
 fs.writeFileSync(entitlementsFile, entitlements);
@@ -337,7 +337,9 @@ if (!verifiedProject.includes(packageUrl) ||
     !verifiedProject.includes(buildFileId + ' /* GoogleSignIn in Frameworks */') ||
     !verifiedSwift.includes('additionalScopes: [],\n      nonce: nonce') ||
     !verifiedSwift.includes('GIDSignIn.sharedInstance.handle(url)') ||
-    !verifiedSwift.includes('GIDServerClientID') ||\n    !verifiedSwift.includes('ASAuthorizationAppleIDProvider') ||\n    !verifiedSwift.includes('request.nonce = sha256Hex(nonce)') ||\n    !fs.readFileSync(entitlementsFile, 'utf8').includes('com.apple.developer.applesignin')) {
+    !verifiedSwift.includes('GIDServerClientID') ||
+    !verifiedSwift.includes('ASAuthorizationAppleIDProvider') ||
+    !verifiedSwift.includes('request.nonce = sha256Hex(nonce)') ||\n    !fs.readFileSync(entitlementsFile, 'utf8').includes('com.apple.developer.applesignin')) {
   throw new Error('Generated Google iOS callback or SwiftPM dependency failed verification');
 }
 console.log('Configured nonce-bound Google Sign-In and Sign in with Apple iOS callbacks through SwiftPM.');
