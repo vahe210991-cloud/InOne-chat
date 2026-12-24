@@ -15,7 +15,7 @@ test('provider config saves encrypted secrets and never returns them; validation
   const { store, service } = serviceFor(async () => ({
     ok: true,
     headers: { get: () => '120' },
-    text: async () => JSON.stringify({ issuer: 'https://accounts.google.com', jwks_uri: 'https://accounts.google.com/.well-known/jwks.json' }),
+    text: async () => JSON.stringify({ issuer: 'https://accounts.google.com', jwks_uri: 'https://www.googleapis.com/oauth2/v3/certs' }),
   }));
   await store.addAccount('@provider-admin:inone.test', 'hash');
   const saved = await service.save('google', {
