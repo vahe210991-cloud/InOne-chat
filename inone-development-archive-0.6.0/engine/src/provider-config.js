@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes } from 'node:crypto';
+import { createProviderVerifier, fetchProviderKeys } from './provider-auth.js';
 
 const PROVIDERS = new Set(['google', 'apple']);
 const CLIENT_ID_RE = /^[A-Za-z0-9._-]{3,255}$/u;
@@ -128,10 +129,11 @@ function publicConfig(row) {
   };
 }
 
-export function createProviderConfigService({ store, keyringJson = '', activeKeyId = '', fetchImpl = globalThis.fetch }) {
+export function createProviderConfigService({ store, keyringJson = '', activeKeyId = '', fetchImpl = globalThis.fetch, providerKeysSource = fetchProviderKeys, nowMs = () => Date.now() }) {
   if (!store) throw new Error('provider config store is required');
   const ring = parseKeyring(keyringJson, activeKeyId);
   const ready = ring.keys.has(ring.activeKeyId);
+  const verifierCache = new Map();
 
   function encrypt(provider, bytes) {
     const key = ring.keys.get(ring.activeKeyId);
@@ -161,6 +163,35 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
     async get(provider) {
       if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
       return publicConfig(await store.providerConfigGet(provider));
+    },
+    // Client IDs are public OAuth identifiers, not secrets. Only enabled and metadata-validated
+    // providers are advertised to unauthenticated login screens.
+    async clientConfig() {
+      const rows = await store.providerConfigList();
+      return {
+        providers: rows
+          .filter((row) => row.enabled === true && row.validationResult === 'passed')
+          .map((row) => ({ provider: row.provider, clientIds: [...row.clientIds] })),
+      };
+    },
+    async verifyIdentity(provider, idToken, nonce) {
+      if (!PROVIDERS.has(provider)) return { ok: false, reason: 'provider-disabled' };
+      const row = await store.providerConfigGet(provider);
+      if (!row || row.enabled !== true || row.validationResult !== 'passed') {
+        return { ok: false, reason: 'provider-disabled' };
+      }
+      const fingerprint = String(row.updatedAt) + ':' + row.clientIds.join('|');
+      let cached = verifierCache.get(provider);
+      if (!cached || cached.fingerprint !== fingerprint) {
+        const verify = createProviderVerifier({
+          providers: { [provider]: { clientIds: [...row.clientIds] } },
+          keysSource: providerKeysSource,
+          nowMs,
+        });
+        cached = { fingerprint, verify };
+        verifierCache.set(provider, cached);
+      }
+      return cached.verify(provider, idToken, nonce);
     },
     async save(provider, input, actor, at = Date.now()) {
       if (!ready) throw Object.assign(new Error('provider encryption key ring is not configured'), { code: 'provider_encryption_unavailable' });
