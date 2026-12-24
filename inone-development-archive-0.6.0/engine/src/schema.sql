@@ -1435,6 +1435,7 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_source_target_kind_check 
 CREATE TABLE provider_auth_configs (
   provider TEXT PRIMARY KEY CHECK (provider IN ('google', 'apple')),
   client_ids TEXT[] NOT NULL CHECK (cardinality(client_ids) BETWEEN 1 AND 10),
+  client_ids_by_platform JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(client_ids_by_platform) = 'object'),
   secret_ciphertext BYTEA NOT NULL,
   secret_nonce BYTEA NOT NULL CHECK (octet_length(secret_nonce) = 12),
   secret_auth_tag BYTEA NOT NULL CHECK (octet_length(secret_auth_tag) = 16),
