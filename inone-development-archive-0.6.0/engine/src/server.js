@@ -1476,7 +1476,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           if (!checked.ok) throw new Error('apple_identity_rejected');
           const ticket = newAuthToken();
           await storage.issueAuthToken({
-            kind: 'apple-oauth-result',
+            kind: 'apple-oauth-result:' + flow.codeChallenge,
             tokenHash: authTokenHash('apple-oauth-result', ticket),
             userId: null,
             payload: JSON.stringify({ identity: checked.identity, codeChallenge: flow.codeChallenge }),
@@ -1506,12 +1506,16 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         if (!/^[A-Za-z0-9_-]{43,128}$/u.test(verifier)) {
           return send(res, 400, { error: 'invalid PKCE verifier', code: 'invalid_code_verifier' });
         }
-        const spent = ticket ? await storage.consumeAuthToken('apple-oauth-result', authTokenHash('apple-oauth-result', ticket), now()) : null;
+        const actualChallenge = createHash('sha256').update(verifier).digest('base64url');
+        // Include the S256 challenge in the one-use token kind. A caller with
+        // only an intercepted deep-link ticket cannot burn it using a wrong verifier.
+        const spent = ticket
+          ? await storage.consumeAuthToken('apple-oauth-result:' + actualChallenge, authTokenHash('apple-oauth-result', ticket), now())
+          : null;
         if (!spent) return send(res, 401, { error: 'Apple authorization ticket is invalid or expired' });
         let result;
         try { result = JSON.parse(spent.payload); } catch { return send(res, 401, { error: 'Apple authorization ticket is invalid' }); }
-        const actualChallenge = createHash('sha256').update(verifier).digest('base64url');
-        if (!result.identity || actualChallenge !== result.codeChallenge) {
+        if (!result.identity || result.codeChallenge !== actualChallenge) {
           return send(res, 401, { error: 'Apple authorization proof rejected' });
         }
         const linked = await storage.providerLinkFind('apple', result.identity.sub);
