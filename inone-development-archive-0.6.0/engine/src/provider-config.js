@@ -196,7 +196,7 @@ function publicConfig(row) {
   };
 }
 
-export function createProviderConfigService({ store, keyringJson = '', activeKeyId = '', fetchImpl = globalThis.fetch, providerKeysSource = fetchProviderKeys, nowMs = () => Date.now() }) {
+export function createProviderConfigService({ store, keyringJson = '', activeKeyId = '', fetchImpl = globalThis.fetch, providerKeysSource = fetchProviderKeys, nowMs = () => Date.now(), publicUrl = 'https://inone.test' }) {
   if (!store) throw new Error('provider config store is required');
   const ring = parseKeyring(keyringJson, activeKeyId);
   const ready = ring.keys.has(ring.activeKeyId);
