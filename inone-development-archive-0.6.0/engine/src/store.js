@@ -541,6 +541,9 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
         await c.query("INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, 'disabled', 'success', 'provider_disabled', $3)", [provider, actor, at]);
       });
     },
+    async providerConfigEnableBlocked({ provider, actor, at }) {
+      await pool.query("INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, 'enable_blocked', 'failure', 'native_callbacks_pending', $3)", [provider, actor, at]);
+    },
     async providerConfigAuditList(provider, limit = 50) {
       const { rows } = await pool.query('SELECT actor, action, outcome, detail, at FROM provider_auth_config_audit WHERE provider = $1 ORDER BY audit_id DESC LIMIT $2', [provider, Math.max(1, Math.min(100, limit))]);
       return rows.map((r) => ({ actor: r.actor, action: r.action, outcome: r.outcome, detail: r.detail, at: Number(r.at) }));
