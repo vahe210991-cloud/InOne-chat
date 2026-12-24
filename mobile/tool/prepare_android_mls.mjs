@@ -250,8 +250,26 @@ if (!activityMatch[0].includes('android:scheme="inone"')) {
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="inone" android:host="recovery" android:path="/confirm" />
             </intent-filter>`;
-  const updatedActivity = activityMatch[0].replace('</activity>', recoveryIntent + '\n        </activity>');
+  const appleIntent = `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="inone" android:host="auth" android:path="/apple" />
+            </intent-filter>`;
+  const updatedActivity = activityMatch[0].replace('</activity>', recoveryIntent + appleIntent + '\n        </activity>');
+  manifest = manifest.replace(activityMatch[0], updatedActivity);
+  fs.writeFileSync(manifestPath, manifest, 'utf8');
+} else if (!activityMatch[0].includes('android:host="auth"')) {
+  const appleIntent = `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="inone" android:host="auth" android:path="/apple" />
+            </intent-filter>`;
+  const updatedActivity = activityMatch[0].replace('</activity>', appleIntent + '\n        </activity>');
   manifest = manifest.replace(activityMatch[0], updatedActivity);
   fs.writeFileSync(manifestPath, manifest, 'utf8');
 }
-console.log('Configured the InOne recovery deep-link intent filter.');
+console.log('Configured the InOne recovery and Apple OAuth deep-link intent filters.');
