@@ -300,12 +300,13 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                 Text('Provider credentials', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
                 TextField(
-                  controller: _clientIds,
-                  decoration: const InputDecoration(
-                    labelText: 'Full client IDs (comma separated)',
-                    helperText: 'Read API returns masked IDs. Re-enter the full values when replacing a configuration.',
-                    border: OutlineInputBorder(),
+                  controller: _androidClientId,
+                  decoration: InputDecoration(
+                    labelText: _isGoogle ? 'Google Android OAuth client ID' : 'Apple Android Services ID',
+                    helperText: 'Public identifier registered for the Android app. Re-enter the full value when replacing a configuration.',
+                    border: const OutlineInputBorder(),
                   ),
+                  textInputAction: TextInputAction.next,
                 ),
                 const SizedBox(height: 12),
                 TextField(
