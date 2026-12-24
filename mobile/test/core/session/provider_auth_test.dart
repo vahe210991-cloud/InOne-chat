@@ -46,6 +46,45 @@ void main() {
         writeLocaleSyncPending: (_) async {},
       );
 
+  test('public provider config selects separate Android and iOS client IDs without secrets', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/auth/provider/config') {
+        return http.Response(jsonEncode({
+          'providers': [
+            {
+              'provider': 'google',
+              'clientIds': [
+                'google-android.apps.googleusercontent.com',
+                'google-ios.apps.googleusercontent.com',
+              ],
+              'clientIdsByPlatform': {
+                'android': ['google-android.apps.googleusercontent.com'],
+                'ios': ['google-ios.apps.googleusercontent.com'],
+              },
+            },
+          ],
+        }), 200);
+      }
+      return http.Response('{"error":"unexpected_route"}', 404);
+    });
+    final session = createSession(client);
+
+    final ids = await session.providerClientIds('google');
+    expect(ids, {
+      'android': ['google-android.apps.googleusercontent.com'],
+      'ios': ['google-ios.apps.googleusercontent.com'],
+    });
+    expect(requests, hasLength(1));
+    expect(requests.single.url.path, '/auth/provider/config');
+    expect(requests.single.headers.containsKey('authorization'), isFalse);
+    expect(await session.providerClientIds('apple'), isNull);
+
+    session.dispose();
+    client.close();
+  });
+
   test('linked provider proof logs in without exposing proof or tokens', () async {
     final requests = <http.Request>[];
     final client = MockClient((request) async {
