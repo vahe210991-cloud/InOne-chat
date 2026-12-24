@@ -134,6 +134,7 @@ test('admin-managed provider verification uses enabled validated client IDs and 
     clientIdsByPlatform: {
       android: ['google-android.apps.googleusercontent.com'],
       ios: ['google-ios.apps.googleusercontent.com'],
+      server: ['google-web.apps.googleusercontent.com'],
     },
     secrets: { clientSecret: 'valid-google-client-secret' },
   }, 'actor', 10);
@@ -148,7 +149,7 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   const now = Math.floor(Date.now() / 1000);
   const token = signedProviderToken({
     iss: 'https://accounts.google.com',
-    aud: 'google-ios.apps.googleusercontent.com',
+    aud: 'google-web.apps.googleusercontent.com',
     sub: 'verified-provider-subject',
     email: 'verified@example.test',
     email_verified: true,
@@ -168,10 +169,11 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   const publicConfig = await service.clientConfig();
   assert.deepEqual(publicConfig.providers, [{
     provider: 'google',
-    clientIds: ['google-android.apps.googleusercontent.com', 'google-ios.apps.googleusercontent.com'],
+    clientIds: ['google-android.apps.googleusercontent.com', 'google-ios.apps.googleusercontent.com', 'google-web.apps.googleusercontent.com'],
     clientIdsByPlatform: {
       android: ['google-android.apps.googleusercontent.com'],
       ios: ['google-ios.apps.googleusercontent.com'],
+      server: ['google-web.apps.googleusercontent.com'],
     },
   }]);
   assert.equal(JSON.stringify(publicConfig).includes('valid-google-client-secret'), false);
