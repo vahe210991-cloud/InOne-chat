@@ -871,4 +871,3 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 7. Feed: preserve comments/likes integration; do not enable upload, worker or decoder until separate production storage/retention/decoder approval.
 8. Complete all 92 screen route/API/backend crosswalk rows and update the interaction registry from its stale base SHA. Add host navigation and runtime tests for every in-scope screen.
 9. Keep PR #353 Draft/open until all applicable exact-SHA checks and owner-specific acceptance gates pass; no merge without explicit owner approval.
-
