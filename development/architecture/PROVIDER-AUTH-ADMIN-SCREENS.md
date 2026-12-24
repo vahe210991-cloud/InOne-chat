@@ -167,3 +167,12 @@ The generated Android host now registers the `com.inone.app/provider_auth` metho
 The native host adds AndroidX Credential Manager 1.5.0 and Google Identity 1.1.1 to the generated app. The Android app OAuth client ID remains separately configured in PA-05 and must match the package/signing-certificate registration in Google Cloud. The server Web client ID is the ID-token audience.
 
 This Android callback is an implementation milestone, not permission to enable the provider. Provider activation remains blocked until CI validates the generated Kotlin/Gradle project, iOS Google callback is implemented, Apple iOS and Android paths are complete, and end-to-end device acceptance verifies the entire login/registration/re-login lifecycle. The current backend config intentionally returns no enabled provider.
+
+
+## iOS Google Sign-In callback
+
+The generated iOS host now adds the official GoogleSignIn 9.2.x SDK and installs a Flutter method-channel callback in `AppDelegate.swift`. The callback requires the fresh backend nonce, iOS OAuth client ID and Web server client ID. Before opening the Google UI it checks that both public IDs exactly match the values injected into the installed app's `Info.plist`. It then calls the SDK's nonce-aware sign-in API and returns only the transient ID token to Flutter. URL callbacks are forwarded to `GIDSignIn.sharedInstance.handle(url)`.
+
+Flutter's native provider adapter now supports Android and iOS. It loads only enabled, PA-05-managed public IDs, requests a new backend nonce immediately before opening the native UI, and submits the returned ID token with that exact nonce to backend verification. The ID token is not written to app storage or logs.
+
+This does not enable Google sign-in by itself. PA-05 Enable remains blocked pending Apple provider callbacks, successful exact-SHA CI, and end-to-end device acceptance for cancellation, new registration, existing-account login, logout and repeat login. Real Google IDs must be supplied through protected build variables; do not put OAuth client secrets in the mobile app or repository.
