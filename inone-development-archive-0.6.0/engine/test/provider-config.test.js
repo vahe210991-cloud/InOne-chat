@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, generateKeyPairSync, createSign } from 'node:crypto';
+import { randomBytes, generateKeyPairSync, createSign, createVerify } from 'node:crypto';
 import { createProviderConfigService } from '../src/provider-config.js';
 import { createMemoryStore } from '../src/store-memory.js';
 
@@ -80,6 +80,84 @@ test('Apple provider accepts a P-256 PKCS#8 key and stores only ciphertext', asy
     android: ['com.example.inone.service'],
     ios: ['com.example.inone'],
   });
+});
+
+test('Apple Android Services ID authorization uses state, nonce, server-signed client secret and exact callback', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const requests = [];
+  const { store, service } = serviceFor(async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    if (String(url) === 'https://appleid.apple.com/.well-known/openid-configuration') {
+      return {
+        ok: true,
+        headers: { get: () => '120' },
+        text: async () => JSON.stringify({
+          issuer: 'https://appleid.apple.com',
+          jwks_uri: 'https://appleid.apple.com/auth/keys',
+        }),
+      };
+    }
+    if (String(url) === 'https://appleid.apple.com/auth/token') {
+      return {
+        ok: true,
+        headers: { get: () => '100' },
+        text: async () => JSON.stringify({ id_token: 'header.payload.signature' }),
+      };
+    }
+    throw new Error('unexpected Apple URL');
+  }, { publicUrl: 'https://api.inone.example' });
+
+  await service.save('apple', {
+    clientIdsByPlatform: {
+      android: ['com.inone.android.service'],
+      ios: ['com.inone.app'],
+    },
+    secrets: { teamId: 'ABCDE12345', keyId: 'FGHIJ67890', privateKey: pem },
+  }, 'actor', 1000);
+  const validation = await service.validate('apple', 'actor', 1100);
+  assert.equal(validation.ok, true);
+  await store.providerConfigSetEnabled({ provider: 'apple', enabled: true, actor: 'test-fixture', at: 1200 });
+
+  const state = randomBytes(32).toString('base64url');
+  const nonce = randomBytes(32).toString('base64url');
+  const authorization = await service.appleAuthorization({ state, nonce });
+  const authorizeUrl = new URL(authorization.authorizationUrl);
+  assert.equal(authorizeUrl.origin, 'https://appleid.apple.com');
+  assert.equal(authorizeUrl.pathname, '/auth/authorize');
+  assert.equal(authorizeUrl.searchParams.get('client_id'), 'com.inone.android.service');
+  assert.equal(authorizeUrl.searchParams.get('redirect_uri'), 'https://api.inone.example/auth/provider/apple/callback');
+  assert.equal(authorizeUrl.searchParams.get('response_mode'), 'form_post');
+  assert.equal(authorizeUrl.searchParams.get('state'), state);
+  assert.equal(authorizeUrl.searchParams.get('nonce'), nonce);
+
+  const idToken = await service.exchangeAppleCode({
+    code: 'one-time-authorization-code',
+    redirectUri: authorization.redirectUri,
+  });
+  assert.equal(idToken, 'header.payload.signature');
+  const tokenRequest = requests.at(-1);
+  assert.equal(tokenRequest.url, 'https://appleid.apple.com/auth/token');
+  assert.equal(tokenRequest.options.redirect, 'error');
+  const form = new URLSearchParams(tokenRequest.options.body);
+  assert.equal(form.get('grant_type'), 'authorization_code');
+  assert.equal(form.get('code'), 'one-time-authorization-code');
+  assert.equal(form.get('client_id'), 'com.inone.android.service');
+  assert.equal(form.get('redirect_uri'), authorization.redirectUri);
+  const clientSecret = form.get('client_secret');
+  const [header, payload, signature] = clientSecret.split('.');
+  assert.deepEqual(JSON.parse(Buffer.from(header, 'base64url').toString()), {
+    alg: 'ES256', kid: 'FGHIJ67890', typ: 'JWT',
+  });
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  assert.equal(claims.iss, 'ABCDE12345');
+  assert.equal(claims.sub, 'com.inone.android.service');
+  assert.equal(claims.aud, 'https://appleid.apple.com');
+  assert.equal(claims.exp - claims.iat, 300);
+  assert.equal(createVerify('sha256')
+    .update(header + '.' + payload)
+    .verify({ key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), true);
+  assert.equal(JSON.stringify(await service.get('apple')).includes(pem), false);
 });
 
 test('provider metadata validation rejects issuer and JWKS host mismatch', async () => {
