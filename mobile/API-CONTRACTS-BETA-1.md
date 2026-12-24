@@ -2,9 +2,9 @@
 
 > **Post-PR #131 status (2026-11-23):** PR #131 is merged into `main` at `2430b0365ab71c60b0926b27854d17a9090e1fba`. The current product UI is native Flutter/Dart; approved HTML screens remain visual references only. Canonical Engine B Rust FFI, G2 encrypted attachments, durable inbox/outbox and screen/backend integration are present in source. `INONE_MLS_NATIVE_ENABLED` remains false by default. Exact merge-SHA validation and physical Android/iOS two-device acceptance remain pending. This document's Stage 3 matrix below is retained as contract history; use the latest post-PR131 audit for current implementation and acceptance state.
 
-**Статус:** историческая карта Stage 3 контрактов; не является заявлением о production readiness.  
-**Backend source:** `inone-development-archive-0.6.0/engine/src/server.js`  
-**Mobile host:** `mobile/lib/main.dart`, `mobile/lib/app/inone_mobile_app.dart`, `mobile/lib/core/network/api_client.dart`, `mobile/lib/core/mls/`  
+**Статус:** историческая карта Stage 3 контрактов; не является заявлением о production readiness.
+**Backend source:** `inone-development-archive-0.6.0/engine/src/server.js`
+**Mobile host:** `mobile/lib/main.dart`, `mobile/lib/app/inone_mobile_app.dart`, `mobile/lib/core/network/api_client.dart`, `mobile/lib/core/mls/`
 **Production screens:** `mobile/lib/ui_dart_source/`; approved HTML package is a visual reference only.
 
 ## 1. Contract rules
@@ -32,7 +32,7 @@ Status:
 | SC-02 | `POST /register/email` | `202 {ok:true}`; same response for existing/non-existing email; rate limited | Backend + host |
 | SC-03 | `POST /register/email/confirm` | `200 {registrationToken}`; invalid/expired/locked code returns 403/410 | Backend + host; response navigation is host-driven |
 | SC-04 | `POST /register` | Email, registrationToken, password, nickname, optional/required phone per server config | Backend + host; one-time registration ticket is held only in Flutter session memory; successful registration follows with normal login per D11. SMS confirmation not yet wired |
-| SC-05 | `POST /auth/nonce` → `POST /auth/provider/verify`; non-production only: `POST /auth/provider/test-stub` | One-use nonce (10 min); real provider path verifies Google/Apple ID token; TEST_STUB mints a process-scoped synthetic identity in `*.test.invalid` and returns a marked proof/ticket | Backend + typed session nonce/verify/proof-login flow; TEST_STUB backend path covered by P13-P15 tests and is not real OAuth; native Google/Apple credential callback, live OAuth audiences and admin-managed configuration pending |
+| SC-05 | `POST /auth/nonce` → `POST /auth/provider/verify`; non-production only: `POST /auth/provider/test-stub` | One-use nonce (10 min); real provider path verifies Google/Apple ID token; TEST_STUB derives an environment-stable synthetic identity in `*.test.invalid` and returns a marked proof/ticket | Backend + typed session nonce/verify/proof-login flow; TEST_STUB backend path covered by P13-P17 tests and is not real OAuth; native Google/Apple credential callback, live OAuth audiences and admin-managed configuration pending |
 | SC-06 | `POST /register/provider` | One-use provider ticket + nickname; returns registration/session result | Backend + typed host registration-ticket/proof-login flow; native provider credential callback and live OAuth audiences pending |
 | SC-07 | `POST /recovery/start` | Privacy-preserving `202 {ok:true}`; rate limit returns 429 + retryAt | Backend only; typed host flow and channel-specific copy pending |
 | SC-08 | `POST /recovery/confirm` | Confirmation link; GET preview is non-mutating; POST consumes link | Backend only; web handoff/deep-link contract pending |
