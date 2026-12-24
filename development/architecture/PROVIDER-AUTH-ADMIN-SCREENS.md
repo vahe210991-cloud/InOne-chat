@@ -43,10 +43,10 @@ The screen must clearly distinguish **saved** from **validated** and **enabled**
 
 - Development/test only. Production configuration must reject stub mode at startup and at every relevant provider-auth entry point.
 - The stub is labelled in UI, API status and audit history as TEST_STUB.
-- Only synthetic test identities issued by the local test harness are accepted. No arbitrary subject, email, JWT, or provider claim may be supplied by a caller to impersonate an account.
+- The current first implementation exposes `POST /auth/provider/test-stub` only when the backend non-production flag is enabled. It requires a one-use server nonce and accepts only the provider name. The server mints one random synthetic identity per provider per process in the reserved `.test.invalid` domain; caller-supplied subject, email, JWT and claims are ignored. This process-scoped identity supports repeat linked sign-in during one backend process.
 - Stub identities use a reserved test namespace and cannot collide with or link to real provider identities.
 - The stub must not contact Google or Apple and must not be represented as real OAuth.
-- The stub must be disabled by default in production and must fail closed if environment/configuration is ambiguous.
+- The stub is enabled by default outside production, can be explicitly disabled, and is always disabled in production. Production configuration rejects an explicit enable flag. The route returns 404 when disabled and fails closed if configuration is invalid.
 - No hard-coded client IDs, secrets, private keys, or test identities are added to source code.
 
 ## Server/API contract to implement
@@ -89,4 +89,4 @@ The mobile login screen should show only providers that are enabled and whose se
 
 ## Current implementation boundary
 
-This document records the approved product behavior and implementation contract. The current PR branch has provider audience allowlists sourced from environment variables and a Flutter typed provider-auth flow, but it does not yet have a persistent admin-managed provider configuration store, PA-04/PA-05 physical screens, real native Google/Apple SDK callbacks, or a safe synthetic identity issuer. Do not claim those capabilities until implemented and tested.
+This document records the approved product behavior and implementation contract. The current PR branch now has a non-production-only synthetic TEST_STUB endpoint with one-use nonce enforcement, server-minted process-scoped identities, `.test.invalid` email addresses, explicit response/startup warnings and production configuration rejection tests. The provider audience allowlists for real OAuth are still sourced from environment variables. The branch does not yet have a persistent admin-managed provider configuration store, PA-04/PA-05 physical screens, real native Google/Apple SDK callbacks, or a mobile UI for the test-only action. Do not claim those capabilities until implemented and tested.
