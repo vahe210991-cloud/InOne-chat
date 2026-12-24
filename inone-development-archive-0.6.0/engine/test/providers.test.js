@@ -418,3 +418,15 @@ test('P15: TEST_STUB requires a one-use server nonce and rejects unsupported pro
   }
 });
 
+test('P16: createServer refuses TEST_STUB even if production callers bypass loadConfig', () => {
+  assert.throws(
+    () => createServer({
+      pinPepper: PEPPER,
+      providers: {},
+      providerTestStubEnabled: true,
+      production: true,
+    }),
+    /Provider TEST_STUB mode is forbidden in production/,
+  );
+});
+
