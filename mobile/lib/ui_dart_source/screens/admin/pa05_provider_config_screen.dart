@@ -299,6 +299,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                 if (_config != null) ...[
                   Text('Android client ID (masked): ${_config!.clientIdsByPlatform['android']?.join(', ') ?? 'not configured'}'),
                   Text('iOS client ID (masked): ${_config!.clientIdsByPlatform['ios']?.join(', ') ?? 'not configured'}'),
+                  if (_isGoogle) Text('Google server client ID (masked): ${_config!.clientIdsByPlatform['server']?.join(', ') ?? 'not configured'}'),
                   Text('Saved: ${_date(_config!.savedAt)}'),
                   Text('Last validation: ${_date(_config!.validatedAt)}'),
                   Text('Validation: ${_config!.validationResult ?? 'not run'}'),
