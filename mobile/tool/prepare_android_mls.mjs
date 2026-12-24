@@ -58,7 +58,7 @@ class MainActivity : FlutterActivity() {
             PROVIDER_CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "googleSignIn" -> beginGoogleSignIn(call.argument("nonce"), call.argument("serverClientId"), result)
+                "googleSignIn" -> beginGoogleSignIn(call.argument<String>("nonce"), call.argument<String>("serverClientId"), result)
                 else -> result.notImplemented()
             }
         }
@@ -141,11 +141,11 @@ const credentialDependencies = [
   '    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")',
 ];
 if (!gradle.includes('androidx.credentials:credentials:')) {
-  const dependencyBlock = gradle.match(/dependencies\\s*\\{[\\s\\S]*?\\n\\}/);
+  const dependencyBlock = gradle.match(/dependencies\s*\{[\s\S]*?\n\}/);
   if (!dependencyBlock) {
     throw new Error('Generated Android Gradle dependencies block was not found');
   }
-  const updatedBlock = dependencyBlock[0].replace(/\\n\\}/, '\\n' + credentialDependencies.join('\\n') + '\\n}');
+  const updatedBlock = dependencyBlock[0].replace(/\n\}/, '\n' + credentialDependencies.join('\n') + '\n}');
   gradle = gradle.replace(dependencyBlock[0], updatedBlock);
   fs.writeFileSync(gradleFile, gradle, 'utf8');
 }
