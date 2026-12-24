@@ -53,6 +53,37 @@ test('provider metadata validation rejects issuer and JWKS host mismatch', async
   assert.equal(result.code, 'provider_metadata_unavailable_or_invalid');
 });
 
+test('key rotation keeps old decryption key until config is re-saved under active key', async () => {
+  const store = createMemoryStore({ pinPepper: 'test-pepper-0123456789-0123456789-abcd' });
+  const oldKey = randomBytes(32);
+  const newKey = randomBytes(32);
+  const oldService = createProviderConfigService({
+    store,
+    keyringJson: JSON.stringify({ old: oldKey.toString('base64') }),
+    activeKeyId: 'old',
+  });
+  await oldService.save('google', {
+    clientIds: ['old-client-id'],
+    secrets: { clientSecret: 'old-secret-value' },
+  }, 'actor', 1);
+  const rotatingService = createProviderConfigService({
+    store,
+    keyringJson: JSON.stringify({ old: oldKey.toString('base64'), next: newKey.toString('base64') }),
+    activeKeyId: 'next',
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => '100' },
+      text: async () => JSON.stringify({ issuer: 'https://accounts.google.com', jwks_uri: 'https://accounts.google.com/jwks' }),
+    }),
+  });
+  assert.equal((await rotatingService.validate('google', 'actor', 2)).ok, true);
+  await rotatingService.save('google', {
+    clientIds: ['new-client-id'],
+    secrets: { clientSecret: 'new-secret-value' },
+  }, 'actor', 3);
+  assert.equal((await store.providerConfigGet('google')).keyId, 'next');
+});
+
 test('provider enable remains blocked until native SDK callbacks exist', async () => {
   const { service } = serviceFor(async () => { throw new Error('not used'); });
   await assert.rejects(service.setEnabled('apple', true, 'actor'), { code: 'native_callbacks_pending' });
