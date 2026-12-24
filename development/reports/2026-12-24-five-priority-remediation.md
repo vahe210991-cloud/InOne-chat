@@ -234,3 +234,4 @@ Implemented on the existing remediation branch:
 
 - The Flutter session now exposes `issueProviderNonce()` before SDK authentication and requires that exact nonce in `verifyProviderIdentity()`. It no longer mints a nonce after the provider token has already been created, preventing an unbound nonce/token pair. The mobile tests cover the pre-issued nonce flow.
 - The backend OIDC verifier now enforces `azp` when multiple audiences are present and rejects mismatched authorized-party claims.
+- Added an HTTP integration test that saves and metadata-validates provider credentials through PA-05 APIs, test-enables the record only inside the fixture, confirms the public config exposes client IDs but no secrets, then verifies a signed provider ID token through `POST /auth/provider/verify` using the admin-managed config.
