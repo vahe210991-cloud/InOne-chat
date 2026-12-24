@@ -62,6 +62,8 @@ export function loadConfig(env = process.env) {
     emailEncryptionKey: env.INONE_EMAIL_ENCRYPTION_KEY ?? '',
     googleClientIds: parseProviderClientIds(env.INONE_GOOGLE_CLIENT_IDS),
     appleClientIds: parseProviderClientIds(env.INONE_APPLE_CLIENT_IDS),
+    providerConfigKeyringJson: env.INONE_PROVIDER_CONFIG_KEYRING_JSON ?? '',
+    providerConfigActiveKeyId: env.INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID ?? '',
     // Explicitly labelled non-production test provider flow; defaults on only outside production.
     providerTestStubEnabled: env.INONE_PROVIDER_TEST_STUB_ENABLED === undefined
       ? ['development', 'test'].includes(nodeEnv)
@@ -93,6 +95,9 @@ export function loadConfig(env = process.env) {
   } else if (config.providerTestStubEnabled && !['development', 'test'].includes(nodeEnv)) {
     errors.push('INONE_PROVIDER_TEST_STUB_ENABLED is allowed only in development or test');
   }
+  if (Boolean(config.providerConfigKeyringJson) !== Boolean(config.providerConfigActiveKeyId)) errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON and INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID must be configured together');
+  if (config.providerConfigKeyringJson && Buffer.byteLength(config.providerConfigKeyringJson, 'utf8') > 16 * 1024) errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must be no larger than 16 KiB');
+  if (config.providerConfigActiveKeyId && !/^[A-Za-z0-9_-]{1,32}$/u.test(config.providerConfigActiveKeyId)) errors.push('INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID is invalid');
   if (Boolean(config.googleClientIds.length) !== Boolean(config.appleClientIds.length)) {
     errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
   }
