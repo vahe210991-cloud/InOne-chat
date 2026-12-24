@@ -52,3 +52,5 @@ export 'screens/main/inone_beta1_flow_screens.dart';
 export 'screens/main/inone_audio_call_screen.dart';
 export 'screens/main/inone_empty_states_screen.dart';
 export 'screens/main/inone_loading_error_screen.dart';
+
+export 'screens/admin/pa04_provider_admin_screen.dart';
