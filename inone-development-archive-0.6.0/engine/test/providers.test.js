@@ -409,10 +409,14 @@ test('P15: TEST_STUB requires a one-use server nonce and rejects unsupported pro
       body: { provider: 'github', nonce },
     });
     assert.equal(invalid.status, 400);
+    const accepted = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(accepted.status, 200, 'unsupported provider is rejected without consuming a valid nonce');
     const replay = await call(base, 'POST', '/auth/provider/test-stub', {
       body: { provider: 'google', nonce },
     });
-    assert.equal(replay.status, 401);
+    assert.equal(replay.status, 401, 'a nonce is consumed exactly once');
   } finally {
     await stop();
   }
