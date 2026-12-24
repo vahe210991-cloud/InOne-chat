@@ -46,14 +46,14 @@ class InOneProviderAdminScreen extends StatelessWidget {
           _ProviderCard(
             name: 'Google',
             icon: Icons.g_mobiledata,
-            status: 'Configuration API pending',
+            status: 'Admin API available · PA-05 UI pending',
             onTap: () => onOpenDetails('google'),
           ),
           const SizedBox(height: 12),
           _ProviderCard(
             name: 'Sign in with Apple',
             icon: Icons.apple,
-            status: 'Configuration API pending',
+            status: 'Admin API available · PA-05 UI pending',
             onTap: () => onOpenDetails('apple'),
           ),
           const SizedBox(height: 20),
