@@ -54,16 +54,18 @@ class InOneProviderAdminOverview {
     required this.providers,
     required this.encryptionReady,
     required this.nativeCallbacksReady,
+    required this.testStubEnabled,
   });
 
   final List<InOneProviderAdminProvider> providers;
   final bool encryptionReady;
   final bool nativeCallbacksReady;
+  final bool testStubEnabled;
 
   factory InOneProviderAdminOverview.fromJson(Map<String, dynamic> json) {
     final raw = json['providers'];
     if (raw is! List || raw.any((item) => item is! Map) ||
-        json['encryptionReady'] is! bool || json['nativeCallbacksReady'] is! bool) {
+        json['encryptionReady'] is! bool || json['nativeCallbacksReady'] is! bool || json['testStubEnabled'] is! bool) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
     return InOneProviderAdminOverview(
@@ -71,6 +73,7 @@ class InOneProviderAdminOverview {
           InOneProviderAdminProvider.fromJson(Map<String, dynamic>.from(item as Map)))),
       encryptionReady: json['encryptionReady'] as bool,
       nativeCallbacksReady: json['nativeCallbacksReady'] as bool,
+      testStubEnabled: json['testStubEnabled'] as bool,
     );
   }
 }
