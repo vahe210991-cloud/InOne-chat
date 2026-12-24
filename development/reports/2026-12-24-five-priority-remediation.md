@@ -223,3 +223,11 @@ Implemented on the existing remediation branch:
 - Added widget tests for PA-04 API status and PA-05 write-only/blocked-activation UI.
 
 **Verification:** Flutter tests authored but not yet executed; exact-SHA Flutter CI must pass. No production keyring or real credentials have been configured. No provider is enabled.
+
+
+## Next-step follow-up: provider verification adapter and CI triage
+
+- Added `GET /auth/provider/config`, which exposes only public client IDs for providers that are enabled and metadata-validated. It never returns encrypted provider secrets.
+- `POST /auth/provider/verify` now selects the admin-managed provider configuration when the persistent service is active and verifies ID-token signature, issuer, audience, expiry, subject, verified email and one-use nonce using the provider JWKS. The verifier cache is invalidated when credentials are saved.
+- Provider activation remains blocked (`409 native_callbacks_pending`) until native Google/Apple SDK callbacks and end-to-end acceptance exist. Since no provider can currently be enabled, the public client config remains empty and real provider login stays fail-closed (`503 provider_not_enabled`). Environment client IDs cannot bypass the admin-managed configuration.
+- CI log triage identified two incorrect TEST_STUB assertions, an unused PA-05 field, and an extra blank line at the end of `schema.sql`. Corrections were committed. New exact-SHA Actions results have not yet appeared, so these changes are not marked verified.
