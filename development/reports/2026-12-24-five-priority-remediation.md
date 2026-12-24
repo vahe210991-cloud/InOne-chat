@@ -254,3 +254,11 @@ Implemented on the existing remediation branch:
 - Partial or mismatched IDs fail the build; missing IDs leave Google iOS unconfigured with an explicit warning. No OAuth IDs, client secrets or Apple signing material are committed to Git.
 - Added Python unit tests for missing/complete/partial/mismatched/duplicate-scheme cases and wired them into iOS scaffold generation.
 - This is build-time registration groundwork, not native SDK callback integration. Google/Apple login remains blocked until callback implementation and device acceptance are complete.
+
+
+## Android Google Credential Manager callback milestone
+
+- Generated Android `MainActivity` now registers a provider method channel backed by AndroidX Credential Manager and Google Identity. It requests a Google ID token using the backend nonce and PA-05 Web server client ID, returns only the transient token to Flutter, and never logs or persists it.
+- Added `InOneNativeProviderAuthenticator` to fetch the per-platform PA-05 config, issue a fresh nonce immediately before native UI, and send the returned token with the same nonce to backend verification.
+- Release Android Google sign-in now routes through this adapter. Debug remains explicitly TEST_STUB. Release Apple and iOS Google remain blocked. Since the backend Enable operation is still blocked, production sign-in remains unavailable.
+- Added mobile tests for nonce/audience propagation, backend token verification, disabled-provider fail-closed behavior and unsupported platforms. Exact-SHA CI for the newest commit is pending.
