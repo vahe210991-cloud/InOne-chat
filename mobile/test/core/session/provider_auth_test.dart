@@ -164,7 +164,6 @@ void main() {
     session.dispose();
     client.close();
   });
-}
 
   test('TEST_STUB linked login stays visibly labelled and never accepts client identity input', () async {
     final requests = <http.Request>[];
@@ -295,4 +294,4 @@ void main() {
     session.dispose();
     client.close();
   });
-
+}
