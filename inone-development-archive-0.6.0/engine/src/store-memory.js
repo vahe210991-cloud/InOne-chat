@@ -458,6 +458,10 @@ export function createMemoryStore({ pinPepper }) {
       r.enabled = Boolean(enabled);
       providerConfigAudit.push({ provider, actor, action: 'disabled', outcome: 'success', detail: 'provider_disabled', at });
     },
+    providerConfigEnableBlocked({ provider, actor, at }) {
+      if (!providerConfigs.has(provider)) return;
+      providerConfigAudit.push({ provider, actor, action: 'enable_blocked', outcome: 'failure', detail: 'native_callbacks_pending', at });
+    },
     providerConfigAuditList(provider, limit = 50) {
       return providerConfigAudit.filter((r) => r.provider === provider).slice(-Math.max(1, Math.min(100, limit))).reverse().map((r) => ({ actor: r.actor, action: r.action, outcome: r.outcome, detail: r.detail, at: r.at }));
     },
