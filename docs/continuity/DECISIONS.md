@@ -217,3 +217,10 @@ Canonical details:
 
 **WBS note:** These decisions establish feature scope and sequence. They do not retroactively change WBS v1.1 weights or percentages. Before implementation, create a versioned owner-approved WBS addendum and acceptance mapping.
 
+## Owner decision — reconcile native MLS rollout gate (2026-12-24)
+
+- The 2026-12-09 authorization to set `INONE_MLS_NATIVE_ENABLED=true` applied to a separate CI/build-validation branch only. It did not authorize a default-enabled production/main build.
+- Ordinary builds on `main` must default `INONE_MLS_NATIVE_ENABLED=false` until Android/iOS physical runtime, SQLCipher/Keychain/Keystore persistence and recovery, two-device MLS, revocation/purge and security acceptance are complete.
+- CI may opt in explicitly with `--dart-define=INONE_MLS_NATIVE_ENABLED=true` for isolated native compilation/integration investigation. A successful build or CI run is not acceptance and does not authorize release enablement.
+- No plaintext or Megolm fallback is permitted. Any missing native runtime or protected-storage failure remains fail-closed.
+- This decision reconciles the current source default with the standing mandate and preserves the earlier validation-only authorization; it does not approve merging an enabled-by-default configuration.
