@@ -1,6 +1,36 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:inone_mobile/core/data/inone_provider_admin.dart';
+import 'package:inone_mobile/core/session/inone_session.dart';
 import 'package:inone_mobile/ui_dart_source/screens/admin/pa04_provider_admin_screen.dart';
+import 'package:inone_mobile/ui_dart_source/screens/admin/pa05_provider_config_screen.dart';
+
+class _FakeSession extends InOneSession {
+  _FakeSession() : super(baseUrl: 'https://inone.test');
+
+  @override
+  Future<Map<String, dynamic>> request(
+    String method,
+    String path, {
+    Object? body,
+    bool authenticated = true,
+  }) async {
+    if (method == 'GET' && path == '/platform/providers') {
+      return {
+        'providers': [],
+        'encryptionReady': true,
+        'nativeCallbacksReady': false,
+      };
+    }
+    if (method == 'GET' && path == '/platform/providers/google') {
+      return {'provider': null, 'encryptionReady': true, 'nativeCallbacksReady': false};
+    }
+    if (method == 'GET' && path == '/platform/providers/google/audit') {
+      return {'events': []};
+    }
+    throw UnimplementedError('$method $path');
+  }
+}
 
 void main() {
   testWidgets('PA-04 exposes both providers and explicit TEST STUB warning', (tester) async {
@@ -18,22 +48,45 @@ void main() {
     expect(find.text('Sign in with Apple'), findsOneWidget);
     expect(find.textContaining('TEST STUB'), findsOneWidget);
     expect(find.textContaining('replace it with real Google/Apple'), findsOneWidget);
-    expect(find.textContaining('No credentials are accepted or saved'), findsOneWidget);
+    expect(find.textContaining('Secrets are entered on the detail screen'), findsOneWidget);
 
     await tester.tap(find.text('Google'));
     expect(opened, 'google');
   });
 
-  testWidgets('PA-04 explains production sign-in is not enabled', (tester) async {
+  testWidgets('PA-04 loads provider status from protected admin API', (tester) async {
+    final repository = InOneProviderAdminRepository(_FakeSession());
     await tester.pumpWidget(MaterialApp(
       home: InOneProviderAdminScreen(
         isDebugBuild: false,
+        repository: repository,
         onBack: () {},
         onOpenDetails: (_) {},
       ),
     ));
+    await tester.pumpAndSettle();
 
+    expect(find.text('Not configured'), findsNWidgets(2));
     expect(find.text('Production sign-in is not enabled'), findsOneWidget);
-    expect(find.textContaining('native Google/Apple SDK callbacks'), findsOneWidget);
+  });
+
+  testWidgets('PA-05 shows write-only secret form and keeps provider activation blocked', (tester) async {
+    final repository = InOneProviderAdminRepository(_FakeSession());
+    await tester.pumpWidget(MaterialApp(
+      home: InOneProviderConfigScreen(
+        provider: 'google',
+        repository: repository,
+        isDebugBuild: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Google OAuth client secret'), findsOneWidget);
+    expect(find.text('Save encrypted configuration'), findsOneWidget);
+    expect(find.text('Validate provider metadata'), findsOneWidget);
+    expect(find.text('Disable provider'), findsOneWidget);
+    expect(find.textContaining('Enable is intentionally unavailable'), findsOneWidget);
+    expect(find.textContaining('TEST STUB'), findsOneWidget);
+    expect(find.textContaining('never read back'), findsOneWidget);
   });
 }
