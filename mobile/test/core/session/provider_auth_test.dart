@@ -5,11 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
+import 'package:inone_mobile/core/session/inone_native_provider_auth.dart';
+import 'package:inone_mobile/core/network/api_exception.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const secureStorageChannel =
       MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+  const providerAuthChannel = MethodChannel('com.inone.app/provider_auth');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -26,8 +29,10 @@ void main() {
     });
   });
 
-  tearDown(() =>
-      messenger.setMockMethodCallHandler(secureStorageChannel, null));
+  tearDown(() {
+    messenger.setMockMethodCallHandler(secureStorageChannel, null);
+    messenger.setMockMethodCallHandler(providerAuthChannel, null);
+  });
 
   InOneSession createSession(http.Client client) => InOneSession(
         baseUrl: 'https://api.inone.test',
@@ -363,6 +368,115 @@ void main() {
     );
     session.dispose();
     client.close();
+  });
+
+
+  test('Android Google callback receives the backend nonce and server audience before token verification', () async {
+    final requests = <http.Request>[];
+    Map<String, dynamic>? verificationBody;
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/auth/provider/config') {
+        return http.Response(jsonEncode({
+          'providers': [{
+            'provider': 'google',
+            'clientIdsByPlatform': {
+              'android': ['google-android.apps.googleusercontent.com'],
+              'ios': ['google-ios.apps.googleusercontent.com'],
+              'server': ['google-web.apps.googleusercontent.com'],
+            },
+          }],
+        }), 200);
+      }
+      if (request.url.path == '/auth/nonce') {
+        return http.Response(jsonEncode({'nonce': 'server-issued-nonce'}), 200);
+      }
+      if (request.url.path == '/auth/provider/verify') {
+        verificationBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({
+          'status': 'new',
+          'ticket': 'volatile-registration-ticket',
+          'email': 'new-user@example.test',
+          'relay': false,
+        }), 200);
+      }
+      return http.Response('{"error":"unexpected_route"}', 404);
+    });
+    final session = createSession(client);
+    var nativeCalls = 0;
+    messenger.setMockMethodCallHandler(providerAuthChannel, (call) async {
+      nativeCalls++;
+      expect(call.method, 'googleSignIn');
+      expect(call.arguments, {
+        'nonce': 'server-issued-nonce',
+        'serverClientId': 'google-web.apps.googleusercontent.com',
+      });
+      return 'transient-google-id-token';
+    });
+
+    final result = await InOneNativeProviderAuthenticator(
+      session,
+      channel: providerAuthChannel,
+      isAndroid: true,
+    ).authenticateGoogle();
+
+    expect(result, {
+      'status': 'registration_required',
+      'email': 'new-user@example.test',
+      'relay': false,
+    });
+    expect(nativeCalls, 1);
+    expect(verificationBody, {
+      'provider': 'google',
+      'idToken': 'transient-google-id-token',
+      'nonce': 'server-issued-nonce',
+    });
+    expect(requests.map((request) => request.url.path), [
+      '/auth/provider/config',
+      '/auth/nonce',
+      '/auth/provider/verify',
+    ]);
+  });
+
+  test('Android Google callback is not invoked while provider is disabled', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/auth/provider/config') {
+        return http.Response(jsonEncode({'providers': []}), 200);
+      }
+      return http.Response('{"error":"unexpected_route"}', 404);
+    });
+    final session = createSession(client);
+    var nativeCalls = 0;
+    messenger.setMockMethodCallHandler(providerAuthChannel, (_) async {
+      nativeCalls++;
+      return 'must-not-be-requested';
+    });
+
+    await expectLater(
+      InOneNativeProviderAuthenticator(
+        session,
+        channel: providerAuthChannel,
+        isAndroid: true,
+      ).authenticateGoogle(),
+      throwsA(isA<ApiException>().having((error) => error.code, 'code', 'provider_not_enabled')),
+    );
+    expect(nativeCalls, 0);
+    expect(requests.map((request) => request.url.path), ['/auth/provider/config']);
+  });
+
+  test('Google native adapter refuses unsupported platforms before network access', () async {
+    final client = MockClient((_) async => http.Response('{"error":"unexpected_route"}', 404));
+    final session = createSession(client);
+    await expectLater(
+      InOneNativeProviderAuthenticator(
+        session,
+        channel: providerAuthChannel,
+        isAndroid: false,
+      ).authenticateGoogle(),
+      throwsA(isA<ApiException>().having((error) => error.code, 'code', 'native_google_provider_unsupported')),
+    );
   });
 
 }
