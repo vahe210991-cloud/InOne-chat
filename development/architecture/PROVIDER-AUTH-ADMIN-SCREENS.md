@@ -98,6 +98,7 @@ The backend implementation now provides the following protected server-side oper
 
 - `GET /platform/providers` and `GET /platform/providers/:provider`: platform owner/admin only; no secret material is returned; client IDs are masked in read responses.
 - `PUT /platform/providers/:provider`: platform owner/admin only, with action-specific step-up confirmation. Accepts provider client IDs and provider-specific secret payload, encrypts the secret JSON and replaces the stored value. Save always resets validation and leaves the provider disabled.
+  - Google secret payload: `{ clientSecret }`; Apple secret payload: `{ teamId, keyId, privateKey }`. Full client IDs are accepted on write but masked in read responses.
 - `POST /platform/providers/:provider/validate`: action-specific step-up; checks bounded OIDC discovery metadata over HTTPS, issuer and JWKS host. It reports `validationScope=oidc_metadata_and_configuration_only` and `credentialExchangeVerified=false`. This is deliberately not represented as proof that the OAuth client secret/private key is accepted by Google/Apple.
 - `POST /platform/providers/:provider/disable`: action-specific step-up and audit.
 - `POST /platform/providers/:provider/enable`: deliberately returns `409 native_callbacks_pending`. Real sign-in cannot be enabled until native Google/Apple SDK callbacks and end-to-end proof validation are implemented.
