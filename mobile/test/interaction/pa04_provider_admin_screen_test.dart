@@ -104,6 +104,7 @@ void main() {
 
     expect(find.text('Google Android OAuth client ID'), findsOneWidget);
     expect(find.text('Google iOS OAuth client ID'), findsOneWidget);
+    expect(find.text('Google Web server client ID'), findsOneWidget);
     expect(find.text('Google OAuth client secret'), findsOneWidget);
     expect(find.text('Save encrypted configuration'), findsOneWidget);
     expect(find.text('Validate provider metadata'), findsOneWidget);
