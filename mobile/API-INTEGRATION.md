@@ -84,7 +84,7 @@ Existing Beta 1.0 routes are maintained in the canonical engine. Account locale 
 
 ## Safe test policy
 
-Provider TEST_STUB is enabled by default only outside production and can be explicitly disabled with `INONE_PROVIDER_TEST_STUB_ENABLED=false`. Production configuration rejects explicit enablement and always starts with the stub disabled. The test route returns 404 when disabled. Test identities are random, server-owned, process-scoped and use the reserved `.test.invalid` domain; clients cannot choose their subject or email. Startup logs a warning instructing operators to replace the stub with real Google/Apple credentials in the InOne Admin Panel before production.
+Provider TEST_STUB is enabled by default only in development/test and can be explicitly disabled with `INONE_PROVIDER_TEST_STUB_ENABLED=false`. Production configuration rejects explicit enablement and always starts with the stub disabled. The test route returns 404 when disabled. Test identities are random, server-owned, process-scoped and use the reserved `.test.invalid` domain; clients cannot choose their subject or email. Startup logs a warning instructing operators to replace the stub with real Google/Apple credentials in the InOne Admin Panel before production.
 
 The generic screen runner executes GET requests only. Mutating operations (POST/PUT/DELETE), including registration, recovery, group membership, file upload, admin decisions and MLS operations, require dedicated forms with explicit payload validation and confirmation. They are not fired from a generic screen click.
 
