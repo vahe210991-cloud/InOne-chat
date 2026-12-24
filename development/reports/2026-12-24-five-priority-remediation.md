@@ -266,7 +266,7 @@ Implemented on the existing remediation branch:
 
 ## iOS Google Sign-In callback milestone
 
-- Added generated iOS AppDelegate integration with GoogleSignIn 9.2.0 through the Runner target's Swift Package Manager dependency. Flutter 3.47.9 emits no Podfile, so the generator links the package in `project.pbxproj` instead of assuming CocoaPods. The native callback checks iOS and Web client IDs against the generated Info.plist, then calls the SDK nonce-aware sign-in method with a fresh server nonce. OAuth return URLs are forwarded to the SDK.
+- Added generated iOS AppDelegate integration with GoogleSignIn 10.1.0 through the Runner target's Swift Package Manager dependency. Flutter 3.47.9 emits no Podfile, so the generator links the package in `project.pbxproj` instead of assuming CocoaPods. The native callback checks iOS and Web client IDs against the generated Info.plist, then calls the SDK nonce-aware sign-in method with a fresh server nonce. OAuth return URLs are forwarded to the SDK.
 - Flutter's native provider adapter now supports Android and iOS, obtains the platform-specific PA-05 public IDs and sends the returned ID token plus the exact nonce to backend verification.
 - Added a Flutter test asserting iOS client ID, server audience and nonce are passed to the native callback before token verification. Provider Enable remains blocked; Apple callbacks and device acceptance are still pending.
 - New exact-SHA CI for commit `e49fcb827745f0e22abc00a0a8918b46b2e9e937` is in progress/queued. Do not claim this implementation passes until the iOS simulator build and Flutter tests finish.
