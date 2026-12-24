@@ -158,3 +158,12 @@ The generated iOS scaffold now has a build-time configuration hook for Google Si
 The scaffold script validates that the reversed URL scheme corresponds to the iOS client ID, then writes `GIDClientID`, `GIDServerClientID` and the URL scheme into the generated `Runner/Info.plist`. It preserves the existing `inone` recovery scheme and refuses partial or mismatched values. If the values are absent, it leaves the app unconfigured and emits a clear warning. The values are public OAuth identifiers, not client secrets; they are not committed to Git. The encrypted provider secret remains server-side in PA-05.
 
 This is build-time registration groundwork only. It does not implement Google Sign-In callbacks, does not enable provider login, and does not replace the requirement to obtain a fresh backend nonce before every native authentication attempt. The build pipeline must be supplied with the matching public IDs from PA-05; the native callback implementation and device acceptance remain separate gates.
+
+
+## Android Google Credential Manager callback
+
+The generated Android host now registers the `com.inone.app/provider_auth` method channel and uses AndroidX Credential Manager with `GetGoogleIdOption`. The callback accepts only a short-lived backend nonce and the PA-05 Web server client ID, passes both into the Google credential request, extracts only the Google ID token, and returns that token transiently to Flutter. The Flutter adapter obtains a fresh nonce immediately before opening the native UI and submits the same nonce and token to `POST /auth/provider/verify`. It does not persist or log the token.
+
+The native host adds AndroidX Credential Manager 1.5.0 and Google Identity 1.1.1 to the generated app. The Android app OAuth client ID remains separately configured in PA-05 and must match the package/signing-certificate registration in Google Cloud. The server Web client ID is the ID-token audience.
+
+This Android callback is an implementation milestone, not permission to enable the provider. Provider activation remains blocked until CI validates the generated Kotlin/Gradle project, iOS Google callback is implemented, Apple iOS and Android paths are complete, and end-to-end device acceptance verifies the entire login/registration/re-login lifecycle. The current backend config intentionally returns no enabled provider.
