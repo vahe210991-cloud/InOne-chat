@@ -51,6 +51,7 @@ test('provider metadata validation rejects issuer and JWKS host mismatch', async
   const result = await service.validate('google', 'actor', 2);
   assert.equal(result.ok, false);
   assert.equal(result.code, 'provider_metadata_unavailable_or_invalid');
+  assert.equal((await service.get('google')).status, 'configuration_error');
 });
 
 test('key rotation keeps old decryption key until config is re-saved under active key', async () => {
