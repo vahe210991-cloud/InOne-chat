@@ -128,3 +128,12 @@
 - Provider enable returns 409 until native Google/Apple callbacks exist; production provider verify is fail-closed when the persistent provider-config service is active.
 - Added service/API/PostgreSQL/keyring/rotation tests and registered them in package scripts. Tests have not yet run; wait for exact-SHA CI.
 - PA-05 Flutter UI is still not wired. No production keyring/credentials configured. PR #353 stays Draft/unmerged.
+
+
+## 2026-12-24 — PA-04/PA-05 Flutter integration
+
+- Added typed provider-admin repository and response models.
+- PA-04 now fetches live status from protected provider admin API and opens provider-specific PA-05 screen.
+- PA-05 now has Google/Apple provider fields, write-only secrets, password/email step-up, Save, metadata Validate, Disable and redacted audit. Provider Enable remains blocked pending native SDK callbacks.
+- Secret controllers and step-up token are cleared after successful actions/disposal. No secrets persist in mobile storage.
+- Widget tests added for PA-04 live overview and PA-05 form. Not yet run; await exact-SHA Flutter CI.
