@@ -127,11 +127,11 @@ void main() {
     );
     expect(find.textContaining('TEST STUB'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.textContaining('never read back'),
+      find.textContaining('Write-only. It is cleared from this form after a successful save.'),
       300,
       scrollable: scrollable,
     );
-    expect(find.textContaining('never read back'), findsOneWidget);
+    expect(find.textContaining('Write-only. It is cleared from this form after a successful save.'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('Enable is intentionally unavailable'),
       300,
