@@ -20,7 +20,7 @@ CREATE TABLE provider_auth_config_audit (
   audit_id BIGSERIAL PRIMARY KEY,
   provider TEXT NOT NULL CHECK (provider IN ('google', 'apple')),
   actor TEXT NOT NULL,
-  action TEXT NOT NULL CHECK (action IN ('saved', 'validation_passed', 'validation_failed', 'disabled')),
+  action TEXT NOT NULL CHECK (action IN ('saved', 'validation_passed', 'validation_failed', 'disabled', 'enable_blocked')),
   outcome TEXT NOT NULL CHECK (outcome IN ('success', 'failure')),
   detail TEXT NOT NULL CHECK (char_length(detail) <= 160),
   at BIGINT NOT NULL
