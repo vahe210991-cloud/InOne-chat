@@ -338,7 +338,8 @@ fs.writeFileSync(entitlementsFile, entitlements);
 const verifiedProject = fs.readFileSync(projectFile, 'utf8');
 const verifiedSwift = fs.readFileSync(appDelegate, 'utf8');
 if (!verifiedProject.includes(packageUrl) ||
-    !verifiedProject.includes('productName = GoogleSignIn;') ||\n    !verifiedProject.includes('IPHONEOS_DEPLOYMENT_TARGET = 15.0;') ||
+    !verifiedProject.includes('productName = GoogleSignIn;') ||
+    !verifiedProject.includes('IPHONEOS_DEPLOYMENT_TARGET = 15.0;') ||
     !verifiedProject.includes(packageId + ' /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */') ||
     !verifiedProject.includes(productId + ' /* GoogleSignIn */') ||
     !verifiedProject.includes(buildFileId + ' /* GoogleSignIn in Frameworks */') ||
