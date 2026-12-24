@@ -17,6 +17,7 @@ import 'inone_user_search.dart';
 
 export 'inone_feed_interactions.dart';
 export 'inone_feed_posts.dart';
+export 'inone_provider_admin.dart';
 
 /// Typed read repositories shared by approved screens and the test-screen host.
 class InOneRepositories {
