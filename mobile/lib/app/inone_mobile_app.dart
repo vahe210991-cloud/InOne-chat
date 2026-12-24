@@ -4000,7 +4000,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           isDebugBuild: kDebugMode,
           onBack: () => setState(() => _screen = 'profile'),
           onOpenDetails: (provider) => _notice(
-            '${provider == 'google' ? 'Google' : 'Apple'}: PA-05 credential editing is blocked until the protected provider configuration API and secret store are implemented.',
+            '${provider == 'google' ? 'Google' : 'Apple'}: The protected provider API is available; the PA-05 credential form and typed Flutter repository are the remaining UI work.',
           ),
         );
       case 'adminRequestsLoading':
