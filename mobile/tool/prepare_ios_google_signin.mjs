@@ -5,8 +5,9 @@ const iosRoot = path.resolve(process.argv[2] || 'ios');
 const appDelegate = path.join(iosRoot, 'Runner', 'AppDelegate.swift');
 const projectFile = path.join(iosRoot, 'Runner.xcodeproj', 'project.pbxproj');
 const infoPlist = path.join(iosRoot, 'Runner', 'Info.plist');
+const entitlementsFile = path.join(iosRoot, 'Runner', 'Runner.entitlements');
 
-for (const file of [appDelegate, projectFile, infoPlist]) {
+for (const file of [appDelegate, projectFile, infoPlist, entitlementsFile]) {
   if (!fs.existsSync(file)) throw new Error('Generated iOS provider file is missing: ' + file);
 }
 
@@ -90,11 +91,15 @@ if (!project.includes(packageUrl)) {
 fs.writeFileSync(projectFile, project);
 
 const swift = `import Flutter
+import AuthenticationServices
+import CryptoKit
 import GoogleSignIn
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+  private var pendingAppleResult: FlutterResult?
+  private var pendingAppleController: ASAuthorizationController?
   private let providerChannelName = "com.inone.app/provider_auth"
 
   override func application(
@@ -108,11 +113,14 @@ import UIKit
       binaryMessenger: registrar.messenger()
     )
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "googleSignIn" else {
+      switch call.method {
+      case "googleSignIn":
+        self?.beginGoogleSignIn(call.arguments, result: result)
+      case "appleSignIn":
+        self?.beginAppleSignIn(call.arguments, result: result)
+      default:
         result(FlutterMethodNotImplemented)
-        return
       }
-      self?.beginGoogleSignIn(call.arguments, result: result)
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -138,6 +146,107 @@ import UIKit
       current = presented
     }
     return current
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    return UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow } ?? window ?? UIWindow()
+  }
+
+  func authorizationController(
+    controller: ASAuthorizationController,
+    didCompleteWithAuthorization authorization: ASAuthorization
+  ) {
+    guard
+      let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+      let identityToken = credential.identityToken,
+      let token = String(data: identityToken, encoding: .utf8),
+      !token.isEmpty,
+      token.utf8.count <= 16 * 1024
+    else {
+      let callback = pendingAppleResult
+      pendingAppleResult = nil
+      pendingAppleController = nil
+      callback?(FlutterError(
+        code: "invalid_apple_identity_token",
+        message: "Apple did not return a valid identity token.",
+        details: nil
+      ))
+      return
+    }
+    let callback = pendingAppleResult
+    pendingAppleResult = nil
+    pendingAppleController = nil
+    callback?(token)
+  }
+
+  func authorizationController(
+    controller: ASAuthorizationController,
+    didCompleteWithError error: Error
+  ) {
+    let callback = pendingAppleResult
+    pendingAppleResult = nil
+    pendingAppleController = nil
+    let cancelled = (error as? ASAuthorizationError) == .canceled
+    callback?(FlutterError(
+      code: cancelled ? "provider_cancelled" : "apple_sign_in_failed",
+      message: cancelled ? "Apple sign-in was cancelled." : "Apple sign-in did not complete.",
+      details: nil
+    ))
+  }
+
+  private func sha256Hex(_ value: String) -> String {
+    return SHA256.hash(data: Data(value.utf8))
+      .map { String(format: "%02x", $0) }
+      .joined()
+  }
+
+  private func beginAppleSignIn(_ arguments: Any?, result: @escaping FlutterResult) {
+    guard
+      let values = arguments as? [String: Any],
+      let nonce = values["nonce"] as? String,
+      let clientId = values["clientId"] as? String,
+      !nonce.isEmpty,
+      nonce.utf8.count <= 256,
+      !clientId.isEmpty,
+      clientId.utf8.count <= 255
+    else {
+      result(FlutterError(
+        code: "invalid_provider_request",
+        message: "A valid nonce and Apple iOS client ID are required.",
+        details: nil
+      ))
+      return
+    }
+    guard Bundle.main.bundleIdentifier == clientId else {
+      result(FlutterError(
+        code: "provider_configuration_mismatch",
+        message: "Apple iOS client ID does not match the installed app bundle ID.",
+        details: nil
+      ))
+      return
+    }
+    guard pendingAppleResult == nil else {
+      result(FlutterError(
+        code: "provider_auth_in_progress",
+        message: "Another Apple sign-in request is already active.",
+        details: nil
+      ))
+      return
+    }
+
+    let request = ASAuthorizationAppleIDProvider().createRequest()
+    request.requestedScopes = [.email, .fullName]
+    // Apple expects the SHA-256 digest of the raw, one-use server nonce.
+    request.nonce = sha256Hex(nonce)
+    let controller = ASAuthorizationController(authorizationRequests: [request])
+    controller.delegate = self
+    controller.presentationContextProvider = self
+    pendingAppleResult = result
+    pendingAppleController = controller
+    controller.performRequests()
   }
 
   private func beginGoogleSignIn(_ arguments: Any?, result: @escaping FlutterResult) {
@@ -210,6 +319,15 @@ import UIKit
 `;
 
 fs.writeFileSync(appDelegate, swift);
+let entitlements = fs.readFileSync(entitlementsFile, 'utf8');
+if (!entitlements.includes('com.apple.developer.applesignin')) {
+  const close = entitlements.lastIndexOf('</dict>');
+  if (close < 0) throw new Error('Generated iOS entitlements dictionary is malformed');
+  entitlements = entitlements.slice(0, close) +
+    '  <key>com.apple.developer.applesignin</key>\\n  <array>\\n    <string>Default</string>\\n  </array>\\n' +
+    entitlements.slice(close);
+}
+fs.writeFileSync(entitlementsFile, entitlements);
 const verifiedProject = fs.readFileSync(projectFile, 'utf8');
 const verifiedSwift = fs.readFileSync(appDelegate, 'utf8');
 if (!verifiedProject.includes(packageUrl) ||
@@ -219,7 +337,7 @@ if (!verifiedProject.includes(packageUrl) ||
     !verifiedProject.includes(buildFileId + ' /* GoogleSignIn in Frameworks */') ||
     !verifiedSwift.includes('additionalScopes: [],\n      nonce: nonce') ||
     !verifiedSwift.includes('GIDSignIn.sharedInstance.handle(url)') ||
-    !verifiedSwift.includes('GIDServerClientID')) {
+    !verifiedSwift.includes('GIDServerClientID') ||\n    !verifiedSwift.includes('ASAuthorizationAppleIDProvider') ||\n    !verifiedSwift.includes('request.nonce = sha256Hex(nonce)') ||\n    !fs.readFileSync(entitlementsFile, 'utf8').includes('com.apple.developer.applesignin')) {
   throw new Error('Generated Google iOS callback or SwiftPM dependency failed verification');
 }
-console.log('Configured nonce-bound Google Sign-In iOS callback through SwiftPM (GoogleSignIn 9.2.x).');
+console.log('Configured nonce-bound Google Sign-In and Sign in with Apple iOS callbacks through SwiftPM.');
