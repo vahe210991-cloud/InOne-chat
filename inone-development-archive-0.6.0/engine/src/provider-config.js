@@ -73,6 +73,34 @@ function maskClientId(value) {
   return value.length <= 10 ? value.slice(0, 3) + '…' : value.slice(0, 4) + '…' + value.slice(-6);
 }
 
+async function readBoundedText(response, maxBytes) {
+  const declared = Number(response.headers?.get?.('content-length') ?? 0);
+  if (declared > maxBytes) throw new Error('metadata_too_large');
+  if (!response.body?.getReader) {
+    const raw = await response.text();
+    if (Buffer.byteLength(raw, 'utf8') > maxBytes) throw new Error('metadata_too_large');
+    return raw;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error('metadata_too_large');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
+}
+
 function publicConfig(row) {
   if (!row) return null;
   return {
@@ -158,10 +186,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       try {
         response = await fetchImpl(DISCOVERY[provider], { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(5000), headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('metadata_unavailable');
-        const length = Number(response.headers?.get?.('content-length') ?? 0);
-        if (length > 128 * 1024) throw new Error('metadata_too_large');
-        const raw = await response.text();
-        if (Buffer.byteLength(raw, 'utf8') > 128 * 1024) throw new Error('metadata_too_large');
+        const raw = await readBoundedText(response, 128 * 1024);
         const metadata = JSON.parse(raw);
         const expectedIssuer = provider === 'google' ? 'https://accounts.google.com' : 'https://appleid.apple.com';
         const jwks = new URL(metadata.jwks_uri);
