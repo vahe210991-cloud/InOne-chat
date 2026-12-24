@@ -222,3 +222,26 @@ test('Feed upload remains closed by default and requires operator storage limits
     INONE_FEED_OUTPUT_ACTIVE_KEY_ID: 'test_key',
   }), /pairwise non-overlapping/);
 });
+
+test('provider TEST_STUB defaults on only outside production and production rejects explicit enablement', () => {
+  const dev = loadConfig({ NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' });
+  assert.equal(dev.providerTestStubEnabled, true);
+  const disabled = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://db.example/inone',
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'false',
+  });
+  assert.equal(disabled.providerTestStubEnabled, false);
+  assert.throws(() => loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://db.example/inone',
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'yes',
+  }), /must be true or false/);
+  const production = loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'memory' });
+  assert.equal(production.providerTestStubEnabled, false);
+  assert.throws(() => loadConfig({
+    ...GOOD,
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'true',
+  }), /is not allowed in production/);
+});
+
