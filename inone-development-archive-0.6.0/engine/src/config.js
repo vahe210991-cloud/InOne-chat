@@ -4,6 +4,8 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 const TEST_PEPPER_MARKERS = ['test-pepper', 'change-me', 'example', 'dev-only'];
 const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
+const parseProviderClientIds = (value) => String(value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+const isValidProviderClientId = (value) => typeof value === 'string' && value.length <= 255 && /^[A-Za-z0-9._-]+$/.test(value);
 const isValidAes256Key = (value) => {
   if (typeof value !== 'string') return false;
   if (/^[a-f0-9]{64}$/i.test(value)) return true;
@@ -58,6 +60,8 @@ export function loadConfig(env = process.env) {
     smtpPassword: env.INONE_SMTP_PASSWORD ?? '',
     smtpFrom: env.INONE_SMTP_FROM ?? '',
     emailEncryptionKey: env.INONE_EMAIL_ENCRYPTION_KEY ?? '',
+    googleClientIds: parseProviderClientIds(env.INONE_GOOGLE_CLIENT_IDS),
+    appleClientIds: parseProviderClientIds(env.INONE_APPLE_CLIENT_IDS),
     firebaseProjectId: env.INONE_FIREBASE_PROJECT_ID ?? '',
     firebaseServiceAccountJson: env.INONE_FIREBASE_SERVICE_ACCOUNT_JSON ?? '',
     pushEncryptionKey: env.INONE_PUSH_ENCRYPTION_KEY ?? '',
@@ -71,6 +75,14 @@ export function loadConfig(env = process.env) {
     phoneAllowedCountries: (env.INONE_PHONE_ALLOWED_COUNTRIES ?? DEFAULT_PHONE_COUNTRIES.join(',')).split(',').map((c) => c.trim().toUpperCase()).filter(Boolean),
   };
   const errors = [];
+  for (const [name, ids] of [['INONE_GOOGLE_CLIENT_IDS', config.googleClientIds], ['INONE_APPLE_CLIENT_IDS', config.appleClientIds]]) {
+    if (ids.length > 10 || ids.some((id) => !isValidProviderClientId(id)) || new Set(ids).size !== ids.length) {
+      errors.push(name + ' must contain up to 10 unique provider client IDs using letters, digits, dot, underscore or hyphen');
+    }
+  }
+  if (config.googleClientIds.length !== config.appleClientIds.length && (config.googleClientIds.length > 0 || config.appleClientIds.length > 0)) {
+    errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
+  }
   if (!config.databaseUrl) errors.push('DATABASE_URL is required');
   for (const address of config.trustedProxyIps) {
     if (isIP(address) === 0) errors.push('INONE_TRUSTED_PROXY_IPS must contain valid IP addresses');
