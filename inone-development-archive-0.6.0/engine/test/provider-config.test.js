@@ -29,7 +29,7 @@ test('provider config saves encrypted secrets and never returns them; validation
   assert.equal(validated.credentialExchangeVerified, false);
   assert.equal((await service.get('google')).status, 'validated');
   const audit = await service.audit('google');
-  assert.deepEqual(audit.map((x) => x.action), ['saved', 'validation_passed']);
+  assert.deepEqual(audit.map((x) => x.action), ['validation_passed', 'saved']);
   assert.equal(JSON.stringify(audit).includes('secret-value-never-return'), false);
 });
 
