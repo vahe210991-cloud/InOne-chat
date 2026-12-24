@@ -139,3 +139,11 @@
 - Routes are owner/admin-only; mutations require manage-platform-providers step-up and rate limiting. Read responses are no-store, client IDs masked, secrets never returned. Audit UPDATE/DELETE/TRUNCATE is blocked in PostgreSQL.
 - Validation only checks bounded OIDC discovery metadata and configuration shape; it does not prove OAuth secret exchange. Enable is blocked until native SDK callbacks. When persistent config service is active, /auth/provider/verify fails closed with 503.
 - PA-05 Flutter form/repository still pending. Tests added but NOT RUN yet; exact-SHA CI is required. No production credentials/keyring configured. PR #353 remains Draft/unmerged.
+
+
+## PA-05 Flutter integration — 2026-12-24
+
+- PA-04 now reads provider statuses from the backend and navigates to PA-05 detail.
+- PA-05 includes Google and Apple provider-specific write-only credential forms, step-up via password or email, encrypted Save, metadata-only Validate, Disable and redacted audit timeline.
+- The UI does not offer Enable until native SDK callbacks and real token exchange are implemented. TEST STUB warning remains visible in debug mode. Encryption keyring is infrastructure-only and its readiness is displayed.
+- Flutter widget tests added but NOT RUN. No production keyring/credentials configured. PR #353 remains Draft/unmerged.
