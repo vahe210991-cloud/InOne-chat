@@ -105,3 +105,21 @@
 - Implemented migration 0053, server-side comments/likes store and routes, current post ACL checks, parent-row locks against delete races, idempotent comments, precise signed cursors, unique likes, persisted counters, privacy-safe inbox notifications, and typed Flutter repository methods/tests.
 - New Engine DB test and Flutter tests are included. They have not yet been run on an exact PR SHA.
 - Feed upload/publishing remains disabled by default. No Chat/MLS changes. Report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
+
+
+## Owner-requested five-priority remediation — 2026-12-24
+
+- Work branch: `work/inone-five-priority-remediation-2026-12-24`.
+- Draft PR: [#353](https://github.com/vahe210991-cloud/InOne-chat/pull/353), base main SHA `5d5627db7e7cd7f827a2d4344ddbb0e486779ff4`.
+- Current work snapshot before this continuity update: `1d239d3cf17f371e836450774209e2d68e0a7f44`.
+- MLS: ordinary build default restored to false; 2026-12-09 approval remains validation-branch-only. See the new owner decision addendum in DECISIONS.md.
+- CI: iOS, FRB, native MLS, backend and exact-SHA workflows are queued on the same PR head; no result is claimed until completed on the final SHA.
+- Physical acceptance: not performed. Physical Android/iOS and two-device evidence is required for Keystore/Keychain, SQLCipher purge/recovery and MLS rotation/revocation.
+- Provider auth: backend Google/Apple audience configuration and typed Flutter nonce/ticket/proof session flow added. Native provider SDK callback and real OAuth audiences remain unavailable; Firebase client config has no OAuth clients.
+- First-contact: still missing canonical contact/block service and UI. Do not confuse Contact Card `/contacts` routes with social contacts. DirectConversation/block policy remains unresolved in the owner decision pack.
+- Calls: Calls navigation now visible with precise blocked state and a widget test. Per-device cryptographic trust anchor and signed DTLS transcript remain unapproved; media remains fail-closed.
+- Feed: feed read/comments/likes are connected; production upload/worker/decoder remain gated.
+- 92-screen crosswalk report: `development/reports/2026-12-24-92-screen-integration-crosswalk.md` (92 classes; 34 matched interaction records; 181 action definitions; 27 API IDs; 23 direct host references). Static evidence only, not runtime acceptance.
+- Full stage report: `development/reports/2026-12-24-five-priority-remediation.md`.
+- No main merge, schema migration, production upload, MLS media activation, Calls media activation, PR closure or branch deletion.
+
