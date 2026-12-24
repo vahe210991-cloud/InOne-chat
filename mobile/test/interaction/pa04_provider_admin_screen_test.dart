@@ -6,7 +6,9 @@ import 'package:inone_mobile/ui_dart_source/screens/admin/pa04_provider_admin_sc
 import 'package:inone_mobile/ui_dart_source/screens/admin/pa05_provider_config_screen.dart';
 
 class _FakeSession extends InOneSession {
-  _FakeSession() : super(baseUrl: 'https://inone.test');
+  _FakeSession({this.testStubEnabled = false}) : super(baseUrl: 'https://inone.test');
+
+  final bool testStubEnabled;
 
   @override
   Future<Map<String, dynamic>> request(
@@ -20,7 +22,7 @@ class _FakeSession extends InOneSession {
         'providers': [],
         'encryptionReady': true,
         'nativeCallbacksReady': false,
-        'testStubEnabled': false,
+        'testStubEnabled': testStubEnabled,
       };
     }
     if (method == 'GET' && path == '/platform/providers/google') {
@@ -69,6 +71,22 @@ void main() {
 
     expect(find.text('Not configured'), findsNWidgets(2));
     expect(find.text('Production sign-in is not enabled'), findsOneWidget);
+  });
+
+  testWidgets('PA-04 shows TEST STUB warning from backend even in a release build', (tester) async {
+    final repository = InOneProviderAdminRepository(_FakeSession(testStubEnabled: true));
+    await tester.pumpWidget(MaterialApp(
+      home: InOneProviderAdminScreen(
+        isDebugBuild: false,
+        repository: repository,
+        onBack: () {},
+        onOpenDetails: (_) {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('TEST STUB'), findsOneWidget);
+    expect(find.textContaining('Replace it with real Google/Apple'), findsOneWidget);
   });
 
   testWidgets('PA-05 shows write-only secret form and keeps provider activation blocked', (tester) async {
