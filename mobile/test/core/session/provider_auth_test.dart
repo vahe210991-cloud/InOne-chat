@@ -438,6 +438,75 @@ void main() {
     ]);
   });
 
+  test('iOS Google callback receives the fresh nonce and both configured client IDs', () async {
+    final requests = <http.Request>[];
+    Map<String, dynamic>? verificationBody;
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/auth/provider/config') {
+        return http.Response(jsonEncode({
+          'providers': [{
+            'provider': 'google',
+            'clientIdsByPlatform': {
+              'android': ['google-android.apps.googleusercontent.com'],
+              'ios': ['google-ios.apps.googleusercontent.com'],
+              'server': ['google-web.apps.googleusercontent.com'],
+            },
+          }],
+        }), 200);
+      }
+      if (request.url.path == '/auth/nonce') {
+        return http.Response(jsonEncode({'nonce': 'fresh-ios-nonce'}), 200);
+      }
+      if (request.url.path == '/auth/provider/verify') {
+        verificationBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({
+          'status': 'new',
+          'ticket': 'volatile-ios-registration-ticket',
+          'email': 'ios-user@example.test',
+          'relay': false,
+        }), 200);
+      }
+      return http.Response('{"error":"unexpected_route"}', 404);
+    });
+    final session = createSession(client);
+    var nativeCalls = 0;
+    messenger.setMockMethodCallHandler(providerAuthChannel, (call) async {
+      nativeCalls++;
+      expect(call.method, 'googleSignIn');
+      expect(call.arguments, {
+        'nonce': 'fresh-ios-nonce',
+        'clientId': 'google-ios.apps.googleusercontent.com',
+        'serverClientId': 'google-web.apps.googleusercontent.com',
+      });
+      return 'transient-ios-google-id-token';
+    });
+
+    final result = await InOneNativeProviderAuthenticator(
+      session,
+      channel: providerAuthChannel,
+      isAndroid: false,
+      isIOS: true,
+    ).authenticateGoogle();
+
+    expect(result, {
+      'status': 'registration_required',
+      'email': 'ios-user@example.test',
+      'relay': false,
+    });
+    expect(nativeCalls, 1);
+    expect(verificationBody, {
+      'provider': 'google',
+      'idToken': 'transient-ios-google-id-token',
+      'nonce': 'fresh-ios-nonce',
+    });
+    expect(requests.map((request) => request.url.path), [
+      '/auth/provider/config',
+      '/auth/nonce',
+      '/auth/provider/verify',
+    ]);
+  });
+
   test('Android Google callback is not invoked while provider is disabled', () async {
     final requests = <http.Request>[];
     final client = MockClient((request) async {
