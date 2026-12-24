@@ -770,10 +770,11 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         return null;
       }
 
-      // Release Google sign-in is wired only on Android for this milestone.
-      // The backend still refuses activation until all native platform paths
-      // and real-device acceptance are complete.
-      if (provider != InOneAuthProvider.google || !Platform.isAndroid) {
+      // Google native callbacks are implemented for Android and iOS.
+      // The backend still refuses activation until Apple paths and real-device
+      // acceptance are complete.
+      if (provider != InOneAuthProvider.google ||
+          (!Platform.isAndroid && !Platform.isIOS)) {
         return const InOneFailure(
           InOneScreenState.error,
           message: 'Нативный вход для этой платформы ещё не подключён.',
