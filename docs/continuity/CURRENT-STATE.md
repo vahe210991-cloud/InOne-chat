@@ -178,3 +178,8 @@ Generated iOS AppDelegate now integrates GoogleSignIn 9.2.x through a Flutter me
 ### Google iOS SwiftPM correction
 
 Flutter 3.47.9 generates the iOS app with Swift Package Manager and no Podfile. The GoogleSignIn 9.2.0 SDK is now linked directly to the Runner target in the generated `project.pbxproj`; the AppDelegate callback is registered through Flutter's plugin registrar. The previous Podfile-based generator assumption was caught by CI and replaced. Fresh exact-SHA iOS/mobile checks are pending.
+
+
+### Sign in with Apple iOS callback update
+
+Generated iOS AppDelegate now implements AuthenticationServices with SHA-256(raw server nonce), bundle-ID audience check, transient ID-token return and Apple authorization cancellation handling. Runner entitlements declare the Apple sign-in capability; Apple Developer App ID and provisioning still need the matching capability. Flutter routes release Apple sign-in on iOS and tests nonce/client-ID propagation. Android Apple Services ID + HTTPS callback remains outstanding; PA-05 Enable stays blocked.
