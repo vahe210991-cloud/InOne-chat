@@ -73,7 +73,10 @@ test('provider verification API uses enabled admin-managed config and exposes on
   try {
     const saved = await call(s.base, 'PUT', '/platform/providers/google', s.admin.token, {
       password: DEFAULT_PASSWORD,
-      clientIds: ['google-native.apps.googleusercontent.com'],
+      clientIdsByPlatform: {
+        android: ['google-android.apps.googleusercontent.com'],
+        ios: ['google-ios.apps.googleusercontent.com'],
+      },
       secrets: { clientSecret: 'google-client-secret-never-return' },
     });
     assert.equal(saved.status, 200);
@@ -95,7 +98,11 @@ test('provider verification API uses enabled admin-managed config and exposes on
     assert.equal(publicConfig.status, 200);
     assert.deepEqual(publicConfig.body.providers, [{
       provider: 'google',
-      clientIds: ['google-native.apps.googleusercontent.com'],
+      clientIds: ['google-android.apps.googleusercontent.com', 'google-ios.apps.googleusercontent.com'],
+      clientIdsByPlatform: {
+        android: ['google-android.apps.googleusercontent.com'],
+        ios: ['google-ios.apps.googleusercontent.com'],
+      },
     }]);
     assert.equal(JSON.stringify(publicConfig.body).includes('google-client-secret-never-return'), false);
 
