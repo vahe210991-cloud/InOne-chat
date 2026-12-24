@@ -169,3 +169,7 @@ For Google, PA-05 also collects a shared Web server client ID. New Google config
 The generated iOS scaffold now accepts Google iOS client ID, Web server client ID and reversed URL scheme only from protected build variables. It validates the mapping, preserves the InOne recovery URL scheme and leaves the app unconfigured when values are missing. Python tests are wired into iOS scaffold generation. This does not add native callbacks or enable sign-in.
 
 Android Google Credential Manager callback is now wired in the generated Android host, with the server-issued nonce and PA-05 Web client ID passed into the request. Flutter returns the ID token to the backend with the same nonce; tests cover propagation and fail-closed behavior. iOS Google and Apple platform callbacks are still outstanding; provider Enable remains blocked. Latest exact-SHA CI has not yet verified this new implementation.
+
+### Google iOS callback update
+
+Generated iOS AppDelegate now integrates GoogleSignIn 9.2.x through a Flutter method channel. It validates the PA-05 iOS/Web client IDs against Info.plist and passes the backend's fresh nonce into Google's native SDK before obtaining an ID token. The Flutter adapter supports Android and iOS and verifies the token with the same nonce. A Flutter test covers iOS nonce and client-ID propagation. Exact-SHA CI is still pending; Apple callbacks and device acceptance remain outstanding, and PA-05 Enable stays blocked.
