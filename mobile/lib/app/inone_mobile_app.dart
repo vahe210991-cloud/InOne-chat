@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
@@ -178,6 +179,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   bool _pushRouteInFlight = false;
   String _screen = 'login';
   String _registrationEmail = '';
+  String? _providerRegistrationEmail;
+  String? _providerStubWarning;
   String _recoveryEmail = '';
   String _recoveryUserId = '';
   String _pendingLoginEmail = '';
@@ -743,6 +746,49 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         InOneScreenState.error,
         message: 'Сервер не выдал активную сессию. Вход не выполнен.',
       );
+    } catch (error) {
+      return _toFailure(error);
+    }
+  }
+
+  Future<InOneFailure?> _providerLogin(InOneAuthProvider provider) async {
+    if (!kDebugMode) {
+      return const InOneFailure(
+        InOneScreenState.error,
+        message: 'Вход через Google/Apple пока недоступен: нативная авторизация не подключена.',
+      );
+    }
+    try {
+      final result = await _session.verifyProviderTestStub(provider: provider.name);
+      final warning = result['warning'];
+      if (result['mode'] != 'TEST_STUB' || warning is! String || warning.isEmpty) {
+        return const InOneFailure(
+          InOneScreenState.error,
+          message: 'Сервер не подтвердил режим TEST STUB. Вход остановлен.',
+        );
+      }
+      _providerStubWarning = warning;
+      _providerRegistrationEmail = result['status'] == 'registration_required'
+          ? result['email'] as String?
+          : null;
+      return null;
+    } catch (error) {
+      return _toFailure(error);
+    }
+  }
+
+  void _afterProviderLogin() {
+    if (_providerRegistrationEmail != null) {
+      setState(() => _screen = 'providerNickname');
+      return;
+    }
+    _afterLogin();
+  }
+
+  Future<InOneFailure?> _registerProviderNickname(String nickname) async {
+    try {
+      await _session.registerProviderAccount(nickname: nickname);
+      return null;
     } catch (error) {
       return _toFailure(error);
     }
@@ -3868,13 +3914,26 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       case 'login':
         return InOneLoginScreen(
           onSubmit: _login,
-          onProvider: (_) async => const InOneFailure(
-            InOneScreenState.error,
-            message: 'Вход через Google и Apple пока заблокирован: нативная проверка провайдера не подключена.',
-          ),
+          onProvider: _providerLogin,
+          providerModeLabel: kDebugMode ? 'TEST STUB' : null,
+          onProviderSuccess: _afterProviderLogin,
           onRegister: () => setState(() => _screen = 'registerEmail'),
           onForgotPassword: () => setState(() => _screen = 'recoveryStart'),
           onSuccess: _afterLogin,
+        );
+      case 'providerNickname':
+        return InOneProviderNicknameScreen(
+          providerWarning: _providerStubWarning,
+          onSubmit: _registerProviderNickname,
+          onBack: () => setState(() {
+            _providerRegistrationEmail = null;
+            _providerStubWarning = null;
+            _screen = 'login';
+          }),
+          onDone: () {
+            _providerRegistrationEmail = null;
+            _afterLogin();
+          },
         );
       case 'loginWaiting':
         return InOneLoginWaitingScreen(
