@@ -508,6 +508,73 @@ void main() {
     ]);
   });
 
+  test('iOS Apple callback receives the raw server nonce and app bundle audience', () async {
+    final requests = <http.Request>[];
+    Map<String, dynamic>? verificationBody;
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/auth/provider/config') {
+        return http.Response(jsonEncode({
+          'providers': [{
+            'provider': 'apple',
+            'clientIdsByPlatform': {
+              'android': ['com.inone.signin'],
+              'ios': ['com.inone.app'],
+            },
+          }],
+        }), 200);
+      }
+      if (request.url.path == '/auth/nonce') {
+        return http.Response(jsonEncode({'nonce': 'apple-server-nonce'}), 200);
+      }
+      if (request.url.path == '/auth/provider/verify') {
+        verificationBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({
+          'status': 'new',
+          'ticket': 'volatile-apple-registration-ticket',
+          'email': 'apple-user@privaterelay.appleid.com',
+          'relay': true,
+        }), 200);
+      }
+      return http.Response('{"error":"unexpected_route"}', 404);
+    });
+    final session = createSession(client);
+    var nativeCalls = 0;
+    messenger.setMockMethodCallHandler(providerAuthChannel, (call) async {
+      nativeCalls++;
+      expect(call.method, 'appleSignIn');
+      expect(call.arguments, {
+        'nonce': 'apple-server-nonce',
+        'clientId': 'com.inone.app',
+      });
+      return 'transient-apple-id-token';
+    });
+
+    final result = await InOneNativeProviderAuthenticator(
+      session,
+      channel: providerAuthChannel,
+      isAndroid: false,
+      isIOS: true,
+    ).authenticateApple();
+
+    expect(result, {
+      'status': 'registration_required',
+      'email': 'apple-user@privaterelay.appleid.com',
+      'relay': true,
+    });
+    expect(nativeCalls, 1);
+    expect(verificationBody, {
+      'provider': 'apple',
+      'idToken': 'transient-apple-id-token',
+      'nonce': 'apple-server-nonce',
+    });
+    expect(requests.map((request) => request.url.path), [
+      '/auth/provider/config',
+      '/auth/nonce',
+      '/auth/provider/verify',
+    ]);
+  });
+
   test('Android Google callback is not invoked while provider is disabled', () async {
     final requests = <http.Request>[];
     final client = MockClient((request) async {
