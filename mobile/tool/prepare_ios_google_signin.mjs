@@ -13,7 +13,7 @@ for (const file of [appDelegate, projectFile, infoPlist, entitlementsFile]) {
 
 let project = fs.readFileSync(projectFile, 'utf8');
 const packageUrl = 'https://github.com/google/GoogleSignIn-iOS.git';
-const packageVersion = '9.2.0';
+const packageVersion = '10.1.0';
 const buildFileId = 'A11CE0000000000000000001';
 const productId = 'A11CE0000000000000000002';
 const packageId = 'A11CE0000000000000000003';
@@ -88,6 +88,10 @@ if (!project.includes(packageUrl)) {
 `;;
   project = project.slice(0, objectListEnd) + '\n' + packageSections + project.slice(objectListEnd);
 }
+// Firebase iOS SDK 13.1.1 and GoogleSignIn 10.1.0 require iOS 15+.
+// Normalize all Xcode build configurations to the same deployment target.
+project = project.replace(/^[\\t ]*IPHONEOS_DEPLOYMENT_TARGET = [^;]+;\\r?\\n/gm, '');
+project = project.replace(/buildSettings = \\{/g, 'buildSettings = {\\n\\t\\t\\t\\tIPHONEOS_DEPLOYMENT_TARGET = 15.0;');
 fs.writeFileSync(projectFile, project);
 
 const swift = `import Flutter
@@ -334,7 +338,7 @@ fs.writeFileSync(entitlementsFile, entitlements);
 const verifiedProject = fs.readFileSync(projectFile, 'utf8');
 const verifiedSwift = fs.readFileSync(appDelegate, 'utf8');
 if (!verifiedProject.includes(packageUrl) ||
-    !verifiedProject.includes('productName = GoogleSignIn;') ||
+    !verifiedProject.includes('productName = GoogleSignIn;') ||\n    !verifiedProject.includes('IPHONEOS_DEPLOYMENT_TARGET = 15.0;') ||
     !verifiedProject.includes(packageId + ' /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */') ||
     !verifiedProject.includes(productId + ' /* GoogleSignIn */') ||
     !verifiedProject.includes(buildFileId + ' /* GoogleSignIn in Frameworks */') ||
@@ -346,4 +350,4 @@ if (!verifiedProject.includes(packageUrl) ||
     !fs.readFileSync(entitlementsFile, 'utf8').includes('com.apple.developer.applesignin')) {
   throw new Error('Generated Google iOS callback or SwiftPM dependency failed verification');
 }
-console.log('Configured nonce-bound Google Sign-In and Sign in with Apple iOS callbacks through SwiftPM.');
+console.log('Configured nonce-bound Google Sign-In 10.1.x and Sign in with Apple iOS callbacks through SwiftPM (iOS 15 minimum).');
