@@ -159,6 +159,20 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   });
   const verified = await service.verifyIdentity('google', token, nonce);
   assert.equal(verified.ok, true);
+  const wrongAudienceToken = signedProviderToken({
+    iss: 'https://accounts.google.com',
+    aud: 'google-android.apps.googleusercontent.com',
+    sub: 'verified-provider-subject',
+    email: 'verified@example.test',
+    email_verified: true,
+    nonce,
+    iat: now,
+    exp: now + 300,
+  });
+  assert.deepEqual(await service.verifyIdentity('google', wrongAudienceToken, nonce), {
+    ok: false,
+    reason: 'audience',
+  });
   assert.deepEqual(verified.identity, {
     provider: 'google',
     sub: 'verified-provider-subject',
