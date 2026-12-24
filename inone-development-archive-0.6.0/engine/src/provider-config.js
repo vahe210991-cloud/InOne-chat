@@ -69,11 +69,15 @@ function normalizeConfig(provider, input) {
   return { clientIds: [...clientIds], secretBytes: bytes };
 }
 
+function maskClientId(value) {
+  return value.length <= 10 ? value.slice(0, 3) + '…' : value.slice(0, 4) + '…' + value.slice(-6);
+}
+
 function publicConfig(row) {
   if (!row) return null;
   return {
     provider: row.provider,
-    clientIds: row.clientIds,
+    clientIds: row.clientIds.map(maskClientId),
     status: row.enabled ? 'enabled' : row.validationResult === 'failed' ? 'configuration_error' : row.validationResult === 'passed' ? 'validated' : 'saved',
     enabled: Boolean(row.enabled),
     savedAt: row.savedAt,
