@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, generateKeyPairSync } from 'node:crypto';
 import { createProviderConfigService } from '../src/provider-config.js';
 import { createMemoryStore } from '../src/store-memory.js';
 
@@ -40,6 +40,20 @@ test('provider config fails closed without keyring and rejects invalid provider 
   const { service } = serviceFor(async () => { throw new Error('offline'); });
   await assert.rejects(service.save('apple', { clientIds: ['com.example.app'], secrets: { teamId: 'bad', keyId: 'bad', privateKey: 'secret' } }, 'actor'), /Apple requires/);
   await assert.rejects(service.save('google', { clientIds: ['abc'], secrets: { clientSecret: 'short' } }, 'actor'), /Google requires/);
+});
+
+test('Apple provider accepts a P-256 PKCS#8 key and stores only ciphertext', async () => {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const { store, service } = serviceFor(async () => { throw new Error('not used'); });
+  const saved = await service.save('apple', {
+    clientIds: ['com.example.inone'],
+    secrets: { teamId: 'ABCDE12345', keyId: 'FGHIJ67890', privateKey: pem },
+  }, 'actor', 1);
+  assert.equal(saved.provider, 'apple');
+  assert.equal(saved.status, 'saved');
+  const row = await store.providerConfigGet('apple');
+  assert.equal(row.ciphertext.includes(Buffer.from(pem)), false);
 });
 
 test('provider metadata validation rejects issuer and JWKS host mismatch', async () => {
