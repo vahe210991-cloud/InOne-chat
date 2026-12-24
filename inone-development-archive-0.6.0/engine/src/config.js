@@ -62,6 +62,10 @@ export function loadConfig(env = process.env) {
     emailEncryptionKey: env.INONE_EMAIL_ENCRYPTION_KEY ?? '',
     googleClientIds: parseProviderClientIds(env.INONE_GOOGLE_CLIENT_IDS),
     appleClientIds: parseProviderClientIds(env.INONE_APPLE_CLIENT_IDS),
+    // Explicitly labelled non-production test provider flow; defaults on only outside production.
+    providerTestStubEnabled: env.INONE_PROVIDER_TEST_STUB_ENABLED === undefined
+      ? !production
+      : env.INONE_PROVIDER_TEST_STUB_ENABLED === 'true',
     firebaseProjectId: env.INONE_FIREBASE_PROJECT_ID ?? '',
     firebaseServiceAccountJson: env.INONE_FIREBASE_SERVICE_ACCOUNT_JSON ?? '',
     pushEncryptionKey: env.INONE_PUSH_ENCRYPTION_KEY ?? '',
@@ -79,6 +83,13 @@ export function loadConfig(env = process.env) {
     if (ids.length > 10 || ids.some((id) => !isValidProviderClientId(id)) || new Set(ids).size !== ids.length) {
       errors.push(name + ' must contain up to 10 unique provider client IDs using letters, digits, dot, underscore or hyphen');
     }
+  }
+  if (env.INONE_PROVIDER_TEST_STUB_ENABLED !== undefined
+    && !['true', 'false'].includes(env.INONE_PROVIDER_TEST_STUB_ENABLED)) {
+    errors.push('INONE_PROVIDER_TEST_STUB_ENABLED must be true or false');
+  }
+  if (production && config.providerTestStubEnabled) {
+    errors.push('INONE_PROVIDER_TEST_STUB_ENABLED is not allowed in production');
   }
   if (Boolean(config.googleClientIds.length) !== Boolean(config.appleClientIds.length)) {
     errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
