@@ -188,3 +188,8 @@ Generated iOS AppDelegate now implements AuthenticationServices with SHA-256(raw
 ### GoogleSignIn 10.1.0 / iOS 15 alignment
 
 The generated iOS Xcode project now links GoogleSignIn 10.1.0 through SwiftPM and sets every build configuration to iOS 15.0. This replaces 9.2.0 because the official 10.1.0 release adds AppCheckCore 12.x compatibility for Firebase 13 under SwiftPM, matching the app's Firebase iOS SDK 13.1.1 line. Fresh exact-SHA mobile generation now passes; Flutter tests and the Xcode build are pending.
+
+
+### Apple Android Services ID OAuth callback implementation
+
+Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The app supplies an S256 PKCE challenge; backend issues state+nonce and a URL for the configured Apple Services ID; Apple posts to the server callback; the backend exchanges the code using a server-generated ES256 client secret based on encrypted PA-05 key material, verifies the ID token and redirects with a short-lived one-use ticket; Android redeems using the in-memory PKCE verifier. Flutter routes the result into the existing provider proof/registration flow. Android generated Gradle templates without a dependencies block are now supported by the native generation script. Backend service/API and Flutter authenticator tests were added. Latest exact-SHA CI for this implementation is queued and must pass before merge. Real Apple Developer callback registration and real-device acceptance remain external prerequisites; PA-05 Enable stays blocked.
