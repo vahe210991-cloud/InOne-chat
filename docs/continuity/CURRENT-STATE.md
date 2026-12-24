@@ -156,3 +156,8 @@ The backend now exposes only enabled/validated public provider client IDs at `GE
 The mobile session contract now issues the provider nonce before native SDK authentication (`issueProviderNonce`) and requires the same value when verifying the returned ID token (`verifyProviderIdentity`). Backend OIDC verification also enforces the authorized-party (`azp`) claim for multi-audience tokens. Native SDK packages/callbacks and platform OAuth client mapping are still the next implementation gate.
 
 A server-level integration test now exercises the full admin-configured provider path: PA-05 save and metadata validation, test-only fixture enable, public client ID exposure without secrets, and signed ID-token verification through `/auth/provider/verify`. This is test coverage only; the real Enable API remains blocked.
+
+
+### Native provider platform config preparation (2026-12-24)
+
+Migration 0055 adds `client_ids_by_platform` to provider auth config. PA-05 collects Android and iOS OAuth identifiers separately; the public config endpoint exposes those IDs only for enabled and metadata-validated providers. PostgreSQL/memory stores and service tests cover the platform map. Legacy configs remain readable by mapping their old allow-list to both platforms. Native SDK callback wiring and real-device acceptance are still pending; provider Enable remains blocked.
