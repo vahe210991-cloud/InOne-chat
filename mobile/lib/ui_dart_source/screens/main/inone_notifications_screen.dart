@@ -58,7 +58,7 @@ class _InOneNotificationsScreenState extends State<InOneNotificationsScreen> {
     final items = _visible;
     return InOneShell(
       // Ни один раздел нижней навигации не соответствует экрану уведомлений.
-      nav: InOneBottomNav(selected: null, onSelected: widget.onTab, onAdd: widget.onAdd, availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile}),
+      nav: InOneBottomNav(selected: null, onSelected: widget.onTab, onAdd: widget.onAdd, availableTabs: const {InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile}),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
         child: Column(
