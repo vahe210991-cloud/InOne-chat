@@ -121,3 +121,10 @@ Feed:
 - No first-contact contact/block schema or API is claimed.
 - No native Google/Apple SDK integration or live provider client ID is claimed.
 - No Beta 1.0 acceptance is claimed.
+
+## Calls source correction against current main
+
+- Device-scoped call creation, answer winner, signaling read/write, revocation termination and per-device/IP abuse controls were already merged to main by PR #305 at merge SHA `8c8c7290c84f17c5eebbf2afd3cc2d61ea06dc60`. They are not reimplemented in this branch.
+- The historical CALL-00 source audit dated 2026-12-19 predates that merge and must not be used as evidence that current main lacks device-scoped control.
+- Current remaining Calls security gap is the cryptographic device identity trust anchor and signed endpoint/DTLS transcript, plus physical platform proof. The proposal remains explicitly unapproved for implementation/media enablement.
+
