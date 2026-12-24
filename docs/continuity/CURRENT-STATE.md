@@ -147,3 +147,8 @@
 - PA-05 includes Google and Apple provider-specific write-only credential forms, step-up via password or email, encrypted Save, metadata-only Validate, Disable and redacted audit timeline.
 - The UI does not offer Enable until native SDK callbacks and real token exchange are implemented. TEST STUB warning remains visible in debug mode. Encryption keyring is infrastructure-only and its readiness is displayed.
 - Flutter widget tests added but NOT RUN. No production keyring/credentials configured. PR #353 remains Draft/unmerged.
+
+
+### Provider verification adapter follow-up (2026-12-24)
+
+The backend now exposes only enabled/validated public provider client IDs at `GET /auth/provider/config` and routes persistent-config provider verification through the admin-managed client-ID allowlist plus provider JWKS verification. The provider enable operation intentionally remains blocked until native SDK callbacks and end-to-end mobile acceptance exist; no provider is enabled and real sign-in remains fail-closed. CI failure fixes were committed, but no exact-SHA rerun evidence is available yet.
