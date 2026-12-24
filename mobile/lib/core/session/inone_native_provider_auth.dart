@@ -37,7 +37,7 @@ class InOneNativeProviderAuthenticator {
 
     final config = await _session.providerClientIds('apple');
     final iosIds = config?['ios'];
-    if (iosIds == null || iosIds.length != 1 || iosIds.single.isEmpty) {
+    if (iosIds == null || iosIds.isEmpty || iosIds.any((id) => id.isEmpty)) {
       throw const ApiException(
         code: 'provider_not_enabled',
         statusCode: 409,
@@ -52,7 +52,7 @@ class InOneNativeProviderAuthenticator {
       'appleSignIn',
       <String, Object>{
         'nonce': nonce,
-        'clientId': iosIds.single,
+        'clientIds': iosIds,
       },
     );
     if (idToken == null || idToken.isEmpty || idToken.length > 16 * 1024) {
@@ -83,8 +83,8 @@ class InOneNativeProviderAuthenticator {
     final platformIds = _isAndroid ? config?['android'] : config?['ios'];
     final serverIds = config?['server'];
     if (platformIds == null ||
-        platformIds.length != 1 ||
-        platformIds.single.isEmpty ||
+        platformIds.isEmpty ||
+        platformIds.any((id) => id.isEmpty) ||
         serverIds == null ||
         serverIds.length != 1 ||
         serverIds.single.isEmpty) {
@@ -101,7 +101,7 @@ class InOneNativeProviderAuthenticator {
       'nonce': nonce,
       'serverClientId': serverIds.single,
     };
-    if (_isIOS) arguments['clientId'] = platformIds.single;
+    if (_isIOS) arguments['clientIds'] = platformIds;
 
     final idToken = await _channel.invokeMethod<String>(
       'googleSignIn',
