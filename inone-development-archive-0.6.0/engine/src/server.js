@@ -193,7 +193,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false, providerTestStubEnabled = false } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -255,6 +255,19 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     nowMs: () => now(),
   });
   const now = () => Date.now() + offset;
+  // Synthetic identities are minted once per server process. Callers cannot choose subject or email.
+  // This route is unreachable unless the runtime config explicitly enables non-production TEST_STUB mode.
+  const providerTestStubIdentities = providerTestStubEnabled === true
+    ? Object.fromEntries(['google', 'apple'].map((provider) => {
+      const id = randomUUID();
+      return [provider, {
+        provider,
+        sub: `inone-test-stub:${provider}:${id}`,
+        email: `${provider}-${id}@test.invalid`,
+        relay: false,
+      }];
+    }))
+    : null;
   const contactCardRuntime = contactCardEnabled === true
     ? createContactCardRuntime({ enabled: true, pool: contactCardPool, storage, publicUrl, pinPepper, now: () => Date.now() + offset })
     : null;
@@ -1416,6 +1429,33 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const nonce = newAuthToken();
         await storage.issueAuthToken({ kind: 'nonce', tokenHash: authTokenHash('nonce', nonce), userId: null, payload: null, expiresAt: now() + 10 * 60_000 });
         return send(res, 200, { nonce });
+      }
+
+      if (req.method === 'POST' && p === '/auth/provider/test-stub') {
+        if (!providerTestStubEnabled || !providerTestStubIdentities) {
+          return send(res, 404, { error: 'test provider flow is not available' });
+        }
+        const perAddress = await checkRate('providerAuthPerAddress', clientIp(req));
+        if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
+        const provider = body.provider;
+        if (provider !== 'google' && provider !== 'apple') {
+          return send(res, 400, { error: 'provider must be google or apple' });
+        }
+        const nonce = typeof body.nonce === 'string' ? body.nonce : '';
+        const spent = nonce === '' ? null : await storage.consumeAuthToken('nonce', authTokenHash('nonce', nonce), now());
+        if (!spent) return send(res, 401, { error: 'nonce invalid or already used' });
+        // Ignore all caller-supplied identity/token fields. Only the process-minted synthetic identity is used.
+        const identity = providerTestStubIdentities[provider];
+        const linked = await storage.providerLinkFind(provider, identity.sub);
+        const warning = 'TEST STUB — temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.';
+        if (linked) {
+          const proof = newAuthToken();
+          await storage.issueAuthToken({ kind: 'provider-proof', tokenHash: authTokenHash('provider-proof', proof), userId: linked.userId, payload: null, expiresAt: now() + 2 * 60_000 });
+          return send(res, 200, { status: 'linked', userId: linked.userId, proof, mode: 'TEST_STUB', warning });
+        }
+        const ticket = newAuthToken();
+        await storage.issueAuthToken({ kind: 'provider-ticket', tokenHash: authTokenHash('provider-ticket', ticket), userId: null, payload: JSON.stringify(identity), expiresAt: now() + 30 * 60_000 });
+        return send(res, 200, { status: 'new', ticket, email: identity.email, relay: false, mode: 'TEST_STUB', warning });
       }
 
       if (req.method === 'POST' && p === '/auth/provider/verify') {
