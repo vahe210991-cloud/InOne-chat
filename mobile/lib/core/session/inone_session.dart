@@ -406,6 +406,11 @@ class InOneSession extends ChangeNotifier {
     throw const ApiException(code: 'invalid_provider_test_stub_response', statusCode: 502, retryable: false);
   }
 
+  /// Discards an unsubmitted provider registration ticket when the user backs out.
+  void cancelPendingProviderRegistration() {
+    _providerRegistrationTicket = null;
+  }
+
   /// Completes the one-use provider registration ticket, then creates the
   /// authenticated session with the returned one-use provider proof.
   Future<Map<String, dynamic>> registerProviderAccount({required String nickname}) async {
