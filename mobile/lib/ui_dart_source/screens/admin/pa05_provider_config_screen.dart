@@ -30,6 +30,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
   InOneProviderAdminProvider? _config;
   List<InOneProviderAdminAuditEvent> _audit = const [];
   bool _encryptionReady = false;
+  bool _testStubEnabled = false;
   bool _loading = true;
   bool _busy = false;
   bool _showPrivateKey = false;
@@ -75,6 +76,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
       setState(() {
         _config = results[0] as InOneProviderAdminProvider?;
         _encryptionReady = overview.encryptionReady;
+        _testStubEnabled = overview.testStubEnabled;
         _audit = results[2] as List<InOneProviderAdminAuditEvent>;
         _loading = false;
       });
@@ -275,7 +277,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                     text: 'Provider encryption key ring is not configured in backend infrastructure. Configure INONE_PROVIDER_CONFIG_KEYRING_JSON and INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID before saving credentials. Never put these keys in the mobile app or Git.',
                     error: true,
                   ),
-                if (widget.isDebugBuild)
+                if (widget.isDebugBuild || _testStubEnabled)
                   const _MessagePanel(
                     text: 'TEST STUB · temporary development/test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.',
                     error: true,
