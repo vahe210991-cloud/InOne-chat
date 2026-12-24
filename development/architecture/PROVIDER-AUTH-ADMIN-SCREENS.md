@@ -142,7 +142,7 @@ For Google specifically, PA-05 also requires the shared **Web server client ID**
 - **Google Android:** use Android Credential Manager per authentication attempt, passing the server-issued nonce to `GetGoogleIdOption.setNonce()` and the configured Google Web server client ID to `setServerClientId()`. The Android app OAuth ID remains separately configured for package/signing identity. Do not rely on a generic custom-scheme redirect: Google's current Android guidance disables custom URI schemes by default.
 - **Google iOS:** use Google Sign-In 9.x with the per-request nonce overload, the iOS OAuth client ID, and the same Web server client ID as token audience. The reversed iOS client-ID URL scheme must be registered in the generated app's Info.plist at build time; it cannot be changed after installation by a server response.
 - **Apple iOS:** use AuthenticationServices with the server nonce SHA-256 hashed in the Apple authorization request. The iOS App ID (Bundle ID) must match the ID-token audience and the app must have the Sign in with Apple entitlement/capability.
-- **Apple Android:** use the Apple Services ID and an HTTPS return URL registered with Apple. The app's web callback and secure return-to-app handoff must be implemented before Android Apple sign-in can be enabled.
+- **Apple Android:** implemented through the Apple Services ID, registered HTTPS return URL, server-side code exchange and PKCE-bound return-to-app handoff. Exact-SHA CI and real Apple credential/device acceptance remain prerequisites to enabling it.
 
 The server-issued nonce remains the only nonce source. Each native attempt must fetch a fresh nonce before opening the provider UI and pass that exact nonce into the SDK. Native callbacks and the corresponding platform registration are not yet implemented; this section is the implementation contract, not a claim of completed sign-in.
 
@@ -175,14 +175,14 @@ The generated iOS host now links the official GoogleSignIn 10.1.0 package direct
 
 Flutter's native provider adapter now supports Android and iOS. It loads only enabled, PA-05-managed public IDs, requests a new backend nonce immediately before opening the native UI, and submits the returned ID token with that exact nonce to backend verification. The ID token is not written to app storage or logs.
 
-This does not enable Google sign-in by itself. PA-05 Enable remains blocked pending Apple provider callbacks, successful exact-SHA CI, and end-to-end device acceptance for cancellation, new registration, existing-account login, logout and repeat login. Real Google IDs must be supplied through protected build variables; do not put OAuth client secrets in the mobile app or repository.
+This does not enable Google sign-in by itself. Google Android/iOS and Apple iOS/Android callback paths are now implemented. PA-05 Enable remains blocked pending successful exact-SHA CI, real credential exchange and end-to-end device acceptance for cancellation, new registration, existing-account login, logout and repeat login. Real Google IDs must be supplied through protected build variables; do not put OAuth client secrets in the mobile app or repository.
 
 
 ## iOS Sign in with Apple callback
 
 The same generated AppDelegate now implements Apple AuthenticationServices. It requests the iOS bundle identifier from the enabled PA-05 provider config, verifies it against `Bundle.main.bundleIdentifier`, obtains a fresh backend nonce, and sets Apple's request nonce to SHA-256(raw nonce). The signed identity token is returned transiently to Flutter and verified by the backend against the original raw nonce (the verifier accepts the SHA-256 nonce claim). The Runner entitlements include the Sign in with Apple `Default` capability declaration.
 
-The Flutter adapter routes release Apple authentication through this callback on iOS only. Android Apple sign-in remains blocked pending a separate Services ID + HTTPS redirect flow. Apple Developer account configuration and provisioning must enable Sign in with Apple for the app's Bundle ID; the entitlement declaration alone does not grant that capability. PA-05 Enable remains blocked until Android Apple callback, CI and real-device acceptance are complete.
+The Flutter adapter routes release Apple authentication through this callback on iOS and through the Services ID HTTPS flow on Android. Apple Developer account configuration and provisioning must enable Sign in with Apple for the app's Bundle ID; the entitlement declaration alone does not grant that capability. PA-05 Enable remains blocked until exact-SHA CI, real credential exchange and device acceptance are complete.
 
 
 ## Android Sign in with Apple Services ID callback
