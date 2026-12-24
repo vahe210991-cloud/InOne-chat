@@ -97,6 +97,8 @@ test('provider config validation is auditable and enable stays blocked pending n
     const enabled = await call(s.base, 'POST', '/platform/providers/google/enable', s.admin.token, { password: DEFAULT_PASSWORD });
     assert.equal(enabled.status, 409);
     assert.equal(enabled.body.code, 'native_callbacks_pending');
+    const audit = await call(s.base, 'GET', '/platform/providers/google/audit', s.admin.token);
+    assert.ok(audit.body.events.some((event) => event.action === 'enable_blocked' && event.outcome === 'failure'));
     const disabled = await call(s.base, 'POST', '/platform/providers/google/disable', s.admin.token, { password: DEFAULT_PASSWORD });
     assert.equal(disabled.status, 200);
     assert.equal(disabled.body.provider.enabled, false);
