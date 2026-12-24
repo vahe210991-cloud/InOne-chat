@@ -1,4 +1,4 @@
-import { randomBytes, generateKeyPairSync, createSign } from 'node:crypto';
+import { randomBytes, generateKeyPairSync, createSign, createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/server.js';
@@ -128,11 +128,7 @@ test('Apple Android Services ID OAuth callback is state-once and PKCE-bound', as
     });
 
     const codeVerifier = randomBytes(32).toString('base64url');
-    const codeChallenge = Buffer.from(
-      await import('node:crypto').then(({ createHash }) =>
-        createHash('sha256').update(codeVerifier).digest(),
-      ),
-    ).toString('base64url');
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
     const started = await call(s.base, 'POST', '/auth/provider/apple/start', '', { codeChallenge });
     assert.equal(started.status, 200);
     const authorization = new URL(started.body.authorizationUrl);
