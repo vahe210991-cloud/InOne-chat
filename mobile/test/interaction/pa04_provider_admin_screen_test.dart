@@ -99,16 +99,32 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -900));
-    await tester.pumpAndSettle();
+    final scrollable = find.byType(Scrollable).first;
 
-    expect(find.text('Google Android OAuth client ID'), findsOneWidget);
-    expect(find.text('Google iOS OAuth client ID'), findsOneWidget);
-    expect(find.text('Google Web server client ID'), findsOneWidget);
-    expect(find.text('Google OAuth client secret'), findsOneWidget);
-    expect(find.text('Save encrypted configuration'), findsOneWidget);
-    expect(find.text('Validate provider metadata'), findsOneWidget);
-    expect(find.text('Disable provider'), findsOneWidget);
+    // The admin form is intentionally taller than a phone viewport. Scroll
+    // each field into view before asserting it rather than flinging past the
+    // earlier fields and then expecting off-screen widgets to remain mounted.
+    for (final label in [
+      'Google Android OAuth client ID',
+      'Google iOS OAuth client ID',
+      'Google Web server client ID',
+      'Google OAuth client secret',
+      'Save encrypted configuration',
+      'Validate provider metadata',
+      'Disable provider',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(label),
+        300,
+        scrollable: scrollable,
+      );
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.scrollUntilVisible(
+      find.textContaining('Enable is intentionally unavailable'),
+      300,
+      scrollable: scrollable,
+    );
     expect(find.textContaining('Enable is intentionally unavailable'), findsOneWidget);
     expect(find.textContaining('TEST STUB'), findsOneWidget);
     expect(find.textContaining('never read back'), findsOneWidget);
