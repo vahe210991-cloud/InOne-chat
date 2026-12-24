@@ -499,24 +499,52 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       return rows[0]?.role ?? null;
     },
     async providerConfigList() {
-      const { rows } = await pool.query('SELECT provider, client_ids, enabled, saved_at, validated_at, validation_result, validation_scope, encryption_key_id FROM provider_auth_configs ORDER BY provider');
-      return rows.map((r) => ({ provider: r.provider, clientIds: r.client_ids, enabled: r.enabled, savedAt: Number(r.saved_at), validatedAt: r.validated_at === null ? null : Number(r.validated_at), validationResult: r.validation_result, validationScope: r.validation_scope, keyId: r.encryption_key_id }));
+      const { rows } = await pool.query('SELECT provider, client_ids, client_ids_by_platform, enabled, saved_at, validated_at, validation_result, validation_scope, encryption_key_id FROM provider_auth_configs ORDER BY provider');
+      return rows.map((r) => ({
+        provider: r.provider,
+        clientIds: r.client_ids,
+        clientIdsByPlatform: r.client_ids_by_platform && Object.keys(r.client_ids_by_platform).length
+          ? r.client_ids_by_platform
+          : { android: r.client_ids, ios: r.client_ids },
+        enabled: r.enabled,
+        savedAt: Number(r.saved_at),
+        validatedAt: r.validated_at === null ? null : Number(r.validated_at),
+        validationResult: r.validation_result,
+        validationScope: r.validation_scope,
+        keyId: r.encryption_key_id,
+      }));
     },
     async providerConfigGet(provider) {
-      const { rows } = await pool.query('SELECT provider, client_ids, secret_ciphertext, secret_nonce, secret_auth_tag, encryption_key_id, enabled, saved_at, validated_at, validation_result, validation_scope FROM provider_auth_configs WHERE provider = $1', [provider]);
+      const { rows } = await pool.query('SELECT provider, client_ids, client_ids_by_platform, secret_ciphertext, secret_nonce, secret_auth_tag, encryption_key_id, enabled, saved_at, validated_at, validation_result, validation_scope FROM provider_auth_configs WHERE provider = $1', [provider]);
       const r = rows[0];
-      return r ? { provider: r.provider, clientIds: r.client_ids, ciphertext: r.secret_ciphertext, nonce: r.secret_nonce, tag: r.secret_auth_tag, keyId: r.encryption_key_id, enabled: r.enabled, savedAt: Number(r.saved_at), validatedAt: r.validated_at === null ? null : Number(r.validated_at), validationResult: r.validation_result, validationScope: r.validation_scope } : null;
+      return r ? {
+        provider: r.provider,
+        clientIds: r.client_ids,
+        clientIdsByPlatform: r.client_ids_by_platform && Object.keys(r.client_ids_by_platform).length
+          ? r.client_ids_by_platform
+          : { android: r.client_ids, ios: r.client_ids },
+        ciphertext: r.secret_ciphertext,
+        nonce: r.secret_nonce,
+        tag: r.secret_auth_tag,
+        keyId: r.encryption_key_id,
+        enabled: r.enabled,
+        savedAt: Number(r.saved_at),
+        validatedAt: r.validated_at === null ? null : Number(r.validated_at),
+        validationResult: r.validation_result,
+        validationScope: r.validation_scope,
+      } : null;
     },
-    async providerConfigSave({ provider, clientIds, ciphertext, nonce, tag, keyId, actor, at }) {
+    async providerConfigSave({ provider, clientIds, clientIdsByPlatform, ciphertext, nonce, tag, keyId, actor, at }) {
       await inTransaction(async (c) => {
         await c.query(
-          `INSERT INTO provider_auth_configs (provider, client_ids, secret_ciphertext, secret_nonce, secret_auth_tag, encryption_key_id, enabled, saved_by, saved_at, validated_at, validation_result, validation_scope, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7, $8, NULL, NULL, NULL, $8)
-           ON CONFLICT (provider) DO UPDATE SET client_ids = EXCLUDED.client_ids, secret_ciphertext = EXCLUDED.secret_ciphertext,
-             secret_nonce = EXCLUDED.secret_nonce, secret_auth_tag = EXCLUDED.secret_auth_tag, encryption_key_id = EXCLUDED.encryption_key_id,
+          `INSERT INTO provider_auth_configs (provider, client_ids, client_ids_by_platform, secret_ciphertext, secret_nonce, secret_auth_tag, encryption_key_id, enabled, saved_by, saved_at, validated_at, validation_result, validation_scope, updated_at)
+           VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, FALSE, $8, $9, NULL, NULL, NULL, $9)
+           ON CONFLICT (provider) DO UPDATE SET client_ids = EXCLUDED.client_ids, client_ids_by_platform = EXCLUDED.client_ids_by_platform,
+             secret_ciphertext = EXCLUDED.secret_ciphertext, secret_nonce = EXCLUDED.secret_nonce,
+             secret_auth_tag = EXCLUDED.secret_auth_tag, encryption_key_id = EXCLUDED.encryption_key_id,
              enabled = FALSE, saved_by = EXCLUDED.saved_by, saved_at = EXCLUDED.saved_at, validated_at = NULL,
              validation_result = NULL, validation_scope = NULL, updated_at = EXCLUDED.updated_at`,
-          [provider, clientIds, ciphertext, nonce, tag, keyId, actor, at],
+          [provider, clientIds, JSON.stringify(clientIdsByPlatform), ciphertext, nonce, tag, keyId, actor, at],
         );
         await c.query("INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, 'saved', 'success', 'encrypted_configuration_replaced', $3)", [provider, actor, at]);
       });
