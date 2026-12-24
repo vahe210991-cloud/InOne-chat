@@ -879,3 +879,14 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 - Provider physical screen/backend specification: development/architecture/PROVIDER-AUTH-ADMIN-SCREENS.md (PA-04 overview, PA-05 provider detail).
 - Completed in this follow-up: non-production TEST_STUB endpoint with one-use nonce, server-minted process-scoped `.test.invalid` identities, explicit response/startup warning, config + createServer production rejection, typed Flutter session helper and backend/mobile tests. Identity resets on backend restart; this is not real OAuth and not an admin-managed provider configuration.
 - Next: implement persistent admin-managed provider configuration/secret storage and physical PA-04/PA-05 screens; then implement the approved contact/block domain and first-contact UI with server-side message and 1:1 call enforcement. Native Google/Apple SDK callbacks and real provider credentials remain a separate production gate. Preserve current fail-closed MLS/Calls gates.
+
+
+## 2026-12-24 — Next step: PA-05 provider configuration backend
+
+1. Continue on work/inone-five-priority-remediation-2026-12-24 / PR #353; first re-fetch live main, PR head, and all Actions for the exact latest SHA. Do not merge.
+2. Read development/architecture/PROVIDER-AUTH-ADMIN-SCREENS.md and inspect current provider auth, platform admin role/step-up, PostgreSQL migration/store and audit patterns.
+3. Define the approved server-side secret facility and encryption/key-rotation model before accepting any real OAuth secret. Do not persist secrets in Flutter, logs, Git, audit payloads or read responses.
+4. Implement provider config persistence, redacted append-only audit, role-gated status/save/validate/enable/disable routes and production-readiness guards only after contract and secret facility are established.
+5. Add PostgreSQL + memory tests for unauthorized access, secret write-only behavior, redaction, audit immutability, provider lifecycle, stub fail-closed and validation failure.
+6. Implement PA-05 physical screen with typed repository; distinguish saved, validated and enabled states. Keep real sign-in hidden until native Google/Apple SDK callback work is complete.
+7. Run all applicable exact-SHA Actions and physical device acceptance separately; keep PR Draft and unmerged until owner acceptance.
