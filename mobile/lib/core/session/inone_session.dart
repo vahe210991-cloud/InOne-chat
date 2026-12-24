@@ -369,12 +369,6 @@ class InOneSession extends ChangeNotifier {
       authenticated: false,
       body: {'provider': provider, 'idToken': idToken, 'nonce': nonce},
     );
-    return _consumeProviderVerification(verified);
-  }
-
-  Future<Map<String, dynamic>> _consumeProviderVerification(
-    Map<String, dynamic> verified,
-  ) async {
     final status = verified['status'];
     if (status == 'linked') {
       final userId = verified['userId'];
@@ -1905,7 +1899,8 @@ class InOneSession extends ChangeNotifier {
     if (_loggingOut) {
       throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
     }
-    if (ticket.isEmpty || ticket.length > 256 ||
+    if (ticket.isEmpty ||
+        ticket.length > 256 ||
         !RegExp(r'^[A-Za-z0-9_-]{43,128}
   /// This is a TEST_STUB flow, not Google/Apple OAuth; the server owns all identity claims.
   Future<Map<String, dynamic>> verifyProviderTestStub({
@@ -3375,16 +3370,42 @@ class InOneSession extends ChangeNotifier {
   }
 }
 ).hasMatch(codeVerifier)) {
-      throw ArgumentError('Invalid Apple callback proof');
+      throw ArgumentError('Invalid Apple callback credentials');
     }
-    _providerRegistrationTicket = null;
     await initialize();
     final verified = await _client.post(
       '/auth/provider/apple/complete',
       authenticated: false,
       body: {'ticket': ticket, 'codeVerifier': codeVerifier},
     );
-    return _consumeProviderVerification(verified);
+    final status = verified['status'];
+    if (status == 'linked') {
+      final userId = verified['userId'];
+      final proof = verified['proof'];
+      if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+        throw const ApiException(code: 'invalid_provider_proof', statusCode: 502, retryable: false);
+      }
+      await _loginWithProviderProof(userId: userId, proof: proof);
+      return {'status': 'linked', 'userId': userId};
+    }
+    if (status == 'new') {
+      if (_loggingOut) {
+        throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      }
+      final registrationTicket = verified['ticket'];
+      final email = verified['email'];
+      final relay = verified['relay'];
+      if (registrationTicket is! String ||
+          registrationTicket.isEmpty ||
+          email is! String ||
+          email.isEmpty ||
+          relay is! bool) {
+        throw const ApiException(code: 'invalid_provider_registration_ticket', statusCode: 502, retryable: false);
+      }
+      _providerRegistrationTicket = registrationTicket;
+      return {'status': 'registration_required', 'email': email, 'relay': relay};
+    }
+    throw const ApiException(code: 'invalid_provider_verification_response', statusCode: 502, retryable: false);
   }
 
   /// Uses the backend's explicitly non-production synthetic provider identity.
