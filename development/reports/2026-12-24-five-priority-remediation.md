@@ -164,3 +164,25 @@ Security boundary: do not simply invent Google/Apple client IDs or accept caller
 3. Add PA-04/PA-05 to the physical platform-admin UI and connect them to the protected backend contract.
 4. Implement the contact graph/block domain and first-contact Accept/Block UI, with the approved narrow scope and server-side message/call enforcement.
 5. Do not enable live provider sign-in until native Google/Apple callbacks and real credentials are configured and end-to-end tested.
+
+
+## 6. PA-04 provider administration screen — initial physical host integration
+
+- Added mobile/lib/ui_dart_source/screens/admin/pa04_provider_admin_screen.dart and exported it from mobile/lib/ui_dart_source/inone.dart.
+- Added a platform-role-gated Authentication providers entry to the authenticated profile menu and a reachable providerAdmin route in mobile/lib/app/inone_mobile_app.dart.
+- PA-04 displays Google and Sign in with Apple, distinguishes debug TEST STUB from production-blocked state, and prominently instructs administrators to replace the stub with real credentials in the InOne Admin Panel.
+- Added mobile/test/interaction/pa04_provider_admin_screen_test.dart for provider visibility, TEST STUB copy, production warning and detail-action callback.
+- Explicit boundary: PA-04 is a physical Flutter host screen, not yet a functional credential-management panel. PA-05 currently surfaces an explicit blocked notice; no secret is accepted, stored, or falsely reported as saved. The canonical backend has no verified persistent provider-admin configuration contract or approved secret-store facility. Existing OAuth audience IDs remain environment-configured. Do not implement a fake Save action or persist secrets in mobile storage.
+- Required next backend work: define owner/admin authorization and step-up policy; select approved server-side secret facility; implement encrypted secret references, non-secret provider settings, append-only redacted audit, migration, API contract, validation/enable guards and PostgreSQL/memory tests. Then wire PA-05 and real admin operations.
+
+Verification: source added; Flutter widget tests authored but NOT RUN in this environment. Exact-SHA GitHub Actions for the final commit must be checked. No physical-device acceptance is claimed.
+
+WBS: Beta 1.0 Frontend Flutter and approved UI (25%) and API↔UI integration (15%); no percentage change. The screen is a partial UI route only and does not meet Definition of Done.
+
+Five previous tasks: (1) keep MLS disabled-by-default; (2) validate provider TEST_STUB backend guards; (3) validate provider session flow and ticket secrecy; (4) retain explicit native Google/Apple callback blocker; (5) preserve existing platform-admin role gate.
+
+Five next tasks: (1) reconcile platform owner/admin permissions and step-up requirements; (2) choose approved server-side secret storage/encryption and key rotation design; (3) add persistent provider config + audit migration and store contract; (4) add protected read/write/validate/enable/disable API with negative tests; (5) implement PA-05 typed repository + form and run exact-SHA Flutter/backend CI.
+
+- Branch: work/inone-five-priority-remediation-2026-12-24
+- Implementation commit before report update: 5d823142fdb5854b1f01b0bfb8b097e6e18bab18
+- PR: https://github.com/vahe210991-cloud/InOne-chat/pull/353 (Draft, unmerged)
