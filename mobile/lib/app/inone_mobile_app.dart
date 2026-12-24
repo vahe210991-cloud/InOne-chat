@@ -3925,11 +3925,14 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         return InOneProviderNicknameScreen(
           providerWarning: _providerStubWarning,
           onSubmit: _registerProviderNickname,
-          onBack: () => setState(() {
-            _providerRegistrationEmail = null;
-            _providerStubWarning = null;
-            _screen = 'login';
-          }),
+          onBack: () {
+            _session.cancelPendingProviderRegistration();
+            setState(() {
+              _providerRegistrationEmail = null;
+              _providerStubWarning = null;
+              _screen = 'login';
+            });
+          },
           onDone: () {
             _providerRegistrationEmail = null;
             _afterLogin();
