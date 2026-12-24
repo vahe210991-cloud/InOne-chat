@@ -900,3 +900,14 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 4. Wire PA-04 provider status, masked client-ID summary, last validation outcome and redacted immutable audit. Show metadata-only validation label and permanently visible TEST_STUB notice where applicable.
 5. Keep Enable disabled in UI until native Google/Apple SDK callbacks and token exchange proof are implemented. Do not enable provider login from metadata validation alone.
 6. Add native SDK integration and end-to-end provider login tests; only after successful real provider exchange can enable be opened. Keep PR #353 Draft and unmerged pending owner acceptance.
+
+
+## 2026-12-24 — Next: verify PA-05 end-to-end
+
+1. Fetch current PR head and exact-SHA Actions. Fix backend, PostgreSQL migration, API and Flutter test failures.
+2. Confirm PA-05 step-up behavior for password-active and provider-linked accounts, including one-use email token consumption.
+3. Test Google and Apple save flows against a PostgreSQL-backed deployment with a non-production infrastructure keyring. Confirm no secret appears in responses, logs, audit, crash output or app persistence.
+4. Test key rotation: keep old key ID, set new active ID, re-save both providers, verify new key IDs, then retire old key only after no records reference it.
+5. Verify metadata validation labels are honest and no client-secret exchange is claimed. Provider Enable remains blocked.
+6. Complete native Google/Apple SDK callbacks and token-exchange verification in a separate reviewed step; only then revisit enablement.
+7. Keep PR #353 Draft and unmerged until all checks and owner acceptance pass.
