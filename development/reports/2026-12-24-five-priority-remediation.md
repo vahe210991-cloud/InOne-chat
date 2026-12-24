@@ -245,3 +245,4 @@ Implemented on the existing remediation branch:
 - `GET /auth/provider/config` exposes the platform-specific public identifiers only when a provider is enabled and metadata-validated. Enable remains blocked and no real provider is enabled.
 - Added service, API and PostgreSQL assertions for platform separation, invalid/missing platform IDs, persistence and correct audience verification. CI for this new migration/UI change is pending.
 - Added `InOneSession.providerClientIds(provider)` to read only the enabled provider's Android/iOS public IDs from `/auth/provider/config`; the typed mobile test verifies no Authorization header or secret data is sent/returned.
+- PA-05 now also requires the Google Web server client ID. The native clients use their platform IDs for SDK setup and request an ID token with the shared server audience; the backend verifies Google ID tokens against that server ID only. Legacy combined client-ID records remain compatible during rollout.
