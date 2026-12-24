@@ -86,7 +86,7 @@ void main() {
 
     expect(find.byType(InOneLoginScreen), findsOneWidget);
     expect(find.text('Մուտք'), findsOneWidget);
-    expect(find.text('Google'), findsOneWidget);
-    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('Google · TEST STUB'), findsOneWidget);
+    expect(find.text('Apple · TEST STUB'), findsOneWidget);
   });
 }
