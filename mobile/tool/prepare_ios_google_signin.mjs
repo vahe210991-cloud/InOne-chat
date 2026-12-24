@@ -207,20 +207,21 @@ import UIKit
     guard
       let values = arguments as? [String: Any],
       let nonce = values["nonce"] as? String,
-      let clientId = values["clientId"] as? String,
+      let clientIds = values["clientIds"] as? [String],
       !nonce.isEmpty,
       nonce.utf8.count <= 256,
-      !clientId.isEmpty,
-      clientId.utf8.count <= 255
+      !clientIds.isEmpty,
+      clientIds.count <= 5,
+      clientIds.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 255 })
     else {
       result(FlutterError(
         code: "invalid_provider_request",
-        message: "A valid nonce and Apple iOS client ID are required.",
+        message: "A valid nonce and Apple iOS client ID allowlist are required.",
         details: nil
       ))
       return
     }
-    guard Bundle.main.bundleIdentifier == clientId else {
+    guard clientIds.contains(Bundle.main.bundleIdentifier ?? "") else {
       result(FlutterError(
         code: "provider_configuration_mismatch",
         message: "Apple iOS client ID does not match the installed app bundle ID.",
@@ -253,12 +254,13 @@ import UIKit
     guard
       let values = arguments as? [String: Any],
       let nonce = values["nonce"] as? String,
-      let clientId = values["clientId"] as? String,
+      let clientIds = values["clientIds"] as? [String],
       let serverClientId = values["serverClientId"] as? String,
       !nonce.isEmpty,
       nonce.utf8.count <= 256,
-      !clientId.isEmpty,
-      clientId.utf8.count <= 512,
+      !clientIds.isEmpty,
+      clientIds.count <= 5,
+      clientIds.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 512 }),
       !serverClientId.isEmpty,
       serverClientId.utf8.count <= 512
     else {
@@ -272,7 +274,7 @@ import UIKit
 
     // Accept only public IDs injected from protected native build variables.
     guard
-      Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String == clientId,
+      clientIds.contains(Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String ?? ""),
       Bundle.main.object(forInfoDictionaryKey: "GIDServerClientID") as? String == serverClientId
     else {
       result(FlutterError(
