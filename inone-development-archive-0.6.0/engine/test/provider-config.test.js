@@ -183,6 +183,22 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   });
 });
 
+test('provider config rejects incomplete or ambiguous platform client ID maps', async () => {
+  const { service } = serviceFor(async () => { throw new Error('not used'); });
+  const secrets = { clientSecret: 'valid-google-client-secret' };
+  await assert.rejects(service.save('google', {
+    clientIdsByPlatform: { android: ['android-client.apps.googleusercontent.com'] },
+    secrets,
+  }, 'actor'), /clientIdsByPlatform\.ios/);
+  await assert.rejects(service.save('google', {
+    clientIdsByPlatform: {
+      android: ['android-client.apps.googleusercontent.com', 'android-client.apps.googleusercontent.com'],
+      ios: ['ios-client.apps.googleusercontent.com'],
+    },
+    secrets,
+  }, 'actor'), /clientIdsByPlatform\.android/);
+});
+
 test('provider verifier cache follows admin credential replacement and rejects the old audience', async () => {
   const discoveryFetch = async () => ({
     ok: true,
