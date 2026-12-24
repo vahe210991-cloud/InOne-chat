@@ -1524,6 +1524,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       }
 
       if (req.method === 'POST' && p === '/auth/provider/verify') {
+        // The admin-managed provider store is the production source of truth. Real sign-in remains fail-closed until native SDK callbacks are integrated.
+        if (providerConfigService) return send(res, 503, { error: 'native Google/Apple SDK callbacks are not integrated', code: 'native_provider_callbacks_pending' });
         const perAddress = await checkRate('providerAuthPerAddress', clientIp(req));
         if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
         const provider = body.provider;
