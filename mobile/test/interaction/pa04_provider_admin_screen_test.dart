@@ -20,6 +20,7 @@ class _FakeSession extends InOneSession {
         'providers': [],
         'encryptionReady': true,
         'nativeCallbacksReady': false,
+        'testStubEnabled': false,
       };
     }
     if (method == 'GET' && path == '/platform/providers/google') {
