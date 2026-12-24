@@ -90,8 +90,8 @@ if (!project.includes(packageUrl)) {
 }
 // Firebase iOS SDK 13.1.1 and GoogleSignIn 10.1.0 require iOS 15+.
 // Normalize all Xcode build configurations to the same deployment target.
-project = project.replace(/^[\\t ]*IPHONEOS_DEPLOYMENT_TARGET = [^;]+;\\r?\\n/gm, '');
-project = project.replace(/buildSettings = \\{/g, 'buildSettings = {\\n\\t\\t\\t\\tIPHONEOS_DEPLOYMENT_TARGET = 15.0;');
+project = project.replace(/^[\t ]*IPHONEOS_DEPLOYMENT_TARGET = [^;]+;\r?\n/gm, '');
+project = project.replace(/buildSettings = \{/g, 'buildSettings = {\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 15.0;');
 fs.writeFileSync(projectFile, project);
 
 const swift = `import Flutter
