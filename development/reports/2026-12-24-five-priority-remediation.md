@@ -110,7 +110,10 @@ Feed:
 - `inone-development-archive-0.6.0/engine/test/api-contract.test.js`
 - `inone-development-archive-0.6.0/engine/.env.example`
 - `mobile/README.md`
+- `docs/continuity/CURRENT-STATE.md`
 - `docs/continuity/DECISIONS.md`
+- `docs/continuity/NEXT-SESSION.md`
+- `mobile/API-CONTRACTS-BETA-1.md`
 - `development/reports/2026-12-24-92-screen-integration-crosswalk.md`
 
 ## Non-claims / next gates
