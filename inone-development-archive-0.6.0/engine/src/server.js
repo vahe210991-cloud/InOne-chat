@@ -1040,7 +1040,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       const p = url.pathname;
 
       // Preserve the maintenance write lock for Feed mutations without adding a flag read to unrelated routes.
-      if (['POST', 'PATCH', 'DELETE'].includes(req.method) && p.startsWith('/feed/posts')
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
+        && (p.startsWith('/feed/posts') || p.startsWith('/feed/comments'))
         && (await currentFlags())['maintenance.enabled']) {
         return send(res, 503, { error: 'maintenance', code: 'maintenance' });
       }
@@ -1053,6 +1054,10 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         if (error?.code === 'FEED_POST_IDEMPOTENCY_CONFLICT') return send(res, 409, { error: 'idempotency key conflict', code: 'idempotency_conflict' });
         if (error?.code === 'FEED_POST_REVISION_CONFLICT') return send(res, 409, { error: 'post revision is stale', code: 'revision_conflict' });
         if (error?.code === 'FEED_POST_NOT_FOUND') return send(res, 404, { error: 'post not found', code: 'not_found' });
+        if (error?.code === 'FEED_COMMENT_INVALID') return send(res, 400, { error: 'invalid comment request', code: 'invalid_comment' });
+        if (error?.code === 'FEED_COMMENT_IDEMPOTENCY_CONFLICT') return send(res, 409, { error: 'comment idempotency key conflict', code: 'idempotency_conflict' });
+        if (error?.code === 'FEED_COMMENT_REVISION_CONFLICT') return send(res, 409, { error: 'comment revision is stale', code: 'revision_conflict' });
+        if (error?.code === 'FEED_COMMENT_NOT_FOUND') return send(res, 404, { error: 'comment not found', code: 'not_found' });
         throw error;
       };
       if (p === '/feed/posts' && req.method === 'POST') {
@@ -1103,6 +1108,80 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         stream.pipe(res);
         return;
       }
+      const feedCommentsMatch = p.match(/^\/feed\/posts\/([a-f0-9]{32})\/comments$/u);
+      if (feedCommentsMatch) {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed comments API unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const rate = await checkRate('notificationsPerAccount', d.userId);
+        if (!rate.allowed) return send(res, 429, { error: 'Feed interaction rate limit exceeded', code: 'rate_limited', retryAt: new Date(rate.retryAt).toISOString() });
+        const postId = feedCommentsMatch[1];
+        if (req.method === 'GET') {
+          try { return send(res, 200, await feedPostStore.listComments({ postId, viewerId: d.userId, cursor: url.searchParams.get('cursor') })); }
+          catch (error) { return feedPostError(error); }
+        }
+        if (req.method === 'POST') {
+          if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+          if (!body || typeof body !== 'object' || Array.isArray(body)
+            || Object.keys(body).some((key) => key !== 'body') || typeof body.body !== 'string') {
+            return send(res, 400, { error: 'body is required', code: 'invalid_comment' });
+          }
+          try {
+            const result = await feedPostStore.createComment({
+              postId, authorId: d.userId, body: body.body, idempotencyKey: req.headers['idempotency-key'],
+            });
+            return send(res, result.replayed ? 200 : 201, result.comment);
+          } catch (error) { return feedPostError(error); }
+        }
+        return send(res, 405, { error: 'method not allowed' });
+      }
+
+      const feedCommentMatch = p.match(/^\/feed\/comments\/([a-f0-9]{32})$/u);
+      if (feedCommentMatch) {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed comments API unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const rate = await checkRate('notificationsPerAccount', d.userId);
+        if (!rate.allowed) return send(res, 429, { error: 'Feed interaction rate limit exceeded', code: 'rate_limited', retryAt: new Date(rate.retryAt).toISOString() });
+        if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+        const commentId = feedCommentMatch[1];
+        if (req.method === 'PATCH') {
+          if (!body || typeof body !== 'object' || Array.isArray(body)
+            || Object.keys(body).some((key) => !['body', 'expectedRevision'].includes(key))
+            || typeof body.body !== 'string' || !Number.isSafeInteger(body.expectedRevision)) {
+            return send(res, 400, { error: 'body and expectedRevision are required', code: 'invalid_comment' });
+          }
+          try {
+            return send(res, 200, await feedPostStore.updateComment({
+              commentId, authorId: d.userId, body: body.body, expectedRevision: body.expectedRevision,
+            }));
+          } catch (error) { return feedPostError(error); }
+        }
+        if (req.method === 'DELETE') {
+          if (Object.keys(body ?? {}).length) return send(res, 400, { error: 'delete accepts no body', code: 'invalid_comment' });
+          try { return send(res, 200, await feedPostStore.deleteComment({ commentId, authorId: d.userId })); }
+          catch (error) { return feedPostError(error); }
+        }
+        return send(res, 405, { error: 'method not allowed' });
+      }
+
+      const feedLikeMatch = p.match(/^\/feed\/posts\/([a-f0-9]{32})\/like$/u);
+      if (feedLikeMatch) {
+        if (!feedPostStore) return send(res, 503, { error: 'Feed likes API unavailable', code: 'feed_unavailable' });
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized', code: 'unauthorized' });
+        const rate = await checkRate('notificationsPerAccount', d.userId);
+        if (!rate.allowed) return send(res, 429, { error: 'Feed interaction rate limit exceeded', code: 'rate_limited', retryAt: new Date(rate.retryAt).toISOString() });
+        if (await inRecoveryWindow(req)) return send(res, 403, { error: 'device restricted', code: 'device_restricted' });
+        if (Object.keys(body ?? {}).length) return send(res, 400, { error: 'like operations accept no body', code: 'invalid_like' });
+        if (req.method !== 'PUT' && req.method !== 'DELETE') return send(res, 405, { error: 'method not allowed' });
+        try {
+          return send(res, 200, await feedPostStore.setLike({
+            postId: feedLikeMatch[1], viewerId: d.userId, liked: req.method === 'PUT',
+          }));
+        } catch (error) { return feedPostError(error); }
+      }
+
       const feedPostMatch = p.match(/^\/feed\/posts\/([a-f0-9]{32})$/u);
       if (feedPostMatch) {
         if (!feedPostStore) return send(res, 503, { error: 'Feed post API unavailable', code: 'feed_unavailable' });

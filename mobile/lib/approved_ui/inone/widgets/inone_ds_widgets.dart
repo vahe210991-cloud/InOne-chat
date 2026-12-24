@@ -195,6 +195,7 @@ class InOneIconAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.inone;
     return Semantics(
+      container: true,
       button: true,
       label: semanticLabel,
       child: InkResponse(

@@ -226,7 +226,7 @@
 | 6 | feat/flutter-feed-timeline | Timeline, post detail, own posts, edit/delete |
 | 7 | test/feed-beta1-e2e-acceptance | Security, PostgreSQL, worker, Flutter и E2E evidence |
 | 8 | feat/feed-audience-authorization | Five audience scopes, server-side policy and membership checks |
-| 9 | feat/feed-comments-likes | Audience-scoped comments and likes, counts, pagination and notifications |
+| 9 | feat/feed-comments-likes-beta1-2026-12-23 | IN PROGRESS: approved API contract, migration 0053, PostgreSQL store, authenticated routes and typed Flutter repository; PostgreSQL/Flutter exact-SHA acceptance pending |
 | 10 | feat/feed-chat-sharing | Share post reference and safe preview through existing Chat/MLS |
 | 11 | ops/feed-beta1-production-readiness | Deployment, observability, runbooks, rollback |
 
@@ -343,7 +343,8 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 - При изменении аудитории или membership комментарии автоматически наследуют новую доступность публикации.
 - Удаление публикации немедленно скрывает её комментарии и запрещает дальнейшие операции.
 - Реализовать счётчик комментариев, устойчивую сортировку, idempotency создания и защиту от конкурентных изменений.
-- Уведомления о новых комментариях отправлять через существующую notification architecture с учётом privacy/access checks; не раскрывать текст комментария или сам факт закрытой публикации пользователям без доступа.
+- Уведомления о новых комментариях отправлять только владельцу публикации через существующую notification architecture; уведомление нейтральное, без текста комментария, и скрывается при удалении комментария/публикации.
+- Утверждённый API-контракт (2026-12-23): максимум 4 000 Unicode code points после NFC normalization и trimming; страница 20 комментариев, chronological oldest-first; cursor signed, viewer/post-bound, сохраняет PostgreSQL microseconds и не содержит account IDs.
 
 ### 11.3 Лайки
 
@@ -351,7 +352,7 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 - Один пользователь может иметь не более одного активного лайка на публикацию.
 - Поддержать add/remove, idempotency, защиту от гонок и согласованный счётчик.
 - Feed/post DTO возвращает count и состояние текущего пользователя (`likedByMe`) только после успешной audience authorization.
-- Если будет список пользователей, поставивших лайк, он подчиняется той же аудитории и не раскрывает внутренние user/account/device/session IDs.
+- Утверждённый Beta 1.0 scope не включает список пользователей, поставивших лайк. DTO содержит только likesCount и likedByMe.
 - После удаления публикации лайки скрываются и дальнейшие операции запрещаются.
 
 ### 11.4 Поделиться публикацией через контакты
@@ -379,9 +380,26 @@ Post artifact physical cleanup remains incomplete: delete writes a durable clean
 1. Завершить и принять базовый Feed foundation: upload/worker, post lifecycle, read/media, Flutter timeline/composer.
 2. Audience schema/API и central authorization policy. Это prerequisite для social endpoints, а не UI-only feature.
 3. Flutter audience picker только при создании публикации. В режиме редактирования показывать текущую аудиторию как неизменяемое значение; доступны только описание и удаление.
-4. Comments API + Flutter comments UI + notifications.
-5. Likes API + Flutter like state/count/list.
+4. Comments and likes API + typed Flutter repository; no replies, comment likes or liker list.
 6. Chat/MLS share reference + safe preview + authorization checks.
 7. Расширить E2E/security/performance matrix и пройти Beta release gate.
 
 Социальные функции не должны маскировать незавершённость базового Feed. Production readiness, worker isolation и release gates из предыдущих разделов остаются обязательными.
+
+
+## 12. Comments and likes implementation status — 2026-12-23
+
+**Product and API contract:** APPROVED by owner on 2026-12-23. Canonical task FEED-INTERACTION-001 is P1 / Beta 1.0. Exact contract: `development/architecture/FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md`.
+
+**Implementation branch:** `feat/feed-comments-likes-beta1-2026-12-23`, based on live main `8de7802c400235534d80d7edc065ae3c5ce50d1f`.
+
+- Migration 0053 adds comments, likes and privacy-safe generic comment notifications to the existing inbox.
+- Feed store rechecks current post ACL and locks the parent post before comment/like mutations; comment edit/delete lock parent before comment row to serialize against post deletion.
+- Comment cursor stores PostgreSQL timestamp precision as a six-digit UTC timestamp, is HMAC-bound to viewer and post, and contains no viewer/account ID.
+- Like uniqueness is enforced by the database primary key `(post_id, user_id)`; add/remove are state-setting and idempotent.
+- Existing notification rate limiter is reused; no new numeric limits are introduced.
+- Flutter has typed comment/page/like DTOs, repository methods and safe idempotency-header transport.
+- Production Feed publishing/upload gate is unchanged and remains disabled by default.
+- Remaining acceptance: execute Engine unit + PostgreSQL integration suites and Flutter tests on the exact PR SHA; audit the active mobile host/UI route before claiming end-to-end UI completion.
+
+No WBS v1.1 weights or historical progress percentages are changed by this status update.

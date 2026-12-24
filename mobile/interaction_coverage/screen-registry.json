@@ -1582,6 +1582,190 @@
         }
       ],
       "apiContractId": "GR-04"
+    },
+    {
+      "screenId": "D100",
+      "sourceId": "D100",
+      "file": "lib/approved_ui/inone/screens/feed/inone_feed_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "contractStatus": "APPROVED",
+      "integrationStatus": "INTEGRATED",
+      "actions": [
+        {
+          "id": "D100.navigation.tab",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Dispatch the selected main-navigation tab through the host callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 Feed dispatches navigation and notification actions"
+        },
+        {
+          "id": "D100.publishing.disabled",
+          "sourcePattern": "onAdd: widget.onAdd",
+          "expectedBehavior": "Keep publishing behind the approved production media pipeline gate and show the disabled-state notice.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed timeline renders server data and keeps publishing disabled"
+        },
+        {
+          "id": "D100.search.disabled",
+          "sourcePattern": "onTap: widget.onSearch",
+          "expectedBehavior": "Search is hidden until a Feed search API contract is implemented.",
+          "disposition": "not_wired",
+          "reason": "The host passes showSearch: false because Feed search is not part of this stage.",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 hides unsupported search and filters"
+        },
+        {
+          "id": "D100.notifications",
+          "sourcePattern": "onTap: widget.onNotifications",
+          "expectedBehavior": "Open the authenticated in-app notifications screen from the Feed header.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 Feed dispatches navigation and notification actions"
+        },
+        {
+          "id": "D100.filters.disabled",
+          "sourcePattern": "onChanged: (index) {",
+          "expectedBehavior": "Audience filters remain hidden until each filter has a supported API contract.",
+          "disposition": "not_wired",
+          "reason": "The host passes showFilters: false because organization, group and saved-feed filters are not implemented by the current Feed API.",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 hides unsupported search and filters"
+        },
+        {
+          "id": "D100.retry",
+          "sourcePattern": "onPressed: widget.onRetry",
+          "expectedBehavior": "Retry the authenticated timeline request after a loading failure.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "D100 retry action reloads the authenticated timeline"
+        }
+      ]
+    },
+    {
+      "screenId": "FEED-DETAIL",
+      "sourceId": "D100-DETAIL",
+      "file": "lib/ui_dart_source/screens/main/inone_feed_post_detail_screen.dart",
+      "scope": "beta1",
+      "required": true,
+      "contractStatus": "APPROVED",
+      "integrationStatus": "INTEGRATED",
+      "actions": [
+        {
+          "id": "FEED-DETAIL.edit-dialog.cancel",
+          "sourcePattern": "onPressed: () => Navigator.of(context).pop(),",
+          "expectedBehavior": "Close the edit dialog without changing the persisted comment.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.edit-dialog.save",
+          "sourcePattern": "onPressed: () => Navigator.of(context).pop(_controller.text),",
+          "expectedBehavior": "Submit the edited comment text to the revision-checked API.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.delete-dialog.cancel",
+          "sourcePattern": "onPressed: () => Navigator.of(context).pop(false),",
+          "expectedBehavior": "Cancel comment deletion and preserve the comment.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.delete-dialog.confirm",
+          "sourcePattern": "onPressed: () => Navigator.of(context).pop(true),",
+          "expectedBehavior": "Confirm deletion through the author-only comment delete API.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.navigation.tab",
+          "sourcePattern": "onSelected: widget.onTab",
+          "expectedBehavior": "Forward bottom-navigation selection to the authenticated app host.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.navigation.back",
+          "sourcePattern": "onTap: widget.onBack",
+          "expectedBehavior": "Return to the Feed timeline through the host callback.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.retry",
+          "sourcePattern": "onRetry: _load",
+          "expectedBehavior": "Retry the authenticated post and comment reads after a temporary failure.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail retries when the post read is temporarily unavailable"
+        },
+        {
+          "id": "FEED-DETAIL.like",
+          "sourcePattern": "onPressed: _likeBusy ? null : _toggleLike,",
+          "expectedBehavior": "Apply an idempotent like/unlike mutation and update the displayed server count.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.comments.pagination",
+          "sourcePattern": "onPressed: _loadingMoreComments ? null : _loadMoreComments,",
+          "expectedBehavior": "Load the next oldest-first comment page while preventing duplicate concurrent requests.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.comments.edit-dispatch",
+          "sourcePattern": "onEdit: () => _editComment(comment),",
+          "expectedBehavior": "Open the edit flow only for comments marked as owned by the authenticated viewer.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.comments.create",
+          "sourcePattern": "onPressed: _sendingComment ? null : _sendComment,",
+          "expectedBehavior": "Create a comment with an idempotency key and preserve server validation.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.comments.edit",
+          "sourcePattern": "TextButton(onPressed: onEdit, child: const Text('Изменить')),",
+          "expectedBehavior": "Invoke the comment edit callback from the owned comment row.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.comments.delete",
+          "sourcePattern": "TextButton(onPressed: onDelete, child: const Text('Удалить')),",
+          "expectedBehavior": "Invoke the comment delete callback from the owned comment row.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail supports comments, likes and owner comment controls"
+        },
+        {
+          "id": "FEED-DETAIL.error.retry",
+          "sourcePattern": "FilledButton(onPressed: onRetry, child: const Text('Повторить')),",
+          "expectedBehavior": "Expose a retry action when the post is inaccessible or a read fails temporarily.",
+          "disposition": "tested",
+          "testFile": "test/interaction/inone_feed_screen_test.dart",
+          "testName": "Feed post detail retries when the post read is temporarily unavailable"
+        }
+      ]
     }
   ],
   "releaseScope": "all_registered_screens"

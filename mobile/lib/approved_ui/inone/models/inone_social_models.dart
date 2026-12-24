@@ -18,6 +18,7 @@ class InOnePost {
     this.authorTone = InOneChipTone.green,
     this.hasPhoto = false,
     this.photo,
+    this.photoLabel = 'նկար',
     this.likes = 0,
     this.comments = 0,
     this.liked = false,
@@ -36,6 +37,7 @@ class InOnePost {
   /// Есть вложенное фото (соотношение сторон 3:4); [photo] — само изображение, если уже загружено.
   final bool hasPhoto;
   final ImageProvider? photo;
+  final String photoLabel;
   final int likes;
   final int comments;
   final bool liked;

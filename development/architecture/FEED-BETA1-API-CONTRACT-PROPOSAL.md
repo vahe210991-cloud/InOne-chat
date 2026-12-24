@@ -280,7 +280,7 @@ Dynamic security tests are mandatory. Static review alone is not acceptance.
 - Anonymous/public web Feed.
 - Public profile or changes to privacy variant В.
 - Follow/block/subscription/social graph.
-- Comments, reactions, shares and ranking unless separately approved.
+- Sharing and ranking remain excluded until their own approval/contract. Comments and likes are owner-approved Beta 1.0 scope under FEED-INTERACTION-001; exact endpoints and limits are defined in `FEED-COMMENTS-LIKES-API-CONTRACT-PROPOSAL-v1.md`.
 - Stories, scheduled posts and drafts in the first public slice.
 - Any change to chat MLS encryption, membership, chat file upload/download or existing room authorization.
 

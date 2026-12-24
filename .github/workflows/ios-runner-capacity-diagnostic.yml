@@ -1,0 +1,49 @@
+name: iOS runner capacity diagnostic
+
+on:
+  push:
+    branches:
+      - fix/ios-webrtc-smoke-diagnostics-2026-12-23
+    paths:
+      - .github/workflows/ios-runner-capacity-diagnostic.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-runner-diagnostic-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  macos-runner:
+    name: Minimal macOS 26 runner allocation probe
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - name: Record macOS runner allocation
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "IOS_RUNNER_DIAGNOSTIC_STARTED"
+          echo "runner_os=${RUNNER_OS}"
+          echo "runner_name=${RUNNER_NAME}"
+          echo "runner_arch=${RUNNER_ARCH}"
+          sw_vers
+          xcodebuild -version
+          echo "IOS_RUNNER_DIAGNOSTIC_OK"
+
+  ubuntu-control:
+    name: Ubuntu hosted runner control
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record Ubuntu runner allocation
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "UBUNTU_RUNNER_DIAGNOSTIC_STARTED"
+          echo "runner_os=${RUNNER_OS}"
+          echo "runner_name=${RUNNER_NAME}"
+          echo "runner_arch=${RUNNER_ARCH}"
+          uname -a
+          echo "UBUNTU_RUNNER_DIAGNOSTIC_OK"

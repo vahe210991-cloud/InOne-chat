@@ -1,0 +1,588 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/data/inone_repositories.dart';
+import '../../theme/inone_theme.dart';
+import '../../widgets/inone_bottom_nav.dart';
+import '../../widgets/inone_ds_widgets.dart';
+import '../../widgets/inone_icons.dart';
+
+class InOneFeedPostDetailScreen extends StatefulWidget {
+  const InOneFeedPostDetailScreen({
+    super.key,
+    required this.repository,
+    required this.initialPost,
+    required this.onBack,
+    required this.onTab,
+  });
+
+  final InOneRepositories repository;
+  final InOneFeedPost initialPost;
+  final VoidCallback onBack;
+  final ValueChanged<InOneTab> onTab;
+
+  @override
+  State<InOneFeedPostDetailScreen> createState() => _InOneFeedPostDetailScreenState();
+}
+
+class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
+  final TextEditingController _commentController = TextEditingController();
+  InOneFeedPost? _post;
+  List<InOneFeedComment> _comments = const [];
+  String? _commentsCursor;
+  String? _error;
+  bool _loading = true;
+  bool _sendingComment = false;
+  bool _loadingMoreComments = false;
+  bool _likeBusy = false;
+  String? _pendingCommentIdempotencyKey;
+  String? _pendingCommentBody;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final values = await Future.wait([
+        widget.repository.feedPost(widget.initialPost.postId),
+        widget.repository.feedComments(widget.initialPost.postId),
+      ]);
+      final post = values[0] as InOneFeedPost;
+      final comments = values[1] as InOneFeedCommentPage;
+      if (!mounted) return;
+      setState(() {
+        _post = post;
+        _comments = comments.items;
+        _commentsCursor = comments.nextCursor;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Публикация недоступна или больше не существует.';
+      });
+    }
+  }
+
+  Future<void> _loadMoreComments() async {
+    final post = _post;
+    final cursor = _commentsCursor;
+    if (post == null || cursor == null || _loadingMoreComments) return;
+    setState(() => _loadingMoreComments = true);
+    try {
+      final page = await widget.repository.feedComments(post.postId, cursor: cursor);
+      if (!mounted) return;
+      setState(() {
+        final known = _comments.map((comment) => comment.commentId).toSet();
+        _comments = [
+          ..._comments,
+          ...page.items.where((comment) => !known.contains(comment.commentId)),
+        ];
+        _commentsCursor = page.nextCursor;
+        _loadingMoreComments = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMoreComments = false);
+      _notice('Не удалось загрузить следующие комментарии.');
+    }
+  }
+
+  Future<void> _toggleLike() async {
+    final post = _post;
+    if (post == null || _likeBusy) return;
+    setState(() => _likeBusy = true);
+    try {
+      final state = post.likedByMe
+          ? await widget.repository.unlikeFeedPost(post.postId)
+          : await widget.repository.likeFeedPost(post.postId);
+      if (!mounted) return;
+      setState(() {
+        _post = post.copyWith(
+          likedByMe: state.likedByMe,
+          likesCount: state.likesCount,
+        );
+        _likeBusy = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _likeBusy = false);
+      _notice('Не удалось изменить отметку «Нравится».');
+    }
+  }
+
+  String _newIdempotencyKey() {
+    final random = math.Random.secure();
+    return List<int>.generate(16, (_) => random.nextInt(256))
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
+  Future<void> _sendComment() async {
+    final post = _post;
+    final body = _commentController.text.trim();
+    if (post == null || body.isEmpty || _sendingComment) return;
+    if (_pendingCommentBody != body) {
+      _pendingCommentBody = body;
+      _pendingCommentIdempotencyKey = _newIdempotencyKey();
+    }
+    setState(() => _sendingComment = true);
+    try {
+      final comment = await widget.repository.createFeedComment(
+        post.postId,
+        body: body,
+        idempotencyKey: _pendingCommentIdempotencyKey!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _comments = [..._comments, comment];
+        _post = post.copyWith(commentsCount: post.commentsCount + 1);
+        _commentController.clear();
+        _pendingCommentBody = null;
+        _pendingCommentIdempotencyKey = null;
+        _sendingComment = false;
+      });
+      FocusScope.of(context).unfocus();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _sendingComment = false);
+      _notice('Не удалось отправить комментарий. Проверьте текст и повторите попытку.');
+    }
+  }
+
+  Future<void> _editComment(InOneFeedComment comment) async {
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (context) => _FeedCommentEditDialog(initialBody: comment.body),
+    );
+    final body = edited?.trim();
+    if (body == null || body.isEmpty || body == comment.body) return;
+    try {
+      final updated = await widget.repository.updateFeedComment(
+        comment.commentId,
+        body: body,
+        expectedRevision: comment.revision,
+      );
+      if (!mounted) return;
+      setState(() {
+        _comments = _comments.map((item) =>
+            item.commentId == updated.commentId ? updated : item).toList(growable: false);
+      });
+    } catch (_) {
+      _notice('Комментарий не удалось изменить. Возможно, он уже обновлён.');
+    }
+  }
+
+  Future<void> _deleteComment(InOneFeedComment comment) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить комментарий?'),
+        content: const Text('Это действие нельзя отменить.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.repository.deleteFeedComment(comment.commentId);
+      if (!mounted) return;
+      setState(() {
+        _comments = _comments.where((item) => item.commentId != comment.commentId).toList();
+        final post = _post;
+        if (post != null) {
+          _post = post.copyWith(commentsCount: post.commentsCount > 0 ? post.commentsCount - 1 : 0);
+        }
+      });
+    } catch (_) {
+      _notice('Комментарий не удалось удалить.');
+    }
+  }
+
+  void _notice(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.inone;
+    final post = _post;
+    return InOneShell(
+      nav: InOneBottomNav(
+        selected: InOneTab.feed,
+        onSelected: widget.onTab,
+        availableTabs: const {
+          InOneTab.feed,
+          InOneTab.messages,
+          InOneTab.profile,
+        },
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                InOneIconAction(
+                  icon: InOneIcons.back,
+                  semanticLabel: 'Назад к ленте',
+                  onTap: widget.onBack,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Публикация',
+                    style: InOneText.style(22, FontWeight.w600, c.text),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null || post == null
+                      ? _FeedLoadError(
+                          message: _error ?? 'Публикация недоступна.',
+                          onRetry: _load,
+                        )
+                      : Column(
+                          children: [
+                            Expanded(
+                              child: ListView(
+                                children: [
+                                  _FeedPostCard(post: post),
+                                  const SizedBox(height: 16),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'Комментарии',
+                                        style: InOneText.style(17, FontWeight.w700, c.text),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        post.commentsCount.toString(),
+                                        style: InOneText.style(13, FontWeight.w500, c.muted),
+                                      ),
+                                      const Spacer(),
+                                      TextButton.icon(
+                                        onPressed: _likeBusy ? null : _toggleLike,
+                                        icon: Icon(
+                                          post.likedByMe ? Icons.favorite : Icons.favorite_border,
+                                          color: post.likedByMe ? c.danger : c.muted,
+                                        ),
+                                        label: Text(post.likesCount.toString()),
+                                      ),
+                                    ],
+                                  ),
+                                  if (_commentsCursor != null)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: TextButton(
+                                        onPressed: _loadingMoreComments ? null : _loadMoreComments,
+                                        child: Text(_loadingMoreComments ? 'Загрузка…' : 'Показать следующие комментарии'),
+                                      ),
+                                    ),
+                                  if (_comments.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 20),
+                                      child: Text(
+                                        'Комментариев пока нет.',
+                                        style: InOneText.style(13, FontWeight.w400, c.muted),
+                                      ),
+                                    ),
+                                  ..._comments.map((comment) => _FeedCommentTile(
+                                        comment: comment,
+                                        onEdit: () => _editComment(comment),
+                                        onDelete: () => _deleteComment(comment),
+                                      )),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SafeArea(
+                              top: false,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _commentController,
+                                      minLines: 1,
+                                      maxLines: 4,
+                                      maxLength: 4000,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Написать комментарий…',
+                                        counterText: '',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton.filled(
+                                    onPressed: _sendingComment ? null : _sendComment,
+                                    icon: _sendingComment
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          )
+                                        : const Icon(Icons.send),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedPostCard extends StatelessWidget {
+  const _FeedPostCard({required this.post});
+
+  final InOneFeedPost post;
+  String _audienceLabel() => switch (post.audience) {
+        'ALL' => 'Все',
+        'CONTACTS' => 'Контакты',
+        'ORGANIZATION' => 'Организация',
+        'GROUP' => 'Группа',
+        _ => 'Только я',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.inone;
+    final created = post.createdAt.toLocal().toString();
+    final date = created.length >= 16 ? created.substring(0, 16) : created;
+    return Material(
+      color: c.bg,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            border: Border.all(color: c.border),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: c.soft,
+                    child: Text(
+                      String.fromCharCode(post.authorNickname.trim().runes.first).toUpperCase(),
+                      style: InOneText.style(13, FontWeight.w700, c.text),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(post.authorNickname, style: InOneText.style(14, FontWeight.w700, c.text)),
+                        const SizedBox(height: 2),
+                        Text('$date · ${_audienceLabel()}', style: InOneText.style(11, FontWeight.w400, c.muted)),
+                      ],
+                    ),
+                  ),
+                  if (post.isMine)
+                    Text('Моя', style: InOneText.style(11, FontWeight.w600, c.brand)),
+                ],
+              ),
+              if (post.caption.trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(post.caption, style: InOneText.style(14, FontWeight.w400, c.text)),
+              ],
+              if (post.media.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.soft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.perm_media_outlined, color: c.muted),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Медиафайлов: ${post.media.length}. Предпросмотр будет доступен после утверждения production media pipeline.',
+                          style: InOneText.style(11, FontWeight.w400, c.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(Icons.favorite_border, size: 17, color: c.muted),
+                  const SizedBox(width: 5),
+                  Text(post.likesCount.toString(), style: InOneText.style(12, FontWeight.w500, c.muted)),
+                  const SizedBox(width: 16),
+                  Icon(Icons.mode_comment_outlined, size: 17, color: c.muted),
+                  const SizedBox(width: 5),
+                  Text(post.commentsCount.toString(), style: InOneText.style(12, FontWeight.w500, c.muted)),
+                ],
+              ),
+            ],
+          ),
+        ),
+    );
+  }
+}
+
+class _FeedCommentTile extends StatelessWidget {
+  const _FeedCommentTile({
+    required this.comment,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final InOneFeedComment comment;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.inone;
+    final date = comment.createdAt.toLocal().toString();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 15,
+            backgroundColor: c.soft,
+            child: Text(
+              String.fromCharCode(comment.authorNickname.runes.first).toUpperCase(),
+              style: InOneText.style(11, FontWeight.w700, c.text),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(comment.authorNickname, style: InOneText.style(12, FontWeight.w700, c.text)),
+                    ),
+                    if (comment.isMine) ...[
+                      TextButton(onPressed: onEdit, child: const Text('Изменить')),
+                      TextButton(onPressed: onDelete, child: const Text('Удалить')),
+                    ],
+                  ],
+                ),
+                Text(comment.body, style: InOneText.style(13, FontWeight.w400, c.text)),
+                const SizedBox(height: 3),
+                Text(date.length >= 16 ? date.substring(0, 16) : date, style: InOneText.style(10, FontWeight.w400, c.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedLoadError extends StatelessWidget {
+  const _FeedLoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: onRetry, child: const Text('Повторить')),
+            ],
+          ),
+        ),
+      );
+}
+
+
+class _FeedCommentEditDialog extends StatefulWidget {
+  const _FeedCommentEditDialog({required this.initialBody});
+
+  final String initialBody;
+
+  @override
+  State<_FeedCommentEditDialog> createState() => _FeedCommentEditDialogState();
+}
+
+class _FeedCommentEditDialogState extends State<_FeedCommentEditDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialBody);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Изменить комментарий'),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLines: 4,
+          maxLength: 4000,
+          decoration: const InputDecoration(hintText: 'Текст комментария'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(_controller.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      );
+}

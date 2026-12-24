@@ -71,6 +71,37 @@ void main() {
     client.close();
   });
 
+  test('authenticated JSON request sends an idempotency key without exposing auth override', () async {
+    final mock = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.headers['authorization'], 'Bearer access-token');
+      expect(request.headers['idempotency-key'], 'feed-comment-key-0001');
+      expect(request.headers['content-type'], 'application/json');
+      return http.Response('{"ok":true}', 201);
+    });
+    final client = ApiClient(
+      baseUrl: 'https://api.inone.test',
+      accessTokenProvider: () => 'access-token',
+      httpClient: mock,
+    );
+    final response = await client.request(
+      'POST',
+      '/feed/posts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/comments',
+      body: {'body': 'Hello'},
+      extraHeaders: {'Idempotency-Key': 'feed-comment-key-0001'},
+    );
+    expect(response['ok'], isTrue);
+    await expectLater(
+      client.request(
+        'GET',
+        '/profile',
+        extraHeaders: {'Authorization': 'Bearer injected'},
+      ),
+      throwsArgumentError,
+    );
+    client.close();
+  });
+
   test('public request does not require or send an access token', () async {
     final mock = MockClient((request) async {
       expect(request.headers.containsKey('authorization'), isFalse);

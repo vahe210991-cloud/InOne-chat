@@ -41,6 +41,8 @@ export 'screens/main/inone_group_search_screen.dart';
 export 'screens/main/inone_group_create_screen.dart';
 export 'screens/main/inone_group_details_screen.dart';
 export 'screens/main/inone_notifications_screen.dart';
+export 'screens/main/inone_feed_screen.dart';
+export 'screens/main/inone_feed_post_detail_screen.dart';
 export 'screens/main/inone_leads_screen.dart';
 export 'screens/main/inone_deals_board_screen.dart';
 export 'screens/main/inone_deal_detail_screen.dart';

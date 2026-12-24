@@ -73,6 +73,7 @@ class Semantics extends StatelessWidget {
     this.toggled,
     this.enabled,
     this.inMutuallyExclusiveGroup,
+    this.onTap,
   });
 
   final Widget? child;
@@ -85,6 +86,7 @@ class Semantics extends StatelessWidget {
   final bool? toggled;
   final bool? enabled;
   final bool? inMutuallyExclusiveGroup;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +100,7 @@ class Semantics extends StatelessWidget {
       toggled: toggled,
       enabled: enabled,
       inMutuallyExclusiveGroup: inMutuallyExclusiveGroup,
+      onTap: onTap,
       child: child,
     );
   }

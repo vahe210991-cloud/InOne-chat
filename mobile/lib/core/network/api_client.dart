@@ -239,12 +239,21 @@ class ApiClient {
     String path, {
     Object? body,
     bool authenticated = true,
+    Map<String, String>? extraHeaders,
   }) async {
     final uri = _resolve(path);
     final headers = <String, String>{'accept': 'application/json'};
 
-    if (body != null) {
-      headers['content-type'] = 'application/json';
+    if (body != null) headers['content-type'] = 'application/json';
+    if (extraHeaders != null) {
+      for (final entry in extraHeaders.entries) {
+        final name = entry.key.toLowerCase();
+        if (name != 'idempotency-key' ||
+            entry.value.contains('\r') || entry.value.contains('\n')) {
+          throw ArgumentError.value(entry.key, 'extraHeaders', 'Header is not permitted');
+        }
+        headers[name] = entry.value;
+      }
     }
 
     if (authenticated) {
@@ -262,10 +271,7 @@ class ApiClient {
     final request = http.Request(method.toUpperCase(), uri)
       ..followRedirects = false
       ..headers.addAll(headers);
-
-    if (body != null) {
-      request.body = _encodeBody(body);
-    }
+    if (body != null) request.body = _encodeBody(body);
 
     try {
       final streamed = await _http.send(request).timeout(timeout);
@@ -327,10 +333,12 @@ class ApiClient {
     }
     try {
       request.headers.remove('authorization');
+      request.headers.remove('idempotency-key');
     } catch (_) {
       // Keep cleanup best-effort for finalized request implementations.
     }
     headers.remove('authorization');
+    headers.remove('idempotency-key');
   }
 
   Uri _resolve(String path) {

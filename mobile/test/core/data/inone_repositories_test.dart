@@ -5,6 +5,31 @@ import 'package:inone_mobile/core/data/inone_repositories.dart';
 import 'package:inone_mobile/core/network/api_exception.dart';
 import 'package:inone_mobile/core/session/inone_session.dart';
 
+const _feedCommentId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const _feedPostId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+Map<String, dynamic> _feedPostJson() => {
+  'postId': _feedPostId,
+  'caption': 'A real Feed post',
+  'audience': 'ALL',
+  'author': {'nickname': 'Author'},
+  'media': [
+    {
+      'mediaId': 'cccccccccccccccccccccccccccccccc',
+      'kind': 'image',
+      'position': 0,
+      'readyAt': '2026-12-23T10:00:00Z',
+    },
+  ],
+  'commentsCount': 2,
+  'likesCount': 3,
+  'likedByMe': false,
+  'createdAt': '2026-12-23T10:00:00Z',
+  'updatedAt': '2026-12-23T10:00:00Z',
+  'revision': 1,
+  'isMine': false,
+};
+
+
 void main() {
   test('requests the authenticated profile route and parses its response',
       () async {
@@ -130,6 +155,147 @@ void main() {
     expect(session.body, {'locale': 'en'});
     expect(session.locale, 'en');
     expect(result['locale'], 'en');
+    session.dispose();
+  });
+
+  test('loads a typed Feed comments page with an opaque cursor', () async {
+    final session = _ProfileSession({
+      'items': [{
+        'commentId': _feedCommentId,
+        'postId': _feedPostId,
+        'body': 'Hello',
+        'author': {'nickname': 'Author'},
+        'createdAt': '2026-12-23T10:00:00Z',
+        'updatedAt': '2026-12-23T10:00:00Z',
+        'revision': 1,
+        'isMine': true,
+      }],
+      'nextCursor': 'signed.cursor',
+    });
+    final page = await InOneRepositories(session).feedComments(_feedPostId, cursor: 'opaque+cursor');
+    expect(session.method, 'GET');
+    expect(session.path, '/feed/posts/${_feedPostId}/comments?cursor=opaque%2Bcursor');
+    expect(page.items.single.body, 'Hello');
+    expect(page.items.single.authorNickname, 'Author');
+    expect(page.items.single.isMine, isTrue);
+    expect(page.nextCursor, 'signed.cursor');
+    session.dispose();
+  });
+
+  test('loads the authenticated Feed timeline with an opaque cursor', () async {
+    final session = _ProfileSession({
+      'posts': [_feedPostJson()],
+      'nextCursor': 'next+cursor',
+    });
+
+    final page = await InOneRepositories(session).feed(cursor: 'before+here');
+
+    expect(session.method, 'GET');
+    expect(session.path, '/feed?cursor=before%2Bhere');
+    expect(session.authenticated, isTrue);
+    expect(page.posts, hasLength(1));
+    expect(page.posts.single.postId, _feedPostId);
+    expect(page.posts.single.authorNickname, 'Author');
+    expect(page.posts.single.media.single.kind, 'image');
+    expect(page.posts.single.commentsCount, 2);
+    expect(page.nextCursor, 'next+cursor');
+    session.dispose();
+  });
+
+  test('loads own Feed posts and a single post through authenticated routes', () async {
+    final session = _ProfileSession({
+      'posts': [_feedPostJson()],
+      'nextCursor': null,
+    });
+
+    final ownPage = await InOneRepositories(session).myFeedPosts();
+    expect(session.method, 'GET');
+    expect(session.path, '/feed/posts/mine');
+    expect(ownPage.posts.single.postId, _feedPostId);
+
+    session.response = _feedPostJson();
+    final post = await InOneRepositories(session).feedPost(_feedPostId);
+    expect(session.method, 'GET');
+    expect(session.path, '/feed/posts/$_feedPostId');
+    expect(post.audience, 'ALL');
+    expect(post.isMine, isFalse);
+    session.dispose();
+  });
+
+  test('rejects malformed Feed post DTOs and identifiers', () async {
+    final session = _ProfileSession({'posts': [{'postId': 'not-an-id'}], 'nextCursor': null});
+    await expectLater(
+      InOneRepositories(session).feed(),
+      throwsA(isA<ApiException>().having((error) => error.code, 'code', 'invalid_response')),
+    );
+    await expectLater(
+      InOneRepositories(session).feedPost('not-an-id'),
+      throwsArgumentError,
+    );
+    session.dispose();
+  });
+
+  test('creates a Feed comment with the required idempotency header', () async {
+    final session = _ProfileSession({
+      'commentId': _feedCommentId,
+      'postId': _feedPostId,
+      'body': 'Hello',
+      'author': {'nickname': 'Author'},
+      'createdAt': '2026-12-23T10:00:00Z',
+      'updatedAt': '2026-12-23T10:00:00Z',
+      'revision': 1,
+      'isMine': true,
+    });
+    final comment = await InOneRepositories(session).createFeedComment(
+      _feedPostId,
+      body: 'Hello',
+      idempotencyKey: 'feed-comment-key-000001',
+    );
+    expect(session.method, 'POST');
+    expect(session.path, '/feed/posts/${_feedPostId}/comments');
+    expect(session.body, {'body': 'Hello'});
+    expect(session.headers, {'idempotency-key': 'feed-comment-key-000001'});
+    expect(comment.commentId, _feedCommentId);
+    session.dispose();
+  });
+
+  test('updates and deletes only the requested Feed comment', () async {
+    final session = _ProfileSession({
+      'commentId': _feedCommentId,
+      'postId': _feedPostId,
+      'body': 'Updated',
+      'author': {'nickname': 'Author'},
+      'createdAt': '2026-12-23T10:00:00Z',
+      'updatedAt': '2026-12-23T10:01:00Z',
+      'revision': 2,
+      'isMine': true,
+    });
+    final comment = await InOneRepositories(session).updateFeedComment(
+      _feedCommentId, body: 'Updated', expectedRevision: 1,
+    );
+    expect(session.method, 'PATCH');
+    expect(session.path, '/feed/comments/${_feedCommentId}');
+    expect(session.body, {'body': 'Updated', 'expectedRevision': 1});
+    expect(comment.revision, 2);
+    session.response = {'commentId': _feedCommentId, 'deleted': true};
+    await InOneRepositories(session).deleteFeedComment(_feedCommentId);
+    expect(session.method, 'DELETE');
+    expect(session.path, '/feed/comments/${_feedCommentId}');
+    session.dispose();
+  });
+
+  test('sets and removes a Feed post like using idempotent routes', () async {
+    final session = _ProfileSession({
+      'postId': _feedPostId, 'likedByMe': true, 'likesCount': 4,
+    });
+    final liked = await InOneRepositories(session).likeFeedPost(_feedPostId);
+    expect(session.method, 'PUT');
+    expect(session.path, '/feed/posts/${_feedPostId}/like');
+    expect(liked.likesCount, 4);
+    session.response = {'postId': _feedPostId, 'likedByMe': false, 'likesCount': 3};
+    final unliked = await InOneRepositories(session).unlikeFeedPost(_feedPostId);
+    expect(session.method, 'DELETE');
+    expect(unliked.likedByMe, isFalse);
     session.dispose();
   });
 
@@ -285,12 +451,13 @@ class _ProfileSession extends InOneSession {
   _ProfileSession(this.response, {this.error})
       : super(baseUrl: 'https://api.inone.test');
 
-  final Map<String, dynamic> response;
+  Map<String, dynamic> response;
   final ApiException? error;
   String? method;
   String? path;
   bool? authenticated;
   Object? body;
+  Map<String, String>? headers;
   String _selectedLocale = 'hy';
 
   @override
@@ -304,6 +471,23 @@ class _ProfileSession extends InOneSession {
     body = {'locale': locale};
     if (error != null) throw error!;
     _selectedLocale = locale;
+  }
+
+  @override
+  Future<Map<String, dynamic>> requestWithHeaders(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const <String, String>{},
+    bool authenticated = true,
+  }) async {
+    this.method = method;
+    this.path = path;
+    this.body = body;
+    this.headers = headers;
+    this.authenticated = authenticated;
+    if (error != null) throw error!;
+    return response;
   }
 
   @override

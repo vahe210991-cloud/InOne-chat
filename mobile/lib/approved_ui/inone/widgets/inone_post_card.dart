@@ -37,10 +37,12 @@ class InOnePostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.inone;
-    final more = GestureDetector(
-      onTap: callbacks.onMore == null ? null : () => callbacks.onMore!(post),
-      child: SizedBox(width: 32, height: 32, child: Icon(InOneIcons.more, size: 20, color: c.muted)),
-    );
+    final more = callbacks.onMore == null
+        ? const SizedBox(width: 32, height: 32)
+        : GestureDetector(
+            onTap: () => callbacks.onMore!(post),
+            child: SizedBox(width: 32, height: 32, child: Icon(InOneIcons.more, size: 20, color: c.muted)),
+          );
     final Widget head;
     if (showAuthor) {
       head = Row(
@@ -80,7 +82,7 @@ class InOnePostCard extends StatelessWidget {
           Text(post.text, style: InOneText.style(13.5, FontWeight.w400, c.text, height: 1.55)),
           if (post.hasPhoto) ...[
             const SizedBox(height: 10),
-            InOnePhoto(aspectRatio: photoAspect, image: post.photo, label: 'նկար'),
+            InOnePhoto(aspectRatio: photoAspect, image: post.photo, label: post.photoLabel),
           ],
           SizedBox(height: showAuthor ? 12 : 10),
           Row(
@@ -101,14 +103,15 @@ class InOnePostCard extends StatelessWidget {
                 onTap: callbacks.onComments == null ? null : () => callbacks.onComments!(post),
               ),
               const SizedBox(width: 22),
-              _Action(
-                icon: InOneIcons.share,
-                color: c.sub,
-                semantic: 'Կիսվել',
-                onTap: callbacks.onShare == null ? null : () => callbacks.onShare!(post),
-              ),
+              if (callbacks.onShare != null)
+                _Action(
+                  icon: InOneIcons.share,
+                  color: c.sub,
+                  semantic: 'Կիսվել',
+                  onTap: () => callbacks.onShare!(post),
+                ),
               const Spacer(),
-              if (showAuthor)
+              if (showAuthor && callbacks.onSave != null)
                 _Action(
                   icon: post.saved ? InOneIcons.bookmarkFilled : InOneIcons.bookmark,
                   color: post.saved ? c.link : c.sub,
@@ -134,8 +137,11 @@ class _Action extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
       label: semantic,
+      onTap: onTap,
+      enabled: onTap != null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
