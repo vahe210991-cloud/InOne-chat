@@ -270,3 +270,11 @@ Implemented on the existing remediation branch:
 - Flutter's native provider adapter now supports Android and iOS, obtains the platform-specific PA-05 public IDs and sends the returned ID token plus the exact nonce to backend verification.
 - Added a Flutter test asserting iOS client ID, server audience and nonce are passed to the native callback before token verification. Provider Enable remains blocked; Apple callbacks and device acceptance are still pending.
 - New exact-SHA CI for commit `e49fcb827745f0e22abc00a0a8918b46b2e9e937` is in progress/queued. Do not claim this implementation passes until the iOS simulator build and Flutter tests finish.
+
+
+## iOS Sign in with Apple callback milestone
+
+- Generated AppDelegate now integrates AuthenticationServices. The callback validates the PA-05 iOS client ID against the installed bundle ID, sends SHA-256(raw backend nonce) to Apple, and returns only the transient signed identity token. The backend verifies the token against the same raw one-use nonce; its provider verifier explicitly accepts the SHA-256 nonce claim.
+- Runner entitlements now declare `com.apple.developer.applesignin = Default`. This is only the Xcode capability declaration; the Apple Developer App ID and provisioning profile must also enable Sign in with Apple.
+- Flutter routes release Apple sign-in through the native callback on iOS and verifies the returned token with the backend. Tests cover nonce/client-ID propagation and relay-email registration result.
+- Android Apple remains pending because it requires the Services ID + HTTPS redirect/callback path. Provider Enable remains blocked pending that work and device acceptance.
