@@ -1497,6 +1497,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             return send(res, 200, { provider: result });
           } catch (error) {
             if (error.code === 'native_callbacks_pending') return send(res, 409, { error: error.message, code: error.code, enabled: false });
+            if (error.code === 'provider_not_configured') return send(res, 404, { error: error.message, code: error.code });
             return send(res, 400, { error: error.message || 'provider state change failed' });
           }
         }
