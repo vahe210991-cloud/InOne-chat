@@ -21,6 +21,7 @@ class InOneProviderConfigScreen extends StatefulWidget {
 class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
   final _androidClientId = TextEditingController();
   final _iosClientId = TextEditingController();
+  final _googleServerClientId = TextEditingController();
   final _googleSecret = TextEditingController();
   final _appleTeamId = TextEditingController();
   final _appleKeyId = TextEditingController();
@@ -51,6 +52,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
   void dispose() {
     _androidClientId.dispose();
     _iosClientId.dispose();
+    _googleServerClientId.dispose();
     _googleSecret.dispose();
     _appleTeamId.dispose();
     _appleKeyId.dispose();
@@ -129,7 +131,8 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     if (!_encryptionReady) throw StateError('Provider encryption key ring is not configured on the backend infrastructure.');
     final androidId = _androidClientId.text.trim();
     final iosId = _iosClientId.text.trim();
-    if (androidId.isEmpty || iosId.isEmpty) {
+    final serverId = _googleServerClientId.text.trim();
+    if (androidId.isEmpty || iosId.isEmpty || (_isGoogle && serverId.isEmpty)) {
       throw ArgumentError('Enter the full Android and iOS provider client IDs separately.');
     }
     if (_password.text.isEmpty && (_stepupToken == null || _stepupToken!.isEmpty)) {
@@ -139,13 +142,18 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     _stepupToken = null;
     final saved = await widget.repository.save(
       provider: widget.provider,
-      clientIdsByPlatform: {'android': [androidId], 'ios': [iosId]},
+      clientIdsByPlatform: {
+        'android': [androidId],
+        'ios': [iosId],
+        if (_isGoogle) 'server': [serverId],
+      },
       secrets: _secretPayload(),
       password: _password.text,
       stepupToken: stepupToken,
     );
     if (!mounted) return;
     _googleSecret.clear();
+    _googleServerClientId.clear();
     _appleTeamId.clear();
     _appleKeyId.clear();
     _applePrivateKey.clear();
@@ -319,6 +327,18 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                   textInputAction: TextInputAction.next,
                 ),
                 const SizedBox(height: 12),
+                if (_isGoogle) ...[
+                  TextField(
+                    controller: _googleServerClientId,
+                    decoration: const InputDecoration(
+                      labelText: 'Google Web server client ID',
+                      helperText: 'Shared audience for Google ID tokens on Android and iOS. This is a public client ID, not the OAuth client secret.',
+                      border: OutlineInputBorder(),
+                    ),
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (_isGoogle)
                   TextField(
                     controller: _googleSecret,
