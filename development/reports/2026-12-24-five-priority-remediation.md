@@ -131,3 +131,33 @@ Feed:
 - The historical CALL-00 source audit dated 2026-12-19 predates that merge and must not be used as evidence that current main lacks device-scoped control.
 - Current remaining Calls security gap is the cryptographic device identity trust anchor and signed endpoint/DTLS transcript, plus physical platform proof. The proposal remains explicitly unapproved for implementation/media enablement.
 
+## Owner clarifications — 2026-12-24 follow-up
+
+### Block scope is now decided
+The owner confirmed that Block must prohibit **direct personal messages and 1:1 calls only**. First-message delivery remains unchanged; the recipient sees Accept/Block when the sender is not in contacts. Shared groups, group messages, Feed, discovery/search and all other behavior remain unchanged. Unblock behavior was not specified and must not be invented.
+
+This is a product decision, not yet a backend implementation. The existing source still lacks the canonical social contact/block service and the personal direct-conversation backing domain. Enforcement must be server-side across message send/delivery and call invite/answer/signaling. The Calls architecture currently identifies that personal direct-chat authorization is not enforceable from the existing group/channel room schema; the block decision does not authorize treating a two-member group as a direct chat or bypassing that gate.
+
+### Provider setup is an admin-panel feature
+The owner confirmed that provider configuration must be operated from physical screens in the InOne platform admin panel, not source code. Temporary stubs must be explicit and must tell administrators to replace them with real credentials in the admin panel before production.
+
+Added:
+- Owner decision record in docs/continuity/DECISIONS.md.
+- PA-04/PA-05 screen and backend contract in development/architecture/PROVIDER-AUTH-ADMIN-SCREENS.md.
+
+Not yet implemented:
+- Persistent admin-managed provider configuration and secret storage.
+- PA-04/PA-05 physical admin screens.
+- Safe synthetic test identity issuer / TEST_STUB runtime.
+- Production rejection tests for stubs.
+- Native Google/Apple SDK callbacks.
+
+Security boundary: do not simply invent Google/Apple client IDs or accept caller-supplied mock JWT claims. A working stub must issue synthetic identities server-side, use a reserved test namespace, be impossible to enable in production, and never be represented as real provider OAuth. The existing environment-based audience allowlists are transitional and are not the requested admin-panel implementation.
+
+### Next implementation order
+1. Reconcile current platform-admin route authorization and audit-log conventions; design a server-side provider configuration store with write-only secret handling.
+2. Implement TEST_STUB behind an explicit non-production-only mode, with server-issued synthetic test identities and tests proving production fail-closed behavior.
+3. Add PA-04/PA-05 to the physical platform-admin UI and connect them to the protected backend contract.
+4. Implement the contact graph/block domain and first-contact Accept/Block UI, with the approved narrow scope and server-side message/call enforcement.
+5. Do not enable live provider sign-in until native Google/Apple callbacks and real credentials are configured and end-to-end tested.
+
