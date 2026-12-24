@@ -16,7 +16,7 @@ from typing import Mapping
 GOOGLE_IOS_CLIENT_ID = "INONE_GOOGLE_IOS_CLIENT_ID"
 GOOGLE_SERVER_CLIENT_ID = "INONE_GOOGLE_SERVER_CLIENT_ID"
 GOOGLE_REVERSED_CLIENT_ID = "INONE_GOOGLE_REVERSED_CLIENT_ID"
-GOOGLE_CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]+\\.apps\\.googleusercontent\\.com$")
+GOOGLE_CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$")
 
 
 def apply_google_ios_configuration(document: dict, environment: Mapping[str, str]) -> bool:
