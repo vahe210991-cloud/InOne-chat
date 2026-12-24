@@ -122,3 +122,11 @@
 - 92-screen crosswalk report: `development/reports/2026-12-24-92-screen-integration-crosswalk.md` (92 classes; 34 matched interaction records; 181 action definitions; 27 API IDs; 23 direct host references). Static evidence only, not runtime acceptance.
 - Full stage report: `development/reports/2026-12-24-five-priority-remediation.md`.
 - No main merge, schema migration, production upload, MLS media activation, Calls media activation, PR closure or branch deletion.
+
+
+## Provider administration PA-04 — 2026-12-24
+
+- PR #353 branch work/inone-five-priority-remediation-2026-12-24 now contains a physical Flutter PA-04 provider-admin entry screen, linked from the authenticated platform-admin profile menu and guarded by the existing server-derived platform-role presentation check (server routes remain authoritative).
+- Google and Apple provider cards are visible. Debug builds display the TEST STUB-only warning; release builds clearly state that real provider sign-in is not enabled. The screen explicitly says credentials are not yet accepted or saved.
+- PA-05 and backend admin-managed provider configuration remain BLOCKED: no verified persistent provider configuration API/secret facility exists yet. Do not invent a Save endpoint or put provider secrets in mobile storage/source. Next: agree authorization/step-up + secret facility, implement encrypted server storage/audit/API, then wire PA-05.
+- Widget tests added but NOT RUN yet. Exact-SHA Actions and physical-device acceptance remain separate gates. PR #353 is Draft and unmerged.
