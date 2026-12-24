@@ -37,7 +37,7 @@ class InOneProviderAdminProvider {
         ids is! List || ids.any((id) => id is! String) ||
         status is! String || enabled is! bool || savedAt is! int ||
         (rawPlatformIds != null && (rawPlatformIds is! Map || rawPlatformIds.entries.any((entry) =>
-          !(const {'android', 'ios'}.contains(entry.key)) || entry.value is! List ||
+          !(const {'android', 'ios', 'server'}.contains(entry.key)) || entry.value is! List ||
           (entry.value as List).any((id) => id is! String))))) {
       throw const ApiException(code: 'invalid_response', statusCode: 502, retryable: false);
     }
