@@ -173,3 +173,8 @@ Android Google Credential Manager callback is now wired in the generated Android
 ### Google iOS callback update
 
 Generated iOS AppDelegate now integrates GoogleSignIn 9.2.x through a Flutter method channel. It validates the PA-05 iOS/Web client IDs against Info.plist and passes the backend's fresh nonce into Google's native SDK before obtaining an ID token. The Flutter adapter supports Android and iOS and verifies the token with the same nonce. A Flutter test covers iOS nonce and client-ID propagation. Exact-SHA CI is still pending; Apple callbacks and device acceptance remain outstanding, and PA-05 Enable stays blocked.
+
+
+### Google iOS SwiftPM correction
+
+Flutter 3.47.9 generates the iOS app with Swift Package Manager and no Podfile. The GoogleSignIn 9.2.0 SDK is now linked directly to the Runner target in the generated `project.pbxproj`; the AppDelegate callback is registered through Flutter's plugin registrar. The previous Podfile-based generator assumption was caught by CI and replaced. Fresh exact-SHA iOS/mobile checks are pending.
