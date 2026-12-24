@@ -3,25 +3,90 @@ import path from 'node:path';
 
 const iosRoot = path.resolve(process.argv[2] || 'ios');
 const appDelegate = path.join(iosRoot, 'Runner', 'AppDelegate.swift');
-const podfile = path.join(iosRoot, 'Podfile');
+const projectFile = path.join(iosRoot, 'Runner.xcodeproj', 'project.pbxproj');
 const infoPlist = path.join(iosRoot, 'Runner', 'Info.plist');
 
-for (const file of [appDelegate, podfile, infoPlist]) {
+for (const file of [appDelegate, projectFile, infoPlist]) {
   if (!fs.existsSync(file)) throw new Error('Generated iOS provider file is missing: ' + file);
 }
 
-let pods = fs.readFileSync(podfile, 'utf8');
-const podDeclaration = "  pod 'GoogleSignIn', '~> 9.2'";
-if (!pods.includes("pod 'GoogleSignIn'")) {
-  const installLine = pods.match(/^([ \t]*)flutter_install_all_ios_pods\b[^\r\n]*$/m);
-  if (!installLine) throw new Error('Runner Podfile has no Flutter pod installation line');
-  const insertAt = installLine.index + installLine[0].length;
-  pods = pods.slice(0, insertAt) + '\n' + podDeclaration + pods.slice(insertAt);
+let project = fs.readFileSync(projectFile, 'utf8');
+const packageUrl = 'https://github.com/google/GoogleSignIn-iOS.git';
+const packageVersion = '9.2.0';
+const buildFileId = 'A11CE0000000000000000001';
+const productId = 'A11CE0000000000000000002';
+const packageId = 'A11CE0000000000000000003';
+
+function objectBlock(id) {
+  const marker = new RegExp('^\\s*' + id + ' \\b[^\\n]*= \\{', 'm');
+  const match = marker.exec(project);
+  if (!match) throw new Error('Required Xcode project object not found: ' + id);
+  const open = project.indexOf('{', match.index);
+  let depth = 0;
+  for (let index = open; index < project.length; index++) {
+    if (project[index] === '{') depth++;
+    if (project[index] === '}') {
+      depth--;
+      if (depth === 0) return { start: match.index, end: index + 1, text: project.slice(match.index, index + 1) };
+    }
+  }
+  throw new Error('Malformed Xcode project object: ' + id);
 }
-if (!pods.includes("pod 'GoogleSignIn'")) {
-  throw new Error('GoogleSignIn native dependency was not added to Podfile');
+
+function insertIntoArray(block, property, value) {
+  const expression = new RegExp('(' + property + '\\s*=\\s*\\()(\\s*[\\s\\S]*?)(\\s*\\);)');
+  const match = expression.exec(block);
+  if (!match) throw new Error('Xcode project array is missing: ' + property);
+  if (match[2].includes(value)) return block;
+  return block.replace(expression, match[1] + match[2] + '\\n\\t\\t\\t\\t' + value + ',' + match[3]);
 }
-fs.writeFileSync(podfile, pods);
+
+if (!project.includes(packageUrl)) {
+  const runnerTarget = objectBlock('97C146ED1CF9000F007C117D');
+  let runner = runnerTarget.text;
+  runner = insertIntoArray(runner, 'packageProductDependencies', productId + ' /* GoogleSignIn */');
+  project = project.slice(0, runnerTarget.start) + runner + project.slice(runnerTarget.end);
+
+  const projectObject = objectBlock('97C146E61CF9000F007C117D');
+  let projectBlock = projectObject.text;
+  projectBlock = insertIntoArray(projectBlock, 'packageReferences', packageId + ' /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */');
+  project = project.slice(0, projectObject.start) + projectBlock + project.slice(projectObject.end);
+
+  const frameworks = objectBlock('97C146EB1CF9000F007C117D');
+  let frameworkBlock = frameworks.text;
+  frameworkBlock = insertIntoArray(frameworkBlock, 'files', buildFileId + ' /* GoogleSignIn in Frameworks */');
+  project = project.slice(0, frameworks.start) + frameworkBlock + project.slice(frameworks.end);
+
+  const buildSection = project.match(/\\/\\* Begin PBXBuildFile section \\/\\*[\\s\\S]*?\\/\\* End PBXBuildFile section \\/\\*/);
+  if (!buildSection) throw new Error('Xcode PBXBuildFile section is missing');
+  project = project.replace(buildSection[0], buildSection[0].replace('/* End PBXBuildFile section */',
+    '\\t\\t' + buildFileId + ' /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = ' + productId + ' /* GoogleSignIn */; };\\n/* End PBXBuildFile section */'));
+
+  const objectListEnd = project.lastIndexOf('\\n\\t};\\n\\trootObject =');
+  if (objectListEnd < 0) throw new Error('Xcode project object list terminator is missing');
+  const packageSections = `
+/* Begin XCRemoteSwiftPackageReference section */
+\\t\\t${packageId} /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+\\t\\t\\tisa = XCRemoteSwiftPackageReference;
+\\t\\t\\trepositoryURL = "${packageUrl}";
+\\t\\t\\trequirement = {
+\\t\\t\\t\\tkind = upToNextMajorVersion;
+\\t\\t\\t\\tminimumVersion = ${packageVersion};
+\\t\\t\\t};
+\\t\\t};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+\\t\\t${productId} /* GoogleSignIn */ = {
+\\t\\t\\tisa = XCSwiftPackageProductDependency;
+\\t\\t\\tpackage = ${packageId} /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+\\t\\t\\tproductName = GoogleSignIn;
+\\t\\t};
+/* End XCSwiftPackageProductDependency section */
+`;
+  project = project.slice(0, objectListEnd) + '\\n' + packageSections + project.slice(objectListEnd);
+}
+fs.writeFileSync(projectFile, project);
 
 const swift = `import Flutter
 import GoogleSignIn
@@ -36,21 +101,18 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
-
-    if let controller = window?.rootViewController as? FlutterViewController {
-      let channel = FlutterMethodChannel(
-        name: providerChannelName,
-        binaryMessenger: controller.binaryMessenger
-      )
-      channel.setMethodCallHandler { [weak self] call, result in
-        guard call.method == "googleSignIn" else {
-          result(FlutterMethodNotImplemented)
-          return
-        }
-        self?.beginGoogleSignIn(call.arguments, result: result)
+    let registrar = self.registrar(forPlugin: "InOneProviderAuth")
+    let channel = FlutterMethodChannel(
+      name: providerChannelName,
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "googleSignIn" else {
+        result(FlutterMethodNotImplemented)
+        return
       }
+      self?.beginGoogleSignIn(call.arguments, result: result)
     }
-
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -63,6 +125,18 @@ import UIKit
       return true
     }
     return super.application(app, open: url, options: options)
+  }
+
+  private func topMostViewController() -> UIViewController? {
+    let root = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }?.rootViewController ?? window?.rootViewController
+    var current = root
+    while let presented = current?.presentedViewController {
+      current = presented
+    }
+    return current
   }
 
   private func beginGoogleSignIn(_ arguments: Any?, result: @escaping FlutterResult) {
@@ -86,7 +160,7 @@ import UIKit
       return
     }
 
-    // Accept only the public IDs injected from the protected native build environment.
+    // Accept only public IDs injected from protected native build variables.
     guard
       Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String == clientId,
       Bundle.main.object(forInfoDictionaryKey: "GIDServerClientID") as? String == serverClientId
@@ -99,7 +173,7 @@ import UIKit
       return
     }
 
-    guard let presenter = window?.rootViewController else {
+    guard let presenter = topMostViewController() else {
       result(FlutterError(
         code: "provider_ui_unavailable",
         message: "Google sign-in cannot present a user interface.",
@@ -135,12 +209,13 @@ import UIKit
 `;
 
 fs.writeFileSync(appDelegate, swift);
+const verifiedProject = fs.readFileSync(projectFile, 'utf8');
 const verifiedSwift = fs.readFileSync(appDelegate, 'utf8');
-const verifiedPods = fs.readFileSync(podfile, 'utf8');
-if (!verifiedSwift.includes('additionalScopes: [],\n      nonce: nonce') ||
+if (!verifiedProject.includes(packageUrl) ||
+    !verifiedProject.includes('productName = GoogleSignIn;') ||
+    !verifiedSwift.includes('additionalScopes: [],\\n      nonce: nonce') ||
     !verifiedSwift.includes('GIDSignIn.sharedInstance.handle(url)') ||
-    !verifiedSwift.includes('GIDServerClientID') ||
-    !verifiedPods.includes(podDeclaration)) {
-  throw new Error('Generated Google iOS callback failed verification');
+    !verifiedSwift.includes('GIDServerClientID')) {
+  throw new Error('Generated Google iOS callback or SwiftPM dependency failed verification');
 }
-console.log('Configured nonce-bound Google Sign-In iOS callback (GoogleSignIn 9.2.x).');
+console.log('Configured nonce-bound Google Sign-In iOS callback through SwiftPM (GoogleSignIn 9.2.x).');
