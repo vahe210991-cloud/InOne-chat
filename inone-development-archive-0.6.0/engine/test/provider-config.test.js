@@ -66,13 +66,20 @@ test('Apple provider accepts a P-256 PKCS#8 key and stores only ciphertext', asy
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const { store, service } = serviceFor(async () => { throw new Error('not used'); });
   const saved = await service.save('apple', {
-    clientIds: ['com.example.inone'],
+    clientIdsByPlatform: {
+      android: ['com.example.inone.service'],
+      ios: ['com.example.inone'],
+    },
     secrets: { teamId: 'ABCDE12345', keyId: 'FGHIJ67890', privateKey: pem },
   }, 'actor', 1);
   assert.equal(saved.provider, 'apple');
   assert.equal(saved.status, 'saved');
   const row = await store.providerConfigGet('apple');
   assert.equal(row.ciphertext.includes(Buffer.from(pem)), false);
+  assert.deepEqual(row.clientIdsByPlatform, {
+    android: ['com.example.inone.service'],
+    ios: ['com.example.inone'],
+  });
 });
 
 test('provider metadata validation rejects issuer and JWKS host mismatch', async () => {
