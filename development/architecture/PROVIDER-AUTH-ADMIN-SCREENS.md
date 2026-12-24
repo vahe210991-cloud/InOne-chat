@@ -104,7 +104,7 @@ The backend implementation now provides the following protected server-side oper
 - `POST /platform/providers/:provider/enable`: deliberately returns `409 native_callbacks_pending`. Real sign-in cannot be enabled until native Google/Apple SDK callbacks and end-to-end proof validation are implemented.
 - `GET /platform/providers/:provider/audit`: owner/admin only; redacted audit history.
 
-All provider-admin reads are `Cache-Control: no-store`. Mutations require owner/admin role and the dedicated `manage-platform-providers` step-up action; attempts are rate-limited. A caller-supplied role is never accepted. When the persistent provider-config service is active, `POST /auth/provider/verify` remains fail-closed with `503 native_provider_callbacks_pending`; environment OAuth IDs cannot bypass the admin-managed gate. TEST_STUB remains a separate development/test-only flow.
+All provider-admin reads are `Cache-Control: no-store`. Mutations require owner/admin role and the dedicated `manage-platform-providers` step-up action; attempts are rate-limited. A caller-supplied role is never accepted. When the persistent provider-config service is active, `GET /auth/provider/config` exposes only public client IDs for providers that are both enabled and metadata-validated. `POST /auth/provider/verify` verifies ID tokens against the admin-managed client IDs and provider JWKS; environment OAuth IDs cannot bypass the admin-managed gate. Provider Enable remains blocked until native SDK callbacks and end-to-end mobile verification are complete, so the current runtime advertises no provider and returns `503 provider_not_enabled`. TEST_STUB remains a separate development/test-only flow.
 
 ### Secret storage and key rotation
 
@@ -123,3 +123,8 @@ The API, storage and Flutter PA-04/PA-05 form/repository are connected. Provider
 ## PA-05 Flutter screen wiring follow-up
 
 The API, encrypted storage and Flutter PA-04/PA-05 screens are now connected on the remediation branch. PA-04 reads protected status and opens PA-05. PA-05 accepts provider-specific credentials, obtains password or one-use email step-up, saves write-only secrets, validates provider metadata, disables providers and reads redacted audit. Secret controllers are cleared after successful save. Full client IDs are re-entered when replacing configuration because reads return masked summaries. No production keyring or live OAuth secret is configured. No provider can be enabled until native callbacks exist.
+
+
+## Native verification adapter milestone
+
+The backend now has a verification adapter that reads the enabled provider's public client-ID allowlist from the encrypted admin-managed configuration record and validates the ID token signature, issuer, audience, expiry, subject, verified email and one-use nonce against the provider JWKS. `GET /auth/provider/config` exposes only enabled, metadata-validated public client IDs; it never returns provider secrets. The provider verifier cache is invalidated when a configuration is saved. This does **not** enable real sign-in: PA-05 Enable still returns `409 native_callbacks_pending`, and the public config remains empty until native Google/Apple SDK callbacks, client platform configuration and end-to-end acceptance are complete.
