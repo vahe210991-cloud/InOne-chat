@@ -418,6 +418,7 @@ void main() {
       session,
       channel: providerAuthChannel,
       isAndroid: true,
+      isIOS: false,
     ).authenticateGoogle();
 
     expect(result, {
@@ -528,6 +529,7 @@ void main() {
         session,
         channel: providerAuthChannel,
         isAndroid: true,
+        isIOS: false,
       ).authenticateGoogle(),
       throwsA(isA<ApiException>().having((error) => error.code, 'code', 'provider_not_enabled')),
     );
@@ -543,6 +545,7 @@ void main() {
         session,
         channel: providerAuthChannel,
         isAndroid: false,
+        isIOS: false,
       ).authenticateGoogle(),
       throwsA(isA<ApiException>().having((error) => error.code, 'code', 'native_google_provider_unsupported')),
     );
