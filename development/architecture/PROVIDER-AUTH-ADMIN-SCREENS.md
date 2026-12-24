@@ -171,7 +171,7 @@ This Android callback is an implementation milestone, not permission to enable t
 
 ## iOS Google Sign-In callback
 
-The generated iOS host now adds the official GoogleSignIn 9.2.x SDK and installs a Flutter method-channel callback in `AppDelegate.swift`. The callback requires the fresh backend nonce, iOS OAuth client ID and Web server client ID. Before opening the Google UI it checks that both public IDs exactly match the values injected into the installed app's `Info.plist`. It then calls the SDK's nonce-aware sign-in API and returns only the transient ID token to Flutter. URL callbacks are forwarded to `GIDSignIn.sharedInstance.handle(url)`.
+The generated iOS host now links the official GoogleSignIn 9.2.0 package directly into the Runner target through Swift Package Manager (Flutter 3.44+ default) and installs a Flutter method-channel callback in `AppDelegate.swift`. The callback requires the fresh backend nonce, iOS OAuth client ID and Web server client ID. Before opening the Google UI it checks that both public IDs exactly match the values injected into the installed app's `Info.plist`. It then calls the SDK's nonce-aware sign-in API and returns only the transient ID token to Flutter. URL callbacks are forwarded to `GIDSignIn.sharedInstance.handle(url)`.
 
 Flutter's native provider adapter now supports Android and iOS. It loads only enabled, PA-05-managed public IDs, requests a new backend nonce immediately before opening the native UI, and submits the returned ID token with that exact nonce to backend verification. The ID token is not written to app storage or logs.
 
