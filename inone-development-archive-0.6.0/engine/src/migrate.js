@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_FILE = path.join(here, 'schema.sql');
 export const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 /** Последняя миграция, уже включённая в schema.sql. Обновляется вместе с каждой новой миграцией. */
-export const SCHEMA_VERSION = '0053-feed-comments-likes';
+export const SCHEMA_VERSION = '0054-provider-auth-config';
 const LOCK_KEY = 727001;
 
 /** Признак того, что миграция уже применена в базе, созданной до появления таблицы миграций. */
@@ -68,6 +68,7 @@ const MARKERS = {
   '0051-feed-post-cleanup-leases': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_post_cleanup_outbox' AND column_name = 'fencing_token') AND to_regclass('feed_post_cleanup_claimable') IS NOT NULL",
   '0052-feed-post-audience-acl': "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_posts' AND column_name = 'audience') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'feed_posts' AND column_name = 'audience_target_id') AND to_regclass('feed_posts_audience_timeline') IS NOT NULL",
   '0053-feed-comments-likes': "to_regclass('feed_comments') IS NOT NULL AND to_regclass('feed_post_likes') IS NOT NULL AND to_regclass('notifications_recipient_source_key_unique') IS NOT NULL",
+  '0054-provider-auth-config': "to_regclass('provider_auth_configs') IS NOT NULL AND to_regclass('provider_auth_config_audit') IS NOT NULL AND to_regclass('provider_auth_config_audit_immutable') IS NOT NULL",
 
 };
 
