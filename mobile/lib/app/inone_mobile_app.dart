@@ -91,11 +91,12 @@ Widget _contactCardAvatarBuilder(BuildContext context, InOneCardAvatarSpec spec)
     child: SizedBox(width: spec.size, height: spec.size, child: child),
   );
 }
-// Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
-// still required before treating this build as release-ready.
+// Native MLS remains fail-closed on ordinary builds until physical-device,
+// recovery, two-device and security acceptance is complete. CI may opt in
+// explicitly with --dart-define=INONE_MLS_NATIVE_ENABLED=true.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
-  defaultValue: true,
+  defaultValue: false,
 );
 
 const _contactCardStrings = ContactCardSettingsStrings(
