@@ -136,7 +136,16 @@ export function createProviderVerifier({ providers, keysSource, nowMs }) {
     if (!signed) return { ok: false, reason: 'signature' };
     if (!PROVIDER_ISSUERS[provider].includes(claims.iss)) return { ok: false, reason: 'issuer' };
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!audiences.some((a) => cfg.clientIds.includes(a))) return { ok: false, reason: 'audience' };
+    const matchingAudiences = audiences.filter((audience) => typeof audience === 'string' && cfg.clientIds.includes(audience));
+    if (matchingAudiences.length === 0) return { ok: false, reason: 'audience' };
+    // OIDC requires an authorized-party claim when an ID token has multiple audiences.
+    // If azp is present for a single audience, it must still identify that same client.
+    if (audiences.length > 1 && (typeof claims.azp !== 'string' || !matchingAudiences.includes(claims.azp))) {
+      return { ok: false, reason: 'authorized-party' };
+    }
+    if (claims.azp !== undefined && (typeof claims.azp !== 'string' || !matchingAudiences.includes(claims.azp))) {
+      return { ok: false, reason: 'authorized-party' };
+    }
     if (typeof claims.exp !== 'number' || claims.exp * 1000 <= nowMs()) return { ok: false, reason: 'expired' };
     if (claims.nbf !== undefined && (typeof claims.nbf !== 'number' || claims.nbf * 1000 > nowMs())) return { ok: false, reason: 'not-yet-valid' };
     if (typeof claims.sub !== 'string' || claims.sub === '' || claims.sub.length > 255) return { ok: false, reason: 'subject' };
