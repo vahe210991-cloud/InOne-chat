@@ -41,11 +41,12 @@ No physical acceptance is claimed. A device operator must run the documented mat
 
 ### Provider authentication
 Implemented:
-- Engine B now receives configured Google/Apple OAuth audience IDs from environment.
-- Configuration validates provider client ID syntax, uniqueness, maximum count and paired Google+Apple enablement (App Store 4.8).
-- `.env.example` documents `INONE_GOOGLE_CLIENT_IDS` and `INONE_APPLE_CLIENT_IDS`.
-- Flutter `InOneSession` now has typed one-use nonce verification, provider registration-ticket handling and proof-based login. Tickets/proofs/tokens stay in host memory and are not returned to UI.
-- Session tests cover linked provider login and new provider registration.
+- Engine B receives configured Google/Apple OAuth audience IDs from environment; syntax, uniqueness, maximum count and paired Google+Apple enablement (App Store 4.8) are validated.
+- Added a non-production TEST_STUB path: `INONE_PROVIDER_TEST_STUB_ENABLED` defaults on outside production, can be explicitly disabled, and is rejected by both config loading and `createServer` when production is true.
+- `POST /auth/provider/test-stub` requires a one-use server nonce and provider name only. The backend mints one random synthetic identity per provider per server process in `.test.invalid`; caller-supplied subject/email/JWT/claims are ignored. It returns `mode: TEST_STUB` and the explicit instruction to replace the stub with real credentials in the InOne Admin Panel before production.
+- Startup emits a TEST STUB warning. `.env.example`, API contracts and provider-admin specification document the mode.
+- Flutter `InOneSession.verifyProviderTestStub` is typed, checks the TEST_STUB marker and warning, requires the reserved test email domain for registration, and reuses the existing in-memory registration-ticket/proof-login path.
+- Added backend P13-P16 tests for synthetic identity, registration/linking, ignored caller claims, nonce/replay, disabled route and direct production server guard; added mobile session tests for linked and new-account flows and response validation.
 
 Still blocked:
 - Repository Firebase client config contains no OAuth client IDs; Google `oauth_client` array is empty.
@@ -55,12 +56,15 @@ Still blocked:
 ### First-contact Accept/Block
 Not implemented. Canonical Engine B has no relationship/contact-list/block service; `/contacts` belongs to Contact Card transport and is not a social contact graph. The active message model does not currently provide the recipient with authoritative sender-contact state.
 
-The owner-defined behavior is preserved in scope:
+Owner-approved scope:
 - first message is delivered without waiting for recipient acceptance;
 - if sender is not already a contact, show Accept and Block beside the sender;
-- Accept creates the contact relationship; Block must be enforced server-side.
+- Accept creates the contact relationship;
+- Block prevents direct personal messages and 1:1 calls only, in both directions while active;
+- shared groups, group messages, Feed, discovery/search and all other behavior remain unchanged;
+- do not invent unblock semantics.
 
-Before adding schema/routes, the remaining policy must be approved: whether Block applies to direct messages only or also calls, group messages, discovery and future contact requests; whether/how unblock works; and the exact direct-conversation backing. Existing DirectConversation ADR/owner decision pack has unresolved options and must not be bypassed by adding a second ad-hoc relationship model.
+Server-side enforcement is required for message send/delivery and call invite/answer/signaling. The owner decision does not authorize treating a two-member group as a direct conversation. Existing DirectConversation backing/domain must be reconciled before adding schema/routes; do not create a second ad-hoc relationship model.
 
 ## 5. Screen/API/backend crosswalk; Calls and Feed — PARTIAL
 
