@@ -26,6 +26,50 @@ class InOneNativeProviderAuthenticator {
   final bool _isAndroid;
   final bool _isIOS;
 
+  Future<Map<String, dynamic>> authenticateApple() async {
+    if (!_isIOS) {
+      throw const ApiException(
+        code: 'native_apple_provider_unsupported',
+        statusCode: 501,
+        retryable: false,
+      );
+    }
+
+    final config = await _session.providerClientIds('apple');
+    final iosIds = config?['ios'];
+    if (iosIds == null || iosIds.length != 1 || iosIds.single.isEmpty) {
+      throw const ApiException(
+        code: 'provider_not_enabled',
+        statusCode: 409,
+        retryable: false,
+      );
+    }
+
+    // Apple receives SHA-256(raw nonce); the backend verifies the same raw nonce
+    // against the signed token's nonce claim.
+    final nonce = await _session.issueProviderNonce();
+    final idToken = await _channel.invokeMethod<String>(
+      'appleSignIn',
+      <String, Object>{
+        'nonce': nonce,
+        'clientId': iosIds.single,
+      },
+    );
+    if (idToken == null || idToken.isEmpty || idToken.length > 16 * 1024) {
+      throw const ApiException(
+        code: 'invalid_native_provider_token',
+        statusCode: 502,
+        retryable: false,
+      );
+    }
+
+    return _session.verifyProviderIdentity(
+      provider: 'apple',
+      idToken: idToken,
+      nonce: nonce,
+    );
+  }
+
   Future<Map<String, dynamic>> authenticateGoogle() async {
     if (!_isAndroid && !_isIOS) {
       throw const ApiException(
