@@ -128,3 +128,8 @@ The API, encrypted storage and Flutter PA-04/PA-05 screens are now connected on 
 ## Native verification adapter milestone
 
 The backend now has a verification adapter that reads the enabled provider's public client-ID allowlist from the encrypted admin-managed configuration record and validates the ID token signature, issuer, audience, expiry, subject, verified email and one-use nonce against the provider JWKS. `GET /auth/provider/config` exposes only enabled, metadata-validated public client IDs; it never returns provider secrets. The provider verifier cache is invalidated when a configuration is saved. This does **not** enable real sign-in: PA-05 Enable still returns `409 native_callbacks_pending`, and the public config remains empty until native Google/Apple SDK callbacks, client platform configuration and end-to-end acceptance are complete.
+
+
+## Platform-specific native OAuth identifiers (migration 0055)
+
+PA-05 now stores separate public client identifiers for Android and iOS instead of treating the two platform audiences as interchangeable. Google configuration uses the Android OAuth client ID and iOS OAuth client ID in their respective fields. Apple configuration uses the Android Services ID and iOS App ID (Bundle ID). The encrypted secret remains server-side. `GET /auth/provider/config` returns only the per-platform public IDs for providers that are both enabled and metadata-validated. Existing legacy records are read compatibly as the same allow-list for both platforms, but new PA-05 saves require both platform IDs. The migration does not enable either provider; Enable remains blocked pending native callback integration and real-device acceptance.
