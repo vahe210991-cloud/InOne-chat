@@ -131,7 +131,10 @@ test('admin-managed provider verification uses enabled validated client IDs and 
     providerKeysSource: async () => providerJwks,
   });
   await service.save('google', {
-    clientIds: ['google-native-client.apps.googleusercontent.com'],
+    clientIdsByPlatform: {
+      android: ['google-android.apps.googleusercontent.com'],
+      ios: ['google-ios.apps.googleusercontent.com'],
+    },
     secrets: { clientSecret: 'valid-google-client-secret' },
   }, 'actor', 10);
 
@@ -165,7 +168,11 @@ test('admin-managed provider verification uses enabled validated client IDs and 
   const publicConfig = await service.clientConfig();
   assert.deepEqual(publicConfig.providers, [{
     provider: 'google',
-    clientIds: ['google-native-client.apps.googleusercontent.com'],
+    clientIds: ['google-android.apps.googleusercontent.com', 'google-ios.apps.googleusercontent.com'],
+    clientIdsByPlatform: {
+      android: ['google-android.apps.googleusercontent.com'],
+      ios: ['google-ios.apps.googleusercontent.com'],
+    },
   }]);
   assert.equal(JSON.stringify(publicConfig).includes('valid-google-client-secret'), false);
 
