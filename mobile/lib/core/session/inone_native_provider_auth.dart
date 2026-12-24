@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -27,11 +30,46 @@ class InOneNativeProviderAuthenticator {
   final bool _isIOS;
 
   Future<Map<String, dynamic>> authenticateApple() async {
-    if (!_isIOS) {
+    if (!_isIOS && !_isAndroid) {
       throw const ApiException(
         code: 'native_apple_provider_unsupported',
         statusCode: 501,
         retryable: false,
+      );
+    }
+
+    if (_isAndroid) {
+      // Keep the PKCE verifier only in this method's memory while the system
+      // browser is open. The callback ticket alone is not sufficient to redeem.
+      final random = Random.secure();
+      final verifierBytes = List<int>.generate(32, (_) => random.nextInt(256));
+      final codeVerifier = base64Url.encode(verifierBytes).replaceAll('=', '');
+      final codeChallenge = base64Url
+          .encode(sha256.convert(utf8.encode(codeVerifier)).bytes)
+          .replaceAll('=', '');
+      final authorizationUrl = await _session.startAppleAndroidAuthorization(
+        codeChallenge: codeChallenge,
+      );
+      final callback = await _channel.invokeMapMethod<String, dynamic>(
+        'appleSignIn',
+        <String, Object>{
+          'authorizationUrl': authorizationUrl,
+          'codeVerifier': codeVerifier,
+        },
+      );
+      final ticket = callback?['ticket'];
+      final returnedVerifier = callback?['codeVerifier'];
+      if (ticket is! String || ticket.isEmpty ||
+          returnedVerifier is! String || returnedVerifier != codeVerifier) {
+        throw const ApiException(
+          code: 'invalid_apple_redirect',
+          statusCode: 502,
+          retryable: false,
+        );
+      }
+      return _session.completeAppleAndroidAuthorization(
+        ticket: ticket,
+        codeVerifier: codeVerifier,
       );
     }
 
@@ -45,7 +83,7 @@ class InOneNativeProviderAuthenticator {
       );
     }
 
-    // Apple receives SHA-256(raw nonce); the backend verifies the same raw nonce
+    // Apple receives SHA-256(raw server nonce); the backend verifies the same raw nonce
     // against the signed token's nonce claim.
     final nonce = await _session.issueProviderNonce();
     final idToken = await _channel.invokeMethod<String>(
