@@ -114,7 +114,9 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
       await _load();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.toString());
+      final failure = error.toString();
+      await _load();
+      if (mounted) setState(() => _error = failure);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
