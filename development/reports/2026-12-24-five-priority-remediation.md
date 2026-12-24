@@ -1,0 +1,123 @@
+# Five-priority remediation — stage report
+
+- Date: 2026-12-24
+- Target main SHA: `5d5627db7e7cd7f827a2d4344ddbb0e486779ff4`
+- Work branch snapshot before this report: `c377a27af942dc9a920e4635bb1b8ce2ed1652ad`
+- Mode: feature implementation + documentation; no merge.
+- State: **PARTIAL — five requested outcomes are not all complete.**
+
+## 1. MLS release gate — source contradiction corrected
+
+**Implemented on this branch:**
+- `INONE_MLS_NATIVE_ENABLED` default changed from `true` to `false` in `mobile/lib/app/inone_mobile_app.dart`.
+- Backend API contract test now asserts the fail-closed default.
+- `mobile/README.md` corrected: ordinary builds default off; validation may opt in explicitly with `--dart-define=INONE_MLS_NATIVE_ENABLED=true`.
+- Owner decision addendum in `docs/continuity/DECISIONS.md` clarifies that 2026-12-09 approval was validation-branch-only, not production/main enablement.
+- No plaintext/Megolm fallback introduced.
+
+**Status:** SOURCE FIX IMPLEMENTED; awaiting exact-SHA CI and owner review. Native MLS is not enabled by default.
+
+## 2. iOS + FRB validation — pending exact SHA
+
+PR workflows are expected to validate the same final PR head SHA:
+- `Flutter iOS validation`: FRB generation, iOS simulator and unsigned device builds.
+- `OpenMLS Flutter Rust Bridge generation`: deterministic FRB generation, Rust/Flutter tests and platform builds.
+- `Native MLS client validation`: Rust/OpenMLS and iOS Keychain native target.
+- Exact-SHA acceptance gate must wait for all applicable workflows.
+
+A successful build is not physical-device acceptance. Any cancelled, failed, or still-running workflow remains non-PASS.
+
+## 3. Physical MLS / multi-device / local deletion acceptance — NOT EXECUTABLE IN CI
+
+No physical Android/iOS devices or device-lab credentials are available to this repository agent. CI can compile simulator/device artifacts and run automated tests, but cannot prove:
+- Android Keystore and iOS Keychain persistence across process/device restart;
+- SQLCipher key protection, database/WAL/journal purge and crash recovery on hardware;
+- real two-device MLS Welcome, send/receive, epoch rotation and revocation;
+- device-loss/recovery behavior on actual devices.
+
+No physical acceptance is claimed. A device operator must run the documented matrix on at least two real devices and record OS/device/build SHA and results.
+
+## 4. First-contact Accept/Block and provider authentication — PARTIAL / BLOCKED
+
+### Provider authentication
+Implemented:
+- Engine B now receives configured Google/Apple OAuth audience IDs from environment.
+- Configuration validates provider client ID syntax, uniqueness, maximum count and paired Google+Apple enablement (App Store 4.8).
+- `.env.example` documents `INONE_GOOGLE_CLIENT_IDS` and `INONE_APPLE_CLIENT_IDS`.
+- Flutter `InOneSession` now has typed one-use nonce verification, provider registration-ticket handling and proof-based login. Tickets/proofs/tokens stay in host memory and are not returned to UI.
+- Session tests cover linked provider login and new provider registration.
+
+Still blocked:
+- Repository Firebase client config contains no OAuth client IDs; Google `oauth_client` array is empty.
+- No native Google/Apple credential SDK callback is wired in the active Flutter host. No client IDs/service IDs or provider-console configuration were supplied.
+- Native provider sign-in cannot be called complete until real provider audiences, Android/iOS SDK callbacks, callback URL/nonce behavior and physical-device verification are configured.
+
+### First-contact Accept/Block
+Not implemented. Canonical Engine B has no relationship/contact-list/block service; `/contacts` belongs to Contact Card transport and is not a social contact graph. The active message model does not currently provide the recipient with authoritative sender-contact state.
+
+The owner-defined behavior is preserved in scope:
+- first message is delivered without waiting for recipient acceptance;
+- if sender is not already a contact, show Accept and Block beside the sender;
+- Accept creates the contact relationship; Block must be enforced server-side.
+
+Before adding schema/routes, the remaining policy must be approved: whether Block applies to direct messages only or also calls, group messages, discovery and future contact requests; whether/how unblock works; and the exact direct-conversation backing. Existing DirectConversation ADR/owner decision pack has unresolved options and must not be bypassed by adding a second ad-hoc relationship model.
+
+## 5. Screen/API/backend crosswalk; Calls and Feed — PARTIAL
+
+Added `development/reports/2026-12-24-92-screen-integration-crosswalk.md`:
+- 92 approved UI classes;
+- 92/92 destination files exist;
+- 41 interaction-registry screen records;
+- 34/92 approved classes matched to the interaction registry by basename;
+- 181 registered action definitions;
+- 23/92 approved classes directly referenced in the active host source;
+- 27/92 approved classes have an API contract ID through the interaction registry.
+The crosswalk explicitly distinguishes direct source reference from proven runtime reachability and literal route matches from dynamic route handlers.
+
+Calls:
+- Calls bottom-navigation tab is now exposed on the active main screens.
+- Calls tab opens an honest blocked state; incoming call polling remains available.
+- Chat-thread call action still routes to the existing audio-call screen.
+- Added a widget test for Calls tab visibility and dispatch.
+- Media remains blocked by the unapproved F-01 trust anchor, call-specific native signing, signed transcript and actual DTLS fingerprint binding. The protocol proposal is explicitly not approved for implementation/media enablement. No guard was removed.
+
+Feed:
+- Existing active host uses typed feed repository for feed page, likes and post detail.
+- Detail screen uses typed comment read/create/edit/delete and like/unlike APIs.
+- Production post creation/upload remains gated; no Feed worker, upload, or decoder was enabled.
+- Feed search remains explicitly unavailable; no fake search API was added.
+
+## Files changed
+
+- `mobile/lib/app/inone_mobile_app.dart`
+- `mobile/lib/core/session/inone_session.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_messages_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_profile_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_beta1_flow_screens.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_notifications_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_my_organizations_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_workspace_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_leave_organization_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_org_profile_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_feed_screen.dart`
+- `mobile/lib/ui_dart_source/screens/main/inone_feed_post_detail_screen.dart`
+- `mobile/lib/approved_ui/inone/screens/feed/inone_feed_screen.dart`
+- `mobile/test/ui_dart_source/screens/inone_calls_navigation_test.dart`
+- `mobile/test/core/session/provider_auth_test.dart`
+- `inone-development-archive-0.6.0/engine/src/config.js`
+- `inone-development-archive-0.6.0/engine/src/main.js`
+- `inone-development-archive-0.6.0/engine/test/config.test.js`
+- `inone-development-archive-0.6.0/engine/test/api-contract.test.js`
+- `inone-development-archive-0.6.0/engine/.env.example`
+- `mobile/README.md`
+- `docs/continuity/DECISIONS.md`
+- `development/reports/2026-12-24-92-screen-integration-crosswalk.md`
+
+## Non-claims / next gates
+
+- No CI result for this final branch SHA until PR workflows complete.
+- No physical-device test is claimed.
+- No cryptographic protocol approval is claimed for Calls.
+- No first-contact contact/block schema or API is claimed.
+- No native Google/Apple SDK integration or live provider client ID is claimed.
+- No Beta 1.0 acceptance is claimed.
