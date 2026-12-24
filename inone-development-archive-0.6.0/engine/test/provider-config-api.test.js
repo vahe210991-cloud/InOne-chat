@@ -111,7 +111,7 @@ test('provider verification API uses enabled admin-managed config and exposes on
     const now = Math.floor(Date.now() / 1000);
     const idToken = signedProviderToken({
       iss: 'https://accounts.google.com',
-      aud: 'google-native.apps.googleusercontent.com',
+      aud: 'google-ios.apps.googleusercontent.com',
       sub: 'admin-config-provider-subject',
       email: 'provider-user@example.test',
       email_verified: true,
