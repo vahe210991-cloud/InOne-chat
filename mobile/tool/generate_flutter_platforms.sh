@@ -70,6 +70,7 @@ node "$app_root/tool/configure_firebase_native.mjs" "$platforms" "$app_root"
 if [[ ",$platforms," == *",ios,"* ]]; then
   python3 "$app_root/tool/test_native_provider_build_config.py"
   python3 "$app_root/tool/configure_native_provider_build_config.py" "$app_root/ios/Runner/Info.plist"
+  node "$app_root/tool/prepare_ios_google_signin.mjs" "$app_root/ios"
 fi
 
 # Derive all native launcher assets from the single editable SVG brand master.
