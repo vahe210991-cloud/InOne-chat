@@ -62,6 +62,7 @@ void main() {
               'clientIdsByPlatform': {
                 'android': ['google-android.apps.googleusercontent.com'],
                 'ios': ['google-ios.apps.googleusercontent.com'],
+                'server': ['google-web.apps.googleusercontent.com'],
               },
             },
           ],
@@ -75,6 +76,7 @@ void main() {
     expect(ids, {
       'android': ['google-android.apps.googleusercontent.com'],
       'ios': ['google-ios.apps.googleusercontent.com'],
+      'server': ['google-web.apps.googleusercontent.com'],
     });
     expect(requests, hasLength(1));
     expect(requests.single.url.path, '/auth/provider/config');
