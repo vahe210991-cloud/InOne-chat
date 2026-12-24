@@ -340,6 +340,72 @@ class InOneSession extends ChangeNotifier {
     throw const ApiException(code: 'invalid_provider_verification_response', statusCode: 502, retryable: false);
   }
 
+  /// Uses the backend's explicitly non-production synthetic provider identity.
+  /// This is a TEST_STUB flow, not Google/Apple OAuth; the server owns all identity claims.
+  Future<Map<String, dynamic>> verifyProviderTestStub({
+    required String provider,
+  }) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    if (!const {'google', 'apple'}.contains(provider)) {
+      throw ArgumentError('Invalid test provider');
+    }
+    _providerRegistrationTicket = null;
+    await initialize();
+    final nonceResponse = await _client.post(
+      '/auth/nonce',
+      authenticated: false,
+      body: const <String, dynamic>{},
+    );
+    final nonce = nonceResponse['nonce'];
+    if (nonce is! String || nonce.isEmpty || nonce.length > 256) {
+      throw const ApiException(code: 'invalid_provider_nonce', statusCode: 502, retryable: false);
+    }
+    final verified = await _client.post(
+      '/auth/provider/test-stub',
+      authenticated: false,
+      body: {'provider': provider, 'nonce': nonce},
+    );
+    if (verified['mode'] != 'TEST_STUB' ||
+        verified['warning'] is! String ||
+        (verified['warning'] as String).isEmpty) {
+      throw const ApiException(code: 'invalid_provider_test_stub_response', statusCode: 502, retryable: false);
+    }
+    final warning = verified['warning'] as String;
+    final status = verified['status'];
+    if (status == 'linked') {
+      final userId = verified['userId'];
+      final proof = verified['proof'];
+      if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+        throw const ApiException(code: 'invalid_provider_proof', statusCode: 502, retryable: false);
+      }
+      await _loginWithProviderProof(userId: userId, proof: proof);
+      return {'status': 'linked', 'userId': userId, 'mode': 'TEST_STUB', 'warning': warning};
+    }
+    if (status == 'new') {
+      if (_loggingOut) {
+        throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      }
+      final ticket = verified['ticket'];
+      final email = verified['email'];
+      final relay = verified['relay'];
+      if (ticket is! String || ticket.isEmpty || email is! String ||
+          !email.endsWith('@test.invalid') || relay is! bool) {
+        throw const ApiException(code: 'invalid_provider_registration_ticket', statusCode: 502, retryable: false);
+      }
+      _providerRegistrationTicket = ticket;
+      return {
+        'status': 'registration_required',
+        'email': email,
+        'relay': relay,
+        'mode': 'TEST_STUB',
+        'warning': warning,
+      };
+    }
+    throw const ApiException(code: 'invalid_provider_test_stub_response', statusCode: 502, retryable: false);
+  }
+
   /// Completes the one-use provider registration ticket, then creates the
   /// authenticated session with the returned one-use provider proof.
   Future<Map<String, dynamic>> registerProviderAccount({required String nickname}) async {
