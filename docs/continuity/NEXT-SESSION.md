@@ -920,3 +920,5 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 3. Keep PA-05 Enable blocked and `/auth/provider/config` empty until the native callback and platform-specific client configuration gates pass.
 
 4. Native SDK implementation must obtain the backend nonce before authentication, bind it into the provider request, and submit the same nonce with the returned ID token. Do not use a post-token nonce. The generated platform bootstrap already uses `com.inone.app` and the `inone` URL scheme; extend it only with verified provider redirect/capability configuration.
+
+5. Complete Google/Apple native SDK callback wiring against `clientIdsByPlatform.android` and `clientIdsByPlatform.ios`. Validate provider-specific redirect URIs and platform capabilities before enabling sign-in. Keep Enable blocked until nonce-bound token verification passes on physical Android and iOS devices.
