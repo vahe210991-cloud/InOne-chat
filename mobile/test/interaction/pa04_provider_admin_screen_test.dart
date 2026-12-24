@@ -121,12 +121,22 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
     await tester.scrollUntilVisible(
+      find.textContaining('TEST STUB'),
+      300,
+      scrollable: scrollable,
+    );
+    expect(find.textContaining('TEST STUB'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('never read back'),
+      300,
+      scrollable: scrollable,
+    );
+    expect(find.textContaining('never read back'), findsOneWidget);
+    await tester.scrollUntilVisible(
       find.textContaining('Enable is intentionally unavailable'),
       300,
       scrollable: scrollable,
     );
     expect(find.textContaining('Enable is intentionally unavailable'), findsOneWidget);
-    expect(find.textContaining('TEST STUB'), findsOneWidget);
-    expect(find.textContaining('never read back'), findsOneWidget);
   });
 }
