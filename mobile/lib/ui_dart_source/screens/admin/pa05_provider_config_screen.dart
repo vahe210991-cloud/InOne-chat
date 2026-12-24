@@ -33,7 +33,6 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
   bool _testStubEnabled = false;
   bool _loading = true;
   bool _busy = false;
-  bool _showPrivateKey = false;
   String? _stepupToken;
   String? _message;
   String? _error;
