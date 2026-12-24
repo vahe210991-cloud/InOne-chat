@@ -193,7 +193,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false, providerTestStubEnabled = false, production = false, nodeEnv = 'development' } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false, providerTestStubEnabled = false, providerConfigService = null, production = false, nodeEnv = 'development' } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -370,7 +370,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
   // Внутренний идентификатор аккаунта случайный и непубличный: почта и никнейм его не содержат.
   // Подтверждение действий над провайдерами (этап 2, решения владельца): пока пароль активен — пароль;
   // после привязки Google или Apple пароль отключён полностью — подтверждение кодом с почты, привязанным к действию.
-  const STEPUP_ACTIONS = ['link-provider', 'remove-provider', 'set-backup-email', 'remove-backup-email', 'enable-biometric', 'disable-biometric', 'enroll-cleanup-key'];
+  const STEPUP_ACTIONS = ['link-provider', 'remove-provider', 'set-backup-email', 'remove-backup-email', 'enable-biometric', 'disable-biometric', 'enroll-cleanup-key', 'manage-platform-providers'];
   const stepupKey = (userId) => `stepup|${userId}`;
   const stepupCodeHash = (userId, action, code) => keyedHash(pinPepper, `stepup-code:${userId}:${action}`, code);
   const stepupTokenHash = (userId, action, token) => keyedHash(pinPepper, `stepup-token:${userId}:${action}`, token);
@@ -1438,6 +1438,62 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const nonce = newAuthToken();
         await storage.issueAuthToken({ kind: 'nonce', tokenHash: authTokenHash('nonce', nonce), userId: null, payload: null, expiresAt: now() + 10 * 60_000 });
         return send(res, 200, { nonce });
+      }
+
+      const providerAdminPath = p.match(/^\/platform\/providers(?:\/([^/]+))?(?:\/(audit|validate|enable|disable))?$/u);
+      if (providerAdminPath) {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized' });
+        const role = await storage.platformRoleOf(d.userId);
+        if (role !== 'owner' && role !== 'admin') return send(res, 403, { error: 'platform administrator role required', code: 'platform_role_required' });
+        if (!providerConfigService) return send(res, 503, { error: 'provider configuration storage is unavailable', code: 'provider_config_unavailable' });
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('pragma', 'no-cache');
+        const provider = providerAdminPath[1] ?? null;
+        const action = providerAdminPath[2] ?? null;
+        if (provider && provider !== 'google' && provider !== 'apple') return send(res, 404, { error: 'provider not found' });
+        if (req.method === 'GET' && !provider && !action) {
+          return send(res, 200, {
+            providers: await providerConfigService.list(),
+            encryptionReady: providerConfigService.ready,
+            nativeCallbacksReady: false,
+          });
+        }
+        if (req.method === 'GET' && provider && !action) {
+          return send(res, 200, { provider: await providerConfigService.get(provider), encryptionReady: providerConfigService.ready, nativeCallbacksReady: false });
+        }
+        if (req.method === 'GET' && provider && action === 'audit') {
+          return send(res, 200, { events: await providerConfigService.audit(provider, 50) });
+        }
+        if (req.method === 'PUT' && provider && !action) {
+          const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
+          if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
+          try {
+            const saved = await providerConfigService.save(provider, body, d.userId, now());
+            return send(res, 200, { provider: saved, secretsReturned: false });
+          } catch (error) {
+            if (error.code === 'provider_encryption_unavailable') return send(res, 503, { error: error.message, code: error.code });
+            return send(res, 400, { error: error.message || 'provider configuration is invalid' });
+          }
+        }
+        if (req.method === 'POST' && provider && action === 'validate') {
+          const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
+          if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
+          const result = await providerConfigService.validate(provider, d.userId, now());
+          return send(res, result.ok ? 200 : 422, result);
+        }
+        if (req.method === 'POST' && provider && (action === 'enable' || action === 'disable')) {
+          const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
+          if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
+          try {
+            const result = await providerConfigService.setEnabled(provider, action === 'enable', d.userId, now());
+            return send(res, 200, { provider: result });
+          } catch (error) {
+            if (error.code === 'native_callbacks_pending') return send(res, 409, { error: error.message, code: error.code, enabled: false });
+            return send(res, 400, { error: error.message || 'provider state change failed' });
+          }
+        }
+        return send(res, 405, { error: 'method not allowed' });
       }
 
       if (req.method === 'POST' && p === '/auth/provider/test-stub') {
