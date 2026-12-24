@@ -183,3 +183,14 @@ This does not enable Google sign-in by itself. PA-05 Enable remains blocked pend
 The same generated AppDelegate now implements Apple AuthenticationServices. It requests the iOS bundle identifier from the enabled PA-05 provider config, verifies it against `Bundle.main.bundleIdentifier`, obtains a fresh backend nonce, and sets Apple's request nonce to SHA-256(raw nonce). The signed identity token is returned transiently to Flutter and verified by the backend against the original raw nonce (the verifier accepts the SHA-256 nonce claim). The Runner entitlements include the Sign in with Apple `Default` capability declaration.
 
 The Flutter adapter routes release Apple authentication through this callback on iOS only. Android Apple sign-in remains blocked pending a separate Services ID + HTTPS redirect flow. Apple Developer account configuration and provisioning must enable Sign in with Apple for the app's Bundle ID; the entitlement declaration alone does not grant that capability. PA-05 Enable remains blocked until Android Apple callback, CI and real-device acceptance are complete.
+
+
+## Android Sign in with Apple Services ID callback
+
+Android uses Apple's HTTPS OAuth flow rather than pretending that the iOS AuthenticationServices SDK exists on Android. PA-05's Apple Android client ID is the Apple Services ID. The Apple Developer configuration must register the exact callback URI `https://<configured-public-api-host>/auth/provider/apple/callback` and associate the Services ID with the primary App ID.
+
+The app requests a server-generated authorization URL. The backend stores one-use state, nonce, redirect URI and the app's PKCE S256 challenge for five minutes. Apple returns an authorization code to the HTTPS callback using `form_post`. The backend exchanges that code directly with `https://appleid.apple.com/auth/token`, generating the ES256 client-secret JWT server-side from the encrypted Team ID, Key ID and P-256 private key. The ID token is verified against Apple's JWKS, issuer, Services ID audience, signature, expiry, verified email and the stored nonce.
+
+After verification, the backend redirects to the InOne Android deep link with a short-lived one-use opaque ticket. Android redeems that ticket with its in-memory PKCE verifier; the server checks the S256 challenge before issuing the existing provider proof or registration ticket. The authorization code, Apple client secret, private key and ID token are never sent to Flutter or included in the app redirect.
+
+The callback host must be HTTPS and reachable by Apple. Do not use a localhost callback or an unregistered host. The private key remains encrypted in the provider configuration store and is used only on the backend. PA-05 Enable remains blocked until exact-SHA CI, real Apple credential exchange and physical Android/iOS acceptance pass. TEST STUB remains explicitly non-production.
