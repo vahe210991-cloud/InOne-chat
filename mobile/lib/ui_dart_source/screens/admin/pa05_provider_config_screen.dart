@@ -127,12 +127,14 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     if (_password.text.isEmpty && (_stepupToken == null || _stepupToken!.isEmpty)) {
       throw StateError('Confirm this action with your password or an email step-up token.');
     }
+    final stepupToken = _stepupToken;
+    _stepupToken = null;
     final saved = await widget.repository.save(
       provider: widget.provider,
       clientIds: ids,
       secrets: _secretPayload(),
       password: _password.text,
-      stepupToken: _stepupToken,
+      stepupToken: stepupToken,
     );
     if (!mounted) return;
     _googleSecret.clear();
@@ -149,10 +151,12 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     if (_password.text.isEmpty && (_stepupToken == null || _stepupToken!.isEmpty)) {
       throw StateError('Confirm this action with your password or an email step-up token.');
     }
+    final stepupToken = _stepupToken;
+    _stepupToken = null;
     final result = await widget.repository.validate(
       provider: widget.provider,
       password: _password.text,
-      stepupToken: _stepupToken,
+      stepupToken: stepupToken,
     );
     if (!mounted) return;
     setState(() {
@@ -166,10 +170,12 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     if (_password.text.isEmpty && (_stepupToken == null || _stepupToken!.isEmpty)) {
       throw StateError('Confirm this action with your password or an email step-up token.');
     }
+    final stepupToken = _stepupToken;
+    _stepupToken = null;
     final result = await widget.repository.disable(
       provider: widget.provider,
       password: _password.text,
-      stepupToken: _stepupToken,
+      stepupToken: stepupToken,
     );
     if (!mounted) return;
     setState(() {
