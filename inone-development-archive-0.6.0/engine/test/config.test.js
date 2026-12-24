@@ -56,6 +56,20 @@ test('Google and Apple provider client IDs are configured as a validated pair', 
   }), /up to 10 unique provider client IDs/);
 });
 
+test('provider secret keyring settings are paired and validated', () => {
+  const base = { NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' };
+  const key = randomBytes(32).toString('base64');
+  const configured = loadConfig({
+    ...base,
+    INONE_PROVIDER_CONFIG_KEYRING_JSON: JSON.stringify({ v1: key }),
+    INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID: 'v1',
+  });
+  assert.equal(configured.providerConfigActiveKeyId, 'v1');
+  assert.equal(configured.providerConfigKeyringJson.includes(key), true);
+  assert.throws(() => loadConfig({ ...base, INONE_PROVIDER_CONFIG_KEYRING_JSON: JSON.stringify({ v1: key }) }), /must be configured together/);
+  assert.throws(() => loadConfig({ ...base, INONE_PROVIDER_CONFIG_KEYRING_JSON: '{bad', INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID: 'v1' }), /JSON/);
+});
+
 test('trusted proxy mode requires an explicit valid IP allowlist', () => {
   const testEnv = { ...GOOD, NODE_ENV: 'development', INONE_MAIL_TRANSPORT: 'memory' };
   assert.throws(() => loadConfig({ ...testEnv, INONE_TRUST_PROXY: 'true' }), /INONE_TRUSTED_PROXY_IPS/);
