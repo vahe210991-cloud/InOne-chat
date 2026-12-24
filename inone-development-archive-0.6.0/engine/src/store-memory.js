@@ -433,14 +433,44 @@ export function createMemoryStore({ pinPepper }) {
     setPlatformRole(userId, role) { platformRoles.set(userId, role); },
     platformRoleOf(userId) { return platformRoles.get(userId) ?? null; },
     providerConfigList() {
-      return [...providerConfigs.values()].map((r) => ({ provider: r.provider, clientIds: [...r.clientIds], enabled: r.enabled, savedAt: r.savedAt, validatedAt: r.validatedAt, validationResult: r.validationResult, validationScope: r.validationScope, keyId: r.keyId }));
+      return [...providerConfigs.values()].map((r) => ({
+        provider: r.provider,
+        clientIds: [...r.clientIds],
+        clientIdsByPlatform: Object.fromEntries(Object.entries(r.clientIdsByPlatform).map(([platform, ids]) => [platform, [...ids]])),
+        enabled: r.enabled,
+        savedAt: r.savedAt,
+        validatedAt: r.validatedAt,
+        validationResult: r.validationResult,
+        validationScope: r.validationScope,
+        keyId: r.keyId,
+      }));
     },
     providerConfigGet(provider) {
       const r = providerConfigs.get(provider);
-      return r ? { ...r, clientIds: [...r.clientIds], ciphertext: Buffer.from(r.ciphertext), nonce: Buffer.from(r.nonce), tag: Buffer.from(r.tag) } : null;
+      return r ? {
+        ...r,
+        clientIds: [...r.clientIds],
+        clientIdsByPlatform: Object.fromEntries(Object.entries(r.clientIdsByPlatform).map(([platform, ids]) => [platform, [...ids]])),
+        ciphertext: Buffer.from(r.ciphertext),
+        nonce: Buffer.from(r.nonce),
+        tag: Buffer.from(r.tag),
+      } : null;
     },
-    providerConfigSave({ provider, clientIds, ciphertext, nonce, tag, keyId, actor, at }) {
-      providerConfigs.set(provider, { provider, clientIds: [...clientIds], ciphertext: Buffer.from(ciphertext), nonce: Buffer.from(nonce), tag: Buffer.from(tag), keyId, enabled: false, savedAt: at, validatedAt: null, validationResult: null, validationScope: null });
+    providerConfigSave({ provider, clientIds, clientIdsByPlatform, ciphertext, nonce, tag, keyId, actor, at }) {
+      providerConfigs.set(provider, {
+        provider,
+        clientIds: [...clientIds],
+        clientIdsByPlatform: Object.fromEntries(Object.entries(clientIdsByPlatform).map(([platform, ids]) => [platform, [...ids]])),
+        ciphertext: Buffer.from(ciphertext),
+        nonce: Buffer.from(nonce),
+        tag: Buffer.from(tag),
+        keyId,
+        enabled: false,
+        savedAt: at,
+        validatedAt: null,
+        validationResult: null,
+        validationScope: null,
+      });
       providerConfigAudit.push({ provider, actor, action: 'saved', outcome: 'success', detail: 'encrypted_configuration_replaced', at });
     },
     providerConfigValidation({ provider, actor, at, ok, detail }) {
