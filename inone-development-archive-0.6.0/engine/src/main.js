@@ -24,7 +24,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     if (config.runMigrations) await migrate(pool, { logger });
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
-  const providerConfigService = store ? createProviderConfigService({ store, keyringJson: config.providerConfigKeyringJson, activeKeyId: config.providerConfigActiveKeyId }) : null;
+  const providerConfigService = store ? createProviderConfigService({ store, keyringJson: config.providerConfigKeyringJson, activeKeyId: config.providerConfigActiveKeyId, publicUrl: config.publicUrl }) : null;
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
   const feedPostStore = pool ? createFeedPostStore({ pool, cursorSecret: createHmac('sha256', config.pinPepper).update('inone:feed-post-cursor:v1').digest('hex') }) : null;
   let feedStores = null;
