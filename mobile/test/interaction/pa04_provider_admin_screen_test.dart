@@ -47,7 +47,7 @@ void main() {
     expect(find.text('Google'), findsOneWidget);
     expect(find.text('Sign in with Apple'), findsOneWidget);
     expect(find.textContaining('TEST STUB'), findsOneWidget);
-    expect(find.textContaining('replace it with real Google/Apple'), findsOneWidget);
+    expect(find.textContaining('Replace it with real Google/Apple'), findsOneWidget);
     expect(find.textContaining('Secrets are entered on the detail screen'), findsOneWidget);
 
     await tester.tap(find.text('Google'));
