@@ -374,7 +374,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                   ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: _busy ? null : _save,
+                  onPressed: _busy || !_encryptionReady ? null : _save,
                   icon: const Icon(Icons.save_outlined),
                   label: const Text('Save encrypted configuration'),
                 ),
