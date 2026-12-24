@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes } from 'node:crypto';
 
 const PROVIDERS = new Set(['google', 'apple']);
 const CLIENT_ID_RE = /^[A-Za-z0-9._-]{3,255}$/u;
@@ -65,6 +65,14 @@ function normalizeConfig(provider, input) {
       || !secrets.privateKey.includes('-----END PRIVATE KEY-----')
       || Buffer.byteLength(secrets.privateKey, 'utf8') > 8192) {
       throw new Error('Apple requires Team ID, Key ID and a valid private key PEM');
+    }
+    try {
+      const parsedKey = createPrivateKey(secrets.privateKey);
+      if (parsedKey.asymmetricKeyType !== 'ec' || parsedKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
+        throw new Error('unsupported key type');
+      }
+    } catch {
+      throw new Error('Apple privateKey must be a valid P-256 PKCS#8 PEM');
     }
     safeSecrets = { teamId: secrets.teamId, keyId: secrets.keyId, privateKey: secrets.privateKey };
   }
