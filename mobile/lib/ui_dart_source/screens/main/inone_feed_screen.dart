@@ -171,6 +171,7 @@ class _InOneFeedHostScreenState extends State<InOneFeedHostScreen> {
         showSearch: false,
         availableTabs: const {
           approved_nav.InOneTab.feed,
+          approved_nav.InOneTab.calls,
           approved_nav.InOneTab.messages,
           approved_nav.InOneTab.profile,
         },
