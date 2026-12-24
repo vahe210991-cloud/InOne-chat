@@ -133,7 +133,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     final iosId = _iosClientId.text.trim();
     final serverId = _googleServerClientId.text.trim();
     if (androidId.isEmpty || iosId.isEmpty || (_isGoogle && serverId.isEmpty)) {
-      throw ArgumentError('Enter the full Android and iOS provider client IDs separately.');
+      throw ArgumentError(_isGoogle ? 'Enter the Android, iOS and Google Web server client IDs separately.' : 'Enter the Apple Android Services ID and iOS App ID separately.');
     }
     if (_password.text.isEmpty && (_stepupToken == null || _stepupToken!.isEmpty)) {
       throw StateError('Confirm this action with your password or an email step-up token.');
