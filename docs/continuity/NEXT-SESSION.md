@@ -890,3 +890,13 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 5. Add PostgreSQL + memory tests for unauthorized access, secret write-only behavior, redaction, audit immutability, provider lifecycle, stub fail-closed and validation failure.
 6. Implement PA-05 physical screen with typed repository; distinguish saved, validated and enabled states. Keep real sign-in hidden until native Google/Apple SDK callback work is complete.
 7. Run all applicable exact-SHA Actions and physical device acceptance separately; keep PR Draft and unmerged until owner acceptance.
+
+
+## 2026-12-24 — Next step after PA-05 backend
+
+1. Re-fetch PR #353 head SHA and check exact-SHA workflow runs/jobs. Fix all backend, migration, Flutter and integrity failures before proceeding.
+2. Run PostgreSQL test suite including provider-config-db.test.js and migration 0054 against a real CI database.
+3. Implement PA-05 Flutter typed repository and provider-specific forms: Google client IDs/client secret; Apple service IDs, Team ID, Key ID and private key. Secret input must be write-only and cleared from controllers after save.
+4. Wire PA-04 provider status, masked client-ID summary, last validation outcome and redacted immutable audit. Show metadata-only validation label and permanently visible TEST_STUB notice where applicable.
+5. Keep Enable disabled in UI until native Google/Apple SDK callbacks and token exchange proof are implemented. Do not enable provider login from metadata validation alone.
+6. Add native SDK integration and end-to-end provider login tests; only after successful real provider exchange can enable be opened. Keep PR #353 Draft and unmerged pending owner acceptance.
