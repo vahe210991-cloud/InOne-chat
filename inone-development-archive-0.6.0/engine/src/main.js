@@ -129,6 +129,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
       apple: { clientIds: config.appleClientIds },
     },
     providerTestStubEnabled: config.providerTestStubEnabled,
+    production: config.production,
     publicUrl: config.publicUrl,
     bodyLimit: config.bodyLimitBytes,
         requirePhone: config.requirePhone,
