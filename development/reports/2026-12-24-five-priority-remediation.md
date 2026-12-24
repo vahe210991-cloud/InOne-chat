@@ -186,3 +186,28 @@ Five next tasks: (1) reconcile platform owner/admin permissions and step-up requ
 - Branch: work/inone-five-priority-remediation-2026-12-24
 - Implementation commit before report update: 5d823142fdb5854b1f01b0bfb8b097e6e18bab18
 - PR: https://github.com/vahe210991-cloud/InOne-chat/pull/353 (Draft, unmerged)
+
+
+## 7. PA-05 provider configuration backend and encrypted persistence
+
+Implemented on the existing remediation branch:
+
+- Added migration 0054 and matching fresh-database schema for PostgreSQL provider configuration and audit tables.
+- Added AES-256-GCM encryption service. OAuth secrets are encrypted server-side with a fresh 12-byte nonce, 16-byte authentication tag and provider/version AAD. PostgreSQL stores ciphertext only plus key ID. Decrypted plaintext buffer is cleared after validation parsing.
+- Added infrastructure keyring configuration via INONE_PROVIDER_CONFIG_KEYRING_JSON and INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID. Keys must be 32 bytes (base64 or hex); up to eight IDs permit rotation. No key values are committed.
+- Added PostgreSQL and memory store contracts for save/get/list/validation/disable/audit. Save resets validation and always disables the provider. Audit records contain fixed redacted details only; PostgreSQL rejects UPDATE, DELETE and TRUNCATE.
+- Added protected APIs: GET /platform/providers, GET /platform/providers/:provider, PUT /platform/providers/:provider, POST validate/enable/disable, GET audit. Owner/admin role required; all mutations require dedicated manage-platform-providers step-up and are rate-limited. Read responses mask client IDs and never return secret material. Responses are no-store.
+- Validation performs bounded HTTPS OIDC discovery checks with issuer/JWKS host pinning. It explicitly reports metadata/configuration-only validation, not proof that client secret/private key exchange succeeds.
+- Enable intentionally returns 409 native_callbacks_pending. When provider-config service is active, /auth/provider/verify returns 503 native_provider_callbacks_pending; environment client IDs cannot bypass the admin-managed gate. TEST_STUB remains separate and development/test-only.
+- Added service, API, key-rotation, keyring config and PostgreSQL immutable-audit tests. Test suites registered in package scripts.
+- PA-04 copy now reflects that backend API exists. PA-05 Flutter form/repository remains not connected.
+
+**Verification:** tests authored and registered, not yet executed locally. Exact-SHA GitHub Actions must pass. No production keyring configured and no live OAuth secret entered. No provider can be enabled until native callbacks exist.
+
+**WBS:** Backend/API (20%) and Data model/PostgreSQL (15%) progress not yet recalculated pending CI. Frontend PA-05 and API↔UI integration remain incomplete.
+
+**Next five tasks:** (1) run and fix exact-SHA backend/DB/migration/mobile CI; (2) implement PA-05 Flutter typed repository and write-only provider form with step-up; (3) connect PA-04 status, masked IDs, validation and redacted audit; (4) implement native Google/Apple SDK callbacks and real token exchange verification; (5) add two-device end-to-end acceptance and only then consider provider enable.
+
+- Latest implementation commit at report update start: 520203cc8faaa02e58f86fddd2c94c8da11d89ec
+- Branch: work/inone-five-priority-remediation-2026-12-24
+- PR #353 remains Draft and unmerged.
