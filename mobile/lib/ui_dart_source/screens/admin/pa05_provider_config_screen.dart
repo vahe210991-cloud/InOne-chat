@@ -428,7 +428,7 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
                 ),
                 const SizedBox(height: 8),
                 const _MessagePanel(
-                  text: 'Enable is intentionally unavailable. Metadata validation does not prove OAuth credential exchange. Real provider sign-in remains blocked until native Google/Apple SDK callbacks and end-to-end token verification are complete.',
+                  text: 'Enable remains intentionally unavailable until exact-SHA CI and real-device acceptance pass. Google Android/iOS and Apple iOS/Android callback paths are implemented, but metadata validation does not prove that the configured OAuth credentials complete a real provider exchange. Replace TEST STUB values with real credentials in this InOne Admin Panel before production.',
                   error: true,
                 ),
                 const SizedBox(height: 24),
