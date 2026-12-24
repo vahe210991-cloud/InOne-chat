@@ -26,7 +26,7 @@ async function start() {
       }),
     }),
   });
-  const srv = createServer({ pinPepper: PEPPER, store, providerConfigService });
+  const srv = createServer({ pinPepper: PEPPER, store, providerConfigService, registrationMode: 'open', requirePhone: false });
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
   const admin = await ChatClient.create(base, USER, 'provider-admin-device', DEFAULT_PASSWORD);
