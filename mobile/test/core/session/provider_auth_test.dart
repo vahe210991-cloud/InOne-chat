@@ -165,3 +165,134 @@ void main() {
     client.close();
   });
 }
+
+  test('TEST_STUB linked login stays visibly labelled and never accepts client identity input', () async {
+    final requests = <http.Request>[];
+    const warning =
+        'TEST STUB — temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.';
+    final client = MockClient((request) async {
+      requests.add(request);
+      switch (request.url.path) {
+        case '/auth/nonce':
+          return http.Response('{"nonce":"stub-nonce"}', 200);
+        case '/auth/provider/test-stub':
+          return http.Response(jsonEncode({
+            'status': 'linked',
+            'userId': 'opaque-stub-user',
+            'proof': 'one-use-stub-proof',
+            'mode': 'TEST_STUB',
+            'warning': warning,
+          }), 200);
+        case '/login':
+          return http.Response(
+            '{"userId":"opaque-stub-user","token":"access-secret","refreshToken":"refresh-secret"}',
+            200,
+          );
+        case '/profile':
+          return http.Response('{"locale":"en"}', 200);
+        default:
+          return http.Response('{"error":"unexpected_route"}', 404);
+      }
+    });
+    final session = createSession(client);
+    final result = await session.verifyProviderTestStub(provider: 'google');
+
+    expect(result, {
+      'status': 'linked',
+      'userId': 'opaque-stub-user',
+      'mode': 'TEST_STUB',
+      'warning': warning,
+    });
+    expect(requests.map((request) => request.url.path),
+        ['/auth/nonce', '/auth/provider/test-stub', '/login', '/profile']);
+    final stubBody = jsonDecode(requests[1].body) as Map<String, dynamic>;
+    expect(stubBody, {'provider': 'google', 'nonce': 'stub-nonce'});
+    expect(stubBody.containsKey('email'), isFalse);
+    expect(stubBody.containsKey('sub'), isFalse);
+    expect(session.isAuthenticated, isTrue);
+    expect(jsonEncode(result), isNot(contains('one-use-stub-proof')));
+    expect(jsonEncode(result), isNot(contains('access-secret')));
+
+    session.dispose();
+    client.close();
+  });
+
+  test('TEST_STUB new identity requires the reserved test domain and keeps ticket in memory', () async {
+    final requests = <http.Request>[];
+    const warning =
+        'TEST STUB — temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.';
+    final client = MockClient((request) async {
+      requests.add(request);
+      switch (request.url.path) {
+        case '/auth/nonce':
+          return http.Response('{"nonce":"stub-nonce"}', 200);
+        case '/auth/provider/test-stub':
+          return http.Response(jsonEncode({
+            'status': 'new',
+            'ticket': 'private-stub-ticket',
+            'email': 'apple-12345678-1234-1234-1234-123456789abc@test.invalid',
+            'relay': false,
+            'mode': 'TEST_STUB',
+            'warning': warning,
+          }), 200);
+        case '/register/provider':
+          return http.Response(
+            '{"userId":"stub-new-user","nickname":"Stub.User","verificationLevel":2,"proof":"stub-proof"}',
+            200,
+          );
+        case '/login':
+          return http.Response(
+            '{"userId":"stub-new-user","token":"access-secret","refreshToken":"refresh-secret"}',
+            200,
+          );
+        case '/profile':
+          return http.Response('{"locale":"en"}', 200);
+        default:
+          return http.Response('{"error":"unexpected_route"}', 404);
+      }
+    });
+    final session = createSession(client);
+    final pending = await session.verifyProviderTestStub(provider: 'apple');
+    expect(pending, {
+      'status': 'registration_required',
+      'email': 'apple-12345678-1234-1234-1234-123456789abc@test.invalid',
+      'relay': false,
+      'mode': 'TEST_STUB',
+      'warning': warning,
+    });
+    expect(jsonEncode(pending), isNot(contains('private-stub-ticket')));
+
+    final registered = await session.registerProviderAccount(nickname: 'Stub.User');
+    expect(registered['status'], 'registered');
+    expect(session.isAuthenticated, isTrue);
+    final registrationBody = jsonDecode(requests[2].body) as Map<String, dynamic>;
+    expect(registrationBody['ticket'], 'private-stub-ticket');
+    expect(registrationBody['nickname'], 'Stub.User');
+
+    session.dispose();
+    client.close();
+  });
+
+  test('TEST_STUB rejects an unmarked response and a non-test email address', () async {
+    final client = MockClient((request) async {
+      switch (request.url.path) {
+        case '/auth/nonce':
+          return http.Response('{"nonce":"stub-nonce"}', 200);
+        case '/auth/provider/test-stub':
+          return http.Response(
+            '{"status":"new","ticket":"ticket","email":"owner@inone.example","relay":false,"mode":"TEST_STUB","warning":"TEST STUB"}',
+            200,
+          );
+        default:
+          return http.Response('{"error":"unexpected_route"}', 404);
+      }
+    });
+    final session = createSession(client);
+    await expectLater(
+      session.verifyProviderTestStub(provider: 'google'),
+      throwsA(isA<Exception>()),
+    );
+    session.dispose();
+    client.close();
+  });
+
