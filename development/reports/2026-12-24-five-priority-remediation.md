@@ -45,7 +45,7 @@ Implemented:
 - Added a non-production TEST_STUB path: `INONE_PROVIDER_TEST_STUB_ENABLED` defaults on outside production, can be explicitly disabled, and is rejected by both config loading and `createServer` when production is true.
 - `POST /auth/provider/test-stub` requires a one-use server nonce and provider name only. The backend mints one random synthetic identity per provider per server process in `.test.invalid`; caller-supplied subject/email/JWT/claims are ignored. It returns `mode: TEST_STUB` and the explicit instruction to replace the stub with real credentials in the InOne Admin Panel before production.
 - Startup emits a TEST STUB warning. `.env.example`, API contracts and provider-admin specification document the mode.
-- Flutter `InOneSession.verifyProviderTestStub` is typed, checks the TEST_STUB marker and warning, requires the reserved test email domain for registration, and reuses the existing in-memory registration-ticket/proof-login path.
+- Flutter `InOneSession.verifyProviderTestStub` is typed, checks the TEST_STUB marker and warning, requires the reserved test email domain for registration, and reuses the existing in-memory registration-ticket/proof-login path. The active SC-01 login now wires Google/Apple buttons to this flow only in debug builds, labels both buttons `TEST STUB`, displays the exact replacement warning, and routes new identities to SC-06 with the warning still visible. Release builds keep provider sign-in blocked pending native SDK integration.
 - Added backend P13-P16 tests for synthetic identity, registration/linking, ignored caller claims, nonce/replay, disabled route and direct production server guard; added mobile session tests for linked and new-account flows and response validation.
 
 Still blocked:
