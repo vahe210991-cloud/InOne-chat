@@ -6,25 +6,28 @@ import 'package:flutter/services.dart';
 import '../network/api_exception.dart';
 import 'inone_session.dart';
 
-/// Android Google Credential Manager adapter.
+/// Native Google Sign-In adapters for Android Credential Manager and iOS GIDSignIn.
 ///
-/// The backend remains the source of the nonce and Web client ID. The native
-/// layer returns only the ID token; token verification and session creation
-/// remain in InOneSession. No credential is persisted by this adapter.
+/// The backend is the source of the one-use nonce and public OAuth client IDs.
+/// Native code returns only a transient ID token. Verification and session
+/// creation remain in InOneSession; this class never persists credentials.
 class InOneNativeProviderAuthenticator {
   InOneNativeProviderAuthenticator(
     this._session, {
     MethodChannel? channel,
     bool? isAndroid,
+    bool? isIOS,
   })  : _channel = channel ?? const MethodChannel('com.inone.app/provider_auth'),
-        _isAndroid = isAndroid ?? (kIsWeb ? false : Platform.isAndroid);
+        _isAndroid = isAndroid ?? (kIsWeb ? false : Platform.isAndroid),
+        _isIOS = isIOS ?? (kIsWeb ? false : Platform.isIOS);
 
   final InOneSession _session;
   final MethodChannel _channel;
   final bool _isAndroid;
+  final bool _isIOS;
 
   Future<Map<String, dynamic>> authenticateGoogle() async {
-    if (!_isAndroid) {
+    if (!_isAndroid && !_isIOS) {
       throw const ApiException(
         code: 'native_google_provider_unsupported',
         statusCode: 501,
@@ -33,10 +36,11 @@ class InOneNativeProviderAuthenticator {
     }
 
     final config = await _session.providerClientIds('google');
-    final androidIds = config?['android'];
+    final platformIds = _isAndroid ? config?['android'] : config?['ios'];
     final serverIds = config?['server'];
-    if (androidIds == null ||
-        androidIds.isEmpty ||
+    if (platformIds == null ||
+        platformIds.length != 1 ||
+        platformIds.single.isEmpty ||
         serverIds == null ||
         serverIds.length != 1 ||
         serverIds.single.isEmpty) {
@@ -47,14 +51,17 @@ class InOneNativeProviderAuthenticator {
       );
     }
 
-    // Fetch a fresh backend nonce immediately before invoking Credential Manager.
+    // Obtain a fresh backend nonce immediately before invoking the native SDK.
     final nonce = await _session.issueProviderNonce();
+    final arguments = <String, Object>{
+      'nonce': nonce,
+      'serverClientId': serverIds.single,
+    };
+    if (_isIOS) arguments['clientId'] = platformIds.single;
+
     final idToken = await _channel.invokeMethod<String>(
       'googleSignIn',
-      <String, Object>{
-        'nonce': nonce,
-        'serverClientId': serverIds.single,
-      },
+      arguments,
     );
     if (idToken == null || idToken.isEmpty || idToken.length > 16 * 1024) {
       throw const ApiException(
