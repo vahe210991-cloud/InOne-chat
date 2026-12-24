@@ -71,9 +71,11 @@ void main() {
     });
     final session = createSession(client);
 
+    final nonce = await session.issueProviderNonce();
     final result = await session.verifyProviderIdentity(
       provider: 'google',
       idToken: 'provider-id-token-secret',
+      nonce: nonce,
     );
 
     expect(result, {'status': 'linked', 'userId': 'opaque-random-user-id'});
@@ -129,9 +131,11 @@ void main() {
     });
     final session = createSession(client);
 
+    final nonce = await session.issueProviderNonce();
     final pending = await session.verifyProviderIdentity(
       provider: 'apple',
       idToken: 'apple-id-token-secret',
+      nonce: nonce,
     );
     expect(pending, {
       'status': 'registration_required',
