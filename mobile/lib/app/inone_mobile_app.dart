@@ -770,17 +770,19 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         return null;
       }
 
-      // Google native callbacks are implemented for Android and iOS.
-      // The backend still refuses activation until Apple paths and real-device
-      // acceptance are complete.
-      if (provider != InOneAuthProvider.google ||
-          (!Platform.isAndroid && !Platform.isIOS)) {
+      final authenticator = InOneNativeProviderAuthenticator(_session);
+      late final Map<String, dynamic> result;
+      if (provider == InOneAuthProvider.google &&
+          (Platform.isAndroid || Platform.isIOS)) {
+        result = await authenticator.authenticateGoogle();
+      } else if (provider == InOneAuthProvider.apple && Platform.isIOS) {
+        result = await authenticator.authenticateApple();
+      } else {
         return const InOneFailure(
           InOneScreenState.error,
           message: 'Нативный вход для этой платформы ещё не подключён.',
         );
       }
-      final result = await InOneNativeProviderAuthenticator(_session).authenticateGoogle();
       _providerStubWarning = null;
       _providerRegistrationEmail = result['status'] == 'registration_required'
           ? result['email'] as String?
