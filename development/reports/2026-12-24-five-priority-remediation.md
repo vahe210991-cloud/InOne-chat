@@ -211,3 +211,15 @@ Implemented on the existing remediation branch:
 - Latest implementation commit at report update start: 520203cc8faaa02e58f86fddd2c94c8da11d89ec
 - Branch: work/inone-five-priority-remediation-2026-12-24
 - PR #353 remains Draft and unmerged.
+
+
+## 8. PA-04/PA-05 Flutter integration
+
+- Added typed InOneProviderAdminRepository and typed provider/audit response models.
+- PA-04 now loads provider status from protected backend API, shows configured/validated/error status, encryption-key readiness, and navigates to the provider-specific PA-05 screen.
+- PA-05 Google form accepts full client IDs + write-only OAuth client secret. Apple form accepts client IDs, Team ID, Key ID and private key PEM. Full client IDs are shown masked from server; admins re-enter complete values for replacement.
+- PA-05 supports password or one-use email step-up, encrypted save, metadata validation, provider disable, and redacted audit timeline. Secret fields and step-up data are cleared after successful mutation/disposal.
+- Provider Enable remains unavailable and visibly blocked until native SDK callbacks and end-to-end token verification exist. TEST STUB warning persists in debug screens. Encryption keyring readiness is surfaced from backend; infrastructure key is never entered in the mobile app.
+- Added widget tests for PA-04 API status and PA-05 write-only/blocked-activation UI.
+
+**Verification:** Flutter tests authored but not yet executed; exact-SHA Flutter CI must pass. No production keyring or real credentials have been configured. No provider is enabled.
