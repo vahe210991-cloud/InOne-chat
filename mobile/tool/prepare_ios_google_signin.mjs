@@ -274,7 +274,8 @@ import UIKit
 
     // Accept only public IDs injected from protected native build variables.
     guard
-      clientIds.contains(Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String ?? ""),
+      let clientId = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String,
+      clientIds.contains(clientId),
       Bundle.main.object(forInfoDictionaryKey: "GIDServerClientID") as? String == serverClientId
     else {
       result(FlutterError(
