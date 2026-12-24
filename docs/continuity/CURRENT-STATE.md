@@ -161,3 +161,4 @@ A server-level integration test now exercises the full admin-configured provider
 ### Native provider platform config preparation (2026-12-24)
 
 Migration 0055 adds `client_ids_by_platform` to provider auth config. PA-05 collects Android and iOS OAuth identifiers separately; the public config endpoint exposes those IDs only for enabled and metadata-validated providers. PostgreSQL/memory stores and service tests cover the platform map. Legacy configs remain readable by mapping their old allow-list to both platforms. Native SDK callback wiring and real-device acceptance are still pending; provider Enable remains blocked.
+The mobile session now exposes `providerClientIds(provider)` to fetch the enabled provider's platform-specific public IDs without sending an access token. It validates the Android/iOS map shape and returns `null` for providers that are not enabled.
