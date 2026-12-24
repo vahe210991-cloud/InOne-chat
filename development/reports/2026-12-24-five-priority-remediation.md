@@ -164,4 +164,3 @@ Security boundary: do not simply invent Google/Apple client IDs or accept caller
 3. Add PA-04/PA-05 to the physical platform-admin UI and connect them to the protected backend contract.
 4. Implement the contact graph/block domain and first-contact Accept/Block UI, with the approved narrow scope and server-side message/call enforcement.
 5. Do not enable live provider sign-in until native Google/Apple callbacks and real credentials are configured and end-to-end tested.
-
