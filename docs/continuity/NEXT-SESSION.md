@@ -918,3 +918,5 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 1. Obtain fresh exact-SHA Actions evidence for the provider TEST_STUB assertion fixes, Flutter analyzer fix and SQL EOF normalization. Do not infer PASS from commits alone.
 2. Complete native Google/Apple callback integration using per-attempt nonce binding. Do not enable provider sign-in until mobile SDK results are verified end-to-end against the admin-managed config.
 3. Keep PA-05 Enable blocked and `/auth/provider/config` empty until the native callback and platform-specific client configuration gates pass.
+
+4. Native SDK implementation must obtain the backend nonce before authentication, bind it into the provider request, and submit the same nonce with the returned ID token. Do not use a post-token nonce. The generated platform bootstrap already uses `com.inone.app` and the `inone` URL scheme; extend it only with verified provider redirect/capability configuration.
