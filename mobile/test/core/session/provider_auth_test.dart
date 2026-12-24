@@ -477,7 +477,7 @@ void main() {
       expect(call.method, 'googleSignIn');
       expect(call.arguments, {
         'nonce': 'fresh-ios-nonce',
-        'clientId': 'google-ios.apps.googleusercontent.com',
+        'clientIds': ['google-ios.apps.googleusercontent.com'],
         'serverClientId': 'google-web.apps.googleusercontent.com',
       });
       return 'transient-ios-google-id-token';
@@ -545,7 +545,7 @@ void main() {
       expect(call.method, 'appleSignIn');
       expect(call.arguments, {
         'nonce': 'apple-server-nonce',
-        'clientId': 'com.inone.app',
+        'clientIds': ['com.inone.app'],
       });
       return 'transient-apple-id-token';
     });
