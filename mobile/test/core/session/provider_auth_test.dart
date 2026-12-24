@@ -226,7 +226,7 @@ void main() {
             'proof': 'one-use-stub-proof',
             'mode': 'TEST_STUB',
             'warning': warning,
-          })), 200);
+          })), 200, headers: {'content-type': 'application/json; charset=utf-8'});
         case '/login':
           return http.Response(
             '{"userId":"opaque-stub-user","token":"access-secret","refreshToken":"refresh-secret"}',
@@ -278,7 +278,7 @@ void main() {
             'relay': false,
             'mode': 'TEST_STUB',
             'warning': warning,
-          })), 200);
+          })), 200, headers: {'content-type': 'application/json; charset=utf-8'});
         case '/register/provider':
           return http.Response(
             '{"userId":"stub-new-user","nickname":"Stub.User","verificationLevel":2,"proof":"stub-proof"}',
