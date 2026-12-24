@@ -52,6 +52,9 @@ test('platform provider config API requires platform role and step-up, never ret
   try {
     assert.equal((await call(s.base, 'GET', '/platform/providers', '', undefined)).status, 401);
     assert.equal((await call(s.base, 'GET', '/platform/providers', s.member.token)).status, 403);
+    const providerVerify = await call(s.base, 'POST', '/auth/provider/verify', '', { provider: 'google', nonce: 'unused', idToken: 'unused' });
+    assert.equal(providerVerify.status, 503);
+    assert.equal(providerVerify.body.code, 'native_provider_callbacks_pending');
     const saved = await call(s.base, 'PUT', '/platform/providers/google', s.admin.token, {
       clientIds: ['123.apps.googleusercontent.com'],
       secrets: { clientSecret: 'google-client-secret-never-return' },
