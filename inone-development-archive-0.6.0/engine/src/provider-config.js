@@ -42,10 +42,36 @@ function parseKeyring(json, activeKeyId) {
 function normalizeConfig(provider, input) {
   if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('configuration must be an object');
-  const clientIds = input.clientIds;
-  if (!Array.isArray(clientIds) || clientIds.length < 1 || clientIds.length > 10
-    || clientIds.some((id) => typeof id !== 'string' || !CLIENT_ID_RE.test(id))
-    || new Set(clientIds).size !== clientIds.length) throw new Error('clientIds must contain 1..10 unique valid identifiers');
+  const rawPlatformIds = input.clientIdsByPlatform;
+  let clientIdsByPlatform;
+  if (rawPlatformIds === undefined) {
+    const legacyIds = input.clientIds;
+    if (!Array.isArray(legacyIds) || legacyIds.length < 1 || legacyIds.length > 10
+      || legacyIds.some((id) => typeof id !== 'string' || !CLIENT_ID_RE.test(id))
+      || new Set(legacyIds).size !== legacyIds.length) {
+      throw new Error('clientIds must contain 1..10 unique valid identifiers');
+    }
+    // Legacy configurations remain readable during rollout. New admin UI always
+    // writes explicit per-platform audiences.
+    clientIdsByPlatform = { android: [...legacyIds], ios: [...legacyIds] };
+  } else {
+    if (!rawPlatformIds || typeof rawPlatformIds !== 'object' || Array.isArray(rawPlatformIds)
+      || Object.keys(rawPlatformIds).some((key) => !['android', 'ios'].includes(key))) {
+      throw new Error('clientIdsByPlatform must contain only android and ios');
+    }
+    clientIdsByPlatform = {};
+    for (const platform of ['android', 'ios']) {
+      const ids = rawPlatformIds[platform];
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 5
+        || ids.some((id) => typeof id !== 'string' || !CLIENT_ID_RE.test(id))
+        || new Set(ids).size !== ids.length) {
+        throw new Error(`clientIdsByPlatform.${platform} must contain 1..5 unique valid identifiers`);
+      }
+      clientIdsByPlatform[platform] = [...ids];
+    }
+  }
+  const clientIds = [...new Set([...clientIdsByPlatform.android, ...clientIdsByPlatform.ios])];
+  if (clientIds.length > 10) throw new Error('combined platform client IDs must not exceed 10 unique identifiers');
   const secrets = input.secrets;
   if (!secrets || typeof secrets !== 'object' || Array.isArray(secrets)) throw new Error('provider secrets are required');
   let safeSecrets;
@@ -79,7 +105,7 @@ function normalizeConfig(provider, input) {
   }
   const bytes = Buffer.from(JSON.stringify(safeSecrets), 'utf8');
   if (bytes.length > MAX_SECRET_BYTES) throw new Error('provider secrets are too large');
-  return { clientIds: [...clientIds], secretBytes: bytes };
+  return { clientIds, clientIdsByPlatform, secretBytes: bytes };
 }
 
 function maskClientId(value) {
@@ -119,6 +145,7 @@ function publicConfig(row) {
   return {
     provider: row.provider,
     clientIds: row.clientIds.map(maskClientId),
+    clientIdsByPlatform: Object.fromEntries(Object.entries(row.clientIdsByPlatform ?? { android: row.clientIds, ios: row.clientIds }).map(([platform, ids]) => [platform, ids.map(maskClientId)])),
     status: row.enabled ? 'enabled' : row.validationResult === 'failed' ? 'configuration_error' : row.validationResult === 'passed' ? 'validated' : 'saved',
     enabled: Boolean(row.enabled),
     savedAt: row.savedAt,
@@ -171,7 +198,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       return {
         providers: rows
           .filter((row) => row.enabled === true && row.validationResult === 'passed')
-          .map((row) => ({ provider: row.provider, clientIds: [...row.clientIds] })),
+          .map((row) => ({ provider: row.provider, clientIds: [...row.clientIds], clientIdsByPlatform: row.clientIdsByPlatform ?? { android: [...row.clientIds], ios: [...row.clientIds] } })),
       };
     },
     async verifyIdentity(provider, idToken, nonce) {
@@ -180,7 +207,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       if (!row || row.enabled !== true || row.validationResult !== 'passed') {
         return { ok: false, reason: 'provider-disabled' };
       }
-      const fingerprint = String(row.savedAt) + ':' + row.clientIds.join('|');
+      const fingerprint = String(row.savedAt) + ':' + JSON.stringify(row.clientIdsByPlatform ?? row.clientIds);
       let cached = verifierCache.get(provider);
       if (!cached || cached.fingerprint !== fingerprint) {
         const verify = createProviderVerifier({
@@ -199,7 +226,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       try {
         const encrypted = encrypt(provider, normalized.secretBytes);
         await store.providerConfigSave({
-          provider, clientIds: normalized.clientIds, ...encrypted, actor, at,
+          provider, clientIds: normalized.clientIds, clientIdsByPlatform: normalized.clientIdsByPlatform, ...encrypted, actor, at,
         });
       } finally {
         normalized.secretBytes.fill(0);
