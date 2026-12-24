@@ -1475,7 +1475,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             return send(res, 200, { provider: saved, secretsReturned: false });
           } catch (error) {
             if (error.code === 'provider_encryption_unavailable') return send(res, 503, { error: error.message, code: error.code });
-            if (typeof error.code === 'string' && /^\\d{5}$/u.test(error.code)) return send(res, 503, { error: 'provider configuration storage failed', code: 'provider_config_storage_failed' });
+            if (typeof error.code === 'string' && /^\d{5}$/u.test(error.code)) return send(res, 503, { error: 'provider configuration storage failed', code: 'provider_config_storage_failed' });
             return send(res, 400, { error: error.message || 'provider configuration is invalid' });
           }
         }
