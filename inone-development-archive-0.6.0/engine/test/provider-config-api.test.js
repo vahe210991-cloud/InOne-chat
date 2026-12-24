@@ -103,6 +103,7 @@ test('provider verification API uses enabled admin-managed config and exposes on
       clientIdsByPlatform: {
         android: ['google-android.apps.googleusercontent.com'],
         ios: ['google-ios.apps.googleusercontent.com'],
+        server: ['google-web.apps.googleusercontent.com'],
       },
     }]);
     assert.equal(JSON.stringify(publicConfig.body).includes('google-client-secret-never-return'), false);
