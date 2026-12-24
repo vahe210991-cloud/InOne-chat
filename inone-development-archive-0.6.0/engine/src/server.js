@@ -1432,6 +1432,99 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
 
       // ---------- аккаунт и вход ----------
       // ---------- вход и регистрация через Google и Apple (модель аккаунта, этап 2) ----------
+      if (req.method === 'POST' && p === '/auth/provider/apple/start') {
+        if (!providerConfigService) return send(res, 503, { error: 'Apple provider configuration is unavailable', code: 'provider_config_unavailable' });
+        const rate = await checkRate('providerAuthPerAddress', clientIp(req));
+        if (!rate.allowed) return send(res, 429, { error: 'too many requests, try later' });
+        const challenge = typeof body.codeChallenge === 'string' ? body.codeChallenge : '';
+        if (!/^[A-Za-z0-9_-]{43,44}$/u.test(challenge)) {
+          return send(res, 400, { error: 'a valid PKCE S256 challenge is required', code: 'invalid_code_challenge' });
+        }
+        const state = newAuthToken();
+        const nonce = newAuthToken();
+        let authorization;
+        try {
+          authorization = await providerConfigService.appleAuthorization({ state, nonce });
+        } catch (error) {
+          if (error?.code === 'provider_not_enabled') return send(res, 409, { error: 'Apple provider is not enabled', code: 'provider_not_enabled' });
+          return send(res, 503, { error: 'Apple authorization is unavailable', code: 'apple_authorization_unavailable' });
+        }
+        await storage.issueAuthToken({
+          kind: 'apple-oauth-state',
+          tokenHash: authTokenHash('apple-oauth-state', state),
+          userId: null,
+          payload: JSON.stringify({ nonce, codeChallenge: challenge, redirectUri: authorization.redirectUri }),
+          expiresAt: now() + 5 * 60_000,
+        });
+        return send(res, 200, { authorizationUrl: authorization.authorizationUrl });
+      }
+
+      if (req.method === 'POST' && p === '/auth/provider/apple/callback') {
+        if (!providerConfigService) return send(res, 503, { error: 'Apple provider configuration is unavailable' });
+        const state = typeof body.state === 'string' ? body.state : '';
+        const code = typeof body.code === 'string' ? body.code : '';
+        const spent = state ? await storage.consumeAuthToken('apple-oauth-state', authTokenHash('apple-oauth-state', state), now()) : null;
+        if (!spent || !code) {
+          res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+          return res.end('Apple sign-in could not be completed. Return to InOne and try again.');
+        }
+        let flow;
+        try {
+          flow = JSON.parse(spent.payload);
+          const idToken = await providerConfigService.exchangeAppleCode({ code, redirectUri: flow.redirectUri });
+          const checked = await providerConfigService.verifyIdentity('apple', idToken, flow.nonce);
+          if (!checked.ok) throw new Error('apple_identity_rejected');
+          const ticket = newAuthToken();
+          await storage.issueAuthToken({
+            kind: 'apple-oauth-result',
+            tokenHash: authTokenHash('apple-oauth-result', ticket),
+            userId: null,
+            payload: JSON.stringify({ identity: checked.identity, codeChallenge: flow.codeChallenge }),
+            expiresAt: now() + 2 * 60_000,
+          });
+          res.writeHead(303, {
+            location: 'inone://auth/apple?ticket=' + encodeURIComponent(ticket),
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          });
+          return res.end();
+        } catch {
+          res.writeHead(303, {
+            location: 'inone://auth/apple?error=authorization_failed',
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          });
+          return res.end();
+        }
+      }
+
+      if (req.method === 'POST' && p === '/auth/provider/apple/complete') {
+        const rate = await checkRate('providerAuthPerAddress', clientIp(req));
+        if (!rate.allowed) return send(res, 429, { error: 'too many requests, try later' });
+        const ticket = typeof body.ticket === 'string' ? body.ticket : '';
+        const verifier = typeof body.codeVerifier === 'string' ? body.codeVerifier : '';
+        if (!/^[A-Za-z0-9_-]{43,128}$/u.test(verifier)) {
+          return send(res, 400, { error: 'invalid PKCE verifier', code: 'invalid_code_verifier' });
+        }
+        const spent = ticket ? await storage.consumeAuthToken('apple-oauth-result', authTokenHash('apple-oauth-result', ticket), now()) : null;
+        if (!spent) return send(res, 401, { error: 'Apple authorization ticket is invalid or expired' });
+        let result;
+        try { result = JSON.parse(spent.payload); } catch { return send(res, 401, { error: 'Apple authorization ticket is invalid' }); }
+        const actualChallenge = createHash('sha256').update(verifier).digest('base64url');
+        if (!result.identity || actualChallenge !== result.codeChallenge) {
+          return send(res, 401, { error: 'Apple authorization proof rejected' });
+        }
+        const linked = await storage.providerLinkFind('apple', result.identity.sub);
+        if (linked) {
+          const proof = newAuthToken();
+          await storage.issueAuthToken({ kind: 'provider-proof', tokenHash: authTokenHash('provider-proof', proof), userId: linked.userId, payload: null, expiresAt: now() + 2 * 60_000 });
+          return send(res, 200, { status: 'linked', userId: linked.userId, proof });
+        }
+        const providerTicket = newAuthToken();
+        await storage.issueAuthToken({ kind: 'provider-ticket', tokenHash: authTokenHash('provider-ticket', providerTicket), userId: null, payload: JSON.stringify(result.identity), expiresAt: now() + 30 * 60_000 });
+        return send(res, 200, { status: 'new', ticket: providerTicket, email: result.identity.email, relay: result.identity.relay });
+      }
+
       if (req.method === 'POST' && p === '/auth/nonce') {
         const perAddress = await checkRate('authNoncePerAddress', clientIp(req));
         if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
