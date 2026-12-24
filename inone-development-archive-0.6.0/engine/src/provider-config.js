@@ -220,7 +220,10 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
     },
     async setEnabled(provider, enabled, actor, at = Date.now()) {
       if (!PROVIDERS.has(provider)) throw new Error('unsupported provider');
-      if (enabled) throw Object.assign(new Error('native Google/Apple SDK callbacks are not integrated; provider cannot be enabled'), { code: 'native_callbacks_pending' });
+      if (enabled) {
+        if (await store.providerConfigGet(provider)) await store.providerConfigEnableBlocked({ provider, actor, at });
+        throw Object.assign(new Error('native Google/Apple SDK callbacks are not integrated; provider cannot be enabled'), { code: 'native_callbacks_pending' });
+      }
       if (!(await store.providerConfigGet(provider))) throw Object.assign(new Error('provider is not configured'), { code: 'provider_not_configured' });
       await store.providerConfigSetEnabled({ provider, enabled: false, actor, at });
       return this.get(provider);
