@@ -235,3 +235,12 @@ Implemented on the existing remediation branch:
 - The Flutter session now exposes `issueProviderNonce()` before SDK authentication and requires that exact nonce in `verifyProviderIdentity()`. It no longer mints a nonce after the provider token has already been created, preventing an unbound nonce/token pair. The mobile tests cover the pre-issued nonce flow.
 - The backend OIDC verifier now enforces `azp` when multiple audiences are present and rejects mismatched authorized-party claims.
 - Added an HTTP integration test that saves and metadata-validates provider credentials through PA-05 APIs, test-enables the record only inside the fixture, confirms the public config exposes client IDs but no secrets, then verifies a signed provider ID token through `POST /auth/provider/verify` using the admin-managed config.
+
+
+## Native provider integration preparation: platform-specific OAuth audiences
+
+- Added migration `0055-provider-platform-client-ids` and synchronized `schema.sql`/`SCHEMA_VERSION`.
+- PA-05 now collects Android and iOS public OAuth identifiers separately. Google fields are Android OAuth client ID and iOS OAuth client ID; Apple fields are Android Services ID and iOS App ID (Bundle ID). Secret material remains encrypted server-side and is never returned to mobile.
+- PostgreSQL and memory stores persist the platform map while preserving the combined audience allow-list for token verification. Legacy configurations remain readable with the previous combined list mapped to both platforms.
+- `GET /auth/provider/config` exposes the platform-specific public identifiers only when a provider is enabled and metadata-validated. Enable remains blocked and no real provider is enabled.
+- Added service, API and PostgreSQL assertions for platform separation, invalid/missing platform IDs, persistence and correct audience verification. CI for this new migration/UI change is pending.
