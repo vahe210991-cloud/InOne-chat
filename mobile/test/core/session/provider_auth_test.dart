@@ -294,4 +294,30 @@ void main() {
     session.dispose();
     client.close();
   });
+
+  test('TEST_STUB registration ticket is discarded when the user backs out', () async {
+    final client = MockClient((request) async {
+      switch (request.url.path) {
+        case '/auth/nonce':
+          return http.Response('{"nonce":"stub-nonce"}', 200);
+        case '/auth/provider/test-stub':
+          return http.Response(
+            '{"status":"new","ticket":"private-stub-ticket","email":"google-12345678-1234-1234-1234-123456789abc@test.invalid","relay":false,"mode":"TEST_STUB","warning":"TEST STUB"}',
+            200,
+          );
+        default:
+          return http.Response('{"error":"unexpected_route"}', 404);
+      }
+    });
+    final session = createSession(client);
+    await session.verifyProviderTestStub(provider: 'google');
+    session.cancelPendingProviderRegistration();
+    await expectLater(
+      session.registerProviderAccount(nickname: 'Should.Not.Work'),
+      throwsA(isA<Exception>()),
+    );
+    session.dispose();
+    client.close();
+  });
+
 }
