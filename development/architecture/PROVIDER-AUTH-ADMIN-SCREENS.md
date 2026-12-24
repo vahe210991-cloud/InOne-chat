@@ -90,3 +90,30 @@ The mobile login screen should show only providers that are enabled and whose se
 ## Current implementation boundary
 
 This document records the approved product behavior and implementation contract. The current PR branch now has a non-production-only synthetic TEST_STUB endpoint with one-use nonce enforcement, server-minted environment-stable identities, `.test.invalid` email addresses, explicit response/startup warnings and production configuration rejection tests. The provider audience allowlists for real OAuth are still sourced from environment variables. The branch does not yet have a persistent admin-managed provider configuration store, PA-04/PA-05 physical screens, real native Google/Apple SDK callbacks, or a mobile UI for the test-only action. A debug-only TEST STUB path is now wired to the existing SC-01 login and SC-06 provider-nickname screens, with persistent warning copy; release builds keep native provider sign-in blocked. Do not claim production readiness until the admin and native integration gates are closed.
+
+
+## PA-05 backend implementation update (2026-12-24)
+
+The backend implementation now provides the following protected server-side operations:
+
+- `GET /platform/providers` and `GET /platform/providers/:provider`: platform owner/admin only; no secret material is returned; client IDs are masked in read responses.
+- `PUT /platform/providers/:provider`: platform owner/admin only, with action-specific step-up confirmation. Accepts provider client IDs and provider-specific secret payload, encrypts the secret JSON and replaces the stored value. Save always resets validation and leaves the provider disabled.
+- `POST /platform/providers/:provider/validate`: action-specific step-up; checks bounded OIDC discovery metadata over HTTPS, issuer and JWKS host. It reports `validationScope=oidc_metadata_and_configuration_only` and `credentialExchangeVerified=false`. This is deliberately not represented as proof that the OAuth client secret/private key is accepted by Google/Apple.
+- `POST /platform/providers/:provider/disable`: action-specific step-up and audit.
+- `POST /platform/providers/:provider/enable`: deliberately returns `409 native_callbacks_pending`. Real sign-in cannot be enabled until native Google/Apple SDK callbacks and end-to-end proof validation are implemented.
+- `GET /platform/providers/:provider/audit`: owner/admin only; redacted audit history.
+
+All provider-admin reads are `Cache-Control: no-store`. Mutations require owner/admin role and the dedicated `manage-platform-providers` step-up action; attempts are rate-limited. A caller-supplied role is never accepted. When the persistent provider-config service is active, `POST /auth/provider/verify` remains fail-closed with `503 native_provider_callbacks_pending`; environment OAuth IDs cannot bypass the admin-managed gate. TEST_STUB remains a separate development/test-only flow.
+
+### Secret storage and key rotation
+
+- Migration `0054-provider-auth-config` adds PostgreSQL `provider_auth_configs` and `provider_auth_config_audit`.
+- Secret payloads are encrypted with AES-256-GCM, a fresh 96-bit nonce, 128-bit authentication tag and provider/version AAD. Only ciphertext, nonce, tag and key ID are persisted.
+- The key ring is supplied through infrastructure secrets as `INONE_PROVIDER_CONFIG_KEYRING_JSON`, with `INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID` selecting the write key. Each value is a 32-byte base64 or 64-character hex key. Do not commit this key ring or place it in the mobile app.
+- During rotation, retain old key IDs in the ring while existing records still reference them. Set the new active key ID, then re-save each provider's credentials from PA-05 so ciphertext is written under the new key. Verify all provider records reference the new key ID before removing an old key.
+- The audit table stores actor, provider, action, outcome, fixed redacted detail and timestamp only. PostgreSQL triggers reject UPDATE, DELETE and TRUNCATE.
+- Secret replacement is write-only: GET, audit, logs and status responses never return secret bytes. Save does not enable a provider.
+
+### Explicit remaining boundary
+
+The API and storage are implemented, but the Flutter PA-05 form/repository is not connected yet. PA-04 now reports that the admin API is available and that PA-05 UI wiring remains pending. Provider metadata validation is not an OAuth client-secret exchange test. Native SDK callbacks and real end-to-end sign-in remain blocked; provider enable is therefore intentionally unavailable.
