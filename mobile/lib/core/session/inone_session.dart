@@ -298,6 +298,7 @@ class InOneSession extends ChangeNotifier {
         idToken.length > 16 * 1024) {
       throw ArgumentError('Invalid provider identity response');
     }
+    _providerRegistrationTicket = null;
     await initialize();
     final nonceResponse = await _client.post(
       '/auth/nonce',
