@@ -18,7 +18,7 @@ const productId = 'A11CE0000000000000000002';
 const packageId = 'A11CE0000000000000000003';
 
 function objectBlock(id) {
-  const marker = new RegExp('^\\s*' + id + ' \\b[^\\n]*= \\{', 'm');
+  const marker = new RegExp('^\\s*' + id + '\\s+[^\\n]*= \\{', 'm');
   const match = marker.exec(project);
   if (!match) throw new Error('Required Xcode project object not found: ' + id);
   const open = project.indexOf('{', match.index);
@@ -38,7 +38,7 @@ function insertIntoArray(block, property, value) {
   const match = expression.exec(block);
   if (!match) throw new Error('Xcode project array is missing: ' + property);
   if (match[2].includes(value)) return block;
-  return block.replace(expression, match[1] + match[2] + '\\n\\t\\t\\t\\t' + value + ',' + match[3]);
+  return block.replace(expression, match[1] + match[2] + '\n\t\t\t\t' + value + ',' + match[3]);
 }
 
 if (!project.includes(packageUrl)) {
@@ -57,34 +57,35 @@ if (!project.includes(packageUrl)) {
   frameworkBlock = insertIntoArray(frameworkBlock, 'files', buildFileId + ' /* GoogleSignIn in Frameworks */');
   project = project.slice(0, frameworks.start) + frameworkBlock + project.slice(frameworks.end);
 
-  const buildSection = project.match(/\\/\\* Begin PBXBuildFile section \\/\\*[\\s\\S]*?\\/\\* End PBXBuildFile section \\/\\*/);
-  if (!buildSection) throw new Error('Xcode PBXBuildFile section is missing');
-  project = project.replace(buildSection[0], buildSection[0].replace('/* End PBXBuildFile section */',
-    '\\t\\t' + buildFileId + ' /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = ' + productId + ' /* GoogleSignIn */; };\\n/* End PBXBuildFile section */'));
+  const buildSectionEnd = '/* End PBXBuildFile section */';
+  const buildSectionIndex = project.indexOf(buildSectionEnd);
+  if (buildSectionIndex < 0) throw new Error('Xcode PBXBuildFile section is missing');
+  const buildFile = '\t\t' + buildFileId + ' /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = ' + productId + ' /* GoogleSignIn */; };\n';
+  project = project.slice(0, buildSectionIndex) + buildFile + project.slice(buildSectionIndex);
 
-  const objectListEnd = project.lastIndexOf('\\n\\t};\\n\\trootObject =');
+  const objectListEnd = project.lastIndexOf('\n\t};\n\trootObject =');
   if (objectListEnd < 0) throw new Error('Xcode project object list terminator is missing');
   const packageSections = `
 /* Begin XCRemoteSwiftPackageReference section */
-\\t\\t${packageId} /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
-\\t\\t\\tisa = XCRemoteSwiftPackageReference;
-\\t\\t\\trepositoryURL = "${packageUrl}";
-\\t\\t\\trequirement = {
-\\t\\t\\t\\tkind = upToNextMajorVersion;
-\\t\\t\\t\\tminimumVersion = ${packageVersion};
-\\t\\t\\t};
-\\t\\t};
+\t\t${packageId} /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+\t\t\tisa = XCRemoteSwiftPackageReference;
+\t\t\trepositoryURL = "${packageUrl}";
+\t\t\trequirement = {
+\t\t\t\tkind = upToNextMajorVersion;
+\t\t\t\tminimumVersion = ${packageVersion};
+\t\t\t};
+\t\t};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-\\t\\t${productId} /* GoogleSignIn */ = {
-\\t\\t\\tisa = XCSwiftPackageProductDependency;
-\\t\\t\\tpackage = ${packageId} /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
-\\t\\t\\tproductName = GoogleSignIn;
-\\t\\t};
+\t\t${productId} /* GoogleSignIn */ = {
+\t\t\tisa = XCSwiftPackageProductDependency;
+\t\t\tpackage = ${packageId} /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+\t\t\tproductName = GoogleSignIn;
+\t\t};
 /* End XCSwiftPackageProductDependency section */
-`;
-  project = project.slice(0, objectListEnd) + '\\n' + packageSections + project.slice(objectListEnd);
+`;;
+  project = project.slice(0, objectListEnd) + '\n' + packageSections + project.slice(objectListEnd);
 }
 fs.writeFileSync(projectFile, project);
 
@@ -213,7 +214,7 @@ const verifiedProject = fs.readFileSync(projectFile, 'utf8');
 const verifiedSwift = fs.readFileSync(appDelegate, 'utf8');
 if (!verifiedProject.includes(packageUrl) ||
     !verifiedProject.includes('productName = GoogleSignIn;') ||
-    !verifiedSwift.includes('additionalScopes: [],\\n      nonce: nonce') ||
+    !verifiedSwift.includes('additionalScopes: [],\n      nonce: nonce') ||
     !verifiedSwift.includes('GIDSignIn.sharedInstance.handle(url)') ||
     !verifiedSwift.includes('GIDServerClientID')) {
   throw new Error('Generated Google iOS callback or SwiftPM dependency failed verification');
