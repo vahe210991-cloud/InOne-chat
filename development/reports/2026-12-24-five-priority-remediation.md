@@ -277,7 +277,7 @@ Implemented on the existing remediation branch:
 - Generated AppDelegate now integrates AuthenticationServices. The callback validates the PA-05 iOS client ID against the installed bundle ID, sends SHA-256(raw backend nonce) to Apple, and returns only the transient signed identity token. The backend verifies the token against the same raw one-use nonce; its provider verifier explicitly accepts the SHA-256 nonce claim.
 - Runner entitlements now declare `com.apple.developer.applesignin = Default`. This is only the Xcode capability declaration; the Apple Developer App ID and provisioning profile must also enable Sign in with Apple.
 - Flutter routes release Apple sign-in through the native callback on iOS and verifies the returned token with the backend. Tests cover nonce/client-ID propagation and relay-email registration result.
-- Android Apple remains pending because it requires the Services ID + HTTPS redirect/callback path. Provider Enable remains blocked pending that work and device acceptance.
+- Android Apple Services ID HTTPS redirect/callback is now implemented with server-side ES256 client-secret generation, Apple code exchange, ID-token verification and PKCE-bound app return. Provider Enable remains blocked pending exact-SHA CI, real credential exchange and device acceptance.
 
 
 ### GoogleSignIn 10.1.0 dependency alignment
