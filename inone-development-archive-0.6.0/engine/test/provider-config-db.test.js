@@ -21,6 +21,10 @@ dbTest('provider config is persisted as ciphertext and audit is append-only', as
     assert.equal(saved.status, 'saved');
     const row = await db.store.providerConfigGet('google');
     assert.ok(Buffer.isBuffer(row.ciphertext));
+    assert.deepEqual(row.clientIdsByPlatform, {
+      android: ['123.apps.googleusercontent.com'],
+      ios: ['123.apps.googleusercontent.com'],
+    });
     assert.equal(row.ciphertext.includes(Buffer.from('db-test-secret-never-return')), false);
     assert.equal(JSON.stringify(saved).includes('db-test-secret-never-return'), false);
     const audit = await service.audit('google');
