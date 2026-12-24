@@ -74,7 +74,7 @@ function publicConfig(row) {
   return {
     provider: row.provider,
     clientIds: row.clientIds,
-    status: row.enabled ? 'enabled' : row.validatedAt ? 'validated' : 'saved',
+    status: row.enabled ? 'enabled' : row.validationResult === 'failed' ? 'configuration_error' : row.validationResult === 'passed' ? 'validated' : 'saved',
     enabled: Boolean(row.enabled),
     savedAt: row.savedAt,
     validatedAt: row.validatedAt ?? null,
@@ -137,7 +137,8 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       if (!row) return { ok: false, code: 'not_configured' };
       let secret;
       try {
-        secret = JSON.parse(decrypt(provider, row).toString('utf8'));
+        const plaintext = decrypt(provider, row);
+      try { secret = JSON.parse(plaintext.toString('utf8')); } finally { plaintext.fill(0); }
       } catch {
         await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'secret_decryption_failed' });
         return { ok: false, code: 'secret_decryption_failed' };
