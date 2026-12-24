@@ -80,7 +80,7 @@ export function loadConfig(env = process.env) {
       errors.push(name + ' must contain up to 10 unique provider client IDs using letters, digits, dot, underscore or hyphen');
     }
   }
-  if (config.googleClientIds.length !== config.appleClientIds.length && (config.googleClientIds.length > 0 || config.appleClientIds.length > 0)) {
+  if (Boolean(config.googleClientIds.length) !== Boolean(config.appleClientIds.length)) {
     errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
   }
   if (!config.databaseUrl) errors.push('DATABASE_URL is required');
