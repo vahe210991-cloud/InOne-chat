@@ -130,3 +130,12 @@
 - Google and Apple provider cards are visible. Debug builds display the TEST STUB-only warning; release builds clearly state that real provider sign-in is not enabled. The screen explicitly says credentials are not yet accepted or saved.
 - PA-05 and backend admin-managed provider configuration remain BLOCKED: no verified persistent provider configuration API/secret facility exists yet. Do not invent a Save endpoint or put provider secrets in mobile storage/source. Next: agree authorization/step-up + secret facility, implement encrypted server storage/audit/API, then wire PA-05.
 - Widget tests added but NOT RUN yet. Exact-SHA Actions and physical-device acceptance remain separate gates. PR #353 is Draft and unmerged.
+
+
+## PA-05 backend update — 2026-12-24
+
+- Backend provider configuration API and AES-256-GCM encrypted storage are now implemented on PR #353 branch. Migration 0054 adds PostgreSQL config and append-only audit tables; memory and PostgreSQL store contracts are present.
+- Infra keyring: INONE_PROVIDER_CONFIG_KEYRING_JSON + INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID. Keep keys out of Git/mobile. Re-save provider records under new active key before retiring old key IDs.
+- Routes are owner/admin-only; mutations require manage-platform-providers step-up and rate limiting. Read responses are no-store, client IDs masked, secrets never returned. Audit UPDATE/DELETE/TRUNCATE is blocked in PostgreSQL.
+- Validation only checks bounded OIDC discovery metadata and configuration shape; it does not prove OAuth secret exchange. Enable is blocked until native SDK callbacks. When persistent config service is active, /auth/provider/verify fails closed with 503.
+- PA-05 Flutter form/repository still pending. Tests added but NOT RUN yet; exact-SHA CI is required. No production credentials/keyring configured. PR #353 remains Draft/unmerged.
