@@ -8,6 +8,10 @@ const DISCOVERY = {
   google: 'https://accounts.google.com/.well-known/openid-configuration',
   apple: 'https://appleid.apple.com/.well-known/openid-configuration',
 };
+const JWKS_HOSTS = {
+  google: new Set(['www.googleapis.com', 'accounts.google.com']),
+  apple: new Set(['appleid.apple.com']),
+};
 
 function parseKeyring(json, activeKeyId) {
   if (!json || !activeKeyId || !KEY_ID_RE.test(activeKeyId)) return { keys: new Map(), activeKeyId: null };
@@ -191,7 +195,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
         const metadata = JSON.parse(raw);
         const expectedIssuer = provider === 'google' ? 'https://accounts.google.com' : 'https://appleid.apple.com';
         const jwks = new URL(metadata.jwks_uri);
-        if (metadata.issuer !== expectedIssuer || jwks.protocol !== 'https:' || jwks.hostname !== new URL(expectedIssuer).hostname) {
+        if (metadata.issuer !== expectedIssuer || jwks.protocol !== 'https:' || !JWKS_HOSTS[provider].has(jwks.hostname)) {
           throw new Error('metadata_invalid');
         }
       } catch {
