@@ -96,11 +96,6 @@ class _InOneProviderConfigScreenState extends State<InOneProviderConfigScreen> {
     };
   }
 
-  Map<String, String> _stepupPayload() => {
-    if (_password.text.isNotEmpty) 'password': _password.text,
-    if (_stepupToken != null) 'stepupToken': _stepupToken!,
-  };
-
   Future<void> _runMutation(Future<void> Function() operation) async {
     if (_busy) return;
     setState(() {
