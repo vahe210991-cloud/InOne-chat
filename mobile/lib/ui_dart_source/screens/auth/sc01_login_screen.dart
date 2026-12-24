@@ -18,6 +18,7 @@ class InOneLoginScreen extends StatefulWidget {
     required this.onForgotPassword,
     this.onSuccess,
     this.onProviderSuccess,
+    this.providerModeLabel,
   });
 
   /// POST /login. `null` — успех.
@@ -31,6 +32,8 @@ class InOneLoginScreen extends StatefulWidget {
 
   /// После успешного ответа провайдера (дальше — ввод никнейма, SC-06).
   final VoidCallback? onProviderSuccess;
+  /// Visible marker for explicitly non-production provider authentication.
+  final String? providerModeLabel;
 
   @override
   State<InOneLoginScreen> createState() => _InOneLoginScreenState();
@@ -102,9 +105,13 @@ class _InOneLoginScreenState extends State<InOneLoginScreen> with InOneActionSta
           onPressed: blocked ? null : _submit,
         ),
         if (status == InOneScreenState.waiting) const InOneNote('Սպասում ենք մատակարարի պատասխանին'),
+        if (widget.providerModeLabel != null) ...[
+          InOneNote('TEST STUB — temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.'),
+          const SizedBox(height: 8),
+        ],
         const SizedBox(height: 12),
         InOneButton(
-          label: 'Google',
+          label: widget.providerModeLabel == null ? 'Google' : 'Google · ${widget.providerModeLabel}',
           kind: InOneButtonKind.outline,
           leading: const InOneGoogleLogo(),
           loading: isBusy(InOneAuthProvider.google),
@@ -112,7 +119,7 @@ class _InOneLoginScreenState extends State<InOneLoginScreen> with InOneActionSta
         ),
         const SizedBox(height: 12),
         InOneButton(
-          label: 'Apple',
+          label: widget.providerModeLabel == null ? 'Apple' : 'Apple · ${widget.providerModeLabel}',
           kind: InOneButtonKind.outline,
           leading: Icon(InOneIcons.apple, size: 22, color: c.text),
           loading: isBusy(InOneAuthProvider.apple),
