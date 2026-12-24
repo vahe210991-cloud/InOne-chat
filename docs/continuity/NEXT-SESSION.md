@@ -911,3 +911,10 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 5. Verify metadata validation labels are honest and no client-secret exchange is claimed. Provider Enable remains blocked.
 6. Complete native Google/Apple SDK callbacks and token-exchange verification in a separate reviewed step; only then revisit enablement.
 7. Keep PR #353 Draft and unmerged until all checks and owner acceptance pass.
+
+
+### Immediate next actions
+
+1. Obtain fresh exact-SHA Actions evidence for the provider TEST_STUB assertion fixes, Flutter analyzer fix and SQL EOF normalization. Do not infer PASS from commits alone.
+2. Complete native Google/Apple callback integration using per-attempt nonce binding. Do not enable provider sign-in until mobile SDK results are verified end-to-end against the admin-managed config.
+3. Keep PA-05 Enable blocked and `/auth/provider/config` empty until the native callback and platform-specific client configuration gates pass.
