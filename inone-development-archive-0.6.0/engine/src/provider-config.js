@@ -170,7 +170,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       let secret;
       try {
         const plaintext = decrypt(provider, row);
-      try { secret = JSON.parse(plaintext.toString('utf8')); } finally { plaintext.fill(0); }
+        try { secret = JSON.parse(plaintext.toString('utf8')); } finally { plaintext.fill(0); }
       } catch {
         await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'secret_decryption_failed' });
         return { ok: false, code: 'secret_decryption_failed' };
@@ -178,6 +178,7 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       const secretValid = provider === 'google'
         ? typeof secret.clientSecret === 'string' && secret.clientSecret.length >= 8
         : typeof secret.teamId === 'string' && typeof secret.keyId === 'string' && typeof secret.privateKey === 'string';
+      secret = null;
       if (!secretValid || typeof fetchImpl !== 'function') {
         await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'secret_or_fetch_invalid' });
         return { ok: false, code: 'secret_or_fetch_invalid' };
@@ -196,10 +197,6 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
       } catch {
         await store.providerConfigValidation({ provider, actor, at, ok: false, detail: 'provider_metadata_unavailable_or_invalid' });
         return { ok: false, code: 'provider_metadata_unavailable_or_invalid' };
-      } finally {
-        if (secret && typeof secret === 'object') {
-          for (const value of Object.values(secret)) if (typeof value === 'string') { /* strings are immutable; never log or retain */ }
-        }
       }
       await store.providerConfigValidation({ provider, actor, at, ok: true, detail: 'oidc_metadata_and_configuration_only' });
       return {
