@@ -304,6 +304,44 @@ class InOneSession extends ChangeNotifier {
     return nonce;
   }
 
+  /// Reads public provider client IDs from the server-managed PA-05 configuration.
+  /// Only enabled and metadata-validated providers are returned by the backend.
+  /// No OAuth client secret or signing key is ever sent to this client.
+  Future<Map<String, List<String>>?> providerClientIds(String provider) async {
+    if (!const {'google', 'apple'}.contains(provider)) {
+      throw ArgumentError.value(provider, 'provider');
+    }
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    await initialize();
+    final response = await _client.get(
+      '/auth/provider/config',
+      authenticated: false,
+    );
+    final providers = response['providers'];
+    if (providers is! List) {
+      throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
+    }
+    for (final item in providers) {
+      if (item is! Map || item['provider'] != provider) continue;
+      final raw = item['clientIdsByPlatform'];
+      if (raw is! Map) {
+        throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
+      }
+      final result = <String, List<String>>{};
+      for (final platform in const ['android', 'ios']) {
+        final ids = raw[platform];
+        if (ids is! List || ids.isEmpty || ids.any((id) => id is! String || id.isEmpty)) {
+          throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
+        }
+        result[platform] = List<String>.unmodifiable(ids.cast<String>());
+      }
+      return Map<String, List<String>>.unmodifiable(result);
+    }
+    return null;
+  }
+
   /// Verifies a native Google/Apple ID token using the same server nonce that
   /// was supplied to the SDK before authentication. Never mint the nonce here,
   /// after the token has already been created.
