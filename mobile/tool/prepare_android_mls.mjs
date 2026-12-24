@@ -88,8 +88,10 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         // Android may deliver the new deep-link intent immediately before onResume.
-        captureAppleRedirect(intent)
-        completeAppleRedirectIfReady()
+        if (pendingAppleResult != null) {
+            captureAppleRedirect(intent)
+            completeAppleRedirectIfReady()
+        }
         if (appleBrowserWasPaused && pendingAppleResult != null && pendingAppleRedirect == null) {
             val callback = pendingAppleResult
             pendingAppleResult = null
@@ -151,6 +153,8 @@ class MainActivity : FlutterActivity() {
         pendingAppleRedirect = null
         pendingAppleResult = null
         pendingAppleCodeVerifier = null
+        appleBrowserWasPaused = false
+        setIntent(Intent(intent).setData(null))
         val error = uri.getQueryParameter("error")
         if (error != null) {
             callback.error("apple_authorization_failed", "Apple sign-in was not completed.", null)
