@@ -64,7 +64,7 @@ export function loadConfig(env = process.env) {
     appleClientIds: parseProviderClientIds(env.INONE_APPLE_CLIENT_IDS),
     // Explicitly labelled non-production test provider flow; defaults on only outside production.
     providerTestStubEnabled: env.INONE_PROVIDER_TEST_STUB_ENABLED === undefined
-      ? !production
+      ? ['development', 'test'].includes(nodeEnv)
       : env.INONE_PROVIDER_TEST_STUB_ENABLED === 'true',
     firebaseProjectId: env.INONE_FIREBASE_PROJECT_ID ?? '',
     firebaseServiceAccountJson: env.INONE_FIREBASE_SERVICE_ACCOUNT_JSON ?? '',
@@ -90,6 +90,8 @@ export function loadConfig(env = process.env) {
   }
   if (production && config.providerTestStubEnabled) {
     errors.push('INONE_PROVIDER_TEST_STUB_ENABLED is not allowed in production');
+  } else if (config.providerTestStubEnabled && !['development', 'test'].includes(nodeEnv)) {
+    errors.push('INONE_PROVIDER_TEST_STUB_ENABLED is allowed only in development or test');
   }
   if (Boolean(config.googleClientIds.length) !== Boolean(config.appleClientIds.length)) {
     errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
