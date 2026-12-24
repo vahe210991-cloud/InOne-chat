@@ -158,6 +158,14 @@ test('Apple Android Services ID OAuth callback is state-once and PKCE-bound', as
     const ticket = redirect.searchParams.get('ticket');
     assert.ok(ticket);
 
+    const rejectedVerifier = randomBytes(32).toString('base64url');
+    const rejected = await call(s.base, 'POST', '/auth/provider/apple/complete', '', {
+      ticket,
+      codeVerifier: rejectedVerifier,
+    });
+    assert.equal(rejected.status, 401);
+
+    // A failed PKCE attempt must not consume the legitimate callback ticket.
     const completed = await call(s.base, 'POST', '/auth/provider/apple/complete', '', {
       ticket,
       codeVerifier,
