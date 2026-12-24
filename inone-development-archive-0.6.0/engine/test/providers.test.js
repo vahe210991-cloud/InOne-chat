@@ -428,4 +428,13 @@ test('P16: createServer refuses TEST_STUB even if production callers bypass load
     }),
     /Provider TEST_STUB mode is forbidden in production/,
   );
+  assert.throws(
+    () => createServer({
+      pinPepper: PEPPER,
+      providers: {},
+      providerTestStubEnabled: true,
+      nodeEnv: 'staging',
+    }),
+    /Provider TEST_STUB mode is allowed only in development or test/,
+  );
 });
