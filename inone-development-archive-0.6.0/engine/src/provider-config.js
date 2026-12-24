@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes, sign } from 'node:crypto';
 import { createProviderVerifier, fetchProviderKeys } from './provider-auth.js';
 
 const PROVIDERS = new Set(['google', 'apple']);
@@ -126,6 +126,28 @@ function normalizeConfig(provider, input) {
   return { clientIds, clientIdsByPlatform, secretBytes: bytes };
 }
 
+function base64url(value) {
+  return Buffer.from(value).toString('base64url');
+}
+
+function appleClientSecret({ teamId, keyId, privateKey }, clientId, nowMs) {
+  const issuedAt = Math.floor(nowMs / 1000);
+  const header = base64url(JSON.stringify({ alg: 'ES256', kid: keyId, typ: 'JWT' }));
+  const claims = base64url(JSON.stringify({
+    iss: teamId,
+    iat: issuedAt,
+    exp: issuedAt + 5 * 60,
+    aud: 'https://appleid.apple.com',
+    sub: clientId,
+  }));
+  const signingInput = header + '.' + claims;
+  const signature = sign('sha256', Buffer.from(signingInput), {
+    key: createPrivateKey(privateKey),
+    dsaEncoding: 'ieee-p1363',
+  });
+  return signingInput + '.' + signature.toString('base64url');
+}
+
 function maskClientId(value) {
   return value.length <= 10 ? value.slice(0, 3) + '…' : value.slice(0, 4) + '…' + value.slice(-6);
 }
@@ -199,8 +221,80 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
     return Buffer.concat([decipher.update(row.ciphertext), decipher.final()]);
   }
 
+  const expectedAppleRedirectUri = new URL('/auth/provider/apple/callback', 'https://inone.invalid').toString();
+
   return {
     ready,
+    async appleAuthorization({ state, nonce }) {
+      if (typeof state !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/u.test(state) ||
+          typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/u.test(nonce)) {
+        throw new Error('Apple OAuth state or nonce is invalid');
+      }
+      const row = await store.providerConfigGet('apple');
+      if (!row || row.enabled !== true || row.validationResult !== 'passed') {
+        throw Object.assign(new Error('Apple provider is not enabled'), { code: 'provider_not_enabled' });
+      }
+      const clientId = row.clientIdsByPlatform?.android?.[0];
+      if (typeof clientId !== 'string' || !clientId || clientId.length > 255) {
+        throw Object.assign(new Error('Apple Android Services ID is not configured'), { code: 'apple_services_id_missing' });
+      }
+      const redirectUri = new URL('/auth/provider/apple/callback', publicUrl).toString();
+      const authorize = new URL('https://appleid.apple.com/auth/authorize');
+      authorize.searchParams.set('client_id', clientId);
+      authorize.searchParams.set('redirect_uri', redirectUri);
+      authorize.searchParams.set('response_type', 'code');
+      authorize.searchParams.set('response_mode', 'form_post');
+      authorize.searchParams.set('scope', 'email name');
+      authorize.searchParams.set('state', state);
+      authorize.searchParams.set('nonce', nonce);
+      return { authorizationUrl: authorize.toString(), redirectUri };
+    },
+    async exchangeAppleCode({ code, redirectUri }) {
+      if (typeof code !== 'string' || code.length < 1 || code.length > 4096 ||
+          typeof redirectUri !== 'string' || redirectUri !== new URL('/auth/provider/apple/callback', publicUrl).toString()) {
+        throw new Error('Apple authorization code or redirect URI is invalid');
+      }
+      const row = await store.providerConfigGet('apple');
+      if (!row || row.enabled !== true || row.validationResult !== 'passed') {
+        throw Object.assign(new Error('Apple provider is not enabled'), { code: 'provider_not_enabled' });
+      }
+      const clientId = row.clientIdsByPlatform?.android?.[0];
+      if (typeof clientId !== 'string' || !clientId) throw new Error('Apple Android Services ID is not configured');
+      let plaintext;
+      let secret;
+      try {
+        plaintext = decrypt('apple', row);
+        secret = JSON.parse(plaintext.toString('utf8'));
+      } finally {
+        plaintext?.fill(0);
+      }
+      const clientSecret = appleClientSecret(secret, clientId, nowMs());
+      secret = null;
+      if (typeof fetchImpl !== 'function') throw new Error('Apple token exchange is unavailable');
+      const response = await fetchImpl('https://appleid.apple.com/auth/token', {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirectUri,
+          client_id: clientId,
+          client_secret: clientSecret,
+        }),
+      });
+      if (!response.ok) throw new Error('Apple authorization code exchange failed');
+      const raw = await readBoundedText(response, 32 * 1024);
+      const result = JSON.parse(raw);
+      if (typeof result.id_token !== 'string' || result.id_token.length < 20 || result.id_token.length > 16 * 1024) {
+        throw new Error('Apple token response did not contain a valid ID token');
+      }
+      return result.id_token;
+    },
     async list() {
       const rows = await store.providerConfigList();
       return rows.map(publicConfig);
