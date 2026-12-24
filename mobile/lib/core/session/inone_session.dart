@@ -330,7 +330,8 @@ class InOneSession extends ChangeNotifier {
         throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
       }
       final result = <String, List<String>>{};
-      for (final platform in const ['android', 'ios']) {
+      for (final platform in const ['android', 'ios', 'server']) {
+        if (platform == 'server' && raw[platform] == null) continue;
         final ids = raw[platform];
         if (ids is! List || ids.isEmpty || ids.any((id) => id is! String || id.isEmpty)) {
           throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
