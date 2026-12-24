@@ -182,7 +182,7 @@ Flutter 3.47.9 generates the iOS app with Swift Package Manager and no Podfile. 
 
 ### Sign in with Apple iOS callback update
 
-Generated iOS AppDelegate now implements AuthenticationServices with SHA-256(raw server nonce), bundle-ID audience check, transient ID-token return and Apple authorization cancellation handling. Runner entitlements declare the Apple sign-in capability; Apple Developer App ID and provisioning still need the matching capability. Flutter routes release Apple sign-in on iOS and tests nonce/client-ID propagation. Android Apple Services ID + HTTPS callback remains outstanding; PA-05 Enable stays blocked.
+Generated iOS AppDelegate now implements AuthenticationServices with SHA-256(raw server nonce), bundle-ID audience check, transient ID-token return and Apple authorization cancellation handling. Runner entitlements declare the Apple sign-in capability; Apple Developer App ID and provisioning still need the matching capability. Flutter routes release Apple sign-in on iOS and tests nonce/client-ID propagation. Android Apple Services ID + HTTPS callback is now implemented; PA-05 Enable stays blocked pending exact-SHA CI, real credentials and device acceptance.
 
 
 ### GoogleSignIn 10.1.0 / iOS 15 alignment
