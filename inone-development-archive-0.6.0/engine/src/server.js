@@ -1505,6 +1505,15 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         return send(res, 405, { error: 'method not allowed' });
       }
 
+      if (req.method === 'GET' && p === '/auth/provider/config') {
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('pragma', 'no-cache');
+        const config = providerConfigService
+          ? await providerConfigService.clientConfig()
+          : { providers: [] };
+        return send(res, 200, config);
+      }
+
       if (req.method === 'POST' && p === '/auth/provider/test-stub') {
         if (!providerTestStubEnabled || !providerTestStubIdentities) {
           return send(res, 404, { error: 'test provider flow is not available' });
@@ -1533,21 +1542,25 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       }
 
       if (req.method === 'POST' && p === '/auth/provider/verify') {
-        // The admin-managed provider store is the production source of truth. Real sign-in remains fail-closed until native SDK callbacks are integrated.
-        if (providerConfigService) return send(res, 503, { error: 'native Google/Apple SDK callbacks are not integrated', code: 'native_provider_callbacks_pending' });
+        // Persistent admin-managed configuration is authoritative whenever the service is present.
         const perAddress = await checkRate('providerAuthPerAddress', clientIp(req));
         if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
         const provider = body.provider;
         if (provider !== 'google' && provider !== 'apple') return send(res, 400, { error: 'provider must be google or apple' });
-        if (!providers[provider]?.clientIds?.length) return send(res, 400, { error: 'provider is not enabled' });
+        if (!providerConfigService && !providers[provider]?.clientIds?.length) return send(res, 400, { error: 'provider is not enabled' });
         const nonce = typeof body.nonce === 'string' ? body.nonce : '';
         const spent = nonce === '' ? null : await storage.consumeAuthToken('nonce', authTokenHash('nonce', nonce), now());
         if (!spent) return send(res, 401, { error: 'nonce invalid or already used' });
         let checked;
         try {
-          checked = await verifyProviderToken(provider, body.idToken, nonce);
+          checked = providerConfigService
+            ? await providerConfigService.verifyIdentity(provider, body.idToken, nonce)
+            : await verifyProviderToken(provider, body.idToken, nonce);
         } catch {
           return send(res, 503, { error: 'identity provider verification is temporarily unavailable' });
+        }
+        if (!checked.ok && checked.reason === 'provider-disabled') {
+          return send(res, 503, { error: 'provider sign-in is not enabled', code: 'provider_not_enabled' });
         }
         if (!checked.ok) return send(res, checked.reason === 'unverified-email' ? 403 : 401, { error: `provider token rejected: ${checked.reason}` });
         const linked = await storage.providerLinkFind(provider, checked.identity.sub);
