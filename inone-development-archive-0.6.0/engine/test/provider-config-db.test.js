@@ -35,6 +35,10 @@ dbTest('provider config is persisted as ciphertext and audit is append-only', as
       db.pool.query('DELETE FROM provider_auth_config_audit'),
       /append-only/,
     );
+    await assert.rejects(
+      db.pool.query('TRUNCATE provider_auth_config_audit'),
+      /append-only/,
+    );
   } finally {
     await db.close();
   }
