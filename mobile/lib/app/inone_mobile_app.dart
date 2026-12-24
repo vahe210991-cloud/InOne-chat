@@ -30,6 +30,7 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import '../core/session/inone_native_provider_auth.dart';
 import '../core/contact_card/app_contact_card_transport.dart';
 import '../core/contact_card/contact_card_profile_settings.dart';
 import '../core/contact_card/inone_my_contact_card_screen.dart';
@@ -752,22 +753,34 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   Future<InOneFailure?> _providerLogin(InOneAuthProvider provider) async {
-    if (!kDebugMode) {
-      return const InOneFailure(
-        InOneScreenState.error,
-        message: 'Вход через Google/Apple пока недоступен: нативная авторизация не подключена.',
-      );
-    }
     try {
-      final result = await _session.verifyProviderTestStub(provider: provider.name);
-      final warning = result['warning'];
-      if (result['mode'] != 'TEST_STUB' || warning is! String || warning.isEmpty) {
+      if (kDebugMode) {
+        final result = await _session.verifyProviderTestStub(provider: provider.name);
+        final warning = result['warning'];
+        if (result['mode'] != 'TEST_STUB' || warning is! String || warning.isEmpty) {
+          return const InOneFailure(
+            InOneScreenState.error,
+            message: 'Сервер не подтвердил режим TEST STUB. Вход остановлен.',
+          );
+        }
+        _providerStubWarning = warning;
+        _providerRegistrationEmail = result['status'] == 'registration_required'
+            ? result['email'] as String?
+            : null;
+        return null;
+      }
+
+      // Release Google sign-in is wired only on Android for this milestone.
+      // The backend still refuses activation until all native platform paths
+      // and real-device acceptance are complete.
+      if (provider != InOneAuthProvider.google || !Platform.isAndroid) {
         return const InOneFailure(
           InOneScreenState.error,
-          message: 'Сервер не подтвердил режим TEST STUB. Вход остановлен.',
+          message: 'Нативный вход для этой платформы ещё не подключён.',
         );
       }
-      _providerStubWarning = warning;
+      final result = await InOneNativeProviderAuthenticator(_session).authenticateGoogle();
+      _providerStubWarning = null;
       _providerRegistrationEmail = result['status'] == 'registration_required'
           ? result['email'] as String?
           : null;
