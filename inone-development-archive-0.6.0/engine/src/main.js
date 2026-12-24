@@ -130,6 +130,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     },
     providerTestStubEnabled: config.providerTestStubEnabled,
     production: config.production,
+    nodeEnv: config.nodeEnv,
     publicUrl: config.publicUrl,
     bodyLimit: config.bodyLimitBytes,
         requirePhone: config.requirePhone,
