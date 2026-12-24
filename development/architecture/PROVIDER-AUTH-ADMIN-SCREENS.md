@@ -1,7 +1,7 @@
 # Provider authentication administration - physical screen specification
 
-**Date:** 2026-12-24  
-**Status:** Owner-approved product direction; implementation contract required  
+**Date:** 2026-12-24
+**Status:** Owner-approved product direction; implementation contract required
 **Scope:** InOne platform administration, Google and Apple sign-in
 
 ## Product requirement
