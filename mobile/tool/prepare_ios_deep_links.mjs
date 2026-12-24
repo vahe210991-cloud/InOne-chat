@@ -34,7 +34,34 @@ if (!source.includes('<key>CFBundleURLTypes</key>')) {
 `;
   source = source.slice(0, rootClose) + urlTypes + source.slice(rootClose);
 } else if (!/<key>CFBundleURLSchemes<\/key>[\s\S]*?<string>inone<\/string>/.test(source)) {
-  throw new Error('Info.plist already defines URL types without the required inone scheme; merge the URL scheme manually');
+  // Provider SDKs may have already added URL schemes (for example Google's
+  // reversed client ID). Preserve them and append InOne's recovery scheme.
+  const keyIndex = source.indexOf('<key>CFBundleURLTypes</key>');
+  const arrayOpen = source.indexOf('<array>', keyIndex);
+  if (arrayOpen < 0) throw new Error('Info.plist CFBundleURLTypes array is malformed');
+  const arrayTags = /<\/?array>/g;
+  arrayTags.lastIndex = arrayOpen;
+  let depth = 0;
+  let arrayClose = -1;
+  for (let match = arrayTags.exec(source); match; match = arrayTags.exec(source)) {
+    if (match[0] === '<array>') depth += 1;
+    else depth -= 1;
+    if (depth === 0) {
+      arrayClose = match.index;
+      break;
+    }
+  }
+  if (arrayClose < 0) throw new Error('Info.plist CFBundleURLTypes array is not closed');
+  const recoveryScheme = `    <dict>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>inone</string>
+      </array>
+    </dict>
+`;
+  source = source.slice(0, arrayClose) + recoveryScheme + source.slice(arrayClose);
 }
 
 fs.writeFileSync(infoPlist, source, 'utf8');
