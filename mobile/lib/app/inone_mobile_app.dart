@@ -3817,7 +3817,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         setState(() => _screen = 'profile');
         return;
       case InOneTab.calls:
-        _notice('Звонки пока не входят в подключённый объём Beta 1.0.');
+        setState(() => _screen = 'calls');
         return;
     }
   }
@@ -4158,6 +4158,45 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onSearch: () => unawaited(_discoverPublicRooms()),
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
+        );
+      case 'calls':
+        return Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.call_outlined, size: 42),
+                    const SizedBox(height: 16),
+                    Text('Звонки', style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Серверная сигнализация и WebRTC-клиент присутствуют, '
+                      'но запуск медиасессии заблокирован до реализации и проверки '
+                      'криптографической привязки DTLS fingerprint к отдельной '
+                      'идентичности устройства. До этого момента звук и видео не запускаются.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _pollIncomingCalls,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Проверить входящие вызовы'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          bottomNavigationBar: InOneBottomNav(
+            selected: InOneTab.calls,
+            onSelected: _selectTab,
+            availableTabs: const {
+              InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile,
+            },
+          ),
         );
       case 'call':
         return InOneAudioCallScreen(
