@@ -221,8 +221,6 @@ export function createProviderConfigService({ store, keyringJson = '', activeKey
     return Buffer.concat([decipher.update(row.ciphertext), decipher.final()]);
   }
 
-  const expectedAppleRedirectUri = new URL('/auth/provider/apple/callback', 'https://inone.invalid').toString();
-
   return {
     ready,
     async appleAuthorization({ state, nonce }) {
