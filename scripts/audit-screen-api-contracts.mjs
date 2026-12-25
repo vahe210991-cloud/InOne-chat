@@ -102,7 +102,7 @@ const report = {
     'Approved screen registry membership proves source inventory only, not host navigation, backend integration, device acceptance or production readiness.',
   ],
 };
-const output = JSON.stringify(report, null, 2) + '\\n';
+const output = JSON.stringify(report, null, 2) + '\n';
 if (process.argv.includes('--write')) {
   writeFileSync(resolve(root, 'development/reports/generated-screen-api-inventory.json'), output);
 }
