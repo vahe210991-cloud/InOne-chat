@@ -472,8 +472,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ! grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "5.0.0"'
-          ! grep -R -n -A2 'name = "ecdsa"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep 'version = "0.17.0"'
+          if grep -R -n -A2 'name = "curve25519-dalek"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep -q 'version = "5.0.0"'; then
+            echo "::error::An unpatched curve25519-dalek 5.0.0 lockfile entry remains."
+            exit 1
+          fi
+          if grep -R -n -A2 'name = "ecdsa"' mobile/rust/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock inone-development-archive-0.6.0/engine/mobile-mls/mls-bridge/Cargo.lock | grep -q 'version = "0.17.0"'; then
+            echo "::error::An unpatched ecdsa 0.17.0 lockfile entry remains."
+            exit 1
+          fi
           grep -A2 '"node_modules/websocket-driver"' inone-development-archive-0.6.0/engine/package-lock.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
