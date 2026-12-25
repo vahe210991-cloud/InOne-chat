@@ -106,9 +106,23 @@ void main() {
     // searches in the current scroll direction.
     expect(find.textContaining('TEST STUB'), findsOneWidget);
 
-    // The admin form is intentionally taller than a phone viewport. Scroll
-    // each field into view before asserting it rather than flinging past the
-    // earlier fields and then expecting off-screen widgets to remain mounted.
+    // Drive the real ListView with pointer gestures instead of
+    // scrollUntilVisible. The latter re-resolves its Scrollable finder after
+    // every drag; at the end of this long lazy list that finder can refer to a
+    // child scrollable that has been unmounted. The ListView itself remains
+    // the stable scroll surface.
+    Future<void> scrollTo(Finder target) async {
+      for (var attempt = 0; attempt < 20 && !tester.any(target); attempt++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -300));
+        await tester.pumpAndSettle();
+      }
+      expect(target, findsOneWidget);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+    }
+
+    // Verify every credential field and administrative action, including
+    // content below the fold, without removing any assertions.
     for (final label in [
       'Google Android OAuth client ID',
       'Google iOS OAuth client ID',
@@ -118,27 +132,17 @@ void main() {
       'Validate provider metadata',
       'Disable provider',
     ]) {
-      await tester.scrollUntilVisible(
-        find.text(label),
-        300,
-        scrollable: scrollable,
-      );
+      await scrollTo(find.text(label));
       expect(find.text(label), findsOneWidget);
       if (label == 'Google OAuth client secret') {
-        // TextField helper text is lazy-built with its field. Assert it while
-        // the secret field is mounted, rather than searching for an off-screen
-        // descendant before ListView has built that child.
         expect(
           find.textContaining('Write-only. It is cleared from this form after a successful save.'),
           findsOneWidget,
         );
       }
     }
-    await tester.scrollUntilVisible(
-      find.textContaining('Enable is intentionally unavailable'),
-      300,
-      scrollable: scrollable,
-    );
-    expect(find.textContaining('Enable is intentionally unavailable'), findsOneWidget);
+    final enableWarning = find.textContaining('Enable is intentionally unavailable');
+    await scrollTo(enableWarning);
+    expect(enableWarning, findsOneWidget);
   });
 }
