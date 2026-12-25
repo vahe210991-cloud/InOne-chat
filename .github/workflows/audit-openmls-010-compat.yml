@@ -1,0 +1,70 @@
+name: InOne audit OpenMLS 0.10 SQLCipher compatibility
+
+on:
+  push:
+    branches:
+      - audit/inone-ci-coverage-overlap-2026-12-25
+    paths:
+      - ".github/workflows/audit-openmls-010-compat.yml"
+      - "development/prototypes/openmls-0.10-sqlcipher-compat/**"
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Legacy 0.8.1 SQLCipher database read by candidate 0.10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout prototype
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate the stacked Stage 5 RustSec workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/validate-published-p0.yml")'
+      - name: Validate Stage 5 workflow with actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/validate-published-p0.yml
+
+      - name: Install Rust 1.94
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned toolchain action snapshot
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+
+      - name: Check prototype formatting
+        run: |
+          cargo fmt --manifest-path development/prototypes/openmls-0.10-sqlcipher-compat/legacy-writer/Cargo.toml -- --check
+          cargo fmt --manifest-path development/prototypes/openmls-0.10-sqlcipher-compat/current-reader/Cargo.toml -- --check
+
+      - name: Generate legacy SQLCipher database and validate candidate reader
+        run: bash development/prototypes/openmls-0.10-sqlcipher-compat/scripts/run.sh
+
+      - name: Install pinned RustSec CLI
+        run: cargo install --locked --version 0.23.0 cargo-audit
+
+      - name: Audit the candidate lockfile with retained JSON report
+        id: rustsec_audit
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/rustsec"
+          cargo audit --file development/prototypes/openmls-0.10-sqlcipher-compat/current-reader/Cargo.lock --json > "$RUNNER_TEMP/rustsec/openmls-010-candidate.json"
+
+      - name: Upload candidate lockfile and RustSec evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openmls-010-candidate-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            development/prototypes/openmls-0.10-sqlcipher-compat/current-reader/Cargo.lock
+            development/prototypes/openmls-0.10-sqlcipher-compat/legacy-writer/src/main.rs
+            development/prototypes/openmls-0.10-sqlcipher-compat/current-reader/src/lib.rs
+            ${{ runner.temp }}/rustsec/openmls-010-candidate.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep RustSec findings blocking after preserving test evidence
+        if: steps.rustsec_audit.outcome == 'failure'
+        run: |
+          echo "::error::Candidate RustSec audit found advisories; generated lockfile and evidence were preserved for review."
+          exit 1
