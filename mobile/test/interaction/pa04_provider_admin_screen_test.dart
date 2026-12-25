@@ -101,6 +101,11 @@ void main() {
     await tester.pumpAndSettle();
     final scrollable = find.byType(Scrollable).first;
 
+    // The warning is at the top of the page. Assert it before scrolling down;
+    // ListView lazily builds off-screen children and scrollUntilVisible only
+    // searches in the current scroll direction.
+    expect(find.textContaining('TEST STUB'), findsOneWidget);
+
     // The admin form is intentionally taller than a phone viewport. Scroll
     // each field into view before asserting it rather than flinging past the
     // earlier fields and then expecting off-screen widgets to remain mounted.
@@ -129,12 +134,6 @@ void main() {
         );
       }
     }
-    await tester.scrollUntilVisible(
-      find.textContaining('TEST STUB'),
-      300,
-      scrollable: scrollable,
-    );
-    expect(find.textContaining('TEST STUB'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('Enable is intentionally unavailable'),
       300,
