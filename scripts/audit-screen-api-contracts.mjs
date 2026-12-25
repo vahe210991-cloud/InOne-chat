@@ -23,11 +23,18 @@ for (const screen of interaction.screens) {
   }
   seenScreens.add(screen.screenId);
 
-  if (!screen.file?.startsWith('lib/')) {
-    throw new Error(`Screen ${screen.screenId} does not reference a mobile/lib source file`);
+  const apiOnly = screen.scope === 'api_only';
+  if (apiOnly) {
+    if (screen.file !== null || (screen.actions ?? []).length !== 0 || !screen.apiContractId) {
+      throw new Error(`API-only screen ${screen.screenId} must have no Flutter source/actions and must reference an API contract`);
+    }
+  } else {
+    if (!screen.file?.startsWith('lib/')) {
+      throw new Error(`Screen ${screen.screenId} does not reference a mobile/lib source file`);
+    }
+    read(`mobile/${screen.file}`);
   }
-  const sourcePath = `mobile/${screen.file}`;
-  read(sourcePath);
+  const sourcePath = screen.file ? `mobile/${screen.file}` : null;
 
   if (screen.apiContractId) {
     apiContractScreenCount += 1;
