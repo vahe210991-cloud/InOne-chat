@@ -139,7 +139,7 @@ void main() {
         );
       }
     }
-    final enableWarning = find.textContaining('Enable is intentionally unavailable');
+    final enableWarning = find.textContaining('Enable remains intentionally unavailable');
     await scrollTo(enableWarning);
     expect(enableWarning, findsOneWidget);
   });
