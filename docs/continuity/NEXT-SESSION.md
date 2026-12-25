@@ -858,3 +858,75 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 3. Confirm migration integrity passes with `0046-beta1-six-mobile-flows` followed by `0047-notifications-inbox`, and verify PostgreSQL fresh-install plus upgrade paths.
 4. Investigate any remaining CI failure from its exact job log; do not change release/security gates to obtain green checks.
 5. Keep both PRs Draft and unmerged until their own acceptance requirements and explicit owner merge authorization are satisfied.
+
+
+## Next actions — owner-requested five-priority remediation (2026-12-24)
+
+1. Refresh PR #353 head SHA after this continuity update and wait for exact-head iOS simulator/device build, OpenMLS FRB, Native MLS iOS target, Flutter mobile, backend PostgreSQL and exact-SHA acceptance. Report failed/cancelled/in-progress separately.
+2. Do not merge MLS default-enabled. Ordinary builds must remain `INONE_MLS_NATIVE_ENABLED=false`; validation-only opt-in is explicit and does not constitute acceptance.
+3. Schedule real Android and iOS devices (at least two distinct devices) and execute the MLS/Keystore/Keychain/SQLCipher purge/recovery/revocation acceptance matrix. CI cannot replace this.
+4. Obtain Google OAuth Web/iOS client IDs and Apple Services ID / bundle audience from the owner/provider console; configure both providers, wire native credential SDK callbacks, and test nonce, ID-token verification, linked login and new-account registration on physical devices.
+5. Obtain owner decision on first-contact block scope and direct-conversation backing (direct-only vs calls/groups/discovery, unblock semantics). Then implement one canonical relationship/block service, migration, server ACLs, recipient-side Accept/Block controls, delivery-preserving first message, and cross-account negative/race tests.
+6. Calls: keep the visible blocked state; do not remove `identityBindingVerified=false` until AIRK/RAK/DIK trust-anchor and signed DTLS transcript receive independent cryptographic approval, native call signing and physical Android/iOS verification.
+7. Feed: preserve comments/likes integration; do not enable upload, worker or decoder until separate production storage/retention/decoder approval.
+8. Complete all 92 screen route/API/backend crosswalk rows and update the interaction registry from its stale base SHA. Add host navigation and runtime tests for every in-scope screen.
+9. Keep PR #353 Draft/open until all applicable exact-SHA checks and owner-specific acceptance gates pass; no merge without explicit owner approval.
+
+## Owner clarifications — 2026-12-24
+- Block scope approved: block direct personal messages and 1:1 calls only. First incoming message remains delivered and exposes Accept/Block for non-contacts. Shared groups, group messages, Feed, discovery/search and all other behavior stay unchanged. Do not invent unblock semantics.
+- Provider setup must move from source/env editing to physical InOne platform-admin screens. Temporary provider stubs must be visibly marked as TEST STUB and explicitly instruct admins to replace them with real Google/Apple credentials in the InOne Admin Panel before production.
+- Decision details: docs/continuity/DECISIONS.md.
+- Provider physical screen/backend specification: development/architecture/PROVIDER-AUTH-ADMIN-SCREENS.md (PA-04 overview, PA-05 provider detail).
+- Completed in this follow-up: non-production TEST_STUB endpoint with one-use nonce, server-minted process-scoped `.test.invalid` identities, explicit response/startup warning, config + createServer production rejection, typed Flutter session helper and backend/mobile tests. Identity resets on backend restart; this is not real OAuth and not an admin-managed provider configuration.
+- Next: implement persistent admin-managed provider configuration/secret storage and physical PA-04/PA-05 screens; then implement the approved contact/block domain and first-contact UI with server-side message and 1:1 call enforcement. Native Google/Apple SDK callbacks and real provider credentials remain a separate production gate. Preserve current fail-closed MLS/Calls gates.
+
+
+## 2026-12-24 — Next step: PA-05 provider configuration backend
+
+1. Continue on work/inone-five-priority-remediation-2026-12-24 / PR #353; first re-fetch live main, PR head, and all Actions for the exact latest SHA. Do not merge.
+2. Read development/architecture/PROVIDER-AUTH-ADMIN-SCREENS.md and inspect current provider auth, platform admin role/step-up, PostgreSQL migration/store and audit patterns.
+3. Define the approved server-side secret facility and encryption/key-rotation model before accepting any real OAuth secret. Do not persist secrets in Flutter, logs, Git, audit payloads or read responses.
+4. Implement provider config persistence, redacted append-only audit, role-gated status/save/validate/enable/disable routes and production-readiness guards only after contract and secret facility are established.
+5. Add PostgreSQL + memory tests for unauthorized access, secret write-only behavior, redaction, audit immutability, provider lifecycle, stub fail-closed and validation failure.
+6. Implement PA-05 physical screen with typed repository; distinguish saved, validated and enabled states. Keep real sign-in hidden until native Google/Apple SDK callback work is complete.
+7. Run all applicable exact-SHA Actions and physical device acceptance separately; keep PR Draft and unmerged until owner acceptance.
+
+
+## 2026-12-24 — Next step after PA-05 backend
+
+1. Re-fetch PR #353 head SHA and check exact-SHA workflow runs/jobs. Fix all backend, migration, Flutter and integrity failures before proceeding.
+2. Run PostgreSQL test suite including provider-config-db.test.js and migration 0054 against a real CI database.
+3. Implement PA-05 Flutter typed repository and provider-specific forms: Google client IDs/client secret; Apple service IDs, Team ID, Key ID and private key. Secret input must be write-only and cleared from controllers after save.
+4. Wire PA-04 provider status, masked client-ID summary, last validation outcome and redacted immutable audit. Show metadata-only validation label and permanently visible TEST_STUB notice where applicable.
+5. Keep Enable disabled in UI until native Google/Apple SDK callbacks and token exchange proof are implemented. Do not enable provider login from metadata validation alone.
+6. Add native SDK integration and end-to-end provider login tests; only after successful real provider exchange can enable be opened. Keep PR #353 Draft and unmerged pending owner acceptance.
+
+
+## 2026-12-24 — Next: verify PA-05 end-to-end
+
+1. Fetch current PR head and exact-SHA Actions. Fix backend, PostgreSQL migration, API and Flutter test failures.
+2. Confirm PA-05 step-up behavior for password-active and provider-linked accounts, including one-use email token consumption.
+3. Test Google and Apple save flows against a PostgreSQL-backed deployment with a non-production infrastructure keyring. Confirm no secret appears in responses, logs, audit, crash output or app persistence.
+4. Test key rotation: keep old key ID, set new active ID, re-save both providers, verify new key IDs, then retire old key only after no records reference it.
+5. Verify metadata validation labels are honest and no client-secret exchange is claimed. Provider Enable remains blocked.
+6. Complete native Google/Apple SDK callbacks and token-exchange verification in a separate reviewed step; only then revisit enablement.
+7. Keep PR #353 Draft and unmerged until all checks and owner acceptance pass.
+
+
+### Immediate next actions
+
+1. Obtain fresh exact-SHA Actions evidence for the provider TEST_STUB assertion fixes, Flutter analyzer fix and SQL EOF normalization. Do not infer PASS from commits alone.
+2. Complete native Google/Apple callback integration using per-attempt nonce binding. Do not enable provider sign-in until mobile SDK results are verified end-to-end against the admin-managed config.
+3. Keep PA-05 Enable blocked and `/auth/provider/config` empty until the native callback and platform-specific client configuration gates pass.
+
+4. Native SDK implementation must obtain the backend nonce before authentication, bind it into the provider request, and submit the same nonce with the returned ID token. Do not use a post-token nonce. The generated platform bootstrap already uses `com.inone.app` and the `inone` URL scheme; extend it only with verified provider redirect/capability configuration.
+
+5. Complete Google/Apple native SDK callback wiring against `clientIdsByPlatform.android` and `clientIdsByPlatform.ios`. Validate provider-specific redirect URIs and platform capabilities before enabling sign-in. Keep Enable blocked until nonce-bound token verification passes on physical Android and iOS devices.
+
+5. Continue native SDK callbacks. The iOS scaffold consumes `INONE_GOOGLE_IOS_CLIENT_ID`, `INONE_GOOGLE_SERVER_CLIENT_ID` and `INONE_GOOGLE_REVERSED_CLIENT_ID` from protected build variables; populate them from PA-05 for a release build, never from committed files. Missing/partial/mismatched values must remain fail-closed. Implement Android Credential Manager and iOS Google Sign-In 9.x nonce-aware callbacks next; Apple iOS entitlement and Android HTTPS Services ID return remain separate tasks. Do not enable providers until end-to-end device tests pass.
+
+6. Validate the generated Android Credential Manager host (Kotlin + Gradle) in exact-SHA CI. Then implement nonce-aware Google Sign-In 9.x callback for iOS using the protected `GIDClientID` / `GIDServerClientID` / reversed scheme build config. After that implement Apple AuthenticationServices iOS and Apple Services ID HTTPS return for Android. Keep PA-05 Enable blocked until both providers/platforms are covered and device acceptance succeeds.
+
+7. Validate Google Android/iOS and Apple iOS/Android callback paths on the latest exact SHA. Inspect generated AppDelegate/MainActivity and the iOS SwiftPM graph, run Android/iOS builds, and complete real credential/device acceptance. Keep provider Enable blocked until these checks pass.
+
+8. Apple Android callback implementation is present: validate the exact HTTPS redirect host, Services ID, server-side client-secret signing/token exchange, state/nonce and PKCE return. Fix all exact-SHA CI failures before considering PR merge.

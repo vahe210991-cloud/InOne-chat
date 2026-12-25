@@ -236,6 +236,7 @@ class _InOneFeedPostDetailScreenState extends State<InOneFeedPostDetailScreen> {
         onSelected: widget.onTab,
         availableTabs: const {
           InOneTab.feed,
+          InOneTab.calls,
           InOneTab.messages,
           InOneTab.profile,
         },

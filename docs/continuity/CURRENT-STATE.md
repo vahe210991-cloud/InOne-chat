@@ -105,3 +105,91 @@
 - Implemented migration 0053, server-side comments/likes store and routes, current post ACL checks, parent-row locks against delete races, idempotent comments, precise signed cursors, unique likes, persisted counters, privacy-safe inbox notifications, and typed Flutter repository methods/tests.
 - New Engine DB test and Flutter tests are included. They have not yet been run on an exact PR SHA.
 - Feed upload/publishing remains disabled by default. No Chat/MLS changes. Report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
+
+
+## Owner-requested five-priority remediation — 2026-12-24
+
+- Work branch: `work/inone-five-priority-remediation-2026-12-24`.
+- Draft PR: [#353](https://github.com/vahe210991-cloud/InOne-chat/pull/353), base main SHA `5d5627db7e7cd7f827a2d4344ddbb0e486779ff4`.
+- Current work snapshot before this continuity update: `1d239d3cf17f371e836450774209e2d68e0a7f44`.
+- MLS: ordinary build default restored to false; 2026-12-09 approval remains validation-branch-only. See the new owner decision addendum in DECISIONS.md.
+- CI: iOS, FRB, native MLS, backend and exact-SHA workflows are queued on the same PR head; no result is claimed until completed on the final SHA.
+- Physical acceptance: not performed. Physical Android/iOS and two-device evidence is required for Keystore/Keychain, SQLCipher purge/recovery and MLS rotation/revocation.
+- Provider auth: added non-production TEST_STUB endpoint with one-use nonce, server-minted process-scoped synthetic identities in `.test.invalid`, explicit API/startup warning, production rejection in config and createServer, plus backend/mobile tests. Typed Flutter TEST_STUB session flow and debug-only SC-01/SC-06 login UI are wired; debug buttons and registration screen display the explicit TEST STUB warning. Release builds still block provider sign-in. Real Google/Apple audiences remain env-based and unavailable; no native SDK callbacks, admin-managed secret store or PA-04/PA-05 physical screens yet. Stub identity resets on backend restart and is not real OAuth.
+- First-contact: owner-approved scope is Block = direct personal messages + 1:1 calls only; first message remains delivered and shows Accept/Block for non-contacts; group chats/messages, Feed, discovery/search and all other behavior unchanged. Unblock semantics not inferred. Canonical social contact/block service and UI are still missing; do not confuse Contact Card `/contacts` with social contacts.
+- Calls: Calls navigation now visible with precise blocked state and a widget test. Per-device cryptographic trust anchor and signed DTLS transcript remain unapproved; media remains fail-closed.
+- Feed: feed read/comments/likes are connected; production upload/worker/decoder remain gated.
+- 92-screen crosswalk report: `development/reports/2026-12-24-92-screen-integration-crosswalk.md` (92 classes; 34 matched interaction records; 181 action definitions; 27 API IDs; 23 direct host references). Static evidence only, not runtime acceptance.
+- Full stage report: `development/reports/2026-12-24-five-priority-remediation.md`.
+- No main merge, schema migration, production upload, MLS media activation, Calls media activation, PR closure or branch deletion.
+
+
+## Provider administration PA-04 — 2026-12-24
+
+- PR #353 branch work/inone-five-priority-remediation-2026-12-24 now contains a physical Flutter PA-04 provider-admin entry screen, linked from the authenticated platform-admin profile menu and guarded by the existing server-derived platform-role presentation check (server routes remain authoritative).
+- Google and Apple provider cards are visible. Debug builds display the TEST STUB-only warning; release builds clearly state that real provider sign-in is not enabled. The screen explicitly says credentials are not yet accepted or saved.
+- PA-05 and backend admin-managed provider configuration remain BLOCKED: no verified persistent provider configuration API/secret facility exists yet. Do not invent a Save endpoint or put provider secrets in mobile storage/source. Next: agree authorization/step-up + secret facility, implement encrypted server storage/audit/API, then wire PA-05.
+- Widget tests added but NOT RUN yet. Exact-SHA Actions and physical-device acceptance remain separate gates. PR #353 is Draft and unmerged.
+
+
+## PA-05 backend update — 2026-12-24
+
+- Backend provider configuration API and AES-256-GCM encrypted storage are now implemented on PR #353 branch. Migration 0054 adds PostgreSQL config and append-only audit tables; memory and PostgreSQL store contracts are present.
+- Infra keyring: INONE_PROVIDER_CONFIG_KEYRING_JSON + INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID. Keep keys out of Git/mobile. Re-save provider records under new active key before retiring old key IDs.
+- Routes are owner/admin-only; mutations require manage-platform-providers step-up and rate limiting. Read responses are no-store, client IDs masked, secrets never returned. Audit UPDATE/DELETE/TRUNCATE is blocked in PostgreSQL.
+- Validation only checks bounded OIDC discovery metadata and configuration shape; it does not prove OAuth secret exchange. Enable is blocked until native SDK callbacks. When persistent config service is active, /auth/provider/verify fails closed with 503.
+- PA-05 Flutter form/repository still pending. Tests added but NOT RUN yet; exact-SHA CI is required. No production credentials/keyring configured. PR #353 remains Draft/unmerged.
+
+
+## PA-05 Flutter integration — 2026-12-24
+
+- PA-04 now reads provider statuses from the backend and navigates to PA-05 detail.
+- PA-05 includes Google and Apple provider-specific write-only credential forms, step-up via password or email, encrypted Save, metadata-only Validate, Disable and redacted audit timeline.
+- The UI does not offer Enable until native SDK callbacks and real token exchange are implemented. TEST STUB warning remains visible in debug mode. Encryption keyring is infrastructure-only and its readiness is displayed.
+- Flutter widget tests added but NOT RUN. No production keyring/credentials configured. PR #353 remains Draft/unmerged.
+
+
+### Provider verification adapter follow-up (2026-12-24)
+
+The backend now exposes only enabled/validated public provider client IDs at `GET /auth/provider/config` and routes persistent-config provider verification through the admin-managed client-ID allowlist plus provider JWKS verification. The provider enable operation intentionally remains blocked until native SDK callbacks and end-to-end mobile acceptance exist; no provider is enabled and real sign-in remains fail-closed. CI failure fixes were committed, but no exact-SHA rerun evidence is available yet.
+
+The mobile session contract now issues the provider nonce before native SDK authentication (`issueProviderNonce`) and requires the same value when verifying the returned ID token (`verifyProviderIdentity`). Backend OIDC verification also enforces the authorized-party (`azp`) claim for multi-audience tokens. Native SDK packages/callbacks and platform OAuth client mapping are still the next implementation gate.
+
+A server-level integration test now exercises the full admin-configured provider path: PA-05 save and metadata validation, test-only fixture enable, public client ID exposure without secrets, and signed ID-token verification through `/auth/provider/verify`. This is test coverage only; the real Enable API remains blocked.
+
+
+### Native provider platform config preparation (2026-12-24)
+
+Migration 0055 adds `client_ids_by_platform` to provider auth config. PA-05 collects Android and iOS OAuth identifiers separately; the public config endpoint exposes those IDs only for enabled and metadata-validated providers. PostgreSQL/memory stores and service tests cover the platform map. Legacy configs remain readable by mapping their old allow-list to both platforms. Native SDK callback wiring and real-device acceptance are still pending; provider Enable remains blocked.
+The mobile session now exposes `providerClientIds(provider)` to fetch the enabled provider's platform-specific public IDs without sending an access token. It validates the Android/iOS map shape and returns `null` for providers that are not enabled.
+For Google, PA-05 also collects a shared Web server client ID. New Google configurations require Android app ID, iOS app ID and Web server ID; backend ID-token verification accepts only the Web server ID as Google audience. Legacy records remain compatible until re-saved.
+
+### Native provider build config follow-up
+
+The generated iOS scaffold now accepts Google iOS client ID, Web server client ID and reversed URL scheme only from protected build variables. It validates the mapping, preserves the InOne recovery URL scheme and leaves the app unconfigured when values are missing. Python tests are wired into iOS scaffold generation. This does not add native callbacks or enable sign-in.
+
+Android Google Credential Manager callback is now wired in the generated Android host, with the server-issued nonce and PA-05 Web client ID passed into the request. Flutter returns the ID token to the backend with the same nonce; tests cover propagation and fail-closed behavior. iOS Google and Apple platform callbacks are still outstanding; provider Enable remains blocked. Latest exact-SHA CI has not yet verified this new implementation.
+
+### Google iOS callback update
+
+Generated iOS AppDelegate now integrates GoogleSignIn 10.1.x through a Flutter method channel. It validates the PA-05 iOS/Web client IDs against Info.plist and passes the backend's fresh nonce into Google's native SDK before obtaining an ID token. The Flutter adapter supports Android and iOS and verifies the token with the same nonce. A Flutter test covers iOS nonce and client-ID propagation. Exact-SHA CI is still pending; Apple callbacks and device acceptance remain outstanding, and PA-05 Enable stays blocked.
+
+
+### Google iOS SwiftPM correction
+
+Flutter 3.47.9 generates the iOS app with Swift Package Manager and no Podfile. The GoogleSignIn 10.1.0 SDK is now linked directly to the Runner target in the generated `project.pbxproj`; the AppDelegate callback is registered through Flutter's plugin registrar. The previous Podfile-based generator assumption was caught by CI and replaced. Fresh exact-SHA iOS/mobile checks are pending.
+
+
+### Sign in with Apple iOS callback update
+
+Generated iOS AppDelegate now implements AuthenticationServices with SHA-256(raw server nonce), bundle-ID audience check, transient ID-token return and Apple authorization cancellation handling. Runner entitlements declare the Apple sign-in capability; Apple Developer App ID and provisioning still need the matching capability. Flutter routes release Apple sign-in on iOS and tests nonce/client-ID propagation. Android Apple Services ID + HTTPS callback is now implemented; PA-05 Enable stays blocked pending exact-SHA CI, real credentials and device acceptance.
+
+
+### GoogleSignIn 10.1.0 / iOS 15 alignment
+
+The generated iOS Xcode project now links GoogleSignIn 10.1.0 through SwiftPM and sets every build configuration to iOS 15.0. This replaces 9.2.0 because the official 10.1.0 release adds AppCheckCore 12.x compatibility for Firebase 13 under SwiftPM, matching the app's Firebase iOS SDK 13.1.1 line. Fresh exact-SHA mobile generation now passes; Flutter tests and the Xcode build are pending.
+
+
+### Apple Android Services ID OAuth callback implementation
+
+Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The app supplies an S256 PKCE challenge; backend issues state+nonce and a URL for the configured Apple Services ID; Apple posts to the server callback; the backend exchanges the code using a server-generated ES256 client secret based on encrypted PA-05 key material, verifies the ID token and redirects with a short-lived one-use ticket; Android redeems using the in-memory PKCE verifier. Flutter routes the result into the existing provider proof/registration flow. Android generated Gradle templates without a dependencies block are now supported by the native generation script. Backend service/API and Flutter authenticator tests were added. Latest exact-SHA CI for this implementation is queued and must pass before merge. Real Apple Developer callback registration and real-device acceptance remain external prerequisites; PA-05 Enable stays blocked.

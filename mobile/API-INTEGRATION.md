@@ -35,6 +35,9 @@ Existing Beta 1.0 routes are maintained in the canonical engine. Account locale 
 | POST | `/register/email` | Start verified email registration; pass the selected app locale in `locale` (`hy`, `ru`, or `en`) |
 | POST | `/register/email/confirm` | Verify email code and receive registrationToken |
 | POST | `/register` | Create account using registrationToken |
+| POST | `/auth/nonce` | Issue one-use provider-auth nonce (10 minutes) |
+| POST | `/auth/provider/verify` | Verify a real Google/Apple ID token against configured audiences and provider JWKS |
+| POST | `/auth/provider/test-stub` | **Non-production TEST_STUB only**. Requires a one-use nonce and provider `google` or `apple`; server mints the synthetic identity and ignores caller-supplied identity claims. Response is marked `mode: TEST_STUB` with a persistent warning. Never real OAuth. |
 | POST | `/recovery/start` | Start account recovery; pass the currently selected UI `locale` (`hy`, `ru`, `en`) |
 | POST | `/recovery/cancel-by-code` | Cancel recovery by email code; pass the current UI `locale` |
 | POST | `/recovery/complete` | Complete recovery; pass the current UI `locale` |
@@ -80,6 +83,8 @@ Existing Beta 1.0 routes are maintained in the canonical engine. Account locale 
 - Flutter owns network calls. The WebView receives no access token, refresh token or MLS secret.
 
 ## Safe test policy
+
+Provider TEST_STUB is enabled by default only in development/test and can be explicitly disabled with `INONE_PROVIDER_TEST_STUB_ENABLED=false`. Production configuration rejects explicit enablement and always starts with the stub disabled. The test route returns 404 when disabled. Test identities are HMAC-derived by the server, stable per environment, and use the reserved `.test.invalid` domain; clients cannot choose their subject or email. Startup logs a warning instructing operators to replace the stub with real Google/Apple credentials in the InOne Admin Panel before production.
 
 The generic screen runner executes GET requests only. Mutating operations (POST/PUT/DELETE), including registration, recovery, group membership, file upload, admin decisions and MLS operations, require dedicated forms with explicit payload validation and confirmation. They are not fired from a generic screen click.
 

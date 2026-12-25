@@ -64,6 +64,15 @@ fi
 node "$app_root/tool/prepare_firebase_platforms.mjs" "$platforms" "$repo_root" "$app_root"
 node "$app_root/tool/configure_firebase_native.mjs" "$platforms" "$app_root"
 
+# Google iOS URL schemes are immutable after installation. Inject only the
+# public client IDs from protected build variables into the generated plist.
+# Never commit OAuth IDs, client secrets or Apple signing material.
+if [[ ",$platforms," == *",ios,"* ]]; then
+  python3 "$app_root/tool/test_native_provider_build_config.py"
+  python3 "$app_root/tool/configure_native_provider_build_config.py" "$app_root/ios/Runner/Info.plist"
+  node "$app_root/tool/prepare_ios_google_signin.mjs" "$app_root/ios"
+fi
+
 # Derive all native launcher assets from the single editable SVG brand master.
 icon_python="python3"
 if ! python3 -c "import cairosvg; from PIL import Image" >/dev/null 2>&1; then

@@ -11,6 +11,7 @@ Widget _host({
   VoidCallback? onForgotPassword,
   VoidCallback? onSuccess,
   VoidCallback? onProviderSuccess,
+  String? providerModeLabel,
 }) =>
     MaterialApp(
       theme: InOneTheme.light(),
@@ -21,6 +22,7 @@ Widget _host({
         onForgotPassword: onForgotPassword ?? () {},
         onSuccess: onSuccess,
         onProviderSuccess: onProviderSuccess,
+        providerModeLabel: providerModeLabel,
       ),
     );
 
@@ -159,4 +161,20 @@ void main() {
 
     expect(submittedEmail, 'keyboard@example.com');
   });
+
+  testWidgets('SC-01 clearly labels non-production provider buttons and replacement warning', (tester) async {
+    await tester.pumpWidget(_host(
+      onSubmit: (_, __) async => null,
+      onProvider: (_) async => null,
+      providerModeLabel: 'TEST STUB',
+    ));
+
+    expect(find.text('Google · TEST STUB'), findsOneWidget);
+    expect(find.text('Apple · TEST STUB'), findsOneWidget);
+    expect(
+      find.text('TEST STUB — temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.'),
+      findsOneWidget,
+    );
+  });
+
 }

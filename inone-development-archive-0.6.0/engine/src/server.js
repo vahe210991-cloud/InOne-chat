@@ -193,7 +193,7 @@ const TEST_UI_FILES = {
   'common/state.mjs': { dir: 'client-screens', name: 'common/state.mjs', type: 'text/javascript; charset=utf-8' },
   'common/device.mjs': { dir: 'client-screens', name: 'common/device.mjs', type: 'text/javascript; charset=utf-8' },
 };
-export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false } = {}) {
+export function createServer({ pinPepper, mailer: externalMailer, store, feedJobStore = null, feedObjectStore = null, feedOutputStore = null, feedPostStore = null, feedPostEditingEnabled = true, feedUploadEnabled = false, feedStorageMaxBytes = null, feedStorageMinFreeBytes = null, trustProxy = false, trustedProxyIps = [], sms, requirePhone = false, registrationMode = 'verified', sessionTtl = {}, objectStore, objectSecret = randomBytes(32).toString('hex'), filesDir = null, quotaBytes = null, pushDelivery = null, docsSecret = null, defaultOrgAutoJoin = false, testUi = false, providers = {}, providerKeysSource = null, publicUrl = 'https://inone.test', rateLimits = {}, bodyLimit = 4 * 1024 * 1024, documentBodyLimit = 7 * 1024 * 1024, logger = null, wireLogLimit = 2000, smsEnabled = true, phoneBlockedCountries = [], phoneAllowedCountries = [], devEmailCode = '', contactCardPool = null, contactCardEnabled = false, providerTestStubEnabled = false, providerConfigService = null, production = false, nodeEnv = 'development' } = {}) {
   // Аккаунты и PIN: в базе (store.js) или в памяти по умолчанию (store-memory.js).
   const storage = store ?? createMemoryStore({ pinPepper });
   // SMS-поставщик подключается снаружи; по умолчанию сообщения складываются в список (для тестов).
@@ -239,6 +239,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     }
     return false;
   };
+  if (production && providerTestStubEnabled) {
+    throw new Error('Provider TEST_STUB mode is forbidden in production');
+  }
+  if (providerTestStubEnabled && !['development', 'test'].includes(nodeEnv)) {
+    throw new Error('Provider TEST_STUB mode is allowed only in development or test');
+  }
   if (!pinPepper || pinPepper.length < 32) {
     // Без перца сервер не запускается: иначе PIN легко перебрать после утечки базы.
     throw new Error('PIN_PEPPER обязателен и не короче 32 символов');
@@ -255,6 +261,22 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
     nowMs: () => now(),
   });
   const now = () => Date.now() + offset;
+  // Stable, environment-scoped synthetic identities are derived with a domain-separated HMAC.
+  // Callers cannot choose subject/email; the server-only PIN pepper never leaves this process.
+  // This route is unreachable unless the runtime config explicitly enables non-production TEST_STUB mode.
+  const providerTestStubIdentities = providerTestStubEnabled === true
+    ? Object.fromEntries(['google', 'apple'].map((provider) => {
+      const id = createHmac('sha256', pinPepper)
+        .update(`inone-provider-test-stub-v1|${publicUrl}|${provider}`)
+        .digest('hex');
+      return [provider, {
+        provider,
+        sub: `inone-test-stub:${provider}:${id}`,
+        email: `${provider}-${id}@test.invalid`,
+        relay: false,
+      }];
+    }))
+    : null;
   const contactCardRuntime = contactCardEnabled === true
     ? createContactCardRuntime({ enabled: true, pool: contactCardPool, storage, publicUrl, pinPepper, now: () => Date.now() + offset })
     : null;
@@ -348,7 +370,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
   // Внутренний идентификатор аккаунта случайный и непубличный: почта и никнейм его не содержат.
   // Подтверждение действий над провайдерами (этап 2, решения владельца): пока пароль активен — пароль;
   // после привязки Google или Apple пароль отключён полностью — подтверждение кодом с почты, привязанным к действию.
-  const STEPUP_ACTIONS = ['link-provider', 'remove-provider', 'set-backup-email', 'remove-backup-email', 'enable-biometric', 'disable-biometric', 'enroll-cleanup-key'];
+  const STEPUP_ACTIONS = ['link-provider', 'remove-provider', 'set-backup-email', 'remove-backup-email', 'enable-biometric', 'disable-biometric', 'enroll-cleanup-key', 'manage-platform-providers'];
   const stepupKey = (userId) => `stepup|${userId}`;
   const stepupCodeHash = (userId, action, code) => keyedHash(pinPepper, `stepup-code:${userId}:${action}`, code);
   const stepupTokenHash = (userId, action, token) => keyedHash(pinPepper, `stepup-token:${userId}:${action}`, token);
@@ -896,7 +918,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       return r.members.length >= (await effectiveMaxMembers(roomId));
     };
 
-    
+
   const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
     const pathOnly = String(req.url || '/').split('?')[0];
@@ -1410,6 +1432,103 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
 
       // ---------- аккаунт и вход ----------
       // ---------- вход и регистрация через Google и Apple (модель аккаунта, этап 2) ----------
+      if (req.method === 'POST' && p === '/auth/provider/apple/start') {
+        if (!providerConfigService) return send(res, 503, { error: 'Apple provider configuration is unavailable', code: 'provider_config_unavailable' });
+        const rate = await checkRate('providerAuthPerAddress', clientIp(req));
+        if (!rate.allowed) return send(res, 429, { error: 'too many requests, try later' });
+        const challenge = typeof body.codeChallenge === 'string' ? body.codeChallenge : '';
+        if (!/^[A-Za-z0-9_-]{43,44}$/u.test(challenge)) {
+          return send(res, 400, { error: 'a valid PKCE S256 challenge is required', code: 'invalid_code_challenge' });
+        }
+        const state = newAuthToken();
+        const nonce = newAuthToken();
+        let authorization;
+        try {
+          authorization = await providerConfigService.appleAuthorization({ state, nonce });
+        } catch (error) {
+          if (error?.code === 'provider_not_enabled') return send(res, 409, { error: 'Apple provider is not enabled', code: 'provider_not_enabled' });
+          return send(res, 503, { error: 'Apple authorization is unavailable', code: 'apple_authorization_unavailable' });
+        }
+        await storage.issueAuthToken({
+          kind: 'apple-oauth-state',
+          tokenHash: authTokenHash('apple-oauth-state', state),
+          userId: null,
+          payload: JSON.stringify({ nonce, codeChallenge: challenge, redirectUri: authorization.redirectUri }),
+          expiresAt: now() + 5 * 60_000,
+        });
+        return send(res, 200, { authorizationUrl: authorization.authorizationUrl });
+      }
+
+      if (req.method === 'POST' && p === '/auth/provider/apple/callback') {
+        if (!providerConfigService) return send(res, 503, { error: 'Apple provider configuration is unavailable' });
+        const state = typeof body.state === 'string' ? body.state : '';
+        const code = typeof body.code === 'string' ? body.code : '';
+        const spent = state ? await storage.consumeAuthToken('apple-oauth-state', authTokenHash('apple-oauth-state', state), now()) : null;
+        if (!spent || !code) {
+          res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+          return res.end('Apple sign-in could not be completed. Return to InOne and try again.');
+        }
+        let flow;
+        try {
+          flow = JSON.parse(spent.payload);
+          const idToken = await providerConfigService.exchangeAppleCode({ code, redirectUri: flow.redirectUri });
+          const checked = await providerConfigService.verifyIdentity('apple', idToken, flow.nonce);
+          if (!checked.ok) throw new Error('apple_identity_rejected');
+          const ticket = newAuthToken();
+          await storage.issueAuthToken({
+            kind: 'apple-oauth-result:' + flow.codeChallenge,
+            tokenHash: authTokenHash('apple-oauth-result', ticket),
+            userId: null,
+            payload: JSON.stringify({ identity: checked.identity, codeChallenge: flow.codeChallenge }),
+            expiresAt: now() + 2 * 60_000,
+          });
+          res.writeHead(303, {
+            location: 'inone://auth/apple?ticket=' + encodeURIComponent(ticket),
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          });
+          return res.end();
+        } catch {
+          res.writeHead(303, {
+            location: 'inone://auth/apple?error=authorization_failed',
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          });
+          return res.end();
+        }
+      }
+
+      if (req.method === 'POST' && p === '/auth/provider/apple/complete') {
+        const rate = await checkRate('providerAuthPerAddress', clientIp(req));
+        if (!rate.allowed) return send(res, 429, { error: 'too many requests, try later' });
+        const ticket = typeof body.ticket === 'string' ? body.ticket : '';
+        const verifier = typeof body.codeVerifier === 'string' ? body.codeVerifier : '';
+        if (!/^[A-Za-z0-9_-]{43,128}$/u.test(verifier)) {
+          return send(res, 400, { error: 'invalid PKCE verifier', code: 'invalid_code_verifier' });
+        }
+        const actualChallenge = createHash('sha256').update(verifier).digest('base64url');
+        // Include the S256 challenge in the one-use token kind. A caller with
+        // only an intercepted deep-link ticket cannot burn it using a wrong verifier.
+        const spent = ticket
+          ? await storage.consumeAuthToken('apple-oauth-result:' + actualChallenge, authTokenHash('apple-oauth-result', ticket), now())
+          : null;
+        if (!spent) return send(res, 401, { error: 'Apple authorization ticket is invalid or expired' });
+        let result;
+        try { result = JSON.parse(spent.payload); } catch { return send(res, 401, { error: 'Apple authorization ticket is invalid' }); }
+        if (!result.identity || result.codeChallenge !== actualChallenge) {
+          return send(res, 401, { error: 'Apple authorization proof rejected' });
+        }
+        const linked = await storage.providerLinkFind('apple', result.identity.sub);
+        if (linked) {
+          const proof = newAuthToken();
+          await storage.issueAuthToken({ kind: 'provider-proof', tokenHash: authTokenHash('provider-proof', proof), userId: linked.userId, payload: null, expiresAt: now() + 2 * 60_000 });
+          return send(res, 200, { status: 'linked', userId: linked.userId, proof });
+        }
+        const providerTicket = newAuthToken();
+        await storage.issueAuthToken({ kind: 'provider-ticket', tokenHash: authTokenHash('provider-ticket', providerTicket), userId: null, payload: JSON.stringify(result.identity), expiresAt: now() + 30 * 60_000 });
+        return send(res, 200, { status: 'new', ticket: providerTicket, email: result.identity.email, relay: result.identity.relay });
+      }
+
       if (req.method === 'POST' && p === '/auth/nonce') {
         const perAddress = await checkRate('authNoncePerAddress', clientIp(req));
         if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
@@ -1418,20 +1537,127 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         return send(res, 200, { nonce });
       }
 
+      const providerAdminPath = p.match(/^\/platform\/providers(?:\/([^/]+))?(?:\/(audit|validate|enable|disable))?$/u);
+      if (providerAdminPath) {
+        const d = await authed(req);
+        if (!d) return send(res, 401, { error: 'unauthorized' });
+        const role = await storage.platformRoleOf(d.userId);
+        if (role !== 'owner' && role !== 'admin') return send(res, 403, { error: 'platform administrator role required', code: 'platform_role_required' });
+        if (!providerConfigService) return send(res, 503, { error: 'provider configuration storage is unavailable', code: 'provider_config_unavailable' });
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('pragma', 'no-cache');
+        const provider = providerAdminPath[1] ?? null;
+        const action = providerAdminPath[2] ?? null;
+        if (provider && provider !== 'google' && provider !== 'apple') return send(res, 404, { error: 'provider not found' });
+        if (req.method === 'GET' && !provider && !action) {
+          return send(res, 200, {
+            providers: await providerConfigService.list(),
+            encryptionReady: providerConfigService.ready,
+            nativeCallbacksReady: false,
+            testStubEnabled: providerTestStubEnabled === true,
+          });
+        }
+        if (req.method === 'GET' && provider && !action) {
+          return send(res, 200, { provider: await providerConfigService.get(provider), encryptionReady: providerConfigService.ready, nativeCallbacksReady: false, testStubEnabled: providerTestStubEnabled === true });
+        }
+        if (req.method === 'GET' && provider && action === 'audit') {
+          return send(res, 200, { events: await providerConfigService.audit(provider, 50) });
+        }
+        if (req.method === 'PUT' && provider && !action) {
+          const stepupRate = await checkRate('stepupPerAccount', d.userId);
+          if (!stepupRate.allowed) return send(res, 429, { error: 'too many provider configuration attempts, try later' });
+          const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
+          if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
+          try {
+            const saved = await providerConfigService.save(provider, body, d.userId, now());
+            return send(res, 200, { provider: saved, secretsReturned: false });
+          } catch (error) {
+            if (error.code === 'provider_encryption_unavailable') return send(res, 503, { error: error.message, code: error.code });
+            if (typeof error.code === 'string' && /^\d{5}$/u.test(error.code)) return send(res, 503, { error: 'provider configuration storage failed', code: 'provider_config_storage_failed' });
+            return send(res, 400, { error: error.message || 'provider configuration is invalid' });
+          }
+        }
+        if (req.method === 'POST' && provider && action === 'validate') {
+          const stepupRate = await checkRate('stepupPerAccount', d.userId);
+          if (!stepupRate.allowed) return send(res, 429, { error: 'too many provider configuration attempts, try later' });
+          const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
+          if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
+          const result = await providerConfigService.validate(provider, d.userId, now());
+          return send(res, result.ok ? 200 : 422, result);
+        }
+        if (req.method === 'POST' && provider && (action === 'enable' || action === 'disable')) {
+          const stepupRate = await checkRate('stepupPerAccount', d.userId);
+          if (!stepupRate.allowed) return send(res, 429, { error: 'too many provider configuration attempts, try later' });
+          const confirmed = await verifyStepUp(d.userId, 'manage-platform-providers', body, d.deviceId);
+          if (!confirmed.ok) return send(res, confirmed.status, { error: confirmed.error, code: 'stepup_required' });
+          try {
+            const result = await providerConfigService.setEnabled(provider, action === 'enable', d.userId, now());
+            return send(res, 200, { provider: result });
+          } catch (error) {
+            if (error.code === 'native_callbacks_pending') return send(res, 409, { error: error.message, code: error.code, enabled: false });
+            if (error.code === 'provider_not_configured') return send(res, 404, { error: error.message, code: error.code });
+            return send(res, 400, { error: error.message || 'provider state change failed' });
+          }
+        }
+        return send(res, 405, { error: 'method not allowed' });
+      }
+
+      if (req.method === 'GET' && p === '/auth/provider/config') {
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('pragma', 'no-cache');
+        const config = providerConfigService
+          ? await providerConfigService.clientConfig()
+          : { providers: [] };
+        return send(res, 200, config);
+      }
+
+      if (req.method === 'POST' && p === '/auth/provider/test-stub') {
+        if (!providerTestStubEnabled || !providerTestStubIdentities) {
+          return send(res, 404, { error: 'test provider flow is not available' });
+        }
+        const perAddress = await checkRate('providerAuthPerAddress', clientIp(req));
+        if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
+        const provider = body.provider;
+        if (provider !== 'google' && provider !== 'apple') {
+          return send(res, 400, { error: 'provider must be google or apple' });
+        }
+        const nonce = typeof body.nonce === 'string' ? body.nonce : '';
+        const spent = nonce === '' ? null : await storage.consumeAuthToken('nonce', authTokenHash('nonce', nonce), now());
+        if (!spent) return send(res, 401, { error: 'nonce invalid or already used' });
+        // Ignore all caller-supplied identity/token fields. Only the process-minted synthetic identity is used.
+        const identity = providerTestStubIdentities[provider];
+        const linked = await storage.providerLinkFind(provider, identity.sub);
+        const warning = 'TEST STUB — temporary test mode only. Replace with real Google/Apple credentials in the InOne Admin Panel before production.';
+        if (linked) {
+          const proof = newAuthToken();
+          await storage.issueAuthToken({ kind: 'provider-proof', tokenHash: authTokenHash('provider-proof', proof), userId: linked.userId, payload: null, expiresAt: now() + 2 * 60_000 });
+          return send(res, 200, { status: 'linked', userId: linked.userId, proof, mode: 'TEST_STUB', warning });
+        }
+        const ticket = newAuthToken();
+        await storage.issueAuthToken({ kind: 'provider-ticket', tokenHash: authTokenHash('provider-ticket', ticket), userId: null, payload: JSON.stringify(identity), expiresAt: now() + 30 * 60_000 });
+        return send(res, 200, { status: 'new', ticket, email: identity.email, relay: false, mode: 'TEST_STUB', warning });
+      }
+
       if (req.method === 'POST' && p === '/auth/provider/verify') {
+        // Persistent admin-managed configuration is authoritative whenever the service is present.
         const perAddress = await checkRate('providerAuthPerAddress', clientIp(req));
         if (!perAddress.allowed) return send(res, 429, { error: 'too many requests, try later' });
         const provider = body.provider;
         if (provider !== 'google' && provider !== 'apple') return send(res, 400, { error: 'provider must be google or apple' });
-        if (!providers[provider]?.clientIds?.length) return send(res, 400, { error: 'provider is not enabled' });
+        if (!providerConfigService && !providers[provider]?.clientIds?.length) return send(res, 400, { error: 'provider is not enabled' });
         const nonce = typeof body.nonce === 'string' ? body.nonce : '';
         const spent = nonce === '' ? null : await storage.consumeAuthToken('nonce', authTokenHash('nonce', nonce), now());
         if (!spent) return send(res, 401, { error: 'nonce invalid or already used' });
         let checked;
         try {
-          checked = await verifyProviderToken(provider, body.idToken, nonce);
+          checked = providerConfigService
+            ? await providerConfigService.verifyIdentity(provider, body.idToken, nonce)
+            : await verifyProviderToken(provider, body.idToken, nonce);
         } catch {
           return send(res, 503, { error: 'identity provider verification is temporarily unavailable' });
+        }
+        if (!checked.ok && checked.reason === 'provider-disabled') {
+          return send(res, 503, { error: 'provider sign-in is not enabled', code: 'provider_not_enabled' });
         }
         if (!checked.ok) return send(res, checked.reason === 'unverified-email' ? 403 : 401, { error: `provider token rejected: ${checked.reason}` });
         const linked = await storage.providerLinkFind(provider, checked.identity.sub);

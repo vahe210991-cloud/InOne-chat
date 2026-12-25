@@ -33,6 +33,8 @@ export function createMemoryStore({ pinPepper }) {
   const organizations = new Map([[DEFAULT_ORG_ID, { orgId: DEFAULT_ORG_ID, name: 'Основная', status: 'approved', createdBy: null, createdAt: 0 }]]);
   const orgMembers = new Map(); // org_id -> Map(user_id -> { role, joinedAt })
   const platformRoles = new Map();
+  const providerConfigs = new Map();
+  const providerConfigAudit = [];
   const orgRequests = new Map();
   const orgRequestDocs = new Map();
   const orgRequestLog = [];
@@ -430,6 +432,69 @@ export function createMemoryStore({ pinPepper }) {
     },
     setPlatformRole(userId, role) { platformRoles.set(userId, role); },
     platformRoleOf(userId) { return platformRoles.get(userId) ?? null; },
+    providerConfigList() {
+      return [...providerConfigs.values()].map((r) => ({
+        provider: r.provider,
+        clientIds: [...r.clientIds],
+        clientIdsByPlatform: Object.fromEntries(Object.entries(r.clientIdsByPlatform).map(([platform, ids]) => [platform, [...ids]])),
+        enabled: r.enabled,
+        savedAt: r.savedAt,
+        validatedAt: r.validatedAt,
+        validationResult: r.validationResult,
+        validationScope: r.validationScope,
+        keyId: r.keyId,
+      }));
+    },
+    providerConfigGet(provider) {
+      const r = providerConfigs.get(provider);
+      return r ? {
+        ...r,
+        clientIds: [...r.clientIds],
+        clientIdsByPlatform: Object.fromEntries(Object.entries(r.clientIdsByPlatform).map(([platform, ids]) => [platform, [...ids]])),
+        ciphertext: Buffer.from(r.ciphertext),
+        nonce: Buffer.from(r.nonce),
+        tag: Buffer.from(r.tag),
+      } : null;
+    },
+    providerConfigSave({ provider, clientIds, clientIdsByPlatform, ciphertext, nonce, tag, keyId, actor, at }) {
+      providerConfigs.set(provider, {
+        provider,
+        clientIds: [...clientIds],
+        clientIdsByPlatform: Object.fromEntries(Object.entries(clientIdsByPlatform).map(([platform, ids]) => [platform, [...ids]])),
+        ciphertext: Buffer.from(ciphertext),
+        nonce: Buffer.from(nonce),
+        tag: Buffer.from(tag),
+        keyId,
+        enabled: false,
+        savedAt: at,
+        validatedAt: null,
+        validationResult: null,
+        validationScope: null,
+      });
+      providerConfigAudit.push({ provider, actor, action: 'saved', outcome: 'success', detail: 'encrypted_configuration_replaced', at });
+    },
+    providerConfigValidation({ provider, actor, at, ok, detail }) {
+      const r = providerConfigs.get(provider);
+      if (!r) return;
+      r.validatedAt = at;
+      r.validationResult = ok ? 'passed' : 'failed';
+      r.validationScope = detail;
+      r.enabled = false;
+      providerConfigAudit.push({ provider, actor, action: ok ? 'validation_passed' : 'validation_failed', outcome: ok ? 'success' : 'failure', detail, at });
+    },
+    providerConfigSetEnabled({ provider, enabled, actor, at }) {
+      const r = providerConfigs.get(provider);
+      if (!r) return;
+      r.enabled = Boolean(enabled);
+      providerConfigAudit.push({ provider, actor, action: 'disabled', outcome: 'success', detail: 'provider_disabled', at });
+    },
+    providerConfigEnableBlocked({ provider, actor, at }) {
+      if (!providerConfigs.has(provider)) return;
+      providerConfigAudit.push({ provider, actor, action: 'enable_blocked', outcome: 'failure', detail: 'native_callbacks_pending', at });
+    },
+    providerConfigAuditList(provider, limit = 50) {
+      return providerConfigAudit.filter((r) => r.provider === provider).slice(-Math.max(1, Math.min(100, limit))).reverse().map((r) => ({ actor: r.actor, action: r.action, outcome: r.outcome, detail: r.detail, at: r.at }));
+    },
     createOrgRequest({ requestId, applicantId, name, createdAt }) {
       orgRequests.set(requestId, { requestId, applicantId, name, status: 'pending', orgId: null, createdAt, decidedAt: null, decidedBy: null });
       orgRequestLog.push({ requestId, actor: applicantId, action: 'created', at: createdAt });

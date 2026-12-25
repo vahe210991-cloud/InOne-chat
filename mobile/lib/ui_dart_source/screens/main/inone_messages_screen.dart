@@ -55,7 +55,7 @@ class _InOneMessagesScreenState extends State<InOneMessagesScreen> {
     final c = context.inone;
     final chats = _visible;
     return InOneShell(
-      nav: InOneBottomNav(selected: InOneTab.messages, onSelected: widget.onTab, availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile}),
+      nav: InOneBottomNav(selected: InOneTab.messages, onSelected: widget.onTab, availableTabs: const {InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile}),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
         child: Column(

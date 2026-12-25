@@ -4,6 +4,8 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 const TEST_PEPPER_MARKERS = ['test-pepper', 'change-me', 'example', 'dev-only'];
 const normalizeProxyIp = (value) => String(value).trim().toLowerCase().replace(/^::ffff:/, '');
+const parseProviderClientIds = (value) => String(value ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+const isValidProviderClientId = (value) => typeof value === 'string' && value.length <= 255 && /^[A-Za-z0-9._-]+$/.test(value);
 const isValidAes256Key = (value) => {
   if (typeof value !== 'string') return false;
   if (/^[a-f0-9]{64}$/i.test(value)) return true;
@@ -58,6 +60,14 @@ export function loadConfig(env = process.env) {
     smtpPassword: env.INONE_SMTP_PASSWORD ?? '',
     smtpFrom: env.INONE_SMTP_FROM ?? '',
     emailEncryptionKey: env.INONE_EMAIL_ENCRYPTION_KEY ?? '',
+    googleClientIds: parseProviderClientIds(env.INONE_GOOGLE_CLIENT_IDS),
+    appleClientIds: parseProviderClientIds(env.INONE_APPLE_CLIENT_IDS),
+    providerConfigKeyringJson: env.INONE_PROVIDER_CONFIG_KEYRING_JSON ?? '',
+    providerConfigActiveKeyId: env.INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID ?? '',
+    // Explicitly labelled non-production test provider flow; defaults on only outside production.
+    providerTestStubEnabled: env.INONE_PROVIDER_TEST_STUB_ENABLED === undefined
+      ? ['development', 'test'].includes(nodeEnv)
+      : env.INONE_PROVIDER_TEST_STUB_ENABLED === 'true',
     firebaseProjectId: env.INONE_FIREBASE_PROJECT_ID ?? '',
     firebaseServiceAccountJson: env.INONE_FIREBASE_SERVICE_ACCOUNT_JSON ?? '',
     pushEncryptionKey: env.INONE_PUSH_ENCRYPTION_KEY ?? '',
@@ -71,6 +81,55 @@ export function loadConfig(env = process.env) {
     phoneAllowedCountries: (env.INONE_PHONE_ALLOWED_COUNTRIES ?? DEFAULT_PHONE_COUNTRIES.join(',')).split(',').map((c) => c.trim().toUpperCase()).filter(Boolean),
   };
   const errors = [];
+  for (const [name, ids] of [['INONE_GOOGLE_CLIENT_IDS', config.googleClientIds], ['INONE_APPLE_CLIENT_IDS', config.appleClientIds]]) {
+    if (ids.length > 10 || ids.some((id) => !isValidProviderClientId(id)) || new Set(ids).size !== ids.length) {
+      errors.push(name + ' must contain up to 10 unique provider client IDs using letters, digits, dot, underscore or hyphen');
+    }
+  }
+  if (env.INONE_PROVIDER_TEST_STUB_ENABLED !== undefined
+    && !['true', 'false'].includes(env.INONE_PROVIDER_TEST_STUB_ENABLED)) {
+    errors.push('INONE_PROVIDER_TEST_STUB_ENABLED must be true or false');
+  }
+  if (production && config.providerTestStubEnabled) {
+    errors.push('INONE_PROVIDER_TEST_STUB_ENABLED is not allowed in production');
+  } else if (config.providerTestStubEnabled && !['development', 'test'].includes(nodeEnv)) {
+    errors.push('INONE_PROVIDER_TEST_STUB_ENABLED is allowed only in development or test');
+  }
+  if (Boolean(config.providerConfigKeyringJson) !== Boolean(config.providerConfigActiveKeyId)) errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON and INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID must be configured together');
+  if (config.providerConfigKeyringJson && Buffer.byteLength(config.providerConfigKeyringJson, 'utf8') > 16 * 1024) errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must be no larger than 16 KiB');
+  if (config.providerConfigActiveKeyId && !/^[A-Za-z0-9_-]{1,32}$/u.test(config.providerConfigActiveKeyId)) errors.push('INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID is invalid');
+  if (config.providerConfigKeyringJson && config.providerConfigActiveKeyId) {
+    let keyring;
+    try { keyring = JSON.parse(config.providerConfigKeyringJson); }
+    catch { errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must contain valid JSON'); }
+    if (keyring !== undefined) {
+      if (!keyring || typeof keyring !== 'object' || Array.isArray(keyring) || Object.getPrototypeOf(keyring) !== Object.prototype) {
+        errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must be an object');
+      } else {
+        const entries = Object.entries(keyring);
+        if (entries.length < 1 || entries.length > 8 || !Object.hasOwn(keyring, config.providerConfigActiveKeyId)) {
+          errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON must contain 1..8 keys including the active key ID');
+        }
+        for (const [id, encoded] of entries) {
+          if (!/^[A-Za-z0-9_-]{1,32}$/u.test(id) || typeof encoded !== 'string') {
+            errors.push('INONE_PROVIDER_CONFIG_KEYRING_JSON contains an invalid key entry');
+            continue;
+          }
+          let valid = false;
+          if (/^[a-f0-9]{64}$/iu.test(encoded)) valid = true;
+          else if (/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) {
+            const decoded = Buffer.from(encoded, 'base64');
+            valid = decoded.length === 32 && decoded.toString('base64') === encoded;
+            decoded.fill(0);
+          }
+          if (!valid) errors.push('provider encryption keys must be 32-byte hex or canonical base64');
+        }
+      }
+    }
+  }
+  if (Boolean(config.googleClientIds.length) !== Boolean(config.appleClientIds.length)) {
+    errors.push('INONE_GOOGLE_CLIENT_IDS and INONE_APPLE_CLIENT_IDS must be configured together');
+  }
   if (!config.databaseUrl) errors.push('DATABASE_URL is required');
   for (const address of config.trustedProxyIps) {
     if (isIP(address) === 0) errors.push('INONE_TRUSTED_PROXY_IPS must contain valid IP addresses');

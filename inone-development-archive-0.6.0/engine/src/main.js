@@ -15,6 +15,7 @@ import { createPushDelivery } from './push-delivery.js';
 import { createFeedPostgresJobStore } from './feed-postgres-job-store.js';
 import { createFeedPostStore } from './feed-post-store.js';
 import { createFeedObjectStores } from './feed-runtime.js';
+import { createProviderConfigService } from './provider-config.js';
 
 /** Запускает сервер. pool = null — память (только для тестов и разработки). */
 export async function startServer({ config, logger = createLogger({ level: config.logLevel }), pool = null }) {
@@ -23,6 +24,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     if (config.runMigrations) await migrate(pool, { logger });
     store = createStore({ pool, pinPepper: config.pinPepper });
   }
+  const providerConfigService = store ? createProviderConfigService({ store, keyringJson: config.providerConfigKeyringJson, activeKeyId: config.providerConfigActiveKeyId, publicUrl: config.publicUrl }) : null;
   const feedJobStore = pool ? createFeedPostgresJobStore({ pool }) : null;
   const feedPostStore = pool ? createFeedPostStore({ pool, cursorSecret: createHmac('sha256', config.pinPepper).update('inone:feed-post-cursor:v1').digest('hex') }) : null;
   let feedStores = null;
@@ -111,6 +113,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
     docsSecret: config.docsSecret || null,
     testUi: config.testUi,
     store,
+    providerConfigService,
     feedJobStore,
     feedPostStore,
     // Public post reads are guarded by server-side audience ACL on every request.
@@ -124,6 +127,13 @@ export async function startServer({ config, logger = createLogger({ level: confi
     filesDir: config.filesDir || null,
     quotaBytes: config.fileQuotaBytes ?? null,
     registrationMode: config.registrationMode,
+    providers: {
+      google: { clientIds: config.googleClientIds },
+      apple: { clientIds: config.appleClientIds },
+    },
+    providerTestStubEnabled: config.providerTestStubEnabled,
+    production: config.production,
+    nodeEnv: config.nodeEnv,
     publicUrl: config.publicUrl,
     bodyLimit: config.bodyLimitBytes,
         requirePhone: config.requirePhone,
@@ -166,6 +176,7 @@ export async function startServer({ config, logger = createLogger({ level: confi
   pushDelivery?.start?.();
   logger.info('server started', { port, environment: config.nodeEnv });
   if (config.devEmailCode) logger.warn('development email code is enabled: never use this in production', { environment: config.nodeEnv });
+  if (config.providerTestStubEnabled) logger.warn('provider authentication is running in TEST STUB mode; replace with real Google/Apple credentials in the InOne Admin Panel before production', { environment: config.nodeEnv, mode: 'TEST_STUB' });
   let stopping = null;
   const stop = () => {
     stopping ??= (async () => {

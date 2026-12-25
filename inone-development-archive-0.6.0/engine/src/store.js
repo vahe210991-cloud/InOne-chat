@@ -498,6 +498,84 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const { rows } = await pool.query('SELECT role FROM platform_roles WHERE user_id = $1', [userId]);
       return rows[0]?.role ?? null;
     },
+    async providerConfigList() {
+      const { rows } = await pool.query('SELECT provider, client_ids, client_ids_by_platform, enabled, saved_at, validated_at, validation_result, validation_scope, encryption_key_id FROM provider_auth_configs ORDER BY provider');
+      return rows.map((r) => ({
+        provider: r.provider,
+        clientIds: r.client_ids,
+        clientIdsByPlatform: r.client_ids_by_platform && Object.keys(r.client_ids_by_platform).length
+          ? r.client_ids_by_platform
+          : { android: r.client_ids, ios: r.client_ids },
+        enabled: r.enabled,
+        savedAt: Number(r.saved_at),
+        validatedAt: r.validated_at === null ? null : Number(r.validated_at),
+        validationResult: r.validation_result,
+        validationScope: r.validation_scope,
+        keyId: r.encryption_key_id,
+      }));
+    },
+    async providerConfigGet(provider) {
+      const { rows } = await pool.query('SELECT provider, client_ids, client_ids_by_platform, secret_ciphertext, secret_nonce, secret_auth_tag, encryption_key_id, enabled, saved_at, validated_at, validation_result, validation_scope FROM provider_auth_configs WHERE provider = $1', [provider]);
+      const r = rows[0];
+      return r ? {
+        provider: r.provider,
+        clientIds: r.client_ids,
+        clientIdsByPlatform: r.client_ids_by_platform && Object.keys(r.client_ids_by_platform).length
+          ? r.client_ids_by_platform
+          : { android: r.client_ids, ios: r.client_ids },
+        ciphertext: r.secret_ciphertext,
+        nonce: r.secret_nonce,
+        tag: r.secret_auth_tag,
+        keyId: r.encryption_key_id,
+        enabled: r.enabled,
+        savedAt: Number(r.saved_at),
+        validatedAt: r.validated_at === null ? null : Number(r.validated_at),
+        validationResult: r.validation_result,
+        validationScope: r.validation_scope,
+      } : null;
+    },
+    async providerConfigSave({ provider, clientIds, clientIdsByPlatform, ciphertext, nonce, tag, keyId, actor, at }) {
+      await inTransaction(async (c) => {
+        await c.query(
+          `INSERT INTO provider_auth_configs (provider, client_ids, client_ids_by_platform, secret_ciphertext, secret_nonce, secret_auth_tag, encryption_key_id, enabled, saved_by, saved_at, validated_at, validation_result, validation_scope, updated_at)
+           VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, FALSE, $8, $9, NULL, NULL, NULL, $9)
+           ON CONFLICT (provider) DO UPDATE SET client_ids = EXCLUDED.client_ids, client_ids_by_platform = EXCLUDED.client_ids_by_platform,
+             secret_ciphertext = EXCLUDED.secret_ciphertext, secret_nonce = EXCLUDED.secret_nonce,
+             secret_auth_tag = EXCLUDED.secret_auth_tag, encryption_key_id = EXCLUDED.encryption_key_id,
+             enabled = FALSE, saved_by = EXCLUDED.saved_by, saved_at = EXCLUDED.saved_at, validated_at = NULL,
+             validation_result = NULL, validation_scope = NULL, updated_at = EXCLUDED.updated_at`,
+          [provider, clientIds, JSON.stringify(clientIdsByPlatform), ciphertext, nonce, tag, keyId, actor, at],
+        );
+        await c.query("INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, 'saved', 'success', 'encrypted_configuration_replaced', $3)", [provider, actor, at]);
+      });
+    },
+    async providerConfigValidation({ provider, actor, at, ok, detail }) {
+      await inTransaction(async (c) => {
+        const updated = await c.query(
+          "UPDATE provider_auth_configs SET validated_at = $2, validation_result = $3, validation_scope = $4, enabled = FALSE, updated_at = $2 WHERE provider = $1",
+          [provider, at, ok ? 'passed' : 'failed', detail],
+        );
+        if (!updated.rowCount) return;
+        await c.query(
+          "INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, $3, $4, $5, $6)",
+          [provider, actor, ok ? 'validation_passed' : 'validation_failed', ok ? 'success' : 'failure', detail, at],
+        );
+      });
+    },
+    async providerConfigSetEnabled({ provider, enabled, actor, at }) {
+      await inTransaction(async (c) => {
+        const updated = await c.query('UPDATE provider_auth_configs SET enabled = $2, updated_at = $3 WHERE provider = $1', [provider, enabled, at]);
+        if (!updated.rowCount) return;
+        await c.query("INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, 'disabled', 'success', 'provider_disabled', $3)", [provider, actor, at]);
+      });
+    },
+    async providerConfigEnableBlocked({ provider, actor, at }) {
+      await pool.query("INSERT INTO provider_auth_config_audit (provider, actor, action, outcome, detail, at) VALUES ($1, $2, 'enable_blocked', 'failure', 'native_callbacks_pending', $3)", [provider, actor, at]);
+    },
+    async providerConfigAuditList(provider, limit = 50) {
+      const { rows } = await pool.query('SELECT actor, action, outcome, detail, at FROM provider_auth_config_audit WHERE provider = $1 ORDER BY audit_id DESC LIMIT $2', [provider, Math.max(1, Math.min(100, limit))]);
+      return rows.map((r) => ({ actor: r.actor, action: r.action, outcome: r.outcome, detail: r.detail, at: Number(r.at) }));
+    },
     async createOrgRequest({ requestId, applicantId, name, createdAt }) {
       await pool.query('INSERT INTO org_requests (request_id, applicant_id, name, status, created_at) VALUES ($1, $2, $3, $4, $5)', [requestId, applicantId, name, 'pending', createdAt]);
       await pool.query("INSERT INTO org_request_log (request_id, actor, action, at) VALUES ($1, $2, 'created', $3)", [requestId, applicantId, createdAt]);

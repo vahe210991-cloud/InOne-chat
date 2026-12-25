@@ -2,9 +2,9 @@
 
 > **Post-PR #131 status (2026-11-23):** PR #131 is merged into `main` at `2430b0365ab71c60b0926b27854d17a9090e1fba`. The current product UI is native Flutter/Dart; approved HTML screens remain visual references only. Canonical Engine B Rust FFI, G2 encrypted attachments, durable inbox/outbox and screen/backend integration are present in source. `INONE_MLS_NATIVE_ENABLED` remains false by default. Exact merge-SHA validation and physical Android/iOS two-device acceptance remain pending. This document's Stage 3 matrix below is retained as contract history; use the latest post-PR131 audit for current implementation and acceptance state.
 
-**Статус:** историческая карта Stage 3 контрактов; не является заявлением о production readiness.  
-**Backend source:** `inone-development-archive-0.6.0/engine/src/server.js`  
-**Mobile host:** `mobile/lib/main.dart`, `mobile/lib/app/inone_mobile_app.dart`, `mobile/lib/core/network/api_client.dart`, `mobile/lib/core/mls/`  
+**Статус:** историческая карта Stage 3 контрактов; не является заявлением о production readiness.
+**Backend source:** `inone-development-archive-0.6.0/engine/src/server.js`
+**Mobile host:** `mobile/lib/main.dart`, `mobile/lib/app/inone_mobile_app.dart`, `mobile/lib/core/network/api_client.dart`, `mobile/lib/core/mls/`
 **Production screens:** `mobile/lib/ui_dart_source/`; approved HTML package is a visual reference only.
 
 ## 1. Contract rules
@@ -32,8 +32,8 @@ Status:
 | SC-02 | `POST /register/email` | `202 {ok:true}`; same response for existing/non-existing email; rate limited | Backend + host |
 | SC-03 | `POST /register/email/confirm` | `200 {registrationToken}`; invalid/expired/locked code returns 403/410 | Backend + host; response navigation is host-driven |
 | SC-04 | `POST /register` | Email, registrationToken, password, nickname, optional/required phone per server config | Backend + host; one-time registration ticket is held only in Flutter session memory; successful registration follows with normal login per D11. SMS confirmation not yet wired |
-| SC-05 | `POST /auth/nonce` → `POST /auth/provider/verify` | One-use nonce (10 min); provider google/apple; result is linked proof or registration ticket | Backend only; native provider callback and typed host flow pending |
-| SC-06 | `POST /register/provider` | One-use provider ticket + nickname; returns registration/session result | Backend only; typed host flow pending |
+| SC-05 | `GET /auth/provider/config`; `POST /auth/nonce` → `POST /auth/provider/verify`; non-production only: `POST /auth/provider/test-stub` | Public Android/iOS client IDs and the Google Web server audience are returned only for enabled, metadata-validated providers; real provider path verifies Google/Apple ID token signature, issuer, audience, expiry, subject, verified email and one-use nonce against the union of the platform-specific admin-managed audiences; TEST_STUB derives an environment-stable synthetic identity in `*.test.invalid` and returns a marked proof/ticket | Backend + typed session nonce/verify/proof-login flow; Android Google Credential Manager and iOS GoogleSignIn 10.1.0 callbacks plus iOS AuthenticationServices Apple callback now receive the pre-issued nonce and PA-05 platform client IDs, then return ID tokens for backend verification; Android Apple Services ID HTTPS callback now uses server-mediated code exchange and PKCE-bound app return; provider Enable remains blocked until exact-SHA CI, real credential exchange and end-to-end device acceptance; TEST_STUB is not real OAuth |
+| SC-06 | `POST /register/provider` | One-use provider ticket + nickname; returns registration/session result | Backend + typed host registration-ticket/proof-login flow; native provider credential callback and live OAuth audiences pending |
 | SC-07 | `POST /recovery/start` | Privacy-preserving `202 {ok:true}`; rate limit returns 429 + retryAt | Backend only; typed host flow and channel-specific copy pending |
 | SC-08 | `POST /recovery/confirm` | Confirmation link; GET preview is non-mutating; POST consumes link | Backend only; web handoff/deep-link contract pending |
 | SC-09 | `POST /recovery/complete` | Recovery code + new password (and configured PIN requirements); 48-hour recovery policy applies | Backend only; typed host flow and security copy pending |
@@ -76,6 +76,7 @@ The v0.8 approval manifest contains 24 screen IDs (SC/RQ/PS/SR/ST). The Flutter 
 - `POST /register/email`
 - `POST /register/email/confirm`
 - `POST /register` (verified/open behavior depends on server registration mode)
+- `GET /auth/provider/config` (public ``clientIdsByPlatform.android`, `clientIdsByPlatform.ios`, and for Google `clientIdsByPlatform.server` only for enabled and validated providers; no secrets; currently empty while Enable is blocked)
 - `POST /auth/nonce`
 - `POST /auth/provider/verify`
 - `POST /register/provider`
@@ -254,3 +255,8 @@ The approved operations now have source handlers in the canonical Engine backend
 ## Owner decision — screens and functions remain visible for testing (2026-12-18)
 
 All approved screens and user-facing actions must remain reachable in development, CI, QA and physical-device builds, including incomplete or currently failing paths. A missing contract or dependency must be represented by a visible, actionable error/blocked state and remain in the coverage inventory; it must not cause the screen or control to be hidden. Do not use default-off feature flags to suppress approved UI. This applies to MLS and organization workflows as well: screens and actions stay discoverable, while the authoritative native/server guard remains fail-closed and displays the exact unmet prerequisite. For example, organization leave remains blocked until target-device purge and acknowledgement are proven, but the screen/action must be present so testers can exercise and observe that rejection. No plaintext fallback, authorization bypass, fake success or invented endpoint is permitted. See `development/FEATURE-INTEGRATION-DEFAULTS.md` for the complete owner policy.
+
+
+### SC-05 Apple Android callback implementation — 2026-12-24
+
+Apple Android now uses a backend-mediated Services ID OAuth flow: `POST /auth/provider/apple/start` accepts an app-generated PKCE S256 challenge and returns an Apple authorization URL; Apple posts the authorization code and one-use state to `POST /auth/provider/apple/callback`; the backend exchanges the code using an ES256 client-secret JWT derived from the encrypted PA-05 P-256 key, verifies the Apple ID token and nonce, then redirects to `inone://auth/apple` with a short-lived one-use ticket. `POST /auth/provider/apple/complete` requires the app's PKCE verifier before returning the existing linked proof or provider-registration ticket. The code, ID token, private key and client secret never enter the mobile redirect. Android MainActivity handles the browser return and Flutter completes the session. Apple Developer must register the exact HTTPS callback URL for the configured public API host and the Services ID must be associated with the app's primary App ID. Provider Enable remains blocked pending exact-SHA CI and real-device/credential acceptance.

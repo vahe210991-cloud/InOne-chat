@@ -217,3 +217,30 @@ Canonical details:
 
 **WBS note:** These decisions establish feature scope and sequence. They do not retroactively change WBS v1.1 weights or percentages. Before implementation, create a versioned owner-approved WBS addendum and acceptance mapping.
 
+## Owner decision — reconcile native MLS rollout gate (2026-12-24)
+
+- The 2026-12-09 authorization to set `INONE_MLS_NATIVE_ENABLED=true` applied to a separate CI/build-validation branch only. It did not authorize a default-enabled production/main build.
+- Ordinary builds on `main` must default `INONE_MLS_NATIVE_ENABLED=false` until Android/iOS physical runtime, SQLCipher/Keychain/Keystore persistence and recovery, two-device MLS, revocation/purge and security acceptance are complete.
+- CI may opt in explicitly with `--dart-define=INONE_MLS_NATIVE_ENABLED=true` for isolated native compilation/integration investigation. A successful build or CI run is not acceptance and does not authorize release enablement.
+- No plaintext or Megolm fallback is permitted. Any missing native runtime or protected-storage failure remains fail-closed.
+- This decision reconciles the current source default with the standing mandate and preserves the earlier validation-only authorization; it does not approve merging an enabled-by-default configuration.
+
+## Owner decisions — first-contact block scope and Provider administration (2026-12-24)
+
+### First-contact and blocking policy
+- The first message from a user who is not in the recipient's contacts is still delivered. The recipient sees **Accept** and **Block** beside the sender in the conversation header/first-contact UI.
+- Accept adds the sender to the recipient's contacts and removes the pending first-contact actions.
+- Block prevents direct personal messages and 1:1 voice/video calls between the two users, in both directions, while the block is active.
+- Blocking does not change group chats, group membership, group messages, Feed visibility/interactions, discovery/search, organization membership, or any other product behavior. A block is not a global ban and does not silently remove either user from shared groups.
+- The server is authoritative: message send, message delivery/notification, call invitation, call answer and signaling authorization must all enforce the active block. Client-side hiding is not sufficient.
+- Unblock semantics are not expanded by this decision; implement only if an existing approved contacts contract defines it, otherwise keep it out of scope and request a separate decision.
+
+### Provider configuration belongs to the physical InOne admin panel
+- Google and Apple provider configuration must be managed through dedicated, real screens in the InOne platform-administration UI, not by editing source code or asking an operator to change environment variables for routine setup.
+- The provider administration screen must show each provider's state: **Test stub (temporary)**, **Configured**, **Disabled**, or **Configuration error**. Any stub must carry a persistent, prominent warning: "TEST STUB — replace with real Google/Apple credentials in the InOne Admin Panel before production."
+- Test stubs may support only a clearly marked non-production test flow and synthetic test identities. They must never accept arbitrary tokens, impersonate arbitrary users, or be enabled in production. A successful stub test must not be presented as a real Google/Apple authentication.
+- Real credentials must be entered and stored server-side using secret storage/encryption, with masked display, role-gated read/update, audit logging, validation/test action, and no credential values returned to mobile clients or ordinary API responses.
+- The admin screen must allow platform owner/admin roles according to a server-enforced permission matrix; the backend remains authoritative. No provider secret or client secret is embedded in Flutter/mobile source or committed to Git.
+- Production readiness requires real provider credentials, verified callback/client IDs, provider validation, native Google/Apple SDK callback integration, and end-to-end device testing. The stub is not a release fallback.
+- Existing provider audience configuration through environment variables is transitional only. The implementation must migrate its source of truth to an admin-managed backend configuration store without exposing secret values or weakening fail-closed behavior.
+

@@ -11,12 +11,14 @@ class InOneProviderNicknameScreen extends StatefulWidget {
     required this.onSubmit,
     required this.onBack,
     this.onDone,
+    this.providerWarning,
   });
 
   /// POST /register/provider. `null` — успех.
   final Future<InOneFailure?> Function(String nickname) onSubmit;
   final VoidCallback onBack;
   final VoidCallback? onDone;
+  final String? providerWarning;
 
   @override
   State<InOneProviderNicknameScreen> createState() => _InOneProviderNicknameScreenState();
@@ -44,6 +46,7 @@ class _InOneProviderNicknameScreenState extends State<InOneProviderNicknameScree
       onBack: widget.onBack,
       banner: bannerText,
       dock: [
+        if (widget.providerWarning != null) InOneNote(widget.providerWarning!),
         InOneField(
           form: _form,
           name: 'nickname',

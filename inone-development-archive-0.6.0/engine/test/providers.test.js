@@ -132,6 +132,8 @@ test('P3: токен провайдера проверяется полност�
   try {
     const cases = [
       ['чужая аудитория', (n) => googleClaims(n, { aud: 'someone-else.apps.googleusercontent.com' }), 401],
+      ['несколько аудиторий без authorized party', (n) => googleClaims(n, { aud: ['g-client.apps.googleusercontent.com', 'other-client'] }), 401],
+      ['чужой authorized party', (n) => googleClaims(n, { aud: ['g-client.apps.googleusercontent.com', 'other-client'], azp: 'other-client' }), 401],
       ['чужой издатель', (n) => googleClaims(n, { iss: 'https://evil.example' }), 401],
       ['истёкший токен', (n) => googleClaims(n, { exp: nowSec() - 10 }), 401],
       ['почта не подтверждена', (n) => googleClaims(n, { email_verified: false }), 403],
@@ -156,6 +158,14 @@ test('P3: токен провайдера проверяется полност�
     const noneToken = `${b64({ alg: 'none', kid: 'test-key-1', typ: 'JWT' })}.${b64(googleClaims(noneNonce))}.`;
     const none = await call(base, 'POST', '/auth/provider/verify', { body: { provider: 'google', idToken: noneToken, nonce: noneNonce } });
     assert.equal(none.status, 401, 'алгоритм none не принимается');
+    const multiAudienceNonce = await nonceOf(base);
+    const multiAudienceToken = signToken(googleClaims(multiAudienceNonce, {
+      aud: ['g-client.apps.googleusercontent.com', 'other-client'],
+      azp: 'g-client.apps.googleusercontent.com',
+    }));
+    assert.equal((await call(base, 'POST', '/auth/provider/verify', {
+      body: { provider: 'google', idToken: multiAudienceToken, nonce: multiAudienceNonce },
+    })).status, 200, 'multiple audiences require the matching authorized party');
     const nonce = await nonceOf(base);
     const token = signToken(googleClaims(nonce));
     assert.equal((await call(base, 'POST', '/auth/provider/verify', { body: { provider: 'google', idToken: token, nonce } })).status, 200);
@@ -330,5 +340,142 @@ test('P12: недоступность JWKS не раскрывает ошибк�
     assert.ok(!JSON.stringify(response.body).includes('private jwks endpoint sentinel'));
   } finally {
     await stop();
+  }
+});
+
+test('P13: TEST_STUB mints a server-owned synthetic identity, supports registration and linked sign-in, and ignores caller identity claims', async () => {
+  const { base, stop } = await start({ providerTestStubEnabled: true, providers: {} });
+  try {
+    const nonce = await nonceOf(base);
+    const first = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: {
+        provider: 'google',
+        nonce,
+        sub: 'attacker-selected-subject',
+        email: 'owner@inone.example',
+        identity: { sub: 'forged', email: 'root@inone.example' },
+        idToken: 'caller-controlled-token',
+      },
+    });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.status, 'new');
+    assert.equal(first.body.mode, 'TEST_STUB');
+    assert.match(first.body.warning, /replace with real Google\/Apple credentials in the InOne Admin Panel before production/i);
+    assert.match(first.body.email, /^google-[0-9a-f-]+@test\.invalid$/u);
+    assert.notEqual(first.body.email, 'owner@inone.example');
+    const registered = await call(base, 'POST', '/register/provider', {
+      body: { ticket: first.body.ticket, nickname: 'Stub.Google' },
+    });
+    assert.equal(registered.status, 200);
+    const login = await call(base, 'POST', '/login', {
+      body: { userId: registered.body.userId, proof: registered.body.proof, deviceId: 'STUB_GOOGLE_DEVICE' },
+    });
+    assert.equal(login.status, 200);
+
+    const againNonce = await nonceOf(base);
+    const again = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce: againNonce, email: 'different@inone.example', sub: 'different-subject' },
+    });
+    assert.equal(again.status, 200);
+    assert.equal(again.body.status, 'linked');
+    assert.equal(again.body.mode, 'TEST_STUB');
+    assert.equal(again.body.userId, registered.body.userId);
+
+    const appleNonce = await nonceOf(base);
+    const apple = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'apple', nonce: appleNonce },
+    });
+    assert.equal(apple.status, 200);
+    assert.equal(apple.body.mode, 'TEST_STUB');
+    assert.match(apple.body.email, /^apple-[0-9a-f-]+@test\.invalid$/u);
+  } finally {
+    await stop();
+  }
+});
+
+test('P14: TEST_STUB is unavailable unless explicitly enabled by the non-production runtime config', async () => {
+  const { base, stop } = await start();
+  try {
+    const nonce = await nonceOf(base);
+    const response = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(response.status, 404);
+    assert.deepEqual(response.body, { error: 'test provider flow is not available' });
+  } finally {
+    await stop();
+  }
+});
+
+test('P15: TEST_STUB requires a one-use server nonce and rejects unsupported providers', async () => {
+  const { base, stop } = await start({ providerTestStubEnabled: true, providers: {} });
+  try {
+    const missing = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce: 'caller-invented-nonce' },
+    });
+    assert.equal(missing.status, 401);
+    const nonce = await nonceOf(base);
+    const invalid = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'github', nonce },
+    });
+    assert.equal(invalid.status, 400);
+    const accepted = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(accepted.status, 200, 'unsupported provider is rejected without consuming a valid nonce');
+    const replay = await call(base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(replay.status, 401, 'a nonce is consumed exactly once');
+  } finally {
+    await stop();
+  }
+});
+
+test('P16: createServer refuses TEST_STUB even if production callers bypass loadConfig', () => {
+  assert.throws(
+    () => createServer({
+      pinPepper: PEPPER,
+      providers: {},
+      providerTestStubEnabled: true,
+      production: true,
+    }),
+    /Provider TEST_STUB mode is forbidden in production/,
+  );
+  assert.throws(
+    () => createServer({
+      pinPepper: PEPPER,
+      providers: {},
+      providerTestStubEnabled: true,
+      nodeEnv: 'staging',
+    }),
+    /Provider TEST_STUB mode is allowed only in development or test/,
+  );
+});
+
+test('P17: TEST_STUB identity remains stable across backend restarts in the same environment', async () => {
+  const firstServer = await start({ providerTestStubEnabled: true, providers: {} });
+  let firstEmail;
+  try {
+    const nonce = await nonceOf(firstServer.base);
+    const response = await call(firstServer.base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(response.status, 200);
+    firstEmail = response.body.email;
+  } finally {
+    await firstServer.stop();
+  }
+
+  const secondServer = await start({ providerTestStubEnabled: true, providers: {} });
+  try {
+    const nonce = await nonceOf(secondServer.base);
+    const response = await call(secondServer.base, 'POST', '/auth/provider/test-stub', {
+      body: { provider: 'google', nonce },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.email, firstEmail);
+  } finally {
+    await secondServer.stop();
   }
 });

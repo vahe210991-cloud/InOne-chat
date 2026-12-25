@@ -25,6 +25,51 @@ test('production requires a persistent object URL signing secret', () => {
   assert.equal(loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'memory', NODE_ENV: 'development' }).objectSigningSecret, GOOD.INONE_OBJECT_SIGNING_SECRET);
 });
 
+test('Google and Apple provider client IDs are configured as a validated pair', () => {
+  const base = { NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' };
+  const disabled = loadConfig(base);
+  assert.deepEqual(disabled.googleClientIds, []);
+  assert.deepEqual(disabled.appleClientIds, []);
+  const configured = loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'google-web.apps.exampleusercontent.com, google-ios.apps.exampleusercontent.com',
+    INONE_APPLE_CLIENT_IDS: 'com.inone.app,com.inone.app.signin',
+  });
+  assert.deepEqual(configured.googleClientIds, [
+    'google-web.apps.exampleusercontent.com',
+    'google-ios.apps.exampleusercontent.com',
+  ]);
+  assert.deepEqual(configured.appleClientIds, ['com.inone.app', 'com.inone.app.signin']);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'google.apps.exampleusercontent.com',
+  }), /must be configured together/);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'google.apps.exampleusercontent.com,google.apps.exampleusercontent.com',
+    INONE_APPLE_CLIENT_IDS: 'com.inone.app',
+  }), /up to 10 unique provider client IDs/);
+  assert.throws(() => loadConfig({
+    ...base,
+    INONE_GOOGLE_CLIENT_IDS: 'bad client id',
+    INONE_APPLE_CLIENT_IDS: 'com.inone.app',
+  }), /up to 10 unique provider client IDs/);
+});
+
+test('provider secret keyring settings are paired and validated', () => {
+  const base = { NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' };
+  const key = randomBytes(32).toString('base64');
+  const configured = loadConfig({
+    ...base,
+    INONE_PROVIDER_CONFIG_KEYRING_JSON: JSON.stringify({ v1: key }),
+    INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID: 'v1',
+  });
+  assert.equal(configured.providerConfigActiveKeyId, 'v1');
+  assert.equal(configured.providerConfigKeyringJson.includes(key), true);
+  assert.throws(() => loadConfig({ ...base, INONE_PROVIDER_CONFIG_KEYRING_JSON: JSON.stringify({ v1: key }) }), /must be configured together/);
+  assert.throws(() => loadConfig({ ...base, INONE_PROVIDER_CONFIG_KEYRING_JSON: '{bad', INONE_PROVIDER_CONFIG_ACTIVE_KEY_ID: 'v1' }), /JSON/);
+});
+
 test('trusted proxy mode requires an explicit valid IP allowlist', () => {
   const testEnv = { ...GOOD, NODE_ENV: 'development', INONE_MAIL_TRANSPORT: 'memory' };
   assert.throws(() => loadConfig({ ...testEnv, INONE_TRUST_PROXY: 'true' }), /INONE_TRUSTED_PROXY_IPS/);
@@ -190,4 +235,32 @@ test('Feed upload remains closed by default and requires operator storage limits
     INONE_FEED_OUTPUT_ENCRYPTION_KEYS: keyring,
     INONE_FEED_OUTPUT_ACTIVE_KEY_ID: 'test_key',
   }), /pairwise non-overlapping/);
+});
+
+test('provider TEST_STUB defaults on only outside production and production rejects explicit enablement', () => {
+  const dev = loadConfig({ NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' });
+  assert.equal(dev.providerTestStubEnabled, true);
+  const disabled = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://db.example/inone',
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'false',
+  });
+  assert.equal(disabled.providerTestStubEnabled, false);
+  assert.throws(() => loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://db.example/inone',
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'yes',
+  }), /must be true or false/);
+  const production = loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'smtp', INONE_SMTP_HOST: 'smtp.provider.test', INONE_SMTP_FROM: 'InOne <noreply@inone.example>' });
+  assert.equal(production.providerTestStubEnabled, false);
+  assert.equal(loadConfig({ NODE_ENV: 'staging', DATABASE_URL: 'postgresql://db.example/inone' }).providerTestStubEnabled, false);
+  assert.throws(() => loadConfig({
+    NODE_ENV: 'staging',
+    DATABASE_URL: 'postgresql://db.example/inone',
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'true',
+  }), /only in development or test/);
+  assert.throws(() => loadConfig({
+    ...GOOD,
+    INONE_PROVIDER_TEST_STUB_ENABLED: 'true',
+  }), /is not allowed in production/);
 });

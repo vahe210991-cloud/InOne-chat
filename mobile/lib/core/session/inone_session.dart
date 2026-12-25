@@ -85,6 +85,7 @@ class InOneSession extends ChangeNotifier {
   String? _userId;
   String? _savedMlsUserId;
   String? _registrationToken;
+  String? _providerRegistrationTicket;
   String _locale = 'hy';
   bool _localeSyncPending = false;
   bool _localeSyncInFlight = false;
@@ -283,9 +284,299 @@ class InOneSession extends ChangeNotifier {
     });
   }
 
+  /// Obtains the one-use nonce that must be passed into the native provider SDK
+  /// before it creates an ID token. The exact returned value is later verified by
+  /// the backend against the signed token's nonce claim.
+  Future<String> issueProviderNonce() async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    await initialize();
+    final nonceResponse = await _client.post(
+      '/auth/nonce',
+      authenticated: false,
+      body: const <String, dynamic>{},
+    );
+    final nonce = nonceResponse['nonce'];
+    if (nonce is! String || nonce.isEmpty || nonce.length > 256) {
+      throw const ApiException(code: 'invalid_provider_nonce', statusCode: 502, retryable: false);
+    }
+    return nonce;
+  }
+
+  /// Reads public provider client IDs from the server-managed PA-05 configuration.
+  /// Only enabled and metadata-validated providers are returned by the backend.
+  /// No OAuth client secret or signing key is ever sent to this client.
+  Future<Map<String, List<String>>?> providerClientIds(String provider) async {
+    if (!const {'google', 'apple'}.contains(provider)) {
+      throw ArgumentError.value(provider, 'provider');
+    }
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    await initialize();
+    final response = await _client.get(
+      '/auth/provider/config',
+      authenticated: false,
+    );
+    final providers = response['providers'];
+    if (providers is! List) {
+      throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
+    }
+    for (final item in providers) {
+      if (item is! Map || item['provider'] != provider) continue;
+      final raw = item['clientIdsByPlatform'];
+      if (raw is! Map) {
+        throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
+      }
+      final result = <String, List<String>>{};
+      for (final platform in const ['android', 'ios', 'server']) {
+        if (platform == 'server' && raw[platform] == null) continue;
+        final ids = raw[platform];
+        if (ids is! List || ids.isEmpty || ids.any((id) => id is! String || id.isEmpty)) {
+          throw const ApiException(code: 'invalid_provider_config', statusCode: 502, retryable: false);
+        }
+        result[platform] = List<String>.unmodifiable(ids.cast<String>());
+      }
+      return Map<String, List<String>>.unmodifiable(result);
+    }
+    return null;
+  }
+
+  /// Verifies a native Google/Apple ID token using the same server nonce that
+  /// was supplied to the SDK before authentication. Never mint the nonce here,
+  /// after the token has already been created.
+  /// Provider ID tokens and registration tickets remain in this session only.
+  Future<Map<String, dynamic>> verifyProviderIdentity({
+    required String provider,
+    required String idToken,
+    required String nonce,
+  }) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    if (!const {'google', 'apple'}.contains(provider) ||
+        idToken.trim().isEmpty ||
+        idToken.length > 16 * 1024 ||
+        nonce.trim().isEmpty ||
+        nonce.length > 256) {
+      throw ArgumentError('Invalid provider identity response');
+    }
+    _providerRegistrationTicket = null;
+    await initialize();
+    final verified = await _client.post(
+      '/auth/provider/verify',
+      authenticated: false,
+      body: {'provider': provider, 'idToken': idToken, 'nonce': nonce},
+    );
+    final status = verified['status'];
+    if (status == 'linked') {
+      final userId = verified['userId'];
+      final proof = verified['proof'];
+      if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+        throw const ApiException(code: 'invalid_provider_proof', statusCode: 502, retryable: false);
+      }
+      await _loginWithProviderProof(userId: userId, proof: proof);
+      return {'status': 'linked', 'userId': userId};
+    }
+    if (status == 'new') {
+      if (_loggingOut) {
+        throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      }
+      final ticket = verified['ticket'];
+      final email = verified['email'];
+      final relay = verified['relay'];
+      if (ticket is! String || ticket.isEmpty || email is! String || email.isEmpty || relay is! bool) {
+        throw const ApiException(code: 'invalid_provider_registration_ticket', statusCode: 502, retryable: false);
+      }
+      _providerRegistrationTicket = ticket;
+      return {'status': 'registration_required', 'email': email, 'relay': relay};
+    }
+    throw const ApiException(code: 'invalid_provider_verification_response', statusCode: 502, retryable: false);
+  }
+
+  /// Starts the server-mediated Apple Services ID flow for Android.
+  Future<String> startAppleAndroidAuthorization({required String codeChallenge}) async {
+    if (_loggingOut) throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    if (!RegExp(r'^[A-Za-z0-9_-]{43,44}$').hasMatch(codeChallenge)) throw ArgumentError('Invalid Apple PKCE challenge');
+    await initialize();
+    final response = await _client.post('/auth/provider/apple/start', authenticated: false, body: {'codeChallenge': codeChallenge});
+    final authorizationUrl = response['authorizationUrl'];
+    if (authorizationUrl is! String || !authorizationUrl.startsWith('https://appleid.apple.com/auth/authorize?') || authorizationUrl.length > 4096) {
+      throw const ApiException(code: 'invalid_apple_authorization_url', statusCode: 502, retryable: false);
+    }
+    return authorizationUrl;
+  }
+
+  /// Redeems the one-use callback ticket with the in-memory PKCE verifier.
+  Future<Map<String, dynamic>> completeAppleAndroidAuthorization({required String ticket, required String codeVerifier}) async {
+    if (_loggingOut) throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    if (ticket.isEmpty || ticket.length > 256 || !RegExp(r'^[A-Za-z0-9_-]{43,128}$').hasMatch(codeVerifier)) {
+      throw ArgumentError('Invalid Apple callback credentials');
+    }
+    await initialize();
+    final verified = await _client.post('/auth/provider/apple/complete', authenticated: false, body: {'ticket': ticket, 'codeVerifier': codeVerifier});
+    final status = verified['status'];
+    if (status == 'linked') {
+      final userId = verified['userId'];
+      final proof = verified['proof'];
+      if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+        throw const ApiException(code: 'invalid_provider_proof', statusCode: 502, retryable: false);
+      }
+      await _loginWithProviderProof(userId: userId, proof: proof);
+      return {'status': 'linked', 'userId': userId};
+    }
+    if (status == 'new') {
+      if (_loggingOut) throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      final registrationTicket = verified['ticket'];
+      final email = verified['email'];
+      final relay = verified['relay'];
+      if (registrationTicket is! String || registrationTicket.isEmpty || email is! String || email.isEmpty || relay is! bool) {
+        throw const ApiException(code: 'invalid_provider_registration_ticket', statusCode: 502, retryable: false);
+      }
+      _providerRegistrationTicket = registrationTicket;
+      return {'status': 'registration_required', 'email': email, 'relay': relay};
+    }
+    throw const ApiException(code: 'invalid_provider_verification_response', statusCode: 502, retryable: false);
+  }
+
+  /// Uses the backend's explicitly non-production synthetic provider identity.
+  /// This is a TEST_STUB flow, not Google/Apple OAuth; the server owns all identity claims.
+  Future<Map<String, dynamic>> verifyProviderTestStub({
+    required String provider,
+  }) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    if (!const {'google', 'apple'}.contains(provider)) {
+      throw ArgumentError('Invalid test provider');
+    }
+    _providerRegistrationTicket = null;
+    await initialize();
+    final nonceResponse = await _client.post(
+      '/auth/nonce',
+      authenticated: false,
+      body: const <String, dynamic>{},
+    );
+    final nonce = nonceResponse['nonce'];
+    if (nonce is! String || nonce.isEmpty || nonce.length > 256) {
+      throw const ApiException(code: 'invalid_provider_nonce', statusCode: 502, retryable: false);
+    }
+    final verified = await _client.post(
+      '/auth/provider/test-stub',
+      authenticated: false,
+      body: {'provider': provider, 'nonce': nonce},
+    );
+    if (verified['mode'] != 'TEST_STUB' ||
+        verified['warning'] is! String ||
+        (verified['warning'] as String).isEmpty) {
+      throw const ApiException(code: 'invalid_provider_test_stub_response', statusCode: 502, retryable: false);
+    }
+    final warning = verified['warning'] as String;
+    final status = verified['status'];
+    if (status == 'linked') {
+      final userId = verified['userId'];
+      final proof = verified['proof'];
+      if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+        throw const ApiException(code: 'invalid_provider_proof', statusCode: 502, retryable: false);
+      }
+      await _loginWithProviderProof(userId: userId, proof: proof);
+      return {'status': 'linked', 'userId': userId, 'mode': 'TEST_STUB', 'warning': warning};
+    }
+    if (status == 'new') {
+      if (_loggingOut) {
+        throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+      }
+      final ticket = verified['ticket'];
+      final email = verified['email'];
+      final relay = verified['relay'];
+      if (ticket is! String || ticket.isEmpty || email is! String ||
+          !email.endsWith('@test.invalid') || relay is! bool) {
+        throw const ApiException(code: 'invalid_provider_registration_ticket', statusCode: 502, retryable: false);
+      }
+      _providerRegistrationTicket = ticket;
+      return {
+        'status': 'registration_required',
+        'email': email,
+        'relay': relay,
+        'mode': 'TEST_STUB',
+        'warning': warning,
+      };
+    }
+    throw const ApiException(code: 'invalid_provider_test_stub_response', statusCode: 502, retryable: false);
+  }
+
+  /// Discards an unsubmitted provider registration ticket when the user backs out.
+  void cancelPendingProviderRegistration() {
+    _providerRegistrationTicket = null;
+  }
+
+  /// Completes the one-use provider registration ticket, then creates the
+  /// authenticated session with the returned one-use provider proof.
+  Future<Map<String, dynamic>> registerProviderAccount({required String nickname}) async {
+    if (_loggingOut) {
+      throw const ApiException(code: 'session_logging_out', statusCode: 409, retryable: false);
+    }
+    final ticket = _providerRegistrationTicket;
+    if (ticket == null || ticket.isEmpty) {
+      throw const ApiException(code: 'provider_registration_required', statusCode: 409, retryable: false);
+    }
+    final registered = await _client.post(
+      '/register/provider',
+      authenticated: false,
+      body: {'ticket': ticket, 'nickname': nickname.trim(), 'locale': _locale},
+    );
+    final userId = registered['userId'];
+    final proof = registered['proof'];
+    if (userId is! String || userId.isEmpty || proof is! String || proof.isEmpty) {
+      throw const ApiException(code: 'invalid_provider_registration_response', statusCode: 502, retryable: false);
+    }
+    _providerRegistrationTicket = null;
+    await _loginWithProviderProof(userId: userId, proof: proof);
+    return {
+      'status': 'registered',
+      'userId': userId,
+      'nickname': registered['nickname'],
+      'verificationLevel': registered['verificationLevel'],
+    };
+  }
+
+  Future<Map<String, dynamic>> _loginWithProviderProof({
+    required String userId,
+    required String proof,
+  }) {
+    if (_loggingOut) {
+      return Future<Map<String, dynamic>>.error(const ApiException(
+        code: 'session_logging_out',
+        statusCode: 409,
+        retryable: false,
+      ));
+    }
+    final active = _loginInFlight;
+    if (active != null) {
+      return Future<Map<String, dynamic>>.error(const ApiException(
+        code: 'login_in_progress',
+        statusCode: 409,
+        retryable: false,
+      ));
+    }
+    final operation = _loginOnce(
+      email: '',
+      password: '',
+      userId: userId,
+      providerProof: proof,
+    );
+    _loginInFlight = operation;
+    return operation.whenComplete(() {
+      if (identical(_loginInFlight, operation)) _loginInFlight = null;
+    });
+  }
+
   Future<Map<String, dynamic>> _loginOnce({
     required String email,
     required String password,
+    String? userId,
+    String? providerProof,
   }) async {
     await initialize();
     final platform = Platform.isIOS
@@ -297,8 +588,10 @@ class InOneSession extends ChangeNotifier {
       '/login',
       authenticated: false,
       body: {
-        'email': email.trim(),
-        'password': password,
+        if (email.trim().isNotEmpty) 'email': email.trim(),
+        if (password.isNotEmpty) 'password': password,
+        if (userId != null) 'userId': userId,
+        if (providerProof != null) 'proof': providerProof,
         'deviceId': _deviceId,
         'label': 'InOne Flutter test client',
         'platform': platform,
@@ -1394,6 +1687,7 @@ class InOneSession extends ChangeNotifier {
 
   Future<void> _logoutOnce() async {
     _registrationToken = null;
+    _providerRegistrationTicket = null;
     final login = _loginInFlight;
     if (login != null) {
       try {

@@ -129,7 +129,7 @@ class _InOneLeaveOrganizationScreenState
       nav: InOneBottomNav(
         selected: null,
         onSelected: widget.onTab,
-        availableTabs: const {InOneTab.feed, InOneTab.messages, InOneTab.profile},
+        availableTabs: const {InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile},
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:inone_contact_card/inone_contact_card.dart';
@@ -29,6 +30,7 @@ import '../core/mls/rust_mls_session_bridge.dart';
 import '../core/network/api_environment.dart';
 import '../core/network/api_exception.dart';
 import '../core/session/inone_session.dart';
+import '../core/session/inone_native_provider_auth.dart';
 import '../core/contact_card/app_contact_card_transport.dart';
 import '../core/contact_card/contact_card_profile_settings.dart';
 import '../core/contact_card/inone_my_contact_card_screen.dart';
@@ -91,11 +93,12 @@ Widget _contactCardAvatarBuilder(BuildContext context, InOneCardAvatarSpec spec)
     child: SizedBox(width: spec.size, height: spec.size, child: child),
   );
 }
-// Owner-authorized Native MLS CI/test rollout. Physical-device acceptance is
-// still required before treating this build as release-ready.
+// Native MLS remains fail-closed on ordinary builds until physical-device,
+// recovery, two-device and security acceptance is complete. CI may opt in
+// explicitly with --dart-define=INONE_MLS_NATIVE_ENABLED=true.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
-  defaultValue: true,
+  defaultValue: false,
 );
 
 const _contactCardStrings = ContactCardSettingsStrings(
@@ -177,6 +180,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   bool _pushRouteInFlight = false;
   String _screen = 'login';
   String _registrationEmail = '';
+  String? _providerRegistrationEmail;
+  String? _providerStubWarning;
   String _recoveryEmail = '';
   String _recoveryUserId = '';
   String _pendingLoginEmail = '';
@@ -742,6 +747,64 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         InOneScreenState.error,
         message: 'Сервер не выдал активную сессию. Вход не выполнен.',
       );
+    } catch (error) {
+      return _toFailure(error);
+    }
+  }
+
+  Future<InOneFailure?> _providerLogin(InOneAuthProvider provider) async {
+    try {
+      if (kDebugMode) {
+        final result = await _session.verifyProviderTestStub(provider: provider.name);
+        final warning = result['warning'];
+        if (result['mode'] != 'TEST_STUB' || warning is! String || warning.isEmpty) {
+          return const InOneFailure(
+            InOneScreenState.error,
+            message: 'Сервер не подтвердил режим TEST STUB. Вход остановлен.',
+          );
+        }
+        _providerStubWarning = warning;
+        _providerRegistrationEmail = result['status'] == 'registration_required'
+            ? result['email'] as String?
+            : null;
+        return null;
+      }
+
+      final authenticator = InOneNativeProviderAuthenticator(_session);
+      late final Map<String, dynamic> result;
+      if (provider == InOneAuthProvider.google &&
+          (Platform.isAndroid || Platform.isIOS)) {
+        result = await authenticator.authenticateGoogle();
+      } else if (provider == InOneAuthProvider.apple && Platform.isIOS) {
+        result = await authenticator.authenticateApple();
+      } else {
+        return const InOneFailure(
+          InOneScreenState.error,
+          message: 'Нативный вход для этой платформы ещё не подключён.',
+        );
+      }
+      _providerStubWarning = null;
+      _providerRegistrationEmail = result['status'] == 'registration_required'
+          ? result['email'] as String?
+          : null;
+      return null;
+    } catch (error) {
+      return _toFailure(error);
+    }
+  }
+
+  void _afterProviderLogin() {
+    if (_providerRegistrationEmail != null) {
+      setState(() => _screen = 'providerNickname');
+      return;
+    }
+    _afterLogin();
+  }
+
+  Future<InOneFailure?> _registerProviderNickname(String nickname) async {
+    try {
+      await _session.registerProviderAccount(nickname: nickname);
+      return null;
     } catch (error) {
       return _toFailure(error);
     }
@@ -3816,7 +3879,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
         setState(() => _screen = 'profile');
         return;
       case InOneTab.calls:
-        _notice('Звонки пока не входят в подключённый объём Beta 1.0.');
+        setState(() => _screen = 'calls');
         return;
     }
   }
@@ -3867,13 +3930,29 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       case 'login':
         return InOneLoginScreen(
           onSubmit: _login,
-          onProvider: (_) async => const InOneFailure(
-            InOneScreenState.error,
-            message: 'Вход через Google и Apple пока заблокирован: нативная проверка провайдера не подключена.',
-          ),
+          onProvider: _providerLogin,
+          providerModeLabel: kDebugMode ? 'TEST STUB' : null,
+          onProviderSuccess: _afterProviderLogin,
           onRegister: () => setState(() => _screen = 'registerEmail'),
           onForgotPassword: () => setState(() => _screen = 'recoveryStart'),
           onSuccess: _afterLogin,
+        );
+      case 'providerNickname':
+        return InOneProviderNicknameScreen(
+          providerWarning: _providerStubWarning,
+          onSubmit: _registerProviderNickname,
+          onBack: () {
+            _session.cancelPendingProviderRegistration();
+            setState(() {
+              _providerRegistrationEmail = null;
+              _providerStubWarning = null;
+              _screen = 'login';
+            });
+          },
+          onDone: () {
+            _providerRegistrationEmail = null;
+            _afterLogin();
+          },
         );
       case 'loginWaiting':
         return InOneLoginWaitingScreen(
@@ -3928,6 +4007,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onLogout: _logout,
           onCancel: () => setState(() => _screen = 'profile'),
           onDone: _finishLogout,
+        );
+      case 'providerAdmin':
+        if (!(_profile?.canViewPlatformRequests ?? false)) {
+          return InOneLoadingErrorScreen(onRetry: () => unawaited(_loadAuthenticatedData()));
+        }
+        return InOneProviderAdminScreen(
+          isDebugBuild: kDebugMode,
+          repository: InOneProviderAdminRepository(_session),
+          onBack: () => setState(() => _screen = 'profile'),
+          onOpenDetails: (provider) => _notice('Provider detail is unavailable. Please retry.'),
         );
       case 'adminRequestsLoading':
       case 'adminRequestLoading':
@@ -4158,6 +4247,45 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
           onTab: _selectTab,
           onAdd: _createMlsRoomAction,
         );
+      case 'calls':
+        return Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.call_outlined, size: 42),
+                    const SizedBox(height: 16),
+                    Text('Звонки', style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Серверная сигнализация и WebRTC-клиент присутствуют, '
+                      'но запуск медиасессии заблокирован до реализации и проверки '
+                      'криптографической привязки DTLS fingerprint к отдельной '
+                      'идентичности устройства. До этого момента звук и видео не запускаются.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _pollIncomingCalls,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Проверить входящие вызовы'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          bottomNavigationBar: InOneBottomNav(
+            selected: InOneTab.calls,
+            onSelected: _selectTab,
+            availableTabs: const {
+              InOneTab.feed, InOneTab.calls, InOneTab.messages, InOneTab.profile,
+            },
+          ),
+        );
       case 'call':
         return InOneAudioCallScreen(
           repositories: _repositories,
@@ -4212,6 +4340,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
                 label: 'Настройки карточки организации',
                 icon: Icons.contact_page_outlined,
                 onTap: () => setState(() => _screen = 'organizationContactCardSettings'),
+              ),
+            if (_profile?.canViewPlatformRequests == true)
+              InOneProfileMenuItem(
+                label: 'Authentication providers',
+                icon: Icons.verified_user_outlined,
+                onTap: () => setState(() => _screen = 'providerAdmin'),
               ),
             if (_profile?.canViewPlatformRequests == true)
               InOneProfileMenuItem(

@@ -108,3 +108,32 @@
 - Feed production publishing/upload gate remains disabled. No Chat/MLS changes and no WBS weight/progress changes.
 - Implementation report: `development/reports/2026-12-23-feed-comments-likes-implementation.md`.
 - Exact-SHA CI has not yet run at this log entry. Mobile host navigation/UI activation remains unclaimed; the typed repository is in place, but no new Feed tab is enabled.
+
+
+## 2026-12-24 — PA-04 provider administration screen entry point
+
+- Continued PR #353 on work/inone-five-priority-remediation-2026-12-24 after checking the provider-admin specification and current backend/mobile admin architecture.
+- Added a real Flutter PA-04 screen reachable from the authenticated profile menu for platform roles that can view platform requests. It shows Google and Apple provider cards, TEST STUB warning in debug mode, and production sign-in blocked state otherwise.
+- Added PA-04 widget tests for visibility and warning copy. Tests are authored but not yet executed.
+- PA-05 credential editing and backend persistence remain BLOCKED pending a verified server-side provider configuration contract and approved secret store. The screen does not collect credentials or claim Save success. No secret is stored in mobile or source.
+- Existing backend config remains environment-based; the admin-managed provider configuration service, validation lifecycle and audit history are not implemented.
+- Current commit at report start: 5d823142fdb5854b1f01b0bfb8b097e6e18bab18. PR #353 remains Draft/open/unmerged. No main merge or deployment.
+
+
+## 2026-12-24 — PA-05 provider configuration backend
+
+- Added AES-256-GCM provider secret encryption, external infrastructure keyring config, PostgreSQL migration 0054, memory/PostgreSQL store operations and append-only audit protected against update/delete/truncate.
+- Added owner/admin provider configuration APIs with dedicated step-up and rate limiting. Reads are no-store and mask client IDs; secrets are write-only and not present in audit.
+- Added bounded OIDC metadata validation, honestly scoped as metadata/configuration validation only. Native provider token exchange is not claimed.
+- Provider enable returns 409 until native Google/Apple callbacks exist; production provider verify is fail-closed when the persistent provider-config service is active.
+- Added service/API/PostgreSQL/keyring/rotation tests and registered them in package scripts. Tests have not yet run; wait for exact-SHA CI.
+- PA-05 Flutter UI is still not wired. No production keyring/credentials configured. PR #353 stays Draft/unmerged.
+
+
+## 2026-12-24 — PA-04/PA-05 Flutter integration
+
+- Added typed provider-admin repository and response models.
+- PA-04 now fetches live status from protected provider admin API and opens provider-specific PA-05 screen.
+- PA-05 now has Google/Apple provider fields, write-only secrets, password/email step-up, Save, metadata Validate, Disable and redacted audit. Provider Enable remains blocked pending native SDK callbacks.
+- Secret controllers and step-up token are cleared after successful actions/disposal. No secrets persist in mobile storage.
+- Widget tests added for PA-04 live overview and PA-05 form. Not yet run; await exact-SHA Flutter CI.
