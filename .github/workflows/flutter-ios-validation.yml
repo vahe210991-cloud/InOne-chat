@@ -172,4 +172,3 @@ jobs:
             mobile/build/ios/iphoneos/Runner.app
           if-no-files-found: error
           retention-days: 14
-# Exact-SHA required-check dispatch: retain path-filtered validation for Engine-only contract PRs.
