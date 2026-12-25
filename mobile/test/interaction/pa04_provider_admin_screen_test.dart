@@ -119,6 +119,15 @@ void main() {
         scrollable: scrollable,
       );
       expect(find.text(label), findsOneWidget);
+      if (label == 'Google OAuth client secret') {
+        // TextField helper text is lazy-built with its field. Assert it while
+        // the secret field is mounted, rather than searching for an off-screen
+        // descendant before ListView has built that child.
+        expect(
+          find.textContaining('Write-only. It is cleared from this form after a successful save.'),
+          findsOneWidget,
+        );
+      }
     }
     await tester.scrollUntilVisible(
       find.textContaining('TEST STUB'),
@@ -126,12 +135,6 @@ void main() {
       scrollable: scrollable,
     );
     expect(find.textContaining('TEST STUB'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Write-only. It is cleared from this form after a successful save.'),
-      300,
-      scrollable: scrollable,
-    );
-    expect(find.textContaining('Write-only. It is cleared from this form after a successful save.'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('Enable is intentionally unavailable'),
       300,
