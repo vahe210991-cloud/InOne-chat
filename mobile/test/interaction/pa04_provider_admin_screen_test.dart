@@ -99,8 +99,6 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final scrollable = find.byType(Scrollable).first;
-
     // The warning is at the top of the page. Assert it before scrolling down;
     // ListView lazily builds off-screen children and scrollUntilVisible only
     // searches in the current scroll direction.
@@ -113,7 +111,7 @@ void main() {
     // the stable scroll surface.
     Future<void> scrollTo(Finder target) async {
       for (var attempt = 0; attempt < 20 && !tester.any(target); attempt++) {
-        await tester.drag(find.byType(ListView), const Offset(0, -300));
+        await tester.drag(find.byType(ListView).first, const Offset(0, -300));
         await tester.pumpAndSettle();
       }
       expect(target, findsOneWidget);
