@@ -111,12 +111,16 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
-    let registrar = self.registrar(forPlugin: "InOneProviderAuth")
+    guard let registrar = self.registrar(forPlugin: "InOneProviderAuth") else {
+      // Keep the app launchable, but fail closed: without the native registrar
+      // the provider-auth channel must not pretend that native sign-in is ready.
+      return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
     let channel = FlutterMethodChannel(
       name: providerChannelName,
       binaryMessenger: registrar.messenger()
     )
-    channel.setMethodCallHandler { [weak self] call, result in
+    channel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
       switch call.method {
       case "googleSignIn":
         self?.beginGoogleSignIn(call.arguments, result: result)
@@ -343,6 +347,8 @@ if (!verifiedProject.includes(packageUrl) ||
     !verifiedProject.includes(packageId + ' /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */') ||
     !verifiedProject.includes(productId + ' /* GoogleSignIn */') ||
     !verifiedProject.includes(buildFileId + ' /* GoogleSignIn in Frameworks */') ||
+    !verifiedSwift.includes('guard let registrar = self.registrar(forPlugin: "InOneProviderAuth") else {') ||
+    !verifiedSwift.includes('(call: FlutterMethodCall, result: @escaping FlutterResult)') ||
     !verifiedSwift.includes('additionalScopes: [],\n      nonce: nonce') ||
     !verifiedSwift.includes('GIDSignIn.sharedInstance.handle(url)') ||
     !verifiedSwift.includes('GIDServerClientID') ||
