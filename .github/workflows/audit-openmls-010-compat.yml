@@ -6,6 +6,7 @@ on:
       - audit/inone-ci-coverage-overlap-2026-12-25
     paths:
       - ".github/workflows/audit-openmls-010-compat.yml"
+      - ".github/workflows/validate-published-p0.yml"
       - "development/prototypes/openmls-0.10-sqlcipher-compat/**"
 permissions:
   contents: read
