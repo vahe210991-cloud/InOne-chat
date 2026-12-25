@@ -72,8 +72,8 @@ for (const screen of interaction.screens) {
     });
   }
 
-  if (screen.required && actions.length === 0) {
-    throw new Error(`Required screen ${screen.screenId} has no registered actions`);
+  if (screen.required && !apiOnly && actions.length === 0) {
+    throw new Error(`Required UI screen ${screen.screenId} has no registered actions`);
   }
   rows.push({
     screenId: screen.screenId,
