@@ -84,7 +84,11 @@ export function createFeedFsObjectStore(directory) {
       }
     } catch (error) {
       const cleanupErrors = [];
-      await handle.close().catch((cleanupError) => cleanupErrors.push(cleanupError));
+      await handle.close().catch((cleanupError) => {
+        // pipeline() may already have closed the descriptor supplied to the
+        // write stream. EBADF means it is already closed, not that cleanup leaked it.
+        if (cleanupError.code !== 'EBADF') cleanupErrors.push(cleanupError);
+      });
       await rm(temporary, { force: true }).catch((cleanupError) => cleanupErrors.push(cleanupError));
 
       let primaryError = error;
