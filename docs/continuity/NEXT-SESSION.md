@@ -930,3 +930,15 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 7. Validate Google Android/iOS and Apple iOS/Android callback paths on the latest exact SHA. Inspect generated AppDelegate/MainActivity and the iOS SwiftPM graph, run Android/iOS builds, and complete real credential/device acceptance. Keep provider Enable blocked until these checks pass.
 
 8. Apple Android callback implementation is present: validate the exact HTTPS redirect host, Services ID, server-side client-secret signing/token exchange, state/nonce and PKCE return. Fix all exact-SHA CI failures before considering PR merge.
+
+
+## Next execution — GitHub branch/PR consolidation (2026-12-26)
+
+1. Check exact-SHA Actions for audit PR #357 at its current head `929313198930d2d1abd2d04dfc439fbb0777f02a`; keep Draft until all required checks finish.
+2. Recheck current main SHA and complete the pending Flutter mobile, Flutter iOS and FRB workflows for `22629af8746bb136421630038a3cb88bea955d6e`.
+3. Continue branch-by-branch GitHub compare against live main, recording tip SHA, ahead/behind, commit date, changed files, PR association and exact-SHA CI. Include branches without PRs and closed/unmerged PR heads.
+4. Prioritize useful active workstreams: #355/#352 docs, #347/#346 Feed comments, #299 six mobile flows, Calls F-01 branches, and dependency PRs. Resolve overlap before creating new integration PRs.
+5. For stale branches, create clean integration branches from live main and transfer only unique changes; do not merge entire stale histories.
+6. Diagnose #346 exact-head failures before considering any integration. Do not merge #299 wholesale.
+7. Only close superseded PRs and delete their branches after every unique change is proven present in main or a replacement PR. Preserve useful incomplete work.
+8. Publish final report only after final-main checks and open branch/PR inventory are revalidated.
