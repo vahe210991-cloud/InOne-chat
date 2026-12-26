@@ -35,7 +35,7 @@ const control = createHttpServer((req, res) => {
   if (!message) return send(res, 404, { error: 'code_not_found' });
   const match = templateId === 'recovery_completed'
     ? message.text.match(/кода: (\d{6})/i)
-    : message.text.match(/\\b(\d{6})\\b/);
+    : message.text.match(/\b(\d{6})\b/);
   if (!match) return send(res, 502, { error: 'code_unavailable' });
   return send(res, 200, { code: match[1] });
 });
