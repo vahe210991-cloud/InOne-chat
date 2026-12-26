@@ -32,11 +32,41 @@ set +e
 timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
 smoke_status=$?
 if [ "$smoke_status" -eq 0 ]; then
-  # Exercise the actual native WebRTC plugin on the API 35 emulator. This
-  # verifies local/remote SDP access and fingerprint extraction before any
-  # production call flow is wired to the helper.
+  # Exercise the actual native WebRTC plugin on the API 35 emulator.
   timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/calls_webrtc_fingerprint_test.dart -d emulator-5554
   smoke_status=$?
+fi
+
+if [ "$smoke_status" -eq 0 ]; then
+  engine_root="$GITHUB_WORKSPACE/inone-development-archive-0.6.0/engine"
+  export INONE_AUTH_E2E_CONTROL_TOKEN="$(openssl rand -hex 32)"
+  INONE_AUTH_E2E_PORT=18787 INONE_AUTH_E2E_CONTROL_PORT=18788 \
+    node "$engine_root/scripts/auth-e2e-test-server.mjs" > "$diag_dir/auth-e2e-server.log" 2>&1 &
+  auth_server_pid=$!
+  ready=0
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    if curl --fail --silent http://127.0.0.1:18787/healthz >/dev/null; then
+      ready=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$ready" -ne 1 ]; then
+    echo "::error::Auth E2E Engine did not become ready."
+    cat "$diag_dir/auth-e2e-server.log"
+    smoke_status=1
+  else
+    timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds \
+      --driver=test_driver/integration_test.dart \
+      --target=integration_test/auth_host_backend_e2e_test.dart \
+      --dart-define=INONE_AUTH_E2E_API_URL=http://10.0.2.2:18787 \
+      --dart-define=INONE_AUTH_E2E_CONTROL_URL=http://10.0.2.2:18788 \
+      --dart-define=INONE_AUTH_E2E_CONTROL_TOKEN="$INONE_AUTH_E2E_CONTROL_TOKEN" \
+      -d emulator-5554
+    smoke_status=$?
+  fi
+  kill "$auth_server_pid" 2>/dev/null || true
+  wait "$auth_server_pid" 2>/dev/null || true
 fi
 set -e
 
