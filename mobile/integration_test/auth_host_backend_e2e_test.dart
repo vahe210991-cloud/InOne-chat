@@ -94,8 +94,8 @@ void main() {
       await restarted.initialize();
       expect(restarted.isAuthenticated, isFalse);
       expect(restarted.deviceId, registeredDeviceId);
-      await restarted.dispose();
-      await authSession.dispose();
+      restarted.dispose();
+      authSession.dispose();
     },
   );
 }
