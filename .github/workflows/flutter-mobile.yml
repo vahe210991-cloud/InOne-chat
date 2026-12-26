@@ -388,9 +388,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          adb start-server
-          adb version
-          adb devices -l
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/.android-sdk}}"
+          adb_bin="$sdk_root/platform-tools/adb"
+          if [ ! -x "$adb_bin" ]; then
+            echo "::error::ADB binary not found at $adb_bin"
+            find "$HOME" /usr/local/lib/android /opt -path '*/platform-tools/adb' -type f -print 2>/dev/null | head -n 20 || true
+            exit 1
+          fi
+          echo "$sdk_root/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$sdk_root/platform-tools:$PATH"
+          "$adb_bin" start-server
+          "$adb_bin" version
+          "$adb_bin" devices -l
 
       - name: Android runtime smoke — Keystore and SQLCipher lifecycle
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
