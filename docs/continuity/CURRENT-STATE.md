@@ -218,4 +218,4 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - PR #358 merged after all three required exact-head checks passed. Source PR #355 closed; branch retained.
 - PR #359 and #360 remain open and must not merge: exact-SHA acceptance failed due to their respective runtime smoke failures.
 - Main post-merge CI has not yet been observed for the new squash SHA.
-- Live GitHub inventory: 312 branch refs, 62 open PRs. Per-branch analysis remains incomplete; no branches deleted.
+- Live GitHub inventory: 312 branch refs, 60 open PRs. Per-branch analysis remains incomplete; no branches deleted.
