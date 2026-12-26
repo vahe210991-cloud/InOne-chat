@@ -591,10 +591,10 @@
 | [OpenMLS client validation #1288](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776210) | PASS | Rust client + real Engine integration test job succeeded. |
 | [Backend Docker Compose acceptance #2885](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776178) | PASS | Compose build, PostgreSQL migrations, HTTP health/config smoke passed. |
 | [Dev Container runtime validation #2894](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776152) | PASS | Compose services, migrations and backend HTTP smoke passed. |
-| [Flutter mobile validation #4555](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776174) | IN PROGRESS | `flutter analyze`, `flutter test` and mandatory screen interaction coverage gate PASS; Android APK build and Android emulator runtime smoke pending. |
-| [Flutter iOS validation #3192](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776142) | IN PROGRESS | `flutter analyze` PASS; unsigned iOS simulator build and WebRTC runtime smoke pending. |
+| [Flutter mobile validation #4555](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776174) | PASS | `flutter analyze`, `flutter test`, mandatory screen interaction coverage gate, Android preview APK build and Android emulator Keystore/SQLCipher lifecycle smoke all succeeded. |
+| [Flutter iOS validation #3192](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776142) | PASS | `flutter analyze`, unsigned iOS simulator build, native WebRTC SDP fingerprint runtime smoke and unsigned iOS device build all succeeded. |
 
-**Important:** the 116 mapped Flutter test declarations are included in the successful `flutter test` step on this exact SHA. The separate mandatory interaction coverage gate also passed. The workflow job remains IN PROGRESS because Android APK build/emulator smoke are pending; the iOS job remains IN PROGRESS because simulator build/WebRTC smoke are pending. `flutter test` does not execute the `integration_test/` directory; those tests are run by the platform-specific `flutter drive` smoke scripts.
+**Important:** the 116 mapped Flutter test declarations are included in the successful `flutter test` step on this exact SHA. The separate mandatory interaction coverage gate also passed. Both platform workflows subsequently completed successfully: Android APK build and emulator Keystore/SQLCipher lifecycle smoke passed; iOS simulator and device builds plus native WebRTC SDP fingerprint smoke passed. `flutter test` does not execute the `integration_test/` directory; those tests are run by the platform-specific `flutter drive` smoke scripts.
 
 ### 6.3 Conditional skips
 
