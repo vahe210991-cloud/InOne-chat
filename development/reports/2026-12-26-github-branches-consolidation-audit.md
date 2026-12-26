@@ -785,3 +785,45 @@ For main SHA `22629af8746bb136421630038a3cb88bea955d6e`, latest observed:
 | #360 | Flutter action v2.24.0 pin | `b57d360cc93404337b3b47bb48a901837aa334d0` | Checks queued/pending | Wait for all required checks |
 
 No integration PR has been merged as of this report update. Source PRs #355, #323 and #320 remain open until their respective replacement PRs are fully green and merged.
+
+
+## Live status refresh — 2026-12-26 23:31 +04
+
+### Repository snapshot
+
+- Branch enumeration was refreshed directly from GitHub REST API: pages 1–3 contain 100 refs each and page 4 contains 12 refs, **312 branch refs total**.
+- Open PR enumeration: **62 open PRs** (GitHub API response).
+- Main advanced after the behavioral audit integration to `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
+- No old branches have been deleted. The 312-branch snapshot includes the maintenance branch and three integration branches created during this work.
+
+### Confirmed merge: behavioral coverage audit
+
+- PR #358 merged successfully using squash merge. GitHub reports `merged=true`.
+- Merge commit and current main SHA: `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
+- Exact PR head before merge: `f1105dffc114480d8415eeda06554f8a0075e2a9`.
+- On that exact PR head: Repository change integrity PASS; InOne exact-SHA acceptance gate PASS; recovered P0 source validation PASS (including OpenMLS and PostgreSQL jobs).
+- Source PR #355 was closed only after #358's merged=true confirmation. Its source branch remains present because no branch-deletion action is available.
+- No workflow runs were returned for the new merge commit when queried by commit SHA; therefore do not claim CI ran on the post-squash main SHA. The successful checks cited above ran on the exact PR head immediately before merge.
+
+### Current blockers: remaining two integration PRs
+
+| PR | Exact head | Checks completed | Failures / blockers | Decision |
+|---|---|---|---|---|
+| #359 firebase-admin 14.7.0 | `d9e80ad0216f579b301fda7ce9d041e631c19319` | Repository integrity, Backend Compose, Dev Container, OpenMLS, P0, Email/PostgreSQL, Flutter iOS PASS | Flutter Android runtime smoke failed at “Keystore and SQLCipher lifecycle”; Native MLS iOS Keychain native target was cancelled; exact-SHA acceptance gate failed as a consequence | Do not merge; diagnose Android runtime failure and rerun iOS Keychain validation |
+| #360 Flutter action v2.24.0 | `b57d360cc93404337b3b47bb48a901837aa334d0` | Repository integrity, Flutter mobile, FRB generation, Contact Card package, P0 PASS | Flutter iOS runtime smoke failed at “native WebRTC SDP fingerprint access”; exact-SHA acceptance gate failed | Do not merge; investigate iOS smoke. The same iOS smoke step also failed on the pre-existing main baseline SHA `22629af8746bb136421630038a3cb88bea955d6e`, so classify as baseline/main issue until proven introduced by this PR |
+
+### Main baseline CI at the previous main SHA
+
+For `22629af8746bb136421630038a3cb88bea955d6e`:
+- PASS: Flutter mobile, Backend Compose, Email/PostgreSQL, Dev Container, P0 source validation.
+- FAIL: Flutter iOS runtime smoke (“native WebRTC SDP fingerprint access”).
+- FRB generation job itself succeeded; its separate iOS native assets compile job was cancelled. This is not a full pass for the overall FRB workflow.
+- The merge commit `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0` has no workflow runs returned by the current commit-SHA query. Post-merge main validation remains outstanding.
+
+### Current completion state
+
+- 1 feature/audit PR merged (#358); 1 source PR closed after confirmed replacement (#355).
+- 2 integration PRs remain open but blocked by exact-head CI failures (#359, #360).
+- Inventory count is now 312 live branches and 62 open PRs.
+- No other existing PRs closed and no existing branch refs deleted.
+- The remaining 309 branch refs from the original inventory have not all received full per-branch diff/ancestry/CI classification. Do not present the inventory as complete at the analysis level.
