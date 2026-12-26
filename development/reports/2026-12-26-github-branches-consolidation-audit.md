@@ -721,3 +721,40 @@ The following open PR heads were compared against the live `main` at `22629af874
 - PR #299's successful workflows are historical results for its exact head, not proof that the branch is compatible with current main. It is 536 commits behind by GitHub compare.
 - Main SHA `22629af8746bb136421630038a3cb88bea955d6e` had, at inventory time, backend Compose, Dev Container, recovered P0 source and Email/PostgreSQL runs completed successfully; Flutter iOS was queued and Flutter mobile/FRB generation were in progress. These main runs must be rechecked after completion.
 - No PR has been merged or closed and no source branch deleted by this audit. The working branch currently contains only the audit report commit `8019559d0505b550590f03f92b8dd855c65b1067`.
+
+
+## Integration work started after the inventory snapshot
+
+### Behavioral coverage audit (#355 → #358)
+
+- A clean integration branch `integration/behavioral-coverage-audit-2026-12-26` was created from current main `22629af8746bb136421630038a3cb88bea955d6e`.
+- Source PR #355 changes were append-only in all five modified continuity files when compared with the original base SHA `4635398d0f2437edf52d99147b24006817344fd8`. Their suffixes were replayed onto current-main versions, rather than copying stale full files.
+- Added source artifacts from #355: `development/reports/2026-12-26-behavioral-coverage-181-actions.md` and `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
+- Replacement PR: [#358](https://github.com/vahe210991-cloud/InOne-chat/pull/358), title “docs(audit): integrate 181-action behavioral coverage audit on current main”.
+- PR #358 head at opening: `f1105dffc114480d8415eeda06554f8a0075e2a9`; base SHA: `22629af8746bb136421630038a3cb88bea955d6e`. PR is open, non-draft, and currently awaits checks. Repository change integrity passed. Exact-SHA acceptance and P0 validation were in progress at last check; do not merge until both complete successfully and all required checks are green.
+- Source PR #355 remains open pending successful replacement PR #358. No branch deletion is available through the connected GitHub action set in this session; no branch deletion was attempted.
+
+### Failure localization for Feed comments PR #346
+
+Exact head: `766a111ffe170b86f158b3a2b89d45125f88d1c4`.
+
+- P0 validation workflow #51128761779: Node suite, RustSec, Rust formatting, OpenMLS, Rust bridge, SBOM, lockfile generation and room-list regression passed; PostgreSQL integration suite failed.
+- Exact-SHA acceptance workflow #51128762295 failed in its single “Verify PR head SHA and wait for every applicable validation workflow” step, consistent with upstream required workflow failures.
+- Email/PostgreSQL workflow #51128761604: engine Node suite passed; PostgreSQL migration and durable email queue suite failed.
+- Native MLS workflow #51128761751: source verification, canonical B MLS tests and FRB host tests passed; iOS Keychain native target build was cancelled. This is not a pass.
+- Available job-step metadata localizes failures to PostgreSQL integration/migration-email suites and an incomplete iOS Keychain build, but does not expose test stdout or the failing assertion. The PostgreSQL workflow uploaded artifact `postgres-integration-evidence` (run #51128761779). Root cause is therefore **not yet established**, and no fix is claimed.
+- Decision: preserve #346, do not merge; obtain artifact/log evidence and reproduce the PostgreSQL failures before modifying implementation.
+
+### Current main exact-SHA workflows
+
+For main SHA `22629af8746bb136421630038a3cb88bea955d6e`, latest observed:
+- PASS: Backend Docker Compose runtime acceptance, Email delivery and PostgreSQL validation, Dev Container Compose runtime validation, recovered P0 source validation.
+- IN PROGRESS: Flutter mobile validation, OpenMLS Flutter Rust Bridge generation, Flutter iOS validation.
+- Final-main CI is not complete while these remain in progress.
+
+## Work performed to date
+
+- Audit/report branch #357 created and updated with inventory evidence; it remains Draft/open.
+- Feature integration branch for behavioral coverage created; replacement PR #358 opened and marked ready for review to trigger checks.
+- Five continuity files and two audit artifacts from #355 were replayed into #358 without replacing newer main file content.
+- No feature PR merged, no old PR closed, and no old branch deleted. Consolidation remains in progress.
