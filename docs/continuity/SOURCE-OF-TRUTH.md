@@ -549,5 +549,5 @@ The product split does not automatically imply separate or shared identity servi
 - Audit report: [181-action behavioral coverage audit](../../development/reports/2026-12-26-behavioral-coverage-181-actions.md).
 - Remediation roadmap: [behavioral coverage remediation plan](../../development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md).
 - Exact audit baseline: `main` / `4635398d0f2437edf52d99147b24006817344fd8`.
-- Action result: 15 FULL (local UI behavior), 164 PARTIAL, 2 REFERENCE_ONLY; 55/181 expectedBehavior descriptions are boilerplate. Backend Node/PostgreSQL and OpenMLS/Rust CI evidence is recorded in the report; Flutter/iOS exact-SHA run status must be refreshed after completion.
+- Action result: 15 FULL (local UI behavior), 164 PARTIAL, 2 REFERENCE_ONLY; 55/181 expectedBehavior descriptions are boilerplate. Backend Node/PostgreSQL and OpenMLS/Rust CI evidence is recorded in the report; Flutter analyze/test and interaction gate PASS, while Android/iOS platform runtime steps remain pending.
 - This audit does not alter production source, test code, workflow policy, branch protection or WBS v1.1.

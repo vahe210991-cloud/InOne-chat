@@ -594,7 +594,7 @@
 | [Flutter mobile validation #4555](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776174) | IN PROGRESS at audit snapshot | Engine `npm test` step completed successfully; Flutter analyze, `flutter test`, coverage gate and Android runtime smoke had not yet completed at the evidence capture. |
 | [Flutter iOS validation #3192](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776142) | IN PROGRESS at audit snapshot | iOS analysis/build and WebRTC runtime smoke had not yet completed at the evidence capture. |
 
-**Important:** the 116 mapped Flutter tests are source-level evidence until the Flutter job completes. The green Engine/Rust jobs do not imply that the Flutter action test files ran. The report must be updated if the in-progress Flutter/iOS runs finish before PR review.
+**Important:** the 116 mapped Flutter test declarations are included in the successful `flutter test` step on this exact SHA. The separate mandatory interaction coverage gate also passed. The workflow job remains IN PROGRESS because Android APK build/emulator smoke are pending; the iOS job remains IN PROGRESS because simulator build/WebRTC smoke are pending. `flutter test` does not execute the `integration_test/` directory; those tests are run by the platform-specific `flutter drive` smoke scripts.
 
 ### 6.3 Conditional skips
 
