@@ -210,3 +210,12 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - #360: Flutter action v2.24.0 pin reapplied to current main; repository integrity PASS, other checks pending.
 - Main `22629af8746bb136421630038a3cb88bea955d6e` still has Flutter mobile, iOS and FRB generation in progress. Do not assert final main CI green.
 - No feature PR merged, no superseded PR closed, and no old branch deleted.
+
+
+## Current state — consolidation refresh 2026-12-26 23:31 +04
+
+- Main SHA: `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0` (includes merged PR #358).
+- PR #358 merged after all three required exact-head checks passed. Source PR #355 closed; branch retained.
+- PR #359 and #360 remain open and must not merge: exact-SHA acceptance failed due to their respective runtime smoke failures.
+- Main post-merge CI has not yet been observed for the new squash SHA.
+- Live GitHub inventory: 312 branch refs, 62 open PRs. Per-branch analysis remains incomplete; no branches deleted.
