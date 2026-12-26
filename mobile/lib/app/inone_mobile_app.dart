@@ -142,9 +142,13 @@ const _contactCardStrings = ContactCardSettingsStrings(
 );
 
 class InOneMobileApp extends StatefulWidget {
-  const InOneMobileApp({super.key, this.enablePush = false});
+  const InOneMobileApp({super.key, this.enablePush = false, this.session});
 
   final bool enablePush;
+
+  /// Optional session injection for real-Engine integration tests. Production
+  /// callers omit this and the app creates its platform-configured session.
+  final InOneSession? session;
 
   @override
   State<InOneMobileApp> createState() => _InOneMobileAppState();
@@ -241,7 +245,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       configured: _configuredApiBaseUrl,
       isAndroid: Platform.isAndroid,
     );
-    _session = InOneSession(
+    _session = widget.session ?? InOneSession(
       baseUrl: baseUrl,
       nativeMlsBridge: _nativeMlsEnabled &&
               (Platform.isAndroid || Platform.isIOS)
