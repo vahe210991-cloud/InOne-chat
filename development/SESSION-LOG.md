@@ -137,3 +137,13 @@
 - PA-05 now has Google/Apple provider fields, write-only secrets, password/email step-up, Save, metadata Validate, Disable and redacted audit. Provider Enable remains blocked pending native SDK callbacks.
 - Secret controllers and step-up token are cleared after successful actions/disposal. No secrets persist in mobile storage.
 - Widget tests added for PA-04 live overview and PA-05 form. Not yet run; await exact-SHA Flutter CI.
+
+
+## 2026-12-26 — GitHub branch/PR consolidation inventory
+
+- Created maintenance branch `maintenance/branch-pr-consolidation-2026-12-26` from main SHA `22629af8746bb136421630038a3cb88bea955d6e`.
+- Published initial inventory report: `development/reports/2026-12-26-github-branches-consolidation-audit.md` (PR #357, Draft/open).
+- Inventory snapshot: 309 branch refs, 58 open PRs, 264 closed PRs. Every listed branch tip SHA and all open PR head SHAs are recorded in the report.
+- Targeted exact-SHA review: #355 has 7 commits ahead / 1 behind and all three observed checks pass on its current SHA; #352 has 14 ahead / 371 behind with observed checks green; #347 has 10 ahead / 511 behind and is not mergeable; #346 has 35 ahead / 512 behind and exact-head acceptance/P0/Email-PostgreSQL/Native MLS checks fail; #299 has 252 ahead / 536 behind and historical checks pass but the branch is too stale to merge wholesale.
+- Main SHA at snapshot: `22629af8746bb136421630038a3cb88bea955d6e`. Backend Compose, Dev Container, P0 and Email/PostgreSQL checks were green; Flutter iOS was queued and Flutter mobile/FRB were in progress at snapshot time.
+- No old PR was closed, no existing branch deleted, and no feature merged. Do not infer redundancy from age or PR closure. Continue with full per-branch diff and SHA-specific CI review.
