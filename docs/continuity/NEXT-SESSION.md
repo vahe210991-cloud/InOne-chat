@@ -952,3 +952,13 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 4. Merge only one PR at a time after exact-head success; re-fetch main and revalidate remaining PRs after each merge.
 5. Only then close the source PRs #355, #323 and #320. Do not delete source branches until a supported GitHub deletion operation is available and unique content is proven integrated.
 6. Continue full branch-by-branch compare for all remaining refs, including no-PR branches and closed/unmerged PR branches.
+
+
+## Next session / next actions — consolidation status 2026-12-26 23:31 +04
+
+1. Trigger/obtain required workflows for new main SHA `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`; do not treat pre-merge PR checks as post-merge main checks.
+2. Diagnose #359 Android Keystore/SQLCipher runtime smoke; rerun Native MLS iOS Keychain job (it was cancelled). Keep PR open until exact-SHA gate passes.
+3. Diagnose #360 iOS WebRTC SDP fingerprint smoke. Compare with same failure on previous main baseline `22629af8746bb136421630038a3cb88bea955d6e`; establish baseline vs introduced before deciding on a fix.
+4. After each merge, refresh main and rerun affected workflows.
+5. Continue full per-branch diff/ancestry/CI classification for all remaining refs, including branches without PRs and closed PR heads.
+6. Close superseded PRs only after replacement merge and unique-content verification. Delete branch refs only when safe and through an authorized GitHub operation.
