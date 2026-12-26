@@ -86,6 +86,9 @@ jobs:
           npm ls qrcode
           node --input-type=module -e "await import('qrcode'); console.log('qrcode runtime dependency available')"
         working-directory: inone-development-archive-0.6.0/engine
+      - name: Check Auth E2E test server syntax
+        run: node --check scripts/auth-e2e-test-server.mjs
+        working-directory: inone-development-archive-0.6.0/engine
       - name: Run canonical Engine B Node regression suite
         id: engine_npm_test
         run: npm test
