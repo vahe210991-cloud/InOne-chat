@@ -18,38 +18,19 @@ xcrun simctl boot "$simulator_id" 2>/dev/null || true
 xcrun simctl bootstatus "$simulator_id" -b
 flutter devices --device-timeout 60
 
-# Exercise the native flutter_webrtc plugin and the exact SDP parser on iOS.
-# The integration test emits a bounded START/OK/FAILED marker around every
-# native bridge call, making simulator-only stalls attributable to one API.
-# A command timeout is a final safety net; it is not treated as a passing probe.
+# Use integration_test's native device runner. flutter drive launches the app
+# with --start-paused and waits for a VMServiceFlutterDriver handshake, which
+# stalled on macos-26 before the test body could run.
+log="$RUNNER_TEMP/ios-webrtc-runtime-smoke.log"
 set +e
-python3 - "$simulator_id" <<'PY'
-import subprocess
-import sys
-
-command = [
-    "flutter",
-    "drive",
-    "--verbose",
-    "--no-dds",
-    "--driver=test_driver/integration_test.dart",
-    "--target=integration_test/calls_webrtc_fingerprint_test.dart",
-    "-d",
-    sys.argv[1],
-]
-try:
-    result = subprocess.run(command, check=False, timeout=12 * 60)
-    smoke_status = result.returncode
-except subprocess.TimeoutExpired:
-    print("::error::iOS WebRTC fingerprint probe exceeded its 12-minute command timeout.")
-    smoke_status = 124
-sys.exit(smoke_status)
-PY
+timeout --signal=TERM --kill-after=30s 12m flutter test --reporter expanded --verbose \
+  -d "$simulator_id" integration_test/calls_webrtc_fingerprint_test.dart > "$log" 2>&1
 smoke_status=$?
 set -e
 
+tail -n 300 "$log" || true
 if [ "$smoke_status" -ne 0 ]; then
-  echo "::error::iOS WebRTC fingerprint probe failed with exit code $smoke_status."
+  echo "::error::iOS WebRTC fingerprint integration test failed with exit code $smoke_status."
   echo "Recent Runner simulator logs:"
   xcrun simctl spawn "$simulator_id" log show --last 5m --style compact --predicate 'process == "Runner"' 2>/dev/null | tail -n 200 || true
   exit "$smoke_status"
