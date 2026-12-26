@@ -56,6 +56,12 @@ if [ "$smoke_status" -eq 0 ]; then
     cat "$diag_dir/auth-e2e-server.log"
     smoke_status=1
   else
+    # This generated debug-only manifest permits HTTP to the local Engine test server.
+    # The committed/release Android manifest is not changed by this smoke test.
+    manifest="android/app/src/main/AndroidManifest.xml"
+    if [ -f "$manifest" ] && ! grep -q 'usesCleartextTraffic' "$manifest"; then
+      sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
+    fi
     timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds \
       --driver=test_driver/integration_test.dart \
       --target=integration_test/auth_host_backend_e2e_test.dart \
