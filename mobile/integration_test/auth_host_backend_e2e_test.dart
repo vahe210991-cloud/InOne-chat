@@ -65,27 +65,37 @@ void main() {
     expect(profile['userId'], session.userId);
     expect(profile['nickname'], 'FlutterE2E');
 
-    await session.startRecovery(email: email);
-    final recoveryCode = await mailboxCode('recovery_code');
-    await session.completeRecovery(email: email, code: recoveryCode, newPassword: 'новый-пароль-2026');
-    final cancellationCode = await mailboxCode('recovery_completed');
-    await session.cancelRecoveryByCode(email: email, code: cancellationCode);
+    final registeredDeviceId = session.deviceId;
+    await tester.pumpWidget(const SizedBox.shrink());
 
-    final login = await session.login(email: email, password: password);
+    // Continue through the same typed host session API after an app-instance restart.
+    final authSession = InOneSession(baseUrl: apiUrl);
+    await authSession.startRecovery(email: email);
+    final recoveryCode = await mailboxCode('recovery_code');
+    await authSession.completeRecovery(
+      email: email,
+      code: recoveryCode,
+      newPassword: 'новый-пароль-2026',
+    );
+    final cancellationCode = await mailboxCode('recovery_completed');
+    await authSession.cancelRecoveryByCode(email: email, code: cancellationCode);
+
+    final login = await authSession.login(email: email, password: password);
     expect(login['token'], isNull);
     expect(login['refreshToken'], isNull);
-    expect(session.isAuthenticated, isTrue);
+    expect(authSession.isAuthenticated, isTrue);
+    expect(authSession.deviceId, registeredDeviceId);
 
-    final deviceId = session.deviceId;
-    await session.logout();
-    expect(session.isAuthenticated, isFalse);
+    await authSession.logout();
+    expect(authSession.isAuthenticated, isFalse);
 
     final restarted = InOneSession(baseUrl: apiUrl);
     await restarted.initialize();
     expect(restarted.isAuthenticated, isFalse);
-    expect(restarted.deviceId, deviceId);
+    expect(restarted.deviceId, registeredDeviceId);
     await restarted.dispose();
-    await tester.pumpWidget(const SizedBox.shrink());
+    await authSession.dispose();
+
   });
 }
 )));
