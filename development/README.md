@@ -110,3 +110,10 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 ## Visual project branch tree
 
 [PROJECT-BRANCH-TREE.md](PROJECT-BRANCH-TREE.md) is the repository's visual PR branch map. It records GitHub base/head relationships and labels every captured PR as merged, open, or closed without merge. Refresh it after substantial PR lifecycle changes.
+
+
+## GitHub branch/PR consolidation — 2026-12-26
+
+- Initial inventory and SHA evidence: [branch/PR consolidation audit](reports/2026-12-26-github-branches-consolidation-audit.md).
+- Working branch: `maintenance/branch-pr-consolidation-2026-12-26`; audit/report PR: [#357](https://github.com/vahe210991-cloud/InOne-chat/pull/357) (Draft/open).
+- Snapshot: 309 branch refs, 58 open PRs, 264 closed PRs. Do not delete branches or close old PRs until unique diff and destination-main presence are verified.
