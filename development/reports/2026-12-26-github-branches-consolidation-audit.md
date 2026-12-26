@@ -700,3 +700,24 @@ The branch list is complete for the four pages returned. Per-branch classificati
 - Existing PRs closed by this audit: 0
 - Integrations merged by this audit: 0
 - Main SHA at start: `22629af8746bb136421630038a3cb88bea955d6e`
+
+
+## Targeted comparison and exact-SHA CI review — 2026-12-26
+
+The following open PR heads were compared against the live `main` at `22629af8746bb136421630038a3cb88bea955d6e`. Counts are GitHub compare results, not estimates.
+
+| PR | Head SHA | Ahead | Behind | Mergeable | Exact-head observed workflows | Initial decision |
+|---|---|---:|---:|---|---|---|
+| #355 behavioral coverage audit | `dd0003401f265d1a28039c105d2a3ea4403a5b4b` | 7 | 1 | yes | Repository integrity PASS; exact-SHA acceptance PASS; P0 source PASS | Useful docs/audit + roadmap. Candidate for clean integration; do not merge old stale branch without reconciling latest main. |
+| #352 full project inventory | `98704aec8dca3f755f588c9817fca1f5b3d771c8` | 14 | 371 | yes | Repository integrity PASS; exact-SHA acceptance PASS; P0 source PASS | Useful audit material, but based on a significantly older main. Review each new audit artifact for overlap/currentness before selectively integrating. |
+| #347 Feed comments/likes contract | `ca42e2b58875a4be6f9cff2ba4a8f8d82bb09bf0` | 10 | 511 | no | Repository integrity PASS; exact-SHA acceptance PASS; P0 source PASS | Useful contract and roadmap; stale base and not mergeable. Rebuild against current main and compare with implementation PR #346. |
+| #346 Feed comments API implementation | `766a111ffe170b86f158b3a2b89d45125f88d1c4` | 35 | 512 | no | Repository integrity PASS; Compose PASS; Feed worker PASS; OpenMLS PASS; Dev Container PASS; P0 source FAIL; exact-SHA gate FAIL; Email/PostgreSQL FAIL; Native MLS FAIL | Important unique implementation candidate, but fails critical current exact-head checks and has stale base. Preserve; diagnose before integration. |
+| #299 six missing mobile flows | `7f754db839518192ec3b8b251bafc1a822523c32` | 252 | 536 | no | Multiple recorded workflows PASS on this SHA, including exact-SHA acceptance, Flutter mobile/iOS, backend, PostgreSQL, MLS and FRB | Large useful historical implementation, but heavily diverged from current main and mergeability false. Must not merge wholesale; inspect unique changes and prior integration/closeout evidence. |
+
+### Additional evidence and caveats
+
+- PR #355's earlier run #51913102757 was a failure and reported a workflow tested commit `bc71b9b639f3a9545b7da3107a3581361ae7b590`, different from the current PR head. Later exact-head run IDs #51920930794 (Repository change integrity), #51920930829 (InOne exact-SHA acceptance gate), and #51920930830 (P0 source validation) all completed successfully for the current head SHA `dd0003401f265d1a28039c105d2a3ea4403a5b4b`. The later exact-head results supersede the earlier failure for that specific SHA.
+- PR #346's failures are attached to exact head `766a111ffe170b86f158b3a2b89d45125f88d1c4`; do not merge it or describe its CI as green.
+- PR #299's successful workflows are historical results for its exact head, not proof that the branch is compatible with current main. It is 536 commits behind by GitHub compare.
+- Main SHA `22629af8746bb136421630038a3cb88bea955d6e` had, at inventory time, backend Compose, Dev Container, recovered P0 source and Email/PostgreSQL runs completed successfully; Flutter iOS was queued and Flutter mobile/FRB generation were in progress. These main runs must be rechecked after completion.
+- No PR has been merged or closed and no source branch deleted by this audit. The working branch currently contains only the audit report commit `8019559d0505b550590f03f92b8dd855c65b1067`.
