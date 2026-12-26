@@ -11,7 +11,7 @@ if (!controlToken || controlToken.length < 32) {
 
 const engine = createServer({
   defaultOrgAutoJoin: true,
-  registrationMode: 'open',
+  registrationMode: 'verified',
   requirePhone: false,
   pinPepper: randomBytes(32).toString('hex'),
   nodeEnv: 'test',
