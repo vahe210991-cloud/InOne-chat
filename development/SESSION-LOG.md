@@ -137,3 +137,14 @@
 - PA-05 now has Google/Apple provider fields, write-only secrets, password/email step-up, Save, metadata Validate, Disable and redacted audit. Provider Enable remains blocked pending native SDK callbacks.
 - Secret controllers and step-up token are cleared after successful actions/disposal. No secrets persist in mobile storage.
 - Widget tests added for PA-04 live overview and PA-05 form. Not yet run; await exact-SHA Flutter CI.
+
+
+## 2026-12-26 — Independent behavioral coverage audit (181 actions)
+
+- Audited `main` at exact SHA `4635398d0f2437edf52d99147b24006817344fd8` in isolated branch `audit/behavioral-coverage-181-actions-2026-12-26`.
+- Reviewed 41 interaction registry screens and all 181 actions. All 181 test files/test declarations and source patterns exist; 10 mapped Flutter test files contain 116 test declarations and 317 `expect/expectLater` calls.
+- Action status: 15 FULL (local UI semantics only), 164 PARTIAL (widget/callback/fake-session boundary), 2 REFERENCE_ONLY (PS-02 Back/Menu). No MISSING/BLOCKED/UNVERIFIED entries.
+- The mapped 10 test files contain no skip/todo/disabled tests. The registry gate itself uses substring matching and does not inspect action-specific assertions; details and all per-action evidence are in `development/reports/2026-12-26-behavioral-coverage-181-actions.md`.
+- Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter mobile and iOS runs were still in progress at report capture; no Flutter test pass is claimed until those jobs complete.
+- Findings: P0 0 confirmed, P1 5, P2 5, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
+- No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.

@@ -542,3 +542,12 @@ The product split does not automatically imply separate or shared identity servi
 - Parser: `mobile/lib/core/calls/dtls_fingerprint.dart`; unit tests: `mobile/test/core/calls/dtls_fingerprint_test.dart` (19 cases).
 - Android native smoke: `mobile/integration_test/calls_webrtc_fingerprint_test.dart`, invoked by `mobile/tool/android_runtime_smoke.sh`.
 - Current limitations: test execution pending exact-SHA CI; native DTLS mismatch and iOS runtime not proven; no call key provider implementation; no protocol/trust-anchor approval.
+
+
+## Behavioral coverage audit artifacts — 2026-12-26
+
+- Audit report: [181-action behavioral coverage audit](../../development/reports/2026-12-26-behavioral-coverage-181-actions.md).
+- Remediation roadmap: [behavioral coverage remediation plan](../../development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md).
+- Exact audit baseline: `main` / `4635398d0f2437edf52d99147b24006817344fd8`.
+- Action result: 15 FULL (local UI behavior), 164 PARTIAL, 2 REFERENCE_ONLY. Backend Node/PostgreSQL and OpenMLS/Rust CI evidence is recorded in the report; Flutter/iOS exact-SHA run status must be refreshed after completion.
+- This audit does not alter production source, test code, workflow policy, branch protection or WBS v1.1.
