@@ -723,4 +723,3 @@ CI emulator/simulator smoke не считается физическим уст�
 
 - `development/reports/2026-12-26-behavioral-coverage-181-actions.md` — этот отчёт.
 - `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md` — отдельные задачи следующей разработки.
-
