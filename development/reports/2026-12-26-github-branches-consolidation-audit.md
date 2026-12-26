@@ -720,7 +720,7 @@ The following open PR heads were compared against the live `main` at `22629af874
 - PR #346's failures are attached to exact head `766a111ffe170b86f158b3a2b89d45125f88d1c4`; do not merge it or describe its CI as green.
 - PR #299's successful workflows are historical results for its exact head, not proof that the branch is compatible with current main. It is 536 commits behind by GitHub compare.
 - Main SHA `22629af8746bb136421630038a3cb88bea955d6e` had, at inventory time, backend Compose, Dev Container, recovered P0 source and Email/PostgreSQL runs completed successfully; Flutter iOS was queued and Flutter mobile/FRB generation were in progress. These main runs must be rechecked after completion.
-- No PR has been merged or closed and no source branch deleted by this audit. The working branch currently contains only the audit report commit `8019559d0505b550590f03f92b8dd855c65b1067`.
+- No PR has been merged or closed and no source branch deleted by this audit. The maintenance branch contains the initial inventory report, follow-up CI/integration findings, and continuity updates; its current head must be read from GitHub because each documentation update advances the SHA.
 
 
 ## Integration work started after the inventory snapshot
