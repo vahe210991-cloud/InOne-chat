@@ -114,6 +114,6 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 
 ## Current test coverage audit — 2026-12-26
 
-- [Independent audit of all 181 registered user actions](reports/2026-12-26-behavioral-coverage-181-actions.md) — 15 FULL (local UI only), 164 PARTIAL, 2 REFERENCE_ONLY; source/test declaration evidence and exact-SHA CI results.
+- [Independent audit of all 181 registered user actions](reports/2026-12-26-behavioral-coverage-181-actions.md) — 15 FULL (local UI only), 164 PARTIAL, 2 REFERENCE_ONLY; 55 generic expectedBehavior descriptions; source/test declaration evidence and exact-SHA CI results.
 - [Behavioral coverage remediation plan](roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md) — separate P1/P2/P3 tasks with branches, files, tests and acceptance criteria.
 - Audit baseline: `main` / `4635398d0f2437edf52d99147b24006817344fd8`. This is a documentation-only audit; no product behavior or WBS baseline changed.

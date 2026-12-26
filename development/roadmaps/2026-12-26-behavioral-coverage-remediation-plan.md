@@ -64,7 +64,7 @@
 
 - **Ветка:** `test/interaction-coverage-semantic-gate-2026-12-27`
 - **Файлы/компоненты:** `mobile/tool/audit_interaction_coverage.mjs`, `scripts/audit-screen-api-contracts.mjs`, `inone-development-archive-0.6.0/engine/test/screen-api-inventory.test.js`, fixtures для Dart test sources.
-- **Задача:** вместо substring search парсить реальные test/testWidgets declarations, test body boundaries, action invocation evidence и assertion anchors; обнаруживать пустые callback/no-op, тест с тем же именем в комментарии, тест без action-specific assertion, orphan tests и duplicate mappings. Shared test допускается только при проверяемом action evidence для каждой строки.
+- **Задача:** вместо substring search парсить реальные test/testWidgets declarations, test body boundaries, action invocation evidence, assertion anchors и action-specific expectedBehavior; обнаруживать generic boilerplate descriptions (55 из 181 на baseline), пустые callback/no-op, тест с тем же именем в комментарии, тест без action-specific assertion, orphan tests и duplicate mappings. Shared test допускается только при проверяемом action evidence для каждой строки.
 - **Тесты:** positive parser fixtures; false-positive fixtures (comment/string/no-op/missing tap/no assertion); malformed Dart fixture; exact 181 inventory check.
 - **Приёмка:** PS-02 back/menu fixture fails; действительные shared tests pass; gate выдаёт machine-readable action-level report; no weakening of existing checks.
 - **CI:** Flutter mobile validation; Engine npm test; repository change integrity.

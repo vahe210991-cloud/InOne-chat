@@ -550,6 +550,8 @@
 
 ### 5.3 Подтверждённые слабые места
 
+- **55 из 181 `expectedBehavior` описаний являются boilerplate.** Они начинаются с шаблона `Verified widget behavior/interaction` и не задают уникальный результат действия. Например, `PS-01.request.open` описан текстом про status filter, а `PS-02.back/menu` — текстом про открытие документов и переход к решению. Наличие настоящего test body не исправляет неверную/неуникальную acceptance statement.
+
 - PS-02 Back/Menu — назначенный тест не активирует эти controls.
 - Shared test bodies часто покрывают 2–10 callbacks одним тестом. Это допустимо, если каждый control действительно активирован и соответствующий результат asserted; сам факт общей ссылки ничего не доказывает.
 - В `FEED-DETAIL.comments.pagination` проверяется отображение следующей страницы, но не доказано предотвращение двух конкурентных load-more запросов.
@@ -672,13 +674,14 @@ No Flutter code coverage percentage was available from these workflow commands; 
 4. **Calls:** backend race/revocation покрыты, но полноценная native media/DTLS identity journey не подтверждена. Нужны два устройства, реальный signaling/ICE/DTLS и отзыв устройства.
 5. **Feed:** backend suites содержат хорошие DB assertions, но Flutter Feed tests используют fake sessions; нужна реальная UI→API→PostgreSQL journey и отдельное подтверждение worker/cgroup acceptance.
 
-### P2 — 5 конкретных проблем
+### P2 — 6 конкретных проблем
 
 1. **PS-02.back/menu — REFERENCE_ONLY.** Добавить прямые taps и assertions на оба callback.
 2. **Substring-only coverage gate.** Изменить будущую задачу так, чтобы audit парсил реальные test declarations и action-specific body/assertions, а не только `String.includes`.
 3. **Group/admin authorization journey.** Widget tests подтверждают callbacks; backend permission tests отдельны. Нужен единый UI + server negative matrix для owner/admin/member/outsider и revoked/pending states.
 4. **Ошибки и гонки в UI.** Отдельно проверять повторные запросы, double tap, duplicate submit, concurrent pagination, timeout, server 4xx/5xx, retry и сохранение предыдущего состояния.
 5. **Push lifecycle на платформе.** Service tests проверяют persisted opt-out через fakes; нужна Android/iOS проверка FCM/APNs permission, token rotation, logout, background/resume и запрета повторной регистрации после opt-out.
+6. **55 generic expectedBehavior записей.** Переписать acceptance text так, чтобы он описывал отдельное действие и его наблюдаемый результат; не использовать общий текст о том, что тест якобы проверяет callback.
 
 ### P3 — 3 улучшения
 
