@@ -558,3 +558,13 @@ The product split does not automatically imply separate or shared identity servi
 - Current consolidation PRs: [#358 behavioral audit](https://github.com/vahe210991-cloud/InOne-chat/pull/358), [#359 firebase-admin 14.7.0](https://github.com/vahe210991-cloud/InOne-chat/pull/359), [#360 Flutter action v2.24.0](https://github.com/vahe210991-cloud/InOne-chat/pull/360).
 - Exact PR heads: #358 `f1105dffc114480d8415eeda06554f8a0075e2a9`; #359 `d9e80ad0216f579b301fda7ce9d041e631c19319`; #360 `b57d360cc93404337b3b47bb48a901837aa334d0`.
 - These are current-main integration candidates, not merged changes. Exact-SHA checks are pending/in progress as recorded in the audit report.
+
+
+## Current authoritative consolidation snapshot — 2026-12-26 23:31 +04
+
+- Main: `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
+- Merged: PR #358 (behavioral coverage audit); pre-merge exact-head checks passed.
+- Closed as replaced: PR #355. Its branch remains preserved.
+- Blocked/open: PR #359 (Android runtime smoke failed, Native MLS iOS job cancelled); PR #360 (iOS WebRTC runtime smoke failed).
+- Inventory: 312 branch refs, 62 open PRs. No branch refs deleted. Full branch-by-branch classification and post-merge main CI are outstanding.
+- Detailed evidence: `development/reports/2026-12-26-github-branches-consolidation-audit.md`.
