@@ -201,3 +201,12 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Inventory report: `development/reports/2026-12-26-github-branches-consolidation-audit.md`; audit PR #357 is Draft/open and not yet tested on its current head.
 - Snapshot: 309 branch refs, 58 open PRs, 264 closed PRs. Per-branch classification and all deletion decisions remain pending diff/ancestry/CI verification.
 - Important: #346 has exact-head P0, exact-SHA acceptance, Email/PostgreSQL and Native MLS failures; preserve and diagnose, do not merge. #299 is 536 commits behind main; never merge wholesale.
+
+
+## Consolidation update — clean integration PRs
+
+- #358: behavioral audit and roadmap replayed onto current main; exact-SHA gate PASS, P0 source validation pending.
+- #359: firebase-admin 14.7.0 dependency bump reapplied to current main; repository integrity and Backend Compose PASS, other checks pending.
+- #360: Flutter action v2.24.0 pin reapplied to current main; repository integrity PASS, other checks pending.
+- Main `22629af8746bb136421630038a3cb88bea955d6e` still has Flutter mobile, iOS and FRB generation in progress. Do not assert final main CI green.
+- No feature PR merged, no superseded PR closed, and no old branch deleted.
