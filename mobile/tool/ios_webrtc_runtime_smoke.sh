@@ -22,11 +22,38 @@ flutter devices --device-timeout 60
 # with --start-paused and waits for a VMServiceFlutterDriver handshake, which
 # stalled on macos-26 before the test body could run.
 log="$RUNNER_TEMP/ios-webrtc-runtime-smoke.log"
-set +e
-timeout --signal=TERM --kill-after=30s 12m flutter test --reporter expanded --verbose \
-  -d "$simulator_id" integration_test/calls_webrtc_fingerprint_test.dart > "$log" 2>&1
+python3 - "$simulator_id" "$log" <<'PY'
+import subprocess
+import sys
+
+simulator_id, log_path = sys.argv[1:]
+command = [
+    "flutter",
+    "test",
+    "--reporter",
+    "expanded",
+    "--verbose",
+    "-d",
+    simulator_id,
+    "integration_test/calls_webrtc_fingerprint_test.dart",
+]
+try:
+    with open(log_path, "w", encoding="utf-8") as output:
+        result = subprocess.run(
+            command,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=12 * 60,
+        )
+    smoke_status = result.returncode
+except subprocess.TimeoutExpired:
+    with open(log_path, "a", encoding="utf-8") as output:
+        output.write("\\n::error::iOS WebRTC integration test exceeded its 12-minute command timeout.\\n")
+    smoke_status = 124
+sys.exit(smoke_status)
+PY
 smoke_status=$?
-set -e
 
 tail -n 300 "$log" || true
 if [ "$smoke_status" -ne 0 ]; then
