@@ -132,4 +132,4 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 - First successful merge: [PR #358](https://github.com/vahe210991-cloud/InOne-chat/pull/358), main SHA `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
 - Source #355 closed after confirmed replacement merge.
 - #359 blocked by Android Keystore/SQLCipher smoke failure and cancelled iOS Keychain validation. #360 blocked by iOS WebRTC SDP fingerprint smoke failure.
-- Refreshed inventory: 312 branches, 62 open PRs. No branch deletion. See [audit report](reports/2026-12-26-github-branches-consolidation-audit.md).
+- Refreshed inventory: 312 branches, 60 open PRs. No branch deletion. See [audit report](reports/2026-12-26-github-branches-consolidation-audit.md).
