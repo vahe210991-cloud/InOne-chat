@@ -792,7 +792,7 @@ No integration PR has been merged as of this report update. Source PRs #355, #32
 ### Repository snapshot
 
 - Branch enumeration was refreshed directly from GitHub REST API: pages 1–3 contain 100 refs each and page 4 contains 12 refs, **312 branch refs total**.
-- Open PR enumeration: **62 open PRs** (GitHub API response).
+- Open PR enumeration: **60 open PRs** (GitHub API response).
 - Main advanced after the behavioral audit integration to `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
 - No old branches have been deleted. The 312-branch snapshot includes the maintenance branch and three integration branches created during this work.
 
@@ -824,6 +824,11 @@ For `22629af8746bb136421630038a3cb88bea955d6e`:
 
 - 1 feature/audit PR merged (#358); 1 source PR closed after confirmed replacement (#355).
 - 2 integration PRs remain open but blocked by exact-head CI failures (#359, #360).
-- Inventory count is now 312 live branches and 62 open PRs.
+- Inventory count is now 312 live branches and 60 open PRs.
 - No other existing PRs closed and no existing branch refs deleted.
 - The remaining 309 branch refs from the original inventory have not all received full per-branch diff/ancestry/CI classification. Do not present the inventory as complete at the analysis level.
+
+
+### Final count correction at 23:32 +04
+
+After PR #358 was merged and source PR #355 closed, a fresh GitHub API enumeration reports **60 open PRs**. The preceding 62 count was the snapshot taken before those two state transitions. Branch count remains 312.
