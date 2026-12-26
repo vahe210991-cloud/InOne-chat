@@ -758,3 +758,30 @@ For main SHA `22629af8746bb136421630038a3cb88bea955d6e`, latest observed:
 - Feature integration branch for behavioral coverage created; replacement PR #358 opened and marked ready for review to trigger checks.
 - Five continuity files and two audit artifacts from #355 were replayed into #358 without replacing newer main file content.
 - No feature PR merged, no old PR closed, and no old branch deleted. Consolidation remains in progress.
+
+
+### Additional clean integrations prepared from passing Dependabot PRs
+
+#### Archived Engine firebase-admin 14.7.0 (#323 → #359)
+
+- Source PR #323 head `299f9368327c33424604fb2c876b3a71b7e70801`: 1 commit ahead / 2 behind current main; source exact-head Repository integrity, exact-SHA acceptance, P0, Backend Compose, Dev Container, OpenMLS, Native MLS and Email/PostgreSQL all passed.
+- Source diff was verified semantically: exactly `firebase-admin` 14.6.0 → 14.7.0 in `package.json` and the four corresponding package-lock fields (root dependency, package version, tarball URL, integrity hash). No other dependency changes.
+- Reapplied only those fields to a new branch from current main: `integration/firebase-admin-14.7.0-2026-12-26`.
+- Replacement PR [#359](https://github.com/vahe210991-cloud/InOne-chat/pull/359), exact head `d9e80ad0216f579b301fda7ce9d041e631c19319`, marked ready. Backend Compose passed; Email/PostgreSQL, Native MLS, Flutter mobile and Dev Container were running; exact-SHA gate and repository integrity were queued at last check. No merge yet.
+
+#### Pinned Flutter action v2.24.0 (#320 → #360)
+
+- Source PR #320 head `e1cb6b07475b32b2812983239d51c7b84cd600ca`: 1 commit ahead / 526 behind current main. All recorded exact-head workflows passed: Flutter mobile, Flutter iOS, FRB generation, Contact Card package, exact-SHA acceptance, P0 and repository integrity.
+- Source diff was verified as the same immutable action SHA replacement in five workflow files: `1a449444c387b1966244ae4d4f8c696479add0b2` → `65e5822761c45b7f5db6a348c78e39e77e3ff2dc`.
+- Reapplied only that pin update to the five current-main workflow files in `integration/flutter-action-2.24.0-2026-12-26`.
+- Replacement PR [#360](https://github.com/vahe210991-cloud/InOne-chat/pull/360), exact head `b57d360cc93404337b3b47bb48a901837aa334d0`, marked ready. Repository integrity was pending; Flutter mobile/iOS, Contact Card package, FRB, P0 and exact-SHA checks were queued at last check. No merge yet.
+
+### Current integration PR matrix
+
+| PR | Scope | Exact head | Last observed state | Merge decision |
+|---|---|---|---|---|
+| #358 | 181-action audit + roadmap | `f1105dffc114480d8415eeda06554f8a0075e2a9` | Repository integrity PASS; exact-SHA gate PASS; P0 still in progress | Wait for P0 and verify full required check set |
+| #359 | firebase-admin 14.7.0 | `d9e80ad0216f579b301fda7ce9d041e631c19319` | Backend Compose PASS; several required workflows in progress/queued | Wait for all required checks |
+| #360 | Flutter action v2.24.0 pin | `b57d360cc93404337b3b47bb48a901837aa334d0` | Checks queued/pending | Wait for all required checks |
+
+No integration PR has been merged as of this report update. Source PRs #355, #323 and #320 remain open until their respective replacement PRs are fully green and merged.
