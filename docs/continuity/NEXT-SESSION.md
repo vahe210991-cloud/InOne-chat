@@ -930,3 +930,14 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 7. Validate Google Android/iOS and Apple iOS/Android callback paths on the latest exact SHA. Inspect generated AppDelegate/MainActivity and the iOS SwiftPM graph, run Android/iOS builds, and complete real credential/device acceptance. Keep provider Enable blocked until these checks pass.
 
 8. Apple Android callback implementation is present: validate the exact HTTPS redirect host, Services ID, server-side client-secret signing/token exchange, state/nonce and PKCE return. Fix all exact-SHA CI failures before considering PR merge.
+
+
+## 2026-12-26 — Next after independent behavioral coverage audit
+
+1. Open/review the Draft documentation PR for `audit/behavioral-coverage-181-actions-2026-12-26`; verify exact head SHA, repository-change-integrity and every applicable PR check. Do not merge.
+2. Re-check exact-SHA runs [Flutter mobile #4555](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776174) and [Flutter iOS #3192](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776142). On the audited SHA, Flutter analyze/test and interaction coverage gate, Android APK/emulator Keystore+SQLCipher smoke, and iOS simulator/device builds plus native WebRTC smoke all PASS.
+3. Review `development/reports/2026-12-26-behavioral-coverage-181-actions.md` and the ordered task list in `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
+4. First small repair: add action-specific PS-02 Back/Menu widget tests. Separately improve the semantic coverage gate so it parses test declarations, body boundaries, action invocations, assertions and non-generic expectedBehavior descriptions (55/181 are boilerplate on the audited baseline), instead of substring matching.
+5. Then implement separate host/backend E2E workstreams for Auth, Chat/MLS, organization purge, Calls and Feed. Keep mocks as a separate unit-test layer; do not replace backend/device evidence with mocks.
+6. Require physical Android/iOS and two-device acceptance for MLS, Calls, Keychain/Keystore, FCM/APNs and organization purge where listed in the plan.
+7. Keep all remediation tasks in separate branches/PRs, use exact live main SHA, and preserve WBS v1.1. No merge or production activation without owner approval.

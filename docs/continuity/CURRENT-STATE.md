@@ -193,3 +193,14 @@ The generated iOS Xcode project now links GoogleSignIn 10.1.0 through SwiftPM an
 ### Apple Android Services ID OAuth callback implementation
 
 Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The app supplies an S256 PKCE challenge; backend issues state+nonce and a URL for the configured Apple Services ID; Apple posts to the server callback; the backend exchanges the code using a server-generated ES256 client secret based on encrypted PA-05 key material, verifies the ID token and redirects with a short-lived one-use ticket; Android redeems using the in-memory PKCE verifier. Flutter routes the result into the existing provider proof/registration flow. Android generated Gradle templates without a dependencies block are now supported by the native generation script. Backend service/API and Flutter authenticator tests were added. Latest exact-SHA CI for this implementation is queued and must pass before merge. Real Apple Developer callback registration and real-device acceptance remain external prerequisites; PA-05 Enable stays blocked.
+
+
+## 2026-12-26 — Independent behavioral coverage audit (181 actions)
+
+- Audited `main` at exact SHA `4635398d0f2437edf52d99147b24006817344fd8` in isolated branch `audit/behavioral-coverage-181-actions-2026-12-26`.
+- Reviewed 41 interaction registry screens and all 181 actions. All 181 test files/test declarations and source patterns exist; 10 mapped Flutter test files contain 116 test declarations and 317 `expect/expectLater` calls.
+- Action status: 15 FULL (local UI semantics only), 164 PARTIAL (widget/callback/fake-session boundary), 2 REFERENCE_ONLY (PS-02 Back/Menu). No MISSING/BLOCKED/UNVERIFIED entries. 55/181 expectedBehavior fields are boilerplate rather than action-specific acceptance criteria.
+- The mapped 10 test files contain no skip/todo/disabled tests. The registry gate itself uses substring matching and does not inspect action-specific assertions; details and all per-action evidence are in `development/reports/2026-12-26-behavioral-coverage-181-actions.md`.
+- Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter analyze, `flutter test`, mandatory interaction gate, Android emulator smoke and iOS simulator/device/WebRTC smoke all PASS on the exact SHA.
+- Findings: P0 0 confirmed, P1 5, P2 6, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
+- No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.
