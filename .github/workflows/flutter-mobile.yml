@@ -383,6 +383,15 @@ jobs:
           echo "::error::Android SDK packages could not be installed and verified after three attempts."
           exit 1
 
+      - name: Start ADB server before launching emulator
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb start-server
+          adb version
+          adb devices -l
+
       - name: Android runtime smoke — Keystore and SQLCipher lifecycle
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
