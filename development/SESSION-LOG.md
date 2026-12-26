@@ -156,3 +156,13 @@
 - PR #360 `integration/flutter-action-2.24.0-2026-12-26` head `b57d360cc93404337b3b47bb48a901837aa334d0`: Repository integrity PASS; exact-SHA gate, Flutter mobile/iOS, FRB and Contact Card package checks running/queued.
 - All three PRs are clean branches from main SHA `22629af8746bb136421630038a3cb88bea955d6e`; no merge until every applicable check passes on each exact HEAD.
 - Source PRs #355, #323 and #320 remain open pending their replacements. No old PR was closed and no old branch deleted.
+
+
+### 2026-12-26 23:31 +04 — first successful consolidation merge
+
+- PR #358 merged successfully (squash). Merge commit/current main: `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
+- Exact PR head `f1105dffc114480d8415eeda06554f8a0075e2a9` passed repository integrity, exact-SHA acceptance and P0 source validation. Source PR #355 closed after merge confirmation; source branch retained.
+- PR #359 remains open: Android Keystore/SQLCipher runtime smoke failed; iOS Keychain validation was cancelled; exact-SHA gate failed. Other recorded checks passed.
+- PR #360 remains open: iOS WebRTC SDP fingerprint runtime smoke failed; exact-SHA gate failed. Flutter mobile, FRB generation, Contact Card, P0 and integrity passed. Same iOS smoke failed on previous main baseline, suggesting pre-existing issue but not yet proven.
+- Live inventory refresh: 312 branches, 62 open PRs. No branch refs deleted. Full per-branch classification is still incomplete.
+- No workflow runs found for post-squash main SHA; post-merge exact-main CI remains outstanding.
