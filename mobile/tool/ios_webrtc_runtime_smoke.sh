@@ -22,6 +22,7 @@ flutter devices --device-timeout 60
 # with --start-paused and waits for a VMServiceFlutterDriver handshake, which
 # stalled on macos-26 before the test body could run.
 log="$RUNNER_TEMP/ios-webrtc-runtime-smoke.log"
+set +e
 python3 - "$simulator_id" "$log" <<'PY'
 import subprocess
 import sys
@@ -54,6 +55,7 @@ except subprocess.TimeoutExpired:
 sys.exit(smoke_status)
 PY
 smoke_status=$?
+set -e
 
 tail -n 300 "$log" || true
 if [ "$smoke_status" -ne 0 ]; then
