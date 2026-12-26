@@ -125,3 +125,11 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 - [#359 firebase-admin 14.7.0](https://github.com/vahe210991-cloud/InOne-chat/pull/359): repository integrity and Backend Compose PASS; remaining checks pending.
 - [#360 Flutter action v2.24.0](https://github.com/vahe210991-cloud/InOne-chat/pull/360): repository integrity PASS; remaining checks pending.
 - Keep all replacement PRs open until all exact-head checks pass; source PRs remain open until successful replacement merge.
+
+
+### Consolidation status — 2026-12-26 23:31 +04
+
+- First successful merge: [PR #358](https://github.com/vahe210991-cloud/InOne-chat/pull/358), main SHA `39b25b84333dea7a3d5c75fee2d2e134d5c3e1a0`.
+- Source #355 closed after confirmed replacement merge.
+- #359 blocked by Android Keystore/SQLCipher smoke failure and cancelled iOS Keychain validation. #360 blocked by iOS WebRTC SDP fingerprint smoke failure.
+- Refreshed inventory: 312 branches, 62 open PRs. No branch deletion. See [audit report](reports/2026-12-26-github-branches-consolidation-audit.md).
