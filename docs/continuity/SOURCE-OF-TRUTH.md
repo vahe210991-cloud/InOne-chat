@@ -542,3 +542,12 @@ The product split does not automatically imply separate or shared identity servi
 - Parser: `mobile/lib/core/calls/dtls_fingerprint.dart`; unit tests: `mobile/test/core/calls/dtls_fingerprint_test.dart` (19 cases).
 - Android native smoke: `mobile/integration_test/calls_webrtc_fingerprint_test.dart`, invoked by `mobile/tool/android_runtime_smoke.sh`.
 - Current limitations: test execution pending exact-SHA CI; native DTLS mismatch and iOS runtime not proven; no call key provider implementation; no protocol/trust-anchor approval.
+
+
+## Source-of-truth addendum — GitHub branch/PR consolidation, 2026-12-26
+
+- Repository snapshot: main `22629af8746bb136421630038a3cb88bea955d6e`.
+- Consolidation branch: `maintenance/branch-pr-consolidation-2026-12-26`.
+- Inventory report: [2026-12-26 GitHub branches consolidation audit](../../development/reports/2026-12-26-github-branches-consolidation-audit.md).
+- Audit PR: [#357](https://github.com/vahe210991-cloud/InOne-chat/pull/357), Draft/open, current head `929313198930d2d1abd2d04dfc439fbb0777f02a`.
+- The initial snapshot enumerated 309 branch refs, 58 open PRs and 264 closed PRs. This is an inventory baseline only; no branch deletions or old PR closures have been performed. All unreviewed branches remain preserved.
