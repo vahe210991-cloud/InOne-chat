@@ -942,3 +942,13 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 6. Diagnose #346 exact-head failures before considering any integration. Do not merge #299 wholesale.
 7. Only close superseded PRs and delete their branches after every unique change is proven present in main or a replacement PR. Preserve useful incomplete work.
 8. Publish final report only after final-main checks and open branch/PR inventory are revalidated.
+
+
+## Next execution addendum — consolidation PR checks
+
+1. Recheck exact-SHA workflow runs for PR #358 head `f1105dffc114480d8415eeda06554f8a0075e2a9`; P0 OpenMLS and PostgreSQL jobs must finish successfully.
+2. Recheck PR #359 head `d9e80ad0216f579b301fda7ce9d041e631c19319` until Email/PostgreSQL, Native MLS, Flutter, Dev Container, OpenMLS, P0 and exact-SHA gate complete.
+3. Recheck PR #360 head `b57d360cc93404337b3b47bb48a901837aa334d0` until Flutter mobile/iOS, FRB, Contact Card package, P0 and exact-SHA gate complete.
+4. Merge only one PR at a time after exact-head success; re-fetch main and revalidate remaining PRs after each merge.
+5. Only then close the source PRs #355, #323 and #320. Do not delete source branches until a supported GitHub deletion operation is available and unique content is proven integrated.
+6. Continue full branch-by-branch compare for all remaining refs, including no-PR branches and closed/unmerged PR branches.
