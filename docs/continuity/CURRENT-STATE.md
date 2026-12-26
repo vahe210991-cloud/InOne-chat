@@ -193,3 +193,11 @@ The generated iOS Xcode project now links GoogleSignIn 10.1.0 through SwiftPM an
 ### Apple Android Services ID OAuth callback implementation
 
 Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The app supplies an S256 PKCE challenge; backend issues state+nonce and a URL for the configured Apple Services ID; Apple posts to the server callback; the backend exchanges the code using a server-generated ES256 client secret based on encrypted PA-05 key material, verifies the ID token and redirects with a short-lived one-use ticket; Android redeems using the in-memory PKCE verifier. Flutter routes the result into the existing provider proof/registration flow. Android generated Gradle templates without a dependencies block are now supported by the native generation script. Backend service/API and Flutter authenticator tests were added. Latest exact-SHA CI for this implementation is queued and must pass before merge. Real Apple Developer callback registration and real-device acceptance remain external prerequisites; PA-05 Enable stays blocked.
+
+
+## GitHub branch/PR consolidation — 2026-12-26
+
+- Audit working branch: `maintenance/branch-pr-consolidation-2026-12-26`, based on main `22629af8746bb136421630038a3cb88bea955d6e`.
+- Inventory report: `development/reports/2026-12-26-github-branches-consolidation-audit.md`; audit PR #357 is Draft/open and not yet tested on its current head.
+- Snapshot: 309 branch refs, 58 open PRs, 264 closed PRs. Per-branch classification and all deletion decisions remain pending diff/ancestry/CI verification.
+- Important: #346 has exact-head P0, exact-SHA acceptance, Email/PostgreSQL and Native MLS failures; preserve and diagnose, do not merge. #299 is 536 commits behind main; never merge wholesale.
