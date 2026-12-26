@@ -117,3 +117,11 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 - Initial inventory and SHA evidence: [branch/PR consolidation audit](reports/2026-12-26-github-branches-consolidation-audit.md).
 - Working branch: `maintenance/branch-pr-consolidation-2026-12-26`; audit/report PR: [#357](https://github.com/vahe210991-cloud/InOne-chat/pull/357) (Draft/open).
 - Snapshot: 309 branch refs, 58 open PRs, 264 closed PRs. Do not delete branches or close old PRs until unique diff and destination-main presence are verified.
+
+
+### Clean integrations opened — 2026-12-26
+
+- [#358 behavioral coverage audit](https://github.com/vahe210991-cloud/InOne-chat/pull/358): exact-SHA gate PASS; P0 source validation still running.
+- [#359 firebase-admin 14.7.0](https://github.com/vahe210991-cloud/InOne-chat/pull/359): repository integrity and Backend Compose PASS; remaining checks pending.
+- [#360 Flutter action v2.24.0](https://github.com/vahe210991-cloud/InOne-chat/pull/360): repository integrity PASS; remaining checks pending.
+- Keep all replacement PRs open until all exact-head checks pass; source PRs remain open until successful replacement merge.
