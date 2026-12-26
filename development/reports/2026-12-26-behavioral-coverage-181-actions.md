@@ -591,8 +591,8 @@
 | [OpenMLS client validation #1288](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776210) | PASS | Rust client + real Engine integration test job succeeded. |
 | [Backend Docker Compose acceptance #2885](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776178) | PASS | Compose build, PostgreSQL migrations, HTTP health/config smoke passed. |
 | [Dev Container runtime validation #2894](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776152) | PASS | Compose services, migrations and backend HTTP smoke passed. |
-| [Flutter mobile validation #4555](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776174) | IN PROGRESS at audit snapshot | Engine `npm test` step completed successfully; Flutter analyze, `flutter test`, coverage gate and Android runtime smoke had not yet completed at the evidence capture. |
-| [Flutter iOS validation #3192](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776142) | IN PROGRESS at audit snapshot | iOS analysis/build and WebRTC runtime smoke had not yet completed at the evidence capture. |
+| [Flutter mobile validation #4555](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776174) | IN PROGRESS | `flutter analyze`, `flutter test` and mandatory screen interaction coverage gate PASS; Android APK build and Android emulator runtime smoke pending. |
+| [Flutter iOS validation #3192](https://github.com/vahe210991-cloud/InOne-chat/actions/runs/51911776142) | IN PROGRESS | `flutter analyze` PASS; unsigned iOS simulator build and WebRTC runtime smoke pending. |
 
 **Important:** the 116 mapped Flutter test declarations are included in the successful `flutter test` step on this exact SHA. The separate mandatory interaction coverage gate also passed. The workflow job remains IN PROGRESS because Android APK build/emulator smoke are pending; the iOS job remains IN PROGRESS because simulator build/WebRTC smoke are pending. `flutter test` does not execute the `integration_test/` directory; those tests are run by the platform-specific `flutter drive` smoke scripts.
 
