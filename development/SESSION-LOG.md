@@ -164,5 +164,5 @@
 - Exact PR head `f1105dffc114480d8415eeda06554f8a0075e2a9` passed repository integrity, exact-SHA acceptance and P0 source validation. Source PR #355 closed after merge confirmation; source branch retained.
 - PR #359 remains open: Android Keystore/SQLCipher runtime smoke failed; iOS Keychain validation was cancelled; exact-SHA gate failed. Other recorded checks passed.
 - PR #360 remains open: iOS WebRTC SDP fingerprint runtime smoke failed; exact-SHA gate failed. Flutter mobile, FRB generation, Contact Card, P0 and integrity passed. Same iOS smoke failed on previous main baseline, suggesting pre-existing issue but not yet proven.
-- Live inventory refresh: 312 branches, 62 open PRs. No branch refs deleted. Full per-branch classification is still incomplete.
+- Live inventory refresh: 312 branches, 60 open PRs. No branch refs deleted. Full per-branch classification is still incomplete.
 - No workflow runs found for post-squash main SHA; post-merge exact-main CI remains outstanding.
