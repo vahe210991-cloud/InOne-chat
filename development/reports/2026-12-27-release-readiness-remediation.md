@@ -98,3 +98,14 @@ This tranche is **NOT ACCEPTED** until exact-SHA CI is green. The full remediati
 - Follow-up head `8073bd78dca59d30555159d659a88c47b28d1812`: Node suite then found the six-digit code matcher was over-escaped in the test regex. Corrected the regex to use JavaScript word-boundary/digit patterns.
 - Current implementation head before this report update: `fae5b21dbd6b9e940771666346c566b8dd40f08e`. New exact-SHA Actions are running. The two prior failures are test-fixture failures, not product behavior failures; the corrected test is not yet PASS until it runs successfully on the final report SHA.
 - Earlier green results do not transfer to later SHAs. All final acceptance must be re-verified on the final PR head.
+## Owner-approved Feed codec and media profile — 2026-12-27
+
+The owner approved the Feed ingestion profile after review of HEVC and HEIC support:
+
+- Image inputs: JPEG, PNG, WebP, HEIC and HEIF; maximum 20 MB.
+- Video inputs: MP4 with H.264 or H.265/HEVC video and AAC audio; maximum 100 MB, 60 seconds, 1080p and 30 FPS.
+- Image derivatives: WebP preview and thumbnail.
+- Video playback derivative: H.264 up to 720p with AAC audio. HEVC is accepted only as an input; clients are not required to play HEVC.
+- HEIC/HEIF and HEVC are decoded/transcoded inside the isolated ingestion worker. Validate actual container/codec content, not extensions or declared MIME types; preserve orientation and correct color/HDR handling.
+
+This resolves the owner product-policy decision, not production readiness. The pinned decoder image digest and library versions, bounded CPU/memory/time limits, storage/retention/cleanup configuration, worker deployment and real-host acceptance remain blockers. Keep upload/worker production activation closed until all are complete and verified. See docs/continuity/DECISIONS.md for the canonical decision.
