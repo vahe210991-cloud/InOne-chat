@@ -185,6 +185,7 @@ export function loadConfig(env = process.env) {
   if (!Number.isInteger(config.bodyLimitBytes) || config.bodyLimitBytes < 1024) errors.push('INONE_BODY_LIMIT_BYTES must be at least 1024');
   if (production) {
     if (config.registrationMode === 'open') errors.push('open registration is not allowed in production');
+    if (config.smsEnabled) errors.push('INONE_SMS_ENABLED cannot be enabled in production until a real SMS provider is injected');
     if (config.pinPepper.length < 32) errors.push('INONE_PIN_PEPPER must be at least 32 characters in production');
     if (config.objectSigningSecret.length < 32) errors.push('INONE_OBJECT_SIGNING_SECRET must be at least 32 characters in production');
     if (TEST_PEPPER_MARKERS.some((m) => config.objectSigningSecret.includes(m))) errors.push('INONE_OBJECT_SIGNING_SECRET looks like a test or example value');
