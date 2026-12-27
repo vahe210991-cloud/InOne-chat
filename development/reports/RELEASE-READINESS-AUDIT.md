@@ -476,3 +476,26 @@ Primary source files and documents inspected on main SHA c18d8bb4db2704aac419fe0
 - docs/product-functionality/07-coverage-gaps-evidence.md
 
 **Method limitation:** repository source was read through the installed GitHub App interface. In accordance with repository rules, no local clone, local Git CLI, local build or local test execution was used. Builds/tests were observed only through GitHub Actions. No production service, user data, real credentials, destructive test or deployment was accessed.
+
+
+## Continuity checklist
+
+### Five preceding workstreams reviewed as evidence inputs
+
+1. 2026-12-26 behavioral coverage audit of 181 registered user actions.
+2. 2026-12-24 five-priority Beta 1.0 remediation, including provider administration, Feed and Calls boundaries.
+3. 2026-12-19 Calls CALL-00 source audit and the verified Calls API contract.
+4. 2026-11-25 Beta 1.0 supply-chain audit and production operations runbook.
+5. 2026-12-23 Feed comments/likes implementation report and current Feed architecture.
+
+These are evidence inputs, not blanket acceptance of their historical branches or SHAs.
+
+### Five next tasks
+
+1. Close P0-01 native MLS physical-device, two-device and security acceptance.
+2. Close P0-02 Calls identity/DTLS design, implementation, independent review and device acceptance.
+3. Implement and live-verify SMS delivery; complete SMTP/domain delivery acceptance.
+4. Close Feed upload/worker/storage and push/provider/deep-link production integration gates.
+5. Complete production infrastructure, backup/restore, monitoring/rollback and exact-release-SHA test/security matrix.
+
+Each next task must remain separately scoped, preserve the fail-closed security gates and be accepted only on its exact final SHA.
