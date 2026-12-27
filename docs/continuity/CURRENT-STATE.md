@@ -1,3 +1,14 @@
+# 2026-12-27 remediation status
+
+- Base main SHA: `c18d8bb4db2704aac419fe07da5561230f29655f`.
+- Active branch: `fix/release-readiness-remediation-2026-12-27`.
+- Native MLS default has been changed to enabled for ordinary Android/iOS builds; explicit false is diagnostic-only. Fail-closed behavior and no plaintext fallback are preserved. Exact-SHA CI and physical-device acceptance are pending.
+- SMS is excluded because no production SMS service exists. The production config rejects `INONE_SMS_ENABLED=true`; legacy verified-phone recovery now uses email when SMS is disabled. Regression tests have been added but not yet run.
+- Calls media identity gate remains fail-closed; no safe cryptographic implementation can be inferred from a design-only ADR. Independent cryptographer review and platform-native call signer are still required.
+- Feed upload/worker is not yet activated: production decoder image, codec/rendition policy, storage/retention values and deployment acceptance remain unresolved. Do not use the test decoder in production.
+- No deployment, secrets, infrastructure or production data were touched. No PR merge was performed.
+
+---
 
 
 ## PR #293 / #299 synchronization — 2026-12-18
