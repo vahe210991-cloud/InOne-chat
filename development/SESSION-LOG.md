@@ -167,3 +167,11 @@
 - Second head `8073bd78dca59d30555159d659a88c47b28d1812`: the same test still failed because the six-digit matcher was over-escaped in its JavaScript regex.
 - Corrected the test to query `alice@example.test` and use `/\b\d{6}\b/` / `/\b(\d{6})\b/` on head `fae5b21dbd6b9e940771666346c566b8dd40f08e`.
 - Final exact-SHA rerun is pending on the current PR head; do not claim the regression test passes until the Node and PostgreSQL jobs finish successfully.
+
+## 2026-12-27 — Owner approval of Feed HEVC/HEIC profile
+
+- Owner approved JPEG/PNG/WebP/HEIC/HEIF image ingestion and MP4/H.264 or MP4/H.265(HEVC) + AAC video ingestion.
+- Limits: images 20 MB; videos 100 MB, 60 seconds, 1080p, 30 FPS. Image derivatives are WebP preview/thumbnail; video playback derivative is H.264 up to 720p + AAC.
+- HEVC and HEIC/HEIF are ingestion formats, not required client playback formats. Worker must validate actual media, preserve orientation/color/HDR behavior and run in isolation.
+- This freezes the product media profile only. Production decoder image digest/library versions, CPU/memory/time bounds, storage/retention/cleanup, worker deployment and real-host acceptance remain unresolved. Do not enable Feed upload yet.
+- Canonical decision: docs/continuity/DECISIONS.md; report: development/reports/2026-12-27-release-readiness-remediation.md.
