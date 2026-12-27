@@ -16,7 +16,7 @@
     "start:feed-worker": "node src/feed-worker-main.js"
   },
   "dependencies": {
-    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
+    "@matrix-org/matrix-sdk-crypto-wasm": "19.3.1",
     "libphonenumber-js": "1.13.19",
     "nodemailer": "10.6.7",
     "pg": "^8.23.1",
