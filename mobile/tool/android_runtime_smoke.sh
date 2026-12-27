@@ -4,9 +4,7 @@ set -eu
 diag_dir="/tmp/inone-android-runtime-diagnostics"
 mkdir -p "$diag_dir"
 
-# Keep Flutter and the shell on the same Android SDK / ADB server. The
-# emulator runner can start QEMU before the ADB daemon is ready; without
-# explicitly selecting this SDK Flutter may list only desktop/web devices.
+# Keep Flutter and the shell on the same Android SDK / ADB server.
 adb_bin="$(command -v adb)"
 android_sdk="$(CDPATH= cd -- "$(dirname -- "$adb_bin")/.." && pwd)"
 export ANDROID_HOME="$android_sdk"
@@ -18,22 +16,21 @@ adb start-server
 timeout 90 adb wait-for-device
 adb -s emulator-5554 get-state
 timeout 60 flutter devices --device-timeout 60
-# flutter drive builds the integration-test APK itself. Remove any emulator
-# image that may carry a higher versionCode so Android cannot reject the install
-# as a downgrade. The secure-store smoke does not require notification grants.
+# Remove any preinstalled app so Android cannot reject the test APK as a
+# versionCode downgrade. These tests do not require notification grants.
 adb uninstall com.inone.app >/dev/null 2>&1 || true
 adb logcat -c || true
 adb logcat -b all -v threadtime > "$diag_dir/logcat.txt" 2>&1 &
 logcat_pid=$!
 
 set +e
-# Flutter's API 35 emulator runner has a known DDS startup failure mode.
-# The instrumentation test needs the VM service, not DDS, so disable DDS here.
-timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/mls_secure_store_test.dart -d emulator-5554
+# Use Flutter's integration_test device runner rather than flutter drive's
+# separate VMServiceFlutterDriver handshake. This keeps test execution on the
+# device and avoids a second app launch/ADB reconnect between test phases.
+timeout --signal=TERM --kill-after=30s 8m flutter test --reporter expanded -d emulator-5554 integration_test/mls_secure_store_test.dart
 smoke_status=$?
 if [ "$smoke_status" -eq 0 ]; then
-  # Exercise the actual native WebRTC plugin on the API 35 emulator.
-  timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds --driver=test_driver/integration_test.dart --target=integration_test/calls_webrtc_fingerprint_test.dart -d emulator-5554
+  timeout --signal=TERM --kill-after=30s 8m flutter test --reporter expanded -d emulator-5554 integration_test/calls_webrtc_fingerprint_test.dart
   smoke_status=$?
 fi
 
@@ -62,13 +59,11 @@ if [ "$smoke_status" -eq 0 ]; then
     if [ -f "$manifest" ] && ! grep -q 'usesCleartextTraffic' "$manifest"; then
       sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
     fi
-    timeout --signal=TERM --kill-after=30s 8m flutter drive --no-dds \
-      --driver=test_driver/integration_test.dart \
-      --target=integration_test/auth_host_backend_e2e_test.dart \
+    timeout --signal=TERM --kill-after=30s 8m flutter test --reporter expanded \
       --dart-define=INONE_AUTH_E2E_API_URL=http://10.0.2.2:18787 \
       --dart-define=INONE_AUTH_E2E_CONTROL_URL=http://10.0.2.2:18788 \
       --dart-define=INONE_AUTH_E2E_CONTROL_TOKEN="$INONE_AUTH_E2E_CONTROL_TOKEN" \
-      -d emulator-5554
+      -d emulator-5554 integration_test/auth_host_backend_e2e_test.dart
     smoke_status=$?
   fi
   kill "$auth_server_pid" 2>/dev/null || true
