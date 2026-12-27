@@ -941,3 +941,17 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 5. Then implement separate host/backend E2E workstreams for Auth, Chat/MLS, organization purge, Calls and Feed. Keep mocks as a separate unit-test layer; do not replace backend/device evidence with mocks.
 6. Require physical Android/iOS and two-device acceptance for MLS, Calls, Keychain/Keystore, FCM/APNs and organization purge where listed in the plan.
 7. Keep all remediation tasks in separate branches/PRs, use exact live main SHA, and preserve WBS v1.1. No merge or production activation without owner approval.
+
+
+## 2026-12-27 — Production release readiness audit handoff
+
+- Audit baseline: main SHA c18d8bb4db2704aac419fe07da5561230f29655f.
+- Branch: audit/release-readiness-2026-12-27.
+- Report: development/reports/RELEASE-READINESS-AUDIT.md.
+- Verdict: NOT READY. Read the report's C–K sections before planning implementation.
+- Verify the final report branch HEAD and changed-file list; ensure only documentation changed.
+- Poll current-main Actions runs 52076016127 (Flutter mobile), 52076016133 (OpenMLS FRB) and 52076016138 (Flutter iOS). Record exact final conclusions and job evidence; do not transfer results from other SHAs.
+- Keep native MLS disabled in ordinary builds and Calls media fail-closed. Do not enable product features as part of the audit.
+- Next P0 workstreams: native MLS physical/two-device acceptance; Calls identity/DTLS security; then SMS/email/provider/push/Feed operational gates; then production deployment, backup/restore, monitoring and rollback.
+- Existing PR #352 is an earlier PARTIAL audit on an older baseline. Do not close it automatically: preserve its unique multi-document inventory and outstanding work. The new report is a current-main evidence refresh, not proof that every older audit artifact is superseded.
+- Keep the new audit PR Draft pending owner review. No merge, deployment, feature-flag changes, branch deletion or production changes are authorized.
