@@ -186,3 +186,11 @@
 - This stage does not implement actual media decoding or production image build. Image rendition dimensions/quality remain an owner decision; exact toolchain versions/build flags need engineering/security review; production digest/SBOM/resource/deployment/host acceptance remain outstanding.
 - Feed upload stays disabled; no acceptance worker publication, production activation, SMS, Calls or MLS changes.
 - Report: `development/reports/2026-12-27-release-readiness-remediation.md`.
+
+## 2026-12-27 — Owner approval of Feed image rendition and HDR policy
+
+- Owner confirmed preview WebP at 2048 px maximum long edge / quality 82 and thumbnail WebP at 512 px / quality 76.
+- HDR HEIC/HEIF inputs must be tone-mapped to SDR for WebP derivatives with correct orientation/color handling.
+- Uploaded original is retained separately in encrypted Feed storage; published derivatives must strip GPS/location and other privacy-sensitive metadata.
+- Approval is limited to product rendition behavior. It does not approve dependency versions/build flags, base image, resource ceilings, storage retention, immutable worker digest, deployment or production activation.
+- Next engineering work: select and pin a reproducible decoder toolchain, implement the production-only worker against the existing stdin/manifest/copy-ack protocol, and add real fixture/security/resource tests. Feed remains disabled.
