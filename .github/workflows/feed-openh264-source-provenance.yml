@@ -49,7 +49,7 @@ jobs:
           curl --fail --location --retry 3 --output "$archive" "https://ffmpeg.org/releases/$archive"
           curl --fail --location --retry 3 --output "$archive.asc" "https://ffmpeg.org/releases/$archive.asc"
 
-          printf '%s: %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
+          printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
           gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys "$signer"
           actual_fingerprints="$(gpg --batch --with-colons --fingerprint "$signer" | awk -F: '$1 == "fpr" { print $10 }')"
@@ -74,7 +74,7 @@ jobs:
           archive="openh264-2.7.0.tar.gz"
           expected_sha="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
           curl --fail --location --retry 3 --output "$archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
-          printf '%s: %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
+          printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
           ref_json="$(curl --fail --silent --show-error --location \
             -H 'Accept: application/vnd.github+json' \
