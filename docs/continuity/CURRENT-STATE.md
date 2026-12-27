@@ -219,3 +219,12 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - PR #359 and #360 remain open and must not merge: exact-SHA acceptance failed due to their respective runtime smoke failures.
 - Main post-merge CI has not yet been observed for the new squash SHA.
 - Live GitHub inventory: 312 branch refs, 60 open PRs. Per-branch analysis remains incomplete; no branches deleted.
+
+
+## Next execution — after #359 closeout (2026-12-27)
+
+1. Synchronize PR #360 branch `integration/flutter-action-2.24.0-2026-12-26` with live main `7cae043ad278508c20c312b0ece30158a6b06a75` using a non-force, ancestry-preserving operation. Resolve overlap in the two smoke scripts and workflow files by retaining both the #359 runtime-smoke fixes and #360 immutable Flutter Action pin updates.
+2. Run all applicable exact-SHA Actions on the resulting #360 head. Do not merge until every required check passes on that exact SHA.
+3. Keep #360 open until its own successful merge. Do not close or delete unrelated PRs/branches.
+4. Continue the requested narrow duplicate review only for older PRs whose actual changes may duplicate #359. #323 is already closed/unmerged and replaced; do not repeat its closure. Leave all unrelated PRs untouched.
+5. The overall 312-branch inventory is not a completed per-branch classification. Continue it as a separate, evidence-based task without mass cleanup.
