@@ -133,3 +133,13 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 - Source #355 closed after confirmed replacement merge.
 - #359 blocked by Android Keystore/SQLCipher smoke failure and cancelled iOS Keychain validation. #360 blocked by iOS WebRTC SDP fingerprint smoke failure.
 - Refreshed inventory: 312 branches, 60 open PRs. No branch deletion. See [audit report](reports/2026-12-26-github-branches-consolidation-audit.md).
+
+
+### Authoritative consolidation status — 2026-12-27 08:00 +04
+
+- PR [#359](https://github.com/vahe210991-cloud/InOne-chat/pull/359) was merged on 2026-12-27 at 03:42:37 UTC. The resulting live `main` SHA is `7cae043ad278508c20c312b0ece30158a6b06a75`. All 11 workflows returned for exact PR head `a8f4c4f46f5d648f337e27242b5159ac7522a2c2` completed successfully.
+- Source PR [#323](https://github.com/vahe210991-cloud/InOne-chat/pull/323) is closed with `merged=false`; its only two changed files were the archived Engine `package.json` and `package-lock.json` dependency update now included in #359. Its source branch is retained. This is the one confirmed predecessor replaced by #359.
+- PR [#360](https://github.com/vahe210991-cloud/InOne-chat/pull/360) remains open and separate: it pins `subosito/flutter-action` v2.24.0 across five workflows. Its seven returned exact-head workflows passed on `e3f466692b063f56f0d18ede9e1ca73a60da1785`. It shares two changed smoke-script paths with #359, but that file overlap does not make its Flutter Action update a duplicate. Its branch is two commits behind current main and must be synchronized before merge; do not close it.
+- PR [#357](https://github.com/vahe210991-cloud/InOne-chat/pull/357) remains Draft/open. This documentation refresh is being committed to its existing maintenance branch; it is not an approval or merge of #357.
+- Targeted searches for archived Engine firebase-admin bumps and runtime-smoke PR titles found #323 as the direct dependency predecessor; no other direct duplicate of #359 was confirmed. This is not a completed exhaustive diff classification of all repository PRs.
+- No other PRs were closed, no branch refs were deleted, and no unrelated PRs were modified. Full branch-by-branch classification remains incomplete.
