@@ -228,3 +228,12 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 3. Keep #360 open until its own successful merge. Do not close or delete unrelated PRs/branches.
 4. Continue the requested narrow duplicate review only for older PRs whose actual changes may duplicate #359. #323 is already closed/unmerged and replaced; do not repeat its closure. Leave all unrelated PRs untouched.
 5. The overall 312-branch inventory is not a completed per-branch classification. Continue it as a separate, evidence-based task without mass cleanup.
+
+
+## Authoritative consolidation status — 2026-12-27
+
+- Live main is `7cae043ad278508c20c312b0ece30158a6b06a75` after PR #359 merged.
+- PR #359 exact head `a8f4c4f46f5d648f337e27242b5159ac7522a2c2`: 11/11 returned workflows succeeded.
+- PR #323 is closed without merge; its dependency-only change is superseded by #359. Its branch is retained.
+- PR #360 remains open and separate; seven workflows succeeded on exact head `e3f466692b063f56f0d18ede9e1ca73a60da1785`. Its branch is two commits behind main and needs synchronization before merge.
+- PR #357 remains Draft/open. No unrelated PR closures or branch deletions occurred. Full branch classification remains incomplete.
