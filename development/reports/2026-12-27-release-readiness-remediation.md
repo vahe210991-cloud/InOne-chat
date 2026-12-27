@@ -152,3 +152,21 @@ Beta 1.0 WBS v1.1 denominator and baseline remain unchanged: 42% implementation 
 3. Implement the production-only worker entrypoint and Docker image against the supervisor's stdin/manifest/copy-ack protocol.
 4. Add real media fixture tests for JPEG/PNG/WebP/HEIC/HEIF, H.264/HEVC MP4, malformed/polyglot/truncated files, HDR/orientation, metadata stripping, resource exhaustion and output conformance.
 5. Produce immutable image digest, SBOM/vulnerability evidence, then complete Docker/PostgreSQL and disposable-host acceptance before any production activation.
+
+## Feed image rendition and HDR policy — owner-approved 2026-12-27
+
+The owner approved:
+
+- Preview: WebP, maximum long edge 2048 px, quality 82.
+- Thumbnail: WebP, maximum long edge 512 px, quality 76.
+- HDR HEIC/HEIF: deterministic tone mapping to SDR before WebP derivative generation, preserving correct orientation and color interpretation.
+- Retain the uploaded original separately in encrypted Feed storage. Published derivatives must strip privacy-sensitive metadata, including GPS/location metadata.
+
+The approval does not select or pin Sharp/libvips, FFmpeg, libheif, the base image, build flags or immutable image digest. It does not set production CPU/memory/time/scratch limits or storage retention duration. Those remain explicit engineering/security/operations decisions; do not infer them from rendition approval.
+
+### Next implementation stage
+
+1. Evaluate and pin a reproducible worker base image and exact decoder toolchain (Sharp/libvips with HEIF support; FFmpeg/ffprobe with H.264, HEVC and AAC support; libheif and codec build configuration). Record provenance, licenses, architecture, SBOM and current vulnerability evidence.
+2. Implement a production-only worker image and entrypoint that reads one bounded media stream from stdin, validates actual content, writes only server-approved derivatives in the worker scratch area, emits the supervisor's bounded JSON manifest, and waits for copy acknowledgement. Do not reuse the acceptance worker.
+3. Add deterministic fixtures for orientation, ICC/color profiles, HDR tone mapping, GPS/EXIF stripping, HEIC/HEIF, H.264/HEVC+AAC, malformed/polyglot/truncated media, and resource exhaustion.
+4. Run exact-SHA CI and isolated Docker acceptance. Then determine finite production resource ceilings and retention/deployment settings from measured workloads and threat review. Keep Feed disabled until all gates pass.
