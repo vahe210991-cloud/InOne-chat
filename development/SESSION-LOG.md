@@ -194,3 +194,11 @@
 - Uploaded original is retained separately in encrypted Feed storage; published derivatives must strip GPS/location and other privacy-sensitive metadata.
 - Approval is limited to product rendition behavior. It does not approve dependency versions/build flags, base image, resource ceilings, storage retention, immutable worker digest, deployment or production activation.
 - Next engineering work: select and pin a reproducible decoder toolchain, implement the production-only worker against the existing stdin/manifest/copy-ack protocol, and add real fixture/security/resource tests. Feed remains disabled.
+
+## 2026-12-27 — Owner approval of OpenH264 experiment
+
+- Owner approved OpenH264 as the first experimental H.264 video encoder candidate for Feed playback derivatives.
+- Created isolated branch `experiment/feed-openh264-encoder-2026-12-27` stacked on PR #364 and added `development/reports/2026-12-27-feed-openh264-experiment-plan.md`.
+- Experiment target: Constrained Baseline Level 3.1 or lower, 8-bit 4:2:0, maximum 720p30; AAC-LC remains a separate encoder stage.
+- FFmpeg's libopenh264 wrapper is enabled only in a dedicated test build. A separate non-shipping libx264 reference may be used for comparison. No automatic fallback, production selection, binary distribution approval or Feed activation.
+- No encoder binary or benchmark has been produced yet. Next: build a pinned experimental toolchain, run deterministic quality/performance/playback fixtures, and return evidence for owner review.
