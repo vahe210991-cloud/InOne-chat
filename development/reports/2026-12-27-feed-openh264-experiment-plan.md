@@ -28,6 +28,8 @@ Do not assume Main or High profile support. Do not set a profile or level solely
 ## 3. Encoder integration experiment
 
 Build a separate FFmpeg test binary with:
+- FFmpeg 9.1 source (`ffmpeg-9.1.tar.xz`), SHA-256 `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`; verify the official FFmpeg PGP signature before compilation;
+- OpenH264 2.7.0, signed upstream tag `v2.7.0` at commit `1bca623`; source archive SHA-256 `5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d` (cross-check against the upstream tag and pinned archive before use);
 - `--enable-libopenh264`;
 - a pinned OpenH264 source release/commit and source archive checksum;
 - an explicit, recorded FFmpeg configure command;
@@ -99,6 +101,12 @@ If OpenH264 cannot satisfy profile, playback, quality, performance, security or 
 - Cisco OpenH264 project and feature description: https://github.com/cisco/openh264
 - Cisco OpenH264 binary license: https://www.openh264.org/BINARY_LICENSE.txt
 
-## 8. Current result
+## 8. Candidate source pins (not yet build-verified)
+
+- OpenH264 v2.7.0, upstream release tag commit `1bca623`; Meson WrapDB records source archive SHA-256 `5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d`. The tag is shown as signed/verified upstream. Before the build, verify the exact downloaded archive against this digest and verify the tag signature/commit identity.
+- FFmpeg 9.1 source archive SHA-256 candidate: `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`. The official FFmpeg release page publishes the release and PGP verification procedure. CI must verify the upstream PGP signature before trusting the source archive; the checksum is an additional integrity assertion, not a replacement for signature verification.
+- These are candidate source pins for the isolated experiment, not an accepted production toolchain. Base-image digest, architecture, reproducible system build dependencies, OpenH264/FFmpeg configure options and final image digest are not yet established.
+
+## 9. Current result
 
 No encoder binary has been built or benchmarked by this document. No test has passed. This is a reproducible experiment plan only. Feed upload and production worker activation remain disabled.
