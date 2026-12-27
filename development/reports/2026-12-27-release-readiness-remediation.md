@@ -109,3 +109,47 @@ The owner approved the Feed ingestion profile after review of HEVC and HEIC supp
 - HEIC/HEIF and HEVC are decoded/transcoded inside the isolated ingestion worker. Validate actual container/codec content, not extensions or declared MIME types; preserve orientation and correct color/HDR handling.
 
 This resolves the owner product-policy decision, not production readiness. The pinned decoder image digest and library versions, bounded CPU/memory/time limits, storage/retention/cleanup configuration, worker deployment and real-host acceptance remain blockers. Keep upload/worker production activation closed until all are complete and verified. See docs/continuity/DECISIONS.md for the canonical decision.
+
+
+## Feed decoder policy enforcement — 2026-12-27
+
+A dedicated follow-up branch `feat/feed-production-decoder-profile-2026-12-27` was created from the current remediation checkpoint. This is a policy/contract enforcement slice, not a production decoder implementation.
+
+Implemented in this slice:
+
+- Canonical detected input allowlist is now JPEG, PNG, WebP, HEIC and HEIF for images; MP4 for video.
+- Image input is bounded to 20 MiB and requires a single frame. Animated GIF/AVIF and arbitrary image formats are rejected.
+- MP4 video requires a decoder-reported `videoCodec` of `h264` or `hevc` and `audioCodec` of `aac`; missing or unsupported codec metadata is rejected.
+- Video hard ceilings are enforced independently of looser deployment values: 100 MiB input, 60 seconds, 30 FPS, and maximum 1920×1080 bounds in either landscape or portrait orientation.
+- Published derivatives are restricted to WebP for images and MP4 for video. The worker manifest bridge rejects image/video output MIME mismatches.
+- Added policy tests for HEIC/HEIF, rejected AVIF/GIF, H.264/HEVC acceptance, AAC enforcement, and size/duration/resolution ceilings; added supervised-manifest tests for HEIC/HEIF and normalized WebP outputs.
+
+Not implemented or accepted in this slice:
+
+- Actual HEIC/HEIF or HEVC decoding/transcoding worker binary and production Docker image.
+- Exact Sharp/libvips and FFmpeg versions/build flags, dependency lock/SBOM, immutable production image digest and vulnerability report.
+- Image preview/thumbnail pixel dimensions and quality/encoding settings. Owner approved the formats and output families but did not specify these rendition details; do not invent them.
+- Production worker resource limits, storage/retention/cleanup settings, deployment manifest and real-host acceptance.
+
+Feed upload and worker production activation remain fail-closed. The acceptance-only worker is not reused or published. No SMS, Calls, MLS, API upload, storage, production infrastructure or secrets were changed in this slice.
+
+### WBS
+
+Beta 1.0 WBS v1.1 denominator and baseline remain unchanged: 42% implementation / 31% verification. Beta 2.0 remains 2% / 0%. No progress increase is claimed; exact-SHA CI has not yet run on this branch's final head.
+
+### Five preceding workstreams reviewed
+
+1. 2026-12-26 behavioral coverage audit of 181 registered user actions.
+2. 2026-12-24 Beta 1.0 priority remediation and Feed/Calls/provider boundaries.
+3. 2026-12-19 Calls CALL-00 source audit and identity protocol design.
+4. 2026-12-21 Feed production worker lifecycle and decoder-stack evaluation.
+5. 2026-11-25 Beta 1.0 supply-chain audit and production operations runbook.
+
+### Five next tasks
+
+1. Obtain owner approval for exact image preview and thumbnail dimensions/quality/metadata policy; no defaults are inferred.
+2. Complete engineering/security selection and pinning of Sharp/libvips, FFmpeg, HEIF decoder dependencies, base image and build flags.
+3. Implement the production-only worker entrypoint and Docker image against the supervisor's stdin/manifest/copy-ack protocol.
+4. Add real media fixture tests for JPEG/PNG/WebP/HEIC/HEIF, H.264/HEVC MP4, malformed/polyglot/truncated files, HDR/orientation, metadata stripping, resource exhaustion and output conformance.
+5. Produce immutable image digest, SBOM/vulnerability evidence, then complete Docker/PostgreSQL and disposable-host acceptance before any production activation.
+
