@@ -148,3 +148,16 @@
 - Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter `flutter analyze`, `flutter test` and mandatory interaction coverage gate have since passed on the exact SHA; Android emulator smoke and iOS simulator build/WebRTC smoke remain pending.
 - Findings: P0 0 confirmed, P1 5, P2 6, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
 - No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.
+
+## 2026-12-27 — Release readiness remediation tranche 1
+
+- Base: `main` SHA `c18d8bb4db2704aac419fe07da5561230f29655f`.
+- Branch: `fix/release-readiness-remediation-2026-12-27`.
+- Native MLS defaults to enabled in ordinary Android/iOS builds by the owner's direct instruction. Explicit false remains diagnostic-only; SQLCipher, protected key storage, durable ACK ordering and no-plaintext fallback are unchanged.
+- Production config now rejects `INONE_SMS_ENABLED=true` because no real provider is injected. With SMS disabled, recovery for legacy verified-phone accounts uses email; a regression test asserts the memory SMS outbox remains empty.
+- Added/updated source contract tests and owner decision/continuity docs. Full details: `development/reports/2026-12-27-release-readiness-remediation.md`.
+- Not yet accepted: no exact-SHA Actions result yet. Physical MLS device/two-device acceptance remains pending.
+- Calls media remains blocked pending independent cryptographic review and native identity-to-DTLS binding. Current main already includes PR #305's device-scoped signaling/control; do not reintroduce account-only call behavior.
+- Feed production activation remains blocked on pinned production decoder, approved codec/rendition/resource policy, storage/retention and real-host acceptance. Test decoder is not production.
+- SMS is explicitly out of scope until a production provider exists. No SMS service, credentials or production infrastructure was created.
+- No deployment, production-data access or merge performed.
