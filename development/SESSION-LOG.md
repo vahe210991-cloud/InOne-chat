@@ -166,3 +166,13 @@
 - PR #360 remains open: iOS WebRTC SDP fingerprint runtime smoke failed; exact-SHA gate failed. Flutter mobile, FRB generation, Contact Card, P0 and integrity passed. Same iOS smoke failed on previous main baseline, suggesting pre-existing issue but not yet proven.
 - Live inventory refresh: 312 branches, 60 open PRs. No branch refs deleted. Full per-branch classification is still incomplete.
 - No workflow runs found for post-squash main SHA; post-merge exact-main CI remains outstanding.
+
+
+## 2026-12-27 — PR #359 closeout and targeted duplicate review
+
+- Re-fetched PR metadata: #359 is merged (2026-12-27 03:42:37 UTC); live main is `7cae043ad278508c20c312b0ece30158a6b06a75`.
+- Exact PR head `a8f4c4f46f5d648f337e27242b5159ac7522a2c2`: all 11 returned GitHub Actions workflows completed with conclusion `success`.
+- PR #323 is closed, `merged=false`; changed files are only `inone-development-archive-0.6.0/engine/package.json` and `package-lock.json`. It is the confirmed dependency-update predecessor superseded by #359. Source branch retained.
+- PR #360 remains open and separate. Exact head `e3f466692b063f56f0d18ede9e1ca73a60da1785` returned seven workflows, all completed successfully. Its Flutter Action v2.24.0 pin is not duplicated by #359. It is two commits behind current main; synchronize and revalidate before merge.
+- PR #357 remains Draft/open. This commit only refreshes audit/continuity documentation. No other PR was closed, no branch was deleted, and no unrelated PR was modified.
+- Targeted title/body searches found no additional direct firebase-admin 14.7.0 predecessor or same-purpose runtime-smoke PR. This does not substitute for the still-incomplete exhaustive branch/PR diff audit.
