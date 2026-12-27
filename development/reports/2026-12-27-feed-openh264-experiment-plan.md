@@ -1,7 +1,7 @@
 # OpenH264 experimental encoder evaluation plan — 2026-12-27
 
-**Status:** owner-authorized experiment only. NOT a production encoder selection.  
-**Branch:** `experiment/feed-openh264-encoder-2026-12-27`  
+**Status:** owner-authorized experiment only. NOT a production encoder selection.
+**Branch:** `experiment/feed-openh264-encoder-2026-12-27`
 **Stacked on:** PR #364, branch `feat/feed-production-decoder-profile-2026-12-27`, base SHA `a0eb3db4a08b476b364d5e4f6568c1afe7c16730`.
 
 ## 1. Authorization boundary
@@ -29,7 +29,7 @@ Do not assume Main or High profile support. Do not set a profile or level solely
 
 Build a separate FFmpeg test binary with:
 - FFmpeg 9.1 source (`ffmpeg-9.1.tar.xz`), SHA-256 `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`; verify the official FFmpeg PGP signature before compilation;
-- OpenH264 2.7.0, signed upstream tag `v2.7.0` at commit `1bca623`; source archive SHA-256 `5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d` (cross-check against the upstream tag and pinned archive before use);
+- OpenH264 2.7.0, lightweight upstream tag `v2.7.0` resolving to commit `1bca62311e447fd9c39fc93de2c4b96cd5ce971c`; verify the commit's cryptographic signature and source archive SHA-256 `5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d` (cross-check against the upstream tag and pinned archive before use);
 - `--enable-libopenh264`;
 - a pinned OpenH264 source release/commit and source archive checksum;
 - an explicit, recorded FFmpeg configure command;
@@ -103,7 +103,7 @@ If OpenH264 cannot satisfy profile, playback, quality, performance, security or 
 
 ## 8. Candidate source pins (not yet build-verified)
 
-- OpenH264 v2.7.0, upstream release tag commit `1bca623`; Meson WrapDB records source archive SHA-256 `5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d`. The tag is shown as signed/verified upstream. Before the build, verify the exact downloaded archive against this digest and verify the tag signature/commit identity.
+- OpenH264 v2.7.0, upstream release tag commit `1bca623`; Meson WrapDB records source archive SHA-256 `5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d`. The upstream ref is a lightweight tag (not an annotated signed tag); its target commit has a GitHub API signature-verification result of `verified=true`, `reason=valid`. Before the build, verify the exact downloaded archive against this digest, assert the ref resolves to the pinned full commit SHA, and verify that commit signature.
 - FFmpeg 9.1 source archive SHA-256 candidate: `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`. The official FFmpeg release page publishes the release and PGP verification procedure. CI must verify the upstream PGP signature before trusting the source archive; the checksum is an additional integrity assertion, not a replacement for signature verification.
 - These are candidate source pins for the isolated experiment, not an accepted production toolchain. Base-image digest, architecture, reproducible system build dependencies, OpenH264/FFmpeg configure options and final image digest are not yet established.
 
@@ -114,8 +114,7 @@ No encoder binary has been built or benchmarked by this document. No test has pa
 ## 10. Source provenance CI gate
 
 - Added `.github/workflows/feed-openh264-source-provenance.yml` on the experiment branch.
-- The workflow downloads the exact FFmpeg 9.1 and OpenH264 2.7.0 source archives, checks the pinned SHA-256 values, verifies the FFmpeg release signature against the pinned full signer fingerprint, and checks GitHub's cryptographic verification result plus target commit for the OpenH264 v2.7.0 annotated tag.
+- The workflow downloads the exact FFmpeg 9.1 and OpenH264 2.7.0 source archives, checks the pinned SHA-256 values, verifies the FFmpeg release signature against the pinned full signer fingerprint, and asserts that the OpenH264 v2.7.0 lightweight tag resolves to the pinned full commit SHA and checks GitHub's cryptographic signature-verification result for that commit.
 - The job is read-only with respect to repository contents and runs only on the experiment branch / relevant pull-request paths. It does not build or publish a binary or container.
 - This is a provenance preflight, not a reproducible build. The Ubuntu runner and verification utilities are CI infrastructure, not production build dependencies. No production base image, OS package lock, FFmpeg configure command, resource ceiling or final image digest is approved by this change.
 - CI result must be inspected on the exact resulting PR head before either source pin is treated as verified. If a checksum, signature, tag verification or target commit differs, stop and update the pin only after independent source review.
-
