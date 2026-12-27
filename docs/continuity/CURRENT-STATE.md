@@ -224,3 +224,13 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Derivatives: WebP image preview/thumbnail; H.264 up to 720p + AAC for video playback. HEVC/HEIC are input-only and are normalized by the worker.
 - This approval does not approve production decoder digest/library versions, worker resource limits, storage/retention/cleanup or deployment. Feed upload remains fail-closed until these are completed and accepted.
 - Canonical owner decision and security constraints: docs/continuity/DECISIONS.md; remediation report: development/reports/2026-12-27-release-readiness-remediation.md.
+
+
+## Feed decoder policy enforcement — 2026-12-27
+
+- Branch `feat/feed-production-decoder-profile-2026-12-27` adds canonical input/output policy enforcement: JPEG/PNG/WebP/HEIC/HEIF images; MP4 with H.264 or HEVC video + AAC; WebP image derivatives and MP4/H.264 playback derivatives.
+- Hard caps: image 20 MiB; video 100 MiB, 60 s, 30 FPS, 1920×1080 maximum long/short edge bounds. Animated GIF/AVIF and unsupported formats/codecs are rejected.
+- Decoder-reported codec metadata is mandatory for video. Missing/unsupported video or audio codecs fail closed.
+- This is policy enforcement only. No real production decoder worker/image exists yet. Sharp/libvips/FFmpeg versions/build flags, immutable image digest/SBOM, image rendition dimensions/quality, worker resource/storage/deployment settings and real-host acceptance remain outstanding.
+- Feed upload remains disabled. Do not publish or reuse the acceptance-only worker.
+- Report: `development/reports/2026-12-27-release-readiness-remediation.md` (Feed decoder policy enforcement section).
