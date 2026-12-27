@@ -110,3 +110,12 @@ If OpenH264 cannot satisfy profile, playback, quality, performance, security or 
 ## 9. Current result
 
 No encoder binary has been built or benchmarked by this document. No test has passed. This is a reproducible experiment plan only. Feed upload and production worker activation remain disabled.
+
+## 10. Source provenance CI gate
+
+- Added `.github/workflows/feed-openh264-source-provenance.yml` on the experiment branch.
+- The workflow downloads the exact FFmpeg 9.1 and OpenH264 2.7.0 source archives, checks the pinned SHA-256 values, verifies the FFmpeg release signature against the pinned full signer fingerprint, and checks GitHub's cryptographic verification result plus target commit for the OpenH264 v2.7.0 annotated tag.
+- The job is read-only with respect to repository contents and runs only on the experiment branch / relevant pull-request paths. It does not build or publish a binary or container.
+- This is a provenance preflight, not a reproducible build. The Ubuntu runner and verification utilities are CI infrastructure, not production build dependencies. No production base image, OS package lock, FFmpeg configure command, resource ceiling or final image digest is approved by this change.
+- CI result must be inspected on the exact resulting PR head before either source pin is treated as verified. If a checksum, signature, tag verification or target commit differs, stop and update the pin only after independent source review.
+
