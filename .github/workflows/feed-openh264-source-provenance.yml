@@ -48,8 +48,7 @@ jobs:
 
           curl --fail --location --retry 3 --output "$archive" "https://ffmpeg.org/releases/$archive"
           curl --fail --location --retry 3 --output "$archive.asc" "https://ffmpeg.org/releases/$archive.asc"
-
-          printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
+          printf '%s  %s\\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
           curl --fail --location --retry 3 --output ffmpeg-devel.asc https://ffmpeg.org/ffmpeg-devel.asc
           gpg --batch --import ffmpeg-devel.asc
@@ -64,7 +63,7 @@ jobs:
           grep -F "[GNUPG:] VALIDSIG $signer " "$status_file"
           echo "FFmpeg 9.1 archive digest and release signature verified."
 
-      - name: Verify OpenH264 2.7.0 source archive and signed tag identity
+      - name: Verify OpenH264 2.7.0 source archive and signed commit
         shell: bash
         run: |
           set -euo pipefail
@@ -74,24 +73,32 @@ jobs:
 
           archive="openh264-2.7.0.tar.gz"
           expected_sha="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
+          expected_commit="1bca62311e447fd9c39fc93de2c4b96cd5ce971c"
           curl --fail --location --retry 3 --output "$archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
-          printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
+          printf '%s  %s\\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
-          ref_json="$(curl --fail --silent --show-error --location \
-            -H 'Accept: application/vnd.github+json' \
+          ref_json="$(curl --fail --silent --show-error --location \\
+            -H 'Accept: application/vnd.github+json' \\
             https://api.github.com/repos/cisco/openh264/git/ref/tags/v2.7.0)"
-          object_type="$(jq -r '.object.type' <<< "$ref_json")"
-          object_sha="$(jq -r '.object.sha' <<< "$ref_json")"
-          test "$object_type" = "tag"
+          ref_type="$(jq -r '.object.type' <<< "$ref_json")"
+          ref_sha="$(jq -r '.object.sha' <<< "$ref_json")"
+          if [ "$ref_type" != "commit" ]; then
+            echo "Expected lightweight tag pointing directly to a commit; got type=$ref_type sha=$ref_sha" >&2
+            exit 1
+          fi
+          if [ "$ref_sha" != "$expected_commit" ]; then
+            echo "Unexpected OpenH264 v2.7.0 tag target: $ref_sha" >&2
+            exit 1
+          fi
 
-          tag_json="$(curl --fail --silent --show-error --location \
-            -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/cisco/openh264/git/tags/$object_sha")"
-          verified="$(jq -r '.verification.verified' <<< "$tag_json")"
-          target_sha="$(jq -r '.object.sha' <<< "$tag_json")"
-          test "$verified" = "true"
-          case "$target_sha" in
-            1bca623*) ;;
-            *) echo "Unexpected OpenH264 v2.7.0 target commit: $target_sha" >&2; exit 1 ;;
-          esac
-          echo "OpenH264 2.7.0 archive digest, signed tag and target commit verified."
+          commit_json="$(curl --fail --silent --show-error --location \\
+            -H 'Accept: application/vnd.github+json' \\
+            "https://api.github.com/repos/cisco/openh264/commits/$expected_commit")"
+          verified="$(jq -r '.commit.verification.verified' <<< "$commit_json")"
+          reason="$(jq -r '.commit.verification.reason' <<< "$commit_json")"
+          commit_sha="$(jq -r '.sha' <<< "$commit_json")"
+          if [ "$verified" != "true" ] || [ "$reason" != "valid" ] || [ "$commit_sha" != "$expected_commit" ]; then
+            echo "OpenH264 commit signature verification failed: verified=$verified reason=$reason sha=$commit_sha" >&2
+            exit 1
+          fi
+          echo "OpenH264 2.7.0 archive digest, lightweight tag target and signed commit verified."
