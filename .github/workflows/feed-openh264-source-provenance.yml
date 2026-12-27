@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends curl ca-certificates gnupg jq
+          sudo apt-get install --yes --no-install-recommends curl ca-certificates gnupg
 
       - name: Verify FFmpeg 9.1 signature and archive digest
         shell: bash
@@ -68,33 +68,39 @@ jobs:
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
+          gnupg_home="$work/gnupg"
+          mkdir -m 700 "$gnupg_home"
           trap 'rm -rf "$work"' EXIT
           cd "$work"
 
           archive="openh264-2.7.0.tar.gz"
           expected_sha="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
           expected_commit="1bca62311e447fd9c39fc93de2c4b96cd5ce971c"
+          signer="968479A1AFF927E37D1A566BB5690EEEBB952194"
+
           curl --fail --location --retry 3 --output "$archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
           printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
-          ref_json="$(curl --fail --silent --show-error --location -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cisco/openh264/git/ref/tags/v2.7.0)"
-          ref_type="$(jq -r '.object.type' <<< "$ref_json")"
-          ref_sha="$(jq -r '.object.sha' <<< "$ref_json")"
-          if [ "$ref_type" != "commit" ]; then
-            echo "Expected lightweight tag pointing directly to a commit; got type=$ref_type sha=$ref_sha" >&2
-            exit 1
-          fi
-          if [ "$ref_sha" != "$expected_commit" ]; then
-            echo "Unexpected OpenH264 v2.7.0 tag target: $ref_sha" >&2
+          export GNUPGHOME="$gnupg_home"
+          curl --fail --location --retry 3 --output github-web-flow.gpg https://github.com/web-flow.gpg
+          gpg --batch --import github-web-flow.gpg
+          actual_fingerprints="$(gpg --batch --with-colons --fingerprint "$signer" | awk -F: '$1 == "fpr" { print $10 }')"
+          grep -Fxq "$signer" <<< "$actual_fingerprints"
+
+          git init upstream
+          git -C upstream remote add origin https://github.com/cisco/openh264.git
+          git -C upstream fetch --no-tags --depth=1 origin refs/tags/v2.7.0:refs/tags/v2.7.0
+          ref_type="$(git -C upstream cat-file -t refs/tags/v2.7.0)"
+          ref_sha="$(git -C upstream rev-parse refs/tags/v2.7.0^{commit})"
+          if [ "$ref_type" != "commit" ] || [ "$ref_sha" != "$expected_commit" ]; then
+            echo "Unexpected OpenH264 v2.7.0 tag: type=$ref_type commit=$ref_sha" >&2
             exit 1
           fi
 
-          commit_json="$(curl --fail --silent --show-error --location -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/cisco/openh264/commits/$expected_commit")"
-          verified="$(jq -r '.commit.verification.verified' <<< "$commit_json")"
-          reason="$(jq -r '.commit.verification.reason' <<< "$commit_json")"
-          commit_sha="$(jq -r '.sha' <<< "$commit_json")"
-          if [ "$verified" != "true" ] || [ "$reason" != "valid" ] || [ "$commit_sha" != "$expected_commit" ]; then
-            echo "OpenH264 commit signature verification failed: verified=$verified reason=$reason sha=$commit_sha" >&2
+          status_file="$work/commit-signature-status.txt"
+          if ! git -C upstream verify-commit --raw "$expected_commit" >"$status_file" 2>&1; then
+            cat "$status_file" >&2
             exit 1
           fi
-          echo "OpenH264 2.7.0 archive digest, lightweight tag target and signed commit verified."
+          grep -F "[GNUPG:] VALIDSIG $signer " "$status_file"
+          echo "OpenH264 2.7.0 archive digest, lightweight tag target and commit signature verified."
