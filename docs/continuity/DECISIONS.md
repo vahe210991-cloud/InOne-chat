@@ -1,3 +1,12 @@
+
+## Owner decision — native MLS activation and SMS exclusion (2026-12-27)
+
+- Owner explicitly directed that intentionally disabled in-scope functionality be activated and repaired, while preserving all security/data-integrity guards.
+- `INONE_MLS_NATIVE_ENABLED` now defaults to `true` in ordinary Android/iOS builds. Explicit `false` is diagnostic-only. This does not waive SQLCipher, protected platform key storage, durable persistence before ACK, no plaintext/Megolm fallback, recovery, revocation, two-device or physical-device acceptance.
+- Calls media must not be activated by removing the current identity gate. It must be replaced by the independently reviewed AIRK/RAK/DIK and signed DTLS transcript protocol, with native call signing and exact per-device authorization.
+- SMS is explicitly out of current implementation scope because no production SMS service exists. Keep `INONE_SMS_ENABLED=false`; production configuration now rejects attempts to enable the in-memory sender. When SMS is unavailable, legacy verified-phone recovery must use the verified email recovery path and must not write to the memory SMS outbox.
+- Feed publishing is in scope, but the current production decoder/storage/retention acceptance is incomplete. Do not represent a test decoder or placeholder configuration as production-ready. Implement the missing worker/decoder/storage requirements before default activation.
+- No production deployment or merge is authorized by this decision. Exact-SHA CI and physical-device acceptance remain required.
 # InOne — подтверждённые решения владельца
 
 **Срез:** 2026-11-08 (UTC+3). Новые решения добавлять с датой и ссылкой на обсуждение/PR.
