@@ -97,6 +97,18 @@ test('без базы данных сервер не стартует', () => {
   assert.throws(() => loadConfig({ ...GOOD, DATABASE_URL: '' }), /DATABASE_URL is required/);
 });
 
+test('SMS remains disabled without a provider and production rejects the in-memory sender switch', () => {
+  const development = loadConfig({ NODE_ENV: 'development', DATABASE_URL: 'postgresql://db.example/inone' });
+  assert.equal(development.smsEnabled, false);
+  assert.throws(() => loadConfig({
+    ...GOOD,
+    INONE_MAIL_TRANSPORT: 'smtp',
+    INONE_SMTP_HOST: 'smtp.provider.test',
+    INONE_SMTP_FROM: 'InOne <noreply@inone.example>',
+    INONE_SMS_ENABLED: 'true',
+  }), /real SMS provider is injected/);
+});
+
 test('продакшен не открывает регистрацию без проверки', () => {
   assert.throws(() => loadConfig({ ...GOOD, INONE_MAIL_TRANSPORT: 'smtp', INONE_REGISTRATION_MODE: 'open' }), /open registration is not allowed/);
 });
