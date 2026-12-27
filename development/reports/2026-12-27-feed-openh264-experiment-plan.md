@@ -1,0 +1,104 @@
+# OpenH264 experimental encoder evaluation plan — 2026-12-27
+
+**Status:** owner-authorized experiment only. NOT a production encoder selection.  
+**Branch:** `experiment/feed-openh264-encoder-2026-12-27`  
+**Stacked on:** PR #364, branch `feat/feed-production-decoder-profile-2026-12-27`, base SHA `a0eb3db4a08b476b364d5e4f6568c1afe7c16730`.
+
+## 1. Authorization boundary
+
+The owner approved evaluating OpenH264 as the first experimental H.264 encoder candidate for Feed playback derivatives.
+
+This approval does not authorize:
+- selecting OpenH264 as the final production encoder;
+- distributing a Cisco-provided binary or assuming its patent-license terms apply to a custom source build;
+- changing the approved Feed input/output profile;
+- enabling Feed uploads, worker deployment or production processing;
+- replacing OpenH264 with libx264 automatically if the experiment fails.
+
+The experiment must run in a separate build/test target and remain isolated from the production image until the owner reviews evidence.
+
+## 2. Compatibility constraint discovered
+
+FFmpeg's current documentation describes the `libopenh264` wrapper and its supported options. FFmpeg's general documentation notes that OpenH264 decoding is more limited than FFmpeg's native decoder, and that the library's feature support is centered on Constrained Baseline (with CABAC support noted separately). Cisco's project feature description lists Constrained Baseline as the encoder profile.
+
+Therefore, the first experiment must target **H.264 Constrained Baseline, Level 3.1**, 8-bit 4:2:0 output, with a maximum frame size of 1280×720 and 30 FPS. This is a test target, not a promise that the library will meet InOne's visual-quality or bitrate needs.
+
+Do not assume Main or High profile support. Do not set a profile or level solely by CLI option: inspect the produced bitstream and verify profile, level, chroma format, bit depth, frame rate and dimensions using an independent parser/decoder.
+
+## 3. Encoder integration experiment
+
+Build a separate FFmpeg test binary with:
+- `--enable-libopenh264`;
+- a pinned OpenH264 source release/commit and source archive checksum;
+- an explicit, recorded FFmpeg configure command;
+- only the required AAC-LC encoder and MP4 muxer;
+- no `--enable-gpl` and no libx264 linkage in the OpenH264 candidate binary;
+- build logs and a machine-readable feature inventory.
+
+Use FFmpeg's `libopenh264` wrapper for H.264 video and FFmpeg's native AAC encoder for AAC-LC audio. OpenH264 is not an audio encoder.
+
+The test command must set a bounded bitrate, maxrate, GOP/keyframe interval and frame rate; it must never accept arbitrary user-supplied FFmpeg arguments. Exact values are test-matrix inputs, not production defaults.
+
+## 4. Comparative test matrix
+
+Use the same deterministic source fixtures and target constraints for:
+1. OpenH264 candidate (the only candidate being considered for shipping in this experiment).
+2. libx264 reference encoder in a separate non-shipping comparison environment, solely as a quality/size/performance reference. This does not authorize libx264 in the production image.
+
+Fixtures:
+- 720p30 natural motion, faces, fine texture, gradients, low-light/noisy footage, screen/text content and high-motion scenes.
+- Short and maximum-duration clips.
+- Constant and variable frame rate inputs normalized to the approved output frame-rate ceiling.
+- Audio fixtures covering silence, speech, music and mixed content.
+
+For every run record:
+- source fixture ID and SHA-256;
+- exact FFmpeg/OpenH264 build versions and configure flags;
+- CPU architecture, worker CPU/memory limits and elapsed wall time;
+- output size, average/peak bitrate, frame count, keyframe cadence and dropped/skipped frames;
+- profile, level, chroma format, bit depth, dimensions, FPS, audio codec/profile/sample rate/channels;
+- independent decode/playback result;
+- VMAF when available, plus SSIM/PSNR and a human-reviewed sample set. Metrics must be interpreted together; do not treat one score as sufficient.
+
+Run tests on the supported deployment architecture and at least one independent software decoder/player path. Verify playback on current Android and iOS device/browser targets before any production selection.
+
+## 5. Acceptance gates
+
+OpenH264 can be proposed for production only if all gates pass:
+
+### Bitstream and playback
+- Output is H.264 Constrained Baseline, Level 3.1 or lower, 8-bit 4:2:0, maximum 1280×720 and 30 FPS.
+- MP4 contains H.264 video and AAC-LC audio; independent probing confirms stream metadata.
+- Full decode succeeds with FFmpeg native H.264 decoder and independent playback succeeds on supported Android/iOS targets.
+- No malformed timestamps, unexpected frame loss, invalid SPS/PPS, or non-monotonic presentation timestamps.
+
+### Quality and performance
+- Matched-bitrate comparison against the libx264 reference is documented for all fixtures.
+- Quality is acceptable on every required content class, not only on aggregate metrics.
+- CPU, memory, wall time and output size fit within resource ceilings that are separately approved after measurement.
+- Any quality/bitrate trade-off is documented for owner review; no hidden fallback is permitted.
+
+### Security and licensing
+- Exact OpenH264 source version/commit and checksum are pinned; security advisories are reviewed.
+- Source and binary notices are included in the SBOM and distribution notices.
+- Legal review separately evaluates BSD-2-Clause source licensing, H.264 patent exposure, and any additional terms applicable to Cisco-provided binaries. Do not assume a source build inherits Cisco's binary patent-license grant.
+- The final FFmpeg binary is checked to ensure no GPL/libx264 components are linked into the OpenH264 candidate.
+
+## 6. Failure behavior
+
+If OpenH264 cannot satisfy profile, playback, quality, performance, security or legal gates:
+- mark the experiment failed with evidence;
+- do not silently substitute libx264;
+- do not change Feed's output contract;
+- present the measured alternatives and trade-offs for a separate owner decision.
+
+## 7. Sources
+
+- FFmpeg encoder wrapper and options: https://ffmpeg.org/ffmpeg-codecs.html
+- FFmpeg general OpenH264 capability notes: https://ffmpeg.org/general.html
+- Cisco OpenH264 project and feature description: https://github.com/cisco/openh264
+- Cisco OpenH264 binary license: https://www.openh264.org/BINARY_LICENSE.txt
+
+## 8. Current result
+
+No encoder binary has been built or benchmarked by this document. No test has passed. This is a reproducible experiment plan only. Feed upload and production worker activation remain disabled.
