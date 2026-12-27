@@ -109,12 +109,23 @@ If OpenH264 cannot satisfy profile, playback, quality, performance, security or 
 
 ## 9. Current result
 
-No encoder binary has been built or benchmarked by this document. No test has passed. This is a reproducible experiment plan only. Feed upload and production worker activation remain disabled.
+The source provenance gate has passed on commit `6e7cbbef871bf05508f039c12ddb4034465f435b`. The isolated build workflow has now been added, but its first execution is still in progress on the follow-up commit. No encoder build or smoke test is considered passed until its exact-SHA workflow result and uploaded evidence are inspected. Feed upload and production worker activation remain disabled.
 
 ## 10. Source provenance CI gate
 
 - Added `.github/workflows/feed-openh264-source-provenance.yml` on the experiment branch.
-- The workflow downloads the exact FFmpeg 9.1 and OpenH264 2.7.0 source archives, checks the pinned SHA-256 values, verifies the FFmpeg release signature against the pinned full signer fingerprint, and asserts that the OpenH264 v2.7.0 lightweight tag resolves to the pinned full commit SHA and checks GitHub's cryptographic signature-verification result for that commit.
+- The workflow downloads the exact FFmpeg 9.1 and OpenH264 2.7.0 source archives, checks the pinned SHA-256 values, verifies the FFmpeg release signature against the pinned full signer fingerprint, and asserts that the OpenH264 v2.7.0 lightweight tag resolves to the pinned full commit SHA and verifies the commit signature against the pinned GitHub web-flow key fingerprint.
 - The job is read-only with respect to repository contents and runs only on the experiment branch / relevant pull-request paths. It does not build or publish a binary or container.
 - This is a provenance preflight, not a reproducible build. The Ubuntu runner and verification utilities are CI infrastructure, not production build dependencies. No production base image, OS package lock, FFmpeg configure command, resource ceiling or final image digest is approved by this change.
 - CI result must be inspected on the exact resulting PR head before either source pin is treated as verified. If a checksum, signature, tag verification or target commit differs, stop and update the pin only after independent source review.
+
+
+## 11. Isolated build and smoke-test workflow
+
+- Added `.github/workflows/feed-openh264-isolated-build.yml` on the experiment branch.
+- The build job independently repeats both source archive digest checks and upstream signature/commit checks in the same job that compiles the sources. It does not trust a prior job's downloaded files.
+- It builds OpenH264 2.7.0 from source, then builds FFmpeg 9.1 with the `libopenh264` wrapper and native AAC encoder. The candidate configure profile disables GPL, nonfree, network and autodetection; it does not enable libx264.
+- The first smoke fixture is synthetic 720p30 video plus 48 kHz AAC-LC audio. The test inspects the resulting stream metadata for Constrained Baseline, Level 3.1 or lower, yuv420p, 1280x720 and 30 FPS, then decodes the MP4 through FFmpeg's native decoder.
+- Build logs, configure command, linkage report, probe JSON and smoke fixture are uploaded as a short-lived CI artifact for review. No image or binary is published to a registry.
+- This is an isolated CI build experiment, not yet a reproducible production toolchain: `ubuntu-24.04` is a runner label, and apt build dependencies are not yet pinned to immutable package versions. It does not establish production resource ceilings, security approval, SBOM completeness, legal clearance, Android/iOS playback or matched-bitrate quality.
+- The first workflow execution must be inspected on its exact commit. Any profile/level or build failure is evidence to report, not a reason to weaken the acceptance assertions or silently switch encoders.
