@@ -117,3 +117,11 @@ Read [PROGRESS-BASELINE.md](PROGRESS-BASELINE.md) in full before every implement
 - [Independent audit of all 181 registered user actions](reports/2026-12-26-behavioral-coverage-181-actions.md) — 15 FULL (local UI only), 164 PARTIAL, 2 REFERENCE_ONLY; 55 generic expectedBehavior descriptions; source/test declaration evidence and exact-SHA CI results; Flutter `flutter test`, interaction gate, Android emulator smoke and iOS simulator/device/WebRTC smoke PASS.
 - [Behavioral coverage remediation plan](roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md) — separate P1/P2/P3 tasks with branches, files, tests and acceptance criteria.
 - Audit baseline: `main` / `4635398d0f2437edf52d99147b24006817344fd8`. This is a documentation-only audit; no product behavior or WBS baseline changed.
+
+## Current product work — 2026-12-27 release readiness remediation
+
+- [Release-readiness remediation report](reports/2026-12-27-release-readiness-remediation.md).
+- Implementation PR [#363](https://github.com/vahe210991-cloud/InOne-chat/pull/363) is Draft and exact-SHA CI is pending. It enables native MLS by default with fail-closed behavior and hardens SMS-disabled recovery.
+- SMS is explicitly excluded until a real provider exists. Calls media and Feed production upload remain gated on their missing cryptographic/media-processing acceptance dependencies.
+- Audit PR [#362](https://github.com/vahe210991-cloud/InOne-chat/pull/362) remains a separate documentation-only release-readiness audit.
+- WBS v1.1 remains unchanged; no completion percentage increase is claimed.
