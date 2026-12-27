@@ -161,3 +161,9 @@
 - Feed production activation remains blocked on pinned production decoder, approved codec/rendition/resource policy, storage/retention and real-host acceptance. Test decoder is not production.
 - SMS is explicitly out of scope until a production provider exists. No SMS service, credentials or production infrastructure was created.
 - No deployment, production-data access or merge performed.
+### Exact-SHA regression-test corrections
+
+- First PR head `7a2f8eafc64ca1027d92147d508753f0f98e799f`: Node suite failed only the new SMS-disabled recovery test because the test queried the mailbox by user ID rather than the verified profile email.
+- Second head `8073bd78dca59d30555159d659a88c47b28d1812`: the same test still failed because the six-digit matcher was over-escaped in its JavaScript regex.
+- Corrected the test to query `alice@example.test` and use `/\b\d{6}\b/` / `/\b(\d{6})\b/` on head `fae5b21dbd6b9e940771666346c566b8dd40f08e`.
+- Final exact-SHA rerun is pending on the current PR head; do not claim the regression test passes until the Node and PostgreSQL jobs finish successfully.
