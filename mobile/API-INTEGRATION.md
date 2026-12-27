@@ -1,6 +1,6 @@
 # InOne mobile API integration
 
-> **Post-PR #131 status (2026-11-23):** PR #131 is merged into `main` at `2430b0365ab71c60b0926b27854d17a9090e1fba`. Native Flutter/backend wiring and canonical Engine B FFI are present in source. `INONE_MLS_NATIVE_ENABLED` remains false by default; physical Android/iOS, two-device MLS, and release acceptance are not implied by source integration or PR-head CI. See [post-PR131 acceptance audit](../development/reports/2026-11-23-post-pr131-beta1-acceptance-audit.md).
+> **Current owner decision (2026-12-27):** native MLS defaults to enabled in ordinary Android/iOS builds. This activation change does not imply physical-device, two-device, recovery, revocation or release acceptance. SQLCipher, protected platform key storage and fail-closed behavior remain mandatory. `--dart-define=INONE_MLS_NATIVE_ENABLED=false` is diagnostic-only.
 
 ## Configuration
 
