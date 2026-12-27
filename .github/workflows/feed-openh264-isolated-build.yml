@@ -170,7 +170,7 @@ jobs:
             -f lavfi -i "testsrc2=size=1280x720:rate=30" \
             -f lavfi -i "sine=frequency=1000:sample_rate=48000" \
             -t 10 -map 0:v:0 -map 1:a:0 \
-            -c:v libopenh264 -profile:v baseline -level:v 31 \
+            -c:v libopenh264 -profile:v constrained_baseline \
             -pix_fmt yuv420p -r 30 -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 \
             -c:a aac -profile:a aac_low -b:a 128k -ar 48000 \
             -movflags +faststart "$work/openh264-smoke.mp4" 2>&1 | tee "$work/openh264-encode.log"
