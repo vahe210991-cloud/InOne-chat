@@ -145,7 +145,7 @@ The initial source review identified these key constraints:
 - `main` already contains canonical Engine B and its stable-ID messaging/attachment and outbox APIs.
 - PR #90 points to experimental Engine A and contains older Dart bridge/session orchestration assumptions.
 - Port the required behavior to Engine B contracts; do not transplant Engine A wholesale.
-- Preserve Firebase Push, app navigation/session lifecycle, native-MLS disabled-by-default gating, and current authorization checks.
+- Preserve Firebase Push, app navigation/session lifecycle, the owner-directed native MLS enabled-by-default behavior with fail-closed security guards, and current authorization checks.
 - Keep `local_room_ids()` exposure minimal and only if a verified offline-room-restoration requirement needs it.
 - Review retry semantics and require stable attachment operation IDs.
 - PR #90 remains open Draft and is not to be merged or closed.
