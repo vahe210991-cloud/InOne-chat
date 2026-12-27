@@ -1,3 +1,18 @@
+## Owner decision — Feed media input/output profile (2026-12-27)
+
+The owner explicitly approved the expanded Feed decoder profile:
+
+- Image inputs: JPEG, PNG, WebP, HEIC and HEIF.
+- Video inputs: MP4 containing H.264 or H.265/HEVC video with AAC audio.
+- Image limits: 20 MB maximum input.
+- Video limits: 100 MB maximum input; 60 seconds maximum duration; maximum 1920×1080 at 30 FPS.
+- Image derivatives: WebP preview and thumbnail.
+- Video playback derivative: H.264 at up to 720p with AAC audio. H.265 is an accepted input codec, not a required playback codec.
+- HEIC/HEIF and H.265 support is decode/transcode support at ingestion. Do not require client-side playback support for HEVC or HEIC.
+- Decoder implementation must preserve correct orientation and color handling, including applicable HDR/colour-profile behavior, and must not trust filename extensions or client MIME declarations.
+- This approval freezes the product media profile only. It does not approve a decoder image/digest, library versions, production resource ceilings, storage/retention policy, worker deployment, or production activation.
+- Keep Feed upload/worker production gates closed until those remaining controls are implemented, pinned, tested and accepted. No default-on flag or test-decoder production use.
+
 
 ## Owner decision — native MLS activation and SMS exclusion (2026-12-27)
 
