@@ -1,3 +1,14 @@
+# Next execution — release readiness remediation (2026-12-27)
+
+1. Verify exact-SHA Actions on `fix/release-readiness-remediation-2026-12-27`: Backend Node, PostgreSQL/Compose, Flutter mobile, iOS, OpenMLS/FRB, repository integrity and the exact-SHA acceptance gate. Diagnose every failure from logs and rerun on the final SHA.
+2. Finish MLS acceptance: review CI build/runtime results, obtain Android/iOS physical devices, execute two-device messaging, SQLCipher restart/recovery, Welcome/Commit, offline retry, ACK ordering, revocation and purge. Do not add plaintext fallback.
+3. Calls: preserve the visible call UI and fail-closed media gate. Obtain the independent cryptographer review required by `F-01-AIRK-RAK-INDEPENDENT-CRYPTO-REVIEW-BRIEF-v1.md`; only then freeze algorithms/wire format and implement native signers, identity directory, signed transcript/DTLS binding and negative/race tests.
+4. Feed: complete production decoder selection, pinned image digest, codec/rendition and finite resource policy; wire isolated production worker and storage, retention/cleanup and real-host acceptance. Only after this evidence should Feed upload default activation change.
+5. SMS remains explicitly excluded until a production provider exists. Keep SMS disabled; verify email fallback for recovery and ensure no path writes to the memory SMS outbox.
+6. Complete SMTP, Google/Apple provider, FCM/APNs, verified deep links, backup/restore, monitoring, rollback, RPO/RTO and adversarial authorization acceptance as separately scoped work.
+7. Keep WBS v1.1 unchanged. No product merge or deployment without exact-SHA checks and owner authorization.
+
+---
 # Next execution — Feed comments and likes (2026-12-23)
 
 1. Fetch the current head of `feat/feed-comments-likes-beta1-2026-12-23`, open/update its Draft PR against live main and verify the compare is 0 commits behind.
