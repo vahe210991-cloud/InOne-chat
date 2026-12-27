@@ -13,7 +13,7 @@ import {
 
 const id = (value) => value.toString(16).padStart(32, '0');
 const limits = Object.freeze({
-  maxInputBytes: 10_000_000,
+  maxInputBytes: 150 * 1024 * 1024,
   maxTotalOutputBytes: 20_000_000,
   maxArtifacts: 4,
   maxImagePixels: 40_000_000,
