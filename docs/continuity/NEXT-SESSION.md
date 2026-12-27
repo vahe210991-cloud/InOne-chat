@@ -972,3 +972,13 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 - PR #360 is still open and separate, with seven successful workflows on exact head `e3f466692b063f56f0d18ede9e1ca73a60da1785`. Its branch is two commits behind current main and needs synchronization before merge.
 - PR #357 remains Draft/open; this addendum updates its evidence, not its lifecycle state. No unrelated PRs were changed or closed and no branches deleted.
 - The branch inventory remains a snapshot, not a complete per-branch diff/ancestry/CI classification.
+
+
+## Next execution — GitHub consolidation follow-up (2026-12-27)
+
+1. Synchronize PR #360 branch `integration/flutter-action-2.24.0-2026-12-26` with main `7cae043ad278508c20c312b0ece30158a6b06a75` using a non-force, ancestry-preserving operation.
+2. Resolve overlapping smoke-script/workflow edits by preserving both #359 runtime-smoke fixes and #360 Flutter Action v2.24.0 pins.
+3. Run all applicable exact-SHA workflows on the resulting #360 head. Do not merge until every required check passes on that exact SHA.
+4. Keep #360 open and preserve its branch until its own successful merge. Do not close or delete unrelated PRs/branches.
+5. Continue only the narrow duplicate review for old PRs that may contain #359 changes. #323 is already closed/unmerged and replaced; do not repeat its closure.
+6. Treat the 312-branch count as an inventory snapshot, not completed per-branch classification. Continue the full audit separately without mass cleanup.
