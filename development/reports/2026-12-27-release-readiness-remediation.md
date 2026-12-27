@@ -7,7 +7,7 @@ Implement the owner's requested release-readiness remediation on a clean branch 
 - Repository: `vahe210991-cloud/InOne-chat`
 - Base: `main` at `c18d8bb4db2704aac419fe07da5561230f29655f`
 - Branch: `fix/release-readiness-remediation-2026-12-27`
-- Implementation source checkpoint (before policy/continuity commits): `2d4d4c7380e96b18e0680661694a59f7a6857d6f`
+- Implementation source checkpoint after recovery-test corrections: `fae5b21dbd6b9e940771666346c566b8dd40f08e`
 - Status: IN PROGRESS / NOT ACCEPTED
 
 ## Owner scope decision
@@ -91,3 +91,10 @@ This tranche is **NOT ACCEPTED** until exact-SHA CI is green. The full remediati
 - Implementation PR: [#363](https://github.com/vahe210991-cloud/InOne-chat/pull/363), Draft, base `main` at `c18d8bb4db2704aac419fe07da5561230f29655f`.
 - Initial PR head: `7a2f8eafc64ca1027d92147d508753f0f98e799f`; subsequent regression-test correction and policy documentation updates moved the head. Always use the live PR head for acceptance.
 - Audit PR #362 remains a separate documentation-only audit and is not superseded by this implementation PR.
+
+## Exact-SHA CI correction history
+
+- Initial implementation head `7a2f8eafc64ca1027d92147d508753f0f98e799f`: Node suite found the new recovery test queried the in-memory mailbox by user ID instead of the verified profile email. Corrected the test fixture to use `alice@example.test`.
+- Follow-up head `8073bd78dca59d30555159d659a88c47b28d1812`: Node suite then found the six-digit code matcher was over-escaped in the test regex. Corrected the regex to use JavaScript word-boundary/digit patterns.
+- Current implementation head before this report update: `fae5b21dbd6b9e940771666346c566b8dd40f08e`. New exact-SHA Actions are running. The two prior failures are test-fixture failures, not product behavior failures; the corrected test is not yet PASS until it runs successfully on the final report SHA.
+- Earlier green results do not transfer to later SHAs. All final acceptance must be re-verified on the final PR head.
