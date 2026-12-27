@@ -152,4 +152,3 @@ Beta 1.0 WBS v1.1 denominator and baseline remain unchanged: 42% implementation 
 3. Implement the production-only worker entrypoint and Docker image against the supervisor's stdin/manifest/copy-ack protocol.
 4. Add real media fixture tests for JPEG/PNG/WebP/HEIC/HEIF, H.264/HEVC MP4, malformed/polyglot/truncated files, HDR/orientation, metadata stripping, resource exhaustion and output conformance.
 5. Produce immutable image digest, SBOM/vulnerability evidence, then complete Docker/PostgreSQL and disposable-host acceptance before any production activation.
-
