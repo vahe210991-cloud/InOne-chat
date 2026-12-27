@@ -268,3 +268,14 @@ Canonical details:
 - Production readiness requires real provider credentials, verified callback/client IDs, provider validation, native Google/Apple SDK callback integration, and end-to-end device testing. The stub is not a release fallback.
 - Existing provider audience configuration through environment variables is transitional only. The implementation must migrate its source of truth to an admin-managed backend configuration store without exposing secret values or weakening fail-closed behavior.
 
+## Owner decision — Feed image rendition and HDR policy (2026-12-27)
+
+The owner explicitly approved the following image-processing parameters for Feed:
+
+- Preview: WebP, 2048 px maximum long edge, encoder quality 82.
+- Thumbnail: WebP, 512 px maximum long edge, encoder quality 76.
+- HDR HEIC/HEIF: tone-map to SDR before producing WebP derivatives. The output must preserve correct orientation and color interpretation; tone mapping must be deterministic and covered by fixture tests.
+- Preserve the uploaded original separately in encrypted Feed storage. The original is not a client playback derivative and remains subject to the separately approved storage/retention policy.
+- Strip privacy-sensitive metadata from published derivatives, including GPS/location metadata. Do not silently strip the source original's metadata when preserving it; original access remains private and retention-controlled.
+
+This is a product rendition decision only. It does not approve a specific decoder library/version, libvips/FFmpeg build, base image, resource ceilings, storage retention duration, worker image digest, deployment or production activation. Feed remains fail-closed until these are independently implemented and accepted.
