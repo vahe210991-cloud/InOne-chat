@@ -42,7 +42,7 @@ The 24 rows are release-relevant functional/technical areas. Historical archives
 
 ### A3. Overall test readiness
 
-Test assets are extensive: 154 backend test files, 51 mobile test files, 3 mobile integration-test files, and one package-level Contact Card test file are present in the recursive tree. Rust coverage includes inline and crate tests; prior project evidence records 64 inline Rust tests for the control-store crosswalk.
+Test assets are extensive: 154 backend test files, 51 mobile test files, 3 mobile integration-test files, and one package-level Contact Card test file are present in the recursive tree. Rust coverage includes inline and crate tests; the current exact-SHA test count and device acceptance are not certified by this audit.
 
 This inventory is not equivalent to a green current-SHA test run. On this audit SHA, three relevant workflows were still in progress at the time of inspection:
 
@@ -64,7 +64,7 @@ The recursive Git tree for the audited commit contains **1,981 entries** and is 
 | mobile/rust/ | Rust FFI crate for native MLS/session storage and protected key operations. |
 | inone-development-archive-0.6.0/engine/ | Canonical Beta 1.0 Engine B Node.js backend. The directory name is historical; engine README explicitly says it is the active canonical backend. |
 | inone-development-archive-0.6.0/engine/src/ | HTTP API, identity/authentication, PostgreSQL store, migration runner, email, push, Feed, Contact Card, provider auth and call control. |
-| inone-development-archive-0.6.0/engine/migrations/ | 55 SQL migrations, numbered 0002 through 0055. |
+| inone-development-archive-0.6.0/engine/migrations/ | 54 SQL migrations, numbered 0002 through 0055. |
 | inone-development-archive-0.6.0/engine/test/ | 154 backend test files, including PostgreSQL and integration-oriented tests. |
 | packages/inone_contact_card/ | Separate Flutter Contact Card package with domain, data, presentation and UI layers. |
 | .github/workflows/ | CI, platform builds, backend compose acceptance, MLS/FRB, Contact Card, security and other validation workflows. |
@@ -164,7 +164,7 @@ This section distinguishes production-impacting stubs/gates from intentionally i
 | Flutter unit/widget | 51 files under mobile/test/ | Broad API client, repositories, session, UI and interaction tests. Many are callback/fake-session tests. |
 | Flutter integration | 3 files under mobile/integration_test/ | Real Engine auth host E2E, WebRTC native fingerprint probe, SQLCipher/protected-store runtime smoke. Requires configured services/platform runners. |
 | Contact Card package | 1 package-level test file | Domain/package coverage exists; app adapter tests are additional mobile tests. |
-| Rust/OpenMLS | Rust crate tests and CI validation workflows | Prior source crosswalk records 64 inline control-store tests; native runtime must still be accepted on devices. |
+| Rust/OpenMLS | Rust crate tests and CI validation workflows | Rust crate test source and CI workflows exist; native runtime must still be accepted on devices. |
 | CI | backend compose, Flutter, iOS, FRB, MLS, Contact Card, security and other workflows | Current-SHA status must be read from exact runs; existence of a workflow is not PASS. |
 | Performance/load | bench directories and selected worker tests exist | No current production-scale load/soak result or accepted capacity target was established in this audit. |
 | Real external integrations | SMTP, FCM/APNs, OAuth, SMS, TURN | Live provider/device acceptance remains outstanding. |
