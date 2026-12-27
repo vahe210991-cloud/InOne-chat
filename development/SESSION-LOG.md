@@ -159,4 +159,4 @@
 - Confirmed release gates include ordinary-build MLS disabled, Calls media blocked by identityBindingVerified=false, SMS memory outbox/no provider injection, Feed upload disabled by default, and incomplete production operations evidence.
 - Current-SHA Flutter mobile, FRB and iOS Actions were IN_PROGRESS when inspected. No current-SHA backend Node/PostgreSQL result was present. Historical test totals from SHA 4635398d0f2437edf52d99147b24006817344fd8 are explicitly not treated as current-SHA acceptance.
 - No production code, tests, workflows, schema, config, branches or infrastructure were changed. No tests were run outside GitHub Actions.
-- Branch HEAD after report/log/continuity updates: to be verified before PR creation.
+- Branch HEAD at PR creation: 44619149731c5c44009ec7ff3a6ff9a5790e1b46. Draft documentation-only PR #362 opened against main; exact-SHA integrity, Node/PostgreSQL, Rust/OpenMLS, SBOM and RustSec checks were queued/in progress at initial PR verification.
