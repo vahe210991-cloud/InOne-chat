@@ -477,7 +477,7 @@ test('verified-phone recovery falls back to email and never writes to the memory
     await post(base, '/recovery/start', { userId: ALICE, locale: 'ru' });
     assert.equal(srv.smsOutbox(PHONE_A).length, 0, 'disabled SMS must never be sent to the memory outbox');
 
-    const email = srv.mailbox(ALICE).filter((message) => /\\b\\d{6}\\b/.test(message.text)).at(-1);
+    const email = srv.mailbox('alice@example.test').filter((message) => /\\b\\d{6}\\b/.test(message.text)).at(-1);
     assert.ok(email, 'email recovery code is delivered through the configured mail path');
     const code = email.text.match(/\\b(\\d{6})\\b/)[1];
     await post(base, '/recovery/complete', { userId: ALICE, code, newPassword: NEW_PW });
