@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createServer, RECOVERY_DELAY_MS } from '../src/server.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
 import { createMemoryStore } from '../src/store-memory.js';
+import { hashPassword } from '../src/account-rules.js';
 import { createVerified, startRecovery, smsCodeFrom, linkTokenFrom, confirmLink } from './recovery-helpers.js';
 
 const FIXTURE_1 = randomBytes(16).toString('hex');
@@ -450,7 +451,16 @@ test('verified-phone recovery falls back to email and never writes to the memory
   await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
   try {
-    await ChatClient.create(base, ALICE, 'A_PHONE', PW);
+    const created = store.createVerifiedAccount({
+      userId: ALICE,
+      passwordHash: hashPassword(PW),
+      email: 'alice@example.test',
+      nickname: 'Alice',
+      nowMs: Date.now(),
+      joinDefaultOrg: false,
+      locale: 'ru',
+    });
+    assert.equal(created, 'ok');
     store.phoneUpdate(ALICE, (current) => ({
       next: {
         ...current,
