@@ -832,3 +832,12 @@ For `22629af8746bb136421630038a3cb88bea955d6e`:
 ### Final count correction at 23:32 +04
 
 After PR #358 was merged and source PR #355 closed, a fresh GitHub API enumeration reports **60 open PRs**. The preceding 62 count was the snapshot taken before those two state transitions. Branch count remains 312.
+
+
+## Authoritative update — 2026-12-27
+
+- Live main: `7cae043ad278508c20c312b0ece30158a6b06a75`, after PR #359 merge.
+- PR #359 merged; all 11 exact-head workflows passed on `a8f4c4f46f5d648f337e27242b5159ac7522a2c2`.
+- PR #323 is closed without merge and its dependency-only change is superseded by #359. Its branch is retained.
+- PR #360 remains open, separate and not superseded. Seven workflows passed on its exact head `e3f466692b063f56f0d18ede9e1ca73a60da1785`; branch synchronization with current main is still required before merge.
+- PR #357 remains Draft/open. No unrelated PR closures or branch deletions. Full inventory classification is still incomplete.
