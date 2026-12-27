@@ -175,3 +175,14 @@
 - HEVC and HEIC/HEIF are ingestion formats, not required client playback formats. Worker must validate actual media, preserve orientation/color/HDR behavior and run in isolation.
 - This freezes the product media profile only. Production decoder image digest/library versions, CPU/memory/time bounds, storage/retention/cleanup, worker deployment and real-host acceptance remain unresolved. Do not enable Feed upload yet.
 - Canonical decision: docs/continuity/DECISIONS.md; report: development/reports/2026-12-27-release-readiness-remediation.md.
+
+
+## 2026-12-27 — Feed codec policy enforcement stage
+
+- Created `feat/feed-production-decoder-profile-2026-12-27` from the latest owner-approved remediation checkpoint.
+- Enforced JPEG/PNG/WebP/HEIC/HEIF image inputs; MP4/H.264 or MP4/HEVC + AAC video inputs; WebP image outputs and MP4 video outputs.
+- Added 20 MiB image, 100 MiB video, 60-second, 30-FPS and 1920×1080 video hard caps. Animated GIF/AVIF and unsupported formats are rejected.
+- Video codec metadata is mandatory and must report H.264/HEVC plus AAC. Added pure-policy and supervised-manifest tests.
+- This stage does not implement actual media decoding or production image build. Image rendition dimensions/quality remain an owner decision; exact toolchain versions/build flags need engineering/security review; production digest/SBOM/resource/deployment/host acceptance remain outstanding.
+- Feed upload stays disabled; no acceptance worker publication, production activation, SMS, Calls or MLS changes.
+- Report: `development/reports/2026-12-27-release-readiness-remediation.md`.
