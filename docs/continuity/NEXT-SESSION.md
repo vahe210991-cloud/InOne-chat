@@ -962,3 +962,13 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 4. After each merge, refresh main and rerun affected workflows.
 5. Continue full per-branch diff/ancestry/CI classification for all remaining refs, including branches without PRs and closed PR heads.
 6. Close superseded PRs only after replacement merge and unique-content verification. Delete branch refs only when safe and through an authorized GitHub operation.
+
+
+## Source-of-truth update — PR #359 closeout (2026-12-27)
+
+- Live main after merge: `7cae043ad278508c20c312b0ece30158a6b06a75`.
+- PR #359 merged at 2026-12-27 03:42:37 UTC; its exact head `a8f4c4f46f5d648f337e27242b5159ac7522a2c2` has 11/11 returned workflows successful.
+- PR #323 closed without merge; it contained only the archived Engine firebase-admin dependency update now carried by #359. Source branch retained.
+- PR #360 is still open and separate, with seven successful workflows on exact head `e3f466692b063f56f0d18ede9e1ca73a60da1785`. Its branch is two commits behind current main and needs synchronization before merge.
+- PR #357 remains Draft/open; this addendum updates its evidence, not its lifecycle state. No unrelated PRs were changed or closed and no branches deleted.
+- The branch inventory remains a snapshot, not a complete per-branch diff/ancestry/CI classification.
