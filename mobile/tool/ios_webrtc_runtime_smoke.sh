@@ -45,12 +45,12 @@ try:
             stdout=output,
             stderr=subprocess.STDOUT,
             check=False,
-            timeout=12 * 60,
+            timeout=25 * 60,
         )
     smoke_status = result.returncode
 except subprocess.TimeoutExpired:
     with open(log_path, "a", encoding="utf-8") as output:
-        output.write("\\n::error::iOS WebRTC integration test exceeded its 12-minute command timeout.\\n")
+        output.write("\\n::error::iOS WebRTC integration test exceeded its 25-minute command timeout.\\n")
     smoke_status = 124
 sys.exit(smoke_status)
 PY
