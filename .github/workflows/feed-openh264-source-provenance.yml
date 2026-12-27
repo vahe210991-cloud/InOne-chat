@@ -1,0 +1,96 @@
+name: Feed OpenH264 source provenance
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/feed-openh264-source-provenance.yml'
+      - 'development/reports/2026-12-27-feed-openh264-experiment-plan.md'
+  push:
+    branches:
+      - experiment/feed-openh264-encoder-2026-12-27
+    paths:
+      - '.github/workflows/feed-openh264-source-provenance.yml'
+      - 'development/reports/2026-12-27-feed-openh264-experiment-plan.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-openh264-source-provenance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-upstream-sources:
+    name: Verify pinned source archives and upstream signatures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install verification tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends curl ca-certificates gnupg jq
+
+      - name: Verify FFmpeg 9.1 signature and archive digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+
+          archive="ffmpeg-9.1.tar.xz"
+          signer="FCF986EA15E6E293A5644F10B4322F04D67658D8"
+          expected_sha="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
+
+          curl --fail --location --retry 3 --output "$archive" "https://ffmpeg.org/releases/$archive"
+          curl --fail --location --retry 3 --output "$archive.asc" "https://ffmpeg.org/releases/$archive.asc"
+
+          printf '%s: %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
+
+          gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys "$signer"
+          actual_fingerprints="$(gpg --batch --with-colons --fingerprint "$signer" | awk -F: '$1 == "fpr" { print $10 }')"
+          grep -Fxq "$signer" <<< "$actual_fingerprints"
+
+          status_file="$work/gpg-status.txt"
+          if ! gpg --batch --status-fd 1 --verify "$archive.asc" "$archive" >"$status_file" 2>"$work/gpg-stderr.txt"; then
+            cat "$work/gpg-stderr.txt" >&2
+            exit 1
+          fi
+          grep -F "[GNUPG:] VALIDSIG $signer " "$status_file"
+          echo "FFmpeg 9.1 archive digest and release signature verified."
+
+      - name: Verify OpenH264 2.7.0 source archive and signed tag identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+
+          archive="openh264-2.7.0.tar.gz"
+          expected_sha="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
+          curl --fail --location --retry 3 --output "$archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
+          printf '%s: %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
+
+          ref_json="$(curl --fail --silent --show-error --location \
+            -H 'Accept: application/vnd.github+json' \
+            https://api.github.com/repos/cisco/openh264/git/ref/tags/v2.7.0)"
+          object_type="$(jq -r '.object.type' <<< "$ref_json")"
+          object_sha="$(jq -r '.object.sha' <<< "$ref_json")"
+          test "$object_type" = "tag"
+
+          tag_json="$(curl --fail --silent --show-error --location \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/cisco/openh264/git/tags/$object_sha")"
+          verified="$(jq -r '.verification.verified' <<< "$tag_json")"
+          target_sha="$(jq -r '.object.sha' <<< "$tag_json")"
+          test "$verified" = "true"
+          case "$target_sha" in
+            1bca623*) ;;
+            *) echo "Unexpected OpenH264 v2.7.0 target commit: $target_sha" >&2; exit 1 ;;
+          esac
+          echo "OpenH264 2.7.0 archive digest, signed tag and target commit verified."
