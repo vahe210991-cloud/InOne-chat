@@ -1,3 +1,15 @@
+# Current remediation addendum — 2026-12-27
+
+- Current main baseline for this remediation: `c18d8bb4db2704aac419fe07da5561230f29655f`.
+- Remediation branch: `fix/release-readiness-remediation-2026-12-27`.
+- Owner decision dated 2026-12-27 supersedes older default-off notes: native MLS now defaults to enabled in ordinary Android/iOS builds. Explicit false is diagnostic-only; fail-closed SQLCipher/protected-store behavior and no plaintext fallback remain mandatory.
+- SMS has no production provider and is excluded for now. Keep SMS disabled; production config rejects enabling the memory sender. Recovery for legacy verified-phone accounts falls back to email when SMS is unavailable.
+- Calls media remains fail-closed until AIRK/RAK/DIK and signed DTLS transcript are independently reviewed and implemented. Do not remove the identity guard by itself.
+- Feed publishing is approved in scope, but default activation remains blocked on production decoder image/policy, storage, quota, retention and real-host acceptance. The test-only decoder is not production.
+- Audit/implementation PR #362 remains a documentation-only audit. This remediation branch is separate and must be reviewed independently.
+- WBS v1.1 weights and historical 42% implementation / 31% verification baseline are unchanged.
+
+---
 # Latest source-of-truth addendum — 2026-11-26
 
 Fetch the live `main` branch before any further work. The dated header below (2026-11-23) is historical and is superseded for current FEED/PROFILE status by this addendum and [CURRENT-STATE.md](CURRENT-STATE.md).
