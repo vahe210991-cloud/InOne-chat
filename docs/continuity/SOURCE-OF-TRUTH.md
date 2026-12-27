@@ -568,4 +568,12 @@ The product split does not automatically imply separate or shared identity servi
 - Blocked/open: PR #359 (Android runtime smoke failed, Native MLS iOS job cancelled); PR #360 (iOS WebRTC runtime smoke failed).
 - Inventory: 312 branch refs, 60 open PRs. No branch refs deleted. Full branch-by-branch classification and post-merge main CI are outstanding.
 - Detailed evidence: `development/reports/2026-12-26-github-branches-consolidation-audit.md`.
-undefined
+
+## Authoritative source-of-truth update — 2026-12-27
+
+- Live main after PR #359: `7cae043ad278508c20c312b0ece30158a6b06a75`.
+- PR #359 merged at 2026-12-27 03:42:37 UTC; all 11 returned workflows passed on exact head `a8f4c4f46f5d648f337e27242b5159ac7522a2c2`.
+- PR #323 is closed without merge. Its only changes were the archived Engine firebase-admin dependency update now included in #359; source branch retained.
+- PR #360 remains open and separate. Seven workflows passed on exact head `e3f466692b063f56f0d18ede9e1ca73a60da1785`; its branch is two commits behind main and requires synchronization before merge.
+- PR #357 remains Draft/open. This update does not merge it. No unrelated PRs were closed or modified and no branches were deleted.
+- Full branch-by-branch diff, ancestry and CI classification remains incomplete.
