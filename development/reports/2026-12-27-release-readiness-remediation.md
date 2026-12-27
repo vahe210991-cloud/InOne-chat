@@ -7,7 +7,7 @@ Implement the owner's requested release-readiness remediation on a clean branch 
 - Repository: `vahe210991-cloud/InOne-chat`
 - Base: `main` at `c18d8bb4db2704aac419fe07da5561230f29655f`
 - Branch: `fix/release-readiness-remediation-2026-12-27`
-- Current source checkpoint: `efca9c4787e0a34bc09e16792c70f611744d47c0`
+- Implementation source checkpoint (before policy/continuity commits): `2d4d4c7380e96b18e0680661694a59f7a6857d6f`
 - Status: IN PROGRESS / NOT ACCEPTED
 
 ## Owner scope decision
@@ -65,3 +65,29 @@ Implement the owner's requested release-readiness remediation on a clean branch 
 ## Acceptance
 
 This tranche is **NOT ACCEPTED** until exact-SHA CI is green. The full remediation remains in progress. Calls media must remain fail-closed until the reviewed cryptographic protocol is implemented; Feed upload must remain closed until the real decoder/storage pipeline is production-accepted; SMS remains excluded until a real provider is intentionally added.
+## WBS and cumulative progress
+
+- Mapping: Beta 1.0 WBS v1.1 — Frontend Flutter/UI, API↔UI integration, MLS/mobile security/storage, Backend/API/data, QA/CI/E2E and DevOps/release readiness.
+- The approved WBS denominator and baseline remain unchanged: Beta 1.0 42% implementation / 31% verification; Beta 2.0 2% / 0%; historical InOne overall 25%. This remediation tranche does not claim any WBS percentage increase because the exact-SHA acceptance gate has not completed.
+
+## Five preceding workstreams reviewed
+
+1. 2026-12-26 behavioral coverage audit of 181 registered user actions.
+2. 2026-12-24 Beta 1.0 priority remediation and Feed/Calls/provider boundaries.
+3. 2026-12-19 Calls CALL-00 source audit, device-identity proposal and API contract verification.
+4. 2026-12-21 Feed production worker lifecycle and decoder-stack evaluation.
+5. 2026-11-25 Beta 1.0 supply-chain audit and production operations runbook.
+
+## Five next tasks
+
+1. Finish exact-SHA CI for this PR and correct any failures without weakening checks.
+2. Complete Android/iOS physical MLS, two-device, persistence/recovery, revocation and security acceptance.
+3. Obtain the independent AIRK/RAK/DIK cryptographic review, then implement and test the Calls native signer and signed DTLS transcript binding.
+4. Freeze the Feed media/codec/rendition/resource policy, build and pin the production decoder, and complete worker/storage/retention real-host acceptance.
+5. Complete provider OAuth, SMTP, APNs/FCM, backup/restore, monitoring, rollback and security regression acceptance.
+
+## PR state at first opening
+
+- Implementation PR: [#363](https://github.com/vahe210991-cloud/InOne-chat/pull/363), Draft, base `main` at `c18d8bb4db2704aac419fe07da5561230f29655f`.
+- Initial PR head: `7a2f8eafc64ca1027d92147d508753f0f98e799f`; subsequent regression-test correction and policy documentation updates moved the head. Always use the live PR head for acceptance.
+- Audit PR #362 remains a separate documentation-only audit and is not superseded by this implementation PR.
