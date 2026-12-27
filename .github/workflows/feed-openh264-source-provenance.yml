@@ -48,7 +48,7 @@ jobs:
 
           curl --fail --location --retry 3 --output "$archive" "https://ffmpeg.org/releases/$archive"
           curl --fail --location --retry 3 --output "$archive.asc" "https://ffmpeg.org/releases/$archive.asc"
-          printf '%s  %s\\n' "$expected_sha" "$archive" | sha256sum --check --strict
+          printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
           curl --fail --location --retry 3 --output ffmpeg-devel.asc https://ffmpeg.org/ffmpeg-devel.asc
           gpg --batch --import ffmpeg-devel.asc
@@ -75,7 +75,7 @@ jobs:
           expected_sha="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
           expected_commit="1bca62311e447fd9c39fc93de2c4b96cd5ce971c"
           curl --fail --location --retry 3 --output "$archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
-          printf '%s  %s\\n' "$expected_sha" "$archive" | sha256sum --check --strict
+          printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
           ref_json="$(curl --fail --silent --show-error --location \\
             -H 'Accept: application/vnd.github+json' \\
