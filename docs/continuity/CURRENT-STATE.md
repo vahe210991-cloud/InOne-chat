@@ -234,3 +234,11 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - This is policy enforcement only. No real production decoder worker/image exists yet. Sharp/libvips/FFmpeg versions/build flags, immutable image digest/SBOM, image rendition dimensions/quality, worker resource/storage/deployment settings and real-host acceptance remain outstanding.
 - Feed upload remains disabled. Do not publish or reuse the acceptance-only worker.
 - Report: `development/reports/2026-12-27-release-readiness-remediation.md` (Feed decoder policy enforcement section).
+
+## Feed image rendition and HDR owner approval — 2026-12-27
+
+- Preview: WebP, 2048 px maximum long edge, quality 82.
+- Thumbnail: WebP, 512 px maximum long edge, quality 76.
+- HDR HEIC/HEIF is tone-mapped to SDR for WebP derivatives; orientation and color handling must be fixture-tested.
+- Preserve the uploaded original separately in encrypted Feed storage. Published derivatives must strip privacy-sensitive metadata, including GPS/location metadata.
+- This is product-policy approval only. Decoder/library versions, build flags, immutable image digest, resource ceilings, storage/retention, deployment and real-host acceptance remain open. Feed upload/worker production activation remains disabled.
