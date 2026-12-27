@@ -89,7 +89,8 @@ test('production Flutter entry keeps native MLS fail-closed by default pending d
   assert.ok(mobileHost.includes('Platform.isAndroid || Platform.isIOS'));
   assert.ok(mobileHost.includes('runApp(InOneMobileApp(enablePush: supportsPush))'));
   assert.ok(nativeApp.includes('const _nativeMlsEnabled = bool.fromEnvironment'));
-  assert.ok(nativeApp.includes('defaultValue: false'));
+  assert.ok(nativeApp.includes('defaultValue: true'));
+  assert.ok(nativeApp.includes('no plaintext or legacy-message fallback'));
   assert.equal(mobilePubspec.includes('webview_flutter:'), false);
   assert.equal(mobileHost.includes('WebView'), false);
 });
