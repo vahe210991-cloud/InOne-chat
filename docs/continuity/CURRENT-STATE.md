@@ -204,3 +204,13 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter analyze, `flutter test`, mandatory interaction gate, Android emulator smoke and iOS simulator/device/WebRTC smoke all PASS on the exact SHA.
 - Findings: P0 0 confirmed, P1 5, P2 6, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
 - No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.
+
+
+## Production release readiness audit — 2026-12-27
+
+- Audit baseline: main SHA c18d8bb4db2704aac419fe07da5561230f29655f.
+- Full report: development/reports/RELEASE-READINESS-AUDIT.md on branch audit/release-readiness-2026-12-27.
+- Verdict: NOT READY. Assessed 24 areas: READY 0; READY WITH CONDITIONS 5; NOT READY 14; NOT IMPLEMENTED 3; NOT VERIFIED 2.
+- Confirmed key release gates: native MLS remains disabled in ordinary builds; Calls media is blocked by the false device-identity binding gate; SMS uses an in-memory sender/no production provider injection; Feed upload defaults off; production deployment, monitoring, backup/restore, rollback and RPO/RTO lack operational acceptance.
+- Current-main Flutter mobile, FRB generation and iOS workflows were in progress at audit inspection. Previous Node/PostgreSQL test totals belong to an earlier SHA and are not current-baseline acceptance.
+- This audit changed documentation only. It does not approve release, enable MLS/calls/Feed, alter WBS v1.1 or authorize merge/deployment.

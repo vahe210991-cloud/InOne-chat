@@ -148,3 +148,15 @@
 - Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter `flutter analyze`, `flutter test` and mandatory interaction coverage gate have since passed on the exact SHA; Android emulator smoke and iOS simulator build/WebRTC smoke remain pending.
 - Findings: P0 0 confirmed, P1 5, P2 6, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
 - No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.
+
+
+## 2026-12-27 — Production release readiness audit
+
+- Audited repository main at exact SHA c18d8bb4db2704aac419fe07da5561230f29655f.
+- Recursive tree: 1,981 entries. Inventory covered Flutter mobile, Rust MLS bridge, canonical Engine B backend, PostgreSQL/migrations, Contact Card, Feed, Calls, push, organizations, CI/CD and production operations; historical/reference trees were classified separately.
+- Added development/reports/RELEASE-READINESS-AUDIT.md on branch audit/release-readiness-2026-12-27.
+- Verdict: NOT READY. Matrix: READY 0; READY WITH CONDITIONS 5; NOT READY 14; NOT IMPLEMENTED 3; NOT VERIFIED 2.
+- Confirmed release gates include ordinary-build MLS disabled, Calls media blocked by identityBindingVerified=false, SMS memory outbox/no provider injection, Feed upload disabled by default, and incomplete production operations evidence.
+- Current-SHA Flutter mobile, FRB and iOS Actions were IN_PROGRESS when inspected. No current-SHA backend Node/PostgreSQL result was present. Historical test totals from SHA 4635398d0f2437edf52d99147b24006817344fd8 are explicitly not treated as current-SHA acceptance.
+- No production code, tests, workflows, schema, config, branches or infrastructure were changed. No tests were run outside GitHub Actions.
+- Branch HEAD at PR creation: 44619149731c5c44009ec7ff3a6ff9a5790e1b46. Draft documentation-only PR #362 opened against main; exact-SHA integrity, Node/PostgreSQL, Rust/OpenMLS, SBOM and RustSec checks were queued/in progress at initial PR verification.
