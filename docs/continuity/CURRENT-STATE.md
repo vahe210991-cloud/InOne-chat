@@ -242,3 +242,10 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - HDR HEIC/HEIF is tone-mapped to SDR for WebP derivatives; orientation and color handling must be fixture-tested.
 - Preserve the uploaded original separately in encrypted Feed storage. Published derivatives must strip privacy-sensitive metadata, including GPS/location metadata.
 - This is product-policy approval only. Decoder/library versions, build flags, immutable image digest, resource ceilings, storage/retention, deployment and real-host acceptance remain open. Feed upload/worker production activation remains disabled.
+
+## Feed OpenH264 encoder experiment — 2026-12-27
+
+- Owner authorized OpenH264 as an experimental H.264 encoder candidate only. No production selection or binary distribution is approved.
+- Initial target: H.264 Constrained Baseline, Level 3.1 or lower, 8-bit 4:2:0, up to 720p30. Output bitstream and playback must be independently validated.
+- AAC-LC is encoded separately. A non-shipping libx264 reference may be used for matched-bitrate comparison only; no automatic fallback is allowed.
+- Experiment plan: `development/reports/2026-12-27-feed-openh264-experiment-plan.md`. No encoder has been built or benchmarked yet. Feed remains disabled.
