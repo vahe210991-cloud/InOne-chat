@@ -137,7 +137,7 @@ jobs:
             --enable-demuxer=mov
             --enable-muxer=mp4
             --enable-indev=lavfi
-            --enable-decoder=h264,aac
+            --enable-decoder=h264,aac,wrapped_avframe
             --enable-encoder=libopenh264,aac
             --enable-parser=h264,aac
             --enable-filter=testsrc2,sine,scale,aresample,format
