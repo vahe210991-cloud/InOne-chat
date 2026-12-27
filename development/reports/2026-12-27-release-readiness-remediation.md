@@ -128,7 +128,7 @@ Not implemented or accepted in this slice:
 
 - Actual HEIC/HEIF or HEVC decoding/transcoding worker binary and production Docker image.
 - Exact Sharp/libvips and FFmpeg versions/build flags, dependency lock/SBOM, immutable production image digest and vulnerability report.
-- Image preview/thumbnail pixel dimensions and quality/encoding settings. Owner approved the formats and output families but did not specify these rendition details; do not invent them.
+- Image rendition details are now owner-approved: WebP preview 2048 px / quality 82; WebP thumbnail 512 px / quality 76; HDR HEIC/HEIF tone-mapped to SDR; encrypted source original retained separately; published derivatives strip privacy-sensitive metadata.
 - Production worker resource limits, storage/retention/cleanup settings, deployment manifest and real-host acceptance.
 
 Feed upload and worker production activation remain fail-closed. The acceptance-only worker is not reused or published. No SMS, Calls, MLS, API upload, storage, production infrastructure or secrets were changed in this slice.
@@ -170,3 +170,6 @@ The approval does not select or pin Sharp/libvips, FFmpeg, libheif, the base ima
 2. Implement a production-only worker image and entrypoint that reads one bounded media stream from stdin, validates actual content, writes only server-approved derivatives in the worker scratch area, emits the supervisor's bounded JSON manifest, and waits for copy acknowledgement. Do not reuse the acceptance worker.
 3. Add deterministic fixtures for orientation, ICC/color profiles, HDR tone mapping, GPS/EXIF stripping, HEIC/HEIF, H.264/HEVC+AAC, malformed/polyglot/truncated media, and resource exhaustion.
 4. Run exact-SHA CI and isolated Docker acceptance. Then determine finite production resource ceilings and retention/deployment settings from measured workloads and threat review. Keep Feed disabled until all gates pass.
+
+
+Toolchain evaluation: `development/reports/2026-12-27-feed-decoder-toolchain-evaluation.md`. This is a candidate assessment, not a pinned or accepted build.
