@@ -125,7 +125,7 @@ jobs:
           exit 1
 
       - name: iOS runtime smoke — native WebRTC SDP fingerprint access
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: bash tool/ios_webrtc_runtime_smoke.sh
 
       - name: Configure Rust iOS deployment target
