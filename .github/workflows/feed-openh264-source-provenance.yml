@@ -77,9 +77,7 @@ jobs:
           curl --fail --location --retry 3 --output "$archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
           printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum --check --strict
 
-          ref_json="$(curl --fail --silent --show-error --location \\
-            -H 'Accept: application/vnd.github+json' \\
-            https://api.github.com/repos/cisco/openh264/git/ref/tags/v2.7.0)"
+          ref_json="$(curl --fail --silent --show-error --location -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cisco/openh264/git/ref/tags/v2.7.0)"
           ref_type="$(jq -r '.object.type' <<< "$ref_json")"
           ref_sha="$(jq -r '.object.sha' <<< "$ref_json")"
           if [ "$ref_type" != "commit" ]; then
@@ -91,9 +89,7 @@ jobs:
             exit 1
           fi
 
-          commit_json="$(curl --fail --silent --show-error --location \\
-            -H 'Accept: application/vnd.github+json' \\
-            "https://api.github.com/repos/cisco/openh264/commits/$expected_commit")"
+          commit_json="$(curl --fail --silent --show-error --location -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/cisco/openh264/commits/$expected_commit")"
           verified="$(jq -r '.commit.verification.verified' <<< "$commit_json")"
           reason="$(jq -r '.commit.verification.reason' <<< "$commit_json")"
           commit_sha="$(jq -r '.sha' <<< "$commit_json")"
