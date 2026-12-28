@@ -275,7 +275,7 @@ jobs:
           print("Constrained Baseline SPS accepted:", json.dumps(result, sort_keys=True))
           PY
 
-          "$ffmpeg" -hide_banner -v error -i "$work/openh264-smoke.mp4" -f null -
+          "$ffmpeg" -hide_banner -v error -i "$work/openh264-smoke.mp4" -c:v wrapped_avframe -c:a aac -f null -
           {
             echo "Smoke fixture: 10 seconds, 1280x720, 30 FPS"
             echo "Video: H.264 Constrained Baseline, Level <= 3.1, 8-bit 4:2:0"
