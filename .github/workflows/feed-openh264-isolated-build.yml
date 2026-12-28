@@ -82,7 +82,39 @@ jobs:
           mkdir -p sources
           tar -xf "$ffmpeg_archive" -C sources
           tar -xzf "$openh264_archive" -C sources
+
+          # FFmpeg 9.1's libopenh264 wrapper passes FFmpeg's AV_PROFILE_* value
+          # (578 for constrained-baseline) directly to OpenH264's EProfileIdc.
+          # OpenH264 expects H.264 profile_idc values (66/77/100), not FFmpeg's
+          # internal profile enum. Apply a narrow, auditable experiment-only fix.
+          python3 - "$work/sources/ffmpeg-9.1/libavcodec/libopenh264enc.c" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          old = "    param.sSpatialLayers[0].uiProfileIdc        = s->profile;"
+          new = """    switch (s->profile) {
+              case AV_PROFILE_H264_MAIN:
+                  param.sSpatialLayers[0].uiProfileIdc = PRO_MAIN;
+                  break;
+              case AV_PROFILE_H264_HIGH:
+                  param.sSpatialLayers[0].uiProfileIdc = PRO_HIGH;
+                  break;
+              case AV_PROFILE_H264_CONSTRAINED_BASELINE:
+              case AV_PROFILE_UNKNOWN:
+              default:
+                  param.sSpatialLayers[0].uiProfileIdc = PRO_BASELINE;
+                  break;
+          }"""
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one upstream profile assignment; refusing an ambiguous patch")
+          path.write_text(source.replace(old, new), encoding="utf-8")
+          print("Applied FFmpeg/OpenH264 profile enum translation: AV_PROFILE_* -> EProfileIdc")
+          PY
+          grep -n -A12 'switch (s->profile)' "$work/sources/ffmpeg-9.1/libavcodec/libopenh264enc.c" > "$work/ffmpeg-openh264-profile-fix.txt"
+
           echo "Both pinned source archives and upstream signatures verified before compilation."
+          echo "An experiment-only wrapper patch maps FFmpeg profile enums to OpenH264 EProfileIdc values."
 
       - name: Build OpenH264 from pinned source
         shell: bash
