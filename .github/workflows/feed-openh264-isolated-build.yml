@@ -165,6 +165,7 @@ jobs:
             --enable-avfilter
             --enable-avdevice
             --enable-libopenh264
+            --enable-bsf=trace_headers
             --enable-protocol=file
             --enable-demuxer=mov
             --enable-muxer=mp4
@@ -208,19 +209,42 @@ jobs:
             -movflags +faststart "$work/openh264-smoke.mp4" 2>&1 | tee "$work/openh264-encode.log"
 
           "$ffprobe" -v error -show_entries stream=index,codec_name,profile,level,width,height,pix_fmt,r_frame_rate,sample_rate,channels -of json "$work/openh264-smoke.mp4" > "$work/openh264-smoke-probe.json"
-          python3 - "$work/openh264-smoke-probe.json" <<'PY'
-          import json, sys
+          "$ffmpeg" -hide_banner -loglevel info -i "$work/openh264-smoke.mp4" -map 0:v:0 -c:v copy -bsf:v trace_headers -f null - 2> "$work/openh264-sps-trace.log"
+          python3 - "$work/openh264-smoke-probe.json" "$work/openh264-sps-trace.log" <<'PY'
+          import json, re, sys
           streams = json.load(open(sys.argv[1], encoding="utf-8"))["streams"]
+          trace = open(sys.argv[2], encoding="utf-8").read()
           video = next(s for s in streams if s.get("codec_name") == "h264")
           audio = next(s for s in streams if s.get("codec_name") == "aac")
-          assert video.get("profile") == "Constrained Baseline", video
+
+          # FFmpeg exposes AV_PROFILE_H264_CONSTRAINED_BASELINE as enum 578
+          # on builds that do not resolve the display label in ffprobe JSON.
+          # Verify the encoded SPS flags independently of that display metadata.
+          assert video.get("profile") in (578, "Constrained Baseline"), video
+
+          def values(field):
+              pattern = rf"^\s*{re.escape(field)}\s*[^\n]*?:\s*(\d+)\s*$"
+              return [int(value) for value in re.findall(pattern, trace, re.MULTILINE)]
+
+          profile_ids = values("profile_idc")
+          constrained_flags = values("constraint_set1_flag")
+          levels = values("level_idc")
+          assert profile_ids and all(value == 66 for value in profile_ids), profile_ids
+          assert constrained_flags and all(value == 1 for value in constrained_flags), constrained_flags
+          assert levels and all(value <= 31 for value in levels), levels
           assert int(video.get("level", 999)) <= 31, video
           assert (video.get("width"), video.get("height")) == (1280, 720), video
           assert video.get("pix_fmt") == "yuv420p", video
           assert video.get("r_frame_rate") == "30/1", video
           assert audio.get("profile") == "LC", audio
           assert int(audio.get("sample_rate", 0)) == 48000, audio
-          print("Bitstream metadata accepted:", json.dumps({"video": video, "audio": audio}, sort_keys=True))
+          print("Constrained Baseline SPS accepted:", json.dumps({
+              "profile_idc": profile_ids,
+              "constraint_set1_flag": constrained_flags,
+              "level_idc": levels,
+              "video": video,
+              "audio": audio,
+          }, sort_keys=True))
           PY
 
           "$ffmpeg" -hide_banner -v error -i "$work/openh264-smoke.mp4" -f null -
@@ -246,6 +270,7 @@ jobs:
           cp "$work"/*.log "$work/evidence/" 2>/dev/null || true
           cp "$work"/*.json "$work/evidence/" 2>/dev/null || true
           cp "$work"/*.status "$work/evidence/" 2>/dev/null || true
+          cp "$work"/*sps-trace.log "$work/evidence/" 2>/dev/null || true
           cp "$work/openh264-smoke.mp4" "$work/evidence/" 2>/dev/null || true
           cp "$work/openh264-smoke-probe.json" "$work/evidence/" 2>/dev/null || true
 

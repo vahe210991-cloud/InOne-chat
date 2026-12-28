@@ -81,6 +81,8 @@ try {
     '0040-feed-media-lease-fencing.sql',
     '0044-feed-job-intake.sql',
     '0045-feed-storage-accounting.sql',
+    '0050-feed-post-lifecycle.sql',
+    '0051-feed-post-cleanup-leases.sql',
   ]) {
     const migration = await readFile(
       new URL('../../migrations/' + migrationName, import.meta.url),

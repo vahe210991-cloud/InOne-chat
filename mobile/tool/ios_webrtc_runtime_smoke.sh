@@ -14,8 +14,24 @@ if [ -z "$simulator_id" ]; then
 fi
 
 echo "Using iOS simulator: $simulator_id"
+# Hosted macOS 26 runners can retain a simulator stuck in first-boot migration.
+# Erase this disposable CI simulator so the test starts from a clean device state.
+xcrun simctl shutdown "$simulator_id" 2>/dev/null || true
+xcrun simctl erase "$simulator_id"
 xcrun simctl boot "$simulator_id" 2>/dev/null || true
-xcrun simctl bootstatus "$simulator_id" -b
+python3 - "$simulator_id" <<'PY'
+import subprocess
+import sys
+
+try:
+    subprocess.run(
+        ["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"],
+        check=True,
+        timeout=300,
+    )
+except subprocess.TimeoutExpired:
+    raise SystemExit("::error::iOS simulator did not finish clean first boot within 5 minutes.")
+PY
 flutter devices --device-timeout 60
 
 # Use integration_test's native device runner. flutter drive launches the app
