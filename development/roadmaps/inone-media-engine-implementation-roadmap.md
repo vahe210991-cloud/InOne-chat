@@ -1,6 +1,6 @@
 # InOne Media Engine — incremental implementation roadmap
 
-**Status:** proposed; implementation must wait for owner approval of architecture and transport/resource decisions.  
+**Status:** proposed; implementation must wait for owner approval of architecture and transport/resource decisions.
 **Base:** `main` at `c18d8bb4db2704aac419fe07da5561230f29655f`.
 
 ## Rules for every PR

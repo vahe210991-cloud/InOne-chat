@@ -1,7 +1,7 @@
 # Feed production decoder toolchain evaluation — 2026-12-27
 
-**Status:** engineering evaluation / NOT PINNED / NOT PRODUCTION-ACCEPTED  
-**Repository:** `vahe210991-cloud/InOne-chat`  
+**Status:** engineering evaluation / NOT PINNED / NOT PRODUCTION-ACCEPTED
+**Repository:** `vahe210991-cloud/InOne-chat`
 **Policy source:** owner-approved Feed codec and rendition decisions in `docs/continuity/DECISIONS.md`
 
 ## 1. Executive result

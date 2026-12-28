@@ -1,6 +1,6 @@
 # InOne Media Engine — dependency and platform evaluation
 
-**Status:** evaluation baseline; no new media dependency approved for production.  
+**Status:** evaluation baseline; no new media dependency approved for production.
 **Audited main:** `c18d8bb4db2704aac419fe07da5561230f29655f`.
 
 ## 1. Existing dependency evidence

@@ -1,10 +1,10 @@
 # InOne Media Engine — existing-code audit
 
-**Date:** 2026-12-28  
-**Repository:** `vahe210991-cloud/InOne-chat`  
-**Audited branch:** `main`  
-**Audited commit:** `c18d8bb4db2704aac419fe07da5561230f29655f`  
-**Audit branch:** `audit/inone-media-engine-architecture-2026-12-28`  
+**Date:** 2026-12-28
+**Repository:** `vahe210991-cloud/InOne-chat`
+**Audited branch:** `main`
+**Audited commit:** `c18d8bb4db2704aac419fe07da5561230f29655f`
+**Audit branch:** `audit/inone-media-engine-architecture-2026-12-28`
 **Status:** source audit in progress; no media implementation or production activation authorized.
 
 ## 1. Executive result

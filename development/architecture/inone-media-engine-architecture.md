@@ -1,7 +1,7 @@
 # InOne Media Engine — target architecture
 
-**Status:** proposed architecture for owner review  
-**Baseline:** main `c18d8bb4db2704aac419fe07da5561230f29655f`  
+**Status:** proposed architecture for owner review
+**Baseline:** main `c18d8bb4db2704aac419fe07da5561230f29655f`
 **Implementation status:** not started by this audit.
 
 ## 1. Architectural decision

@@ -1,6 +1,6 @@
 # InOne Media Engine — release readiness
 
-**Audited main:** `c18d8bb4db2704aac419fe07da5561230f29655f`  
+**Audited main:** `c18d8bb4db2704aac419fe07da5561230f29655f`
 **Status:** NOT READY — architecture and implementation acceptance outstanding.
 
 ## 1. Current disposition
