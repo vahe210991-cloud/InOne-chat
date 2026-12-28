@@ -129,3 +129,20 @@ The source provenance gate has passed on commit `6e7cbbef871bf05508f039c12ddb403
 - Build logs, configure command, linkage report, probe JSON and smoke fixture are uploaded as a short-lived CI artifact for review. No image or binary is published to a registry.
 - This is an isolated CI build experiment, not yet a reproducible production toolchain: `ubuntu-24.04` is a runner label, and apt build dependencies are not yet pinned to immutable package versions. It does not establish production resource ceilings, security approval, SBOM completeness, legal clearance, Android/iOS playback or matched-bitrate quality.
 - The first workflow execution must be inspected on its exact commit. Any profile/level or build failure is evidence to report, not a reason to weaken the acceptance assertions or silently switch encoders.
+
+
+## 12. Profile-ID mismatch diagnosis and experiment-only correction — 2026-12-28
+
+The isolated build on PR head `a7cc8262c97d874d28ee0e123ee2c20126be8924` successfully built OpenH264 and FFmpeg and produced a 10-second MP4. The smoke test then failed its profile assertion. The encoder log reported:
+
+```text
+layerId(0) doesn't support profile(578), change to UNSPECIFIC profile
+```
+
+FFprobe reported the H.264 profile as numeric `578`, while level 31, 1280x720, yuv420p and 30/1 were present. The AAC and independent decode assertions were not reached because the profile assertion stopped the step.
+
+Root cause localized in FFmpeg's `libavcodec/libopenh264enc.c`: the wrapper assigns FFmpeg's internal `AV_PROFILE_H264_*` value directly to OpenH264's `EProfileIdc` field (`uiProfileIdc`). FFmpeg's constrained-baseline enum is 578; OpenH264 expects H.264 profile_idc values such as `PRO_BASELINE` (66), `PRO_MAIN` (77), or `PRO_HIGH` (100). The OpenH264 warning and ffprobe output are consistent with this enum-domain mismatch, not a missing decoder or an encoder inability to emit H.264.
+
+A narrowly scoped, experiment-only patch was added to the isolated build workflow on 2026-12-28. It translates FFmpeg's profile enum to OpenH264's `EProfileIdc` constants before assigning `uiProfileIdc`. The patch is applied to the already checksum/signature-verified FFmpeg source in the ephemeral CI workspace; it does not modify the upstream source archive, production dependencies, application code, or production image. The workflow fails closed if the expected upstream assignment is absent or ambiguous.
+
+**Status after correction:** awaiting exact-head CI execution and evidence review. The correction is a testable hypothesis until the next build confirms the SPS/profile output and completes AAC-LC and native decode checks. Do not mark OpenH264 accepted until that run passes and the independent bitstream checks, playback, quality/performance, security and legal gates are complete.
