@@ -220,7 +220,7 @@ jobs:
           # FFmpeg exposes AV_PROFILE_H264_CONSTRAINED_BASELINE as enum 578
           # on builds that do not resolve the display label in ffprobe JSON.
           # Verify the encoded SPS flags independently of that display metadata.
-          assert video.get("profile") in (578, "Constrained Baseline"), video
+          assert video.get("profile") in (578, "578", "Constrained Baseline"), video
 
           def values(field):
               pattern = rf"\b{re.escape(field)}\s+.*?=\s*(\d+)\s*$"
