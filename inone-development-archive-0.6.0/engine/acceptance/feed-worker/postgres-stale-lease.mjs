@@ -81,6 +81,8 @@ try {
     '0040-feed-media-lease-fencing.sql',
     '0044-feed-job-intake.sql',
     '0045-feed-storage-accounting.sql',
+    '0050-feed-post-lifecycle.sql',
+    '0051-feed-post-cleanup-leases.sql',
   ]) {
     const migration = await readFile(
       new URL('../../migrations/' + migrationName, import.meta.url),
@@ -222,6 +224,15 @@ try {
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x02, 0x03,
   ]);
   const sourceSha256 = createHash('sha256').update(sourceBytes).digest('hex');
+  // Expected output of the deterministic acceptance-only worker fixture.
+  // This is a tiny WebP contract fixture, not a production media conversion.
+  const expectedWorkerOutput = Buffer.from(
+    'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==',
+    'base64',
+  );
+  const expectedWorkerOutputSha256 = createHash('sha256')
+    .update(expectedWorkerOutput)
+    .digest('hex');
 
   workerTempRoot = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-worker-process-'));
   const chatFilesDirectory = path.join(workerTempRoot, 'chat-files');
@@ -687,13 +698,14 @@ try {
     || typeof workerManifest[0]?.objectId !== 'string') {
     throw new Error('Standalone Feed worker READY manifest did not contain the expected test artifact');
   }
-  if (Number(workerManifest[0].byteLength) !== sourceBytes.length
-    || workerManifest[0].sha256 !== sourceSha256) {
-    throw new Error('Standalone Feed worker READY manifest did not preserve source byte length and checksum');
+  if (workerManifest[0].contentType !== 'image/webp'
+    || Number(workerManifest[0].byteLength) !== expectedWorkerOutput.length
+    || workerManifest[0].sha256 !== expectedWorkerOutputSha256) {
+    throw new Error('Standalone Feed worker READY manifest did not preserve the normalized WebP output receipt');
   }
   const outputBytes = await workerStores.outputStore.get(workerManifest[0].objectId);
-  if (!outputBytes || !outputBytes.equals(sourceBytes)) {
-    throw new Error('Standalone Feed worker output artifact did not round-trip through encrypted output storage');
+  if (!outputBytes || !outputBytes.equals(expectedWorkerOutput)) {
+    throw new Error('Standalone Feed WebP output artifact did not round-trip through encrypted output storage');
   }
   const quarantineAfterReady = await workerStores.quarantineStore.get(workerQuarantineObjectId);
   if (quarantineAfterReady !== null) {

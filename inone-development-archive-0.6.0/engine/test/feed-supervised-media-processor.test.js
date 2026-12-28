@@ -13,23 +13,24 @@ const sha256 = createHash('sha256').update(bytes).digest('hex');
 const jobId = 'a'.repeat(32);
 const limits = { maxArtifacts: 4, maxTotalOutputBytes: 1024 };
 
-async function fixture({ fileName = 'preview.webp', fileBytes = bytes, manifestSha256 } = {}) {
+async function fixture({ fileName = 'preview.webp', fileBytes = bytes, manifestSha256,
+  kind = 'image', detectedContentType = 'image/png', artifactContentType = 'image/webp' } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'inone-feed-supervised-test-'));
   if (path.basename(fileName) === fileName) await writeFile(path.join(root, fileName), fileBytes);
   let cleaned = false;
   const supervisor = {
     async run(args) {
       assert.equal(args.jobId, jobId);
-      assert.equal(args.kind, 'image');
+      assert.equal(args.kind, kind);
       assert.equal(typeof args.openInput, 'function');
       return {
         scratchDir: root,
         manifest: {
           version: 1,
-          detectedContentType: 'image/png',
+          detectedContentType,
           metadata: { width: 20, height: 20, frameCount: 1 },
           artifacts: [{
-            variant: 'preview', contentType: 'image/webp', fileName,
+            variant: 'preview', contentType: artifactContentType, fileName,
             byteLength: fileBytes.length,
             sha256: manifestSha256 ?? createHash('sha256').update(fileBytes).digest('hex'),
             width: 20, height: 20, durationMs: null,
@@ -104,4 +105,31 @@ test('supervised processor rejects hard-linked candidate files', async () => {
     /not a regular file of the declared size/u,
   );
   assert.equal(state.cleaned, true);
+});
+
+
+test('supervised processor accepts HEIC and HEIF input declarations with normalized WebP output', async () => {
+  for (const detectedContentType of ['image/heic', 'image/heif']) {
+    const state = await fixture({ detectedContentType });
+    const result = await state.processor.process({ source: Readable.from(['input']), kind: 'image', limits });
+    assert.equal(result.detectedContentType, detectedContentType);
+    await result.cleanup();
+  }
+});
+
+test('supervised processor rejects unapproved image formats and non-normalized outputs', async () => {
+  for (const detectedContentType of ['image/avif', 'image/gif']) {
+    const state = await fixture({ detectedContentType });
+    await assert.rejects(
+      () => state.processor.process({ source: Readable.from(['input']), kind: 'image', limits }),
+      /unsupported input content type/u,
+    );
+    assert.equal(state.cleaned, true);
+  }
+  const output = await fixture({ artifactContentType: 'image/png' });
+  await assert.rejects(
+    () => output.processor.process({ source: Readable.from(['input']), kind: 'image', limits }),
+    /artifact manifest entry is invalid/u,
+  );
+  assert.equal(output.cleaned, true);
 });

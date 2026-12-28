@@ -1,0 +1,312 @@
+name: Feed OpenH264 isolated candidate build
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/feed-openh264-isolated-build.yml'
+      - '.github/workflows/feed-openh264-source-provenance.yml'
+      - 'development/reports/2026-12-27-feed-openh264-experiment-plan.md'
+  push:
+    branches:
+      - experiment/feed-openh264-encoder-2026-12-27
+    paths:
+      - '.github/workflows/feed-openh264-isolated-build.yml'
+      - '.github/workflows/feed-openh264-source-provenance.yml'
+      - 'development/reports/2026-12-27-feed-openh264-experiment-plan.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-openh264-isolated-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke-test:
+    name: Build isolated FFmpeg + OpenH264 candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install build and verification tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential ca-certificates curl git gnupg nasm pkg-config xz-utils
+
+      - name: Verify pinned sources before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/inone-openh264"
+          mkdir -p "$work/gnupg"
+          chmod 700 "$work/gnupg"
+          export GNUPGHOME="$work/gnupg"
+          cd "$work"
+
+          ffmpeg_archive="ffmpeg-9.1.tar.xz"
+          ffmpeg_sha="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
+          ffmpeg_signer="FCF986EA15E6E293A5644F10B4322F04D67658D8"
+          curl --fail --location --retry 3 --output "$ffmpeg_archive" "https://ffmpeg.org/releases/$ffmpeg_archive"
+          curl --fail --location --retry 3 --output "$ffmpeg_archive.asc" "https://ffmpeg.org/releases/$ffmpeg_archive.asc"
+          printf '%s  %s\n' "$ffmpeg_sha" "$ffmpeg_archive" | sha256sum --check --strict
+          curl --fail --location --retry 3 --output ffmpeg-devel.asc https://ffmpeg.org/ffmpeg-devel.asc
+          gpg --batch --import ffmpeg-devel.asc
+          actual="$(gpg --batch --with-colons --fingerprint "$ffmpeg_signer" | awk -F: '$1 == "fpr" { print $10 }')"
+          grep -Fxq "$ffmpeg_signer" <<< "$actual"
+          gpg --batch --status-fd 1 --verify "$ffmpeg_archive.asc" "$ffmpeg_archive" > ffmpeg-signature.status 2> ffmpeg-signature.stderr
+          grep -F "[GNUPG:] VALIDSIG $ffmpeg_signer " ffmpeg-signature.status
+
+          openh264_archive="openh264-2.7.0.tar.gz"
+          openh264_sha="5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
+          openh264_commit="1bca62311e447fd9c39fc93de2c4b96cd5ce971c"
+          github_signer="968479A1AFF927E37D1A566BB5690EEEBB952194"
+          curl --fail --location --retry 3 --output "$openh264_archive" "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz"
+          printf '%s  %s\n' "$openh264_sha" "$openh264_archive" | sha256sum --check --strict
+          curl --fail --location --retry 3 --output github-web-flow.gpg https://github.com/web-flow.gpg
+          gpg --batch --import github-web-flow.gpg
+          actual="$(gpg --batch --with-colons --fingerprint "$github_signer" | awk -F: '$1 == "fpr" { print $10 }')"
+          grep -Fxq "$github_signer" <<< "$actual"
+          git init upstream
+          git -C upstream remote add origin https://github.com/cisco/openh264.git
+          git -C upstream fetch --no-tags --depth=1 origin refs/tags/v2.7.0:refs/tags/v2.7.0
+          test "$(git -C upstream cat-file -t refs/tags/v2.7.0)" = commit
+          test "$(git -C upstream rev-parse refs/tags/v2.7.0^{commit})" = "$openh264_commit"
+          git -C upstream verify-commit --raw "$openh264_commit" > openh264-signature.status 2>&1
+          grep -F "[GNUPG:] VALIDSIG $github_signer " openh264-signature.status
+
+          mkdir -p sources
+          tar -xf "$ffmpeg_archive" -C sources
+          tar -xzf "$openh264_archive" -C sources
+
+          # FFmpeg 9.1's libopenh264 wrapper passes FFmpeg's AV_PROFILE_* value
+          # (578 for constrained-baseline) directly to OpenH264's EProfileIdc.
+          # OpenH264 expects H.264 profile_idc values (66/77/100), not FFmpeg's
+          # internal profile enum. Apply a narrow, auditable experiment-only fix.
+          python3 - "$work/sources/ffmpeg-9.1/libavcodec/libopenh264enc.c" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          old = "    param.sSpatialLayers[0].uiProfileIdc        = s->profile;"
+          new = """    switch (s->profile) {
+              case AV_PROFILE_H264_MAIN:
+                  param.sSpatialLayers[0].uiProfileIdc = PRO_MAIN;
+                  break;
+              case AV_PROFILE_H264_HIGH:
+                  param.sSpatialLayers[0].uiProfileIdc = PRO_HIGH;
+                  break;
+              case AV_PROFILE_H264_CONSTRAINED_BASELINE:
+              case AV_PROFILE_UNKNOWN:
+              default:
+                  param.sSpatialLayers[0].uiProfileIdc = PRO_BASELINE;
+                  break;
+          }"""
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one upstream profile assignment; refusing an ambiguous patch")
+          path.write_text(source.replace(old, new), encoding="utf-8")
+          print("Applied FFmpeg/OpenH264 profile enum translation: AV_PROFILE_* -> EProfileIdc")
+          PY
+          grep -n -A12 'switch (s->profile)' "$work/sources/ffmpeg-9.1/libavcodec/libopenh264enc.c" > "$work/ffmpeg-openh264-profile-fix.txt"
+
+          echo "Both pinned source archives and upstream signatures verified before compilation."
+          echo "An experiment-only wrapper patch maps FFmpeg profile enums to OpenH264 EProfileIdc values."
+
+      - name: Build OpenH264 from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/inone-openh264"
+          prefix="$work/prefix"
+          make -C "$work/sources/openh264-2.7.0" -j2
+          make -C "$work/sources/openh264-2.7.0" install PREFIX="$prefix"
+          test -f "$prefix/include/wels/codec_api.h"
+          test -f "$prefix/lib/libopenh264.so" -o -f "$prefix/lib/libopenh264.a"
+          {
+            echo "OpenH264 source: v2.7.0"
+            echo "OpenH264 commit: 1bca62311e447fd9c39fc93de2c4b96cd5ce971c"
+            echo "OpenH264 archive SHA-256: 5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d"
+            echo "OpenH264 install prefix: $prefix"
+            make -C "$work/sources/openh264-2.7.0" -n install PREFIX="$prefix" | tail -n 5
+          } > "$work/openh264-build-metadata.txt"
+
+      - name: Configure and build isolated FFmpeg candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/inone-openh264"
+          prefix="$work/prefix"
+          cd "$work/sources/ffmpeg-9.1"
+          export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$prefix/lib:${LD_LIBRARY_PATH:-}"
+
+          configure_args=(
+            --prefix="$prefix/ffmpeg"
+            --disable-everything
+            --disable-network
+            --disable-autodetect
+            --disable-doc
+            --disable-debug
+            --disable-gpl
+            --disable-nonfree
+            --disable-x86asm
+            --enable-small
+            --enable-ffmpeg
+            --enable-ffprobe
+            --enable-avcodec
+            --enable-avformat
+            --enable-avutil
+            --enable-swscale
+            --enable-swresample
+            --enable-avfilter
+            --enable-avdevice
+            --enable-libopenh264
+            --enable-protocol=file
+            --enable-demuxer=mov
+            --enable-muxer=mp4,null
+            --enable-indev=lavfi
+            --enable-decoder=h264,aac,wrapped_avframe,pcm_s16le
+            --enable-encoder=libopenh264,aac,wrapped_avframe
+            --enable-parser=h264,aac
+            --enable-filter=testsrc2,sine,scale,aresample,format
+            --extra-cflags="-I$prefix/include"
+            --extra-ldflags="-L$prefix/lib -Wl,-rpath,$prefix/lib"
+          )
+          printf '%q ' ./configure "${configure_args[@]}" > "$work/ffmpeg-configure-command.txt"
+          printf '\n' >> "$work/ffmpeg-configure-command.txt"
+          ./configure "${configure_args[@]}" 2>&1 | tee "$work/ffmpeg-configure.log"
+          make -j2 2>&1 | tee "$work/ffmpeg-build.log"
+          make install
+          "$prefix/ffmpeg/bin/ffmpeg" -hide_banner -buildconf > "$work/ffmpeg-buildconf.txt" 2>&1
+          "$prefix/ffmpeg/bin/ffmpeg" -hide_banner -encoders > "$work/ffmpeg-encoders.txt" 2>&1
+          "$prefix/ffmpeg/bin/ffprobe" -hide_banner -version > "$work/ffprobe-version.txt" 2>&1
+          grep -q 'libopenh264' "$work/ffmpeg-buildconf.txt"
+          grep -q 'libopenh264' "$work/ffmpeg-encoders.txt"
+          ! grep -q -- '--enable-gpl' "$work/ffmpeg-buildconf.txt"
+          ! ldd "$prefix/ffmpeg/bin/ffmpeg" | grep -qi 'x264'
+
+      - name: Generate and inspect 720p30 H.264 + AAC-LC smoke fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/inone-openh264"
+          ffmpeg="$work/prefix/ffmpeg/bin/ffmpeg"
+          ffprobe="$work/prefix/ffmpeg/bin/ffprobe"
+          export LD_LIBRARY_PATH="$work/prefix/lib:${LD_LIBRARY_PATH:-}"
+
+          "$ffmpeg" -hide_banner -y \
+            -f lavfi -i "testsrc2=size=1280x720:rate=30" \
+            -f lavfi -i "sine=frequency=1000:sample_rate=48000" \
+            -t 10 -map 0:v:0 -map 1:a:0 \
+            -c:v libopenh264 -profile:v constrained_baseline \
+            -pix_fmt yuv420p -r 30 -b:v 1500k -maxrate 1500k -bufsize 3000k -g 60 \
+            -c:a aac -profile:a aac_low -b:a 128k -ar 48000 \
+            -movflags +faststart "$work/openh264-smoke.mp4" 2>&1 | tee "$work/openh264-encode.log"
+
+          "$ffprobe" -v error -show_data -show_entries stream=index,codec_name,profile,level,width,height,pix_fmt,r_frame_rate,sample_rate,channels,extradata -of json "$work/openh264-smoke.mp4" > "$work/openh264-smoke-probe.json"
+          python3 - "$work/openh264-smoke-probe.json" "$work/openh264-sps-inspection.json" <<'PY'
+          import json, re, sys
+
+          streams = json.load(open(sys.argv[1], encoding="utf-8"))["streams"]
+          video = next(s for s in streams if s.get("codec_name") == "h264")
+          audio = next(s for s in streams if s.get("codec_name") == "aac")
+
+          # FFprobe exposes the H.264 profile as FFmpeg enum 578 on this build.
+          # Inspect SPS bytes directly from the AVCDecoderConfigurationRecord.
+          assert video.get("profile") in (578, "578", "Constrained Baseline"), video
+
+          def parse_hex_dump(dump):
+              if not isinstance(dump, str):
+                  raise AssertionError("ffprobe did not expose H.264 extradata")
+              chunks = []
+              for line in dump.splitlines():
+                  if ":" not in line:
+                      continue
+                  payload = line.split(":", 1)[1].split("  ", 1)[0]
+                  compact = "".join(re.findall(r"[0-9a-fA-F]{2,4}", payload))
+                  if compact:
+                      chunks.append(compact)
+              if not chunks:
+                  raise AssertionError("Could not parse H.264 AVC extradata hex dump")
+              return bytes.fromhex("".join(chunks))
+
+          avcc = parse_hex_dump(video.get("extradata"))
+          assert len(avcc) >= 7 and avcc[0] == 1, avcc.hex()
+          sps_count = avcc[5] & 0x1f
+          offset = 6
+          sps_values = []
+          for _ in range(sps_count):
+              assert offset + 2 <= len(avcc), avcc.hex()
+              length = int.from_bytes(avcc[offset:offset + 2], "big")
+              offset += 2
+              assert length >= 4 and offset + length <= len(avcc), avcc.hex()
+              sps = avcc[offset:offset + length]
+              offset += length
+              assert (sps[0] & 0x1f) == 7, sps.hex()
+              sps_values.append({
+                  "profile_idc": sps[1],
+                  "constraint_set1_flag": (sps[2] >> 6) & 1,
+                  "level_idc": sps[3],
+              })
+
+          assert sps_values, "AVC extradata contains no SPS"
+          assert all(item["profile_idc"] == 66 for item in sps_values), sps_values
+          assert all(item["constraint_set1_flag"] == 1 for item in sps_values), sps_values
+          assert all(item["level_idc"] <= 31 for item in sps_values), sps_values
+          assert int(video.get("level", 999)) <= 31, video
+          assert (video.get("width"), video.get("height")) == (1280, 720), video
+          assert video.get("pix_fmt") == "yuv420p", video
+          assert video.get("r_frame_rate") == "30/1", video
+          assert audio.get("profile") in (1, "1", "LC"), audio
+          assert int(audio.get("sample_rate", 0)) == 48000, audio
+
+          result = {
+              "sps": sps_values,
+              "video": {key: value for key, value in video.items() if key != "extradata"},
+              "audio": audio,
+              "inspection": "parsed H.264 SPS from AVCDecoderConfigurationRecord",
+          }
+          with open(sys.argv[2], "w", encoding="utf-8") as output:
+              json.dump(result, output, sort_keys=True, indent=2)
+          print("Constrained Baseline SPS accepted:", json.dumps(result, sort_keys=True))
+          PY
+
+          "$ffmpeg" -hide_banner -v error -i "$work/openh264-smoke.mp4" -c:v wrapped_avframe -c:a aac -f null -
+          {
+            echo "Smoke fixture: 10 seconds, 1280x720, 30 FPS"
+            echo "Video: H.264 Constrained Baseline, Level <= 3.1, 8-bit 4:2:0"
+            echo "Audio: AAC-LC, 48 kHz"
+            echo "Independent decode path: FFmpeg native H.264/AAC decoders"
+            echo "Result: PASS"
+          } > "$work/smoke-test-result.txt"
+
+      - name: Collect binary linkage and build metadata
+        if: always()
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/inone-openh264"
+          mkdir -p "$work/evidence"
+          if [ -x "$work/prefix/ffmpeg/bin/ffmpeg" ]; then
+            ldd "$work/prefix/ffmpeg/bin/ffmpeg" > "$work/evidence/ffmpeg-ldd.txt" 2>&1 || true
+            "$work/prefix/ffmpeg/bin/ffmpeg" -version > "$work/evidence/ffmpeg-version.txt" 2>&1 || true
+          fi
+          cp "$work"/*.txt "$work/evidence/" 2>/dev/null || true
+          cp "$work"/*.log "$work/evidence/" 2>/dev/null || true
+          cp "$work"/*.json "$work/evidence/" 2>/dev/null || true
+          cp "$work"/*.status "$work/evidence/" 2>/dev/null || true
+          cp "$work"/*sps-inspection.json "$work/evidence/" 2>/dev/null || true
+          cp "$work/openh264-smoke.mp4" "$work/evidence/" 2>/dev/null || true
+          cp "$work/openh264-smoke-probe.json" "$work/evidence/" 2>/dev/null || true
+
+      - name: Upload isolated experiment evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: feed-openh264-experiment-${{ github.sha }}
+          path: ${{ runner.temp }}/inone-openh264/evidence/
+          if-no-files-found: error
+          retention-days: 14

@@ -13,7 +13,7 @@ import {
 
 const id = (value) => value.toString(16).padStart(32, '0');
 const limits = Object.freeze({
-  maxInputBytes: 10_000_000,
+  maxInputBytes: 150 * 1024 * 1024,
   maxTotalOutputBytes: 20_000_000,
   maxArtifacts: 4,
   maxImagePixels: 40_000_000,
@@ -82,9 +82,13 @@ test('detected image metadata is bounded and does not trust declared MIME', () =
     limits,
   };
   assert.equal(validateDetectedFeedMedia(input).ok, true);
-  assert.equal(validateDetectedFeedMedia({
-    ...input, detectedContentType: 'image/svg+xml',
-  }).error, 'unsupported_media_type');
+  for (const detectedContentType of ['image/jpeg', 'image/png', 'image/heic', 'image/heif']) {
+    assert.equal(validateDetectedFeedMedia({ ...input, detectedContentType }).ok, true);
+  }
+  for (const detectedContentType of ['image/svg+xml', 'image/avif', 'image/gif']) {
+    assert.equal(validateDetectedFeedMedia({ ...input, detectedContentType }).error, 'unsupported_media_type');
+  }
+  assert.equal(validateDetectedFeedMedia({ ...input, byteLength: 20 * 1024 * 1024 + 1 }).error, 'image_resource_limit_exceeded');
   assert.equal(validateDetectedFeedMedia({
     ...input, byteLength: limits.maxInputBytes + 1,
   }).error, 'invalid_media_metadata');
@@ -103,10 +107,20 @@ test('detected video metadata enforces duration, pixel and frame-rate budgets', 
     byteLength: 1024,
     metadata: {
       width: 1920, height: 1080, durationMs: 60_000, frameRate: 30,
+      videoCodec: 'h264', audioCodec: 'aac',
     },
     limits,
   };
   assert.equal(validateDetectedFeedMedia(input).ok, true);
+  assert.equal(validateDetectedFeedMedia({
+    ...input, metadata: { ...input.metadata, videoCodec: 'hevc' },
+  }).ok, true);
+  assert.equal(validateDetectedFeedMedia({
+    ...input, metadata: { ...input.metadata, videoCodec: 'av1' },
+  }).error, 'video_resource_limit_exceeded');
+  assert.equal(validateDetectedFeedMedia({
+    ...input, metadata: { ...input.metadata, audioCodec: 'opus' },
+  }).error, 'video_resource_limit_exceeded');
   assert.equal(validateDetectedFeedMedia({
     ...input, detectedContentType: 'video/x-msvideo',
   }).error, 'unsupported_media_type');
@@ -115,6 +129,15 @@ test('detected video metadata enforces duration, pixel and frame-rate budgets', 
   }).error, 'video_resource_limit_exceeded');
   assert.equal(validateDetectedFeedMedia({
     ...input, metadata: { ...input.metadata, frameRate: 120 },
+  }).error, 'video_resource_limit_exceeded');
+  assert.equal(validateDetectedFeedMedia({
+    ...input, byteLength: 100 * 1024 * 1024 + 1,
+  }).error, 'video_resource_limit_exceeded');
+  assert.equal(validateDetectedFeedMedia({
+    ...input, metadata: { ...input.metadata, durationMs: 60_001 },
+  }).error, 'video_resource_limit_exceeded');
+  assert.equal(validateDetectedFeedMedia({
+    ...input, metadata: { ...input.metadata, width: 3840, height: 2160 },
   }).error, 'video_resource_limit_exceeded');
 });
 
