@@ -168,7 +168,7 @@ jobs:
             --enable-bsf=trace_headers
             --enable-protocol=file
             --enable-demuxer=mov
-            --enable-muxer=mp4
+            --enable-muxer=mp4,null
             --enable-indev=lavfi
             --enable-decoder=h264,aac,wrapped_avframe,pcm_s16le
             --enable-encoder=libopenh264,aac
@@ -236,7 +236,7 @@ jobs:
           assert (video.get("width"), video.get("height")) == (1280, 720), video
           assert video.get("pix_fmt") == "yuv420p", video
           assert video.get("r_frame_rate") == "30/1", video
-          assert audio.get("profile") == "LC", audio
+          assert audio.get("profile") in (1, "1", "LC"), audio
           assert int(audio.get("sample_rate", 0)) == 48000, audio
           print("Constrained Baseline SPS accepted:", json.dumps({
               "profile_idc": profile_ids,

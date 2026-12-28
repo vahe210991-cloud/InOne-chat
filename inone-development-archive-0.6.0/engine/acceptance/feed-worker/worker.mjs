@@ -57,17 +57,24 @@ if (!isAcceptanceInput) {
   }
   if (inputBytes.length === 0) throw new Error('Feed worker acceptance media input is empty');
   const sha256 = createHash('sha256').update(inputBytes).digest('hex');
-  await writeFile('/work/result.jpg', inputBytes, { mode: 0o600 });
+  // This is a contract fixture, not a production decoder. Keep the input as
+  // JPEG while emitting a real, tiny WebP derivative matching Feed policy.
+  const outputBytes = Buffer.from(
+    'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==',
+    'base64',
+  );
+  const outputSha256 = createHash('sha256').update(outputBytes).digest('hex');
+  await writeFile('/work/result.webp', outputBytes, { mode: 0o600 });
   const manifest = {
     version: 1,
     detectedContentType: 'image/jpeg',
     metadata: { width: 1, height: 1, frameCount: 1 },
     artifacts: [{
       variant: 'test',
-      contentType: 'image/jpeg',
-      fileName: 'result.jpg',
-      byteLength: inputBytes.length,
-      sha256,
+      contentType: 'image/webp',
+      fileName: 'result.webp',
+      byteLength: outputBytes.length,
+      sha256: outputSha256,
       width: 1,
       height: 1,
       durationMs: null,

@@ -40,8 +40,11 @@ flutter devices --device-timeout 60
 log="$RUNNER_TEMP/ios-webrtc-runtime-smoke.log"
 set +e
 python3 - "$simulator_id" "$log" <<'PY'
+import os
+import signal
 import subprocess
 import sys
+import time
 
 simulator_id, log_path = sys.argv[1:]
 command = [
@@ -50,24 +53,37 @@ command = [
     "--reporter",
     "expanded",
     "--verbose",
+    "--no-dds",
     "-d",
     simulator_id,
     "integration_test/calls_webrtc_fingerprint_test.dart",
 ]
-try:
-    with open(log_path, "w", encoding="utf-8") as output:
-        result = subprocess.run(
-            command,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            check=False,
-            timeout=25 * 60,
-        )
-    smoke_status = result.returncode
-except subprocess.TimeoutExpired:
-    with open(log_path, "a", encoding="utf-8") as output:
-        output.write("\\n::error::iOS WebRTC integration test exceeded its 25-minute command timeout.\\n")
-    smoke_status = 124
+with open(log_path, "w", encoding="utf-8") as output:
+    process = subprocess.Popen(
+        command,
+        stdout=output,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    try:
+        smoke_status = process.wait(timeout=8 * 60)
+    except subprocess.TimeoutExpired:
+        # Kill Flutter and every child it spawned (including xcodebuild/simctl)
+        # so a timed-out test cannot leave an orphan runner on the hosted agent.
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        output.write("\\n::error::iOS WebRTC integration test exceeded its 8-minute diagnostic timeout.\\n")
+        smoke_status = 124
 sys.exit(smoke_status)
 PY
 smoke_status=$?
