@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Select an available iPhone simulator from the Xcode image instead of
-# hard-coding a model/OS version that may change on macos-26 runners.
 simulator_id="$(
   xcrun simctl list devices available --json |
     python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data.get("devices",{}).values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")'
@@ -14,8 +12,6 @@ if [ -z "$simulator_id" ]; then
 fi
 
 echo "Using iOS simulator: $simulator_id"
-# Hosted macOS 26 runners can retain a simulator stuck in first-boot migration.
-# Erase this disposable CI simulator so the test starts from a clean device state.
 xcrun simctl shutdown "$simulator_id" 2>/dev/null || true
 xcrun simctl erase "$simulator_id"
 xcrun simctl boot "$simulator_id" 2>/dev/null || true
@@ -32,67 +28,62 @@ try:
 except subprocess.TimeoutExpired:
     raise SystemExit("::error::iOS simulator did not finish clean first boot within 5 minutes.")
 PY
-flutter devices --device-timeout 60
 
-# Use integration_test's native device runner. flutter drive launches the app
-# with --start-paused and waits for a VMServiceFlutterDriver handshake, which
-# stalled on macos-26 before the test body could run.
-log="$RUNNER_TEMP/ios-webrtc-runtime-smoke.log"
-set +e
-python3 - "$simulator_id" "$log" <<'PY'
-import os
-import signal
-import subprocess
-import sys
-import time
-
-simulator_id, log_path = sys.argv[1:]
-command = [
-    "flutter",
-    "test",
-    "--reporter",
-    "expanded",
-    "--verbose",
-    "--no-dds",
-    "-d",
-    simulator_id,
-    "integration_test/calls_webrtc_fingerprint_test.dart",
-]
-with open(log_path, "w", encoding="utf-8") as output:
-    process = subprocess.Popen(
-        command,
-        stdout=output,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    try:
-        smoke_status = process.wait(timeout=8 * 60)
-    except subprocess.TimeoutExpired:
-        # Kill Flutter and every child it spawned (including xcodebuild/simctl)
-        # so a timed-out test cannot leave an orphan runner on the hosted agent.
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
-        output.write("\\n::error::iOS WebRTC integration test exceeded its 8-minute diagnostic timeout.\\n")
-        smoke_status = 124
-sys.exit(smoke_status)
-PY
-smoke_status=$?
-set -e
-
-tail -n 300 "$log" || true
-if [ "$smoke_status" -ne 0 ]; then
-  echo "::error::iOS WebRTC fingerprint integration test failed with exit code $smoke_status."
-  echo "Recent Runner simulator logs:"
-  xcrun simctl spawn "$simulator_id" log show --last 5m --style compact --predicate 'process == "Runner"' 2>/dev/null | tail -n 200 || true
-  exit "$smoke_status"
+# Avoid Flutter's simulator VM-service/log-reader handshake. A dedicated app
+# entrypoint runs the native WebRTC probe and writes a result into its sandbox.
+smoke_dir="$RUNNER_TEMP/inone-ios-webrtc-smoke"
+mkdir -p "$smoke_dir"
+smoke_build_log="$smoke_dir/build.log"
+smoke_build_status=0
+flutter build ios --simulator --no-codesign --debug \
+  --target=tool/ios_webrtc_runtime_smoke.dart --verbose >"$smoke_build_log" 2>&1 || smoke_build_status=$?
+if [ "$smoke_build_status" -ne 0 ]; then
+  tail -n 250 "$smoke_build_log" || true
+  echo "::error::Dedicated iOS WebRTC smoke app build failed with exit code $smoke_build_status."
+  exit "$smoke_build_status"
 fi
+
+app_bundle="build/ios/iphonesimulator/Runner.app"
+firebase_config="ios/Runner/GoogleService-Info.plist"
+if [ ! -s "$firebase_config" ]; then
+  echo "::error::Checked-in Firebase iOS configuration was not installed into the generated Runner project."
+  exit 1
+fi
+if [ ! -s "$app_bundle/GoogleService-Info.plist" ]; then
+  echo "::error::GoogleService-Info.plist is missing from the built Runner.app resources."
+  find "$app_bundle" -maxdepth 2 -iname '*GoogleService*' -print || true
+  exit 1
+fi
+
+xcrun simctl install "$simulator_id" "$app_bundle"
+container_path="$(xcrun simctl get_app_container "$simulator_id" com.inone.app data)"
+result_file="$container_path/tmp/inone-ios-webrtc-runtime-smoke.json"
+rm -f "$result_file"
+xcrun simctl launch "$simulator_id" com.inone.app
+
+deadline=$((SECONDS + 240))
+while [ "$SECONDS" -lt "$deadline" ]; do
+  if [ -s "$result_file" ]; then
+    cp "$result_file" "$smoke_dir/result.json"
+    python3 - "$result_file" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    result = json.load(source)
+if result.get("status") != "passed":
+    print(json.dumps(result, indent=2, sort_keys=True))
+    raise SystemExit("::error::Native iOS WebRTC smoke reported failure.")
+print(json.dumps(result, indent=2, sort_keys=True))
+PY
+    echo "iOS native WebRTC SDP fingerprint smoke=passed"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "::error::Dedicated iOS WebRTC smoke did not publish a result within 4 minutes."
+xcrun simctl spawn "$simulator_id" log show --last 5m --style compact --predicate 'process == "Runner"' \
+  >"$smoke_dir/runner.log" 2>&1 || true
+tail -n 200 "$smoke_dir/runner.log" || true
+exit 124

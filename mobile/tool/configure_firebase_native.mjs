@@ -166,18 +166,70 @@ function configureIos() {
         entitlementRef + ' /* Runner.entitlements */,$2$3',
     );
 
-    const start = pbx.indexOf('/* Begin PBXResourcesBuildPhase section */');
-    const end = pbx.indexOf('/* End PBXResourcesBuildPhase section */');
-    if (start < 0 || end < 0) throw new Error('Xcode resources phase section missing');
-    const section = pbx.slice(start, end);
-    const list = section.match(/(files = \()([\s\S]*?)(\s*\);)/);
-    if (!list) throw new Error('Runner resource list not found');
-    const updated = section.replace(
-      list[0],
-      list[1] + '\n                ' + buildFile +
-        ' /* GoogleService-Info.plist in Resources */,' + list[2] + list[3],
+    // Resource phases are not ordered by target. Resolve Runner's phase below.
+  }
+
+  // Resolve the exact PBXResourcesBuildPhase referenced by the Runner target.
+  const nativeTargetSection = pbx.match(/\/\* Begin PBXNativeTarget section \*\/([\s\S]*?)\/\* End PBXNativeTarget section \*\//);
+  const resourcesSection = pbx.match(/\/\* Begin PBXResourcesBuildPhase section \*\/([\s\S]*?)\/\* End PBXResourcesBuildPhase section \*\//);
+  if (!nativeTargetSection || !resourcesSection) {
+    throw new Error('Xcode Runner target or resources phase section is missing');
+  }
+  const runnerTargetMatch = /([A-F0-9]{24}) \/\* Runner \*\/ = \{/.exec(nativeTargetSection[1]);
+  if (!runnerTargetMatch) throw new Error('Xcode Runner native target was not found');
+
+  function findPbxObject(section, objectId) {
+    const marker = new RegExp('(^|\\n)\\s*' + objectId + '\\s*(?:\\/\\*[^\\n]*?\\*\\/)?\\s*=\\s*\\{');
+    const match = marker.exec(section);
+    if (!match) return null;
+    const open = section.indexOf('{', match.index + match[0].length - 1);
+    let depth = 0;
+    for (let index = open; index < section.length; index += 1) {
+      if (section[index] === '{') depth += 1;
+      if (section[index] === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          return {
+            start: match.index + match[1].length,
+            end: index + 1,
+            block: section.slice(match.index + match[1].length, index + 1),
+          };
+        }
+      }
+    }
+    throw new Error('Malformed Xcode project object: ' + objectId);
+  }
+
+  const runnerTarget = findPbxObject(nativeTargetSection[1], runnerTargetMatch[1]);
+  if (!runnerTarget || !runnerTarget.block.includes('isa = PBXNativeTarget;')) {
+    throw new Error('Xcode Runner native target object is malformed');
+  }
+  const buildPhases = runnerTarget.block.match(/buildPhases = \(([\s\S]*?)\);/);
+  if (!buildPhases) throw new Error('Xcode Runner target has no build phases');
+  const phaseIds = [...buildPhases[1].matchAll(/([A-F0-9]{24})/g)].map((match) => match[1]);
+  let runnerResources = null;
+  for (const phaseId of phaseIds) {
+    const candidate = findPbxObject(resourcesSection[1], phaseId);
+    if (candidate?.block.includes('isa = PBXResourcesBuildPhase;')) {
+      runnerResources = candidate;
+      break;
+    }
+  }
+  if (!runnerResources) throw new Error('Runner target does not reference a PBXResourcesBuildPhase');
+
+  const resourceFiles = runnerResources.block.match(/(files = \()([\s\S]*?)(\s*\);)/);
+  if (!resourceFiles) throw new Error('Runner PBXResourcesBuildPhase has no files list');
+  if (!resourceFiles[2].includes(buildFile)) {
+    const updatedResourceBlock = runnerResources.block.replace(
+      resourceFiles[0],
+      resourceFiles[1] + '\n                ' + buildFile +
+        ' /* GoogleService-Info.plist in Resources */,' + resourceFiles[2] + resourceFiles[3],
     );
-    pbx = pbx.slice(0, start) + updated + pbx.slice(end);
+    const resourcesStart = pbx.indexOf('/* Begin PBXResourcesBuildPhase section */') +
+      '/* Begin PBXResourcesBuildPhase section */'.length;
+    const absoluteStart = resourcesStart + runnerResources.start;
+    const absoluteEnd = resourcesStart + runnerResources.end;
+    pbx = pbx.slice(0, absoluteStart) + updatedResourceBlock + pbx.slice(absoluteEnd);
   }
 
   if (!fs.existsSync(entitlements)) {
