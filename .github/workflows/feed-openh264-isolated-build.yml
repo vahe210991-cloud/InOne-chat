@@ -223,7 +223,7 @@ jobs:
           assert video.get("profile") in (578, "Constrained Baseline"), video
 
           def values(field):
-              pattern = rf"^\s*{re.escape(field)}\s*[^\n]*?:\s*(\d+)\s*$"
+              pattern = rf"\b{re.escape(field)}\s+.*?=\s*(\d+)\s*$"
               return [int(value) for value in re.findall(pattern, trace, re.MULTILINE)]
 
           profile_ids = values("profile_idc")
