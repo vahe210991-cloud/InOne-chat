@@ -279,3 +279,12 @@ The owner explicitly approved the following image-processing parameters for Feed
 - Strip privacy-sensitive metadata from published derivatives, including GPS/location metadata. Do not silently strip the source original's metadata when preserving it; original access remains private and retention-controlled.
 
 This is a product rendition decision only. It does not approve a specific decoder library/version, libvips/FFmpeg build, base image, resource ceilings, storage retention duration, worker image digest, deployment or production activation. Feed remains fail-closed until these are independently implemented and accepted.
+
+## Owner decision — OpenH264 experimental H.264 encoder evaluation (2026-12-27)
+
+- Owner approved OpenH264 as the first experimental H.264 encoder candidate for Feed playback derivatives.
+- This authorizes evaluation and comparative benchmarking only. It does not select OpenH264 for production, approve its binary distribution/licensing, authorize libx264 fallback, or enable Feed uploads/worker deployment.
+- The initial compatibility target is H.264 Constrained Baseline, Level 3.1 or lower, 8-bit 4:2:0, up to 1280×720 at 30 FPS. The actual output bitstream must be independently inspected; CLI flags alone are not acceptance.
+- AAC-LC remains a separate audio encoding step; OpenH264 handles video only.
+- A non-shipping libx264 reference build may be used for matched-bitrate quality comparisons only. Any production alternative requires a separate owner decision after technical, security and legal review.
+- Canonical experiment plan: `development/reports/2026-12-27-feed-openh264-experiment-plan.md`.
