@@ -1,3 +1,14 @@
+# 2026-12-27 remediation status
+
+- Base main SHA: `c18d8bb4db2704aac419fe07da5561230f29655f`.
+- Active branch: `fix/release-readiness-remediation-2026-12-27`.
+- Native MLS default has been changed to enabled for ordinary Android/iOS builds; explicit false is diagnostic-only. Fail-closed behavior and no plaintext fallback are preserved. Exact-SHA CI and physical-device acceptance are pending.
+- SMS is excluded because no production SMS service exists. The production config rejects `INONE_SMS_ENABLED=true`; legacy verified-phone recovery now uses email when SMS is disabled. Regression tests have been added but not yet run.
+- Calls media identity gate remains fail-closed; no safe cryptographic implementation can be inferred from a design-only ADR. Independent cryptographer review and platform-native call signer are still required.
+- Feed upload/worker is not yet activated: production decoder image, codec/rendition policy, storage/retention values and deployment acceptance remain unresolved. Do not use the test decoder in production.
+- No deployment, secrets, infrastructure or production data were touched. No PR merge was performed.
+
+---
 
 
 ## PR #293 / #299 synchronization — 2026-12-18
@@ -204,3 +215,12 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter analyze, `flutter test`, mandatory interaction gate, Android emulator smoke and iOS simulator/device/WebRTC smoke all PASS on the exact SHA.
 - Findings: P0 0 confirmed, P1 5, P2 6, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
 - No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.
+
+
+## Feed media profile owner approval — 2026-12-27
+
+- Owner approved ingestion of JPEG/PNG/WebP/HEIC/HEIF images and MP4 video with H.264 or H.265/HEVC plus AAC.
+- Limits: image 20 MB; video 100 MB, 60 seconds, 1080p, 30 FPS.
+- Derivatives: WebP image preview/thumbnail; H.264 up to 720p + AAC for video playback. HEVC/HEIC are input-only and are normalized by the worker.
+- This approval does not approve production decoder digest/library versions, worker resource limits, storage/retention/cleanup or deployment. Feed upload remains fail-closed until these are completed and accepted.
+- Canonical owner decision and security constraints: docs/continuity/DECISIONS.md; remediation report: development/reports/2026-12-27-release-readiness-remediation.md.

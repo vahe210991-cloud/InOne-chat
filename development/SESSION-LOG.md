@@ -148,3 +148,30 @@
 - Exact-SHA backend CI: Node 683 tests / 667 pass / 16 skipped / 0 fail; PostgreSQL 282/282 pass / 0 skipped. OpenMLS, Rust bridge/format, P0 validation, Backend Compose and Dev Container workflows passed. Flutter `flutter analyze`, `flutter test` and mandatory interaction coverage gate have since passed on the exact SHA; Android emulator smoke and iOS simulator build/WebRTC smoke remain pending.
 - Findings: P0 0 confirmed, P1 5, P2 6, P3 3. Separate task plan: `development/roadmaps/2026-12-26-behavioral-coverage-remediation-plan.md`.
 - No product logic, test code, workflow, branch protection, production flag or WBS v1.1 weight/progress was changed. PR remains documentation-only and must not be merged without owner review.
+
+## 2026-12-27 — Release readiness remediation tranche 1
+
+- Base: `main` SHA `c18d8bb4db2704aac419fe07da5561230f29655f`.
+- Branch: `fix/release-readiness-remediation-2026-12-27`.
+- Native MLS defaults to enabled in ordinary Android/iOS builds by the owner's direct instruction. Explicit false remains diagnostic-only; SQLCipher, protected key storage, durable ACK ordering and no-plaintext fallback are unchanged.
+- Production config now rejects `INONE_SMS_ENABLED=true` because no real provider is injected. With SMS disabled, recovery for legacy verified-phone accounts uses email; a regression test asserts the memory SMS outbox remains empty.
+- Added/updated source contract tests and owner decision/continuity docs. Full details: `development/reports/2026-12-27-release-readiness-remediation.md`.
+- Not yet accepted: no exact-SHA Actions result yet. Physical MLS device/two-device acceptance remains pending.
+- Calls media remains blocked pending independent cryptographic review and native identity-to-DTLS binding. Current main already includes PR #305's device-scoped signaling/control; do not reintroduce account-only call behavior.
+- Feed production activation remains blocked on pinned production decoder, approved codec/rendition/resource policy, storage/retention and real-host acceptance. Test decoder is not production.
+- SMS is explicitly out of scope until a production provider exists. No SMS service, credentials or production infrastructure was created.
+- No deployment, production-data access or merge performed.
+### Exact-SHA regression-test corrections
+
+- First PR head `7a2f8eafc64ca1027d92147d508753f0f98e799f`: Node suite failed only the new SMS-disabled recovery test because the test queried the mailbox by user ID rather than the verified profile email.
+- Second head `8073bd78dca59d30555159d659a88c47b28d1812`: the same test still failed because the six-digit matcher was over-escaped in its JavaScript regex.
+- Corrected the test to query `alice@example.test` and use `/\b\d{6}\b/` / `/\b(\d{6})\b/` on head `fae5b21dbd6b9e940771666346c566b8dd40f08e`.
+- Final exact-SHA rerun is pending on the current PR head; do not claim the regression test passes until the Node and PostgreSQL jobs finish successfully.
+
+## 2026-12-27 — Owner approval of Feed HEVC/HEIC profile
+
+- Owner approved JPEG/PNG/WebP/HEIC/HEIF image ingestion and MP4/H.264 or MP4/H.265(HEVC) + AAC video ingestion.
+- Limits: images 20 MB; videos 100 MB, 60 seconds, 1080p, 30 FPS. Image derivatives are WebP preview/thumbnail; video playback derivative is H.264 up to 720p + AAC.
+- HEVC and HEIC/HEIF are ingestion formats, not required client playback formats. Worker must validate actual media, preserve orientation/color/HDR behavior and run in isolation.
+- This freezes the product media profile only. Production decoder image digest/library versions, CPU/memory/time bounds, storage/retention/cleanup, worker deployment and real-host acceptance remain unresolved. Do not enable Feed upload yet.
+- Canonical decision: docs/continuity/DECISIONS.md; report: development/reports/2026-12-27-release-readiness-remediation.md.

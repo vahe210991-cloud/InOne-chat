@@ -93,12 +93,12 @@ Widget _contactCardAvatarBuilder(BuildContext context, InOneCardAvatarSpec spec)
     child: SizedBox(width: spec.size, height: spec.size, child: child),
   );
 }
-// Native MLS remains fail-closed on ordinary builds until physical-device,
-// recovery, two-device and security acceptance is complete. CI may opt in
-// explicitly with --dart-define=INONE_MLS_NATIVE_ENABLED=true.
+// Native MLS is enabled by default for the owner-requested Beta 1.0 rollout.
+// An explicit false override remains available for diagnosis only. The Rust
+// bridge still fails closed: no plaintext or legacy-message fallback exists.
 const _nativeMlsEnabled = bool.fromEnvironment(
   'INONE_MLS_NATIVE_ENABLED',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 const _contactCardStrings = ContactCardSettingsStrings(

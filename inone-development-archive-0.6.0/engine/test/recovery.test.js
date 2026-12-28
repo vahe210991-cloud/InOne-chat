@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, RECOVERY_DELAY_MS } from '../src/server.js';
 import { ChatClient, DEFAULT_PASSWORD as PW } from '../src/client.js';
+import { createMemoryStore } from '../src/store-memory.js';
+import { hashPassword } from '../src/account-rules.js';
 import { createVerified, startRecovery, smsCodeFrom, linkTokenFrom, confirmLink } from './recovery-helpers.js';
 
 const FIXTURE_1 = randomBytes(16).toString('hex');
@@ -431,5 +433,55 @@ test('кнопка на странице подтверждения отправ
     assert.match(await wrong.text(), /неверная/);
   } finally {
     await stop();
+  }
+});
+
+
+test('verified-phone recovery falls back to email and never writes to the memory SMS outbox when SMS is disabled', async () => {
+  const pepper = 'test-pepper-0123456789-0123456789-abcd';
+  const store = createMemoryStore({ pinPepper: pepper });
+  const srv = createServer({
+    defaultOrgAutoJoin: true,
+    registrationMode: 'open',
+    requirePhone: false,
+    smsEnabled: false,
+    pinPepper: pepper,
+    store,
+  });
+  await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  try {
+    const created = store.createVerifiedAccount({
+      userId: ALICE,
+      passwordHash: hashPassword(PW),
+      email: 'alice@example.test',
+      nickname: 'Alice',
+      nowMs: Date.now(),
+      joinDefaultOrg: false,
+      locale: 'ru',
+    });
+    assert.equal(created, 'ok');
+    store.phoneUpdate(ALICE, (current) => ({
+      next: {
+        ...current,
+        phone: PHONE_A,
+        verified: true,
+        codeHash: null,
+        codeAttempts: 0,
+        codeExpiresAt: 0,
+        sends: [],
+      },
+      result: 'saved',
+    }));
+
+    await post(base, '/recovery/start', { userId: ALICE, locale: 'ru' });
+    assert.equal(srv.smsOutbox(PHONE_A).length, 0, 'disabled SMS must never be sent to the memory outbox');
+
+    const email = srv.mailbox('alice@example.test').filter((message) => /\b\d{6}\b/.test(message.text)).at(-1);
+    assert.ok(email, 'email recovery code is delivered through the configured mail path');
+    const code = email.text.match(/\b(\d{6})\b/)[1];
+    await post(base, '/recovery/complete', { userId: ALICE, code, newPassword: NEW_PW });
+  } finally {
+    await new Promise((resolve) => srv.server.close(resolve));
   }
 });

@@ -75,7 +75,7 @@ These are project-specific invariants and must be preserved during every integra
 
 - Canonical production MLS client is **Engine B** at `inone-development-archive-0.6.0/engine/mobile-mls/mls-client`. Do not reintroduce experimental Engine A from `inone-engine-poc-0.6.0/mobile-mls/mls-client` as the production dependency.
 - Preserve the current production Flutter app/session lifecycle and Firebase Push lifecycle already present on `main`.
-- Keep native MLS adoption gated; `INONE_MLS_NATIVE_ENABLED` remains false by default until the owner-approved acceptance gates pass.
+- Owner decision 2026-12-27: `INONE_MLS_NATIVE_ENABLED` defaults true in ordinary Android/iOS builds; explicit false is diagnostic-only. Keep the security/release acceptance gates fail-closed: SQLCipher, protected platform key storage, durable-persistence-before-ACK, no plaintext/Megolm fallback, recovery, revocation, two-device and physical-device acceptance.
 - Preserve stable message IDs, stable attachment operation IDs, typed pending-outbox semantics, durable outbox behavior, and retry idempotency. Attachment retry must use the stable-ID API (for example, `sendAttachmentWithId`) rather than creating a new operation on retry.
 - Preserve ciphertext-only attachment transport, authenticated/device-bound downloads, current room-membership and device-revocation authorization, and Host-header hardening.
 - Preserve SQLCipher and protected platform key storage. No plaintext persistence or plaintext messaging fallback.
@@ -145,7 +145,7 @@ The initial source review identified these key constraints:
 - `main` already contains canonical Engine B and its stable-ID messaging/attachment and outbox APIs.
 - PR #90 points to experimental Engine A and contains older Dart bridge/session orchestration assumptions.
 - Port the required behavior to Engine B contracts; do not transplant Engine A wholesale.
-- Preserve Firebase Push, app navigation/session lifecycle, native-MLS disabled-by-default gating, and current authorization checks.
+- Preserve Firebase Push, app navigation/session lifecycle, the owner-directed native MLS enabled-by-default behavior with fail-closed security guards, and current authorization checks.
 - Keep `local_room_ids()` exposure minimal and only if a verified offline-room-restoration requirement needs it.
 - Review retry semantics and require stable attachment operation IDs.
 - PR #90 remains open Draft and is not to be merged or closed.

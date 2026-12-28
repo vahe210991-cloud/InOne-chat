@@ -4534,7 +4534,10 @@ if (req.method === 'POST' && p === '/login') {
           const phone = await storage.phoneGet(userId);
           // Аккаунт без подтверждённого телефона: восстановление по почте (решение владельца). Одна почта и окно 48 часов.
           // Аккаунт с привязкой Google или Apple восстанавливается входом через провайдера: кода здесь нет.
-          if (!phone.verified && (await storage.providerLinksOf(userId)).length === 0) {
+          // With no configured SMS provider, recovery must use the verified email
+          // path even for legacy accounts whose phone was verified in the past.
+          // Never let the development memory sender masquerade as a delivery channel.
+          if ((!phone.verified || !smsEnabled) && (await storage.providerLinksOf(userId)).length === 0) {
             const emailCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
             const profile = await storage.profileGet(userId);
             const primaryEmail = profile?.email ?? userId;
@@ -4555,7 +4558,7 @@ if (req.method === 'POST' && p === '/login') {
           }
           // Восстановление возможно только при подтверждённом телефоне (D5).
           // SMS на номер не чаще заданного за сутки: лишние запросы не шлют SMS.
-          if (phone.verified && (await checkRate('smsPerPhone', phone.phone)).allowed) {
+          if (smsEnabled && phone.verified && (await checkRate('smsPerPhone', phone.phone)).allowed) {
             const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
             const token = randomBytes(24).toString('base64url');
             const profile = await storage.profileGet(userId);

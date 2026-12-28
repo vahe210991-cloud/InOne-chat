@@ -1,3 +1,27 @@
+## Owner decision — Feed media input/output profile (2026-12-27)
+
+The owner explicitly approved the expanded Feed decoder profile:
+
+- Image inputs: JPEG, PNG, WebP, HEIC and HEIF.
+- Video inputs: MP4 containing H.264 or H.265/HEVC video with AAC audio.
+- Image limits: 20 MB maximum input.
+- Video limits: 100 MB maximum input; 60 seconds maximum duration; maximum 1920×1080 at 30 FPS.
+- Image derivatives: WebP preview and thumbnail.
+- Video playback derivative: H.264 at up to 720p with AAC audio. H.265 is an accepted input codec, not a required playback codec.
+- HEIC/HEIF and H.265 support is decode/transcode support at ingestion. Do not require client-side playback support for HEVC or HEIC.
+- Decoder implementation must preserve correct orientation and color handling, including applicable HDR/colour-profile behavior, and must not trust filename extensions or client MIME declarations.
+- This approval freezes the product media profile only. It does not approve a decoder image/digest, library versions, production resource ceilings, storage/retention policy, worker deployment, or production activation.
+- Keep Feed upload/worker production gates closed until those remaining controls are implemented, pinned, tested and accepted. No default-on flag or test-decoder production use.
+
+
+## Owner decision — native MLS activation and SMS exclusion (2026-12-27)
+
+- Owner explicitly directed that intentionally disabled in-scope functionality be activated and repaired, while preserving all security/data-integrity guards.
+- `INONE_MLS_NATIVE_ENABLED` now defaults to `true` in ordinary Android/iOS builds. Explicit `false` is diagnostic-only. This does not waive SQLCipher, protected platform key storage, durable persistence before ACK, no plaintext/Megolm fallback, recovery, revocation, two-device or physical-device acceptance.
+- Calls media must not be activated by removing the current identity gate. It must be replaced by the independently reviewed AIRK/RAK/DIK and signed DTLS transcript protocol, with native call signing and exact per-device authorization.
+- SMS is explicitly out of current implementation scope because no production SMS service exists. Keep `INONE_SMS_ENABLED=false`; production configuration now rejects attempts to enable the in-memory sender. When SMS is unavailable, legacy verified-phone recovery must use the verified email recovery path and must not write to the memory SMS outbox.
+- Feed publishing is in scope, but the current production decoder/storage/retention acceptance is incomplete. Do not represent a test decoder or placeholder configuration as production-ready. Implement the missing worker/decoder/storage requirements before default activation.
+- No production deployment or merge is authorized by this decision. Exact-SHA CI and physical-device acceptance remain required.
 # InOne — подтверждённые решения владельца
 
 **Срез:** 2026-11-08 (UTC+3). Новые решения добавлять с датой и ссылкой на обсуждение/PR.

@@ -1,6 +1,6 @@
 # Beta 1.0 API contract matrix
 
-> **Post-PR #131 status (2026-11-23):** PR #131 is merged into `main` at `2430b0365ab71c60b0926b27854d17a9090e1fba`. The current product UI is native Flutter/Dart; approved HTML screens remain visual references only. Canonical Engine B Rust FFI, G2 encrypted attachments, durable inbox/outbox and screen/backend integration are present in source. `INONE_MLS_NATIVE_ENABLED` remains false by default. Exact merge-SHA validation and physical Android/iOS two-device acceptance remain pending. This document's Stage 3 matrix below is retained as contract history; use the latest post-PR131 audit for current implementation and acceptance state.
+> **Current owner decision (2026-12-27):** native MLS defaults to enabled in ordinary Android/iOS builds. This activation change does not imply exact-SHA or physical-device acceptance; two-device, SQLCipher/Keychain/Keystore recovery and revocation checks remain required. The historical Stage 3 matrix below is retained as contract history; use the latest source and reports for current acceptance.
 
 **Статус:** историческая карта Stage 3 контрактов; не является заявлением о production readiness.
 **Backend source:** `inone-development-archive-0.6.0/engine/src/server.js`
