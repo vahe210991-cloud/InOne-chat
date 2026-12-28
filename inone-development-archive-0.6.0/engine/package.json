@@ -18,7 +18,7 @@
   "dependencies": {
     "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0",
     "libphonenumber-js": "1.13.19",
-    "nodemailer": "10.6.7",
+    "nodemailer": "11.1.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "firebase-admin": "14.7.0"
