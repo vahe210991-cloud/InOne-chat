@@ -67,23 +67,25 @@ Future<void> main() async {
       'read applied local description',
       () => offerer!.getLocalDescription(),
     );
-    if (local?.sdp == null) {
+    final localDescription = local;
+    if (localDescription == null || localDescription.sdp == null) {
       throw StateError('Native peer connection returned no local SDP');
     }
-    final expected = DtlsFingerprint.parse(local!.sdp!);
+    final expected = DtlsFingerprint.parse(localDescription.sdp!);
     await _step(
       'apply remote description',
-      () => verifier!.setRemoteDescription(local),
+      () => verifier!.setRemoteDescription(localDescription),
     );
     final remote = await _step(
       'read applied remote description',
       () => verifier!.getRemoteDescription(),
     );
-    if (remote?.sdp == null) {
+    final remoteDescription = remote;
+    if (remoteDescription == null || remoteDescription.sdp == null) {
       throw StateError('Native peer connection returned no remote SDP');
     }
     final actual = DtlsFingerprint.requireMatch(
-      sdp: remote!.sdp!,
+      sdp: remoteDescription.sdp!,
       expected: expected,
     );
     fingerprint = actual.toString();
