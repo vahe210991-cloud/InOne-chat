@@ -10,7 +10,7 @@ openmls_0_8_1 = { package = "openmls", git = "https://github.com/openmls/openmls
 openmls_sqlite_storage_0_8_1 = { path = "../vendor/openmls_sqlite_storage_0_8_1" }
 openmls_rust_crypto = "=0.6.0"
 openmls_basic_credential = "=0.6.0"
-openmls_traits = "=0.6.0"
+openmls_traits = "=0.7.0"
 serde_json = "1"
 base64 = "0.22"
 ureq = { version = "2", features = ["json"] }
