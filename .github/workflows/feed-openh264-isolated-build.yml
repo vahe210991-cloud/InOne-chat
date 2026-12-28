@@ -170,7 +170,7 @@ jobs:
             --enable-muxer=mp4,null
             --enable-indev=lavfi
             --enable-decoder=h264,aac,wrapped_avframe,pcm_s16le
-            --enable-encoder=libopenh264,aac
+            --enable-encoder=libopenh264,aac,wrapped_avframe
             --enable-parser=h264,aac
             --enable-filter=testsrc2,sine,scale,aresample,format
             --extra-cflags="-I$prefix/include"
