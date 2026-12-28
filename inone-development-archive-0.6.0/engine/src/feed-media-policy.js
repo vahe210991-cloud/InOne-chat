@@ -49,23 +49,21 @@ const IMAGE_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
-  'image/avif',
-  'image/gif',
+  'image/heic',
+  'image/heif',
 ]);
 
-const VIDEO_TYPES = new Set([
-  'video/mp4',
-  'video/webm',
-]);
+const VIDEO_TYPES = new Set(['video/mp4']);
 
-const OUTPUT_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/avif',
-  'video/mp4',
-  'video/webm',
-]);
+// Published derivatives are normalized, never copied from the source.
+const OUTPUT_TYPES = new Set(['image/webp', 'video/mp4']);
+
+const MAX_IMAGE_INPUT_BYTES = 20 * 1024 * 1024;
+const MAX_VIDEO_INPUT_BYTES = 100 * 1024 * 1024;
+const MAX_VIDEO_DURATION_MS = 60_000;
+const MAX_VIDEO_FRAME_RATE = 30;
+const MAX_VIDEO_LONG_EDGE = 1920;
+const MAX_VIDEO_SHORT_EDGE = 1080;
 
 const OPAQUE_ID = /^[0-9a-f]{32}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -189,8 +187,10 @@ export function validateDetectedFeedMedia({
 
   if (kind === 'image') {
     const frameCount = metadata.frameCount;
-    if (pixels > limits.maxImagePixels
+    if (byteLength > MAX_IMAGE_INPUT_BYTES
+      || pixels > limits.maxImagePixels
       || !isPositiveSafeInteger(frameCount)
+      || frameCount !== 1
       || frameCount > limits.maxImageFrames) {
       return { ok: false, error: 'image_resource_limit_exceeded' };
     }
@@ -200,18 +200,26 @@ export function validateDetectedFeedMedia({
     };
   }
 
-  const { durationMs, frameRate } = metadata;
-  if (pixels > limits.maxVideoPixels
+  const { durationMs, frameRate, videoCodec, audioCodec } = metadata;
+  const longEdge = Math.max(width, height);
+  const shortEdge = Math.min(width, height);
+  if (byteLength > MAX_VIDEO_INPUT_BYTES
+    || pixels > limits.maxVideoPixels
+    || longEdge > MAX_VIDEO_LONG_EDGE
+    || shortEdge > MAX_VIDEO_SHORT_EDGE
     || !isPositiveSafeInteger(durationMs)
-    || durationMs > limits.maxVideoDurationMs
+    || durationMs > Math.min(limits.maxVideoDurationMs, MAX_VIDEO_DURATION_MS)
     || !validFiniteNumber(frameRate)
-    || frameRate > limits.maxVideoFrameRate) {
+    || frameRate > Math.min(limits.maxVideoFrameRate, MAX_VIDEO_FRAME_RATE)
+    || !['h264', 'hevc'].includes(videoCodec)
+    || audioCodec !== 'aac') {
     return { ok: false, error: 'video_resource_limit_exceeded' };
   }
   return {
     ok: true,
     media: {
       kind, detectedContentType, byteLength, width, height, durationMs, frameRate,
+      videoCodec, audioCodec,
     },
   };
 }

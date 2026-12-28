@@ -7,9 +7,7 @@ const VARIANT = /^[a-z][a-z0-9_-]{0,31}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const JOB_ID = /^[a-f0-9]{32}$/u;
 const FILE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u;
-const OUTPUT_TYPES = new Set([
-  'image/jpeg', 'image/png', 'image/webp', 'image/avif', 'video/mp4', 'video/webm',
-]);
+const OUTPUT_TYPES = new Set(['image/webp', 'video/mp4']);
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -31,8 +29,8 @@ function validateWorkerManifest(manifest, { kind, limits }) {
     throw new Error('Feed worker manifest has an invalid shape');
   }
   const allowedInputTypes = kind === 'image'
-    ? new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'])
-    : new Set(['video/mp4', 'video/webm']);
+    ? new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'])
+    : new Set(['video/mp4']);
   if (!allowedInputTypes.has(manifest.detectedContentType)) {
     throw new Error('Feed worker detected an unsupported input content type');
   }
@@ -46,6 +44,8 @@ function validateWorkerManifest(manifest, { kind, limits }) {
       || typeof artifact.variant !== 'string' || !VARIANT.test(artifact.variant)
       || seen.has(artifact.variant)
       || typeof artifact.contentType !== 'string' || !OUTPUT_TYPES.has(artifact.contentType)
+      || (kind === 'image' && artifact.contentType !== 'image/webp')
+      || (kind === 'video' && artifact.contentType !== 'video/mp4')
       || typeof artifact.fileName !== 'string' || !FILE_NAME.test(artifact.fileName)
       || artifact.fileName === '.' || artifact.fileName === '..'
       || !Number.isSafeInteger(artifact.byteLength) || artifact.byteLength <= 0
