@@ -61,6 +61,8 @@ tail -n 300 "$log" || true
 if [ "$smoke_status" -ne 0 ]; then
   echo "::error::iOS WebRTC fingerprint integration test failed with exit code $smoke_status."
   echo "Recent Runner simulator logs:"
-  xcrun simctl spawn "$simulator_id" log show --last 5m --style compact --predicate 'process == "Runner"' 2>/dev/null | tail -n 200 || true
+  simulator_log="$RUNNER_TEMP/ios-webrtc-simulator.log"
+  xcrun simctl spawn "$simulator_id" log show --last 5m --style compact --predicate 'process == "Runner"' > "$simulator_log" 2>&1 || true
+  tail -n 200 "$simulator_log" || true
   exit "$smoke_status"
 fi
