@@ -1,3 +1,11 @@
+# Next handoff — inventory is complete, PR #376 CI is pending
+
+- Current GitHub inventory is complete: 317 branches, 65 open PRs, 277 closed PRs. See `docs/release/BETA1-READINESS-REPORT.md` for the 53 unassociated branch refs and high-risk PR ancestry. No branches were deleted.
+- Keep #374, #346/#347, #299, #176 and #89 separate until selective integration/rebase is reviewed; do not merge diverged branches wholesale.
+- Continue polling current-main runs 52466525286 (Flutter mobile), 52466525273 (Flutter iOS), 52466525266 (OpenMLS FRB), and PR #376 final-head runs after this documentation commit.
+
+---
+
 # Next handoff — PR #376 final-head CI and Stage 1 closure
 
 1. Fetch the current head of PR #376; after the latest evidence additions it has moved beyond the intermediate SHA `8a927a01ef16ab63168f2a22e35073917814715a`. Verify Repository change integrity and exact-SHA gate on the latest head. Initial whitespace failure was fixed; do not count the intermediate green run as final.
