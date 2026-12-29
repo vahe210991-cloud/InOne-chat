@@ -1,3 +1,11 @@
+# Next execution — phone config blocker and final audit CI
+
+- P1 blocker B14: implement `INONE_REQUIRE_PHONE=false` production rejection on isolated branch `fix/beta1-phone-required-production`, add config regression test, run Backend Node/PostgreSQL CI, and keep SMS disabled. Do not merge without exact-SHA green CI and owner-controlled approval.
+- PR #376 audit branch now includes B14; fetch its latest head and wait for final exact-SHA checks. Keep Draft until CI is green.
+- Current main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` has Flutter mobile/iOS/FRB runs 52466525286, 52466525273 and 52466525266 still to reconcile.
+
+---
+
 # Next handoff — inventory is complete, PR #376 CI is pending
 
 - Current GitHub inventory is complete: 317 branches, 65 open PRs, 277 closed PRs. See `docs/release/BETA1-READINESS-REPORT.md` for the 53 unassociated branch refs and high-risk PR ancestry. No branches were deleted.
