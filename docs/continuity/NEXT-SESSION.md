@@ -1,3 +1,13 @@
+# Next handoff — PR #376 final-head CI and Stage 1 closure
+
+1. Fetch the current head of PR #376; after the latest evidence additions it has moved beyond the intermediate SHA `8a927a01ef16ab63168f2a22e35073917814715a`. Verify Repository change integrity and exact-SHA gate on the latest head. Initial whitespace failure was fixed; do not count the intermediate green run as final.
+2. Poll P0 source validation and current-main Flutter mobile/iOS/FRB runs; capture final job-level conclusions and exact SHA. Do not transfer results between heads.
+3. Keep PR #376 Draft. Stage 1 is NOT ACCEPTED until all applicable final-head checks are green and the owner-controlled merge/review gate is satisfied.
+4. Stage 2 must add/execute the real Remove Commit test proving group epoch advancement and removed-member exclusion, then execute invalid UTF-8 and durable inbox/ACK crash tests on the exact candidate SHA.
+5. Do not change `_organizationPurgeReady` until the separate OR-01 physical Android/iOS acceptance passes.
+
+---
+
 # Current handoff — PR #376 readiness audit
 
 - Continue by fetching PR #376's current head SHA and polling all applicable GitHub Actions. The initial head `e9a2592151bcb6b2dd274ce256225acc7602d0ab` is superseded if the branch moved; use the latest exact head.
