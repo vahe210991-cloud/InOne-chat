@@ -206,3 +206,12 @@
 - Paginated branch search returned 317 refs; open PR search returned 40. Latest closed-PR search returned 100; prior PR #357 inventory recorded 264 closed PRs as of 2026-12-26. Current closed-PR total remains NOT VERIFIED.
 - Added `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md`, and `BETA1-ACCEPTANCE-MATRIX.md` on the audit branch. No product source, tests, schema, workflow or production configuration changed.
 - Audit branch CI and current-main run completion remain pending. Stage 1 is not accepted; do not begin Stage 2 until exact-SHA checks and owner-controlled PR lifecycle requirements are satisfied.
+
+
+## 2026-12-29 — Complete GitHub branch and PR inventory
+
+- Full GitHub REST pagination completed: 317 unique branch refs; 65 open PRs (60 target main, 5 target non-main); 277 closed PRs (141 merged, 136 closed unmerged).
+- All 65 open PR head refs exist. 199 branch refs are heads of closed PRs; 74 closed-PR head refs are absent. 53 branch refs have no associated open/closed PR head and are retained for manual review; no branch was deleted.
+- Five stacked open PRs target non-main branches: #226 -> branch from merged #207; #89 -> branch from closed-unmerged #87; #62 -> branch from #61/#79; #51 -> open #50; #29 -> merged #28.
+- PR #374 is 91 ahead / 1 behind main and contains #366's head as ancestor; it integrates #364/#365 and overlaps the #375 iOS workflow change. PR #346/#347, #299, #176 and #89 are heavily diverged from main and must not be merged wholesale.
+- Updated release report and blocker ledger with full pagination and ancestry findings. Inventory blocker B11 is now PASS; branch cleanup remains prohibited without per-ref review.
