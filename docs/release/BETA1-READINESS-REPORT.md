@@ -32,6 +32,16 @@ This audit is an update, not a replacement of historical evidence. The prior rel
 
 This audit does not copy, merge, close or delete concurrent branches. PR #374 integrates media work from #364/#365; PR #366 is a Media Engine architecture audit. PR #362 is a focused production-readiness report on an older baseline. PR #357 is a branch/PR inventory. These must be reviewed by exact changed paths and ancestry before any consolidation. No overlap is resolved by title similarity alone.
 
+### Related open audit PRs — exact branch comparison
+
+| PR | Branch | Compare against current main | Changed paths / disposition |
+|---|---|---|---|
+| #362 | `audit/release-readiness-2026-12-27` | Diverged: 8 commits ahead, 2 behind; merge base `c18d8bb4db2704aac419fe07da5561230f29655f` | Unique historical `development/reports/RELEASE-READINESS-AUDIT.md` (501 lines) and continuity/session-log changes. Its readiness conclusions are stale where superseded by PR #363. PR #376 does not delete or replace that historical report. Keep #362 open pending owner disposition; do not merge its stale branch wholesale. |
+| #357 | `maintenance/branch-pr-consolidation-2026-12-26` | Diverged: 36 commits ahead, 5 behind; merge base `22629af8746bb136421630038a3cb88bea955d6e` | Unique `development/reports/2026-12-26-github-branches-consolidation-audit.md` (843 lines), development README and source-of-truth updates. PR #376 uses its historical inventory but independently verified 317 current refs. Keep #357 open; no branch consolidation/deletion is performed here. |
+
+These comparisons show overlap in `development/SESSION-LOG.md` and continuity files. Since both branches are diverged, neither is safe to merge without a separate main-first selective integration. Their unique reports remain preserved on their original refs.
+
+
 ## 3. Canonical production paths
 
 | Component | Current source of truth | Status |
