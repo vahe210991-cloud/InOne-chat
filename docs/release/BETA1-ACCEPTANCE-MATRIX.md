@@ -26,7 +26,7 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 | A17 | Storage | Missing key / corrupt DB fails closed | NOT VERIFIED | Physical/device runtime negative tests; no plaintext fallback |
 | A18 | Mobile | Android native bridge runtime and restart | NOT RUN | Physical Android device acceptance |
 | A19 | Mobile | iOS native bridge runtime and restart | NOT RUN | Physical iOS device acceptance |
-| A20 | Auth | Registration requires phone as additional account data | PASS (config) | Engine B `requirePhone` defaults true; execute registration E2E |
+| A20 | Auth | Registration requires phone as additional account data | BLOCKED | `requirePhone` defaults true, but `INONE_REQUIRE_PHONE=false` can disable it and production config does not reject the override; fail-closed config guard and registration E2E required |
 | A21 | Auth | SMS remains disabled and no SMS sender is called | PASS (policy/config) | `smsEnabled` defaults false; test no memory-outbox write |
 | A22 | Auth | Recovery independent of phone through verified email | NOT VERIFIED | Real Engine/mobile E2E for legacy verified-phone and current accounts |
 | A23 | Auth | Refresh-token rotation has one owner and device approval works | NOT VERIFIED | Multi-device E2E, token replay/rotation and waiting-period tests |
