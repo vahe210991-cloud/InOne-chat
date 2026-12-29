@@ -1,3 +1,11 @@
+# Current-main interaction coverage — 2026-12-29
+
+- Main Flutter mobile run 52466525286: Engine npm regression, Flutter analyze and Flutter tests passed; Android preview APK build still in progress.
+- Interaction coverage is INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped, 3 blocked, 8 not wired/inactive.
+- Blocker B9 and acceptance A33 are BLOCKED. CI integrity can pass while interaction coverage remains incomplete; do not call this full Beta 1.0 acceptance.
+
+---
+
 # Additional P1 blocker — phone requirement enforcement (2026-12-29)
 
 - Engine B defaults `requirePhone=true`, but `INONE_REQUIRE_PHONE=false` can disable it and production config does not reject the override. This violates the owner-approved registration rule if misconfigured.
