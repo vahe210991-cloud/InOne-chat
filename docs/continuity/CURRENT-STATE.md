@@ -1,3 +1,13 @@
+# PR #376 — current-main readiness audit (2026-12-29)
+
+- Draft PR: https://github.com/vahe210991-cloud/InOne-chat/pull/376
+- Branch: `release/beta1-readiness-audit`; base main SHA: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`.
+- Initial head: `e9a2592151bcb6b2dd274ce256225acc7602d0ab`; subsequent continuity updates require fresh checks on the final head.
+- Deliverables: three `docs/release/BETA1-*.md` audit documents; session log and continuity updates. Documentation-only, no product code changes.
+- Status: Draft/open, exact-head Actions not yet visible at last query. Stage 1 NOT ACCEPTED pending exact-SHA CI and review.
+
+---
+
 # Current state — 2026-12-29 Beta 1.0 readiness audit
 
 - Live main: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` (PR #375 merge commit).
