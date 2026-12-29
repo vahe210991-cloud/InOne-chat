@@ -70,7 +70,15 @@ The historical directory name `inone-development-archive-0.6.0` does not make En
 - The Flutter bridge decodes native `text`, `attachment` and `unreadable` message records and exposes explicit incoming ACK operations.
 - No source review or build result alone proves durable persistence-before-ACK, recovery, epoch correctness, device revocation or two-device interoperability in a release build.
 
-Required next proof: current exact-SHA native workflows; real Android/iOS installation; two-device send/receive; restart/offline/reconnect; Welcome/Commit; invalid UTF-8 followed by valid message; SQLCipher crash/reopen; key-loss fail-closed; member removal and epoch exclusion. No plaintext fallback is acceptable.
+Required next proof: current exact-SHA native workflows; real Android/iOS installation; two-device send/receive; restart/offline/reconnect; Welcome/Commit; SQLCipher crash/reopen; key-loss fail-closed; member removal and epoch exclusion. No plaintext fallback is acceptable.
+
+#### P1 source and test inventory
+
+- **Invalid UTF-8:** canonical `tests/outbox.rs` contains an Engine-backed regression that sends bytes `[0xff, 0xfe, 0xfd]` followed by a valid message in the same room. It asserts the first event is `Incoming::Unreadable`, the next event is readable, and the room does not enter `RecoveryRequired`. Source/test: PASS; execution on current main SHA: NOT RUN.
+- **Durable inbox:** canonical `INBOX_POLICY.md` requires one SQLCipher transaction for OpenMLS ratchet/group state, inbox row, processed marker and fixed unreadable diagnostic. ACK is idempotent and follows durable acceptance. Limits are 10,000 pending rows, 32 MiB combined pending text and 30-day acknowledged-row retention. `tests/outbox.rs` contains process-kill/reopen failpoints, including after inbound transaction COMMIT. Source/test inventory: PASS; current-main exact-SHA execution: NOT RUN.
+- **Remove Commit:** `Client::remove_member` and Rust FFI operation exist; the API contract describes server/MLS membership reconciliation and a durable membership journal. The inspected `tests/membership_journal.rs` exercises invitation Commit replay and journal failures, not a Remove Commit scenario. Repository code search did not locate a test asserting removed-member exclusion from the next epoch. Remove Commit runtime/negative acceptance: NOT VERIFIED and remains a Stage 2 blocker.
+- **Documentation inconsistency:** `architecture/decisions/ADR-MLS-SQLCIPHER-ATOMICITY.md` contains conflicting status text: a later section records successful exact-SHA validation on `aabc64cc8bb74981fa0fe20c626f48761b556f7d`, while older checklist text still says post-COMMIT coverage awaits CI and the footer says native MLS is disabled by default. The latter is superseded by PR #363. Preserve this historical ADR and reconcile it in a separate documentation-only follow-up; do not mix it into MLS code changes.
+- **Journal mode:** SQLite default journal mode is used. WAL-specific crash/recovery behavior is not claimed.
 
 ### 4.2 Calls
 
@@ -84,19 +92,25 @@ Current source `mobile/lib/ui_dart_source/screens/main/inone_audio_call_screen.d
 
 Engine B config defaults `requirePhone` to true and `smsEnabled` to false. Owner decision explicitly excludes SMS for Beta 1.0 because no production SMS provider exists. Phone is required as additional registration information, but must not be a recovery factor. Recovery must use verified email independently of the phone number. The code/config and decision records are present; end-to-end acceptance on current main is still required.
 
-### 4.4 Feed publishing and media
+### 4.4 Organization leave and data purge
+
+**Status: BLOCKED.**
+
+Current `mobile/lib/app/inone_mobile_app.dart` sets `_organizationPurgeReady = false`; the active host returns an explicit unavailable notice instead of invoking leave/purge. The purge contract says native cleanup-key enrollment, signed cleanup transport, local purge orchestration and lifecycle barriers are integrated, but physical Android/iOS acceptance and residual erasure boundaries remain open. The dedicated OR-01 / SCREEN-195 physical acceptance record is NOT RUN / BLOCKED. Do not flip the gate until real-device Keychain/Keystore and scoped-erasure acceptance passes.
+
+### 4.5 Feed publishing and media
 
 **Status: BLOCKED for production upload activation.**
 
 Engine B config defaults `feedUploadEnabled` to false. The server requires a PostgreSQL job store and a dedicated encrypted quarantine object store when enabled. Production acceptance still requires a pinned decoder image, approved codec/rendition policy, finite resource limits, storage/quota/retention settings, isolated worker lifecycle and real-host operational tests. Feed publishing is in Beta 1.0 scope; the correct response is to complete the production path, not to treat the test decoder as production.
 
-### 4.5 UI/action verification
+### 4.6 UI/action verification
 
 **Status: NOT VERIFIED.**
 
 The prior behavioral-coverage audit identified a gap between visible UI callbacks and end-to-end backend/native behavior, and a registry gate based on substring checks. Existing widget/source-contract coverage cannot replace runtime proof for auth, organization, chat, calls, Feed and device security. Preserve visible controls and explicit fail-closed errors; do not hide incomplete functionality.
 
-### 4.6 Release infrastructure and security operations
+### 4.7 Release infrastructure and security operations
 
 **Status: BLOCKED / NOT VERIFIED.**
 
