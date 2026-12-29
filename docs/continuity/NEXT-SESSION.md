@@ -1,3 +1,12 @@
+# Current handoff — PR #376 readiness audit
+
+- Continue by fetching PR #376's current head SHA and polling all applicable GitHub Actions. The initial head `e9a2592151bcb6b2dd274ce256225acc7602d0ab` is superseded if the branch moved; use the latest exact head.
+- PR #376 is Draft and must remain unmerged until exact-SHA checks pass and owner-controlled merge authorization is satisfied.
+- Reconcile current-main push runs 52466525273, 52466525286 and 52466525266. Do not transfer PR #375 results to main.
+- Current readiness verdict remains NOT READY. See `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md` and `BETA1-ACCEPTANCE-MATRIX.md`.
+
+---
+
 # Next execution — Beta 1.0 readiness audit (2026-12-29)
 
 1. Finish current-main Actions on exact SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter mobile run 52466525286, Flutter iOS run 52466525273, OpenMLS FRB run 52466525266. Inspect job-level outcomes and any exact-SHA acceptance gate; do not transfer PR #375 results to main.
