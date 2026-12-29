@@ -1,3 +1,11 @@
+# Additional P1 blocker — phone requirement enforcement (2026-12-29)
+
+- Engine B defaults `requirePhone=true`, but `INONE_REQUIRE_PHONE=false` can disable it and production config does not reject the override. This violates the owner-approved registration rule if misconfigured.
+- Blocker B14 / acceptance A20 are BLOCKED. Proposed branch: `fix/beta1-phone-required-production`; production config must fail closed and a config regression plus registration E2E must pass.
+- SMS remains disabled and explicitly rejected in production until a real provider exists; this matches the owner decision.
+
+---
+
 # GitHub inventory complete — 2026-12-29
 
 - Full REST pagination: 317 unique branch refs; 65 open PRs (60 to main, 5 stacked); 277 closed PRs (141 merged, 136 closed unmerged).
