@@ -1,3 +1,17 @@
+# Current state — 2026-12-29 Beta 1.0 readiness audit
+
+- Live main: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` (PR #375 merge commit).
+- Audit branch: `release/beta1-readiness-audit`, created from that exact SHA. Audit documents: `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md`, `BETA1-ACCEPTANCE-MATRIX.md`.
+- PR #375 exact-head CI passed on `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`. Current-main push workflows 52466525273 (iOS), 52466525286 (Flutter mobile), and 52466525266 (FRB) were still in progress at audit inspection.
+- Native MLS is enabled by default after PR #363, but two-device and physical-device acceptance, SQLCipher restart/recovery and protected Keychain/Keystore runtime proof remain NOT VERIFIED.
+- Calls secure media remains blocked by `identityBindingVerified=false` pending independent cryptographic review and native DTLS identity binding.
+- SMS remains intentionally disabled; phone is required as registration information; recovery must remain email-based and independent of phone.
+- Feed upload remains default-closed until production decoder, isolated worker, encrypted storage, quota and retention acceptance.
+- Branch inventory: 317 refs confirmed. Open PR search: 40. Current closed-PR total: NOT VERIFIED (latest 100 results; PR #357's previous full inventory recorded 264 as of 2026-12-26).
+- Release verdict: NOT READY. No product merge, deployment or Beta 1.0 publication authorized.
+
+---
+
 # 2026-12-27 remediation status
 
 - Base main SHA: `c18d8bb4db2704aac419fe07da5561230f29655f`.
