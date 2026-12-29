@@ -1,6 +1,6 @@
 # InOne Beta 1.0 — Acceptance Matrix
 
-**Baseline:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`  
+**Baseline:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
 **Updated:** 2026-12-29
 
 Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires execution against the exact candidate SHA or the documented production-like environment. Source presence is not PASS.
