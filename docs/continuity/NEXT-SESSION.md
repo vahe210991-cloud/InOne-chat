@@ -1,3 +1,11 @@
+# Next handoff — close incomplete UI acceptance
+
+- Complete missing runtime-backed flows in blocker B9. Current-main interaction audit is INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped, 3 blocked, 8 not wired/inactive.
+- Keep the distinction between CI integrity PASS and product acceptance. The workflow deliberately allows CI gate success with incomplete coverage.
+- Continue monitoring main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` runs 52466525286, 52466525273, 52466525266 and PR #376 final-head P0 tests.
+
+---
+
 # Next execution — phone config blocker and final audit CI
 
 - P1 blocker B14: implement `INONE_REQUIRE_PHONE=false` production rejection on isolated branch `fix/beta1-phone-required-production`, add config regression test, run Backend Node/PostgreSQL CI, and keep SMS disabled. Do not merge without exact-SHA green CI and owner-controlled approval.
