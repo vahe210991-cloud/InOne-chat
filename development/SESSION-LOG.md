@@ -222,3 +222,11 @@
 - Current Engine B `config.js` defaults `requirePhone=true`, but allows `INONE_REQUIRE_PHONE=false`; the production validation block does not reject this override. This can violate the owner-approved required-phone registration policy.
 - Added P1 blocker B14 and changed acceptance A20 to BLOCKED. Proposed isolated fix branch: `fix/beta1-phone-required-production`; expected test: production config rejects false, development override behavior remains explicitly tested, registration E2E collects phone without using it for recovery.
 - SMS remains disabled and explicitly rejected in production until a real provider exists; this is aligned with owner decision.
+
+
+## 2026-12-29 — Current-main interaction coverage evidence
+
+- Flutter mobile run 52466525286 completed Engine npm regression, Flutter analyze and Flutter tests successfully before the Android preview APK step.
+- Its interaction coverage audit reports INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped to named behavior tests, 3 blocked, 8 not wired/inactive.
+- The workflow explicitly documents that the CI integrity gate can pass while coverage remains INCOMPLETE. Updated blocker B9 and acceptance A33 to BLOCKED; do not infer Beta 1.0 UI acceptance from green test suites alone.
+- Android preview APK, iOS simulator build and FRB native Android build remain in progress on main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`.
