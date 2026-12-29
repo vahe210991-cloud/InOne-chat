@@ -1,3 +1,17 @@
+# Next execution — Beta 1.0 readiness audit (2026-12-29)
+
+1. Finish current-main Actions on exact SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter mobile run 52466525286, Flutter iOS run 52466525273, OpenMLS FRB run 52466525266. Inspect job-level outcomes and any exact-SHA acceptance gate; do not transfer PR #375 results to main.
+2. Finish the audit PR `release/beta1-readiness-audit`: require Repository change integrity and all applicable exact-SHA checks to pass on the final PR head; inspect the complete diff and keep the PR Draft until accepted.
+3. Complete Stage 2 only after Stage 1 is accepted: canonical MLS P1 regressions for invalid UTF-8, durable inbox/ACK ordering, Remove Commit/epoch exclusion, Key Package replay, operation_id idempotency and crash/restart recovery. Run the real Rust/MLS suites, never mocks or plaintext fallback.
+4. Complete Stage 3: Android/iOS native handlers, one authenticated Rust session and refresh-token owner, SQLCipher key in protected native storage only, durable inbox/outbox, restart/offline/reconnect and two-device MLS acceptance.
+5. Complete Stage 4 E2E for auth/recovery, organizations/permissions/tenant isolation, chats/groups/MLS, Feed and device revocation; use physical Android and iOS devices for final acceptance.
+6. Complete Stage 5 operations: staging, environment/secret separation, fresh and upgrade migrations, backup plus actual restore, monitoring/alerts, redacted logs, reproducible signed release builds and rollback rehearsal.
+7. Stage 6: compile the final acceptance/security/operations/rollback/release-note documents and recommend GO/NO-GO. Do not publish or deploy without separate explicit owner authorization.
+
+Current source-of-truth report: `docs/release/BETA1-READINESS-REPORT.md`. Blockers: `docs/release/BETA1-BLOCKERS.md`. Acceptance ledger: `docs/release/BETA1-ACCEPTANCE-MATRIX.md`. Approved WBS v1.1 remains unchanged at baseline 42% implementation / 31% verification; do not change it without owner approval.
+
+---
+
 # Next execution — release readiness remediation (2026-12-27)
 
 1. Verify exact-SHA Actions on `fix/release-readiness-remediation-2026-12-27`: Backend Node, PostgreSQL/Compose, Flutter mobile, iOS, OpenMLS/FRB, repository integrity and the exact-SHA acceptance gate. Diagnose every failure from logs and rerun on the final SHA.
