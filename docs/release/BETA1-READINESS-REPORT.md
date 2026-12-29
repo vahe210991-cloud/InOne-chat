@@ -132,9 +132,9 @@ Engine B config defaults `feedUploadEnabled` to false. The server requires a Pos
 
 ### 4.6 UI/action verification
 
-**Status: NOT VERIFIED.**
+**Status: BLOCKED.**
 
-The prior behavioral-coverage audit identified a gap between visible UI callbacks and end-to-end backend/native behavior, and a registry gate based on substring checks. Existing widget/source-contract coverage cannot replace runtime proof for auth, organization, chat, calls, Feed and device security. Preserve visible controls and explicit fail-closed errors; do not hide incomplete functionality.
+Current-main Flutter mobile run 52466525286 reports interaction coverage as INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped to named behavior tests, 3 blocked and 8 not wired/inactive. Engine npm regression, Flutter analyze and Flutter tests passed in that run, but the audit workflow explicitly permits its CI integrity gate to pass while coverage remains incomplete. Therefore green test automation does not imply full Beta 1.0 screen acceptance. Existing widget/source-contract coverage cannot replace runtime proof for auth, organization, chat, calls, Feed and device security. Preserve visible controls and explicit fail-closed errors; do not hide incomplete functionality.
 
 ### 4.7 Release infrastructure and security operations
 
