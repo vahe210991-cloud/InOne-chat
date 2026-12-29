@@ -175,3 +175,15 @@
 - HEVC and HEIC/HEIF are ingestion formats, not required client playback formats. Worker must validate actual media, preserve orientation/color/HDR behavior and run in isolation.
 - This freezes the product media profile only. Production decoder image digest/library versions, CPU/memory/time bounds, storage/retention/cleanup, worker deployment and real-host acceptance remain unresolved. Do not enable Feed upload yet.
 - Canonical decision: docs/continuity/DECISIONS.md; report: development/reports/2026-12-27-release-readiness-remediation.md.
+
+
+## 2026-12-29 — Beta 1.0 readiness audit started
+
+- Verified live main SHA: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`, the merge commit of PR #375.
+- Created isolated branch `release/beta1-readiness-audit` from that exact SHA. No changes were made to main.
+- Confirmed PR #375 exact head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; all six required workflow categories succeeded (run IDs 52466516967, 52466516945, 52452302768, 52452302764, 52452302732, 52452302731, 52452302741, 52452302808).
+- Current-main push runs 52466525273 (Flutter iOS), 52466525286 (Flutter mobile), and 52466525266 (OpenMLS FRB) were in progress at the latest inspection; no current-main green result is claimed.
+- Updated stale 2026-12-27 readiness findings: native MLS now defaults true after PR #363 / commit 414f242; Calls media identity gate remains false; SMS remains disabled by owner decision; Feed upload remains default-closed pending production decoder/storage/retention acceptance.
+- Paginated branch search returned 317 refs; open PR search returned 40. Latest closed-PR search returned 100; prior PR #357 inventory recorded 264 closed PRs as of 2026-12-26. Current closed-PR total remains NOT VERIFIED.
+- Added `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md`, and `BETA1-ACCEPTANCE-MATRIX.md` on the audit branch. No product source, tests, schema, workflow or production configuration changed.
+- Audit branch CI and current-main run completion remain pending. Stage 1 is not accepted; do not begin Stage 2 until exact-SHA checks and owner-controlled PR lifecycle requirements are satisfied.
