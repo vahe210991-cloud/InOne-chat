@@ -31,7 +31,7 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 | A22 | Auth | Recovery independent of phone through verified email | NOT VERIFIED | Real Engine/mobile E2E for legacy verified-phone and current accounts |
 | A23 | Auth | Refresh-token rotation has one owner and device approval works | NOT VERIFIED | Multi-device E2E, token replay/rotation and waiting-period tests |
 | A24 | Organizations | Organization creation, membership, invite and roles | NOT VERIFIED | Real backend/PostgreSQL/mobile E2E and tenant-isolation/IDOR tests |
-| A25 | Organizations | Revocation, purge and local data erasure | NOT VERIFIED | Device revocation and crash/restart tests; source has a guarded organization-purge readiness constant |
+| A25 | Organizations | Revocation, purge and local data erasure | BLOCKED | Active host sets `_organizationPurgeReady=false`; OR-01 physical acceptance is NOT RUN. Account-level database purge cannot safely substitute for organization-scoped deletion |
 | A26 | Chats | Personal/group room create/join and message history | NOT VERIFIED | Real MLS two-device journey |
 | A27 | Chats | Offline outbox, retry, reconnect and persistence | NOT VERIFIED | Network fault/restart E2E with stable operation IDs |
 | A28 | Calls | Secure participant identity and signed DTLS binding | BLOCKED | `identityBindingVerified=false`; independent protocol review and native signing incomplete |
