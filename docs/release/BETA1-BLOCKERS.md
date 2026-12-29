@@ -1,7 +1,7 @@
 # InOne Beta 1.0 — Release Blockers
 
-**Audit baseline:** `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`  
-**Updated:** 2026-12-29  
+**Audit baseline:** `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
+**Updated:** 2026-12-29
 **Rule:** No blocker is closed by source presence alone. No product merge or deployment is authorized by this document.
 
 | ID | Priority | Area | Status | Owner | Proposed branch | Evidence / root cause | Acceptance criterion |
