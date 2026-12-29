@@ -39,7 +39,7 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 | A30 | Feed | Read timeline, comments and likes | NOT VERIFIED | Real authenticated mobile/backend E2E on current main |
 | A31 | Feed | Production media upload/worker | BLOCKED | Upload default false; production decoder/storage/retention acceptance incomplete |
 | A32 | Push | FCM/APNs delivery, deep links and device lifecycle | NOT VERIFIED | Real provider and physical-device tests |
-| A33 | QA | Every critical action has runtime-backed E2E coverage | NOT VERIFIED | Reconcile action registry with real routes/backend/native calls; callback/source checks are insufficient |
+| A33 | QA | Every critical action has runtime-backed E2E coverage | BLOCKED | Current-main interaction audit: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped, 3 blocked, 8 not wired/inactive. CI gate can pass with incomplete coverage |
 | A34 | Database | Fresh PostgreSQL install and all migrations | NOT VERIFIED | Exact-SHA PostgreSQL migration suite |
 | A35 | Database | Upgrade path from supported prior schema | NOT VERIFIED | Restore a prior schema fixture and migrate forward |
 | A36 | Operations | Staging configuration and secret separation | NOT VERIFIED | Staging evidence, environment policy and secret audit |
