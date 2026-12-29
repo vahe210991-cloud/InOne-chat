@@ -22,8 +22,8 @@ This audit is an update, not a replacement of historical evidence. The prior rel
 | Current-main push CI | NOT RUN / IN PROGRESS | Runs 52466525273 (iOS), 52466525286 (Flutter mobile), 52466525266 (OpenMLS FRB) were queued/in progress when queried |
 | Current-main combined status | NOT VERIFIED | Combined commit-status endpoint returned no legacy statuses; Actions are the relevant evidence |
 | Open PR inventory | PASS (snapshot) | Search returned 40 open PRs; notable concurrent work: #374, #366, #362, #357, #352, #347, #346, #299, #249, #235, #176 and others |
-| Closed PR inventory | NOT VERIFIED | Latest 100 closed PR results were retrieved; complete pagination/count not established by the available search response |
-| Branch inventory | NOT VERIFIED | At least 200 branch refs were returned across the first two pages; the complete current inventory was not established |
+| Closed PR inventory | NOT VERIFIED | Latest 100 closed PR results were retrieved; PR #357 records 264 closed PRs in its complete 2026-12-26 inventory, but the current 2026-12-29 closed-PR total was not fully paginated |
+| Branch inventory | PASS | 317 branch refs returned across four pages; a fifth page query returned no additional branches |
 | Existing release audit overlap | PASS | PR #362 remains open and contains a 2026-12-27 audit based on an older main SHA; PR #357 contains branch/PR consolidation inventory; PR #352 contains broader project inventory |
 | Root roadmap filenames | NOT VERIFIED | `PROJECT-ROADMAP.md`, `PROJECT-CHECKLIST.md`, and `INONE-ROADMAP.md` were not found at repository root. Canonical WBS is `development/PROGRESS-BASELINE.md`; domain plans live under `development/` |
 | `docs/release/` | NOT VERIFIED | Directory did not exist on main at audit start; this PR introduces the requested release evidence documents |
@@ -138,7 +138,7 @@ The owner-approved WBS v1.1 remains unchanged: Beta 1.0 baseline is 42% implemen
 
 ## 9. Audit limitations
 
-This repository mandates GitHub App-only access and GitHub Actions-only execution. No local clone, local Git, local builds or tests were used. Source inspection is therefore distinguished from executed verification. GitHub search returned only bounded result pages for branch/closed-PR inventories. The complete branch and closed-PR totals remain NOT VERIFIED. Physical devices, production infrastructure and real user data were not accessed.
+This repository mandates GitHub App-only access and GitHub Actions-only execution. No local clone, local Git, local builds or tests were used. Source inspection is therefore distinguished from executed verification. GitHub search returned only bounded result pages for branch/closed-PR inventories. The complete branch inventory is verified at 317 refs. The current closed-PR total remains NOT VERIFIED. Physical devices, production infrastructure and real user data were not accessed.
 
 ## 10. Stage 1 decision
 
