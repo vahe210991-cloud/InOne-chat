@@ -215,3 +215,10 @@
 - Five stacked open PRs target non-main branches: #226 -> branch from merged #207; #89 -> branch from closed-unmerged #87; #62 -> branch from #61/#79; #51 -> open #50; #29 -> merged #28.
 - PR #374 is 91 ahead / 1 behind main and contains #366's head as ancestor; it integrates #364/#365 and overlaps the #375 iOS workflow change. PR #346/#347, #299, #176 and #89 are heavily diverged from main and must not be merged wholesale.
 - Updated release report and blocker ledger with full pagination and ancestry findings. Inventory blocker B11 is now PASS; branch cleanup remains prohibited without per-ref review.
+
+
+## 2026-12-29 — Required-phone production config blocker
+
+- Current Engine B `config.js` defaults `requirePhone=true`, but allows `INONE_REQUIRE_PHONE=false`; the production validation block does not reject this override. This can violate the owner-approved required-phone registration policy.
+- Added P1 blocker B14 and changed acceptance A20 to BLOCKED. Proposed isolated fix branch: `fix/beta1-phone-required-production`; expected test: production config rejects false, development override behavior remains explicitly tested, registration E2E collects phone without using it for recovery.
+- SMS remains disabled and explicitly rejected in production until a real provider exists; this is aligned with owner decision.
