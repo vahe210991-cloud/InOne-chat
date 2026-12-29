@@ -1,3 +1,12 @@
+# GitHub inventory complete — 2026-12-29
+
+- Full REST pagination: 317 unique branch refs; 65 open PRs (60 to main, 5 stacked); 277 closed PRs (141 merged, 136 closed unmerged).
+- 53 branch refs have no associated PR head. 199 branch refs are heads of closed PRs; 74 closed-PR head refs are absent. Do not delete branches automatically.
+- PR #374: 91 ahead / 1 behind main, includes #366 head, integrates #364/#365 and overlaps the #375 iOS workflow change. #346/#347, #299, #176 and #89 are highly diverged and not safe for wholesale merge.
+- Inventory blocker B11 is PASS. See current branch/PR classification in `docs/release/BETA1-READINESS-REPORT.md`.
+
+---
+
 # Audit refinement — CI and remaining P1 blockers (2026-12-29)
 
 - PR #376 initial integrity failure was trailing whitespace in new Markdown metadata lines; exact gate propagated the integrity failure. The whitespace was removed. Integrity run 52467903710 passed on intermediate SHA `8a927a01ef16ab63168f2a22e35073917814715a`; later commits require a fresh final-head run.
