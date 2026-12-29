@@ -1,3 +1,13 @@
+# Audit refinement — CI and remaining P1 blockers (2026-12-29)
+
+- PR #376 initial integrity failure was trailing whitespace in new Markdown metadata lines; exact gate propagated the integrity failure. The whitespace was removed. Integrity run 52467903710 passed on intermediate SHA `8a927a01ef16ab63168f2a22e35073917814715a`; later commits require a fresh final-head run.
+- Canonical MLS inbox policy and tests exist: transactional SQLCipher inbox, idempotent ACK, 10,000 pending / 32 MiB / 30-day limits; invalid UTF-8 followed by valid message and crash/reopen failpoints are present. Current-main exact-SHA execution remains NOT RUN.
+- Remove Commit source exists, but the inspected membership journal tests cover invite Commit retry/failures rather than removed-member epoch exclusion; acceptance NOT VERIFIED.
+- Organization leave/purge is BLOCKED by `_organizationPurgeReady=false`; OR-01 physical acceptance is NOT RUN.
+- Preserve the stale MLS atomicity ADR for history; reconcile its contradictory status in a separate documentation-only PR.
+
+---
+
 # PR #376 — current-main readiness audit (2026-12-29)
 
 - Draft PR: https://github.com/vahe210991-cloud/InOne-chat/pull/376
