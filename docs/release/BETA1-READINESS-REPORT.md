@@ -21,7 +21,7 @@ This audit is an update, not a replacement of historical evidence. The prior rel
 | PR #375 exact-head CI | PASS | Head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; Repository change integrity, exact-SHA gate, recovered P0, Flutter mobile, FRB and Flutter iOS all succeeded |
 | Current-main push CI | NOT RUN / IN PROGRESS | Runs 52466525273 (iOS), 52466525286 (Flutter mobile), 52466525266 (OpenMLS FRB) were queued/in progress when queried |
 | Current-main combined status | NOT VERIFIED | Combined commit-status endpoint returned no legacy statuses; Actions are the relevant evidence |
-| Open PR inventory | PASS (snapshot) | Search returned 40 open PRs; notable concurrent work: #374, #366, #362, #357, #352, #347, #346, #299, #249, #235, #176 and others |
+| Open PR inventory | PASS | GitHub REST pagination: 65 open PRs, 60 target `main` and 5 target non-main branches; all 65 head refs exist in the 317-branch inventory |
 | Closed PR inventory | PASS | GitHub REST pagination: 277 closed PRs, 141 merged and 136 closed unmerged; 273 unique closed-PR head branches, 199 still present as branch refs and 74 absent |
 | Branch inventory | PASS | GitHub REST pagination returned 317 unique branch refs across four pages; all 65 open-PR head refs are present |
 | Existing release audit overlap | PASS | PR #362 remains open and contains a 2026-12-27 audit based on an older main SHA; PR #357 contains branch/PR consolidation inventory; PR #352 contains broader project inventory |
@@ -188,8 +188,8 @@ The owner-approved WBS v1.1 remains unchanged: Beta 1.0 baseline is 42% implemen
 
 ## 9. Audit limitations
 
-This repository mandates GitHub App-only access and GitHub Actions-only execution. No local clone, local Git, local builds or tests were used. Source inspection is therefore distinguished from executed verification. GitHub search returned only bounded result pages for branch/closed-PR inventories. The complete inventory is verified: 317 branches, 65 open PRs and 277 closed PRs. Physical devices, production infrastructure and real user data were not accessed.
+This repository mandates GitHub App-only access and GitHub Actions-only execution. No local clone, local Git, local builds or tests were used. Source inspection is therefore distinguished from executed verification. Initial search results were bounded; full GitHub REST pagination subsequently verified 317 branches, 65 open PRs and 277 closed PRs. Physical devices, production infrastructure and real user data were not accessed.
 
 ## 10. Stage 1 decision
 
-**NOT ACCEPTED yet.** The current-main Actions runs were still in progress at report creation, the complete branch/closed-PR inventory is not verified, and the PR created from this report must pass exact-SHA repository integrity and applicable CI. Do not start Stage 2 until this audit PR has complete checks and the owner-controlled PR lifecycle decision is recorded.
+**NOT ACCEPTED yet.** The branch/PR inventory is now complete (317 branches, 65 open PRs, 277 closed PRs), but current-main Actions and final-head PR checks remain pending. Do not start Stage 2 until this audit PR has complete checks and the owner-controlled PR lifecycle decision is recorded.
