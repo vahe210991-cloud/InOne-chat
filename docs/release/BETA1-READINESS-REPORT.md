@@ -1,9 +1,9 @@
 # InOne Beta 1.0 — Readiness Report
 
-**Audit date:** 2026-12-29  
-**Repository:** `vahe210991-cloud/InOne-chat`  
-**Base:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`  
-**Branch:** `release/beta1-readiness-audit`  
+**Audit date:** 2026-12-29
+**Repository:** `vahe210991-cloud/InOne-chat`
+**Base:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
+**Branch:** `release/beta1-readiness-audit`
 **Verdict:** **NOT READY — Stage 1 audit in progress; release blockers remain.**
 
 ## 1. Executive result
