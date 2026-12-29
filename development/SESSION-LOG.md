@@ -1,5 +1,15 @@
 
 
+## 2026-12-29 — PR #376 CI diagnosis and blocker refinement
+
+- PR #376 initial exact-head Repository change integrity run `52467700402` failed only at `git diff --check`: trailing whitespace on seven Markdown metadata lines in the three new release documents. Exact-SHA gate run `52467700288` correctly propagated that failure; it was not an independent workflow defect.
+- Removed trailing whitespace in the three release documents. Repository change integrity run `52467903710` passed on then-current SHA `8a927a01ef16ab63168f2a22e35073917814715a`. Further audit evidence commits followed; final-head checks are still required.
+- The P0 source run `52467903634` was queued on SHA `8a927a01ef16ab63168f2a22e35073917814715a`; it is not transferable to later heads.
+- Deepened MLS source audit: canonical inbox policy defines SQLCipher transaction/ACK semantics and 10,000 pending / 32 MiB / 30-day limits. `tests/outbox.rs` contains invalid-UTF-8-then-valid-message and SQLCipher process-crash boundaries. Current-main exact-SHA execution remains NOT RUN. The inspected membership-journal tests cover invitation Commit replay/failures, not Remove Commit/removed-member epoch exclusion; keep that acceptance NOT VERIFIED.
+- Added B13: organization leave/purge remains BLOCKED by `_organizationPurgeReady=false`; OR-01 physical acceptance is NOT RUN. Do not flip the gate without scoped erasure and real Android/iOS Keychain/Keystore/filesystem proof.
+- Identified stale/contradictory MLS atomicity ADR status text; preserve the historical ADR and reconcile in a separate documentation-only change, not mixed into MLS implementation.
+
+
 ## 2026-12-29 — PR #376 opened for current-main readiness audit
 
 - Opened Draft PR #376: https://github.com/vahe210991-cloud/InOne-chat/pull/376 from `release/beta1-readiness-audit` to `main`.
