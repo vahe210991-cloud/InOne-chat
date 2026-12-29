@@ -59,12 +59,25 @@ if [ "$smoke_status" -eq 0 ]; then
     if [ -f "$manifest" ] && ! grep -q 'usesCleartextTraffic' "$manifest"; then
       sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
     fi
-    timeout --signal=TERM --kill-after=30s 8m flutter test --reporter expanded \
-      --dart-define=INONE_AUTH_E2E_API_URL=http://10.0.2.2:18787 \
-      --dart-define=INONE_AUTH_E2E_CONTROL_URL=http://10.0.2.2:18788 \
-      --dart-define=INONE_AUTH_E2E_CONTROL_TOKEN="$INONE_AUTH_E2E_CONTROL_TOKEN" \
-      -d emulator-5554 integration_test/auth_host_backend_e2e_test.dart
-    smoke_status=$?
+    # Route host-side Engine services through ADB reverse. Emulator host aliases
+    # (10.0.2.2) are not reliable on the hosted runner's isolated emulator network.
+    # Device loopback is forwarded to the runner, avoiding dependence on emulator NAT.
+    if adb -s emulator-5554 reverse tcp:18787 tcp:18787 &&
+       adb -s emulator-5554 reverse tcp:18788 tcp:18788; then
+      adb -s emulator-5554 reverse --list
+      timeout --signal=TERM --kill-after=30s 8m flutter test --reporter expanded \
+        --dart-define=INONE_AUTH_E2E_API_URL=http://127.0.0.1:18787 \
+        --dart-define=INONE_AUTH_E2E_CONTROL_URL=http://127.0.0.1:18788 \
+        --dart-define=INONE_AUTH_E2E_CONTROL_TOKEN="$INONE_AUTH_E2E_CONTROL_TOKEN" \
+        -d emulator-5554 integration_test/auth_host_backend_e2e_test.dart
+      smoke_status=$?
+    else
+      echo "::error::Could not establish ADB reverse forwards for the Auth E2E services."
+      adb -s emulator-5554 reverse --list || true
+      smoke_status=1
+    fi
+    adb -s emulator-5554 reverse --remove tcp:18787 >/dev/null 2>&1 || true
+    adb -s emulator-5554 reverse --remove tcp:18788 >/dev/null 2>&1 || true
   fi
   kill "$auth_server_pid" 2>/dev/null || true
   wait "$auth_server_pid" 2>/dev/null || true
