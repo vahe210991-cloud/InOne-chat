@@ -116,7 +116,7 @@ Current source `mobile/lib/ui_dart_source/screens/main/inone_audio_call_screen.d
 
 **Status: NOT VERIFIED for full E2E; product policy is settled.**
 
-Engine B config defaults `requirePhone` to true and `smsEnabled` to false. Owner decision explicitly excludes SMS for Beta 1.0 because no production SMS provider exists. Phone is required as additional registration information, but must not be a recovery factor. Recovery must use verified email independently of the phone number. The code/config and decision records are present; end-to-end acceptance on current main is still required.
+Engine B config defaults `requirePhone` to true and `smsEnabled` to false. Production explicitly rejects SMS enablement until a real provider exists, which matches the owner decision. However, `INONE_REQUIRE_PHONE=false` can disable phone collection and the production validation block does not reject that override. The required-phone product decision is therefore NOT ENFORCED fail-closed in production configuration and is a P1 blocker. Phone must remain additional account information, never a recovery factor; recovery must use verified email independently of phone. See B14.
 
 ### 4.4 Organization leave and data purge
 
