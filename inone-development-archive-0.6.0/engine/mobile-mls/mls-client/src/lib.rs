@@ -11513,3 +11513,187 @@ mod cleanup_channel_transport_tests {
         assert!(captured.starts_with("POST /org-purges/cleanup/list HTTP/1.1"));
     }
 }
+
+#[cfg(test)]
+mod removed_member_ciphertext_tests {
+    use super::{connect, Incoming, MemoryKeyStore, B64};
+    use base64::Engine as _;
+    use serde_json::Value;
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+    struct TestEngine {
+        child: Child,
+        stdin: Option<ChildStdin>,
+        stdout: BufReader<ChildStdout>,
+        base: String,
+    }
+
+    impl TestEngine {
+        fn start() -> Self {
+            let mut child = Command::new("node")
+                .arg("tests/engine/start-engine.mjs")
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .expect("start real Engine B test server");
+            let stdin = child.stdin.take();
+            let mut stdout = BufReader::new(child.stdout.take().expect("Engine B stdout"));
+            let mut line = String::new();
+            stdout.read_line(&mut line).expect("read Engine B URL");
+            let base = line
+                .trim()
+                .strip_prefix("URL=")
+                .expect("Engine B announces its URL")
+                .to_string();
+            Self {
+                child,
+                stdin,
+                stdout,
+                base,
+            }
+        }
+
+        fn command(&mut self, command: &str) -> String {
+            let stdin = self.stdin.as_mut().expect("Engine B stdin");
+            writeln!(stdin, "{command}").expect("write Engine B test command");
+            stdin.flush().expect("flush Engine B test command");
+            let mut response = String::new();
+            self.stdout
+                .read_line(&mut response)
+                .expect("read Engine B test response");
+            response.trim().to_string()
+        }
+    }
+
+    impl Drop for TestEngine {
+        fn drop(&mut self) {
+            drop(self.stdin.take());
+            let _ = self.child.wait();
+        }
+    }
+
+    fn test_database(name: &str) -> String {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!("inone-removed-member-{nonce}-{name}.db"))
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn removed_member_cannot_decrypt_out_of_band_post_removal_ciphertext() {
+        let mut engine = TestEngine::start();
+        let keys = MemoryKeyStore::default();
+        let mut alice = connect(
+            &engine.base,
+            "@alice-crypto-remove:inone.test",
+            "пароль-проверки-1",
+            "A_CRYPTO_REMOVE",
+            &test_database("alice"),
+            &keys,
+        )
+        .expect("Alice logs in");
+        let mut bob = connect(
+            &engine.base,
+            "@bob-crypto-remove:inone.test",
+            "пароль-проверки-1",
+            "B_CRYPTO_REMOVE",
+            &test_database("bob"),
+            &keys,
+        )
+        .expect("Bob logs in");
+        let mut carol = connect(
+            &engine.base,
+            "@carol-crypto-remove:inone.test",
+            "пароль-проверки-1",
+            "C_CRYPTO_REMOVE",
+            &test_database("carol"),
+            &keys,
+        )
+        .expect("Carol logs in");
+
+        bob.upload_key_packages(3)
+            .expect("Bob uploads key packages");
+        carol
+            .upload_key_packages(3)
+            .expect("Carol uploads key packages");
+        let room = "!room-crypto-remove:inone.test";
+        alice.create_room(room).expect("Alice creates MLS room");
+        alice
+            .invite(room, "@bob-crypto-remove:inone.test")
+            .expect("Alice invites Bob");
+        alice
+            .invite(room, "@carol-crypto-remove:inone.test")
+            .expect("Alice invites Carol");
+        bob.sync().expect("Bob applies the real MLS Welcome");
+        carol.sync().expect("Carol applies the real MLS Welcome");
+        assert_eq!(bob.local_epoch(room), Some(2));
+        assert_eq!(carol.local_epoch(room), Some(2));
+
+        alice
+            .remove_member(room, "@bob-crypto-remove:inone.test")
+            .expect("Alice removes Bob through a real MLS Remove Commit");
+        assert_eq!(alice.local_epoch(room), Some(3));
+        assert_eq!(bob.local_epoch(room), Some(2));
+
+        let plaintext = "only remaining MLS members may decrypt this";
+        alice
+            .send_text(room, plaintext)
+            .expect("Alice sends epoch-3 message");
+        let raw = engine.command(&format!("ROOM_EVENTS {room}"));
+        let events: Value = serde_json::from_str(&raw).expect("read persisted ciphertext");
+        let event = events
+            .as_array()
+            .and_then(|items| items.last())
+            .expect("post-removal ciphertext exists");
+        let event_id = event["event_id"]
+            .as_str()
+            .expect("ciphertext event has an ID");
+        let ciphertext = B64
+            .decode(event["ciphertext"].as_str().expect("ciphertext is base64"))
+            .expect("decode persisted MLS ciphertext");
+
+        // Deliberately bypass Engine B's membership filter and deliver the exact
+        // persisted epoch-3 ciphertext to Bob. Only OpenMLS can now reject it.
+        let mut bob_result = Vec::new();
+        bob.process_event(room, event_id, &ciphertext, None, &mut bob_result)
+            .expect("permanent MLS decryption rejection is quarantined");
+        assert!(
+            bob_result.iter().any(|item| matches!(
+                item,
+                Incoming::Unreadable { event_id: received_id, .. } if received_id == event_id
+            )),
+            "removed Bob must quarantine the out-of-band ciphertext as unreadable"
+        );
+        assert!(
+            bob_result.iter().all(|item| !matches!(
+                item,
+                Incoming::Text { text, .. } if text == plaintext
+            )),
+            "removed Bob must never recover the post-removal plaintext"
+        );
+        assert_eq!(
+            bob.local_epoch(room),
+            Some(2),
+            "out-of-band ciphertext must not advance the removed member's MLS epoch"
+        );
+
+        let carol_messages = carol
+            .sync()
+            .expect("remaining Carol applies the epoch-3 message");
+        assert!(
+            carol_messages.iter().any(|item| matches!(
+                item,
+                Incoming::Text { text, .. } if text == plaintext
+            )),
+            "remaining Carol must decrypt the same ciphertext successfully"
+        );
+        assert_eq!(carol.local_epoch(room), Some(3));
+    }
+}
