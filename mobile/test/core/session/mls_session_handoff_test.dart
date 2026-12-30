@@ -181,6 +181,66 @@ void main() {
     session.dispose();
   });
 
+  test('failed durable inbox ACK is surfaced and does not pretend handoff completed', () async {
+    final httpClient = MockClient((request) async {
+      if (request.url.path == '/login') {
+        return http.Response(
+          jsonEncode({'token': 'access-1', 'refreshToken': 'refresh-1'}),
+          200,
+        );
+      }
+      if (request.url.path == '/profile') {
+        return http.Response(jsonEncode({'userId': '@alice:inone.test'}), 200);
+      }
+      return http.Response('{}', 404);
+    });
+    final bridge = _FakeMlsSessionBridge()
+      ..historyMessages = const [
+        MlsIncomingMessage(
+          roomId: '!room:inone.test',
+          eventId: 'event-durable',
+          text: 'still available in encrypted history',
+        ),
+      ]
+      ..pendingIncomingMessages = const [
+        MlsIncomingMessage(
+          roomId: '!room:inone.test',
+          eventId: 'event-durable',
+          text: 'still available in encrypted history',
+        ),
+      ]
+      ..acknowledgementError = StateError('injected SQLCipher ACK failure');
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      httpClient: httpClient,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
+      readDeviceId: () async => 'device-1',
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => null,
+      writeMlsUserId: (_) async {},
+      deleteMlsUserId: () async {},
+    );
+
+    await session.login(email: 'alice@example.test', password: 'not-used-in-test');
+    await session.adoptMlsSession(bridge);
+
+    await expectLater(
+      session.loadMlsRoomHistory('!room:inone.test'),
+      throwsA(isA<StateError>().having(
+        (error) => error.message,
+        'message',
+        'injected SQLCipher ACK failure',
+      )),
+    );
+    expect(bridge.inboxCalls, ['history', 'pending', 'ack']);
+    expect(bridge.acknowledgedEventIds, ['event-durable']);
+    // A failed ACK must remain visible as pending on the next native read.
+    expect((await bridge.pendingIncoming()).single.eventId, 'event-durable');
+    session.dispose();
+  });
+
   test('concurrent initialize calls share one device identity creation', () async {
     final readGate = Completer<String?>();
     var readCalls = 0;
@@ -771,6 +831,7 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   List<MlsIncomingMessage> pendingIncomingMessages = const [];
   List<String> inboxCalls = [];
   List<String> acknowledgedEventIds = [];
+  Object? acknowledgementError;
   int flushCalls = 0;
   bool failOpen = false;
   bool failResume = false;
@@ -921,6 +982,7 @@ class _FakeMlsSessionBridge implements MlsSessionBridge {
   Future<void> acknowledgeIncoming(List<String> eventIds) async {
     inboxCalls.add('ack');
     acknowledgedEventIds = List<String>.of(eventIds);
+    if (acknowledgementError != null) throw acknowledgementError!;
   }
 
   @override
