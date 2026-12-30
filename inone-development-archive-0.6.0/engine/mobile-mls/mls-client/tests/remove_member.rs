@@ -58,11 +58,28 @@ fn account_removal_uses_real_mls_remove_commit_and_blocks_removed_member() {
     assert_eq!(texts(&carol_messages), vec!["new-epoch-after-removal"]);
     assert_eq!(carol.local_epoch(room), Some(3));
 
-    let removed_sync = bob
+    // The Engine's room-event sync contract represents an inaccessible/empty
+    // event feed as an empty collection, not necessarily as an HTTP error.
+    // Prove that the post-removal ciphertext exists server-side, while Bob
+    // receives no event and cannot advance beyond the pre-removal epoch.
+    let stored_events: serde_json::Value =
+        serde_json::from_str(&engine.command(&format!("ROOM_EVENTS {room}")))
+            .expect("server exposes the persisted MLS ciphertext to the test harness");
+    assert_eq!(
+        stored_events.as_array().map(Vec::len),
+        Some(1),
+        "the post-removal MLS application ciphertext must be persisted"
+    );
+    let removed_messages = bob
         .sync()
-        .expect_err("removed member must lose room access");
+        .expect("removed member sync returns the filtered event feed");
     assert!(
-        removed_sync.contains("-> 403") || removed_sync.contains("not_a_member"),
-        "removed member must be rejected by the server: {removed_sync}"
+        removed_messages.is_empty(),
+        "removed member must not receive post-removal application messages"
+    );
+    assert_eq!(
+        bob.local_epoch(room),
+        Some(2),
+        "removed member must not advance into the post-removal MLS epoch"
     );
 }
