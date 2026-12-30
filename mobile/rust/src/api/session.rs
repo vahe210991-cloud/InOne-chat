@@ -4401,7 +4401,10 @@ mod tests {
             .bob
             .messages_for_room_json(pair.room_id.clone())
             .expect("read durable message history after ACK");
-        assert!(history.contains(plaintext), "ACK must not delete durable history");
+        assert!(
+            history.contains(plaintext),
+            "ACK must not delete durable history"
+        );
 
         pair.bob.close().expect("close Bob after durable ACK");
         pair.bob = resume_migration_pair_member(
