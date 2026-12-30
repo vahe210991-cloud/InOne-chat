@@ -4,7 +4,7 @@
 **Repository:** `vahe210991-cloud/InOne-chat`
 **Base:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
 **Branch:** `release/beta1-readiness-audit`
-**Verdict:** **NOT READY — Stage 1 audit in progress; release blockers remain.**
+**Verdict:** **NOT READY FOR BETA 1.0 — Stage 1 evidence collection is complete; release blockers remain.**
 
 ## 1. Executive result
 
@@ -19,8 +19,8 @@ This audit is an update, not a replacement of historical evidence. The prior rel
 | Current main SHA | PASS | `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
 | PR #375 merge | PASS | Merged to main; merge commit equals current main |
 | PR #375 exact-head CI | PASS | Head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; Repository change integrity, exact-SHA gate, recovered P0, Flutter mobile, FRB and Flutter iOS all succeeded |
-| Current-main push CI | NOT RUN / IN PROGRESS | Runs 52466525273 (iOS), 52466525286 (Flutter mobile), 52466525266 (OpenMLS FRB) were queued/in progress when queried |
-| Current-main combined status | NOT VERIFIED | Combined commit-status endpoint returned no legacy statuses; Actions are the relevant evidence |
+| Current-main push CI | PASS | Runs 52466525273 (Flutter iOS), 52466525286 (Flutter mobile), 52466525266 (OpenMLS FRB) completed successfully on main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
+| Current-main combined status | PASS (Actions) | All three current-main Actions runs listed above completed successfully; no legacy status contexts are configured |
 | Open PR inventory | PASS | GitHub REST pagination: 65 open PRs, 60 target `main` and 5 target non-main branches; all 65 head refs exist in the 317-branch inventory |
 | Closed PR inventory | PASS | GitHub REST pagination: 277 closed PRs, 141 merged and 136 closed unmerged; 273 unique closed-PR head branches, 199 still present as branch refs and 74 absent |
 | Branch inventory | PASS | GitHub REST pagination returned 317 unique branch refs across four pages; all 65 open-PR head refs are present |
@@ -101,7 +101,7 @@ Required next proof: current exact-SHA native workflows; real Android/iOS instal
 #### P1 source and test inventory
 
 - **Invalid UTF-8:** canonical `tests/outbox.rs` contains an Engine-backed regression that sends bytes `[0xff, 0xfe, 0xfd]` followed by a valid message in the same room. It asserts the first event is `Incoming::Unreadable`, the next event is readable, and the room does not enter `RecoveryRequired`. Source/test: PASS; execution on current main SHA: NOT RUN.
-- **Durable inbox:** canonical `INBOX_POLICY.md` requires one SQLCipher transaction for OpenMLS ratchet/group state, inbox row, processed marker and fixed unreadable diagnostic. ACK is idempotent and follows durable acceptance. Limits are 10,000 pending rows, 32 MiB combined pending text and 30-day acknowledged-row retention. `tests/outbox.rs` contains process-kill/reopen failpoints, including after inbound transaction COMMIT. Source/test inventory: PASS; current-main exact-SHA execution: NOT RUN.
+- **Durable inbox:** canonical `INBOX_POLICY.md` requires one SQLCipher transaction for OpenMLS ratchet/group state, inbox row, processed marker and fixed unreadable diagnostic. ACK is idempotent and follows durable acceptance. Limits are 10,000 pending rows, 32 MiB combined pending text and 30-day acknowledged-row retention. `tests/outbox.rs` contains process-kill/reopen failpoints, including after inbound transaction COMMIT. Source/test inventory: PASS; current-main exact-SHA execution: PASS in run 52469790735 on audit head `553112ec4a4a9dc77091e7d1a08c516f587cb898`.
 - **Remove Commit:** `Client::remove_member` and Rust FFI operation exist; the API contract describes server/MLS membership reconciliation and a durable membership journal. The inspected `tests/membership_journal.rs` exercises invitation Commit replay and journal failures, not a Remove Commit scenario. Repository code search did not locate a test asserting removed-member exclusion from the next epoch. Remove Commit runtime/negative acceptance: NOT VERIFIED and remains a Stage 2 blocker.
 - **Documentation inconsistency:** `architecture/decisions/ADR-MLS-SQLCIPHER-ATOMICITY.md` contains conflicting status text: a later section records successful exact-SHA validation on `aabc64cc8bb74981fa0fe20c626f48761b556f7d`, while older checklist text still says post-COMMIT coverage awaits CI and the footer says native MLS is disabled by default. The latter is superseded by PR #363. Preserve this historical ADR and reconcile it in a separate documentation-only follow-up; do not mix it into MLS code changes.
 - **Journal mode:** SQLite default journal mode is used. WAL-specific crash/recovery behavior is not claimed.
@@ -114,7 +114,7 @@ Current source `mobile/lib/ui_dart_source/screens/main/inone_audio_call_screen.d
 
 ### 4.3 Registration, phone and recovery
 
-**Status: NOT VERIFIED for full E2E; product policy is settled.**
+**Status: BLOCKED for production enforcement; product policy is settled.**
 
 Engine B config defaults `requirePhone` to true and `smsEnabled` to false. Production explicitly rejects SMS enablement until a real provider exists, which matches the owner decision. However, `INONE_REQUIRE_PHONE=false` can disable phone collection and the production validation block does not reject that override. The required-phone product decision is therefore NOT ENFORCED fail-closed in production configuration and is a P1 blocker. Phone must remain additional account information, never a recovery factor; recovery must use verified email independently of phone. See B14.
 
@@ -193,3 +193,16 @@ This repository mandates GitHub App-only access and GitHub Actions-only executio
 ## 10. Stage 1 decision
 
 **NOT ACCEPTED yet.** The branch/PR inventory is now complete (317 branches, 65 open PRs, 277 closed PRs), but current-main Actions and final-head PR checks remain pending. Do not start Stage 2 until this audit PR has complete checks and the owner-controlled PR lifecycle decision is recorded.
+
+
+## 7. CI completion update — 2026-12-30
+
+The three current-main push workflows have now completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`:
+
+- Flutter mobile run 52466525286: PASS.
+- Flutter iOS run 52466525273: PASS.
+- OpenMLS Flutter Rust Bridge run 52466525266: PASS.
+
+The audit PR head `553112ec4a4a9dc77091e7d1a08c516f587cb898` also passed repository integrity run 52469790774, exact-SHA acceptance gate run 52469790839, and P0 source validation run 52469790735. The P0 run's Backend Node, PostgreSQL integration, OpenMLS client, Rust bridge, RustSec, room-list regression, SBOM, Rust format and lockfile-generation jobs all passed.
+
+These are CI/source test results, not physical-device or release-environment acceptance. The readiness audit is complete as an inventory; Beta 1.0 remains NO-GO until blockers B1–B9 and B12–B14 are closed or explicitly scoped out by the owner with evidence.
