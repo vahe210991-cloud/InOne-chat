@@ -1009,3 +1009,12 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 5. Then implement separate host/backend E2E workstreams for Auth, Chat/MLS, organization purge, Calls and Feed. Keep mocks as a separate unit-test layer; do not replace backend/device evidence with mocks.
 6. Require physical Android/iOS and two-device acceptance for MLS, Calls, Keychain/Keystore, FCM/APNs and organization purge where listed in the plan.
 7. Keep all remediation tasks in separate branches/PRs, use exact live main SHA, and preserve WBS v1.1. No merge or production activation without owner approval.
+# Next actions — Stage 1 final PR gate
+
+- Fetch PR #376 latest head. Its docs-only changes update the completed main CI and P0 run evidence. Wait for repository integrity, exact-SHA gate and applicable required checks on that exact final head.
+- If all required checks are green, compare against current main, confirm no conflicts/overlap, mark PR ready and merge with squash only after the owner-approved PR lifecycle gate. Verify post-merge main CI.
+- Stage 2 is next only after Stage 1 PR is accepted and merged: `fix/mls-p1-release-blockers`. Start by running and extending real OpenMLS/SQLCipher tests for invalid UTF-8, durable inbox/ACK and Remove Commit. Do not substitute mocks or source-contract checks.
+- Keep Beta 1.0 NO-GO until the remaining release blockers are closed with runtime/device/staging evidence.
+
+---
+
