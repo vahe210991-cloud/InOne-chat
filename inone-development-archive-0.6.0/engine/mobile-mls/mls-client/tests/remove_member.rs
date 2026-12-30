@@ -3,7 +3,7 @@ use common::{db, login, start_engine, texts};
 use mls_client::MemoryKeyStore;
 
 #[test]
-fn account_removal_uses_real_mls_remove_commit_and_blocks_removed_member() {
+fn account_removal_emits_real_mls_remove_commit_and_filters_removed_member_events() {
     let mut engine = start_engine();
     let keys = MemoryKeyStore::default();
     let (alice_db, bob_db, carol_db) = (
@@ -60,8 +60,8 @@ fn account_removal_uses_real_mls_remove_commit_and_blocks_removed_member() {
 
     // The Engine's room-event sync contract represents an inaccessible/empty
     // event feed as an empty collection, not necessarily as an HTTP error.
-    // Prove that the post-removal ciphertext exists server-side, while Bob
-    // receives no event and cannot advance beyond the pre-removal epoch.
+    // This verifies server-side event filtering only. It does not independently
+    // prove that Bob cannot decrypt a ciphertext if one is obtained out of band.
     let stored_events: serde_json::Value =
         serde_json::from_str(&engine.command(&format!("ROOM_EVENTS {room}")))
             .expect("server exposes the persisted MLS ciphertext to the test harness");
