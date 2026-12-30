@@ -4327,6 +4327,113 @@ mod tests {
         );
     }
     #[test]
+    fn test_8_native_inbox_ack_survives_session_restart_and_preserves_history() {
+        let mut pair = migrated_organization_pair();
+        let plaintext = "native inbox item must survive until explicit app ACK";
+        let event_id = pair
+            .alice
+            .send_text_with_id(
+                pair.room_id.clone(),
+                plaintext.to_string(),
+                "native-ack-restart-8".to_string(),
+            )
+            .expect("Alice sends a real MLS application message");
+
+        let received = pair
+            .bob
+            .sync()
+            .expect("Bob decrypts the message into the SQLCipher inbox");
+        assert!(
+            received.iter().any(|item| matches!(
+                item,
+                IncomingMessage::Text { room_id, event_id: received_id, text, .. }
+                    if room_id == &pair.room_id
+                        && received_id == &event_id
+                        && text == plaintext
+            )),
+            "the public native session API must return the decrypted message"
+        );
+        let pending_before_restart = pair
+            .bob
+            .pending_incoming()
+            .expect("read unacknowledged native inbox");
+        assert!(
+            pending_before_restart.iter().any(|item| matches!(
+                item,
+                IncomingMessage::Text { event_id: pending_id, text, .. }
+                    if pending_id == &event_id && text == plaintext
+            )),
+            "decrypted message must remain pending until explicit ACK"
+        );
+
+        pair.bob.close().expect("close Bob before application ACK");
+        pair.bob = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.bob_user,
+            &pair.bob_device,
+            &pair.bob_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+        let recovered_pending = pair
+            .bob
+            .pending_incoming()
+            .expect("read pending inbox after native session restart");
+        assert!(
+            recovered_pending.iter().any(|item| matches!(
+                item,
+                IncomingMessage::Text { event_id: pending_id, text, .. }
+                    if pending_id == &event_id && text == plaintext
+            )),
+            "native close/resume must not lose an unacknowledged SQLCipher inbox item"
+        );
+
+        pair.bob
+            .acknowledge_incoming(vec![event_id.clone()])
+            .expect("application ACK commits through the native session API");
+        assert!(
+            pair.bob.pending_incoming().expect("read inbox after ACK").iter().all(
+                |item| !matches!(item, IncomingMessage::Text { event_id: pending_id, .. } if pending_id == &event_id)
+            ),
+            "ACKed event must leave the pending inbox"
+        );
+        let history = pair
+            .bob
+            .messages_for_room_json(pair.room_id.clone())
+            .expect("read durable message history after ACK");
+        assert!(
+            history.contains(plaintext),
+            "ACK must not delete durable history"
+        );
+
+        pair.bob.close().expect("close Bob after durable ACK");
+        pair.bob = resume_migration_pair_member(
+            &pair.engine.base,
+            &pair.bob_user,
+            &pair.bob_device,
+            &pair.bob_directory,
+            Arc::clone(&pair.keys),
+            Arc::clone(&pair.control_keys),
+        );
+        assert!(
+            pair.bob
+                .pending_incoming()
+                .expect("read inbox after ACK restart")
+                .iter()
+                .all(|item| !matches!(item, IncomingMessage::Text { event_id: pending_id, .. } if pending_id == &event_id)),
+            "durable ACK must not replay after another native session restart"
+        );
+        let recovered_history = pair
+            .bob
+            .messages_for_room_json(pair.room_id.clone())
+            .expect("read history after ACK restart");
+        assert!(
+            recovered_history.contains(plaintext),
+            "message history must remain available after ACK and restart"
+        );
+    }
+
+    #[test]
     fn revoked_device_cleanup_removes_only_its_catalogued_organization_stores_and_keys() {
         let root = std::env::temp_dir().join(format!(
             "inone-revoked-org-purge-{}-{}",
