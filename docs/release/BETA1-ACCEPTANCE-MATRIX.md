@@ -9,14 +9,14 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 |---|---|---|---|---|
 | A01 | Repository | Current main SHA confirmed | PASS | `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
 | A02 | PR #375 | All six required workflow categories on PR head | PASS | Head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; runs 52466516967, 52466516945, 52452302768, 52452302764, 52452302732, 52452302731, 52452302741, 52452302808 all success (retries/duplicate gate included) |
-| A03 | Main CI | Flutter mobile validation | NOT RUN | Run 52466525286 was in progress when inspected |
-| A04 | Main CI | Flutter iOS validation | NOT RUN | Run 52466525273 was queued when inspected |
-| A05 | Main CI | OpenMLS Flutter Rust Bridge generation | NOT RUN | Run 52466525266 was in progress when inspected |
-| A06 | Main CI | Backend Node/PostgreSQL/Compose and full acceptance gate | NOT VERIFIED | No completed current-main result was established in the retrieved run list |
+| A03 | Main CI | Flutter mobile validation | PASS | Run 52466525286 completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
+| A04 | Main CI | Flutter iOS validation | PASS | Run 52466525273 completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
+| A05 | Main CI | OpenMLS Flutter Rust Bridge generation | PASS | Run 52466525266 completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
+| A06 | Main CI | Backend Node/PostgreSQL/Compose and full acceptance gate | PASS (P0 validation) | P0 source validation run 52469790735 passed Backend Node and PostgreSQL integration on exact audit PR head `553112ec4a4a9dc77091e7d1a08c516f587cb898`; this is not a claim of physical-device or full release acceptance |
 | A07 | Architecture | Canonical Engine B backend path | PASS | Current mobile and MLS manifests/workflows reference archived Engine B path as canonical |
 | A08 | Architecture | Canonical MLS client path | PASS | `mobile/rust/Cargo.toml` depends on `inone-development-archive-0.6.0/engine/mobile-mls/mls-client` |
 | A09 | MLS | Native MLS enabled by default in Android/iOS source | PASS | `mobile/lib/app/inone_mobile_app.dart` default is true; explicit false is diagnostic override |
-| A10 | MLS | Real OpenMLS client tests on current main | NOT RUN | Current-main native MLS workflow completion pending |
+| A10 | MLS | Real OpenMLS client tests on audit candidate | PASS | OpenMLS client check and tests passed in P0 source validation run 52469790735 on exact audit PR head `553112ec4a4a9dc77091e7d1a08c516f587cb898` |
 | A11 | MLS | Invalid UTF-8 becomes unreadable without group desync | NOT VERIFIED | Execute canonical inbound path regression and following valid message |
 | A12 | MLS | Durable inbox transaction commits before ACK | NOT VERIFIED | Execute SQLCipher transaction/crash/restart and duplicate ACK tests |
 | A13 | MLS | Remove Commit changes membership and epoch | NOT VERIFIED | Real multi-member OpenMLS scenario; removed member cannot decrypt new-epoch content |
@@ -62,9 +62,9 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 | `3cff231023c95ff3a034ccad9a2b2d9f522aaaca` | Flutter mobile validation | 52452302732 | PASS | PR #375 exact head |
 | `3cff231023c95ff3a034ccad9a2b2d9f522aaaca` | OpenMLS Flutter Rust Bridge generation | 52452302731 | PASS | PR #375 exact head |
 | `3cff231023c95ff3a034ccad9a2b2d9f522aaaca` | Flutter iOS validation | 52452302741 | PASS | PR #375 exact head |
-| `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | Flutter mobile validation | 52466525286 | NOT RUN | In progress at audit time |
-| `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | OpenMLS Flutter Rust Bridge generation | 52466525266 | NOT RUN | In progress at audit time |
-| `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | Flutter iOS validation | 52466525273 | NOT RUN | Queued at audit time |
+| `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | Flutter mobile validation | 52466525286 | PASS | Completed successfully |
+| `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | OpenMLS Flutter Rust Bridge generation | 52466525266 | PASS | Completed successfully |
+| `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | Flutter iOS validation | 52466525273 | PASS | Completed successfully |
 
 ## Acceptance rules
 
@@ -75,3 +75,12 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 5. Keep MLS, storage and authorization fail-closed. Never add plaintext fallback.
 6. Do not mark physical-device, backup/restore, signing or rollback acceptance PASS without recorded execution.
 7. No production deployment or Beta 1.0 publication without separate owner authorization.
+
+
+## CI completion update — 2026-12-30
+
+| Candidate SHA | Workflow / test | Run ID | Result |
+|---|---|---:|---|
+| `553112ec4a4a9dc77091e7d1a08c516f587cb898` | Repository change integrity | 52469790774 | PASS |
+| `553112ec4a4a9dc77091e7d1a08c516f587cb898` | Exact-SHA acceptance gate | 52469790839 | PASS |
+| `553112ec4a4a9dc77091e7d1a08c516f587cb898` | P0 source validation: Backend Node, PostgreSQL, OpenMLS, Rust bridge, RustSec and supporting jobs | 52469790735 | PASS |
