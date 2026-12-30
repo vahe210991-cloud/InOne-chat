@@ -291,4 +291,3 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Stage 1 inventory is complete; Beta 1.0 remains NO-GO because B1–B9 and B12–B14 remain open (B10 is closed, B11 is PASS).
 
 ---
-
