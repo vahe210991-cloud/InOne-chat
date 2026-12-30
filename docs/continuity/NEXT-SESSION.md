@@ -1017,4 +1017,3 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 - Keep Beta 1.0 NO-GO until the remaining release blockers are closed with runtime/device/staging evidence.
 
 ---
-
