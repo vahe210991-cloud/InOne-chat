@@ -1,3 +1,62 @@
+# Current-main interaction coverage — 2026-12-29
+
+- Main Flutter mobile run 52466525286: Engine npm regression, Flutter analyze and Flutter tests passed; Android preview APK build still in progress.
+- Interaction coverage is INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped, 3 blocked, 8 not wired/inactive.
+- Blocker B9 and acceptance A33 are BLOCKED. CI integrity can pass while interaction coverage remains incomplete; do not call this full Beta 1.0 acceptance.
+
+---
+
+# Additional P1 blocker — phone requirement enforcement (2026-12-29)
+
+- Engine B defaults `requirePhone=true`, but `INONE_REQUIRE_PHONE=false` can disable it and production config does not reject the override. This violates the owner-approved registration rule if misconfigured.
+- Blocker B14 / acceptance A20 are BLOCKED. Proposed branch: `fix/beta1-phone-required-production`; production config must fail closed and a config regression plus registration E2E must pass.
+- SMS remains disabled and explicitly rejected in production until a real provider exists; this matches the owner decision.
+
+---
+
+# GitHub inventory complete — 2026-12-29
+
+- Full REST pagination: 317 unique branch refs; 65 open PRs (60 to main, 5 stacked); 277 closed PRs (141 merged, 136 closed unmerged).
+- 53 branch refs have no associated PR head. 199 branch refs are heads of closed PRs; 74 closed-PR head refs are absent. Do not delete branches automatically.
+- PR #374: 91 ahead / 1 behind main, includes #366 head, integrates #364/#365 and overlaps the #375 iOS workflow change. #346/#347, #299, #176 and #89 are highly diverged and not safe for wholesale merge.
+- Inventory blocker B11 is PASS. See current branch/PR classification in `docs/release/BETA1-READINESS-REPORT.md`.
+
+---
+
+# Audit refinement — CI and remaining P1 blockers (2026-12-29)
+
+- PR #376 initial integrity failure was trailing whitespace in new Markdown metadata lines; exact gate propagated the integrity failure. The whitespace was removed. Integrity run 52467903710 passed on intermediate SHA `8a927a01ef16ab63168f2a22e35073917814715a`; later commits require a fresh final-head run.
+- Canonical MLS inbox policy and tests exist: transactional SQLCipher inbox, idempotent ACK, 10,000 pending / 32 MiB / 30-day limits; invalid UTF-8 followed by valid message and crash/reopen failpoints are present. Current-main exact-SHA execution remains NOT RUN.
+- Remove Commit source exists, but the inspected membership journal tests cover invite Commit retry/failures rather than removed-member epoch exclusion; acceptance NOT VERIFIED.
+- Organization leave/purge is BLOCKED by `_organizationPurgeReady=false`; OR-01 physical acceptance is NOT RUN.
+- Preserve the stale MLS atomicity ADR for history; reconcile its contradictory status in a separate documentation-only PR.
+
+---
+
+# PR #376 — current-main readiness audit (2026-12-29)
+
+- Draft PR: https://github.com/vahe210991-cloud/InOne-chat/pull/376
+- Branch: `release/beta1-readiness-audit`; base main SHA: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`.
+- Initial head: `e9a2592151bcb6b2dd274ce256225acc7602d0ab`; subsequent continuity updates require fresh checks on the final head.
+- Deliverables: three `docs/release/BETA1-*.md` audit documents; session log and continuity updates. Documentation-only, no product code changes.
+- Status: Draft/open, exact-head Actions not yet visible at last query. Stage 1 NOT ACCEPTED pending exact-SHA CI and review.
+
+---
+
+# Current state — 2026-12-29 Beta 1.0 readiness audit
+
+- Live main: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` (PR #375 merge commit).
+- Audit branch: `release/beta1-readiness-audit`, created from that exact SHA. Audit documents: `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md`, `BETA1-ACCEPTANCE-MATRIX.md`.
+- PR #375 exact-head CI passed on `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`. Current-main push workflows 52466525273 (iOS), 52466525286 (Flutter mobile), and 52466525266 (FRB) were still in progress at audit inspection.
+- Native MLS is enabled by default after PR #363, but two-device and physical-device acceptance, SQLCipher restart/recovery and protected Keychain/Keystore runtime proof remain NOT VERIFIED.
+- Calls secure media remains blocked by `identityBindingVerified=false` pending independent cryptographic review and native DTLS identity binding.
+- SMS remains intentionally disabled; phone is required as registration information; recovery must remain email-based and independent of phone.
+- Feed upload remains default-closed until production decoder, isolated worker, encrypted storage, quota and retention acceptance.
+- Branch inventory: 317 refs confirmed. Open PR search: 40. Current closed-PR total: NOT VERIFIED (latest 100 results; PR #357's previous full inventory recorded 264 as of 2026-12-26).
+- Release verdict: NOT READY. No product merge, deployment or Beta 1.0 publication authorized.
+
+---
+
 # 2026-12-27 remediation status
 
 - Base main SHA: `c18d8bb4db2704aac419fe07da5561230f29655f`.
@@ -224,3 +283,11 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Derivatives: WebP image preview/thumbnail; H.264 up to 720p + AAC for video playback. HEVC/HEIC are input-only and are normalized by the worker.
 - This approval does not approve production decoder digest/library versions, worker resource limits, storage/retention/cleanup or deployment. Feed upload remains fail-closed until these are completed and accepted.
 - Canonical owner decision and security constraints: docs/continuity/DECISIONS.md; remediation report: development/reports/2026-12-27-release-readiness-remediation.md.
+# Stage 1 CI completed — 2026-12-30
+
+- Main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter mobile 52466525286, Flutter iOS 52466525273, OpenMLS FRB 52466525266 all PASS.
+- Audit candidate `553112ec4a4a9dc77091e7d1a08c516f587cb898`: integrity 52469790774, exact-SHA gate 52469790839, P0 validation 52469790735 all PASS.
+- B10 is PASS. Audit documents were updated to reconcile completed runs. New final PR head needs fresh exact-SHA checks.
+- Stage 1 inventory is complete; Beta 1.0 remains NO-GO because B1–B9 and B12–B14 remain open (B10 is closed, B11 is PASS).
+
+---

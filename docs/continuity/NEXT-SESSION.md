@@ -1,3 +1,60 @@
+# Next handoff — close incomplete UI acceptance
+
+- Complete missing runtime-backed flows in blocker B9. Current-main interaction audit is INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped, 3 blocked, 8 not wired/inactive.
+- Keep the distinction between CI integrity PASS and product acceptance. The workflow deliberately allows CI gate success with incomplete coverage.
+- Continue monitoring main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` runs 52466525286, 52466525273, 52466525266 and PR #376 final-head P0 tests.
+
+---
+
+# Next execution — phone config blocker and final audit CI
+
+- P1 blocker B14: implement `INONE_REQUIRE_PHONE=false` production rejection on isolated branch `fix/beta1-phone-required-production`, add config regression test, run Backend Node/PostgreSQL CI, and keep SMS disabled. Do not merge without exact-SHA green CI and owner-controlled approval.
+- PR #376 audit branch now includes B14; fetch its latest head and wait for final exact-SHA checks. Keep Draft until CI is green.
+- Current main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` has Flutter mobile/iOS/FRB runs 52466525286, 52466525273 and 52466525266 still to reconcile.
+
+---
+
+# Next handoff — inventory is complete, PR #376 CI is pending
+
+- Current GitHub inventory is complete: 317 branches, 65 open PRs, 277 closed PRs. See `docs/release/BETA1-READINESS-REPORT.md` for the 53 unassociated branch refs and high-risk PR ancestry. No branches were deleted.
+- Keep #374, #346/#347, #299, #176 and #89 separate until selective integration/rebase is reviewed; do not merge diverged branches wholesale.
+- Continue polling current-main runs 52466525286 (Flutter mobile), 52466525273 (Flutter iOS), 52466525266 (OpenMLS FRB), and PR #376 final-head runs after this documentation commit.
+
+---
+
+# Next handoff — PR #376 final-head CI and Stage 1 closure
+
+1. Fetch the current head of PR #376; after the latest evidence additions it has moved beyond the intermediate SHA `8a927a01ef16ab63168f2a22e35073917814715a`. Verify Repository change integrity and exact-SHA gate on the latest head. Initial whitespace failure was fixed; do not count the intermediate green run as final.
+2. Poll P0 source validation and current-main Flutter mobile/iOS/FRB runs; capture final job-level conclusions and exact SHA. Do not transfer results between heads.
+3. Keep PR #376 Draft. Stage 1 is NOT ACCEPTED until all applicable final-head checks are green and the owner-controlled merge/review gate is satisfied.
+4. Stage 2 must add/execute the real Remove Commit test proving group epoch advancement and removed-member exclusion, then execute invalid UTF-8 and durable inbox/ACK crash tests on the exact candidate SHA.
+5. Do not change `_organizationPurgeReady` until the separate OR-01 physical Android/iOS acceptance passes.
+
+---
+
+# Current handoff — PR #376 readiness audit
+
+- Continue by fetching PR #376's current head SHA and polling all applicable GitHub Actions. The initial head `e9a2592151bcb6b2dd274ce256225acc7602d0ab` is superseded if the branch moved; use the latest exact head.
+- PR #376 is Draft and must remain unmerged until exact-SHA checks pass and owner-controlled merge authorization is satisfied.
+- Reconcile current-main push runs 52466525273, 52466525286 and 52466525266. Do not transfer PR #375 results to main.
+- Current readiness verdict remains NOT READY. See `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md` and `BETA1-ACCEPTANCE-MATRIX.md`.
+
+---
+
+# Next execution — Beta 1.0 readiness audit (2026-12-29)
+
+1. Finish current-main Actions on exact SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter mobile run 52466525286, Flutter iOS run 52466525273, OpenMLS FRB run 52466525266. Inspect job-level outcomes and any exact-SHA acceptance gate; do not transfer PR #375 results to main.
+2. Finish the audit PR `release/beta1-readiness-audit`: require Repository change integrity and all applicable exact-SHA checks to pass on the final PR head; inspect the complete diff and keep the PR Draft until accepted.
+3. Complete Stage 2 only after Stage 1 is accepted: canonical MLS P1 regressions for invalid UTF-8, durable inbox/ACK ordering, Remove Commit/epoch exclusion, Key Package replay, operation_id idempotency and crash/restart recovery. Run the real Rust/MLS suites, never mocks or plaintext fallback.
+4. Complete Stage 3: Android/iOS native handlers, one authenticated Rust session and refresh-token owner, SQLCipher key in protected native storage only, durable inbox/outbox, restart/offline/reconnect and two-device MLS acceptance.
+5. Complete Stage 4 E2E for auth/recovery, organizations/permissions/tenant isolation, chats/groups/MLS, Feed and device revocation; use physical Android and iOS devices for final acceptance.
+6. Complete Stage 5 operations: staging, environment/secret separation, fresh and upgrade migrations, backup plus actual restore, monitoring/alerts, redacted logs, reproducible signed release builds and rollback rehearsal.
+7. Stage 6: compile the final acceptance/security/operations/rollback/release-note documents and recommend GO/NO-GO. Do not publish or deploy without separate explicit owner authorization.
+
+Current source-of-truth report: `docs/release/BETA1-READINESS-REPORT.md`. Blockers: `docs/release/BETA1-BLOCKERS.md`. Acceptance ledger: `docs/release/BETA1-ACCEPTANCE-MATRIX.md`. Approved WBS v1.1 remains unchanged at baseline 42% implementation / 31% verification; do not change it without owner approval.
+
+---
+
 # Next execution — release readiness remediation (2026-12-27)
 
 1. Verify exact-SHA Actions on `fix/release-readiness-remediation-2026-12-27`: Backend Node, PostgreSQL/Compose, Flutter mobile, iOS, OpenMLS/FRB, repository integrity and the exact-SHA acceptance gate. Diagnose every failure from logs and rerun on the final SHA.
@@ -952,3 +1009,11 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 5. Then implement separate host/backend E2E workstreams for Auth, Chat/MLS, organization purge, Calls and Feed. Keep mocks as a separate unit-test layer; do not replace backend/device evidence with mocks.
 6. Require physical Android/iOS and two-device acceptance for MLS, Calls, Keychain/Keystore, FCM/APNs and organization purge where listed in the plan.
 7. Keep all remediation tasks in separate branches/PRs, use exact live main SHA, and preserve WBS v1.1. No merge or production activation without owner approval.
+# Next actions — Stage 1 final PR gate
+
+- Fetch PR #376 latest head. Its docs-only changes update the completed main CI and P0 run evidence. Wait for repository integrity, exact-SHA gate and applicable required checks on that exact final head.
+- If all required checks are green, compare against current main, confirm no conflicts/overlap, mark PR ready and merge with squash only after the owner-approved PR lifecycle gate. Verify post-merge main CI.
+- Stage 2 is next only after Stage 1 PR is accepted and merged: `fix/mls-p1-release-blockers`. Start by running and extending real OpenMLS/SQLCipher tests for invalid UTF-8, durable inbox/ACK and Remove Commit. Do not substitute mocks or source-contract checks.
+- Keep Beta 1.0 NO-GO until the remaining release blockers are closed with runtime/device/staging evidence.
+
+---

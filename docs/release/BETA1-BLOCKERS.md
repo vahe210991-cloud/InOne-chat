@@ -1,0 +1,44 @@
+# InOne Beta 1.0 — Release Blockers
+
+**Audit baseline:** `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
+**Updated:** 2026-12-29
+**Rule:** No blocker is closed by source presence alone. No product merge or deployment is authorized by this document.
+
+| ID | Priority | Area | Status | Owner | Proposed branch | Evidence / root cause | Acceptance criterion |
+|---|---|---|---|---|---|---|---|
+| B1 | P0 | MLS P1 and durable messaging | NOT VERIFIED | Rust MLS + Backend + QA | `fix/mls-p1-release-blockers` | Canonical OpenMLS client and SQLCipher inbox are present; fresh exact-SHA scenario proof for invalid UTF-8, ACK ordering, Remove Commit, replay and crash recovery is required | Real canonical Rust/MLS tests pass; malformed payload is retained as unreadable without desync; next valid message succeeds; ACK follows durable commit; removed member cannot decrypt new epoch |
+| B2 | P0 | MLS mobile runtime and protected storage | NOT VERIFIED | Mobile + Rust + QA | `feat/beta1-native-mls-integration` | MLS defaults on; Rust bridge uses SQLCipher and native platform key-store crates. Source presence does not prove runtime | Android and iOS physical-device two-member flows pass; restart/offline/reconnect, Welcome/Commit, key persistence, revocation and fail-closed key-loss pass |
+| B3 | P0 | Secure Calls media identity | BLOCKED | Calls + AppSec + independent cryptographer | `feat/beta1-calls-device-identity` | `InOneAudioCallScreen.identityBindingVerified=false`; AIRK/RAK/DIK review, native signer and signed DTLS transcript binding remain required | Independent review verdict recorded; approved wire protocol and native signing implemented; per-device authorization and DTLS fingerprint negative/race tests pass; physical Android/iOS media test passes |
+| B4 | P1 | Feed production upload/worker | BLOCKED | Backend + Media + SRE | `feat/beta1-feed-production-upload` | `INONE_FEED_UPLOAD_ENABLED` defaults false; enabled mode requires PostgreSQL job store and dedicated encrypted quarantine store; production decoder/codec/resource/retention acceptance remains incomplete | Pinned production decoder image and approved codec/rendition policy; bounded CPU/memory/time/input; isolated worker; quota and retention cleanup; PostgreSQL/Docker/real-host crash/retry tests pass |
+| B5 | P1 | Auth/recovery E2E | NOT VERIFIED | Backend + Mobile + QA | `test/beta1-auth-recovery-e2e` | Phone-required/SMS-disabled policy is configured; current-main complete registration, email recovery and device-approval E2E not demonstrated | Registration requires phone as account information; no SMS call/outbox; recovery succeeds with email without phone; refresh rotation and new-device approval journeys pass |
+| B6 | P1 | Physical platform acceptance | NOT RUN | Mobile + QA + owner/device operators | `test/beta1-physical-device-acceptance` | No physical Android/iOS acceptance was performed in this audit | Signed/unsigned QA builds install on physical Android and iOS devices; MLS, Keychain/Keystore, restart, notification and network recovery scenarios recorded with device/OS/build identifiers |
+| B7 | P1 | Staging, backup/restore and rollback | NOT VERIFIED | SRE + Backend + Release | `chore/beta1-release-infrastructure` | No accepted evidence of staging isolation, backup restore, monitoring/alerts, redacted logs or rollback rehearsal was found | Staging deploy; clean install and upgrade migrations; backup restore verified; alert delivery; secret redaction; rollback rehearsal and RPO/RTO evidence |
+| B8 | P1 | Release builds and signing | NOT VERIFIED | Mobile + Release | `chore/beta1-release-infrastructure` | Current CI validates development/preview builds; release signing and reproducibility not accepted | Reproducible Android/iOS release builds; signing/entitlements/provisioning validated without committing secrets; artifact hashes recorded |
+| B9 | P1 | Behavioral E2E coverage | BLOCKED | QA + Mobile + Backend | `test/beta1-e2e-acceptance` | Current-main run 52466525286 reports 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped, 3 blocked, 8 not wired/inactive. CI integrity gate can pass with incomplete coverage | Each critical Beta 1.0 journey has a real backend/native test; all required screens/actions accepted or explicitly excluded by owner-approved scope; no source-contract-only substitute; exact-SHA and negative ACL/IDOR tests pass |
+| B10 | P1 | Current-main CI evidence | PASS | Release + CI | `release/beta1-readiness-audit` | Current main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter iOS run 52466525273, Flutter mobile 52466525286 and FRB run 52466525266 all completed successfully. Audit PR SHA `553112ec4a4a9dc77091e7d1a08c516f587cb898`: integrity 52469790774, exact-SHA gate 52469790839 and P0 validation 52469790735 all passed | All applicable push/PR workflows and exact-SHA gate complete successfully on exact candidate SHA; failed jobs diagnosed and rerun on final SHA |
+| B11 | P2 | Current closed-PR and branch inventory | PASS | Release engineering | `release/beta1-readiness-audit` | Full GitHub REST pagination: 317 branches, 65 open PRs (60 to main, 5 stacked), 277 closed PRs (141 merged, 136 unmerged). 53 branch refs have no PR-head association and require manual retention review | Inventory complete. Preserve 53 unassociated refs until each is classified; do not delete branches automatically |
+| B12 | P2 | Legacy and source-of-truth roadmap alignment | NOT VERIFIED | Technical lead | `release/beta1-readiness-audit` | Requested root filenames `PROJECT-ROADMAP.md`, `PROJECT-CHECKLIST.md`, `INONE-ROADMAP.md` were not found; WBS v1.1 is in `development/PROGRESS-BASELINE.md` | Map every release gate to approved WBS and canonical domain plans; do not create competing WBS or alter weights without owner approval |
+| B13 | P1 | Organization leave and scoped data purge | BLOCKED | Mobile + Backend + Security + QA | `feat/beta1-org-purge-activation` | Active host keeps `_organizationPurgeReady=false`; leave action returns unavailable notice. OR-01 physical acceptance is NOT RUN; account-level purge cannot substitute for organization-scoped erasure | Complete multi-device organization-room Commit coordination and scoped deletion of SQLCipher/OpenMLS/inbox/outbox/attachments/documents; physical Android/iOS Keychain/Keystore/filesystem acceptance and restart/reconnect proof; only then consider changing the gate |
+| B14 | P1 | Required phone enforcement in production | BLOCKED | Backend + Auth + QA | `fix/beta1-phone-required-production` | `requirePhone` defaults true, but `INONE_REQUIRE_PHONE=false` overrides it and production config has no guard rejecting false. This violates the owner-approved required-phone registration rule if production is misconfigured | Production `loadConfig` must reject `INONE_REQUIRE_PHONE=false` (or remove the production override); add config regression test proving production fails closed while development override remains available if needed; real registration E2E confirms phone is collected and not used for recovery |
+
+## Product decisions that are not blockers to be reversed
+
+- Phone is required during registration as additional account information.
+- SMS confirmation is not required for Beta 1.0. Keep SMS disabled while no production provider exists.
+- Phone number is not an account-recovery factor. Recovery must work through verified email independently.
+- Native MLS defaults to enabled, but all security, persistence, recovery, revocation and device acceptance gates remain mandatory.
+- No plaintext MLS fallback; no SQLCipher key in Dart.
+- Keep Android emulator KVM/hardware acceleration enabled.
+- Do not hide approved screens or controls to conceal incomplete functionality; keep security-sensitive operations fail-closed.
+- Do not merge product PRs or deploy to production without explicit owner authorization.
+
+## Blocker closure record
+
+Append dated evidence for each blocker: branch, commit SHA, PR, exact test names, exact-SHA workflow run IDs/results, device or staging evidence, reviewer and owner decision. Preserve earlier failure history. Never mark a blocker closed solely because a PR merged or CI was green.
+
+
+## 2026-12-30 — B10 CI evidence closure
+
+- Main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter mobile 52466525286 PASS; Flutter iOS 52466525273 PASS; OpenMLS FRB 52466525266 PASS.
+- Audit candidate SHA `553112ec4a4a9dc77091e7d1a08c516f587cb898`: repository integrity 52469790774 PASS; exact-SHA gate 52469790839 PASS; P0 source validation 52469790735 PASS, including Backend Node, PostgreSQL integration, OpenMLS client, Rust bridge and RustSec.
+- CI blocker B10 closed. Physical-device, secure Calls, organization purge, full E2E, staging/backup/restore, signed release and rollback blockers remain open.

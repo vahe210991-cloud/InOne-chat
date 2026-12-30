@@ -1,5 +1,24 @@
 
 
+## 2026-12-29 — PR #376 CI diagnosis and blocker refinement
+
+- PR #376 initial exact-head Repository change integrity run `52467700402` failed only at `git diff --check`: trailing whitespace on seven Markdown metadata lines in the three new release documents. Exact-SHA gate run `52467700288` correctly propagated that failure; it was not an independent workflow defect.
+- Removed trailing whitespace in the three release documents. Repository change integrity run `52467903710` passed on then-current SHA `8a927a01ef16ab63168f2a22e35073917814715a`. Further audit evidence commits followed; final-head checks are still required.
+- The P0 source run `52467903634` was queued on SHA `8a927a01ef16ab63168f2a22e35073917814715a`; it is not transferable to later heads.
+- Deepened MLS source audit: canonical inbox policy defines SQLCipher transaction/ACK semantics and 10,000 pending / 32 MiB / 30-day limits. `tests/outbox.rs` contains invalid-UTF-8-then-valid-message and SQLCipher process-crash boundaries. Current-main exact-SHA execution remains NOT RUN. The inspected membership-journal tests cover invitation Commit replay/failures, not Remove Commit/removed-member epoch exclusion; keep that acceptance NOT VERIFIED.
+- Added B13: organization leave/purge remains BLOCKED by `_organizationPurgeReady=false`; OR-01 physical acceptance is NOT RUN. Do not flip the gate without scoped erasure and real Android/iOS Keychain/Keystore/filesystem proof.
+- Identified stale/contradictory MLS atomicity ADR status text; preserve the historical ADR and reconcile in a separate documentation-only change, not mixed into MLS implementation.
+
+
+## 2026-12-29 — PR #376 opened for current-main readiness audit
+
+- Opened Draft PR #376: https://github.com/vahe210991-cloud/InOne-chat/pull/376 from `release/beta1-readiness-audit` to `main`.
+- PR base SHA: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`. Initial PR head SHA: `e9a2592151bcb6b2dd274ce256225acc7602d0ab`; subsequent continuity updates in this PR will create a new final head and require fresh exact-SHA checks.
+- Initial compare: 8 commits ahead, 0 behind; six Markdown files changed, no product source/test/schema/workflow/config changes.
+- PR #376 remains Draft/open/unmerged. No owner merge approval or production authorization was inferred.
+- Current-main Actions remained in progress at the last query. PR #376 exact-head workflow runs were not yet visible; re-query after GitHub Actions dispatch.
+
+
 ## 2026-12-18 — PR #293 / #299 main synchronization and migration sequence
 
 - Synchronized both Draft PR branches with live `main` at `f8cd2ce65995c89f2706441938e5582cdf996658` using Actions merge commits. PR #293 merge commit: `e6c2c8235ed94437c5c9cd861f6c645940805d7c`; PR #299 merge commit: `454af11d736231fbebc165b1c7c03d4e1606edc8`. Each has main as its second parent; both branches compare 0 behind.
@@ -175,3 +194,48 @@
 - HEVC and HEIC/HEIF are ingestion formats, not required client playback formats. Worker must validate actual media, preserve orientation/color/HDR behavior and run in isolation.
 - This freezes the product media profile only. Production decoder image digest/library versions, CPU/memory/time bounds, storage/retention/cleanup, worker deployment and real-host acceptance remain unresolved. Do not enable Feed upload yet.
 - Canonical decision: docs/continuity/DECISIONS.md; report: development/reports/2026-12-27-release-readiness-remediation.md.
+
+
+## 2026-12-29 — Beta 1.0 readiness audit started
+
+- Verified live main SHA: `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`, the merge commit of PR #375.
+- Created isolated branch `release/beta1-readiness-audit` from that exact SHA. No changes were made to main.
+- Confirmed PR #375 exact head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; all six required workflow categories succeeded (run IDs 52466516967, 52466516945, 52452302768, 52452302764, 52452302732, 52452302731, 52452302741, 52452302808).
+- Current-main push runs 52466525273 (Flutter iOS), 52466525286 (Flutter mobile), and 52466525266 (OpenMLS FRB) were in progress at the latest inspection; no current-main green result is claimed.
+- Updated stale 2026-12-27 readiness findings: native MLS now defaults true after PR #363 / commit 414f242; Calls media identity gate remains false; SMS remains disabled by owner decision; Feed upload remains default-closed pending production decoder/storage/retention acceptance.
+- Paginated branch search returned 317 refs; open PR search returned 40. Latest closed-PR search returned 100; prior PR #357 inventory recorded 264 closed PRs as of 2026-12-26. Current closed-PR total remains NOT VERIFIED.
+- Added `docs/release/BETA1-READINESS-REPORT.md`, `BETA1-BLOCKERS.md`, and `BETA1-ACCEPTANCE-MATRIX.md` on the audit branch. No product source, tests, schema, workflow or production configuration changed.
+- Audit branch CI and current-main run completion remain pending. Stage 1 is not accepted; do not begin Stage 2 until exact-SHA checks and owner-controlled PR lifecycle requirements are satisfied.
+
+
+## 2026-12-29 — Complete GitHub branch and PR inventory
+
+- Full GitHub REST pagination completed: 317 unique branch refs; 65 open PRs (60 target main, 5 target non-main); 277 closed PRs (141 merged, 136 closed unmerged).
+- All 65 open PR head refs exist. 199 branch refs are heads of closed PRs; 74 closed-PR head refs are absent. 53 branch refs have no associated open/closed PR head and are retained for manual review; no branch was deleted.
+- Five stacked open PRs target non-main branches: #226 -> branch from merged #207; #89 -> branch from closed-unmerged #87; #62 -> branch from #61/#79; #51 -> open #50; #29 -> merged #28.
+- PR #374 is 91 ahead / 1 behind main and contains #366's head as ancestor; it integrates #364/#365 and overlaps the #375 iOS workflow change. PR #346/#347, #299, #176 and #89 are heavily diverged from main and must not be merged wholesale.
+- Updated release report and blocker ledger with full pagination and ancestry findings. Inventory blocker B11 is now PASS; branch cleanup remains prohibited without per-ref review.
+
+
+## 2026-12-29 — Required-phone production config blocker
+
+- Current Engine B `config.js` defaults `requirePhone=true`, but allows `INONE_REQUIRE_PHONE=false`; the production validation block does not reject this override. This can violate the owner-approved required-phone registration policy.
+- Added P1 blocker B14 and changed acceptance A20 to BLOCKED. Proposed isolated fix branch: `fix/beta1-phone-required-production`; expected test: production config rejects false, development override behavior remains explicitly tested, registration E2E collects phone without using it for recovery.
+- SMS remains disabled and explicitly rejected in production until a real provider exists; this is aligned with owner decision.
+
+
+## 2026-12-29 — Current-main interaction coverage evidence
+
+- Flutter mobile run 52466525286 completed Engine npm regression, Flutter analyze and Flutter tests successfully before the Android preview APK step.
+- Its interaction coverage audit reports INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped to named behavior tests, 3 blocked, 8 not wired/inactive.
+- The workflow explicitly documents that the CI integrity gate can pass while coverage remains INCOMPLETE. Updated blocker B9 and acceptance A33 to BLOCKED; do not infer Beta 1.0 UI acceptance from green test suites alone.
+- Android preview APK, iOS simulator build and FRB native Android build remain in progress on main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`.
+
+
+## 2026-12-30 — Stage 1 CI completion and evidence reconciliation
+
+- Current main remains `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`. Main Flutter mobile 52466525286, Flutter iOS 52466525273 and OpenMLS FRB 52466525266 all completed successfully.
+- Audit candidate `553112ec4a4a9dc77091e7d1a08c516f587cb898`: repository integrity 52469790774, exact-SHA acceptance gate 52469790839 and P0 source validation 52469790735 all passed. P0 validation includes Backend Node, PostgreSQL integration, OpenMLS client, Rust bridge, RustSec, room-list regression, SBOM, Rust format and patched lockfile generation.
+- Reconciled stale audit statuses in readiness report, blocker ledger and acceptance matrix. B10 current-main CI blocker is PASS; A03/A04/A05 and A10 are updated with completed evidence.
+- Stage 1 audit inventory is complete, but Beta 1.0 is NO-GO. Open blockers include MLS runtime/device acceptance, Remove Commit scenario, secure Calls, organization-scoped purge, auth policy enforcement, incomplete UI/E2E coverage, Feed production upload, staging/backup/restore, signing and rollback.
+- Final documentation updates create a new PR head; do not reuse CI results from SHA `553112ec4a4a9dc77091e7d1a08c516f587cb898` as proof for the new head. Wait for fresh exact-SHA integrity and acceptance checks before PR lifecycle decision.
