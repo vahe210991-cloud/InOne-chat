@@ -230,3 +230,12 @@
 - Its interaction coverage audit reports INCOMPLETE: 34/41 screens fully covered, 2 blocked, 7 not accepted; 170/181 actions mapped to named behavior tests, 3 blocked, 8 not wired/inactive.
 - The workflow explicitly documents that the CI integrity gate can pass while coverage remains INCOMPLETE. Updated blocker B9 and acceptance A33 to BLOCKED; do not infer Beta 1.0 UI acceptance from green test suites alone.
 - Android preview APK, iOS simulator build and FRB native Android build remain in progress on main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`.
+
+
+## 2026-12-30 — Stage 1 CI completion and evidence reconciliation
+
+- Current main remains `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`. Main Flutter mobile 52466525286, Flutter iOS 52466525273 and OpenMLS FRB 52466525266 all completed successfully.
+- Audit candidate `553112ec4a4a9dc77091e7d1a08c516f587cb898`: repository integrity 52469790774, exact-SHA acceptance gate 52469790839 and P0 source validation 52469790735 all passed. P0 validation includes Backend Node, PostgreSQL integration, OpenMLS client, Rust bridge, RustSec, room-list regression, SBOM, Rust format and patched lockfile generation.
+- Reconciled stale audit statuses in readiness report, blocker ledger and acceptance matrix. B10 current-main CI blocker is PASS; A03/A04/A05 and A10 are updated with completed evidence.
+- Stage 1 audit inventory is complete, but Beta 1.0 is NO-GO. Open blockers include MLS runtime/device acceptance, Remove Commit scenario, secure Calls, organization-scoped purge, auth policy enforcement, incomplete UI/E2E coverage, Feed production upload, staging/backup/restore, signing and rollback.
+- Final documentation updates create a new PR head; do not reuse CI results from SHA `553112ec4a4a9dc77091e7d1a08c516f587cb898` as proof for the new head. Wait for fresh exact-SHA integrity and acceptance checks before PR lifecycle decision.
