@@ -283,3 +283,12 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Derivatives: WebP image preview/thumbnail; H.264 up to 720p + AAC for video playback. HEVC/HEIC are input-only and are normalized by the worker.
 - This approval does not approve production decoder digest/library versions, worker resource limits, storage/retention/cleanup or deployment. Feed upload remains fail-closed until these are completed and accepted.
 - Canonical owner decision and security constraints: docs/continuity/DECISIONS.md; remediation report: development/reports/2026-12-27-release-readiness-remediation.md.
+# Stage 1 CI completed — 2026-12-30
+
+- Main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`: Flutter mobile 52466525286, Flutter iOS 52466525273, OpenMLS FRB 52466525266 all PASS.
+- Audit candidate `553112ec4a4a9dc77091e7d1a08c516f587cb898`: integrity 52469790774, exact-SHA gate 52469790839, P0 validation 52469790735 all PASS.
+- B10 is PASS. Audit documents were updated to reconcile completed runs. New final PR head needs fresh exact-SHA checks.
+- Stage 1 inventory is complete; Beta 1.0 remains NO-GO because B1–B9 and B12–B14 remain open (B10 is closed, B11 is PASS).
+
+---
+
