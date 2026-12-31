@@ -4835,13 +4835,56 @@ mod tests {
             ));
             assert_eq!(provisioned, "OK", "provision organization room scope");
         }
+        // Replace current-version test groups with one shared, genuine
+        // OpenMLS 0.8.1 group per room. The three independent SQLCipher stores
+        // contain the same cryptographic group state, including both Alice
+        // devices and the peer. This exercises the actual legacy migration
+        // reader rather than relabeling 0.9.2 storage as legacy.
+        alice_a.close().expect("close device A before legacy fixture install");
+        alice_b.close().expect("close device B before legacy fixture install");
+        bob.close().expect("close peer before legacy fixture install");
+        let legacy_rooms = [room_a.clone(), room_a2.clone(), room_b.clone()];
+        let fixtures = create_three_party_legacy_fixtures(
+            &alice_a,
+            &alice_b,
+            &bob,
+            &legacy_rooms,
+            &root,
+        );
+        install_legacy_provider_state(&alice_a, &fixtures[0]);
+        install_legacy_provider_state(&alice_b, &fixtures[1]);
+        install_legacy_provider_state(&bob, &fixtures[2]);
+        alice_a = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_a,
+            &alice_a_dir,
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
+        );
+        alice_b = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_b,
+            &alice_b_dir,
+            Arc::clone(&keys_b),
+            Arc::clone(&control_keys_b),
+        );
+        bob = resume_migration_pair_member(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_dir,
+            Arc::clone(&keys_bob),
+            Arc::clone(&control_keys_bob),
+        );
         alice_a
             .sync()
-            .expect("device A migrates both organization rooms");
+            .expect("device A migrates both genuine legacy organization rooms");
         alice_b
             .sync()
-            .expect("device B migrates both organization rooms");
-        bob.sync().expect("owner migrates both organization rooms");
+            .expect("device B migrates both genuine legacy organization rooms");
+        bob.sync().expect("peer migrates both genuine legacy organization rooms");
         assert_eq!(alice_a.organization_clients.lock().unwrap().len(), 2);
         assert_eq!(alice_b.organization_clients.lock().unwrap().len(), 2);
 
