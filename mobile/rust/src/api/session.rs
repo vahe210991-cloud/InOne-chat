@@ -4694,8 +4694,14 @@ mod tests {
         assert!(alice_b.messages_for_room_json(room_a.clone()).unwrap().contains(secret_a));
         assert!(alice_a.messages_for_room_json(room_a2.clone()).unwrap().contains(secret_a2));
         assert!(alice_b.messages_for_room_json(room_a2.clone()).unwrap().contains(secret_a2));
-        assert!(alice_a.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
-        assert!(alice_b.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
+        assert!(alice_a
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
+        assert!(alice_b
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
 
         let (device_a_org_a, device_a_storage_a, device_a_db_a) =
             organization_storage_binding(&alice_a, &room_a);
@@ -4742,7 +4748,9 @@ mod tests {
         // multi-room snapshot is proven. On restart, the target device must still
         // resolve the snapshotted storage scope, observe the first removal and
         // continue the remaining self-removal Commit in organization A.
-        alice_a.close().expect("stop device A after first room removal Commit");
+        alice_a
+            .close()
+            .expect("stop device A after first room removal Commit");
         alice_a = resume_migration_pair_member(
             &engine.base,
             &alice_user,
@@ -4751,17 +4759,25 @@ mod tests {
             Arc::clone(&keys_a),
             Arc::clone(&control_keys_a),
         );
-        let recovered_rooms = alice_a.local_room_ids().expect("restore purge snapshot rooms after restart");
+        let recovered_rooms = alice_a
+            .local_room_ids()
+            .expect("restore purge snapshot rooms after restart");
         assert!(recovered_rooms.contains(&room_a));
         assert!(recovered_rooms.contains(&room_a2));
         assert!(recovered_rooms.contains(&room_b));
         assert!(
-            !alice_a.members_of(room_a.clone()).unwrap().iter()
+            !alice_a
+                .members_of(room_a.clone())
+                .unwrap()
+                .iter()
                 .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
             "the first accepted self-removal Commit remains durable after restart"
         );
         assert!(
-            alice_a.members_of(room_a2.clone()).unwrap().iter()
+            alice_a
+                .members_of(room_a2.clone())
+                .unwrap()
+                .iter()
                 .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
             "the second organization A room still requires its self-removal Commit"
         );
@@ -4783,7 +4799,9 @@ mod tests {
         assert_eq!(staged_a, vec![operation_id.clone()]);
         // Simulate process death after durable tombstone staging but before local
         // deletion/ACK. Restart must resume the same operation, not lose it.
-        alice_a.close().expect("stop device A after tombstone staging");
+        alice_a
+            .close()
+            .expect("stop device A after tombstone staging");
         alice_a = resume_migration_pair_member(
             &engine.base,
             &alice_user,
@@ -4805,8 +4823,12 @@ mod tests {
         );
         assert!(!database_artifacts_exist(&device_a_db_a));
         assert!(database_artifacts_exist(&device_a_db_b));
-        assert!(!keys_a.has_database_key(&format!("org-db-v1-{device_a_storage_a}")).unwrap());
-        assert!(keys_a.has_database_key(&format!("org-db-v1-{device_a_storage_b}")).unwrap());
+        assert!(!keys_a
+            .has_database_key(&format!("org-db-v1-{device_a_storage_a}"))
+            .unwrap());
+        assert!(keys_a
+            .has_database_key(&format!("org-db-v1-{device_a_storage_b}"))
+            .unwrap());
 
         // Device B reconnects with its original persistent SQLCipher database.
         // It must discover the still-pending device assignment before attempting
@@ -4832,8 +4854,12 @@ mod tests {
         );
         assert!(!database_artifacts_exist(&device_b_db_a));
         assert!(database_artifacts_exist(&device_b_db_b));
-        assert!(!keys_b.has_database_key(&format!("org-db-v1-{device_b_storage_a}")).unwrap());
-        assert!(keys_b.has_database_key(&format!("org-db-v1-{device_b_storage_b}")).unwrap());
+        assert!(!keys_b
+            .has_database_key(&format!("org-db-v1-{device_b_storage_a}"))
+            .unwrap());
+        assert!(keys_b
+            .has_database_key(&format!("org-db-v1-{device_b_storage_b}"))
+            .unwrap());
 
         assert!(
             alice_a.messages_for_room_json(room_a.clone()).is_err(),
