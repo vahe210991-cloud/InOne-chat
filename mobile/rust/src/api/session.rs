@@ -4594,31 +4594,40 @@ mod tests {
             std::fs::create_dir_all(directory).expect("create independent device database directory");
         }
 
-        let keys: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
-        let control_keys: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+        // Each device owns an independent protected-key store. Reuse the
+        // corresponding store only when simulating a restart of that same device.
+        let keys_a: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let keys_b: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let keys_bob: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let control_keys_a: Arc<dyn ControlKeyStore> =
+            Arc::new(TestControlKeyStore::default());
+        let control_keys_b: Arc<dyn ControlKeyStore> =
+            Arc::new(TestControlKeyStore::default());
+        let control_keys_bob: Arc<dyn ControlKeyStore> =
+            Arc::new(TestControlKeyStore::default());
         let (mut alice_a, alice_a_token) = migration_test_open_session_with_token(
             &engine.base,
             &alice_user,
             &alice_device_a,
             &alice_a_dir,
-            Arc::clone(&keys),
-            Arc::clone(&control_keys),
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
         );
         let mut alice_b = migration_test_open_session(
             &engine.base,
             &alice_user,
             &alice_device_b,
             &alice_b_dir,
-            Arc::clone(&keys),
-            Arc::clone(&control_keys),
+            Arc::clone(&keys_b),
+            Arc::clone(&control_keys_b),
         );
         let mut bob = migration_test_open_session(
             &engine.base,
             &bob_user,
             &bob_device,
             &bob_dir,
-            Arc::clone(&keys),
-            Arc::clone(&control_keys),
+            Arc::clone(&keys_bob),
+            Arc::clone(&control_keys_bob),
         );
 
         alice_a.ensure_key_packages(1).expect("device A KeyPackage");
@@ -4739,8 +4748,8 @@ mod tests {
             &alice_user,
             &alice_device_a,
             &alice_a_dir,
-            Arc::clone(&keys),
-            Arc::clone(&control_keys),
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
         );
         let recovered_rooms = alice_a.local_room_ids().expect("restore purge snapshot rooms after restart");
         assert!(recovered_rooms.contains(&room_a));
@@ -4780,8 +4789,8 @@ mod tests {
             &alice_user,
             &alice_device_a,
             &alice_a_dir,
-            Arc::clone(&keys),
-            Arc::clone(&control_keys),
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
         );
         assert_eq!(
             alice_a.stage_pending_organization_purges().unwrap(),
@@ -4807,8 +4816,8 @@ mod tests {
             &alice_user,
             &alice_device_b,
             &alice_b_dir,
-            Arc::clone(&keys),
-            Arc::clone(&control_keys),
+            Arc::clone(&keys_b),
+            Arc::clone(&control_keys_b),
         );
         assert_eq!(
             alice_b.stage_pending_organization_purges().unwrap(),
