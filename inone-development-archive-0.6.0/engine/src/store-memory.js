@@ -394,6 +394,16 @@ export function createMemoryStore({ pinPepper }) {
         .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
       return operation ? { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
     },
+    orgPurgeForDeviceRoom(roomId, userId, deviceId) {
+      const deviceKey = String(userId) + '|' + String(deviceId);
+      const operation = [...orgPurgeOperations.values()]
+        .filter((item) => item.targetUserId === userId
+          && item.roomIds.includes(roomId)
+          && item.state === 'awaiting_mls'
+          && item.deviceAcks.get(deviceKey)?.state === 'pending')
+        .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
+      return operation ? { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
+    },
     listUserOrgs(userId) {
       const out = [];
       for (const [orgId, members] of orgMembers) {
