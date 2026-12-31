@@ -191,3 +191,11 @@ Implemented in the PR:
 - Add a session regression test for the missing-native-session fail-closed condition.
 
 The PR intentionally leaves `_organizationPurgeReady=false`. It does not complete Stage 1. The real two-independent-device journey against a real backend and persistent PostgreSQL plus two native SQLCipher stores, offline/reconnect, process interruption, external cache/push and physical Android/iOS acceptance remain outstanding. No completion claim is permitted until those gates pass on an exact final SHA.
+
+### Stage 1 follow-up — two-device test and purge-time storage scope
+
+PR #384 now also includes a native Engine-backed integration test with two independent devices for the same account, separate SQLCipher stores, an offline/reconnect path, restart after durable tombstone staging, and a second organization whose storage/history must survive. The test is present but has not yet passed exact-SHA Actions.
+
+The test exposed a server-side routing gap: the purge barrier allowed target-device membership epoch/commit reads and the self-removal Commit, but blocked `GET /mls/groups/:id/storage-scope`, which the native client needs to route the Commit to the existing organization SQLCipher database. The server now allows that metadata read only for a room in the immutable purge snapshot while the operation is `awaiting_mls`; it closes the exception at `awaiting_device_purge`. A backend regression test covers both sides of that boundary.
+
+The current native two-device test uses the canonical Engine B server with the harness's in-memory store and real SQLCipher client databases. A PostgreSQL-backed run of the same journey is still required; do not mark Stage 1 PASS based on the in-memory backend run alone.
