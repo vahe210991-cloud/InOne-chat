@@ -4840,17 +4840,17 @@ mod tests {
         // contain the same cryptographic group state, including both Alice
         // devices and the peer. This exercises the actual legacy migration
         // reader rather than relabeling 0.9.2 storage as legacy.
-        alice_a.close().expect("close device A before legacy fixture install");
-        alice_b.close().expect("close device B before legacy fixture install");
-        bob.close().expect("close peer before legacy fixture install");
+        alice_a
+            .close()
+            .expect("close device A before legacy fixture install");
+        alice_b
+            .close()
+            .expect("close device B before legacy fixture install");
+        bob.close()
+            .expect("close peer before legacy fixture install");
         let legacy_rooms = [room_a.clone(), room_a2.clone(), room_b.clone()];
-        let fixtures = create_three_party_legacy_fixtures(
-            &alice_a,
-            &alice_b,
-            &bob,
-            &legacy_rooms,
-            &root,
-        );
+        let fixtures =
+            create_three_party_legacy_fixtures(&alice_a, &alice_b, &bob, &legacy_rooms, &root);
         install_legacy_provider_state(&alice_a, &fixtures[0]);
         install_legacy_provider_state(&alice_b, &fixtures[1]);
         install_legacy_provider_state(&bob, &fixtures[2]);
@@ -4884,7 +4884,8 @@ mod tests {
         alice_b
             .sync()
             .expect("device B migrates both genuine legacy organization rooms");
-        bob.sync().expect("peer migrates both genuine legacy organization rooms");
+        bob.sync()
+            .expect("peer migrates both genuine legacy organization rooms");
         assert_eq!(alice_a.organization_clients.lock().unwrap().len(), 2);
         assert_eq!(alice_b.organization_clients.lock().unwrap().len(), 2);
 
