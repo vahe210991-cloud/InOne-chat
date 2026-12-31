@@ -397,19 +397,19 @@ export function createMemoryStore({ pinPepper }) {
     orgPurgeForDeviceRoom(roomId, userId, deviceId) {
       const deviceKey = String(userId) + '|' + String(deviceId);
       const operation = [...orgPurgeOperations.values()]
-        .filter((item) => item.targetUserId === userId
-          && item.roomIds.includes(roomId)
-          && item.state === 'awaiting_mls'
-          && (() => {
-            if (item.action === 'member_leave' && item.actorUserId === userId) return true;
-            const room = rooms.get(roomId);
-            if (!room) return false;
-            const actorCanCoordinate = room.members.has(item.actorUserId)
-              && (room.owner === item.actorUserId
-                || (room.capabilities.get(item.actorUserId) ?? []).includes('remove_members'));
-            return !actorCanCoordinate;
-          })()
-          && item.deviceAcks.get(deviceKey)?.state === 'pending')
+        .filter((item) => {
+          if (item.targetUserId !== userId
+            || !item.roomIds.includes(roomId)
+            || item.state !== 'awaiting_mls'
+            || item.deviceAcks.get(deviceKey)?.state !== 'pending') return false;
+          if (item.action === 'member_leave' && item.actorUserId === userId) return true;
+          const room = rooms.get(roomId);
+          if (!room) return false;
+          const actorCanCoordinate = room.members.has(item.actorUserId)
+            && (room.owner === item.actorUserId
+              || (room.capabilities.get(item.actorUserId) ?? []).includes('remove_members'));
+          return !actorCanCoordinate;
+        })
         .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
       return operation ? { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
     },
