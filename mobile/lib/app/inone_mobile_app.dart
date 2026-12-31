@@ -342,7 +342,16 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _runOrganizationLifecycleBarrier() {
+  Future<void> _runOrganizationLifecycleBarrier({
+    bool requireNativeMlsSession = false,
+  }) {
+    if (requireNativeMlsSession) {
+      try {
+        _session.requireNativeMlsSessionForOrganizationPurge();
+      } catch (error) {
+        return Future<void>.error(error);
+      }
+    }
     if (!_session.hasNativeMlsSession || !_session.isAuthenticated) {
       return Future<void>.value();
     }
@@ -3623,6 +3632,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       return;
     }
     try {
+      _session.requireNativeMlsSessionForOrganizationPurge();
+    } catch (_) {
+      _notice('Выход временно недоступен: защищённая локальная MLS-сессия не готова.');
+      return;
+    }
+    try {
       await _repositories.leaveOrganization(organization.orgId);
     } catch (error) {
       if (error is ApiException && error.statusCode == 401) {
@@ -3633,6 +3648,49 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       rethrow;
     }
     if (!mounted) return;
+
+    final previousCover = _organizationCoverBytes;
+    setState(() {
+      // Hide every organization-scoped view before attempting any local work.
+      // A failed purge must leave the deny barrier active, not restore stale UI.
+      _organizationPurgeBlocked = true;
+      _organizationCoverBytes = null;
+      _activeProject = null;
+      _selectedBeta1Project = null;
+      _activeMlsRoomId = null;
+      _activeMlsRoomName = '';
+      _activeMlsThread = const [];
+      _mlsChats = const [];
+      _messagesLoading = false;
+      _messagesError = 'Очистка данных организации выполняется. Доступ временно заблокирован.';
+      _screen = 'loadError';
+    });
+
+    Object? coverEvictionFailure;
+    if (previousCover != null) {
+      try {
+        await MemoryImage(previousCover).evict();
+      } catch (error) {
+        coverEvictionFailure = error;
+      } finally {
+        previousCover.fillRange(0, previousCover.length, 0);
+      }
+    }
+
+    // The server leave is already durable. Run the same serialized MLS and
+    // target-device cleanup barrier immediately; never report success if this
+    // process cannot complete the local phase.
+    await _runOrganizationLifecycleBarrier(requireNativeMlsSession: true);
+    if (!mounted) return;
+    if (coverEvictionFailure != null) {
+      setState(() {
+        _organizationPurgeBlocked = true;
+        _messagesError = 'Локальная очистка организации не подтверждена. Доступ остаётся заблокирован.';
+        _screen = 'loadError';
+      });
+      throw StateError('Organization cover cache eviction could not be verified');
+    }
+
     setState(() {
       _organizations = List<InOneOrganization>.unmodifiable(
         _organizations.where((item) => item.orgId != organization.orgId),
@@ -3640,10 +3698,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _selectedOrganization = null;
       _organizationMemberCount = null;
       _organizationMembers = const [];
-      _activeMlsRoomId = null;
-      _activeMlsRoomName = '';
-      _activeMlsThread = const [];
-      _mlsChats = const [];
+      _activeProject = null;
+      _selectedBeta1Project = null;
+      _organizationPurgeBlocked = false;
       _messagesLoading = false;
       _messagesError = null;
       _screen = 'organizations';
@@ -3651,7 +3708,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     // Refresh only the server-authorized room directory. Do not sync or flush
     // pending MLS messages after server-side organization access is removed.
     await _loadMlsRooms(synchronize: false);
-    _notice('Вы вышли из организации. Серверный доступ к её комнатам отключён; локальная история не удалена.');
+    _notice('Вы вышли из организации. Локальная очистка этого устройства подтверждена; состояние остальных устройств контролируется сервером.');
+
   }
 
   Future<void> _showDeviceManagement() async {
