@@ -1355,13 +1355,14 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'POST' && p === '/files' && typeof body.roomId === 'string') {
         const roomId = body.roomId;
         const orgId = await storage.roomOrg(roomId);
-        if (orgId) purgeScope = { orgId, roomId, userId: (await authed(req))?.userId };
+        const d = await authed(req);
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       } else if (purgeFile) {
         const d = await authed(req);
         const file = await storage.getFile(decodeURIComponent(purgeFile[1]));
         const roomId = file?.roomId ?? null;
         const orgId = roomId ? await storage.roomOrg(roomId) : null;
-        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       } else if (req.method === 'POST' && /^\/mls\/key-packages\/[^/]+\/claims$/.test(p) && typeof body.roomId === 'string') {
         // KeyPackage claims are room-scoped even though the room ID is carried in the body.
         // Resolve the organization from the server's room record, never from caller input.
@@ -1380,7 +1381,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
           : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
         const devicePurge = purgeScope.roomId
-          ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, d.deviceId)
+          ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
           : null;
         if (pendingPurge) {
           const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
