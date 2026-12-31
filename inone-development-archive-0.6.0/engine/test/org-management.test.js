@@ -527,6 +527,18 @@ test('organization purge blocks room metadata and previously issued file URLs th
     assert.equal(removal.status, 202);
     assert.equal(removal.json.state, 'awaiting_mls');
 
+    const lateDeviceId = 'CAROL-LATE-PURGE-DEVICE';
+    const lateDeviceLogin = await call(s.base, 'POST', '/login', null, {
+      userId: CAROL, password: PW, deviceId: lateDeviceId,
+    });
+    assert.equal(lateDeviceLogin.status, 200, 'a new device can authenticate after the purge snapshot');
+    const lateDeviceScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, lateDeviceLogin.json.token,
+    );
+    assert.equal(lateDeviceScope.status, 403,
+      'a device registered after the immutable purge snapshot must not receive a storage-scope exception');
+    assert.equal(lateDeviceScope.json.code, 'org_purge_pending');
+
     const purgeStorageScope = await call(
       s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
     );
