@@ -2931,9 +2931,19 @@ if (req.method === 'GET' && mlsStorageScopeRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const roomId = decodeURIComponent(mlsStorageScopeRoute[1]);
+  // A target device may still need to reopen its already-catalogued local
+  // organization store after one self-removal Commit was accepted but before
+  // the complete multi-room snapshot is proven. This exception is metadata-only
+  // and is limited to this device's immutable snapshot while awaiting_mls.
+  const pendingPurge = await storage.orgPurgeForRoom(roomId, d.userId);
+  const allowedPurgeScope = pendingPurge?.state === 'awaiting_mls'
+    && Array.isArray(pendingPurge.roomIds)
+    && pendingPurge.roomIds.includes(roomId);
   const room = await storage.getRoom(roomId);
-  // Do not disclose whether a room exists to accounts that are not current members.
-  if (!room || !Array.isArray(room.members) || !room.members.includes(d.userId)) {
+  // Do not disclose whether a room exists to accounts that are not current
+  // members, except for the narrow pending self-leave recovery case above.
+  if (!room || !Array.isArray(room.members)
+      || (!room.members.includes(d.userId) && !allowedPurgeScope)) {
     return send(res, 404, { error: 'room not found' });
   }
   // The server's persisted room record is the only source of organization ownership.
@@ -2945,14 +2955,6 @@ if (req.method === 'GET' && mlsStorageScopeRoute) {
   if (orgId === 'org-default') {
     return send(res, 200, { roomId, scope: { type: 'personal' } });
   }
-  // During the MLS phase of a durable leave/removal, the target device may
-  // resolve the storage scope only for a room in its immutable purge snapshot.
-  // Native self-removal needs this to open the already-catalogued SQLCipher
-  // store; ordinary organization access remains blocked by the outer barrier.
-  const pendingPurge = await storage.orgPurgeForRoom(roomId, d.userId);
-  const allowedPurgeScope = pendingPurge?.state === 'awaiting_mls'
-    && Array.isArray(pendingPurge.roomIds)
-    && pendingPurge.roomIds.includes(roomId);
   if (!allowedPurgeScope) {
     const accessGate = await orgGate(d.userId, orgId);
     if (accessGate) {
