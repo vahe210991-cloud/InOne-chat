@@ -14,6 +14,19 @@ function retryDelay(attempt) {
   return randomInt(Math.max(1, Math.floor(ceiling / 2)), ceiling + 1);
 }
 
+function roomIdFromPayload(payload) {
+  if (typeof payload?.path !== 'string') return null;
+  const match = /^\/rooms\/([^/]+)\/events\/[^/]+$/.exec(payload.path);
+  if (!match) return null;
+  try {
+    const roomId = decodeURIComponent(match[1]);
+    if (!roomId || roomId.length > 512 || roomId.includes('/') || roomId.includes('\\')) return null;
+    return roomId;
+  } catch {
+    return null;
+  }
+}
+
 export function createPushDelivery({
   pool, sender, encryptionKey, logger = null, workerId = randomBytes(12).toString('hex'),
   pollIntervalMs = 1_000, batchSize = 20, maxAttempts = 8,
@@ -189,6 +202,24 @@ export function createPushDelivery({
     return rows[0] ?? null;
   }
 
+  async function deliveryAuthorized(deviceKey, roomId) {
+    const { rows } = await pool.query(
+      `SELECT 1
+       FROM devices d
+       JOIN room_members m ON m.user_id = d.user_id
+       WHERE d.device_key = $1 AND d.revoked = FALSE AND m.room_id = $2
+         AND NOT EXISTS (
+           SELECT 1 FROM org_purge_operations o
+           WHERE o.target_user_id = d.user_id
+             AND o.state IN ('awaiting_mls', 'awaiting_device_purge')
+             AND o.room_ids @> jsonb_build_array($2::text)
+         )
+       LIMIT 1`,
+      [deviceKey, roomId],
+    );
+    return rows.length === 1;
+  }
+
   async function invalidateRegistration(row, registration) {
     const client = await pool.connect();
     try {
@@ -235,6 +266,15 @@ export function createPushDelivery({
       logger?.error('push payload rejected', { deliveryId: row.id, reason: 'payload_integrity' });
       return;
     }
+    const roomId = roomIdFromPayload(payload);
+    if (!roomId) {
+      await finish(row, 'dead', { errorCode: 'payload_route_invalid' });
+      return;
+    }
+    if (!(await deliveryAuthorized(row.device_key, roomId))) {
+      await finish(row, 'cancelled', { errorCode: 'room_access_revoked' });
+      return;
+    }
 
     const registration = await currentRegistration(row.device_key);
     if (!registration) {
@@ -267,6 +307,12 @@ export function createPushDelivery({
     const renewalTimer = setInterval(renew, leaseRenewIntervalMs);
     renewalTimer.unref?.();
     try {
+      // Recheck immediately before crossing the external provider boundary. The
+      // client independently revalidates membership before displaying any route.
+      if (!(await deliveryAuthorized(row.device_key, roomId))) {
+        await finish(row, 'cancelled', { errorCode: 'room_access_revoked' });
+        return;
+      }
       const result = await sender.send({ fid, payload });
       if (leaseLost) return;
       await finish(row, 'provider_accepted', { messageId: result.messageId });
