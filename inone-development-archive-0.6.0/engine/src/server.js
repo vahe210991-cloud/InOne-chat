@@ -1377,8 +1377,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       }
       if (purgeScope?.userId) {
         const pendingPurge = purgeScope.roomId
-          ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, d.deviceId)
+          ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
           : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
+        const devicePurge = purgeScope.roomId
+          ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, d.deviceId)
+          : null;
         if (pendingPurge) {
           const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
           const removes = body?.changes?.removes;
@@ -1387,13 +1390,13 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           const welcomes = body?.welcomes;
           const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits|storage-scope)$/);
           const allowedMembershipRead = req.method === 'GET'
-            && pendingPurge.state === 'awaiting_mls'
+            && devicePurge?.state === 'awaiting_mls'
             && membershipRead
-            && pendingPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
+            && devicePurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
           const allowedSelfRemoval = req.method === 'POST'
             && commitRoom
-            && pendingPurge.state === 'awaiting_mls'
-            && pendingPurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
+            && devicePurge?.state === 'awaiting_mls'
+            && devicePurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
             && Array.isArray(removes) && removes.length === 1 && removes[0] === purgeScope.userId
             && (adds === undefined || (Array.isArray(adds) && adds.length === 0))
             && (removeDevices === undefined || (Array.isArray(removeDevices) && removeDevices.length === 0))
