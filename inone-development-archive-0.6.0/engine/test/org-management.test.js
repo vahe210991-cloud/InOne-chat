@@ -561,6 +561,12 @@ test('organization purge blocks room metadata and previously issued file URLs th
       changes: { adds: [], removes: [CAROL], removeDevices: [] },
     }, Date.now());
     assert.equal(removalCommit.ok, true);
+    const recoveryStorageScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
+    );
+    assert.equal(recoveryStorageScope.status, 200,
+      'a restart during awaiting_mls must still resolve the snapshotted local store after its self-removal Commit');
+    assert.deepEqual(recoveryStorageScope.json.scope, { type: 'organization', orgId: ORG });
     const mlsComplete = await call(
       s.base, 'POST', `/org-purges/${removal.json.operationId}/mls-complete`, s.anna.token,
     );
