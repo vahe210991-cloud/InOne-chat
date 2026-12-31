@@ -239,3 +239,13 @@
 - Reconciled stale audit statuses in readiness report, blocker ledger and acceptance matrix. B10 current-main CI blocker is PASS; A03/A04/A05 and A10 are updated with completed evidence.
 - Stage 1 audit inventory is complete, but Beta 1.0 is NO-GO. Open blockers include MLS runtime/device acceptance, Remove Commit scenario, secure Calls, organization-scoped purge, auth policy enforcement, incomplete UI/E2E coverage, Feed production upload, staging/backup/restore, signing and rollback.
 - Final documentation updates create a new PR head; do not reuse CI results from SHA `553112ec4a4a9dc77091e7d1a08c516f587cb898` as proof for the new head. Wait for fresh exact-SHA integrity and acceptance checks before PR lifecycle decision.
+
+## 2026-12-31 — Beta 1.0 continuation after PR #381
+
+- Verified current `main` SHA: `5f8c5d526077fa44005253b09ee79036e5f209fc`; compare against PR #381 merge SHA is identical.
+- PRs #377–#381 are merged. Their exact-head workflows passed: real OpenMLS Remove Commit, durable inbox/ACK recovery, ACK across restart, excluded-member ciphertext rejection and invalid UTF-8 recovery. Do not reimplement these fixes.
+- Current-main exact-SHA workflows: P0 validation 52902973613 PASS; OpenMLS client 52902973507 PASS; Native MLS client 52902973515 PASS; Backend Compose 52902973460 PASS; Dev Container 52902973512 PASS; Email/PostgreSQL 52902973518 PASS. Flutter mobile 52902973488 and Flutter iOS 52902973506 were in progress at inspection.
+- Current open PR inventory: 65 (60 target main, 5 stacked), including new Draft plan PR #382. PR #375 merged since the 2026-12-29 inventory. Full classification and ancestry evidence are in `development/BETA1-NEXT-IMPLEMENTATION-PLAN.md`.
+- Organization purge source trace: server leave/purge state machine, initiated/delegated MLS coordinator, target-device tombstone ledger and native SQLCipher/key deletion executor exist. Confirmed wiring gap: `_leaveOrganization()` does not immediately invoke `_runOrganizationLifecycleBarrier()` after initiating leave. Existing server tests simulate sibling-device ACK at store level, not two independent native clients with real persistent stores. Organization document/media/cache/push cleanup and physical Android/iOS acceptance remain unproven. Keep `_organizationPurgeReady=false`.
+- PR #299 is diverged 252 ahead / 547 behind and non-mergeable; keep open and port only current-main-confirmed missing behavior.
+- No product code, schema, security gate or production config was changed in this documentation reconciliation.
