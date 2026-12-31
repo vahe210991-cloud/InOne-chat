@@ -14,6 +14,8 @@ This audit is an update, not a replacement of historical evidence. The prior rel
 
 ## 2. Repository and GitHub state
 
+> Historical rows and sections explicitly dated 2026-12-29 remain as audit history. Current-main SHA, CI and GitHub inventory values are superseded by sections 11 and 12 below.
+
 | Check | Status | Evidence |
 |---|---|---|
 | Current main SHA | PASS | `5f8c5d526077fa44005253b09ee79036e5f209fc` (PR #381 merge) |
@@ -191,7 +193,7 @@ The owner-approved WBS v1.1 remains unchanged: Beta 1.0 baseline is 42% implemen
 
 ## 9. Audit limitations
 
-This repository mandates GitHub App-only access and GitHub Actions-only execution. No local clone, local Git, local builds or tests were used. Source inspection is therefore distinguished from executed verification. Initial search results were bounded; full GitHub REST pagination subsequently verified 317 branches, 65 open PRs and 277 closed PRs. Physical devices, production infrastructure and real user data were not accessed.
+This repository mandates GitHub App-only access and GitHub Actions-only execution. No local checkout was established or used, and no local build/test was run; a local clone attempt failed before checkout. All repository edits and verification were performed through GitHub App operations and GitHub Actions. Source inspection is therefore distinguished from executed verification. Initial search results were bounded; full GitHub REST pagination subsequently verified 317 branches, 65 open PRs and 277 closed PRs. Physical devices, production infrastructure and real user data were not accessed.
 
 ## 10. Stage 1 decision
 
