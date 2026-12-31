@@ -482,18 +482,28 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
     async orgPurgeForDeviceRoom(roomId, userId, deviceId) {
       const deviceKey = String(userId) + '|' + String(deviceId);
       const { rows } = await pool.query(
-        "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.target_user_id = $2 AND a.device_key = $3 AND a.state = 'pending' AND o.state = 'awaiting_mls'
-           AND (
-             (o.action = 'member_leave' AND o.actor_user_id = o.target_user_id)
-             OR NOT EXISTS (
-               SELECT 1 FROM rooms actor_room
-               JOIN room_members actor_member ON actor_member.room_id = actor_room.room_id
-               WHERE actor_room.room_id = $1 AND actor_member.user_id = o.actor_user_id
-                 AND (actor_room.owner = o.actor_user_id
-                   OR actor_member.capabilities @> ARRAY['remove_members']::text[])
-             )
-           )
-           AND o.room_ids @> jsonb_build_array($1::text) ORDER BY o.created_at DESC LIMIT 1",
+        `SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at
+           FROM org_purge_operations o
+           JOIN org_purge_device_acks a ON a.operation_id = o.operation_id
+          WHERE o.target_user_id = $2
+            AND a.device_key = $3
+            AND a.state = 'pending'
+            AND o.state = 'awaiting_mls'
+            AND (
+              (o.action = 'member_leave' AND o.actor_user_id = o.target_user_id)
+              OR NOT EXISTS (
+                SELECT 1
+                  FROM rooms actor_room
+                  JOIN room_members actor_member ON actor_member.room_id = actor_room.room_id
+                 WHERE actor_room.room_id = $1
+                   AND actor_member.user_id = o.actor_user_id
+                   AND (actor_room.owner = o.actor_user_id
+                     OR actor_member.capabilities @> ARRAY['remove_members']::text[])
+              )
+            )
+            AND o.room_ids @> jsonb_build_array($1::text)
+          ORDER BY o.created_at DESC
+          LIMIT 1`,
         [roomId, userId, deviceKey],
       );
       const row = rows[0];
