@@ -4003,9 +4003,14 @@ mod tests {
             .expect("room has a durable organization storage binding");
         let org_id = binding["orgId"].as_str().unwrap().to_string();
         let storage_id = binding["storageId"].as_str().unwrap().to_string();
-        let database_path = control
-            .organization_purge_database_path(org_id.clone(), storage_id.clone())
-            .expect("resolve catalogued organization database path");
+        let grant = session
+            .with_client(|personal| personal.organization_storage_grant(room_id))
+            .expect("resolve authenticated organization storage grant");
+        let (bound, database_path) = control
+            .bind_ready_organization_storage(grant)
+            .expect("resolve ready organization SQLCipher database path");
+        assert_eq!(bound.organization_id(), org_id);
+        assert_eq!(bound.storage_id(), storage_id);
         drop(control);
         (org_id, storage_id, database_path)
     }
