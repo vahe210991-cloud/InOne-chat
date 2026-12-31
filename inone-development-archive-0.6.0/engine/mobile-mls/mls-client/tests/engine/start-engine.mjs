@@ -256,7 +256,7 @@ rl.on('line', async (line) => {
     return;
   }
   if (parts[0] === 'MAKE_ROOM_ADMIN') {
-    store.setRoomAdmin(parts[1], parts[2], true);
+    await store.setRoomAdmin(parts[1], parts[2], true);
     console.log('OK');
     return;
   }
