@@ -1385,7 +1385,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           const adds = body?.changes?.adds;
           const removeDevices = body?.changes?.removeDevices;
           const welcomes = body?.welcomes;
-          const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits)$/);
+          const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits|storage-scope)$/);
           const allowedMembershipRead = req.method === 'GET'
             && pendingPurge.state === 'awaiting_mls'
             && membershipRead
@@ -2945,9 +2945,19 @@ if (req.method === 'GET' && mlsStorageScopeRoute) {
   if (orgId === 'org-default') {
     return send(res, 200, { roomId, scope: { type: 'personal' } });
   }
-  const accessGate = await orgGate(d.userId, orgId);
-  if (accessGate) {
-    return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+  // During the MLS phase of a durable leave/removal, the target device may
+  // resolve the storage scope only for a room in its immutable purge snapshot.
+  // Native self-removal needs this to open the already-catalogued SQLCipher
+  // store; ordinary organization access remains blocked by the outer barrier.
+  const pendingPurge = await storage.orgPurgeForRoom(roomId, d.userId);
+  const allowedPurgeScope = pendingPurge?.state === 'awaiting_mls'
+    && Array.isArray(pendingPurge.roomIds)
+    && pendingPurge.roomIds.includes(roomId);
+  if (!allowedPurgeScope) {
+    const accessGate = await orgGate(d.userId, orgId);
+    if (accessGate) {
+      return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+    }
   }
   return send(res, 200, { roomId, scope: { type: 'organization', orgId } });
 }
