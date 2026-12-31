@@ -1017,3 +1017,14 @@ Canonical policy: [FEATURE-INTEGRATION-DEFAULTS.md](../../development/FEATURE-IN
 - Keep Beta 1.0 NO-GO until the remaining release blockers are closed with runtime/device/staging evidence.
 
 ---
+
+# Next execution — Beta 1.0 after PR #381 (2026-12-31)
+
+1. Recheck live main SHA and finish/poll current-main Flutter mobile run 52902973488 and Flutter iOS run 52902973506. Record results only for their exact head SHA.
+2. Start organization leave/purge work from fresh main. Wire the user-initiated leave path to execute the lifecycle barrier immediately after the server operation is created. Preserve the fail-closed deny barrier on every error.
+3. Add a real integration acceptance harness with two independent device identities/stores, real Engine server and PostgreSQL, persistent SQLCipher databases. Device A leaves; device B can remain offline and later reconnect. Cover restart/fault injection, duplicate leave, stale cache/queue prevention, no resurrection and per-device ACK. Do not replace this with mocked server responses or store-only ACK calls.
+4. Trace and test organization-scoped documents, attachments/media, previews/caches, queued uploads/downloads and push subscriptions. Distinguish app-private deletions from OS/external copies; do not claim physical erasure without proof.
+5. Keep `_organizationPurgeReady=false` until real two-device/native acceptance and physical Android/iOS Keychain/Keystore/filesystem acceptance pass.
+6. Then proceed to Calls identity protocol: reconcile the existing proposal and review material, obtain independent cryptographer review and owner approval for any trust-anchor/wire-format decision before implementation.
+7. Continue with async bounded scrypt/auth abuse controls, PostgreSQL RLS, account export/deletion, OpenMLS provenance, release signing, DirectConversation and Feed publishing. Keep each independent task in its own branch/PR.
+8. Do not re-run or reimplement the five MLS fixes from PRs #377–#381 unless a new regression is found. Current-main P0/OpenMLS/Native MLS exact-SHA workflows passed on `5f8c5d526077fa44005253b09ee79036e5f209fc`.
