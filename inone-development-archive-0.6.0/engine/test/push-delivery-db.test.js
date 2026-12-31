@@ -291,7 +291,7 @@ test('push outbox cancels organization-purge deliveries without unregistering ot
     await store.addOrgMember(orgB, alice.userId, 'owner', now);
     await store.addOrgMember(orgB, bob.userId, 'member', now);
 
-    await assert.equal((await put(base, bob, { provider: 'fcm', token: FID })).status, 200);
+    assert.equal((await put(base, bob, { provider: 'fcm', token: FID })).status, 200);
     await alice.createRoom(roomA, [alice.userId, bob.userId]);
     await alice.raw('POST', `/mls/groups/${enc(roomA)}/commits`, {
       epoch: 0, commit: b64('PUSH-PURGE-A'), changes: { adds: [], removes: [] },
