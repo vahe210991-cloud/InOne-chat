@@ -1539,21 +1539,25 @@ fn invalid_utf8_event_is_quarantined_without_poisoning_room_or_later_messages() 
     let mut bob = connect(&engine.base, BOB, PW, "B_INVALID_UTF8", &bob_db, &keys)
         .expect("resume after invalid UTF-8 quarantine before ACK");
     let pending_after_restart = bob.pending_incoming().unwrap();
-    assert!(matches!(
-        pending_after_restart.as_slice(),
-        [
-            Incoming::Unreadable { event_id: invalid_id, .. },
-            Incoming::Text { event_id: next_id, text, .. }
-        ] if invalid_id == &unreadable_id
-            && next_id == &valid_id
-            && text == "valid message after invalid UTF-8"
-    ), "unreadable and valid inbox records must survive process restart");
-    assert!(bob
-        .undecryptable()
-        .unwrap()
-        .iter()
-        .any(|row| row.0 == unreadable_id && row.1 == room),
-        "room-scoped unreadable diagnostic must survive process restart");
+    assert!(
+        matches!(
+            pending_after_restart.as_slice(),
+            [
+                Incoming::Unreadable { event_id: invalid_id, .. },
+                Incoming::Text { event_id: next_id, text, .. }
+            ] if invalid_id == &unreadable_id
+                && next_id == &valid_id
+                && text == "valid message after invalid UTF-8"
+        ),
+        "unreadable and valid inbox records must survive process restart"
+    );
+    assert!(
+        bob.undecryptable()
+            .unwrap()
+            .iter()
+            .any(|row| row.0 == unreadable_id && row.1 == room),
+        "room-scoped unreadable diagnostic must survive process restart"
+    );
 
     bob.acknowledge_incoming(&[unreadable_id, valid_id])
         .unwrap();
