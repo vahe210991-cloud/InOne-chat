@@ -3990,6 +3990,11 @@ mod tests {
             .expect("session database directory")
             .to_string_lossy()
             .into_owned();
+        // Resolve the authenticated grant before opening the control store;
+        // with_client performs its own control-store barrier check.
+        let grant = session
+            .with_client(|personal| personal.organization_storage_grant(room_id))
+            .expect("resolve authenticated organization storage grant");
         let control = session
             .open_control_store(directory)
             .expect("open encrypted organization control catalog");
@@ -4003,9 +4008,6 @@ mod tests {
             .expect("room has a durable organization storage binding");
         let org_id = binding["orgId"].as_str().unwrap().to_string();
         let storage_id = binding["storageId"].as_str().unwrap().to_string();
-        let grant = session
-            .with_client(|personal| personal.organization_storage_grant(room_id))
-            .expect("resolve authenticated organization storage grant");
         let (bound, database_path) = control
             .bind_ready_organization_storage(grant)
             .expect("resolve ready organization SQLCipher database path");
