@@ -19,15 +19,14 @@
 
 ### Current open PR snapshot
 
-GitHub PR search returned **64 open PRs** (the previous readiness report recorded 65 on 2026-12-29; that count is now stale and must be reconciled with the paginated REST list before final inventory acceptance).
+GitHub REST pagination returned **65 open PRs** after creating this plan PR. Immediately before PR #382 was created, 64 were open. This matches the 2026-12-29 count numerically, but the set has changed: PR #375 has since merged and PR #382 is new. The full current list was reconciled from the first REST page (65 entries; one page, no truncation).
 
-Initial title/author classification of the 64 search results:
+Manual title/author classification of the current 65:
 - 24 Dependabot PRs.
-- 28 documentation, audit, architecture or proposal PRs.
-- 8 code/integration PRs.
-- 4 mixed/unclassified titles requiring manual review.
+- 32 documentation, audit, architecture or proposal PRs.
+- 9 code/integration PRs.
 
-This is a triage snapshot, not a disposition decision. No PR or branch is to be closed, merged or deleted as part of this plan.
+This is a complete count classification, not a final merge/close disposition. No PR or branch is to be closed, merged or deleted as part of this plan.
 
 ### PR #299 — `feat(beta1): implement six missing mobile flows`
 
@@ -52,6 +51,18 @@ This is a triage snapshot, not a disposition decision. No PR or branch is to be 
 6. **Feed upload remains default-closed.** Engine config defaults `INONE_FEED_UPLOAD_ENABLED` to false; enabled mode requires PostgreSQL job storage and dedicated encrypted quarantine/output storage. The active Flutter Feed host currently reads/posts timeline data and likes; no complete composer/media-upload journey is evidenced in the inspected screen. Existing backend post/media lifecycle pieces must be reused, not duplicated.
 7. **Android/iOS folders are generated scaffolding.** Current platform README files describe generation and signing material handling. Release signing/reproducible release artifacts are not accepted by the current readiness ledger.
 8. **PR #299 is stale and non-mergeable against current main.** Its exact head is 252 ahead / 547 behind and touches many current high-risk files.
+
+### Organization purge — deeper current-main trace
+
+- The server already implements the leave state machine: `POST /orgs/:id/leave` creates an immutable purge operation and returns HTTP 202 with `left:false`; `/org-purges/:id/mls-complete` verifies the complete MLS room snapshot and server membership revocation before moving to device cleanup.
+- The Flutter app already has an organization lifecycle barrier. It runs before authenticated organization data is loaded, on app resume and before push-route navigation. The barrier stages target-device tombstones, processes initiated and delegated MLS coordinator work, then stages/ACKs target-device cleanup again.
+- Native Rust already persists server-originated tombstones and durable scope-denial markers in the account control database, clears organization clients, removes legacy room state, deletes isolated SQLCipher DB files/sidecars and their protected database key, verifies absence, sends server ACK, and only then clears the local catalog/tombstone. Errors leave the deny barrier for retry.
+- The revoked-device cleanup-only route uses signed, single-use challenges for list/fetch/ACK and does not restore ordinary account access. Backend tests cover challenge replay/expiry, cross-device assignment denial and pending ACK behavior.
+- **Confirmed client wiring gap:** `_leaveOrganization()` calls only `_repositories.leaveOrganization()`, updates the visible organization list, calls `_loadMlsRooms(synchronize:false)`, and displays that local history is not deleted. It does **not** invoke `_runOrganizationLifecycleBarrier()` immediately after initiating leave. The barrier is otherwise reached on startup/authenticated load, resume and push navigation. Once the product gate is eventually enabled, the initiating device must execute the barrier immediately and keep the UI blocked until the durable MLS + local purge + ACK path completes.
+- **Confirmed acceptance gap:** `engine/test/org-management.test.js` has substantial server-level purge tests. Its two-device cleanup test creates a second device record and then directly calls the store ACK for that sibling device; it does not run two independent clients through real server requests and independent native stores. The revoked-device test exercises signed HTTP cleanup but not a real second app/device. Flutter coordinator tests use test doubles. No real A/B two-device + server + SQLCipher/Keystore/Keychain acceptance was found.
+- **Remaining unverified surfaces:** organization-scoped encrypted documents/attachments/media outside the MLS DB, preview/image caches, pending upload/download queues, push subscriptions and OS-owned notification copies must be traced against the purge contract. The native MLS executor's database/key deletion does not by itself prove these other surfaces were removed.
+- Therefore the backend/native architecture is materially more complete than the original one-line audit suggests, but `_organizationPurgeReady` must remain false until the immediate leave orchestration is corrected and all independent-device/native-storage acceptance runs on real devices.
+
 
 ### Not confirmed / must not be assumed
 
