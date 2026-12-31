@@ -55,3 +55,5 @@ These are required before setting `_organizationPurgeReady = true`. This PR is a
 The new two-device test uses the canonical Engine B HTTP server and real SQLCipher stores, but its server-side store is currently the test harness's in-memory backend. Exact-SHA execution is pending, and persistent PostgreSQL execution is still required before claiming full real-backend acceptance.
 
 - The canonical Engine test harness now supports an isolated PostgreSQL schema when `DATABASE_URL` is present and performs graceful schema cleanup on shutdown. The native workflow includes a dedicated PostgreSQL + SQLCipher job for the exact two-device test; that job has not yet run successfully on the final PR head.
+
+- The purge-time storage-scope exception is bound to the authenticated `userId|deviceId` assignment in `org_purge_device_acks`, not just the target account. A newly approved device after the purge snapshot receives no exception; all assigned-device membership/scope exceptions close after MLS completion.
