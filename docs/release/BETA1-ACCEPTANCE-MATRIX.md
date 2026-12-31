@@ -66,6 +66,12 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 | `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | OpenMLS Flutter Rust Bridge generation | 52466525266 | PASS | Completed successfully |
 | `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` | Flutter iOS validation | 52466525273 | PASS | Completed successfully |
 
+| `5f8c5d526077fa44005253b09ee79036e5f209fc` | P0 source validation / Backend Node / PostgreSQL / Rust bridge / OpenMLS | 52902973613 | PASS | Completed successfully on exact current main SHA |
+| `5f8c5d526077fa44005253b09ee79036e5f209fc` | OpenMLS client + real Engine integration | 52902973507 | PASS | Completed successfully on exact current main SHA |
+| `5f8c5d526077fa44005253b09ee79036e5f209fc` | Native MLS / SQLCipher / iOS Keychain target / FRB host tests | 52902973515 | PASS | Completed successfully on exact current main SHA; not physical-device acceptance |
+| `5f8c5d526077fa44005253b09ee79036e5f209fc` | Flutter mobile | 52902973488 | IN PROGRESS | Android preview APK build still running at inspection |
+| `5f8c5d526077fa44005253b09ee79036e5f209fc` | Flutter iOS | 52902973506 | IN PROGRESS | Unsigned iOS simulator build still running at inspection |
+
 ## Acceptance rules
 
 1. Do not transfer a PASS between different SHAs.
