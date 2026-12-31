@@ -57,3 +57,5 @@ The new two-device test uses the canonical Engine B HTTP server and real SQLCiph
 - The canonical Engine test harness now supports an isolated PostgreSQL schema when `DATABASE_URL` is present and performs graceful schema cleanup on shutdown. The native workflow includes a dedicated PostgreSQL + SQLCipher job for the exact two-device test; that job has not yet run successfully on the final PR head.
 
 - The purge-time storage-scope exception is bound to the authenticated `userId|deviceId` assignment in `org_purge_device_acks`, not just the target account. A newly approved device after the purge snapshot receives no exception; all assigned-device membership/scope exceptions close after MLS completion.
+
+- The device-bound scope exception is now explicitly limited to self-leave operations (`member_leave` where actor equals target). Administrator-initiated member removal continues to deny the removed target's storage-scope reads; the separate backend regression verifies this distinction.
