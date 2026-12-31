@@ -478,6 +478,77 @@ test('organization purge blocks organization-level member, settings and membersh
   }
 });
 
+test('self-leave storage-scope recovery is limited to assigned devices and closes after MLS completion', async () => {
+  const s = await start();
+  try {
+    const room = '!self-leave-storage-scope:inone.test';
+    const created = await call(
+      s.base, 'POST', '/rooms', s.anna.token,
+      { roomId: room, orgId: ORG, members: [ANNA, CAROL] },
+    );
+    assert.equal(created.status, 200);
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const initialized = await s.store.mlsApplyCommit(room, 0, {
+      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('initial-self-leave-room'), welcomes: [],
+      changes: { adds: [], removes: [], removeDevices: [] },
+    }, Date.now());
+    assert.equal(initialized.ok, true);
+
+    const leave = await call(
+      s.base, 'POST', `/orgs/${ORG}/leave`, s.carol.token, {},
+    );
+    assert.equal(leave.status, 202);
+    assert.equal(leave.json.state, 'awaiting_mls');
+
+    const assignedScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
+    );
+    assert.equal(assignedScope.status, 200,
+      'the initiating device needs its existing organization SQLCipher scope to commit self-removal');
+    assert.deepEqual(assignedScope.json.scope, { type: 'organization', orgId: ORG });
+
+    const lateDevice = await ChatClient.loginFromNewDevice(
+      s.base, CAROL, PW, 'CAROL-SELF-LEAVE-LATE-DEVICE', s.carol,
+    );
+    const lateDeviceScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, lateDevice.token,
+    );
+    assert.equal(lateDeviceScope.status, 403,
+      'a device approved after the purge snapshot has no storage-scope exception');
+
+    const [carolDevice] = await s.store.devicesOfUser(CAROL);
+    const removalCommit = await s.store.mlsApplyCommit(room, 1, {
+      senderId: CAROL, deviceId: carolDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('self-leave-remove-commit'), welcomes: [],
+      changes: { adds: [], removes: [CAROL], removeDevices: [] },
+    }, Date.now());
+    assert.equal(removalCommit.ok, true);
+
+    const recoveryScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
+    );
+    assert.equal(recoveryScope.status, 200,
+      'assigned device may resolve only snapshot metadata after a partial self-removal Commit');
+
+    const completed = await call(
+      s.base, 'POST', `/org-purges/${leave.json.operationId}/mls-complete`, s.carol.token,
+    );
+    assert.equal(completed.status, 200);
+    const closedScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
+    );
+    assert.equal(closedScope.status, 403,
+      'the self-leave scope exception closes after MLS removal completes');
+  } finally {
+    await s.stop();
+  }
+});
+
 test('organization purge blocks room metadata and previously issued file URLs through alternate routes', async () => {
   const s = await start();
   try {
@@ -541,9 +612,9 @@ test('organization purge blocks room metadata and previously issued file URLs th
     const purgeStorageScope = await call(
       s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
     );
-    assert.equal(purgeStorageScope.status, 200,
-      'target device must resolve the snapshotted organization store to stage its self-removal Commit');
-    assert.deepEqual(purgeStorageScope.json.scope, { type: 'organization', orgId: ORG });
+    assert.equal(purgeStorageScope.status, 403,
+      'a target device removed by an administrator must not receive the self-leave storage-scope exception');
+    assert.equal(purgeStorageScope.json.code, 'org_purge_pending');
 
     const metadata = await call(
       s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token,
@@ -575,9 +646,8 @@ test('organization purge blocks room metadata and previously issued file URLs th
     const recoveryStorageScope = await call(
       s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
     );
-    assert.equal(recoveryStorageScope.status, 200,
-      'a restart during awaiting_mls must still resolve the snapshotted local store after its self-removal Commit');
-    assert.deepEqual(recoveryStorageScope.json.scope, { type: 'organization', orgId: ORG });
+    assert.equal(recoveryStorageScope.status, 403,
+      'administrator-initiated removal never grants the removed target local storage-scope access');
     const mlsComplete = await call(
       s.base, 'POST', `/org-purges/${removal.json.operationId}/mls-complete`, s.anna.token,
     );
