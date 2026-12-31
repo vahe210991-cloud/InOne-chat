@@ -402,13 +402,7 @@ export function createMemoryStore({ pinPepper }) {
             || !item.roomIds.includes(roomId)
             || item.state !== 'awaiting_mls'
             || item.deviceAcks.get(deviceKey)?.state !== 'pending') return false;
-          if (item.action === 'member_leave' && item.actorUserId === userId) return true;
-          const room = rooms.get(roomId);
-          if (!room) return false;
-          const actorCanCoordinate = room.members.has(item.actorUserId)
-            && (room.owner === item.actorUserId
-              || (room.capabilities.get(item.actorUserId) ?? []).includes('remove_members'));
-          return !actorCanCoordinate;
+          return item.action === 'member_leave' && item.actorUserId === userId;
         })
         .sort((a, b) => b.createdAt - a.createdAt || b.operationId.localeCompare(a.operationId))[0];
       return operation ? { operationId: operation.operationId, orgId: operation.orgId, action: operation.action, state: operation.state, roomIds: [...operation.roomIds], createdAt: operation.createdAt } : null;
