@@ -3960,10 +3960,7 @@ mod tests {
                 "deviceId": device_id
             }),
         );
-        let access_token = login["token"]
-            .as_str()
-            .expect("access token")
-            .to_string();
+        let access_token = login["token"].as_str().expect("access token").to_string();
         let session = open_session_with_key_store(
             base.to_string(),
             user_id.to_string(),
@@ -4591,7 +4588,8 @@ mod tests {
         let alice_b_dir = root.join("alice-device-b");
         let bob_dir = root.join("bob-device");
         for directory in [&alice_a_dir, &alice_b_dir, &bob_dir] {
-            std::fs::create_dir_all(directory).expect("create independent device database directory");
+            std::fs::create_dir_all(directory)
+                .expect("create independent device database directory");
         }
 
         // Each device owns an independent protected-key store. Reuse the
@@ -4599,12 +4597,9 @@ mod tests {
         let keys_a: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
         let keys_b: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
         let keys_bob: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
-        let control_keys_a: Arc<dyn ControlKeyStore> =
-            Arc::new(TestControlKeyStore::default());
-        let control_keys_b: Arc<dyn ControlKeyStore> =
-            Arc::new(TestControlKeyStore::default());
-        let control_keys_bob: Arc<dyn ControlKeyStore> =
-            Arc::new(TestControlKeyStore::default());
+        let control_keys_a: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+        let control_keys_b: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+        let control_keys_bob: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
         let (mut alice_a, alice_a_token) = migration_test_open_session_with_token(
             &engine.base,
             &alice_user,
@@ -4633,27 +4628,56 @@ mod tests {
         alice_a.ensure_key_packages(1).expect("device A KeyPackage");
         alice_b.ensure_key_packages(1).expect("device B KeyPackage");
 
-        bob.create_room(room_a.clone()).expect("create first MLS room");
+        bob.create_room(room_a.clone())
+            .expect("create first MLS room");
         bob.invite(room_a.clone(), alice_user.clone())
             .expect("invite both active Alice devices to first room");
-        assert!(alice_a.sync().expect("device A processes first Welcome").is_empty());
-        assert!(alice_b.sync().expect("device B processes first Welcome").is_empty());
+        assert!(alice_a
+            .sync()
+            .expect("device A processes first Welcome")
+            .is_empty());
+        assert!(alice_b
+            .sync()
+            .expect("device B processes first Welcome")
+            .is_empty());
 
-        alice_a.ensure_key_packages(1).expect("device A second KeyPackage");
-        alice_b.ensure_key_packages(1).expect("device B second KeyPackage");
-        bob.create_room(room_a2.clone()).expect("create second room in organization A");
+        alice_a
+            .ensure_key_packages(1)
+            .expect("device A second KeyPackage");
+        alice_b
+            .ensure_key_packages(1)
+            .expect("device B second KeyPackage");
+        bob.create_room(room_a2.clone())
+            .expect("create second room in organization A");
         bob.invite(room_a2.clone(), alice_user.clone())
             .expect("invite both Alice devices to second organization A room");
-        assert!(alice_a.sync().expect("device A processes second Welcome").is_empty());
-        assert!(alice_b.sync().expect("device B processes second Welcome").is_empty());
+        assert!(alice_a
+            .sync()
+            .expect("device A processes second Welcome")
+            .is_empty());
+        assert!(alice_b
+            .sync()
+            .expect("device B processes second Welcome")
+            .is_empty());
 
-        alice_a.ensure_key_packages(1).expect("device A third KeyPackage");
-        alice_b.ensure_key_packages(1).expect("device B third KeyPackage");
-        bob.create_room(room_b.clone()).expect("create room in organization B");
+        alice_a
+            .ensure_key_packages(1)
+            .expect("device A third KeyPackage");
+        alice_b
+            .ensure_key_packages(1)
+            .expect("device B third KeyPackage");
+        bob.create_room(room_b.clone())
+            .expect("create room in organization B");
         bob.invite(room_b.clone(), alice_user.clone())
             .expect("invite both Alice devices to organization B room");
-        assert!(alice_a.sync().expect("device A processes third Welcome").is_empty());
-        assert!(alice_b.sync().expect("device B processes third Welcome").is_empty());
+        assert!(alice_a
+            .sync()
+            .expect("device A processes third Welcome")
+            .is_empty());
+        assert!(alice_b
+            .sync()
+            .expect("device B processes third Welcome")
+            .is_empty());
 
         for (room_id, org_id) in [(&room_a, &org_a), (&room_a2, &org_a), (&room_b, &org_b)] {
             let provisioned = engine.command(&format!(
@@ -4661,8 +4685,12 @@ mod tests {
             ));
             assert_eq!(provisioned, "OK", "provision organization room scope");
         }
-        alice_a.sync().expect("device A migrates both organization rooms");
-        alice_b.sync().expect("device B migrates both organization rooms");
+        alice_a
+            .sync()
+            .expect("device A migrates both organization rooms");
+        alice_b
+            .sync()
+            .expect("device B migrates both organization rooms");
         bob.sync().expect("owner migrates both organization rooms");
         assert_eq!(alice_a.organization_clients.lock().unwrap().len(), 2);
         assert_eq!(alice_b.organization_clients.lock().unwrap().len(), 2);
@@ -4688,12 +4716,28 @@ mod tests {
             format!("leave-b-{suffix}"),
         )
         .expect("write real encrypted organization B message");
-        alice_a.sync().expect("device A receives both organization messages");
-        alice_b.sync().expect("device B receives both organization messages");
-        assert!(alice_a.messages_for_room_json(room_a.clone()).unwrap().contains(secret_a));
-        assert!(alice_b.messages_for_room_json(room_a.clone()).unwrap().contains(secret_a));
-        assert!(alice_a.messages_for_room_json(room_a2.clone()).unwrap().contains(secret_a2));
-        assert!(alice_b.messages_for_room_json(room_a2.clone()).unwrap().contains(secret_a2));
+        alice_a
+            .sync()
+            .expect("device A receives both organization messages");
+        alice_b
+            .sync()
+            .expect("device B receives both organization messages");
+        assert!(alice_a
+            .messages_for_room_json(room_a.clone())
+            .unwrap()
+            .contains(secret_a));
+        assert!(alice_b
+            .messages_for_room_json(room_a.clone())
+            .unwrap()
+            .contains(secret_a));
+        assert!(alice_a
+            .messages_for_room_json(room_a2.clone())
+            .unwrap()
+            .contains(secret_a2));
+        assert!(alice_b
+            .messages_for_room_json(room_a2.clone())
+            .unwrap()
+            .contains(secret_a2));
         assert!(alice_a
             .messages_for_room_json(room_b.clone())
             .unwrap()
@@ -4714,15 +4758,27 @@ mod tests {
         let (_, device_b_storage_b, device_b_db_b) =
             organization_storage_binding(&alice_b, &room_b);
         assert_eq!(device_a_org_a, org_a);
-        assert_ne!(device_a_storage_a, device_b_storage_a,
-            "the two devices must have independent organization SQLCipher storage identities");
-        assert_ne!(device_a_db_a, device_b_db_a,
-            "the two devices must use distinct organization SQLCipher database paths");
+        assert_ne!(
+            device_a_storage_a, device_b_storage_a,
+            "the two devices must have independent organization SQLCipher storage identities"
+        );
+        assert_ne!(
+            device_a_db_a, device_b_db_a,
+            "the two devices must use distinct organization SQLCipher database paths"
+        );
         assert_eq!(device_a_storage_a, device_a_storage_a2);
         assert_eq!(device_b_storage_a, device_b_storage_a2);
         assert_eq!(device_b_org_a, org_a);
-        for path in [&device_a_db_a, &device_a_db_b, &device_b_db_a, &device_b_db_b] {
-            assert!(database_artifacts_exist(path), "organization SQLCipher DB exists before leave: {path}");
+        for path in [
+            &device_a_db_a,
+            &device_a_db_b,
+            &device_b_db_a,
+            &device_b_db_b,
+        ] {
+            assert!(
+                database_artifacts_exist(path),
+                "organization SQLCipher DB exists before leave: {path}"
+            );
         }
 
         // Device B is genuinely offline while A initiates leave and performs the
@@ -4877,8 +4933,14 @@ mod tests {
             alice_b.messages_for_room_json(room_a2.clone()).is_err(),
             "offline device B cannot resurrect the second removed organization A room"
         );
-        assert!(alice_a.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
-        assert!(alice_b.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
+        assert!(alice_a
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
+        assert!(alice_b
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
 
         alice_a.close().expect("close device A");
         alice_b.close().expect("close device B");
