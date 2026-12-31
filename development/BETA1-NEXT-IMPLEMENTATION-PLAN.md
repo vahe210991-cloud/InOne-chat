@@ -1,10 +1,10 @@
 # Beta 1.0 — next implementation plan
 
-**Snapshot date:** 2026-12-31  
-**Repository:** `vahe210991-cloud/InOne-chat`  
-**Base branch:** `main`  
-**Verified base SHA:** `5f8c5d526077fa44005253b09ee79036e5f209fc`  
-**Previous confirmed merge:** PR #381, `5f8c5d526077fa44005253b09ee79036e5f209fc`  
+**Snapshot date:** 2026-12-31
+**Repository:** `vahe210991-cloud/InOne-chat`
+**Base branch:** `main`
+**Verified base SHA:** `5f8c5d526077fa44005253b09ee79036e5f209fc`
+**Previous confirmed merge:** PR #381, `5f8c5d526077fa44005253b09ee79036e5f209fc`
 **Plan status:** evidence-based initial plan; implementation and acceptance remain separate gates.
 
 ## 1. Synchronization and evidence boundary
