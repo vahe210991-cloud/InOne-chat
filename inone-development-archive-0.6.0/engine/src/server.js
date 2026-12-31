@@ -1377,7 +1377,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       }
       if (purgeScope?.userId) {
         const pendingPurge = purgeScope.roomId
-          ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
+          ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, d.deviceId)
           : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
         if (pendingPurge) {
           const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
@@ -2935,7 +2935,7 @@ if (req.method === 'GET' && mlsStorageScopeRoute) {
   // organization store after one self-removal Commit was accepted but before
   // the complete multi-room snapshot is proven. This exception is metadata-only
   // and is limited to this device's immutable snapshot while awaiting_mls.
-  const pendingPurge = await storage.orgPurgeForRoom(roomId, d.userId);
+  const pendingPurge = await storage.orgPurgeForDeviceRoom(roomId, d.userId, d.deviceId);
   const allowedPurgeScope = pendingPurge?.state === 'awaiting_mls'
     && Array.isArray(pendingPurge.roomIds)
     && pendingPurge.roomIds.includes(roomId);
