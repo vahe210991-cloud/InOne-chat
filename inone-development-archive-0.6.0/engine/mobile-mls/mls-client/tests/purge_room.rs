@@ -149,7 +149,9 @@ fn legacy_room_purge_preserves_device_global_key_packages() {
         .expect("device SQLCipher key");
     let connection = open_encrypted_db(&database, &database_key);
     let key_package_count: i64 = connection
-        .query_row("SELECT COUNT(*) FROM openmls_key_packages", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM openmls_key_packages", [], |row| {
+            row.get(0)
+        })
         .expect("read retained device-global KeyPackage inventory");
     assert!(
         key_package_count > 0,
