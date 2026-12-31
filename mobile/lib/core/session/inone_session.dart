@@ -119,7 +119,9 @@ class InOneSession extends ChangeNotifier {
     if (!isAuthenticated ||
         !hasNativeMlsSession ||
         _userId == null ||
-        _userId!.trim().isEmpty) {
+        _userId!.trim().isEmpty ||
+        _deviceId == null ||
+        _deviceId!.trim().isEmpty) {
       throw StateError(
         'Organization leave requires an authenticated native MLS session',
       );
