@@ -849,16 +849,38 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   void _showForegroundPush(InOnePushRoute route) {
-    unawaited(_refreshNotificationUnreadCount());
-    _messengerKey.currentState?.showSnackBar(
-      SnackBar(
-        content: const Text('Новое сообщение'),
-        action: SnackBarAction(
-          label: 'Открыть',
-          onPressed: () => unawaited(_openPushRoute(route)),
+    unawaited(_showForegroundPushIfAuthorized(route));
+  }
+
+  Future<void> _showForegroundPushIfAuthorized(InOnePushRoute route) async {
+    await _initializationComplete.future;
+    if (!mounted || !_session.isAuthenticated) return;
+    try {
+      await _runOrganizationLifecycleBarrier();
+      if (!mounted || _organizationPurgeBlocked) return;
+      final history = await _session.request(
+        'GET',
+        '/rooms/${Uri.encodeComponent(route.roomId)}/events',
+      );
+      final rawEvents = history['events'];
+      final eventExists = rawEvents is List &&
+          rawEvents.any((entry) =>
+              entry is Map && entry['event_id'] == route.eventId);
+      if (!eventExists || !mounted) return;
+      unawaited(_refreshNotificationUnreadCount());
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: const Text('Новое сообщение'),
+          action: SnackBarAction(
+            label: 'Открыть',
+            onPressed: () => unawaited(_openPushRoute(route)),
+          ),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      // Stale or unauthorized push routes are intentionally silent. The
+      // provider payload contains no message plaintext.
+    }
   }
 
   Future<void> _openPushRoute(InOnePushRoute route) async {
