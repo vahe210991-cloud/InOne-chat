@@ -354,10 +354,22 @@ fn generate_three_party_fixtures(
         ("device B", &*connection_b),
         ("peer", &*connection_peer),
     ] {
+        // OpenMLS stores one row per group data_type, not one row per
+        // group. Count distinct group identifiers so the assertion checks
+        // the number of complete persisted MLS groups rather than provider
+        // records (each group legitimately owns multiple rows).
         let count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM openmls_group_data", [], |row| row.get(0))
-            .expect("count persisted three-party group state");
-        assert_eq!(count as usize, room_ids.len(), "{label} must persist every legacy room");
+            .query_row(
+                "SELECT COUNT(DISTINCT group_id) FROM openmls_group_data",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count persisted three-party MLS groups");
+        assert_eq!(
+            count as usize,
+            room_ids.len(),
+            "{label} must persist every legacy MLS group"
+        );
     }
     println!("Generated {} shared three-party OpenMLS 0.8.1 SQLCipher room fixtures", room_ids.len());
 }
