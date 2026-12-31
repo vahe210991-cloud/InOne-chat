@@ -4574,6 +4574,7 @@ mod tests {
         let org_a = format!("org-leave-a-{suffix}");
         let org_b = format!("org-leave-b-{suffix}");
         let room_a = format!("!org-leave-a-{suffix}:inone.test");
+        let room_a2 = format!("!org-leave-a2-{suffix}:inone.test");
         let room_b = format!("!org-leave-b-{suffix}:inone.test");
         let root = std::env::temp_dir().join(format!("inone-org-leave-{suffix}"));
         let alice_a_dir = root.join("alice-device-a");
@@ -4621,13 +4622,21 @@ mod tests {
 
         alice_a.ensure_key_packages(1).expect("device A second KeyPackage");
         alice_b.ensure_key_packages(1).expect("device B second KeyPackage");
-        bob.create_room(room_b.clone()).expect("create second MLS room");
-        bob.invite(room_b.clone(), alice_user.clone())
-            .expect("invite both Alice devices to second room");
+        bob.create_room(room_a2.clone()).expect("create second room in organization A");
+        bob.invite(room_a2.clone(), alice_user.clone())
+            .expect("invite both Alice devices to second organization A room");
         assert!(alice_a.sync().expect("device A processes second Welcome").is_empty());
         assert!(alice_b.sync().expect("device B processes second Welcome").is_empty());
 
-        for (room_id, org_id) in [(&room_a, &org_a), (&room_b, &org_b)] {
+        alice_a.ensure_key_packages(1).expect("device A third KeyPackage");
+        alice_b.ensure_key_packages(1).expect("device B third KeyPackage");
+        bob.create_room(room_b.clone()).expect("create room in organization B");
+        bob.invite(room_b.clone(), alice_user.clone())
+            .expect("invite both Alice devices to organization B room");
+        assert!(alice_a.sync().expect("device A processes third Welcome").is_empty());
+        assert!(alice_b.sync().expect("device B processes third Welcome").is_empty());
+
+        for (room_id, org_id) in [(&room_a, &org_a), (&room_a2, &org_a), (&room_b, &org_b)] {
             let provisioned = engine.command(&format!(
                 "ORG_ROOM {room_id} {org_id} {bob_user} {alice_user}"
             ));
@@ -4640,6 +4649,7 @@ mod tests {
         assert_eq!(alice_b.organization_clients.lock().unwrap().len(), 2);
 
         let secret_a = "organization A data that must be purged";
+        let secret_a2 = "second organization A room data that must be purged";
         let secret_b = "organization B data that must remain";
         bob.send_text_with_id(
             room_a.clone(),
@@ -4647,6 +4657,12 @@ mod tests {
             format!("leave-a-{suffix}"),
         )
         .expect("write real encrypted organization A message");
+        bob.send_text_with_id(
+            room_a2.clone(),
+            secret_a2.to_string(),
+            format!("leave-a2-{suffix}"),
+        )
+        .expect("write real encrypted second organization A message");
         bob.send_text_with_id(
             room_b.clone(),
             secret_b.to_string(),
@@ -4657,18 +4673,24 @@ mod tests {
         alice_b.sync().expect("device B receives both organization messages");
         assert!(alice_a.messages_for_room_json(room_a.clone()).unwrap().contains(secret_a));
         assert!(alice_b.messages_for_room_json(room_a.clone()).unwrap().contains(secret_a));
+        assert!(alice_a.messages_for_room_json(room_a2.clone()).unwrap().contains(secret_a2));
+        assert!(alice_b.messages_for_room_json(room_a2.clone()).unwrap().contains(secret_a2));
         assert!(alice_a.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
         assert!(alice_b.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
 
         let (device_a_org_a, device_a_storage_a, device_a_db_a) =
             organization_storage_binding(&alice_a, &room_a);
+        let (_, device_a_storage_a2, _) = organization_storage_binding(&alice_a, &room_a2);
         let (_, device_a_storage_b, device_a_db_b) =
             organization_storage_binding(&alice_a, &room_b);
         let (device_b_org_a, device_b_storage_a, device_b_db_a) =
             organization_storage_binding(&alice_b, &room_a);
+        let (_, device_b_storage_a2, _) = organization_storage_binding(&alice_b, &room_a2);
         let (_, device_b_storage_b, device_b_db_b) =
             organization_storage_binding(&alice_b, &room_b);
         assert_eq!(device_a_org_a, org_a);
+        assert_eq!(device_a_storage_a, device_a_storage_a2);
+        assert_eq!(device_b_storage_a, device_b_storage_a2);
         assert_eq!(device_b_org_a, org_a);
         for path in [&device_a_db_a, &device_a_db_b, &device_b_db_a, &device_b_db_b] {
             assert!(database_artifacts_exist(path), "organization SQLCipher DB exists before leave: {path}");
@@ -4692,7 +4714,37 @@ mod tests {
 
         alice_a
             .remove_member(room_a.clone(), alice_user.clone())
-            .expect("device A commits MLS removal of every Alice device leaf");
+            .expect("device A commits MLS removal in the first organization A room");
+        // Simulate a crash after the first room Commit but before the complete
+        // multi-room snapshot is proven. On restart, the target device must still
+        // resolve the snapshotted storage scope, observe the first removal and
+        // continue the remaining self-removal Commit in organization A.
+        alice_a.close().expect("stop device A after first room removal Commit");
+        alice_a = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_a,
+            &alice_a_dir,
+            Arc::clone(&keys),
+            Arc::clone(&control_keys),
+        );
+        let recovered_rooms = alice_a.local_room_ids().expect("restore purge snapshot rooms after restart");
+        assert!(recovered_rooms.contains(&room_a));
+        assert!(recovered_rooms.contains(&room_a2));
+        assert!(recovered_rooms.contains(&room_b));
+        assert!(
+            !alice_a.mls_members_of(room_a.clone()).unwrap().iter()
+                .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
+            "the first accepted self-removal Commit remains durable after restart"
+        );
+        assert!(
+            alice_a.mls_members_of(room_a2.clone()).unwrap().iter()
+                .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
+            "the second organization A room still requires its self-removal Commit"
+        );
+        alice_a
+            .remove_member(room_a2.clone(), alice_user.clone())
+            .expect("device A completes self-removal in the remaining organization A room");
         let mls_complete = migration_test_post_json_with_token(
             &engine.base,
             &format!("/org-purges/{operation_id}/mls-complete"),
@@ -4765,8 +4817,16 @@ mod tests {
             "device A cannot reopen or reuse the removed organization A room"
         );
         assert!(
+            alice_a.messages_for_room_json(room_a2.clone()).is_err(),
+            "device A cannot reopen or reuse the second removed organization A room"
+        );
+        assert!(
             alice_b.messages_for_room_json(room_a.clone()).is_err(),
             "offline device B cannot resurrect the removed organization A room"
+        );
+        assert!(
+            alice_b.messages_for_room_json(room_a2.clone()).is_err(),
+            "offline device B cannot resurrect the second removed organization A room"
         );
         assert!(alice_a.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
         assert!(alice_b.messages_for_room_json(room_b.clone()).unwrap().contains(secret_b));
