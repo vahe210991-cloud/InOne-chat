@@ -1554,7 +1554,7 @@ fn invalid_utf8_event_is_quarantined_without_poisoning_room_or_later_messages() 
         .iter()
         .any(|row| row.0 == unreadable_id && row.1 == room),
         "room-scoped unreadable diagnostic must survive process restart");
-    
+
     bob.acknowledge_incoming(&[unreadable_id, valid_id])
         .unwrap();
     assert!(bob.pending_incoming().unwrap().is_empty());
