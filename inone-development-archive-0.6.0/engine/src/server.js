@@ -1402,6 +1402,11 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             && deviceMlsPurge?.state === 'awaiting_mls'
             && membershipRead
             && deviceMlsPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
+          const storageScopeRead = p.match(/^\/mls\/groups\/([^/]+)\/storage-scope$/);
+          const allowedStorageScopeRead = req.method === 'GET'
+            && devicePurge?.state === 'awaiting_mls'
+            && storageScopeRead
+            && devicePurge.roomIds.includes(decodeURIComponent(storageScopeRead[1]));
           const allowedSelfRemoval = req.method === 'POST'
             && commitRoom
             && deviceMlsPurge?.state === 'awaiting_mls'
@@ -1412,7 +1417,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
             && (welcomes === undefined || (Array.isArray(welcomes) && welcomes.length === 0))
             && (body?.keyPackageClaimId === undefined || body.keyPackageClaimId === null)
             && (body?.joinRequestUserId === undefined || body.joinRequestUserId === null);
-          if (!allowedSelfRemoval && !allowedMembershipRead) {
+          if (!allowedSelfRemoval && !allowedMembershipRead && !allowedStorageScopeRead) {
             return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
           }
         } else if (purgeScope.roomId) {
