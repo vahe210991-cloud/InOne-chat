@@ -58,7 +58,7 @@ The new two-device test uses the canonical Engine B HTTP server and real SQLCiph
 
 - The purge-time storage-scope exception is bound to the authenticated `userId|deviceId` assignment in `org_purge_device_acks`, not just the target account. A newly approved device after the purge snapshot receives no exception; all assigned-device membership/scope exceptions close after MLS completion.
 
-- The device-bound scope exception is now explicitly limited to self-leave operations (`member_leave` where actor equals target). Administrator-initiated member removal continues to deny the removed target's storage-scope reads; the separate backend regression verifies this distinction.
+- The device-bound scope exception is available for self-leave and for administrator-initiated removal only when the initiating coordinator cannot access that room as a member with owner/`remove_members` capability, requiring target-device self-removal. Where the coordinator can perform the Commit, target devices remain blocked; backend regressions cover both paths.
 
 - Push registrations are device-wide and must remain available for the user's other organizations. The push worker now decrypts the allowlisted route and checks current room membership plus active organization purge state immediately before provider submission; stale queued room deliveries are cancelled without deleting the device registration. Foreground push snackbars also revalidate the room event through the server. A notification already accepted by FCM/APNs before the purge begins cannot be recalled from OS notification storage; payloads remain generic and contain no message plaintext.
 
