@@ -255,6 +255,7 @@ fn migration_account_global_table_allowed(table_name: &str) -> bool {
         table_name,
         "client_meta"
             | "client_remote_config"
+            | "openmls_key_packages"
             | "openmls_signature_keys"
             | "openmls_sqlite_storage_migrations"
     )
