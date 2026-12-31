@@ -237,3 +237,56 @@ jobs:
       - name: Run bridge lifecycle and persistence tests
         if: steps.bridge.outputs.available == 'true'
         run: cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml
+
+  organization-purge-postgres:
+    needs: prepare
+    name: Organization leave two-device PostgreSQL + SQLCipher acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+        env:
+          POSTGRES_DB: inone_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d inone_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/inone_test
+      INONE_ENGINE_DIR: ${{ github.workspace }}/inone-development-archive-0.6.0/engine
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_NET_RETRY: "5"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Validating two-device organization purge on $actual"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+      - name: Install canonical Engine dependencies
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
+      - name: Verify Rust formatting
+        run: cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
+      - name: Run two-device leave/purge journey against PostgreSQL and independent SQLCipher stores
+        run: cargo test --locked --manifest-path mobile/rust/Cargo.toml "api::session::tests::organization_leave_purges_two_devices_and_preserves_another_organization" -- --exact --test-threads=1
