@@ -250,9 +250,11 @@ fn generate_three_party_fixtures(
         assert!(!version.is_empty(), "three-party fixtures require SQLCipher");
     }
 
-    let mut storage_a = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connections[0]);
-    let mut storage_b = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connections[1]);
-    let mut storage_peer = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connections[2]);
+    let [connection_a, connection_b, connection_peer] = &mut connections;
+    let mut storage_a = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(connection_a);
+    let mut storage_b = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(connection_b);
+    let mut storage_peer =
+        SqliteStorageProvider::<JsonCodec, &mut Connection>::new(connection_peer);
     storage_a.run_migrations().expect("initialize device A legacy storage");
     storage_b.run_migrations().expect("initialize device B legacy storage");
     storage_peer.run_migrations().expect("initialize peer legacy storage");
@@ -348,9 +350,9 @@ fn generate_three_party_fixtures(
     drop(provider_b);
     drop(provider_peer);
     for (label, connection) in [
-        ("device A", &connections[0]),
-        ("device B", &connections[1]),
-        ("peer", &connections[2]),
+        ("device A", &*connection_a),
+        ("device B", &*connection_b),
+        ("peer", &*connection_peer),
     ] {
         let count: i64 = connection
             .query_row("SELECT COUNT(*) FROM openmls_group_data", [], |row| row.get(0))
@@ -361,6 +363,8 @@ fn generate_three_party_fixtures(
 }
 
 fn main() {
+    let mut args = env::args_os().skip(1);
+    let first = args.next().expect("output SQLCipher path or fixture mode");
     if first == "--three-party" {
         let paths = [
             std::path::PathBuf::from(args.next().expect("device A SQLCipher path")),
@@ -391,8 +395,6 @@ fn main() {
         );
         return;
     }
-    let mut args = env::args_os().skip(1);
-    let first = args.next().expect("output SQLCipher path or --two-party");
     if first == "--two-party" {
         let alice_path = std::path::PathBuf::from(args.next().expect("Alice SQLCipher path"));
         let bob_path = std::path::PathBuf::from(args.next().expect("Bob SQLCipher path"));
