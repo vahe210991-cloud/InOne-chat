@@ -4694,6 +4694,10 @@ mod tests {
         let (_, device_b_storage_b, device_b_db_b) =
             organization_storage_binding(&alice_b, &room_b);
         assert_eq!(device_a_org_a, org_a);
+        assert_ne!(device_a_storage_a, device_b_storage_a,
+            "the two devices must have independent organization SQLCipher storage identities");
+        assert_ne!(device_a_db_a, device_b_db_a,
+            "the two devices must use distinct organization SQLCipher database paths");
         assert_eq!(device_a_storage_a, device_a_storage_a2);
         assert_eq!(device_b_storage_a, device_b_storage_a2);
         assert_eq!(device_b_org_a, org_a);
