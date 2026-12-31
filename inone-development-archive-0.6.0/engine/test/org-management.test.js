@@ -527,6 +527,13 @@ test('organization purge blocks room metadata and previously issued file URLs th
     assert.equal(removal.status, 202);
     assert.equal(removal.json.state, 'awaiting_mls');
 
+    const purgeStorageScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
+    );
+    assert.equal(purgeStorageScope.status, 200,
+      'target device must resolve the snapshotted organization store to stage its self-removal Commit');
+    assert.deepEqual(purgeStorageScope.json.scope, { type: 'organization', orgId: ORG });
+
     const metadata = await call(
       s.base, 'GET', `/rooms/${enc(room)}/members`, s.carol.token,
     );
@@ -544,6 +551,26 @@ test('organization purge blocks room metadata and previously issued file URLs th
     });
     assert.equal(oldSignedUrl.status, 403,
       'a previously issued object URL cannot bypass the active organization purge barrier');
+
+    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const removalCommit = await s.store.mlsApplyCommit(room, 1, {
+      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      clientOperationId: null, requestFingerprint: null,
+      keyPackageClaimId: null, joinRequestUserId: null,
+      commit: Buffer.from('self-removal-commit-after-scope-resolution'), welcomes: [],
+      changes: { adds: [], removes: [CAROL], removeDevices: [] },
+    }, Date.now());
+    assert.equal(removalCommit.ok, true);
+    const mlsComplete = await call(
+      s.base, 'POST', `/org-purges/${removal.json.operationId}/mls-complete`, s.anna.token,
+    );
+    assert.equal(mlsComplete.status, 200);
+    const closedPurgeStorageScope = await call(
+      s.base, 'GET', `/mls/groups/${enc(room)}/storage-scope`, s.carol.token,
+    );
+    assert.equal(closedPurgeStorageScope.status, 403,
+      'storage scope must close once MLS removal is complete and device purge begins');
+    assert.equal(closedPurgeStorageScope.json.code, 'org_purge_pending');
   } finally {
     await s.stop();
   }
