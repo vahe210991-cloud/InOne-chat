@@ -4730,7 +4730,7 @@ mod tests {
         );
         assert!(!database_artifacts_exist(&device_a_db_a));
         assert!(database_artifacts_exist(&device_a_db_b));
-        assert!(keys.has_database_key(&format!("org-db-v1-{device_a_storage_a}")).unwrap() == false);
+        assert!(!keys.has_database_key(&format!("org-db-v1-{device_a_storage_a}")).unwrap());
         assert!(keys.has_database_key(&format!("org-db-v1-{device_a_storage_b}")).unwrap());
 
         // Device B reconnects with its original persistent SQLCipher database.
