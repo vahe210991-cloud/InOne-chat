@@ -3663,6 +3663,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       // Hide every organization-scoped view before attempting any local work.
       // A failed purge must leave the deny barrier active, not restore stale UI.
       _organizationPurgeBlocked = true;
+      _organizations = List<InOneOrganization>.unmodifiable(
+        _organizations.where((item) => item.orgId != organization.orgId),
+      );
+      _selectedOrganization = null;
+      _organizationMemberCount = null;
+      _organizationMembers = const [];
+      _selectedAdminRequest = null;
+      _adminRequests = const [];
+      _adminDocuments = const [];
       _organizationCoverBytes = null;
       _activeProject = null;
       _selectedBeta1Project = null;
