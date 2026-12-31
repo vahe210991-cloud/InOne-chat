@@ -178,3 +178,16 @@ No critical exploitable vulnerability has been established by this initial sourc
 A test result applies only to the exact SHA it ran against. Any source, test, workflow, lockfile or documentation change that changes the candidate SHA requires the applicable acceptance workflows to run again. CI green is necessary but not sufficient: physical-device, independent-review, privacy and product acceptance remain separate evidence.
 
 **Current execution status:** Stage 0 synchronization PASS. Source triage and plan authored. Implementation stages are not yet PASS. No security gate has been enabled, no production secret has been configured, no branch has been merged and no test is claimed as executed in this session.
+
+## Stage 1 implementation update — 2026-12-31
+
+A first source repair is in progress in PR #384, branch `fix/beta1-org-purge-two-device-acceptance`, based on `5f8c5d526077fa44005253b09ee79036e5f209fc`.
+
+Implemented in the PR:
+- Require an authenticated session with an adopted native MLS bridge before issuing organization leave.
+- Add strict lifecycle-barrier mode for the post-leave path.
+- Force a second barrier pass after any already-running pre-leave barrier completes, avoiding a stale pre-leave fetch.
+- Hide room/thread/project state immediately after server leave, evict and zero organization cover bytes, and keep the deny barrier active on failures.
+- Add a session regression test for the missing-native-session fail-closed condition.
+
+The PR intentionally leaves `_organizationPurgeReady=false`. It does not complete Stage 1. The real two-independent-device journey against a real backend and persistent PostgreSQL plus two native SQLCipher stores, offline/reconnect, process interruption, external cache/push and physical Android/iOS acceptance remain outstanding. No completion claim is permitted until those gates pass on an exact final SHA.
