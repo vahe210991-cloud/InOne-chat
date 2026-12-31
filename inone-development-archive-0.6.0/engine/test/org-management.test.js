@@ -563,9 +563,9 @@ test('organization purge blocks room metadata and previously issued file URLs th
     assert.equal(oldSignedUrl.status, 403,
       'a previously issued object URL cannot bypass the active organization purge barrier');
 
-    const [ownerDevice] = await s.store.devicesOfUser(ANNA);
+    const [purgeCommitOwnerDevice] = await s.store.devicesOfUser(ANNA);
     const removalCommit = await s.store.mlsApplyCommit(room, 1, {
-      senderId: ANNA, deviceId: ownerDevice.deviceId,
+      senderId: ANNA, deviceId: purgeCommitOwnerDevice.deviceId,
       clientOperationId: null, requestFingerprint: null,
       keyPackageClaimId: null, joinRequestUserId: null,
       commit: Buffer.from('self-removal-commit-after-scope-resolution'), welcomes: [],
