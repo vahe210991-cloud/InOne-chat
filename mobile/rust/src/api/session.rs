@@ -4805,8 +4805,8 @@ mod tests {
         );
         assert!(!database_artifacts_exist(&device_a_db_a));
         assert!(database_artifacts_exist(&device_a_db_b));
-        assert!(!keys.has_database_key(&format!("org-db-v1-{device_a_storage_a}")).unwrap());
-        assert!(keys.has_database_key(&format!("org-db-v1-{device_a_storage_b}")).unwrap());
+        assert!(!keys_a.has_database_key(&format!("org-db-v1-{device_a_storage_a}")).unwrap());
+        assert!(keys_a.has_database_key(&format!("org-db-v1-{device_a_storage_b}")).unwrap());
 
         // Device B reconnects with its original persistent SQLCipher database.
         // It must discover the still-pending device assignment before attempting
@@ -4832,8 +4832,8 @@ mod tests {
         );
         assert!(!database_artifacts_exist(&device_b_db_a));
         assert!(database_artifacts_exist(&device_b_db_b));
-        assert!(!keys.has_database_key(&format!("org-db-v1-{device_b_storage_a}")).unwrap());
-        assert!(keys.has_database_key(&format!("org-db-v1-{device_b_storage_b}")).unwrap());
+        assert!(!keys_b.has_database_key(&format!("org-db-v1-{device_b_storage_a}")).unwrap());
+        assert!(keys_b.has_database_key(&format!("org-db-v1-{device_b_storage_b}")).unwrap());
 
         assert!(
             alice_a.messages_for_room_json(room_a.clone()).is_err(),
