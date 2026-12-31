@@ -220,7 +220,177 @@ fn generate_two_party_fixture(
     println!("Generated genuine two-party OpenMLS 0.8.1 fixtures for {room_id}");
 }
 
+fn generate_three_party_fixtures(
+    paths: [&Path; 3],
+    room_ids: &[String],
+    identities: [&str; 3],
+    signer_paths: [&Path; 3],
+) {
+    assert!(!room_ids.is_empty(), "at least one legacy room is required");
+    for path in paths {
+        if path.exists() {
+            std::fs::remove_file(path).expect("remove previous three-party fixture");
+        }
+    }
+
+    let key = [0x31u8; 32];
+    let key_hex = key.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let mut connections = [
+        Connection::open(paths[0]).expect("create device A legacy database"),
+        Connection::open(paths[1]).expect("create device B legacy database"),
+        Connection::open(paths[2]).expect("create peer legacy database"),
+    ];
+    for connection in &connections {
+        connection
+            .pragma_update(None, "key", format!("x'{key_hex}'"))
+            .expect("set three-party fixture SQLCipher key");
+        let version: String = connection
+            .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+            .expect("verify three-party fixture SQLCipher");
+        assert!(!version.is_empty(), "three-party fixtures require SQLCipher");
+    }
+
+    let mut storage_a = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connections[0]);
+    let mut storage_b = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connections[1]);
+    let mut storage_peer = SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut connections[2]);
+    storage_a.run_migrations().expect("initialize device A legacy storage");
+    storage_b.run_migrations().expect("initialize device B legacy storage");
+    storage_peer.run_migrations().expect("initialize peer legacy storage");
+    let provider_a = Provider { crypto: RustCrypto::default(), storage: storage_a };
+    let provider_b = Provider { crypto: RustCrypto::default(), storage: storage_b };
+    let provider_peer = Provider { crypto: RustCrypto::default(), storage: storage_peer };
+
+    let signers = [
+        serde_json::from_slice::<SignatureKeyPair>(
+            &std::fs::read(signer_paths[0]).expect("read device A protected signer"),
+        ).expect("decode device A OpenMLS 0.8.1 signer"),
+        serde_json::from_slice::<SignatureKeyPair>(
+            &std::fs::read(signer_paths[1]).expect("read device B protected signer"),
+        ).expect("decode device B OpenMLS 0.8.1 signer"),
+        serde_json::from_slice::<SignatureKeyPair>(
+            &std::fs::read(signer_paths[2]).expect("read peer protected signer"),
+        ).expect("decode peer OpenMLS 0.8.1 signer"),
+    ];
+    let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    for signer in &signers {
+        assert_eq!(signer.signature_scheme(), ciphersuite.signature_algorithm());
+    }
+    signers[0].store(provider_a.storage()).expect("store device A signer");
+    signers[1].store(provider_b.storage()).expect("store device B signer");
+    signers[2].store(provider_peer.storage()).expect("store peer signer");
+
+    let join_config = openmls::prelude::MlsGroupJoinConfig::builder()
+        .use_ratchet_tree_extension(true)
+        .max_past_epochs(16)
+        .build();
+    for room_id in room_ids {
+        let credentials = [
+            CredentialWithKey {
+                credential: BasicCredential::new(identities[0].as_bytes().to_vec()).into(),
+                signature_key: signers[0].to_public_vec().into(),
+            },
+            CredentialWithKey {
+                credential: BasicCredential::new(identities[1].as_bytes().to_vec()).into(),
+                signature_key: signers[1].to_public_vec().into(),
+            },
+            CredentialWithKey {
+                credential: BasicCredential::new(identities[2].as_bytes().to_vec()).into(),
+                signature_key: signers[2].to_public_vec().into(),
+            },
+        ];
+        let key_package_b = KeyPackage::builder()
+            .build(ciphersuite, &provider_b, &signers[1], credentials[1].clone())
+            .expect("build device B legacy KeyPackage");
+        let key_package_peer = KeyPackage::builder()
+            .build(ciphersuite, &provider_peer, &signers[2], credentials[2].clone())
+            .expect("build peer legacy KeyPackage");
+        let config = MlsGroupCreateConfig::builder()
+            .ciphersuite(ciphersuite)
+            .use_ratchet_tree_extension(true)
+            .max_past_epochs(16)
+            .build();
+        let mut group_a = MlsGroup::new_with_group_id(
+            &provider_a,
+            &signers[0],
+            &config,
+            openmls::prelude::GroupId::from_slice(room_id.as_bytes()),
+            credentials[0].clone(),
+        ).expect("create genuine three-party OpenMLS 0.8.1 group");
+        let packages = [key_package_b.key_package().clone(), key_package_peer.key_package().clone()];
+        let (_, welcome, _) = group_a
+            .add_members(&provider_a, &signers[0], &packages)
+            .expect("add both independent devices to legacy MLS group");
+        group_a.merge_pending_commit(&provider_a).expect("merge legacy three-party Add commit");
+        assert_eq!(group_a.epoch().as_u64(), 1);
+        assert_eq!(group_a.members().count(), 3);
+
+        let welcome_wire = welcome.tls_serialize_detached().expect("serialize three-party Welcome");
+        for (label, provider) in [("device B", &provider_b), ("peer", &provider_peer)] {
+            let welcome = match openmls::prelude::MlsMessageIn::tls_deserialize_exact(&welcome_wire)
+                .expect("deserialize three-party Welcome")
+                .extract() {
+                openmls::prelude::MlsMessageBodyIn::Welcome(welcome) => welcome,
+                _ => panic!("three-party Add commit must produce a Welcome"),
+            };
+            let staged = openmls::prelude::StagedWelcome::new_from_welcome(
+                provider, &join_config, welcome, None,
+            ).unwrap_or_else(|error| panic!("stage {label} legacy Welcome: {error}"));
+            let joined = staged.into_group(provider)
+                .unwrap_or_else(|error| panic!("{label} joins genuine legacy MLS group: {error}"));
+            assert_eq!(joined.group_id().as_slice(), room_id.as_bytes());
+            assert_eq!(joined.epoch().as_u64(), 1);
+            assert_eq!(joined.members().count(), 3);
+        }
+        drop(group_a);
+    }
+
+    drop(provider_a);
+    drop(provider_b);
+    drop(provider_peer);
+    for (label, connection) in [
+        ("device A", &connections[0]),
+        ("device B", &connections[1]),
+        ("peer", &connections[2]),
+    ] {
+        let count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM openmls_group_data", [], |row| row.get(0))
+            .expect("count persisted three-party group state");
+        assert_eq!(count as usize, room_ids.len(), "{label} must persist every legacy room");
+    }
+    println!("Generated {} shared three-party OpenMLS 0.8.1 SQLCipher room fixtures", room_ids.len());
+}
+
 fn main() {
+    if first == "--three-party" {
+        let paths = [
+            std::path::PathBuf::from(args.next().expect("device A SQLCipher path")),
+            std::path::PathBuf::from(args.next().expect("device B SQLCipher path")),
+            std::path::PathBuf::from(args.next().expect("peer SQLCipher path")),
+        ];
+        let rooms = args.next().expect("comma-separated room IDs")
+            .into_string().expect("UTF-8 room IDs")
+            .split(',')
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let identities = [
+            args.next().expect("device A identity").into_string().expect("UTF-8 device A identity"),
+            args.next().expect("device B identity").into_string().expect("UTF-8 device B identity"),
+            args.next().expect("peer identity").into_string().expect("UTF-8 peer identity"),
+        ];
+        let signers = [
+            std::path::PathBuf::from(args.next().expect("device A signer path")),
+            std::path::PathBuf::from(args.next().expect("device B signer path")),
+            std::path::PathBuf::from(args.next().expect("peer signer path")),
+        ];
+        assert!(args.next().is_none(), "unexpected three-party fixture arguments");
+        generate_three_party_fixtures(
+            [&paths[0], &paths[1], &paths[2]],
+            &rooms,
+            [&identities[0], &identities[1], &identities[2]],
+            [&signers[0], &signers[1], &signers[2]],
+        );
+        return;
+    }
     let mut args = env::args_os().skip(1);
     let first = args.next().expect("output SQLCipher path or --two-party");
     if first == "--two-party" {
