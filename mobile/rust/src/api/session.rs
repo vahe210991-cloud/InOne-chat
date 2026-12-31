@@ -3961,8 +3961,14 @@ mod tests {
                 "deviceId": device_id
             }),
         );
-        let access_token = if let Some(token) = login["token"].as_str() {
-            token.to_string()
+        let (access_token, refresh_token) = if let Some(token) = login["token"].as_str() {
+            (
+                token.to_string(),
+                login["refreshToken"]
+                    .as_str()
+                    .expect("refresh token")
+                    .to_string(),
+            )
         } else {
             let approval_id = login["approvalId"]
                 .as_str()
@@ -3985,31 +3991,16 @@ mod tests {
                 &format!("/approvals/{approval_id}/claim"),
                 serde_json::json!({ "pollSecret": poll_secret }),
             );
-            claim["token"]
-                .as_str()
-                .expect("approved new device receives access token")
-                .to_string()
-        };
-        let refresh_token = if login["token"].is_string() {
-            login["refreshToken"]
-                .as_str()
-                .expect("refresh token")
-                .to_string()
-        } else {
-            let approval_id = login["approvalId"].as_str().expect("approval ID");
-            // Claim is intentionally repeated only for the approved one-time poll
-            // response when obtaining the refresh credential from the same result.
-            let claim = migration_test_post_json(
-                base,
-                &format!("/approvals/{approval_id}/claim"),
-                serde_json::json!({
-                    "pollSecret": login["pollSecret"].as_str().expect("poll secret")
-                }),
-            );
-            claim["refreshToken"]
-                .as_str()
-                .expect("approved new device receives refresh token")
-                .to_string()
+            (
+                claim["token"]
+                    .as_str()
+                    .expect("approved new device receives access token")
+                    .to_string(),
+                claim["refreshToken"]
+                    .as_str()
+                    .expect("approved new device receives refresh token")
+                    .to_string(),
+            )
         };
         open_session_with_key_store(
             base.to_string(),
