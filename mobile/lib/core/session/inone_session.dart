@@ -111,6 +111,20 @@ class InOneSession extends ChangeNotifier {
   bool get isAuthenticated => _accessToken != null && _accessToken!.isNotEmpty;
   bool get isConfigured => baseUrl.trim().isNotEmpty;
   bool get hasNativeMlsSession => _mlsBridge != null;
+
+  /// Organization leave may revoke the server membership before local MLS
+  /// cleanup begins. Require an authenticated, adopted native session first so
+  /// the app cannot initiate an irreversible leave that it cannot safely purge.
+  void requireNativeMlsSessionForOrganizationPurge() {
+    if (!isAuthenticated ||
+        !hasNativeMlsSession ||
+        _userId == null ||
+        _userId!.trim().isEmpty) {
+      throw StateError(
+        'Organization leave requires an authenticated native MLS session',
+      );
+    }
+  }
   String? _mlsError;
   String? get mlsError => _mlsError;
   String? _cleanupKeyEnrollmentError;
