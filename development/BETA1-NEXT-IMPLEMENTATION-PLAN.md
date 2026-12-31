@@ -28,6 +28,41 @@ Manual title/author classification of the current 65:
 
 This is a complete count classification, not a final merge/close disposition. No PR or branch is to be closed, merged or deleted as part of this plan.
 
+### Code/integration PR disposition
+
+| PR | Current-main comparison | Relevance | Disposition |
+|---|---:|---|---|
+| #374 Media Engine integration | 91 ahead / 7 behind | **HIGH** — current Feed production decoder/worker and iOS WebRTC acceptance surfaces | Keep open. Rebase only after reviewing the 7 main commits; use as the current Media Engine integration candidate, not as proof of production upload readiness. |
+| #346 Feed comments/likes API | 35 ahead / 523 behind | **HIGH** — approved Feed interactions, migrations 0052/0053 and API/store tests | Keep open. Reconcile current migrations/schema and selectively port; do not merge stale branch. |
+| #299 six mobile flows | 252 ahead / 547 behind | **HIGH but stale** — contains candidate pieces for multiple current product gaps | Keep open. Selectively port only gaps confirmed on current main; never merge or cherry-pick wholesale. |
+| #176 chats/groups/contacts | 58 ahead / 2,305 behind | **HIGH but stale** — contains DirectConversation/contacts/block design and tests | Keep open as source/reference. Reconcile every migration and MLS contract against current main; port only missing Beta 1.0 behavior. |
+| #89 G2 encrypted document lifecycle | 90 ahead / 2,867 behind; stacked on non-main base | **MEDIUM** — document authorization/security work | Keep open for selective audit; no direct merge. |
+| #127 G2 organization requests | 43 ahead / 2,542 behind | **MEDIUM** — request/document metadata and mobile integration | Keep open for selective audit; compare with current G2 request implementation and do not replay migration 0033. |
+| #86 device-bound signed downloads | 5 ahead / 2,867 behind | **MEDIUM/HIGH security** — device-bound file download authorization | Keep open for diff review. Verify whether current-main signed download path already supersedes it before porting. |
+| #29 phone-ready web preview | 5 ahead / 3,615 behind; stacked on old base | **LOW for Beta 1.0** — web preview, not mobile release blocker | Retain as separate product scope; do not prioritize or merge into Beta 1.0 mobile work. |
+| #26 P0 snapshot/recovery artifacts | 19 ahead / 3,740 behind | **HISTORICAL** — old recovery workflows/docs | Preserve as provenance only; do not merge stale workflows or snapshots into current main. |
+
+### Dependabot PR disposition
+
+24 open PRs: **#373, #372, #371, #370, #369, #368, #367, #325, #324, #291, #290, #289, #287, #284, #282, #281, #279, #224, #205, #200, #197, #192, #189, #184**.
+
+- High-risk MLS major/minor updates (#369, #371, #367) must be evaluated together for OpenMLS/OpenMLS-traits API and wire/storage compatibility; no mechanical merge.
+- Cryptographic primitive, SQLCipher/storage, keyring, JNI and randomness updates (#368, #282, #284, #281, #279, #200, #197, #192, #189, #184, #291, #290, #289, #287, #224, #205, #324) require target-specific Rust checks, lockfile scope review and native Android/iOS acceptance where applicable.
+- Engine mail/crypto/legacy SDK updates (#373, #372, #370, #325) require production/dev dependency-path verification. In particular, a dev-only or unused archived dependency is not automatically a production security fix.
+- Keep every PR open until its exact dependency path, advisory relevance, compatibility and exact-SHA tests are recorded. Do not bulk-update lockfiles.
+
+### Documentation/audit PR disposition
+
+32 open documentation/architecture PRs: **#366, #362, #357, #352, #347, #264, #252, #249, #235, #226, #211, #208, #177, #172, #166, #158, #156, #149, #110, #97, #80, #62, #60, #51, #50, #38, #34, #33, #32, #27, #17, #382**.
+
+- **Current/relevant references:** #366 (Media Engine architecture), #347 (Feed comments/likes contract), #172 (owner-approved Feed scope), #177 (agent/test policy), #226 (organization erasure threat/gap audit), #211 (Calls Gate 0 audit), #252 (DirectConversation native capability boundary).
+- **Superseded/stale release inventories:** #362, #357, #352, #264, #249, #235, #208, #110, #97, #80, #38, #34, #32. Preserve as historical evidence; current-main status belongs in the release ledger and this plan.
+- **Future/non-Beta-1 scope:** #156, #149, #62, #60, #51, #50, #27 (Identity/Beta 2.0, OneBot/StickyBot and platform architecture).
+- **Recovery/provenance:** #17 should be retained for historical artifacts, not merged wholesale.
+- #158 is a UI archive integration plan and requires current-source reconciliation before any use.
+- No documentation PR should be merged merely to consolidate documents; preserve owner decisions and avoid duplicating current-main docs.
+
+
 ### PR #299 — `feat(beta1): implement six missing mobile flows`
 
 - State: open; GitHub reports `mergeable=false`; 252 commits; 44 changed files; 4,326 additions / 1,928 deletions in the PR description.
@@ -78,6 +113,17 @@ This is a complete count classification, not a final merge/close disposition. No
 - PR #381 invalid UTF-8 durable recovery is on current main.
 - The preceding MLS work recorded by the owner (real Remove Commit, durable inbox/ACK recovery and excluded-member ciphertext rejection) must not be reimplemented blindly. Verify its exact current source/tests and only add missing acceptance proof.
 - Organization purge server/native foundations, DirectConversation database foundation, Feed backend components, call signaling/control and the existing call-identity proposal are present to varying degrees. Continue from these, not from older "not implemented" snapshots.
+
+### Exact-SHA evidence after PRs #377–#381
+
+All five MLS P1 PRs are merged to current main in order:
+- #377 real OpenMLS Remove Commit: head `86b3e5d6d04a14f57b1d5a2a0de551c4e68d4eee`; exact-SHA acceptance and all applicable Engine/PostgreSQL/OpenMLS/Rust/Flutter/native workflows passed.
+- #378 durable inbox and ACK recovery: head `08a46f816f03a7a9965130d128ef6d4bd5c3fe25`; exact-SHA acceptance, Backend/P0, Flutter and iOS workflows passed.
+- #379 native inbox ACK across session restart: head `425c07cba07ffe37615f6a892f05bc1db8fab07e`; exact-SHA acceptance, Flutter, iOS, OpenMLS FRB, Native MLS and P0 workflows passed.
+- #380 removed-member post-removal ciphertext rejection: head `8ae3a23a911e0e76b30a5f2caac9a7185af8e0db`; exact-SHA acceptance and applicable Backend/PostgreSQL/OpenMLS/Rust/Flutter/native workflows passed.
+- #381 invalid UTF-8 quarantine across restart: head `de783c1d78e8f9fe0264cbc67f1b19174e7aba1f`; exact-SHA acceptance and applicable Backend/PostgreSQL/OpenMLS/Rust/Flutter/native workflows passed.
+
+On current main SHA `5f8c5d526077fa44005253b09ee79036e5f209fc`, P0 source validation run 52902973613, OpenMLS client validation run 52902973507, Native MLS client validation run 52902973515, Backend Compose run 52902973460, Dev Container run 52902973512 and Email/PostgreSQL run 52902973518 completed successfully. Flutter mobile run 52902973488 and Flutter iOS run 52902973506 were still in progress at the latest inspection. The release matrix's A11–A13 rows and blocker B1 therefore need reconciliation; do not reimplement these five merged fixes. Key Package claim/replay and broader idempotency acceptance remain separate.
 
 ## 4. Prioritized implementation work packages
 
