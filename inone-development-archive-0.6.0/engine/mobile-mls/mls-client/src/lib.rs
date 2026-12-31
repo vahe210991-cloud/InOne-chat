@@ -11462,7 +11462,6 @@ mod migration_disk_full_tests {
         drop(client);
         remove_artifacts(&database_path);
     }
-
 }
 
 #[cfg(test)]
