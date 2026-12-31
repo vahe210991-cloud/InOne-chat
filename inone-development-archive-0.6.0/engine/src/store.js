@@ -489,18 +489,8 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
             AND a.device_key = $3
             AND a.state = 'pending'
             AND o.state = 'awaiting_mls'
-            AND (
-              (o.action = 'member_leave' AND o.actor_user_id = o.target_user_id)
-              OR NOT EXISTS (
-                SELECT 1
-                  FROM rooms actor_room
-                  JOIN room_members actor_member ON actor_member.room_id = actor_room.room_id
-                 WHERE actor_room.room_id = $1
-                   AND actor_member.user_id = o.actor_user_id
-                   AND (actor_room.owner = o.actor_user_id
-                     OR actor_member.capabilities @> ARRAY['remove_members']::text[])
-              )
-            )
+            AND o.action = 'member_leave'
+            AND o.actor_user_id = o.target_user_id
             AND o.room_ids @> jsonb_build_array($1::text)
           ORDER BY o.created_at DESC
           LIMIT 1`,
