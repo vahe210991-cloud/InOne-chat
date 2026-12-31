@@ -344,6 +344,7 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
 
   Future<void> _runOrganizationLifecycleBarrier({
     bool requireNativeMlsSession = false,
+    bool forceFresh = false,
   }) {
     if (requireNativeMlsSession) {
       try {
@@ -356,7 +357,15 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       return Future<void>.value();
     }
     final active = _organizationLifecycleBarrierInFlight;
-    if (active != null) return active;
+    if (active != null) {
+      if (!forceFresh) return active;
+      // A barrier that started before the server accepted leave may have
+      // already fetched its purge work. Serialize a second pass after it ends
+      // so the newly created leave operation cannot be missed.
+      return active.then((_) => _runOrganizationLifecycleBarrier(
+            requireNativeMlsSession: requireNativeMlsSession,
+          ));
+    }
     final actorUserId = _session.userId;
     if (actorUserId == null) {
       return Future<void>.error(
@@ -3680,7 +3689,10 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     // The server leave is already durable. Run the same serialized MLS and
     // target-device cleanup barrier immediately; never report success if this
     // process cannot complete the local phase.
-    await _runOrganizationLifecycleBarrier(requireNativeMlsSession: true);
+    await _runOrganizationLifecycleBarrier(
+      requireNativeMlsSession: true,
+      forceFresh: true,
+    );
     if (!mounted) return;
     if (coverEvictionFailure != null) {
       setState(() {
