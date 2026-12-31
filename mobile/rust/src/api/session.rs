@@ -3985,7 +3985,7 @@ mod tests {
                 serde_json::json!({ "code": code }),
                 approver_token,
             );
-            assert_eq!(approved["approved"], true, "existing device approves new device");
+            assert_eq!(approved["ok"], true, "existing device approves new device");
             let claim = migration_test_post_json(
                 base,
                 &format!("/approvals/{approval_id}/claim"),
