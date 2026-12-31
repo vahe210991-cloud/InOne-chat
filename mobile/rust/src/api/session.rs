@@ -3785,7 +3785,12 @@ mod tests {
 
     impl Drop for MigrationTestEngine {
         fn drop(&mut self) {
-            let _ = self.child.kill();
+            use std::io::Write;
+
+            // Ask the harness to close HTTP first and drop its isolated PostgreSQL
+            // schema cleanly. A hard kill would leave per-test schemas behind.
+            let _ = writeln!(self.stdin, "SHUTDOWN");
+            let _ = self.stdin.flush();
             let _ = self.child.wait();
         }
     }
