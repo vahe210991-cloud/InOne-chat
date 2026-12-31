@@ -255,3 +255,97 @@ test('late invalid-target from old FCM registration cannot cancel a new registra
     await db.close();
   }
 });
+
+
+test('push outbox cancels organization-purge deliveries without unregistering other-organization notifications', async () => {
+  const db = await testDatabase();
+  const encryptionKey = randomBytes(32);
+  const sent = [];
+  const sender = {
+    async send(message) {
+      sent.push(message);
+      return { messageId: `projects/test/messages/${sent.length}` };
+    },
+  };
+  const worker = createPushDelivery({ pool: db.pool, sender, encryptionKey, batchSize: 10 });
+  const store = createStore({ pool: db.pool, pinPepper: PEPPER });
+  const app = createServer({
+    defaultOrgAutoJoin: true, registrationMode: 'open', requirePhone: false,
+    pinPepper: PEPPER, store, pushDelivery: worker,
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  try {
+    const alice = await ChatClient.create(base, `${ALICE}-purge`, 'A_PURGE', PW);
+    const bob = await ChatClient.create(base, `${BOB}-purge`, 'B_PURGE', PW);
+    const orgA = 'org-push-purge-a';
+    const orgB = 'org-push-purge-b';
+    const roomA = '!push-purge-a:inone.test';
+    const roomB = '!push-purge-b:inone.test';
+    const now = Date.now();
+
+    await store.createOrganization({ orgId: orgA, name: 'Push purge A', status: 'approved', createdBy: alice.userId, createdAt: now });
+    await store.addOrgMember(orgA, alice.userId, 'owner', now);
+    await store.addOrgMember(orgA, bob.userId, 'member', now);
+    await store.createOrganization({ orgId: orgB, name: 'Push purge B', status: 'approved', createdBy: alice.userId, createdAt: now });
+    await store.addOrgMember(orgB, alice.userId, 'owner', now);
+    await store.addOrgMember(orgB, bob.userId, 'member', now);
+
+    await assert.equal((await put(base, bob, { provider: 'fcm', token: FID })).status, 200);
+    await alice.createRoom(roomA, [alice.userId, bob.userId]);
+    await alice.raw('POST', `/mls/groups/${enc(roomA)}/commits`, {
+      epoch: 0, commit: b64('PUSH-PURGE-A'), changes: { adds: [], removes: [] },
+    });
+    await db.pool.query('UPDATE rooms SET org_id = $2 WHERE room_id = $1', [roomA, orgA]);
+
+    await alice.createRoom(roomB, [alice.userId, bob.userId]);
+    await alice.raw('POST', `/mls/groups/${enc(roomB)}/commits`, {
+      epoch: 0, commit: b64('PUSH-PURGE-B'), changes: { adds: [], removes: [] },
+    });
+    await db.pool.query('UPDATE rooms SET org_id = $2 WHERE room_id = $1', [roomB, orgB]);
+
+    const purgedRoomEvent = await alice.raw('POST', `/mls/groups/${enc(roomA)}/messages`, {
+      message: mlsMessageAt(roomA, 1, 'queued before organization leave'),
+      kind: 'text', forwarded: false,
+    });
+    const queuedBeforeLeave = (await db.pool.query(
+      "SELECT id, status FROM push_deliveries WHERE device_key = $1",
+      [`${bob.userId}|B_PURGE`],
+    )).rows;
+    assert.equal(queuedBeforeLeave.length, 1);
+    assert.equal(queuedBeforeLeave[0].status, 'queued');
+
+    const leave = await bob.raw('POST', `/orgs/${orgA}/leave`, {});
+    assert.equal(leave.state, 'awaiting_mls');
+    await worker.tick();
+
+    const cancelled = (await db.pool.query(
+      'SELECT status, last_error_code FROM push_deliveries WHERE id = $1',
+      [queuedBeforeLeave[0].id],
+    )).rows[0];
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.last_error_code, 'room_access_revoked');
+    assert.equal(sent.length, 0, 'no stale room-A notification crosses the provider boundary after leave begins');
+
+    const registration = (await db.pool.query(
+      'SELECT token_ciphertext FROM push_tokens WHERE device_key = $1',
+      [`${bob.userId}|B_PURGE`],
+    )).rows[0];
+    assert.ok(registration?.token_ciphertext,
+      'device-level push registration is retained for the user\'s other organizations');
+
+    const survivingRoomEvent = await alice.raw('POST', `/mls/groups/${enc(roomB)}/messages`, {
+      message: mlsMessageAt(roomB, 1, 'other organization remains active'),
+      kind: 'text', forwarded: false,
+    });
+    await worker.tick();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].payload.event_id, survivingRoomEvent.event_id);
+    assert.notEqual(sent[0].payload.event_id, purgedRoomEvent.event_id);
+    assert.equal(sent[0].fid, FID);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+    await worker.stop().catch(() => {});
+    await db.close();
+  }
+});
