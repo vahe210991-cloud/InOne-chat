@@ -1369,12 +1369,12 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const d = await authed(req);
         const roomId = body.roomId;
         const orgId = await storage.roomOrg(roomId);
-        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       } else if (scopedRoom) {
         const d = await authed(req);
         const roomId = decodeURIComponent(scopedRoom[1]);
         const orgId = await storage.roomOrg(roomId);
-        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       }
       if (purgeScope?.userId) {
         const pendingPurge = purgeScope.roomId
