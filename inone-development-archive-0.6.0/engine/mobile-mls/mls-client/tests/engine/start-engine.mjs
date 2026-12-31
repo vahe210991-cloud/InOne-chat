@@ -8,12 +8,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const engineDir = path.resolve(process.env.INONE_ENGINE_DIR ?? fileURLToPath(new URL('../../../..', import.meta.url)));
 const { createServer } = await import(pathToFileURL(path.join(engineDir, 'src', 'server.js')).href);
 const { createMemoryStore } = await import(pathToFileURL(path.join(engineDir, 'src', 'store-memory.js')).href);
+const { storeForTest } = await import(pathToFileURL(path.join(engineDir, 'test', 'helpers.js')).href);
 const accessMs = process.env.INONE_ACCESS_TTL_MS ? Number(process.env.INONE_ACCESS_TTL_MS) : undefined;
 const PEPPER = 'test-pepper-0123456789-0123456789-abcd';
 // The test-only store mutation below is enabled only in this child process.
 // No HTTP route or production authorization behavior is changed.
 process.env.INONE_MLS_TEST_HARNESS = '1';
-const store = createMemoryStore({ pinPepper: PEPPER });
+const database = await storeForTest(PEPPER);
+const store = database?.store ?? createMemoryStore({ pinPepper: PEPPER });
 const srv = createServer({ defaultOrgAutoJoin: true, rateLimits: { registrationsPerAddress: [{ windowMs: 60 * 60_000, limit: 1000 }, { windowMs: 24 * 60 * 60_000, limit: 10000 }] }, registrationMode: 'open', requirePhone: false, pinPepper: PEPPER, store, sessionTtl: accessMs ? { accessMs } : {} });
 await new Promise((resolve) => srv.server.listen(0, '127.0.0.1', resolve));
 console.log(`URL=http://127.0.0.1:${srv.server.address().port}`);
@@ -29,8 +31,8 @@ const badWelcomeRooms = new Set();
 const failNextWelcomeAcks = new Set();
 let replayWelcomeId = 900000000;
 const originalMlsPendingWelcomes = store.mlsPendingWelcomes.bind(store);
-store.mlsPendingWelcomes = (userId, deviceId, scopeType, orgId = null) => {
-  const pending = originalMlsPendingWelcomes(userId, deviceId, scopeType, orgId);
+store.mlsPendingWelcomes = async (userId, deviceId, scopeType, orgId = null) => {
+  const pending = await originalMlsPendingWelcomes(userId, deviceId, scopeType, orgId);
   for (const welcome of pending) welcomeArchive.set(`${userId}|${deviceId}|${welcome.roomId}`, { ...structuredClone(welcome), welcome: Buffer.from(welcome.welcome) });
   const replayRoom = replayWelcomeByDevice.get(`${userId}|${deviceId}`);
   const archived = replayRoom ? welcomeArchive.get(`${userId}|${deviceId}|${replayRoom}`) : null;
@@ -44,12 +46,12 @@ store.mlsPendingWelcomes = (userId, deviceId, scopeType, orgId = null) => {
 let dropNextCommitResponse = false;
 let failNextCommitBeforeApply = false;
 const originalMlsApplyCommit = store.mlsApplyCommit.bind(store);
-store.mlsApplyCommit = (...args) => {
+store.mlsApplyCommit = async (...args) => {
   if (failNextCommitBeforeApply) {
     failNextCommitBeforeApply = false;
     throw new Error('simulated commit failure before server acceptance');
   }
-  const result = originalMlsApplyCommit(...args);
+  const result = await originalMlsApplyCommit(...args);
   if (dropNextCommitResponse && result?.ok && !result.replayed) {
     dropNextCommitResponse = false;
     throw new Error('simulated response loss after durable commit acceptance');
@@ -57,22 +59,22 @@ store.mlsApplyCommit = (...args) => {
   return result;
 };
 const originalMlsAckWelcome = store.mlsAckWelcome.bind(store);
-store.mlsAckWelcome = (...args) => {
+store.mlsAckWelcome = async (...args) => {
   const id = Number(args[0]);
   replayWelcomeAckAttempts.set(id, (replayWelcomeAckAttempts.get(id) || 0) + 1);
   if (failNextWelcomeAcks.has(id)) {
     failNextWelcomeAcks.delete(id);
     throw new Error('simulated transient Welcome ACK failure');
   }
-  return originalMlsAckWelcome(...args);
+  return await originalMlsAckWelcome(...args);
 };
 const originalMlsCommitsSince = store.mlsCommitsSince.bind(store);
-store.mlsCommitsSince = (roomId, since, limit) => {
+store.mlsCommitsSince = async (roomId, since, limit) => {
   if (failNextCommitReads.has(roomId)) {
     failNextCommitReads.delete(roomId);
     throw new Error('simulated transient commit read failure');
   }
-  const rows = originalMlsCommitsSince(roomId, since, limit);
+  const rows = await originalMlsCommitsSince(roomId, since, limit);
   if (hiddenCommits.has(roomId)) return [];
   return badMetadataRooms.has(roomId)
     ? rows.map((row) => ({ ...row, changes: { adds: [], removes: [], removeDevices: [] }, welcomeRecipients: [] }))
@@ -96,6 +98,10 @@ store.roomEventRows = async (roomId, since) => {
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', async (line) => {
   const parts = line.trim().split(' ');
+  if (parts[0] === 'SHUTDOWN') {
+    rl.close();
+    return;
+  }
   if (parts[0] === 'FAIL_NEXT_COMMIT_BEFORE_APPLY') {
     failNextCommitBeforeApply = true;
     console.log('OK');
@@ -140,12 +146,12 @@ rl.on('line', async (line) => {
     return;
   }
   if (parts[0] === 'WELCOME_ID') {
-    const row = originalMlsPendingWelcomes(parts[1], parts[2], 'personal').find((item) => item.roomId === parts[3]);
+    const row = (await originalMlsPendingWelcomes(parts[1], parts[2], 'personal')).find((item) => item.roomId === parts[3]);
     console.log(row ? String(row.id) : 'NONE');
     return;
   }
   if (parts[0] === 'WELCOME_PENDING') {
-    console.log(String(originalMlsPendingWelcomes(parts[1], parts[2], 'personal').length));
+    console.log(String((await originalMlsPendingWelcomes(parts[1], parts[2], 'personal')).length));
     return;
   }
   if (parts[0] === 'BAD_WELCOME') {
@@ -194,7 +200,7 @@ rl.on('line', async (line) => {
       if (!roomId || !orgId || userIds.length === 0) {
         throw new Error('usage: ORG_ROOM <roomId> <orgId> <ownerUserId> [memberUserId...]');
       }
-      const room = store.getRoom(roomId);
+      const room = await store.getRoom(roomId);
       if (!room) throw new Error('room does not exist');
       const owner = room.owner;
       if (!userIds.includes(owner) || userIds.some((userId) => !room.members.includes(userId))) {
@@ -215,7 +221,11 @@ rl.on('line', async (line) => {
       for (const userId of userIds) {
         await store.addOrgMember(orgId, userId, userId === owner ? 'owner' : 'member', Date.now());
       }
-      await store.testOnlyAssociateRoomWithOrganization(roomId, orgId);
+      if (database) {
+        await database.pool.query('UPDATE rooms SET org_id = $2 WHERE room_id = $1', [roomId, orgId]);
+      } else {
+        await store.testOnlyAssociateRoomWithOrganization(roomId, orgId);
+      }
       console.log('OK');
     } catch (error) {
       console.log(`ERR ${error.message}`);
@@ -312,4 +322,14 @@ rl.on('line', async (line) => {
     console.log(`ERR ${error.message}`);
   }
 });
-rl.on('close', () => srv.server.close(() => process.exit(0)));
+rl.on('close', () => {
+  srv.server.close(async () => {
+    try {
+      await database?.close();
+      process.exit(0);
+    } catch (error) {
+      console.error(`Engine B test database cleanup failed: ${error.message}`);
+      process.exit(1);
+    }
+  });
+});
