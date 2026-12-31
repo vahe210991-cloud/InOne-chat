@@ -2611,10 +2611,7 @@ fn legacy_migration_account_global_table(table: &str) -> bool {
 }
 
 fn legacy_migration_unassigned_key_table(table: &str) -> bool {
-    matches!(
-        table,
-        "openmls_encryption_keys" | "openmls_psks"
-    )
+    matches!(table, "openmls_encryption_keys" | "openmls_psks")
 }
 
 fn ensure_no_unassigned_openmls_key_material(
@@ -11104,10 +11101,7 @@ mod migration_ownership_schema_tests {
             .execute(
                 "INSERT INTO openmls_key_packages (provider_version, key_package_ref, key_package)
                  VALUES (1, ?1, ?2)",
-                rusqlite::params![
-                    key_package_ref.as_slice(),
-                    key_package_bundle.as_slice()
-                ],
+                rusqlite::params![key_package_ref.as_slice(), key_package_bundle.as_slice()],
             )
             .expect("seed device-global KeyPackageBundle");
 
@@ -11148,13 +11142,13 @@ mod migration_ownership_schema_tests {
         let transaction = source
             .unchecked_transaction()
             .expect("begin provider key purge preflight");
-        let error = ensure_no_unassigned_openmls_key_material(
-            &transaction,
-            &["openmls_psks".to_string()],
-        )
-        .expect_err("unassigned PSK material must block purge");
+        let error =
+            ensure_no_unassigned_openmls_key_material(&transaction, &["openmls_psks".to_string()])
+                .expect_err("unassigned PSK material must block purge");
         assert!(error.contains("unassigned OpenMLS key material"));
-        transaction.rollback().expect("rollback provider key preflight");
+        transaction
+            .rollback()
+            .expect("rollback provider key preflight");
     }
 
     #[test]
@@ -11188,9 +11182,13 @@ mod migration_ownership_schema_tests {
             "openmls_signature_keys"
         ));
         assert!(legacy_migration_account_global_table("client_meta"));
-        assert!(legacy_migration_account_global_table("openmls_key_packages"));
+        assert!(legacy_migration_account_global_table(
+            "openmls_key_packages"
+        ));
 
-        assert!(!legacy_migration_unassigned_key_table("openmls_key_packages"));
+        assert!(!legacy_migration_unassigned_key_table(
+            "openmls_key_packages"
+        ));
         assert!(legacy_migration_unassigned_key_table("openmls_psks"));
         assert!(legacy_migration_unassigned_key_table(
             "openmls_encryption_keys"
