@@ -1380,6 +1380,8 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const pendingPurge = purgeScope.roomId
           ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
           : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
+        // Only a pre-snapshotted device performing self-leave may continue
+        // the narrow MLS membership protocol. Admin-removal targets stay blocked.
         const devicePurge = purgeScope.roomId
           ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
           : null;
