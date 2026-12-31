@@ -1,0 +1,47 @@
+# Organization leave lifecycle barrier implementation
+
+Date: 2026-12-31
+
+Status: Partial implementation; organization purge readiness remains blocked.
+
+## Baseline
+
+- Base branch: `main`
+- Base SHA: `5f8c5d526077fa44005253b09ee79036e5f209fc`
+- Work branch: `fix/beta1-org-purge-two-device-acceptance`
+
+## Confirmed code gaps addressed here
+
+1. The leave handler previously sent the server leave request, changed the visible organization selection, and refreshed the room directory without immediately running the existing MLS and local organization purge lifecycle barrier.
+2. The shared lifecycle barrier returned a successful no-op when no authenticated native MLS session existed. That is acceptable for some optional startup paths, but not after an irreversible organization leave.
+3. A barrier already in flight before the leave request could have fetched its purge work before the server created the new leave operation. Reusing that Future could miss the newly created operation.
+4. The leave handler retained the organization cover byte buffer and active/selected project state after deselecting the organization.
+
+## Changes
+
+- Added `InOneSession.requireNativeMlsSessionForOrganizationPurge()`, which requires an authenticated session, an adopted native MLS session and a non-empty account identity.
+- Added an explicit fail-closed precondition before the server leave request.
+- Added a strict barrier mode that rejects a missing native session instead of silently returning success.
+- Added a forced second barrier pass after any pre-existing barrier completes, so an in-flight pre-leave fetch cannot swallow the newly created leave operation.
+- Immediately block organization UI and clear active MLS room/thread and project state after the server accepts leave.
+- Evict the selected cover's `MemoryImage` from Flutter's image cache and zero the retained byte buffer.
+- Keep the UI deny barrier active if the local barrier fails or cover-cache eviction cannot be verified.
+- Added a session regression test proving that an authenticated session without an adopted native MLS runtime cannot pass the organization-purge precondition, and that an adopted bridge can.
+
+## Safety boundaries
+
+- `_organizationPurgeReady` remains `false`. This change does not enable Screen 195.
+- No claim is made that all devices have completed purge. The success notice distinguishes local-device cleanup from server-tracked remaining devices.
+- No account-wide document purge was added. Applicant-owned organization-creation documents remain outside member-leave purge.
+- No plaintext fallback, SQLCipher key exposure, or weakening of MLS membership checks was introduced.
+
+## Still blocked / not proven by this PR
+
+- A real two-independent-device end-to-end journey against a real backend and persistent PostgreSQL.
+- Native SQLCipher persistence on two independent device stores in the same end-to-end leave journey.
+- Offline device B reconnect and proof that old queues/cache cannot restore organization data.
+- Process interruption/restart at every critical leave/purge boundary.
+- Physical Android Keystore and iOS Keychain acceptance.
+- Complete preview/cache/push/OS-owned notification-copy cleanup evidence.
+
+These are required before setting `_organizationPurgeReady = true`. This PR is a necessary orchestration repair, not completion of Stage 1.
