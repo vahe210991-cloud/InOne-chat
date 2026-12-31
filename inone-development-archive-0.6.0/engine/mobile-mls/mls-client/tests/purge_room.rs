@@ -124,26 +124,40 @@ fn legacy_room_purge_removes_only_room_owned_rows_and_survives_restart() {
 }
 
 #[test]
-fn legacy_room_purge_fails_closed_when_global_key_package_ownership_is_ambiguous() {
+fn legacy_room_purge_preserves_device_global_key_packages() {
     let engine = start_engine();
     let keys = MemoryKeyStore::default();
-    let mut client = login(
-        &engine,
-        &keys,
-        "@legacy-keys:inone.test",
-        "LEGACY_KEYS_PHONE",
-        &db("legacy-room-purge-global-keys"),
-    );
+    let database = db("legacy-room-purge-global-keys");
+    let user = "@legacy-keys:inone.test";
+    let device = "LEGACY_KEYS_PHONE";
+    let mut client = login(&engine, &keys, user, device, &database);
 
     client.create_room(ROOM).unwrap();
     client.ensure_key_packages(1).unwrap();
 
-    let error = client
+    let deleted_rows = client
         .purge_room_state(ROOM)
-        .expect_err("unassigned OpenMLS key material must block room purge");
-    assert!(error.contains("unassigned OpenMLS key material"));
-    assert!(client.has_local_room_state(ROOM).unwrap());
-    assert_eq!(client.local_room_ids(), vec![ROOM.to_string()]);
+        .expect("room purge preserves device-global KeyPackage inventory");
+    assert!(deleted_rows > 0);
+    assert!(!client.has_local_room_state(ROOM).unwrap());
+    assert!(client.local_room_ids().is_empty());
+
+    drop(client);
+    let database_key = keys
+        .existing_database_key(&format!("{user}/{device}"))
+        .unwrap()
+        .expect("device SQLCipher key");
+    let connection = open_encrypted_db(&database, &database_key);
+    let key_package_count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM openmls_key_packages", [], |row| row.get(0))
+        .expect("read retained device-global KeyPackage inventory");
+    assert!(
+        key_package_count > 0,
+        "room purge must not delete unused device-global KeyPackageBundles"
+    );
+
+    let reopened = login(&engine, &keys, user, device, &database);
+    assert!(reopened.local_room_ids().is_empty());
 }
 
 #[test]
