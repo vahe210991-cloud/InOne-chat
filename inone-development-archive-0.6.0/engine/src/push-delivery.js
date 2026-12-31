@@ -202,6 +202,8 @@ export function createPushDelivery({
     return rows[0] ?? null;
   }
 
+  // Push registrations are device-wide; keep them for other rooms, but
+  // suppress queued deliveries once this room's membership or purge state changes.
   async function deliveryAuthorized(deviceKey, roomId) {
     const { rows } = await pool.query(
       `SELECT 1
