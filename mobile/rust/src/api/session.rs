@@ -3841,6 +3841,58 @@ mod tests {
         serde_json::from_str(&body).expect("Engine B JSON response")
     }
 
+    fn migration_test_post_json_with_token(
+        base: &str,
+        path: &str,
+        payload: serde_json::Value,
+        token: &str,
+    ) -> serde_json::Value {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+
+        let address = base.strip_prefix("http://").expect("local Engine B URL");
+        let body = payload.to_string();
+        let mut stream = TcpStream::connect(address).expect("connect Engine B");
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("write authenticated Engine B HTTP request");
+        let mut response = String::new();
+        stream
+            .read_to_string(&mut response)
+            .expect("read authenticated Engine B HTTP response");
+        let (headers, response_body) = response.split_once("\r\n\r\n").expect("HTTP headers");
+        assert!(
+            headers.starts_with("HTTP/1.1 2"),
+            "unexpected authenticated Engine B HTTP status: {headers}"
+        );
+        let body = if headers
+            .lines()
+            .any(|header| header.eq_ignore_ascii_case("transfer-encoding: chunked"))
+        {
+            let mut remaining = response_body;
+            let mut decoded = Vec::new();
+            loop {
+                let (size, rest) = remaining.split_once("\r\n").expect("HTTP chunk size");
+                let size = usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                    .expect("valid HTTP chunk size");
+                remaining = rest;
+                if size == 0 {
+                    break;
+                }
+                assert!(remaining.len() >= size + 2, "complete HTTP chunk");
+                decoded.extend_from_slice(&remaining.as_bytes()[..size]);
+                remaining = &remaining[size + 2..];
+            }
+            String::from_utf8(decoded).expect("UTF-8 HTTP JSON")
+        } else {
+            response_body.to_string()
+        };
+        serde_json::from_str(&body).expect("Engine B JSON response")
+    }
+
     fn migration_test_open_session(
         base: &str,
         user_id: &str,
