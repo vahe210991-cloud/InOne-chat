@@ -1,25 +1,25 @@
 # InOne Beta 1.0 — Acceptance Matrix
 
-**Baseline:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
-**Updated:** 2026-12-29
+**Baseline:** `main` at `5f8c5d526077fa44005253b09ee79036e5f209fc`
+**Updated:** 2026-12-31
 
 Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires execution against the exact candidate SHA or the documented production-like environment. Source presence is not PASS.
 
 | ID | Domain | Acceptance check | Status | Required evidence |
 |---|---|---|---|---|
-| A01 | Repository | Current main SHA confirmed | PASS | `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
+| A01 | Repository | Current main SHA confirmed | PASS | `5f8c5d526077fa44005253b09ee79036e5f209fc` |
 | A02 | PR #375 | All six required workflow categories on PR head | PASS | Head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; runs 52466516967, 52466516945, 52452302768, 52452302764, 52452302732, 52452302731, 52452302741, 52452302808 all success (retries/duplicate gate included) |
-| A03 | Main CI | Flutter mobile validation | PASS | Run 52466525286 completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
-| A04 | Main CI | Flutter iOS validation | PASS | Run 52466525273 completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
-| A05 | Main CI | OpenMLS Flutter Rust Bridge generation | PASS | Run 52466525266 completed successfully on exact main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
-| A06 | Main CI | Backend Node/PostgreSQL/Compose and full acceptance gate | PASS (P0 validation) | P0 source validation run 52469790735 passed Backend Node and PostgreSQL integration on exact audit PR head `553112ec4a4a9dc77091e7d1a08c516f587cb898`; this is not a claim of physical-device or full release acceptance |
+| A03 | Main CI | Flutter mobile validation | NOT VERIFIED | Current-main run 52902973488 was still in progress at inspection; PR #381 head success is not transferred to merge SHA |
+| A04 | Main CI | Flutter iOS validation | NOT VERIFIED | Current-main run 52902973506 was still in progress at inspection; PR #381 head success is not transferred to merge SHA |
+| A05 | Main CI | OpenMLS Flutter Rust Bridge generation | NOT VERIFIED | Current-main P0 Rust bridge check/tests and Native MLS host tests passed; a separate current-main FRB generation run was not found |
+| A06 | Main CI | Backend Node/PostgreSQL/Compose and full acceptance gate | PASS (P0 + runtime) | Exact main SHA P0 source validation 52902973613 passed Backend Node, PostgreSQL integration, Rust bridge, OpenMLS and RustSec; Backend Compose 52902973460 and Dev Container 52902973512 passed. This is not physical-device or full release acceptance |
 | A07 | Architecture | Canonical Engine B backend path | PASS | Current mobile and MLS manifests/workflows reference archived Engine B path as canonical |
 | A08 | Architecture | Canonical MLS client path | PASS | `mobile/rust/Cargo.toml` depends on `inone-development-archive-0.6.0/engine/mobile-mls/mls-client` |
 | A09 | MLS | Native MLS enabled by default in Android/iOS source | PASS | `mobile/lib/app/inone_mobile_app.dart` default is true; explicit false is diagnostic override |
-| A10 | MLS | Real OpenMLS client tests on audit candidate | PASS | OpenMLS client check and tests passed in P0 source validation run 52469790735 on exact audit PR head `553112ec4a4a9dc77091e7d1a08c516f587cb898` |
-| A11 | MLS | Invalid UTF-8 becomes unreadable without group desync | NOT VERIFIED | Execute canonical inbound path regression and following valid message |
-| A12 | MLS | Durable inbox transaction commits before ACK | NOT VERIFIED | Execute SQLCipher transaction/crash/restart and duplicate ACK tests |
-| A13 | MLS | Remove Commit changes membership and epoch | NOT VERIFIED | Real multi-member OpenMLS scenario; removed member cannot decrypt new-epoch content |
+| A10 | MLS | Real OpenMLS client tests on current main | PASS | Current-main OpenMLS client validation 52902973507 and P0 source validation 52902973613 passed on exact SHA `5f8c5d526077fa44005253b09ee79036e5f209fc` |
+| A11 | MLS | Invalid UTF-8 becomes unreadable without group desync | PASS (CI exact SHA) | PR #381 added the canonical recovery regression; current-main Native MLS client validation 52902973515 and P0 validation 52902973613 passed on exact SHA `5f8c5d526077fa44005253b09ee79036e5f209fc`. Physical-device acceptance remains separate |
+| A12 | MLS | Durable inbox transaction commits before ACK | PASS (CI exact SHA) | PRs #378/#379 added durable inbox, ACK ordering and restart recovery; current-main Native MLS client validation 52902973515 and P0 validation 52902973613 passed on exact SHA `5f8c5d526077fa44005253b09ee79036e5f209fc`. Physical-device acceptance remains separate |
+| A13 | MLS | Remove Commit changes membership and epoch | PASS (CI exact SHA) | PRs #377/#380 added real Remove Commit and excluded-member ciphertext rejection; current-main OpenMLS client validation 52902973507 and Native MLS validation 52902973515 passed on exact SHA `5f8c5d526077fa44005253b09ee79036e5f209fc` |
 | A14 | MLS | Key Package claim/replay and operation_id idempotency | NOT VERIFIED | Real server/client replay and race tests |
 | A15 | Storage | SQLCipher used for local MLS database | PASS (source) | Locked Rust manifests include rusqlite with bundled SQLCipher |
 | A16 | Storage | SQLCipher key held only in native protected store | NOT VERIFIED | Android Keystore and protected iOS Keychain physical-device tests; verify no key exposure to Dart/logs |
@@ -31,7 +31,7 @@ Status vocabulary: PASS, FAIL, NOT RUN, BLOCKED, NOT VERIFIED. PASS requires exe
 | A22 | Auth | Recovery independent of phone through verified email | NOT VERIFIED | Real Engine/mobile E2E for legacy verified-phone and current accounts |
 | A23 | Auth | Refresh-token rotation has one owner and device approval works | NOT VERIFIED | Multi-device E2E, token replay/rotation and waiting-period tests |
 | A24 | Organizations | Organization creation, membership, invite and roles | NOT VERIFIED | Real backend/PostgreSQL/mobile E2E and tenant-isolation/IDOR tests |
-| A25 | Organizations | Revocation, purge and local data erasure | BLOCKED | Active host sets `_organizationPurgeReady=false`; OR-01 physical acceptance is NOT RUN. Account-level database purge cannot safely substitute for organization-scoped deletion |
+| A25 | Organizations | Revocation, purge and local data erasure | BLOCKED | Backend/native purge state machine exists, but `_leaveOrganization()` does not run the lifecycle barrier immediately after initiating leave. No real two-independent-device + server + SQLCipher integration test or physical Android/iOS acceptance; attachments/documents/cache/push cleanup not fully proven |
 | A26 | Chats | Personal/group room create/join and message history | NOT VERIFIED | Real MLS two-device journey |
 | A27 | Chats | Offline outbox, retry, reconnect and persistence | NOT VERIFIED | Network fault/restart E2E with stable operation IDs |
 | A28 | Calls | Secure participant identity and signed DTLS binding | BLOCKED | `identityBindingVerified=false`; independent protocol review and native signing incomplete |
