@@ -1383,7 +1383,7 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         // Only a pre-snapshotted target device may continue the narrow MLS
         // self-removal protocol when the initiating coordinator cannot access
         // that room. Targets stay blocked where the coordinator can remove them.
-        const devicePurge = purgeScope.roomId
+        const devicePurge = pendingPurge && purgeScope.roomId
           ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
           : null;
         if (pendingPurge) {
