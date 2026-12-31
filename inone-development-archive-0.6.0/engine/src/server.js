@@ -1380,11 +1380,16 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
         const pendingPurge = purgeScope.roomId
           ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
           : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
-        // Only a pre-snapshotted target device may continue the narrow MLS
-        // self-removal protocol when the initiating coordinator cannot access
-        // that room. Targets stay blocked where the coordinator can remove them.
+        // Storage-scope recovery is narrower than MLS self-removal recovery:
+        // only an explicit self-leave may reopen the local organization database.
+        // For admin removals, a pre-snapshotted target may fetch the MLS epoch and
+        // submit its constrained self-removal Commit only when the coordinator
+        // cannot access that room; it never receives storage-scope access.
         const devicePurge = pendingPurge && purgeScope.roomId
           ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
+          : null;
+        const deviceMlsPurge = pendingPurge && purgeScope.roomId
+          ? await storage.orgPurgeForDeviceMlsRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
           : null;
         if (pendingPurge) {
           const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
@@ -1392,15 +1397,15 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           const adds = body?.changes?.adds;
           const removeDevices = body?.changes?.removeDevices;
           const welcomes = body?.welcomes;
-          const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits|storage-scope)$/);
+          const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits)$/);
           const allowedMembershipRead = req.method === 'GET'
-            && devicePurge?.state === 'awaiting_mls'
+            && deviceMlsPurge?.state === 'awaiting_mls'
             && membershipRead
-            && devicePurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
+            && deviceMlsPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
           const allowedSelfRemoval = req.method === 'POST'
             && commitRoom
-            && devicePurge?.state === 'awaiting_mls'
-            && devicePurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
+            && deviceMlsPurge?.state === 'awaiting_mls'
+            && deviceMlsPurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
             && Array.isArray(removes) && removes.length === 1 && removes[0] === purgeScope.userId
             && (adds === undefined || (Array.isArray(adds) && adds.length === 0))
             && (removeDevices === undefined || (Array.isArray(removeDevices) && removeDevices.length === 0))
