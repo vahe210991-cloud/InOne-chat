@@ -479,6 +479,15 @@ export function createStore({ pool, pinPepper, testHooks = {} }) {
       const row = rows[0];
       return row ? { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
     },
+    async orgPurgeForDeviceRoom(roomId, userId, deviceId) {
+      const deviceKey = String(userId) + '|' + String(deviceId);
+      const { rows } = await pool.query(
+        "SELECT o.operation_id, o.org_id, o.action, o.state, o.room_ids, o.created_at FROM org_purge_operations o JOIN org_purge_device_acks a ON a.operation_id = o.operation_id WHERE o.target_user_id = $2 AND a.device_key = $3 AND a.state = 'pending' AND o.state = 'awaiting_mls' AND o.room_ids @> jsonb_build_array($1::text) ORDER BY o.created_at DESC LIMIT 1",
+        [roomId, userId, deviceKey],
+      );
+      const row = rows[0];
+      return row ? { operationId: row.operation_id, orgId: row.org_id, action: row.action, state: row.state, roomIds: row.room_ids, createdAt: Number(row.created_at) } : null;
+    },
     async listUserOrgs(userId) {
       const { rows } = await pool.query(`SELECT o.org_id, o.name, o.status, o.cover_asset_id, m.role FROM org_members m JOIN organizations o ON o.org_id = m.org_id WHERE m.user_id = $1 AND NOT EXISTS (SELECT 1 FROM org_purge_operations p WHERE p.org_id = m.org_id AND p.target_user_id = m.user_id AND p.state IN ('awaiting_mls', 'awaiting_device_purge')) ORDER BY o.org_id`, [userId]);
       return rows.map((r) => ({ orgId: r.org_id, name: r.name, status: r.status, role: r.role, coverAssetId: r.cover_asset_id ?? null }));
