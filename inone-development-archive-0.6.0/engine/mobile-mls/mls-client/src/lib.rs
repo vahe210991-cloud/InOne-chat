@@ -2604,6 +2604,7 @@ fn legacy_migration_account_global_table(table: &str) -> bool {
         table,
         "client_meta"
             | "client_remote_config"
+            | "openmls_key_packages"
             | "openmls_signature_keys"
             | "openmls_sqlite_storage_migrations"
     )
@@ -2612,7 +2613,7 @@ fn legacy_migration_account_global_table(table: &str) -> bool {
 fn legacy_migration_unassigned_key_table(table: &str) -> bool {
     matches!(
         table,
-        "openmls_encryption_keys" | "openmls_key_packages" | "openmls_psks"
+        "openmls_encryption_keys" | "openmls_psks"
     )
 }
 
@@ -2620,7 +2621,10 @@ fn ensure_no_unassigned_openmls_key_material(
     transaction: &Transaction<'_>,
     tables: &[String],
 ) -> Result<(), String> {
-    for name in ["openmls_key_packages", "openmls_psks"] {
+    // KeyPackageBundles are device-global inventory. Room migration never copies
+    // or deletes them; they remain in the personal provider. PSKs are different:
+    // without a reviewed room binding, a non-empty PSK table still blocks purge.
+    for name in ["openmls_psks"] {
         if tables.iter().any(|table| table == name) {
             let quoted = format!("\"{}\"", name.replace('"', "\"\""));
             let count: i64 = transaction
@@ -4477,7 +4481,7 @@ impl Client {
                     "scope": "unassigned_key_material",
                     "rowCount": row_count,
                     "ownershipProven": false,
-                    "evidence": "device-global OpenMLS key material has no proven room assignment and blocks destructive source cleanup"
+                    "evidence": "unassigned OpenMLS key material has no proven room assignment and blocks destructive source cleanup"
                 }));
             } else {
                 ownership.push(json!({
@@ -11067,32 +11071,28 @@ mod migration_ownership_schema_tests {
     }
 
     #[test]
-    fn populated_psk_and_key_package_tables_block_real_sql_purge_preflight() {
-        for (table, columns, row) in [
-            (
-                "openmls_psks",
-                "provider_version INTEGER NOT NULL, psk_id BLOB NOT NULL, psk_bundle BLOB NOT NULL",
-                "INSERT INTO openmls_psks VALUES (1, X'01', X'02');",
-            ),
-            (
-                "openmls_key_packages",
-                "provider_version INTEGER NOT NULL, key_package_ref BLOB NOT NULL, key_package BLOB NOT NULL",
-                "INSERT INTO openmls_key_packages VALUES (1, X'01', X'02');",
-            ),
-        ] {
-            let source = Connection::open_in_memory().expect("open provider key preflight database");
-            source
-                .execute_batch(&format!("CREATE TABLE \"{table}\" ({columns}); {row}"))
-                .expect("seed application-managed provider key material");
-            let transaction = source
-                .unchecked_transaction()
-                .expect("begin provider key purge preflight");
-            let names = vec![table.to_string()];
-            let error = ensure_no_unassigned_openmls_key_material(&transaction, &names)
-                .expect_err("unassigned provider key material must block purge");
-            assert!(error.contains("unassigned OpenMLS key material"), "{table}: {error}");
-            transaction.rollback().expect("rollback provider key preflight");
-        }
+    fn populated_psk_table_blocks_real_sql_purge_preflight() {
+        let source = Connection::open_in_memory().expect("open provider key preflight database");
+        source
+            .execute_batch(
+                "CREATE TABLE openmls_psks (
+                    provider_version INTEGER NOT NULL,
+                    psk_id BLOB NOT NULL,
+                    psk_bundle BLOB NOT NULL
+                 );
+                 INSERT INTO openmls_psks VALUES (1, X'01', X'02');",
+            )
+            .expect("seed application-managed PSK material");
+        let transaction = source
+            .unchecked_transaction()
+            .expect("begin provider key purge preflight");
+        let error = ensure_no_unassigned_openmls_key_material(
+            &transaction,
+            &["openmls_psks".to_string()],
+        )
+        .expect_err("unassigned PSK material must block purge");
+        assert!(error.contains("unassigned OpenMLS key material"));
+        transaction.rollback().expect("rollback provider key preflight");
     }
 
     #[test]
@@ -11126,13 +11126,9 @@ mod migration_ownership_schema_tests {
             "openmls_signature_keys"
         ));
         assert!(legacy_migration_account_global_table("client_meta"));
-        assert!(!legacy_migration_account_global_table(
-            "openmls_key_packages"
-        ));
+        assert!(legacy_migration_account_global_table("openmls_key_packages"));
 
-        assert!(legacy_migration_unassigned_key_table(
-            "openmls_key_packages"
-        ));
+        assert!(!legacy_migration_unassigned_key_table("openmls_key_packages"));
         assert!(legacy_migration_unassigned_key_table("openmls_psks"));
         assert!(legacy_migration_unassigned_key_table(
             "openmls_encryption_keys"
