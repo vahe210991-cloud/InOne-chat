@@ -200,17 +200,22 @@ rl.on('line', async (line) => {
       if (!userIds.includes(owner) || userIds.some((userId) => !room.members.includes(userId))) {
         throw new Error('organization fixture users must exactly reference existing room members');
       }
-      store.createOrganization({
-        orgId,
-        name: 'MLS migration integration fixture',
-        status: 'approved',
-        createdBy: owner,
-        createdAt: Date.now(),
-      });
-      for (const userId of userIds) {
-        store.addOrgMember(orgId, userId, userId === owner ? 'owner' : 'member', Date.now());
+      const existingStatus = await store.orgStatus(orgId);
+      if (existingStatus === null) {
+        await store.createOrganization({
+          orgId,
+          name: 'MLS migration integration fixture',
+          status: 'approved',
+          createdBy: owner,
+          createdAt: Date.now(),
+        });
+      } else if (existingStatus !== 'approved') {
+        throw new Error('organization fixture must be approved');
       }
-      store.testOnlyAssociateRoomWithOrganization(roomId, orgId);
+      for (const userId of userIds) {
+        await store.addOrgMember(orgId, userId, userId === owner ? 'owner' : 'member', Date.now());
+      }
+      await store.testOnlyAssociateRoomWithOrganization(roomId, orgId);
       console.log('OK');
     } catch (error) {
       console.log(`ERR ${error.message}`);
