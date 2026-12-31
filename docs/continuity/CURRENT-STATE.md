@@ -299,5 +299,5 @@ Android Apple sign-in is implemented as a server-mediated HTTPS OAuth flow. The 
 - Flutter mobile 52902973488 and Flutter iOS 52902973506 were still running at the latest check; do not claim their current-main acceptance until complete.
 - Organization purge backend/native foundations exist, but the initiating leave handler does not run the lifecycle barrier immediately after creating the operation. No two-independent-device + real server + persistent SQLCipher integration test was found. File/media/cache/push cleanup and physical Keychain/Keystore acceptance remain open. Keep `_organizationPurgeReady=false`.
 - Calls remains fail-closed (`identityBindingVerified=false)); existing protocol proposal is not approved. Obtain independent cryptographic review and owner approval before implementation.
-- Current open PR inventory: 65 (60 to main, 5 stacked). PR #382 is the new Draft implementation plan; PR #299 remains diverged and non-mergeable.
+- Current open PR inventory after PR #383: 66 (61 to main, 5 stacked); 320 branches and 283 closed PRs (147 merged, 136 unmerged). 55 branch refs have no PR-head association. PRs #382 and #383 are documentation-only Drafts; PR #299 remains diverged and non-mergeable.
 - Beta 1.0 remains NO-GO. Next implementation work is organization leave/purge; do not repeat MLS fixes already merged.
