@@ -1,8 +1,8 @@
 # InOne Beta 1.0 — Readiness Report
 
-**Audit date:** 2026-12-29
+**Audit date:** 2026-12-31
 **Repository:** `vahe210991-cloud/InOne-chat`
-**Base:** `main` at `4dc5597fd9f833a40a94022bea4f79aef18fc0e1`
+**Base:** `main` at `5f8c5d526077fa44005253b09ee79036e5f209fc`
 **Branch:** `release/beta1-readiness-audit`
 **Verdict:** **NOT READY FOR BETA 1.0 — Stage 1 evidence collection is complete; release blockers remain.**
 
@@ -14,16 +14,18 @@ This audit is an update, not a replacement of historical evidence. The prior rel
 
 ## 2. Repository and GitHub state
 
+> Historical rows and sections explicitly dated 2026-12-29 remain as audit history. Current-main SHA, CI and GitHub inventory values are superseded by sections 11 and 12 below.
+
 | Check | Status | Evidence |
 |---|---|---|
-| Current main SHA | PASS | `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
-| PR #375 merge | PASS | Merged to main; merge commit equals current main |
-| PR #375 exact-head CI | PASS | Head `3cff231023c95ff3a034ccad9a2b2d9f522aaaca`; Repository change integrity, exact-SHA gate, recovered P0, Flutter mobile, FRB and Flutter iOS all succeeded |
-| Current-main push CI | PASS | Runs 52466525273 (Flutter iOS), 52466525286 (Flutter mobile), 52466525266 (OpenMLS FRB) completed successfully on main SHA `4dc5597fd9f833a40a94022bea4f79aef18fc0e1` |
-| Current-main combined status | PASS (Actions) | All three current-main Actions runs listed above completed successfully; no legacy status contexts are configured |
-| Open PR inventory | PASS | GitHub REST pagination: 65 open PRs, 60 target `main` and 5 target non-main branches; all 65 head refs exist in the 317-branch inventory |
-| Closed PR inventory | PASS | GitHub REST pagination: 277 closed PRs, 141 merged and 136 closed unmerged; 273 unique closed-PR head branches, 199 still present as branch refs and 74 absent |
-| Branch inventory | PASS | GitHub REST pagination returned 317 unique branch refs across four pages; all 65 open-PR head refs are present |
+| Current main SHA | PASS | `5f8c5d526077fa44005253b09ee79036e5f209fc` (PR #381 merge) |
+| PR #381 merge | PASS | Merged to main; merge commit equals current main SHA `5f8c5d526077fa44005253b09ee79036e5f209fc` |
+| PRs #377–#381 exact-head CI | PASS | Each merged MLS fix passed its exact-head acceptance and applicable Engine/PostgreSQL/OpenMLS/Rust/Flutter/native workflows; current-main P0/OpenMLS/Native MLS revalidation also passed |
+| Current-main push CI | PARTIAL | On exact main SHA `5f8c5d526077fa44005253b09ee79036e5f209fc`: P0 52902973613, OpenMLS 52902973507, Native MLS 52902973515, Backend Compose 52902973460, Dev Container 52902973512 and Email/PostgreSQL 52902973518 passed; Flutter mobile 52902973488 and Flutter iOS 52902973506 were still in progress at inspection |
+| Current-main combined status | PARTIAL | Backend, PostgreSQL, OpenMLS, Rust bridge and native MLS checks passed; Flutter mobile/iOS main-push workflows remained in progress at inspection |
+| Open PR inventory | PASS | GitHub REST pagination: 66 open PRs, 61 target `main` and 5 target non-main branches. This includes new PR #382; 64 were open immediately before it was created |
+| Closed PR inventory | PASS | GitHub REST pagination: 283 closed PRs, 147 merged and 136 closed unmerged; 273 unique closed-PR head branches, 199 still present as branch refs and 74 absent |
+| Branch inventory | PASS | GitHub REST pagination returned 320 unique branch refs across four pages; all 65 open-PR head refs are present |
 | Existing release audit overlap | PASS | PR #362 remains open and contains a 2026-12-27 audit based on an older main SHA; PR #357 contains branch/PR consolidation inventory; PR #352 contains broader project inventory |
 | Root roadmap filenames | NOT VERIFIED | `PROJECT-ROADMAP.md`, `PROJECT-CHECKLIST.md`, and `INONE-ROADMAP.md` were not found at repository root. Canonical WBS is `development/PROGRESS-BASELINE.md`; domain plans live under `development/` |
 | `docs/release/` | NOT VERIFIED | Directory did not exist on main at audit start; this PR introduces the requested release evidence documents |
@@ -45,24 +47,24 @@ These comparisons show overlap in `development/SESSION-LOG.md` and continuity fi
 
 GitHub REST pagination (all pages, queried 2026-12-29):
 
-- **317** unique branch refs.
+- **320** unique branch refs.
 - **65** open PRs: **60** target `main`, **5** target non-main branches.
 - **277** closed PRs: **141 merged**, **136 closed without merge**.
 - **65** branch refs are heads of open PRs; all exist.
-- **199** branch refs are heads of closed PRs; **74** closed-PR head refs no longer exist.
-- **53** branch refs have no associated open or closed PR head. They are review-only, not safe to delete automatically. They include Feed worker/comments work, auth/recovery, MLS cleanup/security, contact-card integration, backup/snapshot and temporary rebase branches.
+- **199** branch refs are heads of closed PRs; **80** closed-PR head refs no longer exist.
+- **55** branch refs have no associated open or closed PR head. They are review-only, not safe to delete automatically. They include Feed worker/comments work, auth/recovery, MLS cleanup/security, contact-card integration, backup/snapshot and temporary rebase branches.
 
-The 53 no-PR-head refs are:
+The 55 no-PR-head refs are:
 
-`artifacts/p0-bundles`, `audit/inone-ci-coverage-overlap-2026-12-25`, `audit/stage-3-api-backend-2026-11-11`, `backup/pr118-pre-main-sync-2026-11-21`, `backup/pr-87-pre-main-sync-2026-11-22`, `chore/feed-ui-source-drop-2026-12-12`, `development`, `docs/development-environment-2026-11-13`, `docs/feed-social-decisions-2026-12-15`, `docs/inone-architecture-skeleton-2026-11-18`, `docs/inone-identity-design-localization`, `docs/repository-branch-map-2026-11-18`, `engine-poc`, `feat/auth-senior-backend-implementation-2026-11-26`, `feat/feed-comments-beta1-2026-12-22`, `feat/feed-upload-worker-e2e-acceptance-2026-12-22`, `feat/recovery-confirmation-deep-links-2026-11-15`, `feature/beta1-contact-card-mobile-2026-11-27`, `feature/beta1-five-screens-isolated-2026-11-23`, `feature/beta1-nonoverlap-profile-workspace-2026-11-23`, `feature/beta1-profile-workspace-main-sync-2026-11-23`, `feature/contact-card-package-import-2026-12-02`, `feature/contact-card-package-review-2026-12-01`, `feature/email-delivery-service-2026-11-16`, `feature/feed-native-screen-integration-2026-12-12`, `fix/a2-temp-flutter-scaffold-and-ci-response-rule-2026-11-20`, `fix/android-path-provider-jni-smoke-2026-11-19`, `fix/auth-pin-security-continuation-2026-12-04`, `fix/feed-patch-integration`, `fix/mls-a1-ffi-path-validation-2026-11-19`, `integrate/pr59-on-current-flutter-2026-11-20`, `integration/beta1-notifications-2026-12-17`, `integration/contact-card-claude-package-2026-12-03`, `integration/g2-engine-b-pr90-regression-port-2026-11-23`, `integration/g2-org-requests-main-sync-2026-11-23`, `integration/g2-pr90-engine-b-main-2026-11-22`, `integration/pr131-on-main-2026-11-23`, `lockfile-refresh-pr116`, `security/native-cleanup-key-enrollment-main-sync-final-2026-12-10`, `security/native-cleanup-key-enrollment-sync-2026-12-10`, `security/native-cleanup-key-enrollment-synced-2026-12-10`, `security/openmls-092-compat-hardening-2026-11-27`, `security/remove-biometric-test-private-material-2026-12-10`, `security/secretless-test-signature-vectors-2026-12-10`, `stage0/identity-readiness-2026-11-13`, `tmp/beta1-pretest-rebase-2026-11-16`, `tmp/rebase-feed-post-lifecycle-2026-12-22`, `tmp/rebase-feed-worker-cleanup-2026-12-22`, `tmp/rebase-feed-worker-e2e-2026-12-22`, `tmp/rebase-pr71-2026-11-17`, `work/auth-security-beta1-post169-2026-11-29`, `work/chats-groups-contacts-beta1-2026-11-29`, `work/mls-membership-revocation-post169-2026-11-29`.
+`artifacts/p0-bundles`, `audit/inone-ci-coverage-overlap-2026-12-25`, `audit/stage-3-api-backend-2026-11-11`, `backup/pr118-pre-main-sync-2026-11-21`, `backup/pr-87-pre-main-sync-2026-11-22`, `chore/feed-ui-source-drop-2026-12-12`, `development`, `docs/development-environment-2026-11-13`, `docs/feed-social-decisions-2026-12-15`, `docs/inone-architecture-skeleton-2026-11-18`, `docs/inone-identity-design-localization`, `docs/repository-branch-map-2026-11-18`, `engine-poc`, `feat/auth-senior-backend-implementation-2026-11-26`, `feat/feed-comments-beta1-2026-12-22`, `feat/feed-upload-worker-e2e-acceptance-2026-12-22`, `feat/recovery-confirmation-deep-links-2026-11-15`, `feature/beta1-contact-card-mobile-2026-11-27`, `feature/beta1-five-screens-isolated-2026-11-23`, `feature/beta1-nonoverlap-profile-workspace-2026-11-23`, `feature/beta1-profile-workspace-main-sync-2026-11-23`, `feature/contact-card-package-import-2026-12-02`, `feature/contact-card-package-review-2026-12-01`, `feature/email-delivery-service-2026-11-16`, `feature/feed-native-screen-integration-2026-12-12`, `fix/a2-temp-flutter-scaffold-and-ci-response-rule-2026-11-20`, `fix/android-path-provider-jni-smoke-2026-11-19`, `fix/auth-pin-security-continuation-2026-12-04`, `fix/feed-patch-integration`, `fix/mls-a1-ffi-path-validation-2026-11-19`, `integrate/pr59-on-current-flutter-2026-11-20`, `integration/beta1-notifications-2026-12-17`, `integration/contact-card-claude-package-2026-12-03`, `integration/g2-engine-b-pr90-regression-port-2026-11-23`, `integration/g2-org-requests-main-sync-2026-11-23`, `integration/g2-pr90-engine-b-main-2026-11-22`, `integration/pr131-on-main-2026-11-23`, `lockfile-refresh-pr116`, `security/native-cleanup-key-enrollment-main-sync-final-2026-12-10`, `security/native-cleanup-key-enrollment-sync-2026-12-10`, `security/native-cleanup-key-enrollment-synced-2026-12-10`, `security/openmls-092-compat-hardening-2026-11-27`, `security/remove-biometric-test-private-material-2026-12-10`, `security/secretless-test-signature-vectors-2026-12-10`, `stage0/identity-readiness-2026-11-13`, `tmp/beta1-pretest-rebase-2026-11-16`, `tmp/rebase-feed-post-lifecycle-2026-12-22`, `tmp/rebase-feed-worker-cleanup-2026-12-22`, `tmp/rebase-feed-worker-e2e-2026-12-22`, `tmp/rebase-pr71-2026-11-17`, `work/auth-security-beta1-post169-2026-11-29`, `work/chats-groups-contacts-beta1-2026-11-29`, `work/mls-membership-revocation-post169-2026-11-29`
 
 ### High-risk open-PR and branch relationships
 
-- **#374 Media Engine integration:** branch is 91 commits ahead / 1 behind main. It contains the exact head of #366 as an ancestor (85 commits ahead, 0 behind from #366) and integrates merged-to-branch PRs #364/#365. It also changes `.github/workflows/flutter-ios-validation.yml`, which main changed in #375. Rebase/resolve this overlap and rerun exact-SHA CI before merge. Keep #366 open until #374 is accepted; then #366 can be closed as superseded.
-- **#346 Feed comments API:** 35 ahead / 517 behind main. Its v2 branch diverges from orphan branch `feat/feed-comments-beta1-2026-12-22` (19 ahead / 13 behind); do not merge either branch wholesale. #347's contract branch is 10 ahead / 516 behind and needs reconciliation with the actual API implementation.
-- **#299 six missing flows:** 252 ahead / 541 behind main, touching mobile auth, app host, migrations and MLS integration. This is not a safe direct merge; extract and test still-missing flows selectively against current main.
-- **#176 chat/groups:** 58 ahead / 2,299 behind main, with broad engine, MLS client and mobile changes. Current main already contains parts of this work; do not merge the old branch wholesale.
-- **#89 G2 document lifecycle:** 90 ahead / 2,861 behind main; targets a branch from #87, which was closed unmerged. Requires explicit ancestry/rebase review before any Beta 1 port.
+- **#374 Media Engine integration:** branch is 91 commits ahead / 7 behind main. It contains the exact head of #366 as an ancestor (85 commits ahead, 0 behind from #366) and integrates merged-to-branch PRs #364/#365. It also changes `.github/workflows/flutter-ios-validation.yml`, which main changed in #375. Rebase/resolve this overlap and rerun exact-SHA CI before merge. Keep #366 open until #374 is accepted; then #366 can be closed as superseded.
+- **#346 Feed comments API:** 35 ahead / 523 behind main. Its v2 branch diverges from orphan branch `feat/feed-comments-beta1-2026-12-22` (19 ahead / 13 behind); do not merge either branch wholesale. #347's contract branch is 10 ahead / 516 behind and needs reconciliation with the actual API implementation.
+- **#299 six missing flows:** 252 ahead / 547 behind main, touching mobile auth, app host, migrations and MLS integration. This is not a safe direct merge; extract and test still-missing flows selectively against current main.
+- **#176 chat/groups:** 58 ahead / 2,305 behind main, with broad engine, MLS client and mobile changes. Current main already contains parts of this work; do not merge the old branch wholesale.
+- **#89 G2 document lifecycle:** 90 ahead / 2,867 behind main; targets a branch from #87, which was closed unmerged. Requires explicit ancestry/rebase review before any Beta 1 port.
 - **#226 organization erasure audit:** 6 ahead / 1,275 behind main; it targets the branch from merged #207. Its audit remains useful, but no source integration is implied.
 - **#249 Native MLS CI acceptance** and **#211 Calls Gate 0** are old documentation branches, not proof of current-main runtime acceptance.
 - Five open PRs target non-main branches: #226, #89, #62, #51 and #29. Their target branches are associated with prior PR heads (#207, #87, #61/#79, #50 and #28 respectively). Treat them as stacked work, not independent main-ready PRs.
@@ -98,13 +100,14 @@ The historical directory name `inone-development-archive-0.6.0` does not make En
 
 Required next proof: current exact-SHA native workflows; real Android/iOS installation; two-device send/receive; restart/offline/reconnect; Welcome/Commit; SQLCipher crash/reopen; key-loss fail-closed; member removal and epoch exclusion. No plaintext fallback is acceptable.
 
-#### P1 source and test inventory
+#### P1 source and test inventory — reconciled after PRs #377–#381
 
-- **Invalid UTF-8:** canonical `tests/outbox.rs` contains an Engine-backed regression that sends bytes `[0xff, 0xfe, 0xfd]` followed by a valid message in the same room. It asserts the first event is `Incoming::Unreadable`, the next event is readable, and the room does not enter `RecoveryRequired`. Source/test: PASS; execution on current main SHA: NOT RUN.
-- **Durable inbox:** canonical `INBOX_POLICY.md` requires one SQLCipher transaction for OpenMLS ratchet/group state, inbox row, processed marker and fixed unreadable diagnostic. ACK is idempotent and follows durable acceptance. Limits are 10,000 pending rows, 32 MiB combined pending text and 30-day acknowledged-row retention. `tests/outbox.rs` contains process-kill/reopen failpoints, including after inbound transaction COMMIT. Source/test inventory: PASS; current-main exact-SHA execution: PASS in run 52469790735 on audit head `553112ec4a4a9dc77091e7d1a08c516f587cb898`.
-- **Remove Commit:** `Client::remove_member` and Rust FFI operation exist; the API contract describes server/MLS membership reconciliation and a durable membership journal. The inspected `tests/membership_journal.rs` exercises invitation Commit replay and journal failures, not a Remove Commit scenario. Repository code search did not locate a test asserting removed-member exclusion from the next epoch. Remove Commit runtime/negative acceptance: NOT VERIFIED and remains a Stage 2 blocker.
-- **Documentation inconsistency:** `architecture/decisions/ADR-MLS-SQLCIPHER-ATOMICITY.md` contains conflicting status text: a later section records successful exact-SHA validation on `aabc64cc8bb74981fa0fe20c626f48761b556f7d`, while older checklist text still says post-COMMIT coverage awaits CI and the footer says native MLS is disabled by default. The latter is superseded by PR #363. Preserve this historical ADR and reconcile it in a separate documentation-only follow-up; do not mix it into MLS code changes.
-- **Journal mode:** SQLite default journal mode is used. WAL-specific crash/recovery behavior is not claimed.
+- **Invalid UTF-8:** PR #381 added the canonical inbound recovery regression. It verifies malformed bytes are retained as unreadable, the next valid message is readable and the room does not enter `RecoveryRequired`. PR-head exact-SHA CI passed; current-main Native MLS validation 52902973515 and P0 validation 52902973613 passed on `5f8c5d526077fa44005253b09ee79036e5f209fc`.
+- **Durable inbox and ACK:** PR #378 added durable inbox/ACK ordering and recovery; PR #379 added ACK persistence across process/session restart. Exact-head workflows passed; current-main Native MLS validation 52902973515 and P0 validation 52902973613 passed.
+- **Remove Commit and exclusion:** PR #377 added the real OpenMLS Remove Commit path/test; PR #380 added cryptographic rejection of post-removal ciphertext by the excluded member. Exact-head workflows passed; current-main OpenMLS validation 52902973507 and Native MLS validation 52902973515 passed.
+- **Current-main server/native evidence:** P0 source validation 52902973613 passed Backend Node, PostgreSQL integration, Rust bridge checks/tests, OpenMLS tests, RustSec, room-list regression and SBOM. OpenMLS client validation 52902973507 passed the Rust client + real Engine integration suite. Native MLS validation 52902973515 passed canonical B MLS client regression tests, iOS Keychain native target build and persistent Flutter Rust bridge host tests.
+- **Still open:** Key Package claim/replay, operation-id idempotency/race matrix and broader fault-injection cases remain separate acceptance items. Physical Android/iOS device acceptance, protected Keychain/Keystore runtime and two-device release acceptance are not implied by these CI runs.
+- **Storage policy:** SQLCipher remains the local storage boundary; no Dart SQLCipher key or plaintext fallback is permitted. No WAL-specific recovery guarantee is claimed unless separately tested.
 
 ### 4.2 Calls
 
@@ -122,7 +125,9 @@ Engine B config defaults `requirePhone` to true and `smsEnabled` to false. Produ
 
 **Status: BLOCKED.**
 
-Current `mobile/lib/app/inone_mobile_app.dart` sets `_organizationPurgeReady = false`; the active host returns an explicit unavailable notice instead of invoking leave/purge. The purge contract says native cleanup-key enrollment, signed cleanup transport, local purge orchestration and lifecycle barriers are integrated, but physical Android/iOS acceptance and residual erasure boundaries remain open. The dedicated OR-01 / SCREEN-195 physical acceptance record is NOT RUN / BLOCKED. Do not flip the gate until real-device Keychain/Keystore and scoped-erasure acceptance passes.
+The backend state machine, initiated/delegated MLS purge coordinator, target-device tombstone ledger and native executor are present. Native cleanup persists deny markers, removes legacy room rows, deletes isolated SQLCipher files/sidecars and protected database keys, verifies absence, then sends server ACK and clears the tombstone. Offline/revoked devices have a signed cleanup-only discovery/fetch/ACK path.
+
+Two gaps remain decisive. First, `_leaveOrganization()` initiates the server operation and updates the UI but does not run `_runOrganizationLifecycleBarrier()` immediately; it also retains organization cover bytes `_organizationCoverBytes` and selected-room project state `_activeProject` in memory after deselecting the organization. The barrier currently runs during authenticated load, app resume and push navigation and returns without work when no authenticated native MLS session exists; the leave path must fail closed in that state. Second, the backend test suite simulates a sibling device ACK through the store rather than driving two independent native clients against a real server and persistent stores. `InOneEncryptedDocumentStore` stores organization-creation application documents owned by the applicant account, not existing-organization membership data. It must remain outside member-leave/member-removal purge; `purgeAccount` is the account-wide logout/revocation path. MLS attachment manifests and pending encrypted upload ciphertext are stored in `client_attachments` and `client_attachment_outbox` inside the isolated organization SQLCipher database, so deleting that database and its sidecars removes them. The audited native path did not identify a separate attachment staging directory. Preview/cache, queued file work, push subscription and OS-owned notification-copy boundaries still require physical-device verification. OR-01 physical Android/iOS acceptance remains NOT RUN. Do not flip `_organizationPurgeReady` until the immediate orchestration, real two-device server/SQLCipher test and physical Keychain/Keystore/filesystem acceptance pass.
 
 ### 4.5 Feed publishing and media
 
@@ -153,7 +158,7 @@ No evidence was established in this audit for an accepted staging environment, p
 | Native MLS enabled by default | PASS | Current production Dart compile-time default is true |
 | MLS cryptographic/runtime acceptance | NOT VERIFIED | No physical devices or two-device test performed in this audit |
 | SQLCipher and protected key-store runtime | NOT VERIFIED | Source/dependencies present; device runtime proof absent |
-| Invalid UTF-8 / durable inbox / Remove Commit | NOT VERIFIED | Existing issue history and tests require fresh exact-SHA execution and source-level scenario verification |
+| Invalid UTF-8 / durable inbox / Remove Commit | PASS (CI exact main SHA) | PRs #377–#381 merged; current main P0 52902973613, OpenMLS 52902973507 and Native MLS 52902973515 passed. Key Package replay/idempotency and physical-device acceptance remain open |
 | Calls secure media identity | BLOCKED | Hard-coded identity gate remains false; independent review/native binding not complete |
 | Phone required / SMS excluded | PASS (decision/config) | Defaults and owner decision align; E2E remains NOT VERIFIED |
 | Email recovery independent of phone | NOT VERIFIED | Requires current-main real E2E execution |
@@ -188,7 +193,7 @@ The owner-approved WBS v1.1 remains unchanged: Beta 1.0 baseline is 42% implemen
 
 ## 9. Audit limitations
 
-This repository mandates GitHub App-only access and GitHub Actions-only execution. No local clone, local Git, local builds or tests were used. Source inspection is therefore distinguished from executed verification. Initial search results were bounded; full GitHub REST pagination subsequently verified 317 branches, 65 open PRs and 277 closed PRs. Physical devices, production infrastructure and real user data were not accessed.
+This repository mandates GitHub App-only access and GitHub Actions-only execution. No local checkout was established or used, and no local build/test was run; a local clone attempt failed before checkout. All repository edits and verification were performed through GitHub App operations and GitHub Actions. Source inspection is therefore distinguished from executed verification. Initial search results were bounded; full GitHub REST pagination subsequently verified 317 branches, 65 open PRs and 277 closed PRs. Physical devices, production infrastructure and real user data were not accessed.
 
 ## 10. Stage 1 decision
 
@@ -206,3 +211,19 @@ The three current-main push workflows have now completed successfully on exact m
 The audit PR head `553112ec4a4a9dc77091e7d1a08c516f587cb898` also passed repository integrity run 52469790774, exact-SHA acceptance gate run 52469790839, and P0 source validation run 52469790735. The P0 run's Backend Node, PostgreSQL integration, OpenMLS client, Rust bridge, RustSec, room-list regression, SBOM, Rust format and lockfile-generation jobs all passed.
 
 These are CI/source test results, not physical-device or release-environment acceptance. The readiness audit is complete as an inventory; Beta 1.0 remains NO-GO until blockers B1–B9 and B12–B14 are closed or explicitly scoped out by the owner with evidence.
+
+
+## 11. Reconciliation — 2026-12-31 after PR #381
+
+Current main is `5f8c5d526077fa44005253b09ee79036e5f209fc`. PRs #377–#381 are merged and their five MLS P1 fixes are no longer implementation blockers to repeat. The current-main P0, OpenMLS and Native MLS workflows listed above passed on this exact SHA. Flutter mobile and iOS push runs 52902973488 and 52902973506 were still running at the time of this update; their results are not transferred from PR heads.
+
+The live PR inventory is 65 open (60 to main, 5 stacked) and includes PR #382. PR #375 has merged since the 2026-12-29 inventory snapshot. The exact per-PR classification and current-main ancestry comparisons are in `development/BETA1-NEXT-IMPLEMENTATION-PLAN.md`.
+
+Beta 1.0 remains **NO-GO**. The next P1 implementation is organization leave/purge: immediate post-leave barrier orchestration, independent-device integration acceptance, and explicit file/media/cache/push cleanup proof. Keep `_organizationPurgeReady=false`. Secure Calls remains blocked pending protocol approval and independent cryptographic review.
+
+
+## 12. GitHub inventory refresh — 2026-12-31
+
+A fresh paginated REST read after opening documentation PRs #382 and #383 returned **320 branch refs**, **66 open PRs** (61 target `main`, 5 stacked), and **283 closed PRs** (147 merged, 136 closed unmerged). Of 279 unique closed-PR head refs, 199 still exist and 80 are absent. **55** branch refs have no associated open/closed PR head and remain preserved for manual retention review. The 55 current names are listed above.
+
+The current open-PR category count is 24 Dependabot, 33 documentation/architecture and 9 code/integration after manually classifying four mixed titles (#158, #156, #51 as documentation and #127 as code). No PR or branch was closed or deleted.
