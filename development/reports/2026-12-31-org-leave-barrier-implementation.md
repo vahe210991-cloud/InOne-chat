@@ -45,3 +45,11 @@ Status: Partial implementation; organization purge readiness remains blocked.
 - Complete preview/cache/push/OS-owned notification-copy cleanup evidence.
 
 These are required before setting `_organizationPurgeReady = true`. This PR is a necessary orchestration repair, not completion of Stage 1.
+
+## Additional server and native integration work
+
+- The target device now may resolve `GET /mls/groups/:id/storage-scope` only for a room in its immutable purge snapshot while the operation is `awaiting_mls`. This is needed because the native session resolves the existing organization SQLCipher client before creating the self-removal Commit. The exception closes when MLS removal completes.
+- A backend regression test asserts the narrow storage-scope allowance during `awaiting_mls` and denial once the operation reaches `awaiting_device_purge`.
+- Added a native Engine-backed two-device integration test with two independent device sessions for the same Alice account and separate SQLCipher stores. Device B goes offline; device A leaves, removes all Alice MLS leaves, stages a durable tombstone, restarts before ACK and purges only organization A. Device B reconnects, discovers its pending assignment and purges its own organization A store. A second organization database and message history must remain available on both devices.
+
+The new two-device test uses the canonical Engine B HTTP server and real SQLCipher stores, but its server-side store is currently the test harness's in-memory backend. Exact-SHA execution is pending, and persistent PostgreSQL execution is still required before claiming full real-backend acceptance.
