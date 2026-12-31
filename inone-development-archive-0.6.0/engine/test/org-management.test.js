@@ -519,9 +519,8 @@ test('self-leave storage-scope recovery is limited to assigned devices and close
     assert.equal(lateDeviceScope.status, 403,
       'a device approved after the purge snapshot has no storage-scope exception');
 
-    const [carolDevice] = await s.store.devicesOfUser(CAROL);
     const removalCommit = await s.store.mlsApplyCommit(room, 1, {
-      senderId: CAROL, deviceId: carolDevice.deviceId,
+      senderId: CAROL, deviceId: s.carol.deviceId,
       clientOperationId: null, requestFingerprint: null,
       keyPackageClaimId: null, joinRequestUserId: null,
       commit: Buffer.from('self-leave-remove-commit'), welcomes: [],
