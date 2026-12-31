@@ -3937,6 +3937,93 @@ mod tests {
         .expect("open real MLS session against Engine B")
     }
 
+    fn migration_test_open_approved_session(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+        approver_token: &str,
+    ) -> MlsSession {
+        let password = "post-migration-acceptance-test-password";
+        let _ = migration_test_post_json(
+            base,
+            "/register",
+            serde_json::json!({ "userId": user_id, "password": password }),
+        );
+        let login = migration_test_post_json(
+            base,
+            "/login",
+            serde_json::json!({
+                "userId": user_id,
+                "password": password,
+                "deviceId": device_id
+            }),
+        );
+        let access_token = if let Some(token) = login["token"].as_str() {
+            token.to_string()
+        } else {
+            let approval_id = login["approvalId"]
+                .as_str()
+                .expect("new device login returns approval ID");
+            let code = login["code"]
+                .as_str()
+                .expect("new device login returns approval code");
+            let poll_secret = login["pollSecret"]
+                .as_str()
+                .expect("new device login returns private poll secret");
+            let approved = migration_test_post_json_with_token(
+                base,
+                &format!("/approvals/{approval_id}/approve"),
+                serde_json::json!({ "code": code }),
+                approver_token,
+            );
+            assert_eq!(approved["approved"], true, "existing device approves new device");
+            let claim = migration_test_post_json(
+                base,
+                &format!("/approvals/{approval_id}/claim"),
+                serde_json::json!({ "pollSecret": poll_secret }),
+            );
+            claim["token"]
+                .as_str()
+                .expect("approved new device receives access token")
+                .to_string()
+        };
+        let refresh_token = if login["token"].is_string() {
+            login["refreshToken"]
+                .as_str()
+                .expect("refresh token")
+                .to_string()
+        } else {
+            let approval_id = login["approvalId"].as_str().expect("approval ID");
+            // Claim is intentionally repeated only for the approved one-time poll
+            // response when obtaining the refresh credential from the same result.
+            let claim = migration_test_post_json(
+                base,
+                &format!("/approvals/{approval_id}/claim"),
+                serde_json::json!({
+                    "pollSecret": login["pollSecret"].as_str().expect("poll secret")
+                }),
+            );
+            claim["refreshToken"]
+                .as_str()
+                .expect("approved new device receives refresh token")
+                .to_string()
+        };
+        open_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            access_token,
+            refresh_token,
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("open approved real MLS session against Engine B")
+    }
+
     fn migration_test_open_session_with_token(
         base: &str,
         user_id: &str,
@@ -4608,13 +4695,14 @@ mod tests {
             Arc::clone(&keys_a),
             Arc::clone(&control_keys_a),
         );
-        let mut alice_b = migration_test_open_session(
+        let mut alice_b = migration_test_open_approved_session(
             &engine.base,
             &alice_user,
             &alice_device_b,
             &alice_b_dir,
             Arc::clone(&keys_b),
             Arc::clone(&control_keys_b),
+            &alice_a_token,
         );
         let mut bob = migration_test_open_session(
             &engine.base,
