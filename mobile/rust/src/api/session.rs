@@ -4182,6 +4182,76 @@ mod tests {
         (alice_fixture, bob_fixture)
     }
 
+    fn create_three_party_legacy_fixtures(
+        device_a: &MlsSession,
+        device_b: &MlsSession,
+        peer: &MlsSession,
+        room_ids: &[String],
+        root: &std::path::Path,
+    ) -> [std::path::PathBuf; 3] {
+        use std::io::Write;
+
+        let sessions = [device_a, device_b, peer];
+        let labels = ["device-a", "device-b", "peer"];
+        let mut signer_paths = Vec::new();
+        let mut identities = Vec::new();
+        for (session, label) in sessions.into_iter().zip(labels) {
+            let signer = session
+                .keys
+                .load_device_signing_identity(&session.identity_scope)
+                .expect("load protected device MLS signing identity")
+                .expect("protected device MLS signing identity exists");
+            let signer_path = root.join(format!("{label}-legacy-signer.json"));
+            std::fs::File::create(&signer_path)
+                .and_then(|mut file| file.write_all(&signer))
+                .expect("write protected legacy signer input");
+            signer_paths.push(signer_path);
+            identities.push(format!("{}/{}", session.user_id, session.device_id));
+        }
+
+        let fixtures = [
+            root.join("device-a-openmls-0.8.1.sqlcipher"),
+            root.join("device-b-openmls-0.8.1.sqlcipher"),
+            root.join("peer-openmls-0.8.1.sqlcipher"),
+        ];
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../development/openmls-legacy-fixture/Cargo.toml");
+        let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture",
+        );
+        let mut command = if generator.is_file() {
+            std::process::Command::new(generator)
+        } else {
+            let mut cargo = std::process::Command::new("cargo");
+            cargo
+                .arg("run")
+                .arg("--locked")
+                .arg("--manifest-path")
+                .arg(manifest)
+                .arg("--");
+            cargo
+        };
+        let status = command
+            .arg("--three-party")
+            .arg(&fixtures[0])
+            .arg(&fixtures[1])
+            .arg(&fixtures[2])
+            .arg(room_ids.join(","))
+            .arg(&identities[0])
+            .arg(&identities[1])
+            .arg(&identities[2])
+            .arg(&signer_paths[0])
+            .arg(&signer_paths[1])
+            .arg(&signer_paths[2])
+            .status()
+            .expect("run genuine OpenMLS 0.8.1 three-party fixture generator");
+        assert!(
+            status.success(),
+            "genuine shared three-party OpenMLS 0.8.1 fixture generation failed: {status}"
+        );
+        fixtures
+    }
+
     fn install_legacy_provider_state(session: &MlsSession, fixture_path: &std::path::Path) {
         let database_key = session
             .keys
