@@ -4756,12 +4756,12 @@ mod tests {
         assert!(recovered_rooms.contains(&room_a2));
         assert!(recovered_rooms.contains(&room_b));
         assert!(
-            !alice_a.mls_members_of(room_a.clone()).unwrap().iter()
+            !alice_a.members_of(room_a.clone()).unwrap().iter()
                 .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
             "the first accepted self-removal Commit remains durable after restart"
         );
         assert!(
-            alice_a.mls_members_of(room_a2.clone()).unwrap().iter()
+            alice_a.members_of(room_a2.clone()).unwrap().iter()
                 .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
             "the second organization A room still requires its self-removal Commit"
         );
