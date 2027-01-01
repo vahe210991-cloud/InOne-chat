@@ -347,10 +347,35 @@ fn validate_legacy_migration_ownership_with_policy(
     if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true)
         && !allow_pending_encryption_keys
     {
-        return Err(
-            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning"
-                .to_string(),
-        );
+        // Keep the fail-closed decision, but report the ownership evidence that
+        // prevented cutover. Never include public-key bytes or serialized key data.
+        let unresolved = inventory
+            .get("ownership")
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter(|entry| {
+                        entry.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+                    })
+                    .map(|entry| {
+                        let table = entry.get("table").and_then(Value::as_str).unwrap_or("<unknown>");
+                        let scope = entry.get("scope").and_then(Value::as_str).unwrap_or("<unknown>");
+                        let row_count = entry.get("rowCount").and_then(Value::as_u64).unwrap_or(0);
+                        let evidence = entry.get("evidence").and_then(Value::as_str).unwrap_or("no evidence");
+                        format!("{table}:{scope}:{row_count}:{evidence}")
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let foreign_key_violations = inventory
+            .get("foreignKeyViolationCount")
+            .and_then(Value::as_u64)
+            .unwrap_or(u64::MAX);
+        return Err(format!(
+            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning (classificationComplete={:?}, foreignKeyViolations={foreign_key_violations}, unresolved={unresolved:?})",
+            inventory.get("classificationComplete").and_then(Value::as_bool)
+        ));
     }
     if inventory.get("formatVersion").and_then(Value::as_u64) != Some(2) {
         return Err("legacy MLS ownership inventory has an unsupported format".to_string());
