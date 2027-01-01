@@ -1,6 +1,6 @@
 use openmls::prelude::tls_codec::{Deserialize as TlsDeserialize, Serialize as TlsSerialize};
 use openmls::prelude::{
-    BasicCredential, Ciphersuite, CredentialWithKey, KeyPackage, LeafNodeParameters, MlsGroup,
+    BasicCredential, Ciphersuite, CredentialWithKey, KeyPackage, MlsGroup,
     MlsGroupCreateConfig, OpenMlsProvider,
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -341,9 +341,9 @@ fn generate_three_party_fixtures(
         assert_eq!(group_a.members().count(), 3);
 
         let welcome_wire = welcome.tls_serialize_detached().expect("serialize three-party Welcome");
-        for (label, provider, signer) in [
-            ("device B", &provider_b, &signers[1]),
-            ("peer", &provider_peer, &signers[2]),
+        for (label, provider) in [
+            ("device B", &provider_b),
+            ("peer", &provider_peer),
         ] {
             let welcome = match openmls::prelude::MlsMessageIn::tls_deserialize_exact(&welcome_wire)
                 .expect("deserialize three-party Welcome")
