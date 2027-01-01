@@ -339,12 +339,6 @@ fn generate_three_party_fixtures(
         group_a.merge_pending_commit(&provider_a).expect("merge legacy three-party Add commit");
         assert_eq!(group_a.epoch().as_u64(), 1);
         assert_eq!(group_a.members().count(), 3);
-        group_a
-            .self_update(&provider_a, &signers[0], LeafNodeParameters::default())
-            .expect("create device A genuine self-update key material");
-        group_a
-            .clear_pending_commit(provider_a.storage())
-            .expect("clear device A fixture-only self-update commit");
 
         let welcome_wire = welcome.tls_serialize_detached().expect("serialize three-party Welcome");
         for (label, provider, signer) in [
@@ -365,12 +359,6 @@ fn generate_three_party_fixtures(
             assert_eq!(joined.group_id().as_slice(), room_id.as_bytes());
             assert_eq!(joined.epoch().as_u64(), 1);
             assert_eq!(joined.members().count(), 3);
-            joined
-                .self_update(provider, signer, LeafNodeParameters::default())
-                .unwrap_or_else(|error| panic!("{label} creates genuine self-update key material: {error}"));
-            joined
-                .clear_pending_commit(provider.storage())
-                .unwrap_or_else(|error| panic!("{label} clears fixture-only self-update commit: {error}"));
         }
         drop(group_a);
     }
@@ -391,10 +379,10 @@ fn generate_three_party_fixtures(
         ("peer", &*connection_peer),
     ] {
         // Every persisted group-scoped provider row must resolve to one of
-        // this fixture's canonical GroupIds. Proposals are intentionally
-        // allowed to be absent: a valid MLS group with no pending proposals
-        // has no openmls_proposals rows. Other provider tables are expected
-        // to carry state for every generated room in this fixture.
+        // this fixture's canonical GroupIds. Proposals and own leaf nodes are
+        // optional transient state: an idle, fully committed MLS group has
+        // neither queued proposals nor pending self-update leaf nodes.
+        // Group data and epoch key-pair state must exist for every room.
         for table in [
             "openmls_group_data",
             "openmls_proposals",
@@ -413,7 +401,7 @@ fn generate_three_party_fixtures(
                 actual_group_ids.is_subset(&expected_group_ids),
                 "{label} {table} contains an unknown or non-canonical OpenMLS GroupId"
             );
-            if table != "openmls_proposals" {
+            if table != "openmls_proposals" && table != "openmls_own_leaf_nodes" {
                 assert_eq!(
                     actual_group_ids,
                     expected_group_ids,
