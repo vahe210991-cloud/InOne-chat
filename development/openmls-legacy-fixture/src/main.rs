@@ -1,6 +1,6 @@
 use openmls::prelude::tls_codec::{Deserialize as TlsDeserialize, Serialize as TlsSerialize};
 use openmls::prelude::{
-    BasicCredential, Ciphersuite, CredentialWithKey, KeyPackage, MlsGroup,
+    BasicCredential, Ciphersuite, CredentialWithKey, KeyPackage, LeafNodeParameters, MlsGroup,
     MlsGroupCreateConfig, OpenMlsProvider,
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -185,7 +185,7 @@ fn generate_two_party_fixture(
         None,
     )
     .expect("stage Bob's genuine legacy Welcome");
-    let mut bob_group = staged
+    let bob_group = staged
         .into_group(&bob_provider)
         .expect("Bob joins the genuine legacy group");
     assert_eq!(bob_group.group_id().as_slice(), room_id.as_bytes());
@@ -354,7 +354,7 @@ fn generate_three_party_fixtures(
             let staged = openmls::prelude::StagedWelcome::new_from_welcome(
                 provider, &join_config, welcome, None,
             ).unwrap_or_else(|error| panic!("stage {label} legacy Welcome: {error}"));
-            let mut joined = staged.into_group(provider)
+            let joined = staged.into_group(provider)
                 .unwrap_or_else(|error| panic!("{label} joins genuine legacy MLS group: {error}"));
             assert_eq!(joined.group_id().as_slice(), room_id.as_bytes());
             assert_eq!(joined.epoch().as_u64(), 1);
