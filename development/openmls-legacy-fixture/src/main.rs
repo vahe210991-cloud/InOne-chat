@@ -219,8 +219,9 @@ fn generate_two_party_fixture(
             )
             .expect("count persisted legacy group rows");
         assert!(group_rows > 0, "{label} legacy group must be persisted");
-        let group_id = serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
-            .expect("encode two-party legacy GroupId");
+        let group_id =
+            serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
+                .expect("encode two-party legacy GroupId");
         let own_leaf_rows: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM openmls_own_leaf_nodes WHERE group_id = ?1",
@@ -228,7 +229,10 @@ fn generate_two_party_fixture(
                 |row| row.get(0),
             )
             .expect("count persisted device-owned pending update leaf nodes");
-        assert!(own_leaf_rows > 0, "{label} pending self-update leaf must be persisted");
+        assert!(
+            own_leaf_rows > 0,
+            "{label} pending self-update leaf must be persisted"
+        );
         let epoch_key_rows: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM openmls_epoch_keys_pairs WHERE group_id = ?1",
@@ -236,7 +240,10 @@ fn generate_two_party_fixture(
                 |row| row.get(0),
             )
             .expect("count persisted group epoch key pairs");
-        assert!(epoch_key_rows > 0, "{label} group epoch key pairs must be persisted");
+        assert!(
+            epoch_key_rows > 0,
+            "{label} group epoch key pairs must be persisted"
+        );
         let cipher_version: String = connection
             .query_row("PRAGMA cipher_version", [], |row| row.get(0))
             .expect("verify persisted legacy SQLCipher");
