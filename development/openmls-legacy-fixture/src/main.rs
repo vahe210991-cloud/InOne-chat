@@ -361,9 +361,11 @@ fn generate_three_party_fixtures(
         ("device B", &*connection_b),
         ("peer", &*connection_peer),
     ] {
-        // Every group-scoped provider table must contain precisely the
-        // canonical OpenMLS GroupIds requested by this fixture. Checking only
-        // group_data could hide orphan epoch-key rows that block migration.
+        // Every persisted group-scoped provider row must resolve to one of
+        // this fixture's canonical GroupIds. Proposals are intentionally
+        // allowed to be absent: a valid MLS group with no pending proposals
+        // has no openmls_proposals rows. Other provider tables are expected
+        // to carry state for every generated room in this fixture.
         for table in [
             "openmls_group_data",
             "openmls_proposals",
@@ -378,11 +380,17 @@ fn generate_three_party_fixtures(
                 .expect("query distinct fixture GroupIds")
                 .collect::<Result<std::collections::HashSet<_>, _>>()
                 .expect("read distinct fixture GroupIds");
-            assert_eq!(
-                actual_group_ids,
-                expected_group_ids,
-                "{label} {table} must contain only the exact canonical OpenMLS GroupIds for the requested rooms"
+            assert!(
+                actual_group_ids.is_subset(&expected_group_ids),
+                "{label} {table} contains an unknown or non-canonical OpenMLS GroupId"
             );
+            if table != "openmls_proposals" {
+                assert_eq!(
+                    actual_group_ids,
+                    expected_group_ids,
+                    "{label} {table} must contain the canonical OpenMLS GroupIds for every requested room"
+                );
+            }
         }
         let count: i64 = connection
             .query_row(
