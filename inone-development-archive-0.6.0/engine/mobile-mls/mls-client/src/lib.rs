@@ -4036,9 +4036,7 @@ impl Client {
                 })?;
             let legacy_provider_group_id =
                 serde_json::to_vec(&LegacyGroupId::from_slice(room_id.as_bytes())).map_err(
-                    |error| {
-                        format!("encode legacy OpenMLS 0.8.1 GroupId for ownership inventory: {error}")
-                    },
+                    |error| format!("encode legacy OpenMLS 0.8.1 GroupId for ownership inventory: {error}"),
                 )?;
             for encoded in [
                 room_id.as_bytes().to_vec(),
