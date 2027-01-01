@@ -349,15 +349,41 @@ fn generate_three_party_fixtures(
     drop(provider_a);
     drop(provider_b);
     drop(provider_peer);
+    let expected_group_ids = room_ids
+        .iter()
+        .map(|room_id| {
+            serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
+                .expect("encode expected legacy GroupId")
+        })
+        .collect::<std::collections::HashSet<_>>();
     for (label, connection) in [
         ("device A", &*connection_a),
         ("device B", &*connection_b),
         ("peer", &*connection_peer),
     ] {
-        // OpenMLS stores one row per group data_type, not one row per
-        // group. Count distinct group identifiers so the assertion checks
-        // the number of complete persisted MLS groups rather than provider
-        // records (each group legitimately owns multiple rows).
+        // Every group-scoped provider table must contain precisely the
+        // canonical OpenMLS GroupIds requested by this fixture. Checking only
+        // group_data could hide orphan epoch-key rows that block migration.
+        for table in [
+            "openmls_group_data",
+            "openmls_proposals",
+            "openmls_own_leaf_nodes",
+            "openmls_epoch_keys_pairs",
+        ] {
+            let sql = format!("SELECT DISTINCT group_id FROM {table}");
+            let actual_group_ids = connection
+                .prepare(&sql)
+                .expect("prepare distinct fixture GroupId query")
+                .query_map([], |row| row.get::<_, Vec<u8>>(0))
+                .expect("query distinct fixture GroupIds")
+                .collect::<Result<std::collections::HashSet<_>, _>>()
+                .expect("read distinct fixture GroupIds");
+            assert_eq!(
+                actual_group_ids,
+                expected_group_ids,
+                "{label} {table} must contain only the exact canonical OpenMLS GroupIds for the requested rooms"
+            );
+        }
         let count: i64 = connection
             .query_row(
                 "SELECT COUNT(DISTINCT group_id) FROM openmls_group_data",
