@@ -192,16 +192,6 @@ fn generate_two_party_fixture(
     assert_eq!(bob_group.epoch().as_u64(), 1);
     assert_eq!(bob_group.members().count(), 2);
 
-    // Keep a genuine pending self-update on each independent device. OpenMLS
-    // persists the generated own LeafNode only when such update material exists;
-    // an idle group legitimately has no openmls_own_leaf_nodes row.
-    alice_group
-        .propose_self_update(&alice_provider, &alice_signer, LeafNodeParameters::default())
-        .expect("persist Alice's pending self-update leaf node");
-    bob_group
-        .propose_self_update(&bob_provider, &bob_signer, LeafNodeParameters::default())
-        .expect("persist Bob's pending self-update leaf node");
-
     drop(bob_group);
     drop(alice_group);
     drop(alice_provider);
@@ -222,17 +212,6 @@ fn generate_two_party_fixture(
         let group_id =
             serde_json::to_vec(&openmls::prelude::GroupId::from_slice(room_id.as_bytes()))
                 .expect("encode two-party legacy GroupId");
-        let own_leaf_rows: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM openmls_own_leaf_nodes WHERE group_id = ?1",
-                [&group_id],
-                |row| row.get(0),
-            )
-            .expect("count persisted device-owned pending update leaf nodes");
-        assert!(
-            own_leaf_rows > 0,
-            "{label} pending self-update leaf must be persisted"
-        );
         let epoch_key_rows: i64 = connection
             .query_row(
                 "SELECT COUNT(*) FROM openmls_epoch_keys_pairs WHERE group_id = ?1",
@@ -360,9 +339,15 @@ fn generate_three_party_fixtures(
         group_a.merge_pending_commit(&provider_a).expect("merge legacy three-party Add commit");
         assert_eq!(group_a.epoch().as_u64(), 1);
         assert_eq!(group_a.members().count(), 3);
+        group_a
+            .propose_self_update(&provider_a, &signers[0], LeafNodeParameters::default())
+            .expect("persist device A pending self-update leaf node");
 
         let welcome_wire = welcome.tls_serialize_detached().expect("serialize three-party Welcome");
-        for (label, provider) in [("device B", &provider_b), ("peer", &provider_peer)] {
+        for (label, provider, signer) in [
+            ("device B", &provider_b, &signers[1]),
+            ("peer", &provider_peer, &signers[2]),
+        ] {
             let welcome = match openmls::prelude::MlsMessageIn::tls_deserialize_exact(&welcome_wire)
                 .expect("deserialize three-party Welcome")
                 .extract() {
@@ -372,11 +357,14 @@ fn generate_three_party_fixtures(
             let staged = openmls::prelude::StagedWelcome::new_from_welcome(
                 provider, &join_config, welcome, None,
             ).unwrap_or_else(|error| panic!("stage {label} legacy Welcome: {error}"));
-            let joined = staged.into_group(provider)
+            let mut joined = staged.into_group(provider)
                 .unwrap_or_else(|error| panic!("{label} joins genuine legacy MLS group: {error}"));
             assert_eq!(joined.group_id().as_slice(), room_id.as_bytes());
             assert_eq!(joined.epoch().as_u64(), 1);
             assert_eq!(joined.members().count(), 3);
+            joined
+                .propose_self_update(provider, signer, LeafNodeParameters::default())
+                .unwrap_or_else(|error| panic!("persist {label} pending self-update leaf node: {error}"));
         }
         drop(group_a);
     }
