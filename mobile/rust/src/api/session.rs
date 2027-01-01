@@ -359,10 +359,19 @@ fn validate_legacy_migration_ownership_with_policy(
                         entry.get("ownershipProven").and_then(Value::as_bool) != Some(true)
                     })
                     .map(|entry| {
-                        let table = entry.get("table").and_then(Value::as_str).unwrap_or("<unknown>");
-                        let scope = entry.get("scope").and_then(Value::as_str).unwrap_or("<unknown>");
+                        let table = entry
+                            .get("table")
+                            .and_then(Value::as_str)
+                            .unwrap_or("<unknown>");
+                        let scope = entry
+                            .get("scope")
+                            .and_then(Value::as_str)
+                            .unwrap_or("<unknown>");
                         let row_count = entry.get("rowCount").and_then(Value::as_u64).unwrap_or(0);
-                        let evidence = entry.get("evidence").and_then(Value::as_str).unwrap_or("no evidence");
+                        let evidence = entry
+                            .get("evidence")
+                            .and_then(Value::as_str)
+                            .unwrap_or("no evidence");
                         format!("{table}:{scope}:{row_count}:{evidence}")
                     })
                     .collect::<Vec<_>>()
