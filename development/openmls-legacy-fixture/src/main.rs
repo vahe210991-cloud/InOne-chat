@@ -340,8 +340,11 @@ fn generate_three_party_fixtures(
         assert_eq!(group_a.epoch().as_u64(), 1);
         assert_eq!(group_a.members().count(), 3);
         group_a
-            .propose_self_update(&provider_a, &signers[0], LeafNodeParameters::default())
-            .expect("persist device A pending self-update leaf node");
+            .self_update(&provider_a, &signers[0], LeafNodeParameters::default())
+            .expect("create device A genuine self-update key material");
+        group_a
+            .clear_pending_commit(provider_a.storage())
+            .expect("clear device A fixture-only self-update commit");
 
         let welcome_wire = welcome.tls_serialize_detached().expect("serialize three-party Welcome");
         for (label, provider, signer) in [
@@ -363,8 +366,11 @@ fn generate_three_party_fixtures(
             assert_eq!(joined.epoch().as_u64(), 1);
             assert_eq!(joined.members().count(), 3);
             joined
-                .propose_self_update(provider, signer, LeafNodeParameters::default())
-                .unwrap_or_else(|error| panic!("persist {label} pending self-update leaf node: {error}"));
+                .self_update(provider, signer, LeafNodeParameters::default())
+                .unwrap_or_else(|error| panic!("{label} creates genuine self-update key material: {error}"));
+            joined
+                .clear_pending_commit(provider.storage())
+                .unwrap_or_else(|error| panic!("{label} clears fixture-only self-update commit: {error}"));
         }
         drop(group_a);
     }
