@@ -4916,8 +4916,7 @@ mod tests {
             "ORG_LEAVE_DEVICE_A_PRE_MIGRATION_OWNERSHIP_INVENTORY={}",
             alice_a
                 .with_client(|client| client.migration_ownership_inventory_json())
-                .expect("collect device A pre-migration ownership inventory")
-                .expect("serialize device A pre-migration ownership inventory")
+                .expect("collect and serialize device A pre-migration ownership inventory")
         );
         alice_a
             .sync()
