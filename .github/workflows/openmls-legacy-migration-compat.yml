@@ -71,7 +71,7 @@ jobs:
       - name: Compile OpenMLS 0.9.2 client
         run: cargo check --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
       - name: Compile OpenMLS migration tests before integration layer
-        if: github.head_ref == 'refactor/openmls-092-typed-export-vendor'
+        if: github.head_ref == 'refactor/openmls-092-runtime-isolation' || github.head_ref == 'refactor/openmls-092-typed-export-vendor'
         run: cargo test --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml --no-run
       - name: Run real SQLCipher OpenMLS migration test
         if: github.head_ref == 'fix/openmls-092-typed-store-migration'
