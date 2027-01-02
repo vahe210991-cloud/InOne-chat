@@ -40,7 +40,7 @@ pub enum CreationFromExternalError<StorageError> {
     /// A parent node has an unmerged leaf that is not a descendant of the node.
     #[error("A parent node has an unmerged leaf that is not a descendant of the node")]
     UnmergedLeafNotADescendant,
-    /// Found a path from a parent with an unmerged leaf to the leaf with nodes that do not have that as a leaf  
+    /// Found a path from a parent with an unmerged leaf to the leaf with nodes that do not have that as a leaf
     #[error("Found a path from a parent with an unmerged leaf to the leaf with nodes that do not have that as a leaf")]
     IntermediateNodeMissingUnmergedLeaf,
     /// The ratchet tree contains duplcate encryption keys
