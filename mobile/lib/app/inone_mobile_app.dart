@@ -342,12 +342,30 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     }
   }
 
-  Future<void> _runOrganizationLifecycleBarrier() {
+  Future<void> _runOrganizationLifecycleBarrier({
+    bool requireNativeMlsSession = false,
+    bool forceFresh = false,
+  }) {
+    if (requireNativeMlsSession) {
+      try {
+        _session.requireNativeMlsSessionForOrganizationPurge();
+      } catch (error) {
+        return Future<void>.error(error);
+      }
+    }
     if (!_session.hasNativeMlsSession || !_session.isAuthenticated) {
       return Future<void>.value();
     }
     final active = _organizationLifecycleBarrierInFlight;
-    if (active != null) return active;
+    if (active != null) {
+      if (!forceFresh) return active;
+      // A barrier that started before the server accepted leave may have
+      // already fetched its purge work. Serialize a second pass after it ends
+      // so the newly created leave operation cannot be missed.
+      return active.then((_) => _runOrganizationLifecycleBarrier(
+            requireNativeMlsSession: requireNativeMlsSession,
+          ));
+    }
     final actorUserId = _session.userId;
     if (actorUserId == null) {
       return Future<void>.error(
@@ -831,16 +849,38 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
   }
 
   void _showForegroundPush(InOnePushRoute route) {
-    unawaited(_refreshNotificationUnreadCount());
-    _messengerKey.currentState?.showSnackBar(
-      SnackBar(
-        content: const Text('Новое сообщение'),
-        action: SnackBarAction(
-          label: 'Открыть',
-          onPressed: () => unawaited(_openPushRoute(route)),
+    unawaited(_showForegroundPushIfAuthorized(route));
+  }
+
+  Future<void> _showForegroundPushIfAuthorized(InOnePushRoute route) async {
+    await _initializationComplete.future;
+    if (!mounted || !_session.isAuthenticated) return;
+    try {
+      await _runOrganizationLifecycleBarrier();
+      if (!mounted || _organizationPurgeBlocked) return;
+      final history = await _session.request(
+        'GET',
+        '/rooms/${Uri.encodeComponent(route.roomId)}/events',
+      );
+      final rawEvents = history['events'];
+      final eventExists = rawEvents is List &&
+          rawEvents.any((entry) =>
+              entry is Map && entry['event_id'] == route.eventId);
+      if (!eventExists || !mounted) return;
+      unawaited(_refreshNotificationUnreadCount());
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: const Text('Новое сообщение'),
+          action: SnackBarAction(
+            label: 'Открыть',
+            onPressed: () => unawaited(_openPushRoute(route)),
+          ),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      // Stale or unauthorized push routes are intentionally silent. The
+      // provider payload contains no message plaintext.
+    }
   }
 
   Future<void> _openPushRoute(InOnePushRoute route) async {
@@ -3623,6 +3663,12 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       return;
     }
     try {
+      _session.requireNativeMlsSessionForOrganizationPurge();
+    } catch (_) {
+      _notice('Выход временно недоступен: защищённая локальная MLS-сессия не готова.');
+      return;
+    }
+    try {
       await _repositories.leaveOrganization(organization.orgId);
     } catch (error) {
       if (error is ApiException && error.statusCode == 401) {
@@ -3633,6 +3679,61 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       rethrow;
     }
     if (!mounted) return;
+
+    final previousCover = _organizationCoverBytes;
+    setState(() {
+      // Hide every organization-scoped view before attempting any local work.
+      // A failed purge must leave the deny barrier active, not restore stale UI.
+      _organizationPurgeBlocked = true;
+      _organizations = List<InOneOrganization>.unmodifiable(
+        _organizations.where((item) => item.orgId != organization.orgId),
+      );
+      _selectedOrganization = null;
+      _organizationMemberCount = null;
+      _organizationMembers = const [];
+      _selectedAdminRequest = null;
+      _adminRequests = const [];
+      _adminDocuments = const [];
+      _organizationCoverBytes = null;
+      _activeProject = null;
+      _selectedBeta1Project = null;
+      _activeMlsRoomId = null;
+      _activeMlsRoomName = '';
+      _activeMlsThread = const [];
+      _mlsChats = const [];
+      _messagesLoading = false;
+      _messagesError = 'Очистка данных организации выполняется. Доступ временно заблокирован.';
+      _screen = 'loadError';
+    });
+
+    Object? coverEvictionFailure;
+    if (previousCover != null) {
+      try {
+        await MemoryImage(previousCover).evict();
+      } catch (error) {
+        coverEvictionFailure = error;
+      } finally {
+        previousCover.fillRange(0, previousCover.length, 0);
+      }
+    }
+
+    // The server leave is already durable. Run the same serialized MLS and
+    // target-device cleanup barrier immediately; never report success if this
+    // process cannot complete the local phase.
+    await _runOrganizationLifecycleBarrier(
+      requireNativeMlsSession: true,
+      forceFresh: true,
+    );
+    if (!mounted) return;
+    if (coverEvictionFailure != null) {
+      setState(() {
+        _organizationPurgeBlocked = true;
+        _messagesError = 'Локальная очистка организации не подтверждена. Доступ остаётся заблокирован.';
+        _screen = 'loadError';
+      });
+      throw StateError('Organization cover cache eviction could not be verified');
+    }
+
     setState(() {
       _organizations = List<InOneOrganization>.unmodifiable(
         _organizations.where((item) => item.orgId != organization.orgId),
@@ -3640,10 +3741,9 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
       _selectedOrganization = null;
       _organizationMemberCount = null;
       _organizationMembers = const [];
-      _activeMlsRoomId = null;
-      _activeMlsRoomName = '';
-      _activeMlsThread = const [];
-      _mlsChats = const [];
+      _activeProject = null;
+      _selectedBeta1Project = null;
+      _organizationPurgeBlocked = false;
       _messagesLoading = false;
       _messagesError = null;
       _screen = 'organizations';
@@ -3651,7 +3751,8 @@ class _InOneMobileAppState extends State<InOneMobileApp> with WidgetsBindingObse
     // Refresh only the server-authorized room directory. Do not sync or flush
     // pending MLS messages after server-side organization access is removed.
     await _loadMlsRooms(synchronize: false);
-    _notice('Вы вышли из организации. Серверный доступ к её комнатам отключён; локальная история не удалена.');
+    _notice('Вы вышли из организации. Локальная очистка этого устройства подтверждена; состояние остальных устройств контролируется сервером.');
+
   }
 
   Future<void> _showDeviceManagement() async {

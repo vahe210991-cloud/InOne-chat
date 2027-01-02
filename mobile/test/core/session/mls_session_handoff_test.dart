@@ -317,6 +317,50 @@ void main() {
     session.dispose();
   });
 
+  test('organization leave fails closed without an adopted native MLS session', () async {
+    final httpClient = MockClient((request) async {
+      if (request.url.path == '/login') {
+        return http.Response(
+          jsonEncode({'token': 'access-1', 'refreshToken': 'refresh-1'}),
+          200,
+        );
+      }
+      if (request.url.path == '/profile') {
+        return http.Response(jsonEncode({'userId': '@alice:inone.test'}), 200);
+      }
+      return http.Response('{}', 404);
+    });
+    final session = InOneSession(
+      baseUrl: 'https://api.inone.test',
+      httpClient: httpClient,
+      readPendingNativePurge: () async => null,
+      writePendingNativePurge: (_) async {},
+      deletePendingNativePurge: () async {},
+      readDeviceId: () async => 'device-1',
+      writeDeviceId: (_) async {},
+      readMlsUserId: () async => null,
+      writeMlsUserId: (_) async {},
+      deleteMlsUserId: () async {},
+    );
+
+    await session.login(email: 'alice@example.test', password: 'not-used-in-test');
+    expect(session.isAuthenticated, isTrue);
+    expect(session.hasNativeMlsSession, isFalse);
+    expect(
+      session.requireNativeMlsSessionForOrganizationPurge,
+      throwsA(isA<StateError>()),
+    );
+
+    final bridge = _FakeMlsSessionBridge();
+    await session.adoptMlsSession(bridge);
+    expect(session.hasNativeMlsSession, isTrue);
+    expect(
+      session.requireNativeMlsSessionForOrganizationPurge,
+      returnsNormally,
+    );
+    session.dispose();
+  });
+
   test('target-device organization purge execution is delegated to the native Rust bridge', () async {
     final httpClient = MockClient((request) async {
       if (request.url.path == '/login') {

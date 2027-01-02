@@ -255,6 +255,7 @@ fn migration_account_global_table_allowed(table_name: &str) -> bool {
         table_name,
         "client_meta"
             | "client_remote_config"
+            | "openmls_key_packages"
             | "openmls_signature_keys"
             | "openmls_sqlite_storage_migrations"
     )
@@ -346,10 +347,44 @@ fn validate_legacy_migration_ownership_with_policy(
     if inventory.get("safeToPartition").and_then(Value::as_bool) != Some(true)
         && !allow_pending_encryption_keys
     {
-        return Err(
-            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning"
-                .to_string(),
-        );
+        // Keep the fail-closed decision, but report the ownership evidence that
+        // prevented cutover. Never include public-key bytes or serialized key data.
+        let unresolved = inventory
+            .get("ownership")
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter(|entry| {
+                        entry.get("ownershipProven").and_then(Value::as_bool) != Some(true)
+                    })
+                    .map(|entry| {
+                        let table = entry
+                            .get("table")
+                            .and_then(Value::as_str)
+                            .unwrap_or("<unknown>");
+                        let scope = entry
+                            .get("scope")
+                            .and_then(Value::as_str)
+                            .unwrap_or("<unknown>");
+                        let row_count = entry.get("rowCount").and_then(Value::as_u64).unwrap_or(0);
+                        let evidence = entry
+                            .get("evidence")
+                            .and_then(Value::as_str)
+                            .unwrap_or("no evidence");
+                        format!("{table}:{scope}:{row_count}:{evidence}")
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let foreign_key_violations = inventory
+            .get("foreignKeyViolationCount")
+            .and_then(Value::as_u64)
+            .unwrap_or(u64::MAX);
+        return Err(format!(
+            "legacy MLS ownership is not fully classified; refusing migration before destination provisioning (classificationComplete={:?}, foreignKeyViolations={foreign_key_violations}, unresolved={unresolved:?})",
+            inventory.get("classificationComplete").and_then(Value::as_bool)
+        ));
     }
     if inventory.get("formatVersion").and_then(Value::as_u64) != Some(2) {
         return Err("legacy MLS ownership inventory has an unsupported format".to_string());
@@ -3785,7 +3820,12 @@ mod tests {
 
     impl Drop for MigrationTestEngine {
         fn drop(&mut self) {
-            let _ = self.child.kill();
+            use std::io::Write;
+
+            // Ask the harness to close HTTP first and drop its isolated PostgreSQL
+            // schema cleanly. A hard kill would leave per-test schemas behind.
+            let _ = writeln!(self.stdin, "SHUTDOWN");
+            let _ = self.stdin.flush();
             let _ = self.child.wait();
         }
     }
@@ -3815,6 +3855,58 @@ mod tests {
         assert!(
             headers.starts_with("HTTP/1.1 2") || headers.starts_with("HTTP/1.1 409"),
             "unexpected Engine B HTTP status: {headers}"
+        );
+        let body = if headers
+            .lines()
+            .any(|header| header.eq_ignore_ascii_case("transfer-encoding: chunked"))
+        {
+            let mut remaining = response_body;
+            let mut decoded = Vec::new();
+            loop {
+                let (size, rest) = remaining.split_once("\r\n").expect("HTTP chunk size");
+                let size = usize::from_str_radix(size.split(';').next().expect("chunk size"), 16)
+                    .expect("valid HTTP chunk size");
+                remaining = rest;
+                if size == 0 {
+                    break;
+                }
+                assert!(remaining.len() >= size + 2, "complete HTTP chunk");
+                decoded.extend_from_slice(&remaining.as_bytes()[..size]);
+                remaining = &remaining[size + 2..];
+            }
+            String::from_utf8(decoded).expect("UTF-8 HTTP JSON")
+        } else {
+            response_body.to_string()
+        };
+        serde_json::from_str(&body).expect("Engine B JSON response")
+    }
+
+    fn migration_test_post_json_with_token(
+        base: &str,
+        path: &str,
+        payload: serde_json::Value,
+        token: &str,
+    ) -> serde_json::Value {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+
+        let address = base.strip_prefix("http://").expect("local Engine B URL");
+        let body = payload.to_string();
+        let mut stream = TcpStream::connect(address).expect("connect Engine B");
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("write authenticated Engine B HTTP request");
+        let mut response = String::new();
+        stream
+            .read_to_string(&mut response)
+            .expect("read authenticated Engine B HTTP response");
+        let (headers, response_body) = response.split_once("\r\n\r\n").expect("HTTP headers");
+        assert!(
+            headers.starts_with("HTTP/1.1 2"),
+            "unexpected authenticated Engine B HTTP status: {headers}"
         );
         let body = if headers
             .lines()
@@ -3878,6 +3970,159 @@ mod tests {
             control_keys,
         )
         .expect("open real MLS session against Engine B")
+    }
+
+    fn migration_test_open_approved_session(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+        approver_token: &str,
+    ) -> MlsSession {
+        let password = "post-migration-acceptance-test-password";
+        let _ = migration_test_post_json(
+            base,
+            "/register",
+            serde_json::json!({ "userId": user_id, "password": password }),
+        );
+        let login = migration_test_post_json(
+            base,
+            "/login",
+            serde_json::json!({
+                "userId": user_id,
+                "password": password,
+                "deviceId": device_id
+            }),
+        );
+        let (access_token, refresh_token) = if let Some(token) = login["token"].as_str() {
+            (
+                token.to_string(),
+                login["refreshToken"]
+                    .as_str()
+                    .expect("refresh token")
+                    .to_string(),
+            )
+        } else {
+            let approval_id = login["approvalId"]
+                .as_str()
+                .expect("new device login returns approval ID");
+            let code = login["code"]
+                .as_str()
+                .expect("new device login returns approval code");
+            let poll_secret = login["pollSecret"]
+                .as_str()
+                .expect("new device login returns private poll secret");
+            let approved = migration_test_post_json_with_token(
+                base,
+                &format!("/approvals/{approval_id}/approve"),
+                serde_json::json!({ "code": code }),
+                approver_token,
+            );
+            assert_eq!(approved["ok"], true, "existing device approves new device");
+            let claim = migration_test_post_json(
+                base,
+                &format!("/approvals/{approval_id}/claim"),
+                serde_json::json!({ "pollSecret": poll_secret }),
+            );
+            (
+                claim["token"]
+                    .as_str()
+                    .expect("approved new device receives access token")
+                    .to_string(),
+                claim["refreshToken"]
+                    .as_str()
+                    .expect("approved new device receives refresh token")
+                    .to_string(),
+            )
+        };
+        open_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            access_token,
+            refresh_token,
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("open approved real MLS session against Engine B")
+    }
+
+    fn migration_test_open_session_with_token(
+        base: &str,
+        user_id: &str,
+        device_id: &str,
+        directory: &std::path::Path,
+        keys: Arc<dyn KeyStore>,
+        control_keys: Arc<dyn ControlKeyStore>,
+    ) -> (MlsSession, String) {
+        let password = "post-migration-acceptance-test-password";
+        let _ = migration_test_post_json(
+            base,
+            "/register",
+            serde_json::json!({ "userId": user_id, "password": password }),
+        );
+        let login = migration_test_post_json(
+            base,
+            "/login",
+            serde_json::json!({
+                "userId": user_id,
+                "password": password,
+                "deviceId": device_id
+            }),
+        );
+        let access_token = login["token"].as_str().expect("access token").to_string();
+        let session = open_session_with_key_store(
+            base.to_string(),
+            user_id.to_string(),
+            device_id.to_string(),
+            access_token.clone(),
+            login["refreshToken"]
+                .as_str()
+                .expect("refresh token")
+                .to_string(),
+            directory.to_string_lossy().into_owned(),
+            keys,
+            control_keys,
+        )
+        .expect("open real MLS session against Engine B");
+        (session, access_token)
+    }
+
+    fn organization_storage_binding(
+        session: &MlsSession,
+        room_id: &str,
+    ) -> (String, String, String) {
+        let directory = std::path::Path::new(&session.database_path)
+            .parent()
+            .expect("session database directory")
+            .to_string_lossy()
+            .into_owned();
+        // Resolve the authenticated grant before opening the control store;
+        // with_client performs its own control-store barrier check.
+        let grant = session
+            .with_client(|personal| personal.organization_storage_grant(room_id))
+            .expect("resolve authenticated organization storage grant");
+        let control = session
+            .open_control_store(directory)
+            .expect("open encrypted organization control catalog");
+        let catalog: serde_json::Value =
+            serde_json::from_str(&control.organization_room_catalog_json().unwrap()).unwrap();
+        let binding = catalog
+            .as_array()
+            .expect("organization room catalog array")
+            .iter()
+            .find(|row| row["roomId"].as_str() == Some(room_id))
+            .expect("room has a durable organization storage binding");
+        let org_id = binding["orgId"].as_str().unwrap().to_string();
+        let storage_id = binding["storageId"].as_str().unwrap().to_string();
+        let (_, database_path) = control
+            .bind_ready_organization_storage(grant)
+            .expect("resolve ready organization SQLCipher database path");
+        drop(control);
+        (org_id, storage_id, database_path)
     }
 
     struct MigratedOrganizationPair {
@@ -3969,6 +4214,76 @@ mod tests {
             "genuine OpenMLS 0.8.1 two-party fixture generation failed: {status}"
         );
         (alice_fixture, bob_fixture)
+    }
+
+    fn create_three_party_legacy_fixtures(
+        device_a: &MlsSession,
+        device_b: &MlsSession,
+        peer: &MlsSession,
+        room_ids: &[String],
+        root: &std::path::Path,
+    ) -> [std::path::PathBuf; 3] {
+        use std::io::Write;
+
+        let sessions = [device_a, device_b, peer];
+        let labels = ["device-a", "device-b", "peer"];
+        let mut signer_paths = Vec::new();
+        let mut identities = Vec::new();
+        for (session, label) in sessions.into_iter().zip(labels) {
+            let signer = session
+                .keys
+                .load_device_signing_identity(&session.identity_scope)
+                .expect("load protected device MLS signing identity")
+                .expect("protected device MLS signing identity exists");
+            let signer_path = root.join(format!("{label}-legacy-signer.json"));
+            std::fs::File::create(&signer_path)
+                .and_then(|mut file| file.write_all(&signer))
+                .expect("write protected legacy signer input");
+            signer_paths.push(signer_path);
+            identities.push(format!("{}/{}", session.user_id, session.device_id));
+        }
+
+        let fixtures = [
+            root.join("device-a-openmls-0.8.1.sqlcipher"),
+            root.join("device-b-openmls-0.8.1.sqlcipher"),
+            root.join("peer-openmls-0.8.1.sqlcipher"),
+        ];
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../development/openmls-legacy-fixture/Cargo.toml");
+        let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture",
+        );
+        let mut command = if generator.is_file() {
+            std::process::Command::new(generator)
+        } else {
+            let mut cargo = std::process::Command::new("cargo");
+            cargo
+                .arg("run")
+                .arg("--locked")
+                .arg("--manifest-path")
+                .arg(manifest)
+                .arg("--");
+            cargo
+        };
+        let status = command
+            .arg("--three-party")
+            .arg(&fixtures[0])
+            .arg(&fixtures[1])
+            .arg(&fixtures[2])
+            .arg(room_ids.join(","))
+            .arg(&identities[0])
+            .arg(&identities[1])
+            .arg(&identities[2])
+            .arg(&signer_paths[0])
+            .arg(&signer_paths[1])
+            .arg(&signer_paths[2])
+            .status()
+            .expect("run genuine OpenMLS 0.8.1 three-party fixture generator");
+        assert!(
+            status.success(),
+            "genuine shared three-party OpenMLS 0.8.1 fixture generation failed: {status}"
+        );
+        fixtures
     }
 
     fn install_legacy_provider_state(session: &MlsSession, fixture_path: &std::path::Path) {
@@ -4431,6 +4746,442 @@ mod tests {
             recovered_history.contains(plaintext),
             "message history must remain available after ACK and restart"
         );
+    }
+
+    #[test]
+    fn organization_leave_purges_two_devices_and_preserves_another_organization() {
+        let mut engine = MigrationTestEngine::start();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let suffix = format!("{}-{stamp}", std::process::id());
+        let alice_user = format!("@org-leave-{suffix}-alice:inone.test");
+        let bob_user = format!("@org-leave-{suffix}-bob:inone.test");
+        let alice_device_a = format!("ORG_LEAVE_A_{suffix}");
+        let alice_device_b = format!("ORG_LEAVE_B_{suffix}");
+        let bob_device = format!("ORG_LEAVE_BOB_{suffix}");
+        let org_a = format!("org-leave-a-{suffix}");
+        let org_b = format!("org-leave-b-{suffix}");
+        let room_a = format!("!org-leave-a-{suffix}:inone.test");
+        let room_a2 = format!("!org-leave-a2-{suffix}:inone.test");
+        let room_b = format!("!org-leave-b-{suffix}:inone.test");
+        let root = std::env::temp_dir().join(format!("inone-org-leave-{suffix}"));
+        let alice_a_dir = root.join("alice-device-a");
+        let alice_b_dir = root.join("alice-device-b");
+        let bob_dir = root.join("bob-device");
+        for directory in [&alice_a_dir, &alice_b_dir, &bob_dir] {
+            std::fs::create_dir_all(directory)
+                .expect("create independent device database directory");
+        }
+
+        // Each device owns an independent protected-key store. Reuse the
+        // corresponding store only when simulating a restart of that same device.
+        let keys_a: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let keys_b: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let keys_bob: Arc<dyn KeyStore> = Arc::new(mls_client::MemoryKeyStore::default());
+        let control_keys_a: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+        let control_keys_b: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+        let control_keys_bob: Arc<dyn ControlKeyStore> = Arc::new(TestControlKeyStore::default());
+        let (mut alice_a, alice_a_token) = migration_test_open_session_with_token(
+            &engine.base,
+            &alice_user,
+            &alice_device_a,
+            &alice_a_dir,
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
+        );
+        let mut alice_b = migration_test_open_approved_session(
+            &engine.base,
+            &alice_user,
+            &alice_device_b,
+            &alice_b_dir,
+            Arc::clone(&keys_b),
+            Arc::clone(&control_keys_b),
+            &alice_a_token,
+        );
+        let mut bob = migration_test_open_session(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_dir,
+            Arc::clone(&keys_bob),
+            Arc::clone(&control_keys_bob),
+        );
+
+        alice_a.ensure_key_packages(1).expect("device A KeyPackage");
+        alice_b.ensure_key_packages(1).expect("device B KeyPackage");
+
+        bob.create_room(room_a.clone())
+            .expect("create first MLS room");
+        bob.invite(room_a.clone(), alice_user.clone())
+            .expect("invite both active Alice devices to first room");
+        assert!(alice_a
+            .sync()
+            .expect("device A processes first Welcome")
+            .is_empty());
+        assert!(alice_b
+            .sync()
+            .expect("device B processes first Welcome")
+            .is_empty());
+
+        alice_a
+            .ensure_key_packages(1)
+            .expect("device A second KeyPackage");
+        alice_b
+            .ensure_key_packages(1)
+            .expect("device B second KeyPackage");
+        bob.create_room(room_a2.clone())
+            .expect("create second room in organization A");
+        bob.invite(room_a2.clone(), alice_user.clone())
+            .expect("invite both Alice devices to second organization A room");
+        assert!(alice_a
+            .sync()
+            .expect("device A processes second Welcome")
+            .is_empty());
+        assert!(alice_b
+            .sync()
+            .expect("device B processes second Welcome")
+            .is_empty());
+
+        alice_a
+            .ensure_key_packages(1)
+            .expect("device A third KeyPackage");
+        alice_b
+            .ensure_key_packages(1)
+            .expect("device B third KeyPackage");
+        bob.create_room(room_b.clone())
+            .expect("create room in organization B");
+        bob.invite(room_b.clone(), alice_user.clone())
+            .expect("invite both Alice devices to organization B room");
+        assert!(alice_a
+            .sync()
+            .expect("device A processes third Welcome")
+            .is_empty());
+        assert!(alice_b
+            .sync()
+            .expect("device B processes third Welcome")
+            .is_empty());
+
+        for (room_id, org_id) in [(&room_a, &org_a), (&room_a2, &org_a), (&room_b, &org_b)] {
+            let provisioned = engine.command(&format!(
+                "ORG_ROOM {room_id} {org_id} {bob_user} {alice_user}"
+            ));
+            assert_eq!(provisioned, "OK", "provision organization room scope");
+        }
+        // Replace current-version test groups with one shared, genuine
+        // OpenMLS 0.8.1 group per room. The three independent SQLCipher stores
+        // contain the same cryptographic group state, including both Alice
+        // devices and the peer. This exercises the actual legacy migration
+        // reader rather than relabeling 0.9.2 storage as legacy.
+        alice_a
+            .close()
+            .expect("close device A before legacy fixture install");
+        alice_b
+            .close()
+            .expect("close device B before legacy fixture install");
+        bob.close()
+            .expect("close peer before legacy fixture install");
+        let legacy_rooms = [room_a.clone(), room_a2.clone(), room_b.clone()];
+        let fixtures =
+            create_three_party_legacy_fixtures(&alice_a, &alice_b, &bob, &legacy_rooms, &root);
+        install_legacy_provider_state(&alice_a, &fixtures[0]);
+        install_legacy_provider_state(&alice_b, &fixtures[1]);
+        install_legacy_provider_state(&bob, &fixtures[2]);
+        alice_a = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_a,
+            &alice_a_dir,
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
+        );
+        alice_b = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_b,
+            &alice_b_dir,
+            Arc::clone(&keys_b),
+            Arc::clone(&control_keys_b),
+        );
+        bob = resume_migration_pair_member(
+            &engine.base,
+            &bob_user,
+            &bob_device,
+            &bob_dir,
+            Arc::clone(&keys_bob),
+            Arc::clone(&control_keys_bob),
+        );
+        eprintln!(
+            "ORG_LEAVE_DEVICE_A_PRE_MIGRATION_OWNERSHIP_INVENTORY={}",
+            alice_a
+                .with_client(|client| client.migration_ownership_inventory_json())
+                .expect("collect device A pre-migration ownership inventory")
+                .expect("serialize device A pre-migration ownership inventory")
+        );
+        alice_a
+            .sync()
+            .expect("device A migrates both genuine legacy organization rooms");
+        alice_b
+            .sync()
+            .expect("device B migrates both genuine legacy organization rooms");
+        bob.sync()
+            .expect("peer migrates both genuine legacy organization rooms");
+        assert_eq!(alice_a.organization_clients.lock().unwrap().len(), 2);
+        assert_eq!(alice_b.organization_clients.lock().unwrap().len(), 2);
+
+        let secret_a = "organization A data that must be purged";
+        let secret_a2 = "second organization A room data that must be purged";
+        let secret_b = "organization B data that must remain";
+        bob.send_text_with_id(
+            room_a.clone(),
+            secret_a.to_string(),
+            format!("leave-a-{suffix}"),
+        )
+        .expect("write real encrypted organization A message");
+        bob.send_text_with_id(
+            room_a2.clone(),
+            secret_a2.to_string(),
+            format!("leave-a2-{suffix}"),
+        )
+        .expect("write real encrypted second organization A message");
+        bob.send_text_with_id(
+            room_b.clone(),
+            secret_b.to_string(),
+            format!("leave-b-{suffix}"),
+        )
+        .expect("write real encrypted organization B message");
+        alice_a
+            .sync()
+            .expect("device A receives both organization messages");
+        alice_b
+            .sync()
+            .expect("device B receives both organization messages");
+        assert!(alice_a
+            .messages_for_room_json(room_a.clone())
+            .unwrap()
+            .contains(secret_a));
+        assert!(alice_b
+            .messages_for_room_json(room_a.clone())
+            .unwrap()
+            .contains(secret_a));
+        assert!(alice_a
+            .messages_for_room_json(room_a2.clone())
+            .unwrap()
+            .contains(secret_a2));
+        assert!(alice_b
+            .messages_for_room_json(room_a2.clone())
+            .unwrap()
+            .contains(secret_a2));
+        assert!(alice_a
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
+        assert!(alice_b
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
+
+        let (device_a_org_a, device_a_storage_a, device_a_db_a) =
+            organization_storage_binding(&alice_a, &room_a);
+        let (_, device_a_storage_a2, _) = organization_storage_binding(&alice_a, &room_a2);
+        let (_, device_a_storage_b, device_a_db_b) =
+            organization_storage_binding(&alice_a, &room_b);
+        let (device_b_org_a, device_b_storage_a, device_b_db_a) =
+            organization_storage_binding(&alice_b, &room_a);
+        let (_, device_b_storage_a2, _) = organization_storage_binding(&alice_b, &room_a2);
+        let (_, device_b_storage_b, device_b_db_b) =
+            organization_storage_binding(&alice_b, &room_b);
+        assert_eq!(device_a_org_a, org_a);
+        assert_ne!(
+            device_a_storage_a, device_b_storage_a,
+            "the two devices must have independent organization SQLCipher storage identities"
+        );
+        assert_ne!(
+            device_a_db_a, device_b_db_a,
+            "the two devices must use distinct organization SQLCipher database paths"
+        );
+        assert_eq!(device_a_storage_a, device_a_storage_a2);
+        assert_eq!(device_b_storage_a, device_b_storage_a2);
+        assert_eq!(device_b_org_a, org_a);
+        for path in [
+            &device_a_db_a,
+            &device_a_db_b,
+            &device_b_db_a,
+            &device_b_db_b,
+        ] {
+            assert!(
+                database_artifacts_exist(path),
+                "organization SQLCipher DB exists before leave: {path}"
+            );
+        }
+
+        // Device B is genuinely offline while A initiates leave and performs the
+        // account-wide MLS self-removal Commit. Its SQLCipher DB/key must remain
+        // until B reconnects and consumes its own durable device assignment.
+        alice_b.close().expect("take device B offline");
+        let leave = migration_test_post_json_with_token(
+            &engine.base,
+            &format!("/orgs/{org_a}/leave"),
+            serde_json::json!({}),
+            &alice_a_token,
+        );
+        let operation_id = leave["operationId"]
+            .as_str()
+            .expect("durable leave operation ID")
+            .to_string();
+        assert_eq!(leave["state"], "awaiting_mls");
+
+        alice_a
+            .remove_member(room_a.clone(), alice_user.clone())
+            .expect("device A commits MLS removal in the first organization A room");
+        // Simulate a crash after the first room Commit but before the complete
+        // multi-room snapshot is proven. On restart, the target device must still
+        // resolve the snapshotted storage scope, observe the first removal and
+        // continue the remaining self-removal Commit in organization A.
+        alice_a
+            .close()
+            .expect("stop device A after first room removal Commit");
+        alice_a = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_a,
+            &alice_a_dir,
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
+        );
+        let recovered_rooms = alice_a
+            .local_room_ids()
+            .expect("restore purge snapshot rooms after restart");
+        assert!(recovered_rooms.contains(&room_a));
+        assert!(recovered_rooms.contains(&room_a2));
+        assert!(recovered_rooms.contains(&room_b));
+        assert!(
+            !alice_a
+                .members_of(room_a.clone())
+                .unwrap()
+                .iter()
+                .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
+            "the first accepted self-removal Commit remains durable after restart"
+        );
+        assert!(
+            alice_a
+                .members_of(room_a2.clone())
+                .unwrap()
+                .iter()
+                .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
+            "the second organization A room still requires its self-removal Commit"
+        );
+        alice_a
+            .remove_member(room_a2.clone(), alice_user.clone())
+            .expect("device A completes self-removal in the remaining organization A room");
+        let mls_complete = migration_test_post_json_with_token(
+            &engine.base,
+            &format!("/org-purges/{operation_id}/mls-complete"),
+            serde_json::json!({}),
+            &alice_a_token,
+        );
+        assert_eq!(mls_complete["state"], "awaiting_device_purge");
+        assert_eq!(mls_complete["pendingDevices"], 2);
+
+        let staged_a = alice_a
+            .stage_pending_organization_purges()
+            .expect("device A persists its authenticated purge tombstone");
+        assert_eq!(staged_a, vec![operation_id.clone()]);
+        // Simulate process death after durable tombstone staging but before local
+        // deletion/ACK. Restart must resume the same operation, not lose it.
+        alice_a
+            .close()
+            .expect("stop device A after tombstone staging");
+        alice_a = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_a,
+            &alice_a_dir,
+            Arc::clone(&keys_a),
+            Arc::clone(&control_keys_a),
+        );
+        assert_eq!(
+            alice_a.stage_pending_organization_purges().unwrap(),
+            vec![operation_id.clone()],
+            "the staged operation must survive process restart"
+        );
+        assert_eq!(
+            alice_a
+                .acknowledge_organization_purges(vec![operation_id.clone()])
+                .expect("device A deletes only organization A and ACKs"),
+            vec![operation_id.clone()]
+        );
+        assert!(!database_artifacts_exist(&device_a_db_a));
+        assert!(database_artifacts_exist(&device_a_db_b));
+        assert!(!keys_a
+            .has_database_key(&format!("org-db-v1-{device_a_storage_a}"))
+            .unwrap());
+        assert!(keys_a
+            .has_database_key(&format!("org-db-v1-{device_a_storage_b}"))
+            .unwrap());
+
+        // Device B reconnects with its original persistent SQLCipher database.
+        // It must discover the still-pending device assignment before attempting
+        // any organization-room restoration, then erase its own organization A.
+        alice_b = resume_migration_pair_member(
+            &engine.base,
+            &alice_user,
+            &alice_device_b,
+            &alice_b_dir,
+            Arc::clone(&keys_b),
+            Arc::clone(&control_keys_b),
+        );
+        assert_eq!(
+            alice_b.stage_pending_organization_purges().unwrap(),
+            vec![operation_id.clone()],
+            "offline device B must discover its immutable assignment on reconnect"
+        );
+        assert_eq!(
+            alice_b
+                .acknowledge_organization_purges(vec![operation_id.clone()])
+                .expect("device B deletes organization A and ACKs"),
+            vec![operation_id]
+        );
+        assert!(!database_artifacts_exist(&device_b_db_a));
+        assert!(database_artifacts_exist(&device_b_db_b));
+        assert!(!keys_b
+            .has_database_key(&format!("org-db-v1-{device_b_storage_a}"))
+            .unwrap());
+        assert!(keys_b
+            .has_database_key(&format!("org-db-v1-{device_b_storage_b}"))
+            .unwrap());
+
+        assert!(
+            alice_a.messages_for_room_json(room_a.clone()).is_err(),
+            "device A cannot reopen or reuse the removed organization A room"
+        );
+        assert!(
+            alice_a.messages_for_room_json(room_a2.clone()).is_err(),
+            "device A cannot reopen or reuse the second removed organization A room"
+        );
+        assert!(
+            alice_b.messages_for_room_json(room_a.clone()).is_err(),
+            "offline device B cannot resurrect the removed organization A room"
+        );
+        assert!(
+            alice_b.messages_for_room_json(room_a2.clone()).is_err(),
+            "offline device B cannot resurrect the second removed organization A room"
+        );
+        assert!(alice_a
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
+        assert!(alice_b
+            .messages_for_room_json(room_b.clone())
+            .unwrap()
+            .contains(secret_b));
+
+        alice_a.close().expect("close device A");
+        alice_b.close().expect("close device B");
+        bob.close().expect("close owner device");
+        drop(engine);
+        std::fs::remove_dir_all(root).expect("remove two-device integration test stores");
     }
 
     #[test]

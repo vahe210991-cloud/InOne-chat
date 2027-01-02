@@ -1355,30 +1355,42 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
       if (req.method === 'POST' && p === '/files' && typeof body.roomId === 'string') {
         const roomId = body.roomId;
         const orgId = await storage.roomOrg(roomId);
-        if (orgId) purgeScope = { orgId, roomId, userId: (await authed(req))?.userId };
+        const d = await authed(req);
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       } else if (purgeFile) {
         const d = await authed(req);
         const file = await storage.getFile(decodeURIComponent(purgeFile[1]));
         const roomId = file?.roomId ?? null;
         const orgId = roomId ? await storage.roomOrg(roomId) : null;
-        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       } else if (req.method === 'POST' && /^\/mls\/key-packages\/[^/]+\/claims$/.test(p) && typeof body.roomId === 'string') {
         // KeyPackage claims are room-scoped even though the room ID is carried in the body.
         // Resolve the organization from the server's room record, never from caller input.
         const d = await authed(req);
         const roomId = body.roomId;
         const orgId = await storage.roomOrg(roomId);
-        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       } else if (scopedRoom) {
         const d = await authed(req);
         const roomId = decodeURIComponent(scopedRoom[1]);
         const orgId = await storage.roomOrg(roomId);
-        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId };
+        if (orgId && d) purgeScope = { orgId, roomId, userId: d.userId, deviceId: d.deviceId };
       }
       if (purgeScope?.userId) {
         const pendingPurge = purgeScope.roomId
           ? await storage.orgPurgeForRoom(purgeScope.roomId, purgeScope.userId)
           : await storage.orgPurgeForMember(purgeScope.orgId, purgeScope.userId);
+        // Storage-scope recovery is narrower than MLS self-removal recovery:
+        // only an explicit self-leave may reopen the local organization database.
+        // For admin removals, a pre-snapshotted target may fetch the MLS epoch and
+        // submit its constrained self-removal Commit only when the coordinator
+        // cannot access that room; it never receives storage-scope access.
+        const devicePurge = pendingPurge && purgeScope.roomId
+          ? await storage.orgPurgeForDeviceRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
+          : null;
+        const deviceMlsPurge = pendingPurge && purgeScope.roomId
+          ? await storage.orgPurgeForDeviceMlsRoom(purgeScope.roomId, purgeScope.userId, purgeScope.deviceId)
+          : null;
         if (pendingPurge) {
           const commitRoom = p.match(/^\/mls\/groups\/([^/]+)\/commits$/);
           const removes = body?.changes?.removes;
@@ -1387,20 +1399,25 @@ export function createServer({ pinPepper, mailer: externalMailer, store, feedJob
           const welcomes = body?.welcomes;
           const membershipRead = p.match(/^\/mls\/groups\/([^/]+)\/(?:epoch|commits)$/);
           const allowedMembershipRead = req.method === 'GET'
-            && pendingPurge.state === 'awaiting_mls'
+            && deviceMlsPurge?.state === 'awaiting_mls'
             && membershipRead
-            && pendingPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
+            && deviceMlsPurge.roomIds.includes(decodeURIComponent(membershipRead[1]));
+          const storageScopeRead = p.match(/^\/mls\/groups\/([^/]+)\/storage-scope$/);
+          const allowedStorageScopeRead = req.method === 'GET'
+            && devicePurge?.state === 'awaiting_mls'
+            && storageScopeRead
+            && devicePurge.roomIds.includes(decodeURIComponent(storageScopeRead[1]));
           const allowedSelfRemoval = req.method === 'POST'
             && commitRoom
-            && pendingPurge.state === 'awaiting_mls'
-            && pendingPurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
+            && deviceMlsPurge?.state === 'awaiting_mls'
+            && deviceMlsPurge.roomIds.includes(decodeURIComponent(commitRoom[1]))
             && Array.isArray(removes) && removes.length === 1 && removes[0] === purgeScope.userId
             && (adds === undefined || (Array.isArray(adds) && adds.length === 0))
             && (removeDevices === undefined || (Array.isArray(removeDevices) && removeDevices.length === 0))
             && (welcomes === undefined || (Array.isArray(welcomes) && welcomes.length === 0))
             && (body?.keyPackageClaimId === undefined || body.keyPackageClaimId === null)
             && (body?.joinRequestUserId === undefined || body.joinRequestUserId === null);
-          if (!allowedSelfRemoval && !allowedMembershipRead) {
+          if (!allowedSelfRemoval && !allowedMembershipRead && !allowedStorageScopeRead) {
             return send(res, 403, { error: 'organization access is being revoked', code: 'org_purge_pending' });
           }
         } else if (purgeScope.roomId) {
@@ -2931,9 +2948,19 @@ if (req.method === 'GET' && mlsStorageScopeRoute) {
   const d = await authed(req);
   if (!d) return send(res, 401, { error: 'unauthorized' });
   const roomId = decodeURIComponent(mlsStorageScopeRoute[1]);
+  // A target device may still need to reopen its already-catalogued local
+  // organization store after one self-removal Commit was accepted but before
+  // the complete multi-room snapshot is proven. This exception is metadata-only
+  // and is limited to this device's immutable snapshot while awaiting_mls.
+  const pendingPurge = await storage.orgPurgeForDeviceRoom(roomId, d.userId, d.deviceId);
+  const allowedPurgeScope = pendingPurge?.state === 'awaiting_mls'
+    && Array.isArray(pendingPurge.roomIds)
+    && pendingPurge.roomIds.includes(roomId);
   const room = await storage.getRoom(roomId);
-  // Do not disclose whether a room exists to accounts that are not current members.
-  if (!room || !Array.isArray(room.members) || !room.members.includes(d.userId)) {
+  // Do not disclose whether a room exists to accounts that are not current
+  // members, except for the narrow pending self-leave recovery case above.
+  if (!room || !Array.isArray(room.members)
+      || (!room.members.includes(d.userId) && !allowedPurgeScope)) {
     return send(res, 404, { error: 'room not found' });
   }
   // The server's persisted room record is the only source of organization ownership.
@@ -2945,9 +2972,11 @@ if (req.method === 'GET' && mlsStorageScopeRoute) {
   if (orgId === 'org-default') {
     return send(res, 200, { roomId, scope: { type: 'personal' } });
   }
-  const accessGate = await orgGate(d.userId, orgId);
-  if (accessGate) {
-    return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+  if (!allowedPurgeScope) {
+    const accessGate = await orgGate(d.userId, orgId);
+    if (accessGate) {
+      return send(res, accessGate.status, { error: accessGate.error, code: accessGate.code });
+    }
   }
   return send(res, 200, { roomId, scope: { type: 'organization', orgId } });
 }

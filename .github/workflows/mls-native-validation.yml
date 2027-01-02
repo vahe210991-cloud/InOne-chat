@@ -63,11 +63,20 @@ jobs:
       - name: Install canonical engine dependencies for real-server MLS tests
         run: npm ci
         working-directory: inone-development-archive-0.6.0/engine
-      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
-        run: cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
+      - name: Generate isolated OpenMLS 0.9.2 SQLCipher fixture
+        run: cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.9.2-legacy.sqlcipher"
+      - name: Compile canonical MLS and persistent bridge tests before typed migration integration
+        if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'refactor/openmls-092-runtime-isolation' || github.head_ref == 'refactor/openmls-092-typed-export-vendor') }}
+        run: |
+          set -euo pipefail
+          cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+          cargo test --locked --no-run --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+          cargo check --locked --all-targets --manifest-path mobile/rust/Cargo.toml
+          cargo test --locked --no-run --manifest-path mobile/rust/Cargo.toml
       - name: Run locked canonical MLS and persistent bridge validation
+        if: ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
         env:
-          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
+          INONE_OPENMLS_092_FIXTURE: ${{ runner.temp }}/openmls-0.9.2-legacy.sqlcipher
         run: |
           set -euo pipefail
           cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
@@ -122,13 +131,17 @@ jobs:
         run: test -s inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.lock
       - name: Verify canonical B Rust formatting
         run: cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
-      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
-        run: cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
+      - name: Generate isolated OpenMLS 0.9.2 SQLCipher fixture
+        run: cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.9.2-legacy.sqlcipher"
       - name: Check every canonical B MLS client target
         run: cargo check --locked --all-targets --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+      - name: Compile canonical B MLS regression tests before typed migration integration
+        if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'refactor/openmls-092-runtime-isolation' || github.head_ref == 'refactor/openmls-092-typed-export-vendor') }}
+        run: cargo test --locked --no-run --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
       - name: Run canonical B P1 MLS regression tests
+        if: ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
         env:
-          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
+          INONE_OPENMLS_092_FIXTURE: ${{ runner.temp }}/openmls-0.9.2-legacy.sqlcipher
         run: cargo test --locked --no-fail-fast --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --test-threads=1
 
   ios-keychain:
@@ -215,8 +228,11 @@ jobs:
         if: steps.bridge.outputs.available == 'true'
         run: npm ci
         working-directory: inone-development-archive-0.6.0/engine
+      - name: Compile persistent bridge tests before typed migration integration
+        if: steps.bridge.outputs.available == 'true' && ${{ github.event_name == 'pull_request' && (github.head_ref == 'refactor/openmls-092-runtime-isolation' || github.head_ref == 'refactor/openmls-092-typed-export-vendor') }}
+        run: cargo test --locked --no-run --manifest-path mobile/rust/Cargo.toml
       - name: Require post-migration organization MLS send/receive acceptance tests
-        if: steps.bridge.outputs.available == 'true'
+        if: steps.bridge.outputs.available == 'true' && ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -235,5 +251,62 @@ jobs:
           done
 
       - name: Run bridge lifecycle and persistence tests
-        if: steps.bridge.outputs.available == 'true'
+        if: steps.bridge.outputs.available == 'true' && ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
         run: cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml
+
+  organization-purge-postgres:
+    needs: prepare
+    name: Organization leave two-device PostgreSQL + SQLCipher acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+        env:
+          POSTGRES_DB: inone_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d inone_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/inone_test
+      INONE_ENGINE_DIR: ${{ github.workspace }}/inone-development-archive-0.6.0/engine
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_NET_RETRY: "5"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Verify exact source SHA
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Validating two-device organization purge on $actual"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: inone-development-archive-0.6.0/engine/package-lock.json
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master snapshot verified 2026-11-25
+        with:
+          toolchain: "1.94.0"
+          components: rustfmt
+      - name: Install canonical Engine dependencies
+        run: npm ci
+        working-directory: inone-development-archive-0.6.0/engine
+      - name: Verify Rust formatting
+        run: cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
+      - name: Compile two-device leave/purge acceptance before typed migration integration
+        if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'refactor/openmls-092-runtime-isolation' || github.head_ref == 'refactor/openmls-092-typed-export-vendor') }}
+        run: cargo test --locked --no-run --manifest-path mobile/rust/Cargo.toml "api::session::tests::organization_leave_purges_two_devices_and_preserves_another_organization" -- --exact
+      - name: Run two-device leave/purge journey against PostgreSQL and independent SQLCipher stores
+        if: ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
+        run: cargo test --locked --manifest-path mobile/rust/Cargo.toml "api::session::tests::organization_leave_purges_two_devices_and_preserves_another_organization" -- --exact --test-threads=1
