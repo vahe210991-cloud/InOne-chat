@@ -980,6 +980,7 @@ pub(crate) fn migrate_source_group_in_transaction(
 
     let imported_bundle: GroupMigrationBundle = serde_json::from_slice(bundle_bytes.as_slice())
         .map_err(|error| format!("deserialize typed OpenMLS migration bundle: {error}"))?;
+    drop(bundle_bytes);
     imported_bundle
         .store(&destination_storage)
         .map_err(|error| format!("store typed OpenMLS migration bundle: {error}"))?;
@@ -1028,6 +1029,7 @@ pub(crate) fn migrate_source_group_in_transaction(
     );
     let destination_bundle_sha256 =
         format!("{:x}", Sha256::digest(destination_bundle_bytes.as_slice()));
+    drop(destination_bundle_bytes);
     drop(destination_bundle);
     if destination_bundle_sha256 != source_bundle_sha256 {
         return Err("typed OpenMLS destination bundle fingerprint mismatch".to_string());
