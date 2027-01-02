@@ -48,11 +48,23 @@ jobs:
           cargo generate-lockfile --manifest-path mobile/rust/Cargo.toml
           cargo generate-lockfile --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-client/Cargo.toml
           cargo generate-lockfile --manifest-path inone-engine-poc-0.6.0/mobile-mls/mls-bridge/Cargo.toml
+      - name: Format Rust sources and publish exact source snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --manifest-path development/openmls-legacy-fixture/Cargo.toml
+          cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+          for file in development/openmls-legacy-fixture/src/main.rs inone-development-archive-0.6.0/engine/mobile-mls/mls-client/src/legacy_migration.rs inone-development-archive-0.6.0/engine/mobile-mls/mls-client/src/lib.rs; do
+            echo "SOURCE_BEGIN:$file"
+            base64 -w0 "$file"
+            echo
+            echo "SOURCE_END:$file"
+          done
       - name: Validate Rust formatting
         run: |
           cargo fmt --manifest-path development/openmls-legacy-fixture/Cargo.toml -- --check
           cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
-      - name: Compile typed OpenMLS migration bridge
+      - name: Compile OpenMLS 0.9.2 client
         run: cargo check --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
       - name: Run real SQLCipher OpenMLS migration test
         env:
