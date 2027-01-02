@@ -93,10 +93,6 @@ impl MlsGroup {
 }
 
 impl GroupMigrationBundle {
-    /// Return the public encryption keys owned by this migration bundle.
-    ///
-    /// This includes the current epoch key pairs and keys retained for pending
-    /// update proposals. Only public key bytes are returned; private key
     /// Return typed public keys for standalone update key pairs owned by this bundle.
     ///
     /// Epoch key pairs are stored in OpenMLS' group-scoped epoch-key table and
