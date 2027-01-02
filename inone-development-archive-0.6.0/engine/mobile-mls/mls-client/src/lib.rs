@@ -4033,10 +4033,7 @@ impl Client {
                 .map_err(|error| {
                     format!("encode current OpenMLS GroupId for ownership inventory: {error}")
                 })?;
-            for encoded in [
-                room_id.as_bytes().to_vec(),
-                provider_group_id,
-            ] {
+            for encoded in [room_id.as_bytes().to_vec(), provider_group_id] {
                 if let Some(existing_room) = group_id_room_lookup.get(&encoded) {
                     if existing_room != room_id {
                         ambiguous_group_id_encodings.insert(encoded.clone());
