@@ -1014,6 +1014,7 @@ pub(crate) fn migrate_source_group_in_transaction(
     if imported_member_signature_keys != receipt.member_signature_keys {
         return Err("typed OpenMLS import changed group membership".to_string());
     }
+    drop(imported_group);
 
     // Re-export the destination through the same typed API and compare the
     // complete serialized bundle. This verifies epoch secrets and pending
@@ -1027,6 +1028,7 @@ pub(crate) fn migrate_source_group_in_transaction(
     );
     let destination_bundle_sha256 =
         format!("{:x}", Sha256::digest(destination_bundle_bytes.as_slice()));
+    drop(destination_bundle);
     if destination_bundle_sha256 != source_bundle_sha256 {
         return Err("typed OpenMLS destination bundle fingerprint mismatch".to_string());
     }
