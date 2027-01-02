@@ -21,7 +21,7 @@ pub(crate) struct GroupMigrationReceipt {
     pub encryption_key_public_keys: Vec<Vec<u8>>,
 }
 
-/// Exports one legacy group using its original OpenMLS 0.9.2 storage traits,
+/// Exports one source group using its original OpenMLS 0.9.2 storage traits,
 /// imports it with OpenMLS 0.9.2, and verifies GroupId, epoch and membership.
 ///
 /// The caller must hold the account/device lifecycle lock, provide independently
@@ -1253,12 +1253,12 @@ mod tests {
     }
 
     #[test]
-    fn migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store() {
+    fn moves_openmls_0_9_2_sqlcipher_group_between_fresh_stores() {
         let source_path = PathBuf::from(
-            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+            std::env::var_os("INONE_OPENMLS_092_FIXTURE")
                 .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
-        assert!(source_path.is_file(), "legacy fixture must exist");
+        assert!(source_path.is_file(), "OpenMLS 0.9.2 fixture must exist");
         let unique_suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock")
@@ -1268,14 +1268,14 @@ mod tests {
             std::process::id()
         ));
         fs::copy(&source_path, &source_copy_path)
-            .expect("isolate legacy fixture for migration test");
+            .expect("isolate OpenMLS 0.9.2 fixture for migration test");
         let destination_path = std::env::temp_dir().join(format!(
             "inone-openmls-migration-{}-{unique_suffix}.sqlcipher",
             std::process::id()
         ));
         let source_key = [0x31; 32];
         let destination_key = [0x72; 32];
-        let room_id = b"legacy-openmls-0.8.1-room";
+        let room_id = b"legacy-openmls-0.9.2-room";
         let provider_room_id = serde_json::to_vec(&GroupId::from_slice(room_id))
             .expect("encode current OpenMLS provider GroupId");
 
@@ -1289,7 +1289,7 @@ mod tests {
         drop(destination_storage);
 
         // Seed representative room-owned application records in the same
-        // legacy SQLCipher file as the OpenMLS 0.9.2 group. Global account
+        // source SQLCipher file as the OpenMLS 0.9.2 group. Global account
         // metadata is deliberately present but must not cross the boundary.
         let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
         let client_schema = "
@@ -1313,7 +1313,7 @@ mod tests {
             );";
         source
             .execute_batch(client_schema)
-            .expect("create legacy application schema");
+            .expect("create source application schema");
         destination
             .execute_batch(client_schema)
             .expect("create destination application schema");
@@ -2075,8 +2075,8 @@ mod tests {
             &SqliteStorageProvider::<JsonCodec, &Connection>::new(&source),
             &GroupId::from_slice(room_id),
         )
-        .expect("reload retained legacy source group")
-        .expect("legacy source group remains present");
+        .expect("reload retained source group")
+        .expect("source group remains present");
         assert_eq!(source_group.epoch().as_u64(), receipt.epoch);
         let mut source_members: Vec<Vec<u8>> = source_group
             .members()
@@ -2108,7 +2108,7 @@ mod tests {
                 .expect("child destination path"),
         );
         let source = open_sqlcipher(&source_path, &[0x31; 32]);
-        let room_id = "legacy-openmls-0.8.1-room";
+        let room_id = "legacy-openmls-0.9.2-room";
         seed_test_room_application_state(&source, room_id);
         let mut destination = open_sqlcipher(&destination_path, &[0x74; 32]);
         let mut storage =
@@ -2128,7 +2128,7 @@ mod tests {
             &transaction,
             TEST_MIGRATION_ID,
             TEST_DESTINATION_STORAGE_ID,
-            b"legacy-openmls-0.8.1-room",
+            b"legacy-openmls-0.9.2-room",
         )
         .expect("stage child MLS import");
         super::super::copy_room_client_state_in_transaction(
@@ -2155,7 +2155,7 @@ mod tests {
         use std::process::Command;
 
         let fixture_path = PathBuf::from(
-            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+            std::env::var_os("INONE_OPENMLS_092_FIXTURE")
                 .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         for stage in [
@@ -2176,7 +2176,7 @@ mod tests {
                 "inone-mls-kill-destination-{}-{suffix}.sqlcipher",
                 std::process::id()
             ));
-            fs::copy(&fixture_path, &source_path).expect("copy legacy fixture for child process");
+            fs::copy(&fixture_path, &source_path).expect("copy OpenMLS 0.9.2 fixture for child process");
 
             let status = Command::new(std::env::current_exe().expect("current test executable"))
                 .arg("migration_transaction_process_kill_child")
@@ -2195,7 +2195,7 @@ mod tests {
             let destination = open_sqlcipher(&destination_path, &[0x74; 32]);
             let group = MlsGroup::load(
                 &SqliteStorageProvider::<JsonCodec, &Connection>::new(&destination),
-                &GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+                &GroupId::from_slice(b"legacy-openmls-0.9.2-room"),
             )
             .expect("inspect destination after process termination");
             let committed = stage == "after_combined_commit";
@@ -2215,7 +2215,7 @@ mod tests {
             );
             let application_rows: i64 = destination
                 .query_row(
-                    "SELECT COUNT(*) FROM client_rooms WHERE room_id = 'legacy-openmls-0.8.1-room'",
+                    "SELECT COUNT(*) FROM client_rooms WHERE room_id = 'legacy-openmls-0.9.2-room'",
                     [],
                     |row| row.get(0),
                 )
@@ -2241,7 +2241,7 @@ mod tests {
                 "client_key_package_claims",
             ] {
                 let sql = format!(
-                    "SELECT COUNT(*) FROM {table} WHERE room_id = 'legacy-openmls-0.8.1-room'"
+                    "SELECT COUNT(*) FROM {table} WHERE room_id = 'legacy-openmls-0.9.2-room'"
                 );
                 let count: i64 = destination
                     .query_row(&sql, [], |row| row.get(0))
@@ -2264,7 +2264,7 @@ mod tests {
             assert_eq!(destination_global_count, 0);
             let source_group = MlsGroup::load(
                 &SqliteStorageProvider::<JsonCodec, &Connection>::new(&source),
-                &GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+                &GroupId::from_slice(b"legacy-openmls-0.9.2-room"),
             )
             .expect("inspect retained legacy source after process termination");
             assert!(
@@ -2286,7 +2286,7 @@ mod tests {
     #[test]
     fn refuses_unowned_destination_keys_and_orphaned_key_ownership_rows() {
         let fixture_path = PathBuf::from(
-            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+            std::env::var_os("INONE_OPENMLS_092_FIXTURE")
                 .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         let suffix = std::time::SystemTime::now()
@@ -2305,9 +2305,9 @@ mod tests {
             "inone-mls-key-collision-destination-{}-{suffix}.sqlcipher",
             std::process::id()
         ));
-        fs::copy(&fixture_path, &source_path).expect("copy isolated legacy fixture");
+        fs::copy(&fixture_path, &source_path).expect("copy isolated OpenMLS 0.9.2 fixture");
         let source = open_sqlcipher(&source_path, &[0x31; 32]);
-        let room_id = b"legacy-openmls-0.8.1-room";
+        let room_id = b"legacy-openmls-0.9.2-room";
 
         let mut orphan_destination = open_sqlcipher(&orphan_destination_path, &[0x75; 32]);
         let mut storage =
@@ -2357,7 +2357,7 @@ mod tests {
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
-            .expect("read legacy group encryption key for collision fixture");
+            .expect("read source group encryption key for collision fixture");
         let mut collision_destination = open_sqlcipher(&collision_destination_path, &[0x76; 32]);
         let mut storage =
             SqliteStorageProvider::<JsonCodec, &mut Connection>::new(&mut collision_destination);
@@ -2426,7 +2426,7 @@ mod tests {
     #[test]
     fn openmls_group_and_room_application_rows_share_one_atomic_transaction() {
         let source_path = PathBuf::from(
-            std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
+            std::env::var_os("INONE_OPENMLS_092_FIXTURE")
                 .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         let unique_suffix = std::time::SystemTime::now()
@@ -2437,14 +2437,14 @@ mod tests {
             "inone-openmls-atomic-source-{}-{unique_suffix}.sqlcipher",
             std::process::id()
         ));
-        fs::copy(&source_path, &source_copy_path).expect("isolate legacy fixture for atomic test");
+        fs::copy(&source_path, &source_copy_path).expect("isolate OpenMLS 0.9.2 fixture for atomic test");
         let destination_path = std::env::temp_dir().join(format!(
             "inone-openmls-atomic-room-{}-{unique_suffix}.sqlcipher",
             std::process::id()
         ));
         let source_key = [0x31; 32];
         let destination_key = [0x73; 32];
-        let room_id = b"legacy-openmls-0.8.1-room";
+        let room_id = b"legacy-openmls-0.9.2-room";
         let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
 
         let source = open_sqlcipher(&source_copy_path, &source_key);
