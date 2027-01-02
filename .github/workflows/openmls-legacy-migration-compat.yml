@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "refactor/openmls-092-runtime-isolation"
+      - "refactor/openmls-092-typed-export-vendor"
     paths:
       - "inone-development-archive-0.6.0/engine/mobile-mls/**"
       - "mobile/rust/Cargo.toml"
@@ -13,6 +14,7 @@ on:
   pull_request:
     branches:
       - "fix/beta1-org-purge-two-device-acceptance"
+      - "refactor/openmls-092-runtime-isolation"
     paths:
       - "inone-development-archive-0.6.0/engine/mobile-mls/**"
       - "mobile/rust/Cargo.toml"
