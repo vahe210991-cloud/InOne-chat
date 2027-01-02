@@ -11336,7 +11336,9 @@ mod migration_disk_full_tests {
             .expect("seed JsonCodec group-owned epoch key pair");
 
         assert!(
-            client.has_local_room_state(room_id).expect("detect JsonCodec group state"),
+            client
+                .has_local_room_state(room_id)
+                .expect("detect JsonCodec group state"),
             "JSON-encoded OpenMLS GroupId must count as local room state"
         );
         let deleted_rows = client
@@ -11353,7 +11355,9 @@ mod migration_disk_full_tests {
             .expect("inspect remaining JsonCodec epoch key pairs");
         assert_eq!(remaining, 0, "provider-encoded group rows must be removed");
         assert!(
-            !client.has_local_room_state(room_id).expect("verify complete room purge"),
+            !client
+                .has_local_room_state(room_id)
+                .expect("verify complete room purge"),
             "no JsonCodec group rows may remain after purge"
         );
 
