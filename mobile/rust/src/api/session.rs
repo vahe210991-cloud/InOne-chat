@@ -5035,7 +5035,9 @@ mod tests {
         // surviving member must create the Commit that removes Alice's device
         // leaves; OpenMLS correctly forbids a member from removing itself.
         bob.remove_member(room_a.clone(), alice_user.clone())
-            .expect("authorized surviving member commits Alice removal in the first organization A room");
+            .expect(
+                "authorized surviving member commits Alice removal in the first organization A room",
+            );
         // Simulate a crash after the first accepted room Commit. The surviving
         // committer restarts from its durable journal and must retain that removal
         // while the second organization A room still awaits its own Commit.
