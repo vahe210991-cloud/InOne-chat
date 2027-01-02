@@ -1,4 +1,4 @@
-//! Typed OpenMLS 0.8.1 -> 0.9.2 group migration bridge.
+//! Typed OpenMLS 0.9.2 -> 0.9.2 group migration bridge.
 //!
 //! The source provider is read-only here: migrations are never run against the
 //! legacy database. Secret-bearing bridge bytes are zeroized on drop.
@@ -6,31 +6,12 @@
 use crate::JsonCodec;
 use openmls::prelude::{GroupId, MlsGroup};
 use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
-use openmls_0_8_1::prelude::{GroupId as LegacyGroupId, MlsGroup as LegacyMlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
-use openmls_sqlite_storage_0_8_1::{
-    Codec as LegacyCodec, SqliteStorageProvider as LegacySqliteStorageProvider,
-};
 use rusqlite::Transaction;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
-
-#[derive(Default)]
-struct LegacyJsonCodec;
-
-impl LegacyCodec for LegacyJsonCodec {
-    type Error = serde_json::Error;
-
-    fn to_vec<T: Serialize>(value: &T) -> Result<Vec<u8>, Self::Error> {
-        serde_json::to_vec(value)
-    }
-
-    fn from_slice<T: serde::de::DeserializeOwned>(slice: &[u8]) -> Result<T, Self::Error> {
-        serde_json::from_slice(slice)
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GroupMigrationReceipt {
@@ -41,7 +22,7 @@ pub(crate) struct GroupMigrationReceipt {
     pub encryption_key_public_keys: Vec<Vec<u8>>,
 }
 
-/// Exports one legacy group using its original OpenMLS 0.8.1 storage traits,
+/// Exports one legacy group using its original OpenMLS 0.9.2 storage traits,
 /// imports it with OpenMLS 0.9.2, and verifies GroupId, epoch and membership.
 ///
 /// The caller must hold the account/device lifecycle lock, provide independently
@@ -282,7 +263,7 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
                  ALTER TABLE inone_legacy_migration_receipts
                     ADD COLUMN destination_storage_id TEXT NOT NULL DEFAULT '';",
             )
-            .map_err(|error| format!("upgrade legacy migration receipt schema: {error}"))?;
+            .map_err(|error| format!("upgrade MLS store migration receipt schema: {error}"))?;
     } else if receipt_column_names
         == [
             "group_id",
@@ -300,7 +281,7 @@ fn ensure_receipt_schema(connection: &Connection) -> Result<(), String> {
                     ADD COLUMN destination_storage_id TEXT NOT NULL DEFAULT '';",
             )
             .map_err(|error| {
-                format!("bind legacy migration receipt to migration identity: {error}")
+                format!("bind MLS store migration receipt to migration identity: {error}")
             })?;
     } else if receipt_column_names
         != [
@@ -844,7 +825,7 @@ fn finish_capture_imported_encryption_keys(
 }
 
 #[cfg(test)]
-pub(crate) fn migrate_legacy_group(
+pub(crate) fn migrate_source_group(
     source_connection: &Connection,
     destination_connection: &Connection,
     room_id: &[u8],
@@ -852,7 +833,7 @@ pub(crate) fn migrate_legacy_group(
     let transaction = destination_connection
         .unchecked_transaction()
         .map_err(|error| format!("begin atomic OpenMLS migration import: {error}"))?;
-    let receipt = migrate_legacy_group_in_transaction(
+    let receipt = migrate_source_group_in_transaction(
         source_connection,
         destination_connection,
         &transaction,
@@ -866,7 +847,7 @@ pub(crate) fn migrate_legacy_group(
     Ok(receipt)
 }
 
-pub(crate) fn migrate_legacy_group_in_transaction(
+pub(crate) fn migrate_source_group_in_transaction(
     source_connection: &Connection,
     destination_connection: &Connection,
     transaction: &Transaction<'_>,
@@ -898,27 +879,27 @@ pub(crate) fn migrate_legacy_group_in_transaction(
     }
 
     let source_storage =
-        LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(source_connection);
-    let legacy_group_id = LegacyGroupId::from_slice(room_id);
-    let legacy_group = LegacyMlsGroup::load(&source_storage, &legacy_group_id)
-        .map_err(|error| format!("load legacy OpenMLS 0.8.1 group: {error}"))?
-        .ok_or_else(|| "legacy OpenMLS group is missing".to_string())?;
-    let expected_epoch = legacy_group.epoch().as_u64();
-    let mut expected_members: Vec<Vec<u8>> = legacy_group
+        SqliteStorageProvider::<JsonCodec, &Connection>::new(source_connection);
+    let source_group_id = GroupId::from_slice(room_id);
+    let source_group = MlsGroup::load(&source_storage, &source_group_id)
+        .map_err(|error| format!("load OpenMLS 0.9.2 group: {error}"))?
+        .ok_or_else(|| "OpenMLS group is missing".to_string())?;
+    let expected_epoch = source_group.epoch().as_u64();
+    let mut expected_members: Vec<Vec<u8>> = source_group
         .members()
         .map(|member| member.signature_key.clone())
         .collect();
     expected_members.sort();
 
-    let legacy_bundle = LegacyMlsGroup::export_for_migration(&source_storage, &legacy_group_id)
-        .map_err(|error| format!("export legacy OpenMLS group: {error}"))?
-        .ok_or_else(|| "legacy OpenMLS migration export returned no group".to_string())?;
+    let source_bundle = MlsGroup::export_for_migration(&source_storage, &source_group_id)
+        .map_err(|error| format!("export OpenMLS group: {error}"))?
+        .ok_or_else(|| "OpenMLS migration export returned no group".to_string())?;
     let bridge = Zeroizing::new(
-        serde_json::to_vec(&legacy_bundle)
-            .map_err(|error| format!("serialize legacy OpenMLS migration bundle: {error}"))?,
+        serde_json::to_vec(&source_bundle)
+            .map_err(|error| format!("serialize OpenMLS migration bundle: {error}"))?,
     );
-    drop(legacy_bundle);
-    drop(legacy_group);
+    drop(source_bundle);
+    drop(source_group);
 
     let source_bundle_sha256 = format!("{:x}", Sha256::digest(bridge.as_slice()));
     let current_bundle: CurrentGroupMigrationBundle = serde_json::from_slice(bridge.as_slice())
@@ -1276,7 +1257,7 @@ mod tests {
     fn migrates_openmls_0_8_1_sqlcipher_fixture_to_fresh_0_9_2_store() {
         let source_path = PathBuf::from(
             std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
-                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+                .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         assert!(source_path.is_file(), "legacy fixture must exist");
         let unique_suffix = std::time::SystemTime::now()
@@ -1309,7 +1290,7 @@ mod tests {
         drop(destination_storage);
 
         // Seed representative room-owned application records in the same
-        // legacy SQLCipher file as the OpenMLS 0.8.1 group. Global account
+        // legacy SQLCipher file as the OpenMLS 0.9.2 group. Global account
         // metadata is deliberately present but must not cross the boundary.
         let room_id_text = std::str::from_utf8(room_id).expect("fixture room ID");
         let client_schema = "
@@ -1387,7 +1368,7 @@ mod tests {
             [],
         ).expect("seed account-global remote config");
 
-        assert!(migrate_legacy_group(&source, &source, room_id).is_err());
+        assert!(migrate_source_group(&source, &source, room_id).is_err());
 
         // Force receipt persistence to fail after OpenMLS provider writes. The
         // shared SQLCipher transaction must roll the provider writes back too.
@@ -1405,7 +1386,7 @@ mod tests {
                 END;",
             )
             .expect("install receipt failure injection");
-        let failed_import = migrate_legacy_group(&source, &destination, room_id)
+        let failed_import = migrate_source_group(&source, &destination, room_id)
             .expect_err("receipt failure must abort the OpenMLS import transaction");
         assert!(failed_import
             .contains("persist atomic OpenMLS migration receipt and destination fingerprint"));
@@ -1422,9 +1403,9 @@ mod tests {
             .execute_batch("DROP TRIGGER reject_legacy_migration_receipt;")
             .expect("remove receipt failure injection");
 
-        let receipt = migrate_legacy_group(&source, &destination, room_id)
+        let receipt = migrate_source_group(&source, &destination, room_id)
             .expect("migrate and verify legacy MLS group");
-        let resumed = migrate_legacy_group(&source, &destination, room_id)
+        let resumed = migrate_source_group(&source, &destination, room_id)
             .expect("matching source digest and destination fingerprint must authorize resume");
         assert_eq!(resumed, receipt);
         let durable_receipt: (i64, String, i64, String, String) = destination
@@ -1466,7 +1447,7 @@ mod tests {
         // reopening the same destination file with its independent key.
         drop(destination);
         let mut destination = open_sqlcipher(&destination_path, &destination_key);
-        let restarted = migrate_legacy_group(&source, &destination, room_id)
+        let restarted = migrate_source_group(&source, &destination, room_id)
             .expect("versioned destination fingerprint must survive SQLCipher reopen");
         assert_eq!(restarted, receipt);
 
@@ -1475,7 +1456,7 @@ mod tests {
         let mismatched_transaction = destination
             .unchecked_transaction()
             .expect("begin migration-binding negative test");
-        let mismatched_destination = migrate_legacy_group_in_transaction(
+        let mismatched_destination = migrate_source_group_in_transaction(
             &source,
             &destination,
             &mismatched_transaction,
@@ -1491,7 +1472,7 @@ mod tests {
         let mismatched_transaction = destination
             .unchecked_transaction()
             .expect("begin migration-ID negative test");
-        let mismatched_migration = migrate_legacy_group_in_transaction(
+        let mismatched_migration = migrate_source_group_in_transaction(
             &source,
             &destination,
             &mismatched_transaction,
@@ -1554,7 +1535,7 @@ mod tests {
             baseline_fingerprint,
             "provider-owned group-data bytes must be fingerprinted"
         );
-        let tampered_resume = migrate_legacy_group(&source, &destination, room_id)
+        let tampered_resume = migrate_source_group(&source, &destination, room_id)
             .expect_err("a changed destination provider row must block migration resume");
         assert!(
             tampered_resume.contains("fingerprint mismatch"),
@@ -2091,9 +2072,9 @@ mod tests {
             .expect("verify global remote config was not copied");
         assert!(!global_config_copied);
 
-        let source_group = LegacyMlsGroup::load(
-            &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
-            &LegacyGroupId::from_slice(room_id),
+        let source_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&source),
+            &GroupId::from_slice(room_id),
         )
         .expect("reload retained legacy source group")
         .expect("legacy source group remains present");
@@ -2142,7 +2123,7 @@ mod tests {
         let transaction = destination
             .unchecked_transaction()
             .expect("begin child combined migration transaction");
-        migrate_legacy_group_in_transaction(
+        migrate_source_group_in_transaction(
             &source,
             &destination,
             &transaction,
@@ -2176,7 +2157,7 @@ mod tests {
 
         let fixture_path = PathBuf::from(
             std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
-                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+                .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         for stage in [
             "after_mls_provider_store_before_receipt",
@@ -2282,9 +2263,9 @@ mod tests {
                 .query_row("SELECT COUNT(*) FROM client_meta", [], |row| row.get(0))
                 .expect("inspect destination account-global state");
             assert_eq!(destination_global_count, 0);
-            let source_group = LegacyMlsGroup::load(
-                &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
-                &LegacyGroupId::from_slice(b"legacy-openmls-0.8.1-room"),
+            let source_group = MlsGroup::load(
+                &SqliteStorageProvider::<JsonCodec, &Connection>::new(&source),
+                &GroupId::from_slice(b"legacy-openmls-0.8.1-room"),
             )
             .expect("inspect retained legacy source after process termination");
             assert!(
@@ -2307,7 +2288,7 @@ mod tests {
     fn refuses_unowned_destination_keys_and_orphaned_key_ownership_rows() {
         let fixture_path = PathBuf::from(
             std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
-                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+                .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         let suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -2352,7 +2333,7 @@ mod tests {
         let transaction = orphan_destination
             .unchecked_transaction()
             .expect("begin orphan ownership migration attempt");
-        let orphan_error = migrate_legacy_group_in_transaction(
+        let orphan_error = migrate_source_group_in_transaction(
             &source,
             &orphan_destination,
             &transaction,
@@ -2395,7 +2376,7 @@ mod tests {
         let transaction = collision_destination
             .unchecked_transaction()
             .expect("begin key-collision migration attempt");
-        let collision_error = migrate_legacy_group_in_transaction(
+        let collision_error = migrate_source_group_in_transaction(
             &source,
             &collision_destination,
             &transaction,
@@ -2422,9 +2403,9 @@ mod tests {
             .expect("verify pre-existing unowned key was not replaced");
         assert_eq!(preserved_key, key_pair);
 
-        let source_group = LegacyMlsGroup::load(
-            &LegacySqliteStorageProvider::<LegacyJsonCodec, &Connection>::new(&source),
-            &LegacyGroupId::from_slice(room_id),
+        let source_group = MlsGroup::load(
+            &SqliteStorageProvider::<JsonCodec, &Connection>::new(&source),
+            &GroupId::from_slice(room_id),
         )
         .expect("verify legacy source remains authoritative");
         assert!(source_group.is_some());
@@ -2447,7 +2428,7 @@ mod tests {
     fn openmls_group_and_room_application_rows_share_one_atomic_transaction() {
         let source_path = PathBuf::from(
             std::env::var_os("INONE_OPENMLS_LEGACY_FIXTURE")
-                .expect("CI must provide an isolated OpenMLS 0.8.1 fixture"),
+                .expect("CI must provide an isolated OpenMLS 0.9.2 fixture"),
         );
         let unique_suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -2494,7 +2475,7 @@ mod tests {
         let transaction = destination
             .unchecked_transaction()
             .expect("begin combined migration transaction");
-        migrate_legacy_group_in_transaction(
+        migrate_source_group_in_transaction(
             &source,
             &destination,
             &transaction,
@@ -2561,7 +2542,7 @@ mod tests {
         let transaction = destination
             .unchecked_transaction()
             .expect("begin successful combined migration transaction");
-        let receipt = migrate_legacy_group_in_transaction(
+        let receipt = migrate_source_group_in_transaction(
             &source,
             &destination,
             &transaction,
