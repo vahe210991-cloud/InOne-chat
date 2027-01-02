@@ -255,7 +255,6 @@ jobs:
         run: cargo test --locked --no-fail-fast --manifest-path mobile/rust/Cargo.toml
 
   organization-purge-postgres:
-    if: ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
     needs: prepare
     name: Organization leave two-device PostgreSQL + SQLCipher acceptance
     runs-on: ubuntu-24.04
@@ -305,5 +304,9 @@ jobs:
         working-directory: inone-development-archive-0.6.0/engine
       - name: Verify Rust formatting
         run: cargo fmt --manifest-path mobile/rust/Cargo.toml -- --check
+      - name: Compile two-device leave/purge acceptance before typed migration integration
+        if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'refactor/openmls-092-runtime-isolation' || github.head_ref == 'refactor/openmls-092-typed-export-vendor') }}
+        run: cargo test --locked --no-run --manifest-path mobile/rust/Cargo.toml "api::session::tests::organization_leave_purges_two_devices_and_preserves_another_organization" -- --exact
       - name: Run two-device leave/purge journey against PostgreSQL and independent SQLCipher stores
+        if: ${{ github.event_name != 'pull_request' || github.head_ref == 'fix/beta1-org-purge-two-device-acceptance' || github.head_ref == 'fix/openmls-092-typed-store-migration' }}
         run: cargo test --locked --manifest-path mobile/rust/Cargo.toml "api::session::tests::organization_leave_purges_two_devices_and_preserves_another_organization" -- --exact --test-threads=1
