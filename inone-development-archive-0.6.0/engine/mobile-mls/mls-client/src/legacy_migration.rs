@@ -827,10 +827,14 @@ pub(crate) fn migrate_source_group_in_transaction(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let epoch = source_group.epoch().as_u64();
-    let member_signature_keys = source_group
+    // MLS membership is a set, not an ordered sequence. Canonicalize the
+    // signature-key inventory so source and destination iteration order cannot
+    // create a false migration mismatch.
+    let mut member_signature_keys = source_group
         .members()
         .map(|member| member.signature_key.clone())
         .collect::<Vec<_>>();
+    member_signature_keys.sort();
     drop(bundle);
     drop(source_group);
 
@@ -1015,10 +1019,11 @@ pub(crate) fn migrate_source_group_in_transaction(
     {
         return Err("typed OpenMLS import changed the group ID or epoch".to_string());
     }
-    let imported_member_signature_keys = imported_group
+    let mut imported_member_signature_keys = imported_group
         .members()
         .map(|member| member.signature_key.clone())
         .collect::<Vec<_>>();
+    imported_member_signature_keys.sort();
     if imported_member_signature_keys != receipt.member_signature_keys {
         return Err("typed OpenMLS import changed group membership".to_string());
     }
