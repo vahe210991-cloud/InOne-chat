@@ -4,17 +4,13 @@
 //! source database. Secret-bearing bridge bytes are zeroized on drop.
 
 use crate::JsonCodec;
-use openmls::prelude::{GroupId, HpkeKeyPair, LeafNode, MlsGroup};
-use openmls::storage::{
-    GroupMigrationBundle as CurrentGroupMigrationBundle,
-    StorageProvider as OpenMlsStorageProvider,
-};
-use serde::Serialize;
+use openmls::prelude::{GroupId, LeafNode, MlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
+use openmls_traits::storage::StorageProvider;
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
-use zeroize::Zeroizing;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GroupMigrationReceipt {
@@ -23,37 +19,6 @@ pub(crate) struct GroupMigrationReceipt {
     pub member_signature_keys: Vec<Vec<u8>>,
     pub source_bundle_sha256: String,
     pub encryption_key_public_keys: Vec<Vec<u8>>,
-}
-
-#[derive(Serialize)]
-struct MigrationKeyField<'a> {
-    key: &'a [u8],
-}
-
-#[derive(Serialize)]
-struct MigrationEncryptionKeyPair<'a> {
-    public_key: MigrationKeyField<'a>,
-    private_key: MigrationKeyField<'a>,
-}
-
-impl<'a> From<&'a HpkeKeyPair> for MigrationEncryptionKeyPair<'a> {
-    fn from(key_pair: &'a HpkeKeyPair) -> Self {
-        Self {
-            public_key: MigrationKeyField {
-                key: &key_pair.public,
-            },
-            private_key: MigrationKeyField {
-                key: &key_pair.private,
-            },
-        }
-    }
-}
-
-#[derive(Serialize)]
-struct SameVersionMigrationBundle<'a> {
-    group: &'a MlsGroup,
-    epoch_encryption_key_pairs: Vec<MigrationEncryptionKeyPair<'a>>,
-    update_encryption_key_pairs: Vec<MigrationEncryptionKeyPair<'a>>,
 }
 
 /// Exports one source group using its original OpenMLS 0.9.2 storage traits,
@@ -924,13 +889,13 @@ pub(crate) fn migrate_source_group_in_transaction(
         .collect();
     expected_members.sort();
 
-    // OpenMLS 0.9.2 intentionally exposes migration-import but no public
-    // migration-export API. Rebuild the documented 0.9.2 import bundle from
-    // the current storage-provider interfaces, mirroring the previous-version
-    // exporter without linking or loading OpenMLS 0.8.1.
+    // Source and destination are both canonical OpenMLS 0.9.2 SQLCipher stores.
+    // Move the exact provider records rather than using the cross-version serde
+    // migration API (which intentionally has no public same-version exporter).
+    // Group-owned records are copied by their canonical serialized GroupId.
     let source_epoch = source_group.epoch();
     let source_own_leaf_index = source_group.own_leaf_index();
-    let epoch_key_pairs: Vec<HpkeKeyPair> = source_storage
+    let epoch_key_pairs = source_storage
         .encryption_epoch_key_pairs(
             source_group.group_id(),
             &source_epoch,
@@ -940,33 +905,118 @@ pub(crate) fn migrate_source_group_in_transaction(
     let own_leaf_nodes: Vec<LeafNode> = source_storage
         .own_leaf_nodes(source_group.group_id())
         .map_err(|error| format!("read current group pending own LeafNodes: {error}"))?;
-    let mut update_key_pairs = Vec::<HpkeKeyPair>::new();
+    let mut group_key_refs = BTreeSet::<Vec<u8>>::new();
     for leaf_node in &own_leaf_nodes {
-        let key_pair: Option<HpkeKeyPair> = source_storage
-            .encryption_key_pair(leaf_node.encryption_key())
-            .map_err(|error| format!("read pending update encryption key pair: {error}"))?;
-        if let Some(key_pair) = key_pair {
-            update_key_pairs.push(key_pair);
-        }
+        group_key_refs.insert(
+            serde_json::to_vec(leaf_node.encryption_key())
+                .map_err(|error| format!("encode pending update encryption-key reference: {error}"))?,
+        );
     }
-    let bundle = SameVersionMigrationBundle {
-        group: &source_group,
-        epoch_encryption_key_pairs: epoch_key_pairs.iter().map(Into::into).collect(),
-        update_encryption_key_pairs: update_key_pairs.iter().map(Into::into).collect(),
-    };
-    let bridge = Zeroizing::new(
-        serde_json::to_vec(&bundle)
-            .map_err(|error| format!("serialize OpenMLS 0.9.2 migration bundle: {error}"))?,
-    );
-    drop(bundle);
-    drop(update_key_pairs);
-    drop(epoch_key_pairs);
     drop(own_leaf_nodes);
+
+    // Reuse the strict destination fingerprint validator against the source by
+    // shadowing the ownership manifest with a TEMP table. This hashes the exact
+    // group-scoped provider rows and only the HPKE keys referenced by this
+    // group's pending update LeafNodes; device-global KeyPackages are excluded.
+    source_connection
+        .execute_batch(
+            "DROP TABLE IF EXISTS temp.inone_legacy_migration_key_ownership;
+             CREATE TEMP TABLE inone_legacy_migration_key_ownership (
+                migration_id TEXT NOT NULL,
+                destination_storage_id TEXT NOT NULL,
+                group_id BLOB NOT NULL,
+                public_key BLOB NOT NULL,
+                PRIMARY KEY (migration_id, destination_storage_id, group_id, public_key)
+             );",
+        )
+        .map_err(|error| format!("create source-only key ownership view: {error}"))?;
+    for public_key in &group_key_refs {
+        source_connection
+            .execute(
+                "INSERT INTO temp.inone_legacy_migration_key_ownership
+                    (migration_id, destination_storage_id, group_id, public_key)
+                 VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![migration_id, destination_storage_id, room_id, public_key],
+            )
+            .map_err(|error| format!("bind source pending update key ownership: {error}"))?;
+    }
+    let source_bundle_sha256 = destination_state_fingerprint(
+        source_connection,
+        room_id,
+        migration_id,
+        destination_storage_id,
+    )?;
+    source_connection
+        .execute_batch("DROP TABLE temp.inone_legacy_migration_key_ownership;")
+        .map_err(|error| format!("remove source-only key ownership view: {error}"))?;
+
+    let provider_group_id = serde_json::to_vec(&source_group_id)
+        .map_err(|error| format!("encode current OpenMLS GroupId for provider copy: {error}"))?;
+    let mut group_data = Vec::<(i64, String, Vec<u8>)>::new();
+    {
+        let mut statement = source_connection
+            .prepare("SELECT provider_version, data_type, group_data FROM openmls_group_data WHERE group_id = ?1 ORDER BY data_type COLLATE BINARY")
+            .map_err(|error| format!("prepare source group-data copy: {error}"))?;
+        let rows = statement.query_map([&provider_group_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        }).map_err(|error| format!("query source group-data copy: {error}"))?;
+        group_data = rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode source group-data copy: {error}"))?;
+    }
+    let mut proposals = Vec::<(i64, Vec<u8>, Vec<u8>)>::new();
+    {
+        let mut statement = source_connection
+            .prepare("SELECT provider_version, proposal_ref, proposal FROM openmls_proposals WHERE group_id = ?1 ORDER BY proposal_ref")
+            .map_err(|error| format!("prepare source proposal copy: {error}"))?;
+        let rows = statement.query_map([&provider_group_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        }).map_err(|error| format!("query source proposal copy: {error}"))?;
+        proposals = rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode source proposal copy: {error}"))?;
+    }
+    let mut own_leaf_rows = Vec::<(i64, Vec<u8>)>::new();
+    {
+        let mut statement = source_connection
+            .prepare("SELECT provider_version, leaf_node FROM openmls_own_leaf_nodes WHERE group_id = ?1 ORDER BY id")
+            .map_err(|error| format!("prepare source own-leaf copy: {error}"))?;
+        let rows = statement.query_map([&provider_group_id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        }).map_err(|error| format!("query source own-leaf copy: {error}"))?;
+        own_leaf_rows = rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode source own-leaf copy: {error}"))?;
+    }
+    let mut epoch_rows = Vec::<(i64, Vec<u8>, i64, Vec<u8>)>::new();
+    {
+        let mut statement = source_connection
+            .prepare("SELECT provider_version, epoch_id, leaf_index, key_pairs FROM openmls_epoch_keys_pairs WHERE group_id = ?1 ORDER BY epoch_id, leaf_index")
+            .map_err(|error| format!("prepare source epoch-key copy: {error}"))?;
+        let rows = statement.query_map([&provider_group_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        }).map_err(|error| format!("query source epoch-key copy: {error}"))?;
+        epoch_rows = rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("decode source epoch-key copy: {error}"))?;
+    }
+    if group_data.is_empty() || epoch_rows.is_empty() {
+        return Err("source OpenMLS group is missing required persisted state".to_string());
+    }
+    let mut owned_key_rows = Vec::<(Vec<u8>, i64, Vec<u8>)>::new();
+    for public_key in &group_key_refs {
+        let row: Option<(i64, Vec<u8>)> = source_connection
+            .query_row(
+                "SELECT provider_version, key_pair FROM openmls_encryption_keys WHERE public_key = ?1",
+                [public_key],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| format!("read group-owned pending update key: {error}"))?;
+        let (provider_version, key_pair) = row.ok_or_else(|| {
+            "source group pending update LeafNode has no corresponding HPKE private key".to_string()
+        })?;
+        owned_key_rows.push((public_key.clone(), provider_version, key_pair));
+    }
+    drop(epoch_key_pairs);
     drop(source_group);
 
-    let source_bundle_sha256 = format!("{:x}", Sha256::digest(bridge.as_slice()));
-    let current_bundle: CurrentGroupMigrationBundle = serde_json::from_slice(bridge.as_slice())
-        .map_err(|error| format!("deserialize current OpenMLS migration bundle: {error}"))?;
     let current_group_id = GroupId::from_slice(room_id);
     let destination_storage =
         SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
@@ -1077,12 +1127,51 @@ pub(crate) fn migrate_source_group_in_transaction(
         );
     }
 
+    for table in [
+        "openmls_group_data",
+        "openmls_proposals",
+        "openmls_own_leaf_nodes",
+        "openmls_epoch_keys_pairs",
+    ] {
+        let count: i64 = transaction
+            .query_row(&format!("SELECT COUNT(*) FROM {table} WHERE group_id = ?1"), [&provider_group_id], |row| row.get(0))
+            .map_err(|error| format!("inspect destination {table} before group copy: {error}"))?;
+        if count != 0 {
+            return Err(format!("destination contains orphaned {table} rows without a migration receipt"));
+        }
+    }
     capture_imported_encryption_keys(transaction)?;
-    current_bundle
-        .store(&destination_storage)
-        .map_err(|error| format!("store migrated OpenMLS group: {error}"))?;
+    for (provider_version, data_type, group_data_blob) in &group_data {
+        transaction.execute(
+            "INSERT INTO openmls_group_data (provider_version, group_id, data_type, group_data) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![provider_version, provider_group_id, data_type, group_data_blob],
+        ).map_err(|error| format!("copy OpenMLS group-data row: {error}"))?;
+    }
+    for (provider_version, proposal_ref, proposal) in &proposals {
+        transaction.execute(
+            "INSERT INTO openmls_proposals (provider_version, group_id, proposal_ref, proposal) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![provider_version, provider_group_id, proposal_ref, proposal],
+        ).map_err(|error| format!("copy OpenMLS proposal row: {error}"))?;
+    }
+    for (provider_version, leaf_node) in &own_leaf_rows {
+        transaction.execute(
+            "INSERT INTO openmls_own_leaf_nodes (provider_version, group_id, leaf_node) VALUES (?1, ?2, ?3)",
+            rusqlite::params![provider_version, provider_group_id, leaf_node],
+        ).map_err(|error| format!("copy OpenMLS own-leaf row: {error}"))?;
+    }
+    for (provider_version, epoch_id, leaf_index, key_pairs) in &epoch_rows {
+        transaction.execute(
+            "INSERT INTO openmls_epoch_keys_pairs (provider_version, group_id, epoch_id, leaf_index, key_pairs) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![provider_version, provider_group_id, epoch_id, leaf_index, key_pairs],
+        ).map_err(|error| format!("copy OpenMLS epoch-key row: {error}"))?;
+    }
+    for (public_key, provider_version, key_pair) in &owned_key_rows {
+        transaction.execute(
+            "INSERT INTO openmls_encryption_keys (provider_version, public_key, key_pair) VALUES (?1, ?2, ?3)",
+            rusqlite::params![provider_version, public_key, key_pair],
+        ).map_err(|error| format!("copy group-owned OpenMLS pending-update key: {error}"))?;
+    }
     migration_process_kill_failpoint("after_mls_provider_store_before_receipt");
-    drop(current_bundle);
 
     let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
     for public_key in &imported_key_refs {
