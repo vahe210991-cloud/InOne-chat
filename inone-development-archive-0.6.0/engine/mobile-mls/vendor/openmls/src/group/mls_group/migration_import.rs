@@ -93,6 +93,24 @@ impl MlsGroup {
 }
 
 impl GroupMigrationBundle {
+    /// Return the public encryption keys owned by this migration bundle.
+    ///
+    /// This includes the current epoch key pairs and keys retained for pending
+    /// update proposals. Only public key bytes are returned; private key
+    /// material remains encapsulated in the bundle.
+    #[cfg(feature = "migration-export")]
+    pub fn encryption_key_public_keys(&self) -> Vec<Vec<u8>> {
+        let mut public_keys = self
+            .epoch_encryption_key_pairs
+            .iter()
+            .chain(self.update_encryption_key_pairs.iter())
+            .map(|key_pair| key_pair.public_key().as_slice().to_vec())
+            .collect::<Vec<_>>();
+        public_keys.sort_unstable();
+        public_keys.dedup();
+        public_keys
+    }
+
     /// Store the migrated group and all of its group-associated data in the
     /// current storage format.
     ///
