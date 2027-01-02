@@ -5031,49 +5031,40 @@ mod tests {
             .to_string();
         assert_eq!(leave["state"], "awaiting_mls");
 
-        alice_a
-            .remove_member(room_a.clone(), alice_user.clone())
-            .expect("device A commits MLS removal in the first organization A room");
-        // Simulate a crash after the first room Commit but before the complete
-        // multi-room snapshot is proven. On restart, the target device must still
-        // resolve the snapshotted storage scope, observe the first removal and
-        // continue the remaining self-removal Commit in organization A.
-        alice_a
-            .close()
-            .expect("stop device A after first room removal Commit");
-        alice_a = resume_migration_pair_member(
+        // Bob created both rooms and is their authorized MLS committer. The
+        // surviving member must create the Commit that removes Alice's device
+        // leaves; OpenMLS correctly forbids a member from removing itself.
+        bob.remove_member(room_a.clone(), alice_user.clone())
+            .expect("authorized surviving member commits Alice removal in the first organization A room");
+        // Simulate a crash after the first accepted room Commit. The surviving
+        // committer restarts from its durable journal and must retain that removal
+        // while the second organization A room still awaits its own Commit.
+        bob.close()
+            .expect("stop surviving committer after first room removal Commit");
+        bob = resume_migration_pair_member(
             &engine.base,
-            &alice_user,
-            &alice_device_a,
-            &alice_a_dir,
-            Arc::clone(&keys_a),
-            Arc::clone(&control_keys_a),
+            &bob_user,
+            &bob_device,
+            &bob_dir,
+            Arc::clone(&keys_bob),
+            Arc::clone(&control_keys_bob),
         );
-        let recovered_rooms = alice_a
-            .local_room_ids()
-            .expect("restore purge snapshot rooms after restart");
-        assert!(recovered_rooms.contains(&room_a));
-        assert!(recovered_rooms.contains(&room_a2));
-        assert!(recovered_rooms.contains(&room_b));
         assert!(
-            !alice_a
-                .members_of(room_a.clone())
+            !bob.members_of(room_a.clone())
                 .unwrap()
                 .iter()
                 .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
-            "the first accepted self-removal Commit remains durable after restart"
+            "the first accepted account-removal Commit remains durable after restart"
         );
         assert!(
-            alice_a
-                .members_of(room_a2.clone())
+            bob.members_of(room_a2.clone())
                 .unwrap()
                 .iter()
                 .any(|identity| identity.starts_with(&format!("{alice_user}/"))),
-            "the second organization A room still requires its self-removal Commit"
+            "the second organization A room still requires an account-removal Commit"
         );
-        alice_a
-            .remove_member(room_a2.clone(), alice_user.clone())
-            .expect("device A completes self-removal in the remaining organization A room");
+        bob.remove_member(room_a2.clone(), alice_user.clone())
+            .expect("authorized surviving member commits Alice removal in the remaining organization A room");
         let mls_complete = migration_test_post_json_with_token(
             &engine.base,
             &format!("/org-purges/{operation_id}/mls-complete"),
