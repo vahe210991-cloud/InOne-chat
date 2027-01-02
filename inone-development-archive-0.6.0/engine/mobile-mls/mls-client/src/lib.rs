@@ -12,7 +12,6 @@ use zeroize::{Zeroize, Zeroizing};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use openmls::prelude::tls_codec::{Deserialize, Serialize};
 use openmls::prelude::*;
-use openmls_0_8_1::prelude::GroupId as LegacyGroupId;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
@@ -3393,7 +3392,7 @@ impl Client {
         destination.verify_storage_ready()?;
         let transaction = destination.meta.unchecked_transaction()
             .map_err(|error| format!("begin atomic MLS and application room migration: {error}"))?;
-        let receipt = legacy_migration::migrate_legacy_group_in_transaction(
+        let receipt = legacy_migration::migrate_source_group_in_transaction(
             &self.meta,
             &destination.meta,
             &transaction,
@@ -4034,19 +4033,7 @@ impl Client {
                 .map_err(|error| {
                     format!("encode current OpenMLS GroupId for ownership inventory: {error}")
                 })?;
-            let legacy_provider_group_id =
-                serde_json::to_vec(&LegacyGroupId::from_slice(room_id.as_bytes())).map_err(
-                    |error| {
-                        format!(
-                            "encode legacy OpenMLS 0.8.1 GroupId for ownership inventory: {error}"
-                        )
-                    },
-                )?;
-            for encoded in [
-                room_id.as_bytes().to_vec(),
-                provider_group_id,
-                legacy_provider_group_id,
-            ] {
+            for encoded in [room_id.as_bytes().to_vec(), provider_group_id] {
                 if let Some(existing_room) = group_id_room_lookup.get(&encoded) {
                     if existing_room != room_id {
                         ambiguous_group_id_encodings.insert(encoded.clone());

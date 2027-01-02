@@ -284,17 +284,8 @@ jobs:
             fi
             echo "$name cargo-audit exit: $result"
             if [ "$result" -ne 0 ]; then
-              if [[ "$lockfile" == "development/openmls-legacy-fixture/Cargo.lock" ]]; then
-                echo "::warning::Evaluating the isolated OpenMLS 0.8.1 compatibility generator against its exact, reviewed RustSec exception set."
-                if python3 .github/scripts/check-legacy-openmls-rustsec.py "$output"; then
-                  echo "Accepted only the exact reviewed findings for the isolated legacy fixture generator."
-                else
-                  echo "::error::The legacy fixture generator has an unreviewed or changed RustSec finding."
-                  status=1
-                fi
-              else
-                status=1
-              fi
+              echo "::error::cargo-audit found an advisory in $lockfile."
+              status=1
             fi
           }
           required_lockfiles=(
@@ -376,16 +367,16 @@ jobs:
       - name: Check all OpenMLS client targets
         working-directory: inone-development-archive-0.6.0/engine/mobile-mls/mls-client
         run: cargo check --locked --all-targets
-      - name: Generate isolated OpenMLS 0.8.1 SQLCipher fixture
+      - name: Generate isolated OpenMLS 0.9.2 SQLCipher fixture
         shell: bash
         run: |
           set -euo pipefail
-          cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.8.1-legacy.sqlcipher"
+          cargo run --locked --manifest-path development/openmls-legacy-fixture/Cargo.toml -- "$RUNNER_TEMP/openmls-0.9.2-legacy.sqlcipher"
       - name: Run all OpenMLS client tests with retained log
         shell: bash
         working-directory: inone-development-archive-0.6.0/engine/mobile-mls/mls-client
         env:
-          INONE_OPENMLS_LEGACY_FIXTURE: ${{ runner.temp }}/openmls-0.8.1-legacy.sqlcipher
+          INONE_OPENMLS_092_FIXTURE: ${{ runner.temp }}/openmls-0.9.2-legacy.sqlcipher
         run: |
           set -o pipefail
           cargo test --locked --no-fail-fast -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/openmls-client-test.log"
