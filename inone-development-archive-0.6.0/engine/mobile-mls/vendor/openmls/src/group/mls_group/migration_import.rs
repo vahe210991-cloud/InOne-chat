@@ -93,11 +93,12 @@ impl MlsGroup {
 }
 
 impl GroupMigrationBundle {
-    /// Return the public encryption keys owned by this migration bundle.
+    /// Return public keys for standalone update key pairs owned by this bundle.
     ///
-    /// This includes the current epoch key pairs and keys retained for pending
-    /// update proposals. Only public key bytes are returned; private key
-    /// material remains encapsulated in the bundle.
+    /// Epoch key pairs are stored in OpenMLS' group-scoped epoch-key table and
+    /// are intentionally excluded from this provider-global ownership inventory.
+    /// Only public key bytes are returned; private key material remains
+    /// encapsulated in the bundle.
     #[cfg(feature = "migration-export")]
     pub fn encryption_key_public_keys(&self) -> Vec<Vec<u8>> {
         let mut public_keys = self
