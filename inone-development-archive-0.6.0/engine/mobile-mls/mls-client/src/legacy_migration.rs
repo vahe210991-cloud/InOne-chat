@@ -1,15 +1,17 @@
 //! Typed OpenMLS 0.9.2 same-version group store migration.
 //!
 //! The source provider is read-only here: migration never mutates the
-//! source database. Group-owned SQLCipher records are copied transactionally.
+//! source database. Group state moves only through OpenMLS' typed migration bundle inside one SQLCipher transaction.
 
 use crate::JsonCodec;
+use openmls::group::GroupMigrationBundle;
 use openmls::prelude::{GroupId, LeafNode, MlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use openmls_traits::storage::StorageProvider;
-use rusqlite::Transaction;
+use rusqlite::{OptionalExtension, Transaction};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
+use zeroize::Zeroizing;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GroupMigrationReceipt {
@@ -56,6 +58,13 @@ const TEST_MIGRATION_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const TEST_DESTINATION_STORAGE_ID: &str =
     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const OPENMLS_SQLITE_PROVIDER_VERSION: i64 = 1;
+
+#[cfg(test)]
+fn migration_process_kill_failpoint(stage: &str) {
+    if std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE").as_deref() == Ok(stage) {
+        std::process::abort();
+    }
+}
 
 fn hash_field(hasher: &mut Sha256, tag: u8, bytes: &[u8]) {
     hasher.update([tag]);
@@ -802,19 +811,281 @@ pub(crate) fn migrate_source_group_in_transaction(
     let source_group = MlsGroup::load(&source_storage, &source_group_id)
         .map_err(|error| format!("load OpenMLS 0.9.2 source group: {error}"))?
         .ok_or_else(|| "OpenMLS source group is missing".to_string())?;
-    let loaded_group_id = source_group.group_id().as_slice();
-    if loaded_group_id != room_id {
+    if source_group.group_id().as_slice() != room_id {
         return Err("loaded OpenMLS source GroupId does not match the requested room".to_string());
     }
 
-    // OpenMLS 0.9.2 exposes a public migration importer but no public same-version
-    // exporter. Raw SQL row copying is explicitly prohibited by InOne's MLS
-    // storage ADR. Keep this path fail-closed until a reviewed typed export API
-    // is available; do not create a partial destination or migration receipt.
-    Err(
-        "same-version OpenMLS 0.9.2 group transfer is disabled: a reviewed typed exporter is required; raw SQL provider-row copying is forbidden"
-            .to_string(),
-    )
+    // Export through OpenMLS' typed StorageProvider API. The serialized bundle
+    // contains private key material and is zeroized when this operation ends.
+    let bundle = MlsGroup::export_for_migration(&source_storage, &source_group_id)
+        .map_err(|error| format!("export typed OpenMLS 0.9.2 migration bundle: {error}"))?
+        .ok_or_else(|| "OpenMLS source group disappeared during typed export".to_string())?;
+    let bundle_bytes = Zeroizing::new(
+        serde_json::to_vec(&bundle)
+            .map_err(|error| format!("serialize typed OpenMLS migration bundle: {error}"))?,
+    );
+    let source_bundle_sha256 = format!("{:x}", Sha256::digest(bundle_bytes.as_slice()));
+    let encryption_key_public_keys = bundle
+        .encryption_key_public_keys()
+        .iter()
+        .map(|public_key| {
+            serde_json::to_vec(public_key)
+                .map_err(|error| format!("encode OpenMLS public key with JsonCodec: {error}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let epoch = source_group.epoch().as_u64();
+    // The members() iterator is not an ordering contract across independent
+    // stores. The receipt compares membership as a set, so canonicalize both
+    // source and imported signature-key inventories before comparing them.
+    let mut member_signature_keys = source_group
+        .members()
+        .map(|member| member.signature_key.clone())
+        .collect::<Vec<_>>();
+    member_signature_keys.sort();
+    drop(bundle);
+    drop(source_group);
+
+    ensure_receipt_schema(destination_connection)?;
+    validate_provider_inventory(destination_connection)?;
+
+    // An ownership row without its durable receipt indicates an interrupted or
+    // externally modified migration. Never guess which migration owns it.
+    let orphan_ownership_rows: i64 = destination_connection
+        .query_row(
+            "SELECT COUNT(*)
+             FROM inone_legacy_migration_key_ownership AS owned
+             LEFT JOIN inone_legacy_migration_receipts AS receipt
+               ON receipt.group_id = owned.group_id
+              AND receipt.migration_id = owned.migration_id
+              AND receipt.destination_storage_id = owned.destination_storage_id
+             WHERE receipt.group_id IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| {
+            format!("inspect orphaned OpenMLS encryption-key ownership rows: {error}")
+        })?;
+    if orphan_ownership_rows != 0 {
+        return Err(
+            "destination contains ownership rows without a matching group receipt; refusing migration"
+                .to_string(),
+        );
+    }
+
+    // Every provider-global encryption key in an organization store must have
+    // an explicit group owner and a matching durable receipt. Device-global
+    // KeyPackages and signing identities remain in the personal provider.
+    let unowned_key_rows: i64 = destination_connection
+        .query_row(
+            "SELECT COUNT(*)
+             FROM openmls_encryption_keys AS key
+             WHERE NOT EXISTS (
+                 SELECT 1
+                 FROM inone_legacy_migration_key_ownership AS owned
+                 JOIN inone_legacy_migration_receipts AS receipt
+                   ON receipt.group_id = owned.group_id
+                  AND receipt.migration_id = owned.migration_id
+                  AND receipt.destination_storage_id = owned.destination_storage_id
+                 WHERE owned.public_key = key.public_key
+             )",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("inspect unowned destination OpenMLS encryption keys: {error}"))?;
+    if unowned_key_rows != 0 {
+        return Err(
+            "pre-existing OpenMLS encryption key has unresolved ownership; refusing migration"
+                .to_string(),
+        );
+    }
+
+    let existing_receipt: Option<(i64, String, i64, String, String, String)> =
+        destination_connection
+            .query_row(
+                "SELECT receipt_version, source_bundle_sha256,
+                        destination_fingerprint_version, destination_state_sha256,
+                        migration_id, destination_storage_id
+                 FROM inone_legacy_migration_receipts
+                 WHERE group_id = ?1",
+                [room_id],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|error| format!("read existing OpenMLS migration receipt: {error}"))?;
+
+    let receipt = GroupMigrationReceipt {
+        group_id: room_id.to_vec(),
+        epoch,
+        member_signature_keys,
+        source_bundle_sha256: source_bundle_sha256.clone(),
+        encryption_key_public_keys: encryption_key_public_keys.clone(),
+    };
+
+    if let Some((
+        receipt_version,
+        stored_source_digest,
+        fingerprint_version,
+        stored_destination_fingerprint,
+        stored_migration_id,
+        stored_destination_storage_id,
+    )) = existing_receipt
+    {
+        if stored_migration_id != migration_id
+            || stored_destination_storage_id != destination_storage_id
+        {
+            return Err(
+                "OpenMLS migration binding mismatch: receipt belongs to another migration or destination"
+                    .to_string(),
+            );
+        }
+        if receipt_version != MIGRATION_RECEIPT_VERSION
+            || fingerprint_version != DESTINATION_FINGERPRINT_VERSION
+        {
+            return Err("unsupported OpenMLS migration receipt version".to_string());
+        }
+        if stored_source_digest != source_bundle_sha256 {
+            return Err("OpenMLS source bundle digest mismatch on migration resume".to_string());
+        }
+        let actual_fingerprint = destination_state_fingerprint(
+            destination_connection,
+            room_id,
+            migration_id,
+            destination_storage_id,
+        )?;
+        if actual_fingerprint != stored_destination_fingerprint {
+            return Err(
+                "OpenMLS destination fingerprint mismatch; refusing migration resume".to_string(),
+            );
+        }
+        return Ok(receipt);
+    }
+
+    let destination_storage =
+        SqliteStorageProvider::<JsonCodec, &Connection>::new(destination_connection);
+    if MlsGroup::load(&destination_storage, &source_group_id)
+        .map_err(|error| format!("inspect existing destination OpenMLS group: {error}"))?
+        .is_some()
+    {
+        return Err(
+            "destination already contains an OpenMLS group without a matching migration receipt"
+                .to_string(),
+        );
+    }
+
+    // Refuse collisions before the typed importer writes any key material.
+    for public_key in &encryption_key_public_keys {
+        let existing_key: i64 = destination_connection
+            .query_row(
+                "SELECT COUNT(*) FROM openmls_encryption_keys WHERE public_key = ?1",
+                [public_key],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("check destination encryption-key collision: {error}"))?;
+        if existing_key != 0 {
+            return Err(
+                "pre-existing OpenMLS encryption key has unresolved ownership; refusing migration"
+                    .to_string(),
+            );
+        }
+    }
+
+    let imported_bundle: GroupMigrationBundle = serde_json::from_slice(bundle_bytes.as_slice())
+        .map_err(|error| format!("deserialize typed OpenMLS migration bundle: {error}"))?;
+    drop(bundle_bytes);
+    imported_bundle
+        .store(&destination_storage)
+        .map_err(|error| format!("store typed OpenMLS migration bundle: {error}"))?;
+    drop(imported_bundle);
+    #[cfg(test)]
+    migration_process_kill_failpoint("after_mls_provider_store_before_receipt");
+
+    // Record exact ownership for standalone update-key pairs. Epoch key pairs
+    // are group-scoped in OpenMLS' typed epoch-key table and are fingerprinted
+    // separately by destination_state_fingerprint.
+    for public_key in &encryption_key_public_keys {
+        destination_connection
+            .execute(
+                "INSERT INTO inone_legacy_migration_key_ownership
+                    (migration_id, destination_storage_id, group_id, public_key)
+                 VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![migration_id, destination_storage_id, room_id, public_key],
+            )
+            .map_err(|error| format!("persist OpenMLS encryption-key ownership: {error}"))?;
+    }
+
+    let imported_group = MlsGroup::load(&destination_storage, &source_group_id)
+        .map_err(|error| format!("verify imported OpenMLS group: {error}"))?
+        .ok_or_else(|| {
+            "typed OpenMLS importer did not persist the destination group".to_string()
+        })?;
+    if imported_group.group_id().as_slice() != room_id || imported_group.epoch().as_u64() != epoch {
+        return Err("typed OpenMLS import changed the group ID or epoch".to_string());
+    }
+    let mut imported_member_signature_keys = imported_group
+        .members()
+        .map(|member| member.signature_key.clone())
+        .collect::<Vec<_>>();
+    imported_member_signature_keys.sort();
+    if imported_member_signature_keys != receipt.member_signature_keys {
+        return Err("typed OpenMLS import changed group membership".to_string());
+    }
+    drop(imported_group);
+
+    // Re-export the destination through the same typed API and compare the
+    // complete serialized bundle. This verifies epoch secrets and pending
+    // update key pairs, not only the visible group metadata.
+    let destination_bundle = MlsGroup::export_for_migration(&destination_storage, &source_group_id)
+        .map_err(|error| format!("export destination OpenMLS verification bundle: {error}"))?
+        .ok_or_else(|| "destination OpenMLS group disappeared during verification".to_string())?;
+    let destination_bundle_bytes =
+        Zeroizing::new(serde_json::to_vec(&destination_bundle).map_err(|error| {
+            format!("serialize destination OpenMLS verification bundle: {error}")
+        })?);
+    let destination_bundle_sha256 =
+        format!("{:x}", Sha256::digest(destination_bundle_bytes.as_slice()));
+    drop(destination_bundle_bytes);
+    drop(destination_bundle);
+    if destination_bundle_sha256 != source_bundle_sha256 {
+        return Err("typed OpenMLS destination bundle fingerprint mismatch".to_string());
+    }
+
+    let destination_fingerprint = destination_state_fingerprint(
+        destination_connection,
+        room_id,
+        migration_id,
+        destination_storage_id,
+    )?;
+    destination_connection
+        .execute(
+            "INSERT INTO inone_legacy_migration_receipts
+                (group_id, receipt_version, source_bundle_sha256,
+                 destination_fingerprint_version, destination_state_sha256,
+                 migration_id, destination_storage_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            rusqlite::params![
+                room_id,
+                MIGRATION_RECEIPT_VERSION,
+                source_bundle_sha256,
+                DESTINATION_FINGERPRINT_VERSION,
+                destination_fingerprint,
+                migration_id,
+                destination_storage_id
+            ],
+        )
+        .map_err(|error| {
+            format!("persist atomic OpenMLS migration receipt and destination fingerprint: {error}")
+        })?;
+
+    Ok(receipt)
 }
 
 #[cfg(test)]
@@ -1844,6 +2115,7 @@ mod tests {
             b"legacy-openmls-0.9.2-room",
         )
         .expect("stage child MLS import");
+        migration_process_kill_failpoint("after_receipt_before_application_copy");
         super::super::copy_room_client_state_in_transaction(
             &source,
             &destination,
@@ -1851,15 +2123,11 @@ mod tests {
             room_id,
         )
         .expect("stage every child room-owned application table");
-        if stage == "after_application_copy_before_commit" {
-            std::process::abort();
-        }
+        migration_process_kill_failpoint("after_application_copy_before_commit");
         transaction
             .commit()
             .expect("commit child combined migration");
-        if stage == "after_combined_commit" {
-            std::process::abort();
-        }
+        migration_process_kill_failpoint("after_combined_commit");
         panic!("unknown migration transaction process-kill stage {stage}");
     }
 
