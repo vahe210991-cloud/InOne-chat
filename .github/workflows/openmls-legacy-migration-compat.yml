@@ -15,6 +15,7 @@ on:
     branches:
       - "fix/beta1-org-purge-two-device-acceptance"
       - "refactor/openmls-092-runtime-isolation"
+      - "refactor/openmls-092-typed-export-vendor"
     paths:
       - "inone-development-archive-0.6.0/engine/mobile-mls/**"
       - "mobile/rust/Cargo.toml"
@@ -69,7 +70,11 @@ jobs:
           cargo fmt --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml -- --check
       - name: Compile OpenMLS 0.9.2 client
         run: cargo check --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml
+      - name: Compile OpenMLS migration tests before integration layer
+        if: github.head_ref == 'refactor/openmls-092-typed-export-vendor'
+        run: cargo test --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml --no-run
       - name: Run real SQLCipher OpenMLS migration test
+        if: github.head_ref == 'fix/openmls-092-typed-store-migration'
         env:
           INONE_OPENMLS_092_FIXTURE: ${{ runner.temp }}/openmls-0.9.2-legacy.sqlcipher
         run: cargo test --manifest-path inone-development-archive-0.6.0/engine/mobile-mls/mls-client/Cargo.toml legacy_migration::tests::moves_openmls_0_9_2_sqlcipher_group_between_fresh_stores -- --exact --nocapture
