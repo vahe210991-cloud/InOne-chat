@@ -7,7 +7,7 @@
 //!     "tree_before": /* hex-encoded TLS-serialized ratchet tree */,
 //!     "proposal": /* hex-encoded TLS-serialized Proposal */,
 //!     "proposal_sender": /* uint32 */,
-//!   
+//!
 //!     // Computed values
 //!     "tree_after": /* hex-encoded TLS-serialized ratchet tree */,
 //! }
