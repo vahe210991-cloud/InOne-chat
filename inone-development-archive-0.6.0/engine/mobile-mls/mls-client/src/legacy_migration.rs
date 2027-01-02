@@ -1015,6 +1015,22 @@ pub(crate) fn migrate_source_group_in_transaction(
         return Err("typed OpenMLS import changed group membership".to_string());
     }
 
+    // Re-export the destination through the same typed API and compare the
+    // complete serialized bundle. This verifies epoch secrets and pending
+    // update key pairs, not only the visible group metadata.
+    let destination_bundle = MlsGroup::export_for_migration(&destination_storage, &source_group_id)
+        .map_err(|error| format!("export destination OpenMLS verification bundle: {error}"))?
+        .ok_or_else(|| "destination OpenMLS group disappeared during verification".to_string())?;
+    let destination_bundle_bytes = Zeroizing::new(
+        serde_json::to_vec(&destination_bundle)
+            .map_err(|error| format!("serialize destination OpenMLS verification bundle: {error}"))?,
+    );
+    let destination_bundle_sha256 =
+        format!("{:x}", Sha256::digest(destination_bundle_bytes.as_slice()));
+    if destination_bundle_sha256 != source_bundle_sha256 {
+        return Err("typed OpenMLS destination bundle fingerprint mismatch".to_string());
+    }
+
     let destination_fingerprint = destination_state_fingerprint(
         destination_connection,
         room_id,
