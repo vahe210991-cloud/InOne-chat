@@ -834,9 +834,9 @@ pub(crate) fn migrate_source_group_in_transaction(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let epoch = source_group.epoch().as_u64();
-    // MLS membership is a set, not an ordered sequence. Canonicalize the
-    // signature-key inventory so source and destination iteration order cannot
-    // create a false migration mismatch.
+    // The members() iterator is not an ordering contract across independent
+    // stores. The receipt compares membership as a set, so canonicalize both
+    // source and imported signature-key inventories before comparing them.
     let mut member_signature_keys = source_group
         .members()
         .map(|member| member.signature_key.clone())
