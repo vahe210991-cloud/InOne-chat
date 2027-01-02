@@ -3393,7 +3393,7 @@ impl Client {
         destination.verify_storage_ready()?;
         let transaction = destination.meta.unchecked_transaction()
             .map_err(|error| format!("begin atomic MLS and application room migration: {error}"))?;
-        let receipt = legacy_migration::migrate_legacy_group_in_transaction(
+        let receipt = legacy_migration::migrate_source_group_in_transaction(
             &self.meta,
             &destination.meta,
             &transaction,
@@ -4045,7 +4045,6 @@ impl Client {
             for encoded in [
                 room_id.as_bytes().to_vec(),
                 provider_group_id,
-                legacy_provider_group_id,
             ] {
                 if let Some(existing_room) = group_id_room_lookup.get(&encoded) {
                     if existing_room != room_id {
