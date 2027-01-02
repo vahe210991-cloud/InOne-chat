@@ -877,8 +877,7 @@ pub(crate) fn migrate_source_group_in_transaction(
         );
     }
 
-    let source_storage =
-        SqliteStorageProvider::<JsonCodec, &Connection>::new(source_connection);
+    let source_storage = SqliteStorageProvider::<JsonCodec, &Connection>::new(source_connection);
     let source_group_id = GroupId::from_slice(room_id);
     let source_group = MlsGroup::load(&source_storage, &source_group_id)
         .map_err(|error| format!("load OpenMLS 0.9.2 group: {error}"))?
@@ -2176,7 +2175,8 @@ mod tests {
                 "inone-mls-kill-destination-{}-{suffix}.sqlcipher",
                 std::process::id()
             ));
-            fs::copy(&fixture_path, &source_path).expect("copy OpenMLS 0.9.2 fixture for child process");
+            fs::copy(&fixture_path, &source_path)
+                .expect("copy OpenMLS 0.9.2 fixture for child process");
 
             let status = Command::new(std::env::current_exe().expect("current test executable"))
                 .arg("migration_transaction_process_kill_child")
@@ -2437,7 +2437,8 @@ mod tests {
             "inone-openmls-atomic-source-{}-{unique_suffix}.sqlcipher",
             std::process::id()
         ));
-        fs::copy(&source_path, &source_copy_path).expect("isolate OpenMLS 0.9.2 fixture for atomic test");
+        fs::copy(&source_path, &source_copy_path)
+            .expect("isolate OpenMLS 0.9.2 fixture for atomic test");
         let destination_path = std::env::temp_dir().join(format!(
             "inone-openmls-atomic-room-{}-{unique_suffix}.sqlcipher",
             std::process::id()
