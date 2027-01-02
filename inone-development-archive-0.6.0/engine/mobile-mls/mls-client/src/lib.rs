@@ -3503,6 +3503,11 @@ impl Client {
         {
             return Err("invalid room ID for MLS purge".to_string());
         }
+        // OpenMLS' JsonCodec persists GroupId as serde_json bytes. Older client
+        // metadata and migration manifests use raw UTF-8 room IDs, so room
+        // ownership checks and cleanup must recognize both reviewed encodings.
+        let provider_group_id = serde_json::to_vec(&GroupId::from_slice(room_id.as_bytes()))
+            .map_err(|error| format!("encode OpenMLS GroupId for room purge: {error}"))?;
 
         self.meta
             .pragma_update(None, "secure_delete", "ON")
@@ -3816,12 +3821,12 @@ impl Client {
             let has_room_id = columns.contains("room_id");
             let changed = match (has_group_id, has_room_id) {
                 (true, true) => transaction.execute(
-                    &format!("DELETE FROM {quoted} WHERE group_id = ?1 OR room_id = ?2"),
-                    rusqlite::params![room_id.as_bytes(), room_id],
+                    &format!("DELETE FROM {quoted} WHERE group_id IN (?1, ?2) OR room_id = ?3"),
+                    rusqlite::params![room_id.as_bytes(), provider_group_id, room_id],
                 ),
                 (true, false) => transaction.execute(
-                    &format!("DELETE FROM {quoted} WHERE group_id = ?1"),
-                    [room_id.as_bytes()],
+                    &format!("DELETE FROM {quoted} WHERE group_id IN (?1, ?2)"),
+                    rusqlite::params![room_id.as_bytes(), provider_group_id],
                 ),
                 (false, true) => transaction.execute(
                     &format!("DELETE FROM {quoted} WHERE room_id = ?1"),
@@ -3917,7 +3922,7 @@ impl Client {
 
             let exists_sql = if columns.contains("group_id") {
                 Some(format!(
-                    "SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id = ?1)"
+                    "SELECT EXISTS(SELECT 1 FROM {quoted} WHERE group_id IN (?1, ?2))"
                 ))
             } else if columns.contains("room_id") {
                 Some(format!(
@@ -3928,7 +3933,15 @@ impl Client {
             };
             if let Some(sql) = exists_sql {
                 let exists: bool = if columns.contains("group_id") {
-                    transaction.query_row(&sql, [room_id.as_bytes()], |row| row.get(0))
+                    let provider_group_id =
+                        serde_json::to_vec(&GroupId::from_slice(room_id.as_bytes())).map_err(
+                            |error| format!("encode OpenMLS GroupId for room-state check: {error}"),
+                        )?;
+                    transaction.query_row(
+                        &sql,
+                        rusqlite::params![room_id.as_bytes(), provider_group_id],
+                        |row| row.get(0),
+                    )
                 } else {
                     transaction.query_row(&sql, [room_id], |row| row.get(0))
                 }
@@ -11280,6 +11293,72 @@ mod migration_disk_full_tests {
         drop(personal);
         remove_artifacts(&personal_path);
         remove_artifacts(&organization_path);
+    }
+
+    #[test]
+    fn room_purge_detects_and_deletes_json_encoded_openmls_group_ids() {
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+        let identity = format!("org-migration-json-group-id-purge-{}", std::process::id());
+        let database_path = std::env::temp_dir()
+            .join(format!("{identity}-personal.sqlcipher"))
+            .to_string_lossy()
+            .into_owned();
+        remove_artifacts(&database_path);
+
+        let mut client = connect_with_session_coordinated(
+            "https://identity.example.invalid",
+            &identity,
+            "org-migration-json-group-id-purge-device",
+            "initial-access",
+            "initial-refresh",
+            &database_path,
+            keys,
+        )
+        .expect("open source SQLCipher client");
+        let room_id = "!json-group-id-purge:inone.test";
+        client
+            .meta
+            .execute(
+                "INSERT INTO client_rooms (room_id, join_epoch) VALUES (?1, 1)",
+                [room_id],
+            )
+            .expect("seed room ownership");
+        let provider_group_id = serde_json::to_vec(&GroupId::from_slice(room_id.as_bytes()))
+            .expect("encode JsonCodec GroupId");
+        client
+            .meta
+            .execute(
+                "INSERT INTO openmls_epoch_keys_pairs
+                    (provider_version, group_id, epoch_id, leaf_index, key_pairs)
+                 VALUES (1, ?1, X'01', 0, X'02')",
+                [provider_group_id.as_slice()],
+            )
+            .expect("seed JsonCodec group-owned epoch key pair");
+
+        assert!(
+            client.has_local_room_state(room_id).expect("detect JsonCodec group state"),
+            "JSON-encoded OpenMLS GroupId must count as local room state"
+        );
+        let deleted_rows = client
+            .purge_room_state(room_id)
+            .expect("purge JSON-encoded OpenMLS group state");
+        assert!(deleted_rows > 0);
+        let remaining: i64 = client
+            .meta
+            .query_row(
+                "SELECT COUNT(*) FROM openmls_epoch_keys_pairs WHERE group_id = ?1",
+                [provider_group_id.as_slice()],
+                |row| row.get(0),
+            )
+            .expect("inspect remaining JsonCodec epoch key pairs");
+        assert_eq!(remaining, 0, "provider-encoded group rows must be removed");
+        assert!(
+            !client.has_local_room_state(room_id).expect("verify complete room purge"),
+            "no JsonCodec group rows may remain after purge"
+        );
+
+        drop(client);
+        remove_artifacts(&database_path);
     }
 
     #[test]
