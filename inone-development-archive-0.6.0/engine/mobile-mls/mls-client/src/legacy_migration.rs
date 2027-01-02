@@ -59,6 +59,13 @@ const TEST_DESTINATION_STORAGE_ID: &str =
     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const OPENMLS_SQLITE_PROVIDER_VERSION: i64 = 1;
 
+#[cfg(test)]
+fn migration_process_kill_failpoint(stage: &str) {
+    if std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE").as_deref() == Ok(stage) {
+        std::process::abort();
+    }
+}
+
 fn hash_field(hasher: &mut Sha256, tag: u8, bytes: &[u8]) {
     hasher.update([tag]);
     hasher.update((bytes.len() as u64).to_be_bytes());
@@ -996,6 +1003,8 @@ pub(crate) fn migrate_source_group_in_transaction(
         .store(&destination_storage)
         .map_err(|error| format!("store typed OpenMLS migration bundle: {error}"))?;
     drop(imported_bundle);
+    #[cfg(test)]
+    migration_process_kill_failpoint("after_mls_provider_store_before_receipt");
 
     // Record exact ownership for standalone update-key pairs. Epoch key pairs
     // are group-scoped in OpenMLS' typed epoch-key table and are fingerprinted
@@ -2104,6 +2113,7 @@ mod tests {
             b"legacy-openmls-0.9.2-room",
         )
         .expect("stage child MLS import");
+        migration_process_kill_failpoint("after_receipt_before_application_copy");
         super::super::copy_room_client_state_in_transaction(
             &source,
             &destination,
@@ -2111,15 +2121,11 @@ mod tests {
             room_id,
         )
         .expect("stage every child room-owned application table");
-        if stage == "after_application_copy_before_commit" {
-            std::process::abort();
-        }
+        migration_process_kill_failpoint("after_application_copy_before_commit");
         transaction
             .commit()
             .expect("commit child combined migration");
-        if stage == "after_combined_commit" {
-            std::process::abort();
-        }
+        migration_process_kill_failpoint("after_combined_commit");
         panic!("unknown migration transaction process-kill stage {stage}");
     }
 
