@@ -862,7 +862,9 @@ pub(crate) fn migrate_source_group_in_transaction(
             [],
             |row| row.get(0),
         )
-        .map_err(|error| format!("inspect orphaned OpenMLS encryption-key ownership rows: {error}"))?;
+        .map_err(|error| {
+            format!("inspect orphaned OpenMLS encryption-key ownership rows: {error}")
+        })?;
     if orphan_ownership_rows != 0 {
         return Err(
             "destination contains ownership rows without a matching group receipt; refusing migration"
@@ -1022,10 +1024,10 @@ pub(crate) fn migrate_source_group_in_transaction(
 
     let imported_group = MlsGroup::load(&destination_storage, &source_group_id)
         .map_err(|error| format!("verify imported OpenMLS group: {error}"))?
-        .ok_or_else(|| "typed OpenMLS importer did not persist the destination group".to_string())?;
-    if imported_group.group_id().as_slice() != room_id
-        || imported_group.epoch().as_u64() != epoch
-    {
+        .ok_or_else(|| {
+            "typed OpenMLS importer did not persist the destination group".to_string()
+        })?;
+    if imported_group.group_id().as_slice() != room_id || imported_group.epoch().as_u64() != epoch {
         return Err("typed OpenMLS import changed the group ID or epoch".to_string());
     }
     let mut imported_member_signature_keys = imported_group
@@ -1044,10 +1046,10 @@ pub(crate) fn migrate_source_group_in_transaction(
     let destination_bundle = MlsGroup::export_for_migration(&destination_storage, &source_group_id)
         .map_err(|error| format!("export destination OpenMLS verification bundle: {error}"))?
         .ok_or_else(|| "destination OpenMLS group disappeared during verification".to_string())?;
-    let destination_bundle_bytes = Zeroizing::new(
-        serde_json::to_vec(&destination_bundle)
-            .map_err(|error| format!("serialize destination OpenMLS verification bundle: {error}"))?,
-    );
+    let destination_bundle_bytes =
+        Zeroizing::new(serde_json::to_vec(&destination_bundle).map_err(|error| {
+            format!("serialize destination OpenMLS verification bundle: {error}")
+        })?);
     let destination_bundle_sha256 =
         format!("{:x}", Sha256::digest(destination_bundle_bytes.as_slice()));
     drop(destination_bundle_bytes);
