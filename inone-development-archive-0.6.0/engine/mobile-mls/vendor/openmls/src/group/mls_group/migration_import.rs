@@ -101,9 +101,8 @@ impl GroupMigrationBundle {
     #[cfg(feature = "migration-export")]
     pub fn encryption_key_public_keys(&self) -> Vec<Vec<u8>> {
         let mut public_keys = self
-            .epoch_encryption_key_pairs
+            .update_encryption_key_pairs
             .iter()
-            .chain(self.update_encryption_key_pairs.iter())
             .map(|key_pair| key_pair.public_key().as_slice().to_vec())
             .collect::<Vec<_>>();
         public_keys.sort_unstable();
