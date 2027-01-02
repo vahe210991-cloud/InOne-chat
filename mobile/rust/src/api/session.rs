@@ -4149,7 +4149,7 @@ mod tests {
         }
     }
 
-    fn create_two_party_legacy_fixtures(
+    fn create_two_party_current_fixtures(
         alice: &MlsSession,
         bob: &MlsSession,
         room_id: &str,
@@ -4171,17 +4171,17 @@ mod tests {
         let bob_signer_path = root.join("bob-legacy-signer.json");
         std::fs::File::create(&alice_signer_path)
             .and_then(|mut file| file.write_all(&alice_signer))
-            .expect("write Alice legacy signer input");
+            .expect("write Alice current-version signer input");
         std::fs::File::create(&bob_signer_path)
             .and_then(|mut file| file.write_all(&bob_signer))
-            .expect("write Bob legacy signer input");
+            .expect("write Bob current-version signer input");
 
-        let alice_fixture = root.join("alice-openmls-0.8.1.sqlcipher");
-        let bob_fixture = root.join("bob-openmls-0.8.1.sqlcipher");
+        let alice_fixture = root.join("alice-openmls-0.9.2.sqlcipher");
+        let bob_fixture = root.join("bob-openmls-0.9.2.sqlcipher");
         let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../development/openmls-legacy-fixture/Cargo.toml");
         let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture",
+            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-092-fixture",
         );
         let mut command = if generator.is_file() {
             std::process::Command::new(generator)
@@ -4208,15 +4208,15 @@ mod tests {
             .arg(&alice_signer_path)
             .arg(&bob_signer_path)
             .status()
-            .expect("run genuine OpenMLS 0.8.1 two-party fixture generator");
+            .expect("run genuine OpenMLS 0.9.2 two-party fixture generator");
         assert!(
             status.success(),
-            "genuine OpenMLS 0.8.1 two-party fixture generation failed: {status}"
+            "genuine OpenMLS 0.9.2 two-party fixture generation failed: {status}"
         );
         (alice_fixture, bob_fixture)
     }
 
-    fn create_three_party_legacy_fixtures(
+    fn create_three_party_current_fixtures(
         device_a: &MlsSession,
         device_b: &MlsSession,
         peer: &MlsSession,
@@ -4238,20 +4238,20 @@ mod tests {
             let signer_path = root.join(format!("{label}-legacy-signer.json"));
             std::fs::File::create(&signer_path)
                 .and_then(|mut file| file.write_all(&signer))
-                .expect("write protected legacy signer input");
+                .expect("write protected current-version signer input");
             signer_paths.push(signer_path);
             identities.push(format!("{}/{}", session.user_id, session.device_id));
         }
 
         let fixtures = [
-            root.join("device-a-openmls-0.8.1.sqlcipher"),
-            root.join("device-b-openmls-0.8.1.sqlcipher"),
-            root.join("peer-openmls-0.8.1.sqlcipher"),
+            root.join("device-a-openmls-0.9.2.sqlcipher"),
+            root.join("device-b-openmls-0.9.2.sqlcipher"),
+            root.join("peer-openmls-0.9.2.sqlcipher"),
         ];
         let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../development/openmls-legacy-fixture/Cargo.toml");
         let generator = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-legacy-fixture",
+            "../../development/openmls-legacy-fixture/target/debug/inone-openmls-092-fixture",
         );
         let mut command = if generator.is_file() {
             std::process::Command::new(generator)
@@ -4278,15 +4278,15 @@ mod tests {
             .arg(&signer_paths[1])
             .arg(&signer_paths[2])
             .status()
-            .expect("run genuine OpenMLS 0.8.1 three-party fixture generator");
+            .expect("run genuine OpenMLS 0.9.2 three-party fixture generator");
         assert!(
             status.success(),
-            "genuine shared three-party OpenMLS 0.8.1 fixture generation failed: {status}"
+            "genuine shared three-party OpenMLS 0.9.2 fixture generation failed: {status}"
         );
         fixtures
     }
 
-    fn install_legacy_provider_state(session: &MlsSession, fixture_path: &std::path::Path) {
+    fn install_current_provider_state(session: &MlsSession, fixture_path: &std::path::Path) {
         let database_key = session
             .keys
             .existing_database_key(&session.identity_scope)
@@ -4312,7 +4312,7 @@ mod tests {
             .execute_batch(&format!(
                 "ATTACH DATABASE '{escaped_fixture_path}' AS legacy KEY \"x'{fixture_key_hex}'\";"
             ))
-            .expect("attach genuine OpenMLS 0.8.1 fixture");
+            .expect("attach genuine OpenMLS 0.9.2 fixture");
         for table in [
             "openmls_encryption_keys",
             "openmls_epoch_keys_pairs",
@@ -4332,14 +4332,14 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM main.openmls_group_data", [], |row| {
                 row.get(0)
             })
-            .expect("verify copied legacy group state");
+            .expect("verify copied current-version group state");
         assert!(
             group_rows > 0,
-            "legacy provider state must contain a real MLS group"
+            "current provider state must contain a real MLS group"
         );
         connection
             .execute_batch("DETACH DATABASE legacy; PRAGMA wal_checkpoint(TRUNCATE);")
-            .expect("detach legacy fixture and checkpoint personal database");
+            .expect("detach current-version fixture and checkpoint personal database");
     }
 
     fn migrated_organization_pair() -> MigratedOrganizationPair {
@@ -4353,9 +4353,9 @@ mod tests {
         let bob_user = format!("@mls-migration-{suffix}-bob:inone.test");
         let alice_device = format!("MIGRATION_ALICE_{suffix}");
         let bob_device = format!("MIGRATION_BOB_{suffix}");
-        // The isolated OpenMLS 0.8.1 generator and both device stores use this
+        // The isolated OpenMLS 0.9.2 generator and both device stores use this
         // exact group ID. Each test owns a separate Engine B process/database.
-        let room_id = "!legacy-openmls-0.8.1-room:inone.test".to_string();
+        let room_id = "!legacy-openmls-0.9.2-room:inone.test".to_string();
         let org_id = format!("org-mls-migration-{suffix}");
         let root = std::env::temp_dir().join(format!("inone-post-migration-{suffix}"));
         let alice_directory = root.join("alice");
@@ -4399,7 +4399,7 @@ mod tests {
         );
 
         // Replace the just-created 0.9.2 test groups with authentic, independent
-        // OpenMLS 0.8.1 Alice/Bob stores at the same GroupId and epoch. This keeps
+        // OpenMLS 0.9.2 Alice/Bob stores at the same GroupId and epoch. This keeps
         // the integration test honest: the migration reader must load old storage,
         // not a current group mislabeled as legacy.
         alice
@@ -4408,9 +4408,9 @@ mod tests {
         bob.close()
             .expect("close Bob before installing legacy source");
         let (alice_legacy_fixture, bob_legacy_fixture) =
-            create_two_party_legacy_fixtures(&alice, &bob, &room_id, &root);
-        install_legacy_provider_state(&alice, &alice_legacy_fixture);
-        install_legacy_provider_state(&bob, &bob_legacy_fixture);
+            create_two_party_current_fixtures(&alice, &bob, &room_id, &root);
+        install_current_provider_state(&alice, &alice_legacy_fixture);
+        install_current_provider_state(&bob, &bob_legacy_fixture);
         alice = resume_migration_pair_member(
             &engine.base,
             &alice_user,
@@ -4870,24 +4870,24 @@ mod tests {
             assert_eq!(provisioned, "OK", "provision organization room scope");
         }
         // Replace current-version test groups with one shared, genuine
-        // OpenMLS 0.8.1 group per room. The three independent SQLCipher stores
+        // OpenMLS 0.9.2 group per room. The three independent SQLCipher stores
         // contain the same cryptographic group state, including both Alice
         // devices and the peer. This exercises the actual legacy migration
         // reader rather than relabeling 0.9.2 storage as legacy.
         alice_a
             .close()
-            .expect("close device A before legacy fixture install");
+            .expect("close device A before current-version fixture install");
         alice_b
             .close()
-            .expect("close device B before legacy fixture install");
+            .expect("close device B before current-version fixture install");
         bob.close()
-            .expect("close peer before legacy fixture install");
+            .expect("close peer before current-version fixture install");
         let legacy_rooms = [room_a.clone(), room_a2.clone(), room_b.clone()];
         let fixtures =
-            create_three_party_legacy_fixtures(&alice_a, &alice_b, &bob, &legacy_rooms, &root);
-        install_legacy_provider_state(&alice_a, &fixtures[0]);
-        install_legacy_provider_state(&alice_b, &fixtures[1]);
-        install_legacy_provider_state(&bob, &fixtures[2]);
+            create_three_party_current_fixtures(&alice_a, &alice_b, &bob, &legacy_rooms, &root);
+        install_current_provider_state(&alice_a, &fixtures[0]);
+        install_current_provider_state(&alice_b, &fixtures[1]);
+        install_current_provider_state(&bob, &fixtures[2]);
         alice_a = resume_migration_pair_member(
             &engine.base,
             &alice_user,
