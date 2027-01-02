@@ -1,7 +1,7 @@
-//! Typed OpenMLS 0.9.2 -> 0.9.2 group migration bridge.
+//! Typed OpenMLS 0.9.2 same-version group store migration.
 //!
-//! The source provider is read-only here: migrations are never run against the
-//! legacy database. Secret-bearing bridge bytes are zeroized on drop.
+//! The source provider is read-only here: migration never mutates the
+//! source database. Secret-bearing bridge bytes are zeroized on drop.
 
 use crate::JsonCodec;
 use openmls::prelude::{GroupId, MlsGroup};
@@ -88,7 +88,7 @@ fn hash_sql_value(
     // SQLite applies column affinity but preserves the storage class of values
     // supplied by historical OpenMLS codecs. For the serialized group_data
     // payload, accept only the two binary-safe representations observed in
-    // supported 0.8.1 stores (BLOB or UTF-8 TEXT), and hash the actual type tag
+    // supported provider stores (BLOB or UTF-8 TEXT), and hash the actual type tag
     // so a representation change cannot produce the same fingerprint.
     let compatible_group_payload = expected_type == 0 && matches!(actual_type, 3 | 4);
     if actual_type != expected_type && !compatible_group_payload {
