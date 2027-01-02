@@ -12,7 +12,6 @@ use zeroize::{Zeroize, Zeroizing};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use openmls::prelude::tls_codec::{Deserialize, Serialize};
 use openmls::prelude::*;
-use openmls_0_8_1::prelude::GroupId as LegacyGroupId;
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
 use openmls_sqlite_storage::{Codec, Connection, SqliteStorageProvider};
