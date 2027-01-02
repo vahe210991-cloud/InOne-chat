@@ -1,13 +1,13 @@
 //! Typed OpenMLS 0.9.2 same-version group store migration.
 //!
 //! The source provider is read-only here: migration never mutates the
-//! source database. Secret-bearing bridge bytes are zeroized on drop.
+//! source database. Group-owned SQLCipher records are copied transactionally.
 
 use crate::JsonCodec;
 use openmls::prelude::{GroupId, LeafNode, MlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use openmls_traits::storage::StorageProvider;
-use rusqlite::Transaction;
+use rusqlite::{OptionalExtension, Transaction};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -745,6 +745,14 @@ fn destination_state_fingerprint(
 }
 
 #[cfg(test)]
+struct TemporaryOwnershipView<'a>(&'a Connection);
+
+impl Drop for TemporaryOwnershipView<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.execute_batch("DROP TABLE IF EXISTS temp.inone_legacy_migration_key_ownership;");
+    }
+}
+
 fn migration_process_kill_failpoint(point: &str) {
     if std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE")
         .ok()
@@ -893,15 +901,6 @@ pub(crate) fn migrate_source_group_in_transaction(
     // Move the exact provider records rather than using the cross-version serde
     // migration API (which intentionally has no public same-version exporter).
     // Group-owned records are copied by their canonical serialized GroupId.
-    let source_epoch = source_group.epoch();
-    let source_own_leaf_index = source_group.own_leaf_index();
-    let epoch_key_pairs = source_storage
-        .encryption_epoch_key_pairs(
-            source_group.group_id(),
-            &source_epoch,
-            source_own_leaf_index.u32(),
-        )
-        .map_err(|error| format!("read current group epoch encryption keys: {error}"))?;
     let own_leaf_nodes: Vec<LeafNode> = source_storage
         .own_leaf_nodes(source_group.group_id())
         .map_err(|error| format!("read current group pending own LeafNodes: {error}"))?;
@@ -930,6 +929,7 @@ pub(crate) fn migrate_source_group_in_transaction(
              );",
         )
         .map_err(|error| format!("create source-only key ownership view: {error}"))?;
+    let source_ownership_view = TemporaryOwnershipView(source_connection);
     for public_key in &group_key_refs {
         source_connection
             .execute(
@@ -946,9 +946,7 @@ pub(crate) fn migrate_source_group_in_transaction(
         migration_id,
         destination_storage_id,
     )?;
-    source_connection
-        .execute_batch("DROP TABLE temp.inone_legacy_migration_key_ownership;")
-        .map_err(|error| format!("remove source-only key ownership view: {error}"))?;
+    drop(source_ownership_view);
 
     let provider_group_id = serde_json::to_vec(&source_group_id)
         .map_err(|error| format!("encode current OpenMLS GroupId for provider copy: {error}"))?;
@@ -1014,7 +1012,6 @@ pub(crate) fn migrate_source_group_in_transaction(
         })?;
         owned_key_rows.push((public_key.clone(), provider_version, key_pair));
     }
-    drop(epoch_key_pairs);
     drop(source_group);
 
     let current_group_id = GroupId::from_slice(room_id);
