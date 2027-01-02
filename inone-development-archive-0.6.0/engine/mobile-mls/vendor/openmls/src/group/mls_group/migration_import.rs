@@ -93,21 +93,20 @@ impl MlsGroup {
 }
 
 impl GroupMigrationBundle {
-    /// Return public keys for standalone update key pairs owned by this bundle.
+    /// Return typed public keys for standalone update key pairs owned by this bundle.
     ///
     /// Epoch key pairs are stored in OpenMLS' group-scoped epoch-key table and
     /// are intentionally excluded from this provider-global ownership inventory.
-    /// Only public key bytes are returned; private key material remains
-    /// encapsulated in the bundle.
+    /// Callers must encode these keys with the same codec as their StorageProvider.
     #[cfg(feature = "migration-export")]
-    pub fn encryption_key_public_keys(&self) -> Vec<Vec<u8>> {
+    pub fn encryption_key_public_keys(&self) -> Vec<crate::treesync::EncryptionKey> {
         let mut public_keys = self
             .update_encryption_key_pairs
             .iter()
-            .map(|key_pair| key_pair.public_key().as_slice().to_vec())
+            .map(|key_pair| key_pair.public_key().clone())
             .collect::<Vec<_>>();
-        public_keys.sort_unstable();
-        public_keys.dedup();
+        public_keys.sort_by(|left, right| left.as_slice().cmp(right.as_slice()));
+        public_keys.dedup_by(|left, right| left.as_slice() == right.as_slice());
         public_keys
     }
 
