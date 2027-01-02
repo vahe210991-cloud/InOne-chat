@@ -818,7 +818,14 @@ pub(crate) fn migrate_source_group_in_transaction(
             .map_err(|error| format!("serialize typed OpenMLS migration bundle: {error}"))?,
     );
     let source_bundle_sha256 = format!("{:x}", Sha256::digest(bundle_bytes.as_slice()));
-    let encryption_key_public_keys = bundle.encryption_key_public_keys();
+    let encryption_key_public_keys = bundle
+        .encryption_key_public_keys()
+        .iter()
+        .map(|public_key| {
+            serde_json::to_vec(public_key)
+                .map_err(|error| format!("encode OpenMLS public key with JsonCodec: {error}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let epoch = source_group.epoch().as_u64();
     let member_signature_keys = source_group
         .members()
