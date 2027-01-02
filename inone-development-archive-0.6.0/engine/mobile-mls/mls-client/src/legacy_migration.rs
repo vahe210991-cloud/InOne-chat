@@ -744,7 +744,6 @@ fn destination_state_fingerprint(
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-#[cfg(test)]
 struct TemporaryOwnershipView<'a>(&'a Connection);
 
 impl Drop for TemporaryOwnershipView<'_> {
@@ -753,6 +752,7 @@ impl Drop for TemporaryOwnershipView<'_> {
     }
 }
 
+#[cfg(test)]
 fn migration_process_kill_failpoint(point: &str) {
     if std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE")
         .ok()
