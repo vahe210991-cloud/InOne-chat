@@ -5,7 +5,7 @@ use openmls::prelude::{
 };
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::RustCrypto;
-use openmls_sqlite_storage_0_8_1::{Codec, SqliteStorageProvider};
+use openmls_sqlite_storage::{Codec, SqliteStorageProvider};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::{env, path::Path};
@@ -106,11 +106,11 @@ fn generate_two_party_fixture(
     let alice_signer: SignatureKeyPair = serde_json::from_slice(
         &std::fs::read(alice_signer_path).expect("read Alice protected signing identity"),
     )
-    .expect("decode Alice OpenMLS 0.8.1 signing identity");
+    .expect("decode Alice OpenMLS 0.9.2 signing identity");
     let bob_signer: SignatureKeyPair = serde_json::from_slice(
         &std::fs::read(bob_signer_path).expect("read Bob protected signing identity"),
     )
-    .expect("decode Bob OpenMLS 0.8.1 signing identity");
+    .expect("decode Bob OpenMLS 0.9.2 signing identity");
     assert_eq!(
         alice_signer.signature_scheme(),
         ciphersuite.signature_algorithm()
@@ -146,18 +146,18 @@ fn generate_two_party_fixture(
         openmls::prelude::GroupId::from_slice(room_id.as_bytes()),
         alice_credential,
     )
-    .expect("create genuine OpenMLS 0.8.1 Alice group");
+    .expect("create genuine OpenMLS 0.9.2 Alice group");
 
     let bob_key_package = KeyPackage::builder()
         .build(ciphersuite, &bob_provider, &bob_signer, bob_credential)
-        .expect("create genuine OpenMLS 0.8.1 Bob KeyPackage");
+        .expect("create genuine OpenMLS 0.9.2 Bob KeyPackage");
     let (_commit, welcome, _group_info) = alice_group
         .add_members(
             &alice_provider,
             &alice_signer,
             std::slice::from_ref(bob_key_package.key_package()),
         )
-        .expect("create genuine OpenMLS 0.8.1 Add commit and Welcome");
+        .expect("create genuine OpenMLS 0.9.2 Add commit and Welcome");
     alice_group
         .merge_pending_commit(&alice_provider)
         .expect("merge Alice's legacy Add commit");
@@ -231,7 +231,7 @@ fn generate_two_party_fixture(
             "{label} database must remain encrypted"
         );
     }
-    println!("Generated genuine two-party OpenMLS 0.8.1 fixtures for {room_id}");
+    println!("Generated genuine two-party OpenMLS 0.9.2 fixtures for {room_id}");
 }
 
 fn generate_three_party_fixtures(
@@ -279,13 +279,13 @@ fn generate_three_party_fixtures(
     let signers = [
         serde_json::from_slice::<SignatureKeyPair>(
             &std::fs::read(signer_paths[0]).expect("read device A protected signer"),
-        ).expect("decode device A OpenMLS 0.8.1 signer"),
+        ).expect("decode device A OpenMLS 0.9.2 signer"),
         serde_json::from_slice::<SignatureKeyPair>(
             &std::fs::read(signer_paths[1]).expect("read device B protected signer"),
-        ).expect("decode device B OpenMLS 0.8.1 signer"),
+        ).expect("decode device B OpenMLS 0.9.2 signer"),
         serde_json::from_slice::<SignatureKeyPair>(
             &std::fs::read(signer_paths[2]).expect("read peer protected signer"),
-        ).expect("decode peer OpenMLS 0.8.1 signer"),
+        ).expect("decode peer OpenMLS 0.9.2 signer"),
     ];
     let ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
     for signer in &signers {
@@ -331,7 +331,7 @@ fn generate_three_party_fixtures(
             &config,
             openmls::prelude::GroupId::from_slice(room_id.as_bytes()),
             credentials[0].clone(),
-        ).expect("create genuine three-party OpenMLS 0.8.1 group");
+        ).expect("create genuine three-party OpenMLS 0.9.2 group");
         let packages = [key_package_b.key_package().clone(), key_package_peer.key_package().clone()];
         let (_, welcome, _) = group_a
             .add_members(&provider_a, &signers[0], &packages)
@@ -422,7 +422,7 @@ fn generate_three_party_fixtures(
             "{label} must persist every legacy MLS group"
         );
     }
-    println!("Generated {} shared three-party OpenMLS 0.8.1 SQLCipher room fixtures", room_ids.len());
+    println!("Generated {} shared three-party OpenMLS 0.9.2 SQLCipher room fixtures", room_ids.len());
 }
 
 fn main() {
@@ -497,7 +497,7 @@ fn main() {
     let room_id = args
         .next()
         .map(|value| value.into_string().expect("UTF-8 room ID"))
-        .unwrap_or_else(|| "legacy-openmls-0.8.1-room".to_string());
+        .unwrap_or_else(|| "legacy-openmls-0.9.2-room".to_string());
     let alice_identity = args
         .next()
         .map(|value| value.into_string().expect("UTF-8 Alice identity"))
@@ -542,7 +542,7 @@ fn main() {
             let serialized =
                 std::fs::read(path).expect("read existing Alice device signing identity");
             serde_json::from_slice(&serialized)
-                .expect("decode existing Alice device signing identity as OpenMLS 0.8.1")
+                .expect("decode existing Alice device signing identity as OpenMLS 0.9.2")
         }
         None => {
             SignatureKeyPair::new(ciphersuite.signature_algorithm()).expect("create legacy signer")
@@ -591,7 +591,7 @@ fn main() {
         credential: credential.into(),
         signature_key: signer.to_public_vec().into(),
     };
-    // Match the production OpenMLS 0.8.1 client configuration. The app
+    // Match the production OpenMLS 0.9.2 client configuration. The app
     // explicitly retains 16 past epochs for out-of-order application delivery;
     // leaving this at the library default omits the persisted max_past_epochs
     // field in this legacy storage format and makes the fixture un-loadable.
@@ -634,7 +634,7 @@ fn main() {
     assert_eq!(group.epoch().as_u64(), 1);
     drop(group);
     drop(provider);
-    // OpenMLS 0.8.1 stores group/epoch-scoped encryption material in
+    // OpenMLS 0.9.2 stores group/epoch-scoped encryption material in
     // openmls_epoch_keys_pairs. openmls_encryption_keys is provider-global
     // (for example, KeyPackage HPKE private keys) and has no group ownership
     // column, so it must not be treated as part of a group migration bundle.
@@ -671,7 +671,7 @@ fn main() {
         "the pending self-update proposal must persist its HPKE private key"
     );
     println!(
-        "Generated OpenMLS 0.8.1 SQLCipher fixture for room {} at {}",
+        "Generated OpenMLS 0.9.2 SQLCipher fixture for room {} at {}",
         room_id,
         path.display()
     );
