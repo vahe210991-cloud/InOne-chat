@@ -874,7 +874,7 @@ pub(crate) fn migrate_source_group_in_transaction(
         .map_err(|error| format!("inspect unowned destination OpenMLS encryption keys: {error}"))?;
     if unowned_key_rows != 0 {
         return Err(
-            "destination contains pre-existing OpenMLS encryption key with unresolved ownership"
+            "pre-existing OpenMLS encryption key has unresolved ownership; refusing migration"
                 .to_string(),
         );
     }
