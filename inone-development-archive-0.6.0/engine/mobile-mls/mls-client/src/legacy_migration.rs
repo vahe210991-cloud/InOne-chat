@@ -8,7 +8,6 @@ use openmls::prelude::{GroupId, MlsGroup};
 use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use rusqlite::Transaction;
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
