@@ -4,8 +4,12 @@
 //! source database. Secret-bearing bridge bytes are zeroized on drop.
 
 use crate::JsonCodec;
-use openmls::prelude::{GroupId, MlsGroup};
-use openmls::storage::GroupMigrationBundle as CurrentGroupMigrationBundle;
+use openmls::prelude::{GroupId, HpkeKeyPair, LeafNode, MlsGroup};
+use openmls::storage::{
+    GroupMigrationBundle as CurrentGroupMigrationBundle,
+    StorageProvider as OpenMlsStorageProvider,
+};
+use serde::Serialize;
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
@@ -19,6 +23,37 @@ pub(crate) struct GroupMigrationReceipt {
     pub member_signature_keys: Vec<Vec<u8>>,
     pub source_bundle_sha256: String,
     pub encryption_key_public_keys: Vec<Vec<u8>>,
+}
+
+#[derive(Serialize)]
+struct MigrationKeyField<'a> {
+    key: &'a [u8],
+}
+
+#[derive(Serialize)]
+struct MigrationEncryptionKeyPair<'a> {
+    public_key: MigrationKeyField<'a>,
+    private_key: MigrationKeyField<'a>,
+}
+
+impl<'a> From<&'a HpkeKeyPair> for MigrationEncryptionKeyPair<'a> {
+    fn from(key_pair: &'a HpkeKeyPair) -> Self {
+        Self {
+            public_key: MigrationKeyField {
+                key: &key_pair.public,
+            },
+            private_key: MigrationKeyField {
+                key: &key_pair.private,
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct SameVersionMigrationBundle<'a> {
+    group: &'a MlsGroup,
+    epoch_encryption_key_pairs: Vec<MigrationEncryptionKeyPair<'a>>,
+    update_encryption_key_pairs: Vec<MigrationEncryptionKeyPair<'a>>,
 }
 
 /// Exports one source group using its original OpenMLS 0.9.2 storage traits,
@@ -889,14 +924,44 @@ pub(crate) fn migrate_source_group_in_transaction(
         .collect();
     expected_members.sort();
 
-    let source_bundle = MlsGroup::export_for_migration(&source_storage, &source_group_id)
-        .map_err(|error| format!("export OpenMLS group: {error}"))?
-        .ok_or_else(|| "OpenMLS migration export returned no group".to_string())?;
+    // OpenMLS 0.9.2 intentionally exposes migration-import but no public
+    // migration-export API. Rebuild the documented 0.9.2 import bundle from
+    // the current storage-provider interfaces, mirroring the previous-version
+    // exporter without linking or loading OpenMLS 0.8.1.
+    let source_epoch = source_group.epoch();
+    let source_own_leaf_index = source_group.own_leaf_index();
+    let epoch_key_pairs: Vec<HpkeKeyPair> = source_storage
+        .encryption_epoch_key_pairs(
+            source_group.group_id(),
+            &source_epoch,
+            source_own_leaf_index.u32(),
+        )
+        .map_err(|error| format!("read current group epoch encryption keys: {error}"))?;
+    let own_leaf_nodes: Vec<LeafNode> = source_storage
+        .own_leaf_nodes(source_group.group_id())
+        .map_err(|error| format!("read current group pending own LeafNodes: {error}"))?;
+    let mut update_key_pairs = Vec::<HpkeKeyPair>::new();
+    for leaf_node in &own_leaf_nodes {
+        let key_pair: Option<HpkeKeyPair> = source_storage
+            .encryption_key_pair(leaf_node.encryption_key())
+            .map_err(|error| format!("read pending update encryption key pair: {error}"))?;
+        if let Some(key_pair) = key_pair {
+            update_key_pairs.push(key_pair);
+        }
+    }
+    let bundle = SameVersionMigrationBundle {
+        group: &source_group,
+        epoch_encryption_key_pairs: epoch_key_pairs.iter().map(Into::into).collect(),
+        update_encryption_key_pairs: update_key_pairs.iter().map(Into::into).collect(),
+    };
     let bridge = Zeroizing::new(
-        serde_json::to_vec(&source_bundle)
-            .map_err(|error| format!("serialize OpenMLS migration bundle: {error}"))?,
+        serde_json::to_vec(&bundle)
+            .map_err(|error| format!("serialize OpenMLS 0.9.2 migration bundle: {error}"))?,
     );
-    drop(source_bundle);
+    drop(bundle);
+    drop(update_key_pairs);
+    drop(epoch_key_pairs);
+    drop(own_leaf_nodes);
     drop(source_group);
 
     let source_bundle_sha256 = format!("{:x}", Sha256::digest(bridge.as_slice()));
