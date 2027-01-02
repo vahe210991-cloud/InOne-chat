@@ -7,9 +7,8 @@ use crate::JsonCodec;
 use openmls::prelude::{GroupId, LeafNode, MlsGroup};
 use openmls_sqlite_storage::{Connection, SqliteStorageProvider};
 use openmls_traits::storage::StorageProvider;
-use rusqlite::{OptionalExtension, Transaction};
+use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -742,93 +741,6 @@ fn destination_state_fingerprint(
     }
 
     Ok(format!("{:x}", hasher.finalize()))
-}
-
-struct TemporaryOwnershipView<'a>(&'a Connection);
-
-impl Drop for TemporaryOwnershipView<'_> {
-    fn drop(&mut self) {
-        let _ = self.0.execute_batch("DROP TABLE IF EXISTS temp.inone_legacy_migration_key_ownership;");
-    }
-}
-
-#[cfg(test)]
-fn migration_process_kill_failpoint(point: &str) {
-    if std::env::var("INONE_MLS_MIGRATION_PROCESS_KILL_STAGE")
-        .ok()
-        .as_deref()
-        == Some(point)
-    {
-        std::process::abort();
-    }
-}
-
-#[cfg(not(test))]
-fn migration_process_kill_failpoint(_: &str) {}
-
-fn capture_imported_encryption_keys(connection: &Connection) -> Result<(), String> {
-    connection
-        .execute_batch(
-            "CREATE TEMP TABLE inone_migration_capture_keys (
-            public_key BLOB PRIMARY KEY NOT NULL
-        );
-        CREATE TEMP TRIGGER inone_reject_preexisting_imported_encryption_key
-        BEFORE INSERT ON main.openmls_encryption_keys
-        WHEN EXISTS(
-            SELECT 1 FROM main.openmls_encryption_keys WHERE public_key = NEW.public_key
-        )
-        BEGIN
-            SELECT RAISE(ABORT, 'pre-existing OpenMLS encryption key has unresolved ownership');
-        END;
-        CREATE TEMP TRIGGER inone_reject_imported_encryption_key_update
-        BEFORE UPDATE ON main.openmls_encryption_keys
-        BEGIN
-            SELECT RAISE(ABORT, 'OpenMLS encryption-key updates have unresolved ownership');
-        END;
-        CREATE TEMP TRIGGER inone_capture_imported_encryption_keys
-        AFTER INSERT ON main.openmls_encryption_keys
-        BEGIN
-            INSERT OR IGNORE INTO inone_migration_capture_keys (public_key)
-            VALUES (NEW.public_key);
-        END;",
-        )
-        .map_err(|error| {
-            format!("install transaction-local OpenMLS key ownership capture: {error}")
-        })?;
-    Ok(())
-}
-
-fn finish_capture_imported_encryption_keys(
-    connection: &Connection,
-) -> Result<Vec<Vec<u8>>, String> {
-    connection
-        .execute_batch(
-            "DROP TRIGGER IF EXISTS inone_capture_imported_encryption_keys;
-             DROP TRIGGER IF EXISTS inone_reject_preexisting_imported_encryption_key;
-             DROP TRIGGER IF EXISTS inone_reject_imported_encryption_key_update;",
-        )
-        .map_err(|error| {
-            format!("remove transaction-local OpenMLS key capture trigger: {error}")
-        })?;
-    let keys = {
-        let mut statement = connection
-            .prepare("SELECT public_key FROM inone_migration_capture_keys ORDER BY public_key")
-            .map_err(|error| {
-                format!("prepare captured OpenMLS encryption-key references: {error}")
-            })?;
-        let rows = statement
-            .query_map([], |row| row.get::<_, Vec<u8>>(0))
-            .map_err(|error| {
-                format!("query captured OpenMLS encryption-key references: {error}")
-            })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|error| {
-            format!("decode captured OpenMLS encryption-key references: {error}")
-        })?
-    };
-    connection
-        .execute_batch("DROP TABLE inone_migration_capture_keys;")
-        .map_err(|error| format!("remove transaction-local OpenMLS key capture table: {error}"))?;
-    Ok(keys)
 }
 
 #[cfg(test)]
