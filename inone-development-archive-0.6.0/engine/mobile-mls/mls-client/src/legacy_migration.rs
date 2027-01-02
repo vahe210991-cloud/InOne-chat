@@ -1171,6 +1171,12 @@ pub(crate) fn migrate_source_group_in_transaction(
     migration_process_kill_failpoint("after_mls_provider_store_before_receipt");
 
     let imported_key_refs = finish_capture_imported_encryption_keys(transaction)?;
+    let expected_imported_key_refs: Vec<Vec<u8>> = group_key_refs.iter().cloned().collect();
+    if imported_key_refs != expected_imported_key_refs {
+        return Err(
+            "destination OpenMLS pending-update key ownership differs from the source group".to_string(),
+        );
+    }
     for public_key in &imported_key_refs {
         let shared: i64 = transaction
             .query_row(
