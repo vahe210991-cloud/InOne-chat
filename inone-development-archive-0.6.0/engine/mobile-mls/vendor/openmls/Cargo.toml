@@ -8,7 +8,7 @@ description = "A Rust implementation of the Messaging Layer Security (MLS) proto
 license = "MIT"
 documentation = "https://docs.rs/openmls"
 repository = "https://github.com/openmls/openmls/"
-readme = "../README.md"
+readme = "README.md"
 keywords = ["MLS", "IETF", "RFC9420", "Encryption", "E2EE"]
 exclude = ["/test_vectors"]
 
@@ -47,8 +47,6 @@ zeroize = "1.9.0"
 serde_bytes = "0.11.19"
 
 [features]
-# enable for compatibility with openmls=0.8.1
-0-8-1-storage-format = []
 # import a group (and the group-associated data it owns) exported from a previous
 # OpenMLS version; mirror of the previous version's `migration-export`
 migration-import = []
