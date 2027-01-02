@@ -55,6 +55,7 @@ mod application;
 mod exporting;
 mod updates;
 
+/// Typed group migration bundle import and export operations.
 #[cfg(feature = "migration-import")]
 pub mod migration_import;
 
