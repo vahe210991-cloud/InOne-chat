@@ -11155,6 +11155,7 @@ mod migration_ownership_schema_tests {
 
 #[cfg(test)]
 mod migration_disk_full_tests {
+    use openmls::prelude::GroupId;
     use super::{
         connect_with_session_coordinated, open_organization_client, KeyStore, MemoryKeyStore,
         OrganizationStorageGrant,
