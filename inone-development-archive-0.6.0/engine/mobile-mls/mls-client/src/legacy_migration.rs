@@ -1,7 +1,7 @@
 //! Typed OpenMLS 0.9.2 same-version group store migration.
 //!
 //! The source provider is read-only here: migration never mutates the
-//! source database. Group-owned SQLCipher records are copied transactionally.
+//! source database. Group state moves only through OpenMLS' typed migration bundle inside one SQLCipher transaction.
 
 use crate::JsonCodec;
 use openmls::group::GroupMigrationBundle;
