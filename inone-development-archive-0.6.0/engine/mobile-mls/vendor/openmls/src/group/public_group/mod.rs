@@ -72,7 +72,10 @@ mod migration_import;
 #[derive(Debug)]
 #[cfg_attr(feature = "migration-import", derive(serde::Deserialize))]
 #[cfg_attr(
-    all(feature = "test-utils", feature = "migration-import"),
+    any(
+        all(feature = "test-utils", feature = "migration-import"),
+        feature = "migration-export"
+    ),
     derive(serde::Serialize)
 )]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq, Clone))]
